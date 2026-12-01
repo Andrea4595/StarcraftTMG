@@ -114,7 +114,15 @@ export function GameReferencePage({
           </div>
           <div className="game-ref-header-actions">
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
-            <button type="button" className="btn" onClick={() => store.resetGameState(roster.id)}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                if (window.confirm('이번 게임의 플레이 기록(유닛 스폰/사망, 카드 소모)을 모두 초기화할까요?')) {
+                  store.resetGameState(roster.id)
+                }
+              }}
+            >
               초기화
             </button>
             <button type="button" className="btn btn-danger" onClick={onClose}>

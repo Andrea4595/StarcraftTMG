@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { findUnit, isCardConsumed, referenceCardSlots, sortedUnitEntries } from '../rosterCalc'
 import { useRosterStore } from '../RosterContext'
@@ -6,6 +7,9 @@ import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitEntryRow } from './UnitEntryRow'
 import { SpawnSupplyBar, spawnAnchorId } from './SpawnSupplyBar'
 import type { ReferenceDetailTarget, ReferenceTab } from './GameReferencePage'
+
+/** '전체 복구'를 한 번 누른 뒤 두 번째 누름을 기다리는 시간 */
+const RESTORE_ARM_MS = 3000
 
 export function GameReferenceCardsView({
   race,
@@ -25,13 +29,33 @@ export function GameReferenceCardsView({
   /** 같은 택티컬 카드를 여러 장 채용했으면 장마다 따로 소모 처리할 수 있도록 'x2'로 묶지 않고 한 장씩 나열한다 */
   const cardSlots = referenceCardSlots(race, roster)
   const isEmpty = cardSlots.length === 0 && roster.units.length === 0
+  const consumedCount = cardSlots.filter(({ key }) => isCardConsumed(roster, key)).length
+  /**
+   * '전체 복구'는 실수로 누르지 않도록 두 번 눌러야 실행된다. 첫 번째 누름에서 이 값이 true가 되어 버튼 문구가
+   * 바뀌고, RESTORE_ARM_MS 안에 한 번 더 누르면 복구한다. 시간이 지나면 원래 상태로 돌아간다
+   */
+  const [restoreArmed, setRestoreArmed] = useState(false)
+
+  useEffect(() => {
+    if (!restoreArmed) return
+    const timer = window.setTimeout(() => setRestoreArmed(false), RESTORE_ARM_MS)
+    return () => window.clearTimeout(timer)
+  }, [restoreArmed])
+
+  const onRestoreAll = () => {
+    if (!restoreArmed) {
+      setRestoreArmed(true)
+      return
+    }
+    setRestoreArmed(false)
+    store.restoreConsumedCards(roster.id)
+  }
 
   if (isEmpty) {
     return <div className="game-ref-empty">아직 선택한 카드/유닛이 없습니다.</div>
   }
 
   const hasCards = cardSlots.length > 0
-  const consumedCount = cardSlots.filter(({ key }) => isCardConsumed(roster, key)).length
   const hasUnits = roster.units.length > 0
   /** 좁은 화면에서는 선택한 탭의 열만 보인다. 넓은 화면에서는 탭과 관계없이 둘 다 보인다 */
   const columnClass = (forTab: ReferenceTab) => `game-ref-column ${tab === forTab ? '' : 'game-ref-column-inactive'}`
@@ -52,13 +76,13 @@ export function GameReferenceCardsView({
             {/* 소모 처리한 카드를 한 번에 되돌린다. 소모한 카드가 없으면 비활성 */}
             <button
               type="button"
-              className="game-ref-consume-btn game-ref-restore-all-btn"
+              className={`game-ref-consume-btn game-ref-restore-all-btn ${restoreArmed && consumedCount > 0 ? 'game-ref-consume-btn-active' : ''}`}
               disabled={consumedCount === 0}
-              onClick={() => {
-                if (window.confirm(`소모한 카드 ${consumedCount}장을 모두 복구할까요?`)) store.restoreConsumedCards(roster.id)
-              }}
+              onClick={onRestoreAll}
             >
-              전체 복구{consumedCount > 0 ? ` (${consumedCount})` : ''}
+              {restoreArmed && consumedCount > 0
+                ? '한 번 더 눌러 복구'
+                : `전체 복구${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
             </button>
           </div>
           <ul className="game-ref-list">
