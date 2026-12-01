@@ -39,7 +39,7 @@ export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; o
   return (
     <Modal
       title="자주 묻는 질문 (FAQ)"
-      className="modal-panel-narrow"
+      className="modal-panel-faq"
       onClose={onClose}
       subHeader={
         <div className="faq-subheader">

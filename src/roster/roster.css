@@ -932,6 +932,12 @@ button.roster-slot-pill:hover {
   max-width: 420px;
 }
 
+/* FAQ 모달: 질문/답변 문단이 길어서 좁은(420px) 모달에선 모바일처럼 보인다. 넓은 화면에선 넓게 펼치되,
+   한 줄이 너무 길어 읽기 힘들지 않도록 기본(1100px)보단 조금 좁힌다. 좁은 화면에선 width:100%라 그대로 줄어든다 */
+.modal-panel-faq {
+  max-width: 900px;
+}
+
 .modal-header {
   display: flex;
   align-items: center;
