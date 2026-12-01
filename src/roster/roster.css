@@ -1600,9 +1600,9 @@ button.roster-slot-pill:hover {
 }
 
 .roster-icon-reference {
-  aspect-ratio: 503 / 581;
-  -webkit-mask-image: url('./assets/reference.png');
-  mask-image: url('./assets/reference.png');
+  width: 20px;
+  -webkit-mask-image: url('./assets/controller.svg');
+  mask-image: url('./assets/controller.svg');
 }
 
 .roster-icon-share {
