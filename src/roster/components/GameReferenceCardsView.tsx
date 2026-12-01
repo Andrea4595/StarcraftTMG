@@ -54,7 +54,9 @@ export function GameReferenceCardsView({
               type="button"
               className="game-ref-consume-btn game-ref-restore-all-btn"
               disabled={consumedCount === 0}
-              onClick={() => store.restoreConsumedCards(roster.id)}
+              onClick={() => {
+                if (window.confirm(`소모한 카드 ${consumedCount}장을 모두 복구할까요?`)) store.restoreConsumedCards(roster.id)
+              }}
             >
               전체 복구{consumedCount > 0 ? ` (${consumedCount})` : ''}
             </button>
