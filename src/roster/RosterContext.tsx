@@ -55,8 +55,10 @@ type Action =
   /** 같은 등급을 다시 고르면 스폰 기록을 지운다 */
   | { type: 'toggleSpawnedSquad'; rosterId: string; entryId: string; squadTierIndex: number }
   | { type: 'toggleUnitDead'; rosterId: string; entryId: string }
-  /** 게임 레퍼런스의 게임 진행 기록(스폰, 사망, 카드 소모)을 모두 지운다 */
+  /** 플레이 모드의 게임 진행 기록(스폰, 사망, 카드 소모)을 모두 지운다 */
   | { type: 'resetGameState'; rosterId: string }
+  /** 플레이 모드에서 소모 처리한 팩션/전술 카드를 모두 복구한다 (유닛 스폰/사망 기록은 그대로 둔다) */
+  | { type: 'restoreConsumedCards'; rosterId: string }
   /** 로그인 후 서버에서 받은 첫 스냅샷(컬렉션 전체)으로 로컬 로스터와 클라우드를 맞춘다 */
   | { type: 'reconcileCloud'; uid: string; docs: CloudDoc[] }
   /** 그 이후 스냅샷의 문서 단위 변경 사항 */
@@ -327,6 +329,10 @@ function reducer(state: State, action: Action): State {
       return mapRoster(state, action.rosterId, (r) =>
         mapUnitEntry(r, action.entryId, (e) => (e.dead ? withoutGameState(e) : { ...withoutGameState(e), dead: true })),
       )
+    case 'restoreConsumedCards':
+      return mapRoster(state, action.rosterId, (r) =>
+        (r.consumedCardKeys ?? []).length === 0 ? r : { ...r, consumedCardKeys: [] },
+      )
     case 'resetGameState':
       return mapRoster(state, action.rosterId, (r) => {
         const units = r.units.map(withoutGameState)
@@ -445,6 +451,7 @@ interface RosterStore extends State {
   toggleSpawnedSquad: (rosterId: string, entryId: string, squadTierIndex: number) => void
   toggleUnitDead: (rosterId: string, entryId: string) => void
   resetGameState: (rosterId: string) => void
+  restoreConsumedCards: (rosterId: string) => void
 }
 
 const RosterStoreContext = createContext<RosterStore | null>(null)
@@ -570,6 +577,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'toggleSpawnedSquad', rosterId, entryId, squadTierIndex }),
     toggleUnitDead: (rosterId, entryId) => dispatch({ type: 'toggleUnitDead', rosterId, entryId }),
     resetGameState: (rosterId) => dispatch({ type: 'resetGameState', rosterId }),
+    restoreConsumedCards: (rosterId) => dispatch({ type: 'restoreConsumedCards', rosterId }),
   }
 
   return <RosterStoreContext.Provider value={store}>{children}</RosterStoreContext.Provider>

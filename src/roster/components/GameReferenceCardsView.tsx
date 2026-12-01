@@ -31,6 +31,7 @@ export function GameReferenceCardsView({
   }
 
   const hasCards = cardSlots.length > 0
+  const consumedCount = cardSlots.filter(({ key }) => isCardConsumed(roster, key)).length
   const hasUnits = roster.units.length > 0
   /** 좁은 화면에서는 선택한 탭의 열만 보인다. 넓은 화면에서는 탭과 관계없이 둘 다 보인다 */
   const columnClass = (forTab: ReferenceTab) => `game-ref-column ${tab === forTab ? '' : 'game-ref-column-inactive'}`
@@ -46,7 +47,18 @@ export function GameReferenceCardsView({
       )}
       {hasCards && (
         <section className={columnClass('tactical')}>
-          <div className="game-ref-section-title">전술 카드</div>
+          <div className="game-ref-section-title game-ref-section-title-with-action">
+            <span className="game-ref-section-title-text">전술 카드</span>
+            {/* 소모 처리한 카드를 한 번에 되돌린다. 소모한 카드가 없으면 비활성 */}
+            <button
+              type="button"
+              className="game-ref-consume-btn game-ref-restore-all-btn"
+              disabled={consumedCount === 0}
+              onClick={() => store.restoreConsumedCards(roster.id)}
+            >
+              전체 복구{consumedCount > 0 ? ` (${consumedCount})` : ''}
+            </button>
+          </div>
           <ul className="game-ref-list">
             {cardSlots.map(({ card, isFactionCard, key }) => {
               const consumed = isCardConsumed(roster, key)

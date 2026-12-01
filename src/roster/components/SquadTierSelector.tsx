@@ -10,7 +10,7 @@ import { catalogSquadTierIndexes } from '../rosterCalc'
  * 대신 'X' 표시로 확실히 구분한다. tier가 하나뿐인 유닛도 그 정보(서플라이 몇, 모델 몇)를
  * 보여주기 위해 항상 표시한다.
  *
- * 게임 레퍼런스 화면(interactive 꺼짐)에서는 등급 칩이 '맵에 스폰한 스쿼드' 선택 버튼이 된다. 실제
+ * 플레이 모드 화면(interactive 꺼짐)에서는 등급 칩이 '맵에 스폰한 스쿼드' 선택 버튼이 된다. 실제
  * 게임에서는 로스터 등급과 다른 등급으로 깔 수도 있어 모든 등급(빈 칩 포함)을 고를 수 있다. 고른 칩은
  * 배경을 채우고 같은 유닛의 다른 칩은 흐리게 한다. 고른 게 없을 때만 로스터 등급을 강조한다.
  */
@@ -23,7 +23,7 @@ export function SquadTierSelector({
   roster: Roster
   unit: UnitCard
   entry: RosterUnitEntry
-  /** false면 게임 레퍼런스 화면 전용 읽기 전용 모드: 등급을 클릭해 바꿀 수 없고, 지금 등급만 강조해 보여준다 */
+  /** false면 플레이 모드 화면 전용 읽기 전용 모드: 등급을 클릭해 바꿀 수 없고, 지금 등급만 강조해 보여준다 */
   interactive?: boolean
 }) {
   const store = useRosterStore()
@@ -34,8 +34,8 @@ export function SquadTierSelector({
     <div className="roster-squad-tier-selector">
       {unit.squad.map((tier, i) => {
         const selectable = interactive && selectableIndexes.has(i)
-        // 로스터 편집 화면은 게임 레퍼런스의 스폰 기록과 상관없이 로스터 등급을 강조한다. 스폰 기록이 있을 때
-        // 로스터 등급 강조를 끄는 건 게임 레퍼런스(읽기 전용) 화면에서만이다
+        // 로스터 편집 화면은 플레이 모드의 스폰 기록과 상관없이 로스터 등급을 강조한다. 스폰 기록이 있을 때
+        // 로스터 등급 강조를 끄는 건 플레이 모드(읽기 전용) 화면에서만이다
         const active = entry.squadTierIndex === i && (interactive || spawned === undefined)
         const content = (
           <>

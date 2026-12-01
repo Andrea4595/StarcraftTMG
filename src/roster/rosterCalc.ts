@@ -417,7 +417,7 @@ export function groupedTacticalCards(race: RaceData, roster: Roster): { card: Ta
     .filter((v): v is { card: TacticalCard; count: number } => v !== null)
 }
 
-/** 게임 레퍼런스 화면에 나열하는 팩션/택티컬 카드 한 장. 같은 택티컬 카드를 여러 장 채용했으면 장마다 별도 항목이 된다 */
+/** 플레이 모드 화면에 나열하는 팩션/택티컬 카드 한 장. 같은 택티컬 카드를 여러 장 채용했으면 장마다 별도 항목이 된다 */
 export interface ReferenceCardSlot {
   card: TacticalCard
   isFactionCard: boolean
@@ -635,7 +635,7 @@ export function abilitySelectionRefFor(
  * 이름 직접 언급으로 찾은 연관 어빌리티/무기(ability)가 지금 활성인지, 업그레이드라면 비용이 얼마인지
  * 알려준다. 기본 능력(업그레이드가 아님)은 항상 활성으로, 비용 없이 취급한다.
  *
- * activeIndexes를 지정하지 않으면(로스터 항목을 확정할 수 없을 때) 항상 활성으로 본다 — 게임 레퍼런스 화면의 유닛 상세 카드처럼 애초에 활성인 것만 골라
+ * activeIndexes를 지정하지 않으면(로스터 항목을 확정할 수 없을 때) 항상 활성으로 본다 — 플레이 모드 화면의 유닛 상세 카드처럼 애초에 활성인 것만 골라
  * 넘긴 목록에서도 이 함수를 그대로 쓸 수 있도록 하기 위해서다.
  */
 /**
@@ -715,7 +715,7 @@ export const MELEE_LABEL: Rule = { en: 'Melee', ko: '근접전' }
  * 있지만 켜지지 않았거나(미선택) 다른 활성 업그레이드에 봉인된 기본 무기는 'inactive'로 분류한다 —
  * unitAbilityChipEntries가 이미 이 세 가지를 upgradeActive(undefined/true/false)로 구분해주므로
  * 그대로 물려받는다. 업그레이드로 나온 무기는 상세 모달의 켜기/끄기 버튼에 쓸 upgradeToggle도 함께
- * 채운다 — 실제로 그 버튼을 누를 수 있게 할지는 호출부(모달)가 따로 결정한다(게임 레퍼런스는 읽기 전용).
+ * 채운다 — 실제로 그 버튼을 누를 수 있게 할지는 호출부(모달)가 따로 결정한다(플레이 모드는 읽기 전용).
  */
 export function unitWeaponSummaryEntries(
   unit: UnitCard,

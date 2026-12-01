@@ -71,8 +71,8 @@ export function RosterSwitcher({
               type="button"
               className="btn roster-icon-btn"
               onClick={onOpenReference}
-              aria-label="게임 레퍼런스"
-              title="게임 레퍼런스"
+              aria-label="플레이 모드"
+              title="플레이 모드"
             >
               <span className="roster-icon roster-icon-reference" aria-hidden="true" />
             </button>
