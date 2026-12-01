@@ -1,10 +1,10 @@
 /*
   height:100vh는 이제 로스터 편집 화면 자신을 위한 게 아니라(예전엔 좌우 분할 패널이 이 높이에
   맞춰 각자 내부 스크롤했지만, 유닛 상세가 모달로 바뀌면서 그 분할이 없어졌다), 같은 클래스를
-  공유하는 게임 레퍼런스 화면(.game-ref-page)의 하단 padding이 100vh보다 긴 콘텐츠에서도 정상
+  공유하는 플레이 모드 화면(.game-ref-page)의 하단 padding이 100vh보다 긴 콘텐츠에서도 정상
   적용되도록 하기 위해 남겨둔다 (자세한 이유는 gameReference.css의 .game-ref-page 주석 참고).
   overflow를 막지 않았으므로, 이 화면처럼 100vh보다 짧은 콘텐츠는 그냥 자연스러운 페이지 안에
-  놓이고, 넘치는 콘텐츠(게임 레퍼런스 등)는 정상적으로 넘쳐 보인다.
+  놓이고, 넘치는 콘텐츠(플레이 모드 등)는 정상적으로 넘쳐 보인다.
 */
 .roster-builder {
   max-width: 1400px;
@@ -125,7 +125,7 @@
 }
 
 /*
-  게임 레퍼런스 화면(.game-ref-page)과 폭 제한 없이 동일한 너비/반응형 크기 조절을 쓴다(둘 다
+  플레이 모드 화면(.game-ref-page)과 폭 제한 없이 동일한 너비/반응형 크기 조절을 쓴다(둘 다
   부모 .roster-builder의 max-width 하나에만 맞춘다). 같은 이유로 padding-bottom도 그대로 맞춘다:
   부모 .roster-builder는 height:100vh로 고정돼 있어서, 내용이 그보다 길어져 페이지 자체가
   스크롤될 때는 부모의 padding-bottom이 더 이상 콘텐츠 끝에 붙지 못하고 그냥 넘쳐버린다(자세한
@@ -643,7 +643,7 @@ button.roster-slot-pill:hover {
   gap: 6px;
 }
 
-/* 게임 레퍼런스: 스쿼드 칩 줄 맨 왼쪽의 '사망' 토글 */
+/* 플레이 모드: 스쿼드 칩 줄 맨 왼쪽의 '사망' 토글 */
 .roster-entry-dead-btn {
   flex: 0 0 auto;
   align-self: stretch;
@@ -739,7 +739,7 @@ button.roster-slot-pill:hover {
   border-color: var(--border);
 }
 
-/* 게임 레퍼런스에서 맵에 스폰한 스쿼드로 고른 칩: 배경을 채워 강조한다 */
+/* 플레이 모드에서 맵에 스폰한 스쿼드로 고른 칩: 배경을 채워 강조한다 */
 .roster-squad-tier-chip-spawned {
   background: #5b9dff;
   border-color: #5b9dff;
@@ -851,7 +851,7 @@ button.roster-slot-pill:hover {
   gap: 8px;
 }
 
-/* 유닛에 투자된 미네랄 비용. 이 컴포넌트(UnitEntryRow)를 게임 레퍼런스 화면도 그대로 재사용해
+/* 유닛에 투자된 미네랄 비용. 이 컴포넌트(UnitEntryRow)를 플레이 모드 화면도 그대로 재사용해
    같은 파란색으로 표시한다 */
 .roster-entry-cost {
   font-size: 11px;
@@ -932,6 +932,12 @@ button.roster-slot-pill:hover {
   max-width: 420px;
 }
 
+/* FAQ 모달: 질문/답변 문단이 길어서 좁은(420px) 모달에선 모바일처럼 보인다. 넓은 화면에선 넓게 펼치되,
+   한 줄이 너무 길어 읽기 힘들지 않도록 기본(1100px)보단 조금 좁힌다. 좁은 화면에선 width:100%라 그대로 줄어든다 */
+.modal-panel-faq {
+  max-width: 900px;
+}
+
 .modal-header {
   display: flex;
   align-items: center;
@@ -955,7 +961,7 @@ button.roster-slot-pill:hover {
 
 /*
   어빌리티 상세 모달에서 능력의 출처가 유닛인지 택티컬/팩션 카드인지 표시하는 배지. 둘 다 한눈에 식별되도록 색을
-  항상 인라인 style로 넘겨받는다: 유닛이면 게임 레퍼런스 곳곳에서 쓰는 유닛 타입 색(UNIT_TYPE_COLORS),
+  항상 인라인 style로 넘겨받는다: 유닛이면 플레이 모드 곳곳에서 쓰는 유닛 타입 색(UNIT_TYPE_COLORS),
   카드면 노란색(--gc-yellow)으로 구분한다.
 */
 .modal-source-badge {
@@ -1566,8 +1572,8 @@ button.roster-slot-pill:hover {
   gap: 4px;
 }
 
-/* 내보내기/게임 레퍼런스/크레딧 버튼 묶음: 로스터 탭 목록의 오른쪽 끝에 붙인다.
-   race/roster를 아직 선택하지 않아 내보내기·레퍼런스 버튼이 안 보이는 상태에서도
+/* 내보내기/플레이 모드/크레딧 버튼 묶음: 로스터 탭 목록의 오른쪽 끝에 붙인다.
+   race/roster를 아직 선택하지 않아 내보내기·플레이 모드 버튼이 안 보이는 상태에서도
    크레딧 버튼은 항상 뜨므로, margin-left:auto를 개별 버튼이 아니라 이 묶음 자체에 준다 */
 .roster-switcher-actions {
   display: flex;
@@ -1577,7 +1583,7 @@ button.roster-slot-pill:hover {
 }
 
 /*
-  텍스트 대신 아이콘 이미지를 쓰는 버튼(내보내기/게임 레퍼런스). 이미지의 형태(알파)만 마스크로 가져와
+  텍스트 대신 아이콘 이미지를 쓰는 버튼(내보내기/플레이 모드). 이미지의 형태(알파)만 마스크로 가져와
   currentColor로 칠한다 — 원본 PNG가 흰색/검은색 선화라도 라이트/다크 테마 배경 모두에서 잘 보인다.
   높이는 기존 텍스트 버튼의 줄 높이(font-size 12px * line-height 1.4)에 맞춘다.
 */
@@ -1600,9 +1606,9 @@ button.roster-slot-pill:hover {
 }
 
 .roster-icon-reference {
-  aspect-ratio: 503 / 581;
-  -webkit-mask-image: url('./assets/reference.png');
-  mask-image: url('./assets/reference.png');
+  width: 20px;
+  -webkit-mask-image: url('./assets/controller.svg');
+  mask-image: url('./assets/controller.svg');
 }
 
 .roster-icon-share {
@@ -1640,9 +1646,8 @@ button.roster-slot-pill:hover {
 
 .roster-export-choice-option {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  gap: 12px;
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1661,6 +1666,37 @@ button.roster-slot-pill:hover {
 .roster-export-choice-option:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* 옵션 왼쪽의 아이콘. .roster-icon 마스크 방식이라 글자색(currentColor)으로 칠해진다 */
+.roster-export-choice-option-icon {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  opacity: 0.85;
+}
+
+.roster-export-choice-option-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roster-icon-export-detailed {
+  -webkit-mask-image: url('./assets/exportDetailed.svg');
+  mask-image: url('./assets/exportDetailed.svg');
+}
+
+.roster-icon-export-simple {
+  -webkit-mask-image: url('./assets/exportSimple.svg');
+  mask-image: url('./assets/exportSimple.svg');
+}
+
+.roster-icon-export-data {
+  -webkit-mask-image: url('./assets/exportData.svg');
+  mask-image: url('./assets/exportData.svg');
 }
 
 .roster-export-choice-option-title {

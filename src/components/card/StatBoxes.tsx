@@ -16,7 +16,7 @@ function formatSpeed(spd: UnitCard['stat']['spd'], singleModel: boolean): string
   return `${spd.move}/${spd.move + spd.cohesion}`
 }
 
-/** SHLD/SPD/EVA/ARM/HP/SIZ 여섯 스탯을 라벨-값 쌍으로 정리한다. 전체 카드(StatBoxes)와 게임 레퍼런스의
+/** SHLD/SPD/EVA/ARM/HP/SIZ 여섯 스탯을 라벨-값 쌍으로 정리한다. 전체 카드(StatBoxes)와 플레이 모드의
  * 간소화된 유닛 카드가 같은 값 서식(formatSpeed, null 처리 등)을 공유하기 위한 공용 헬퍼. */
 export function unitStatEntries(unit: UnitCard): { label: string; value: string }[] {
   const singleModel = unit.squad.every((s) => s.modelMax === 1)

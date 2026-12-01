@@ -14,7 +14,7 @@ import type { RelatedAbilityTarget } from '../../components/card/RelatedAbilitie
 import type { AbilityDetailRef, AbilitySelectionRef } from './AbilityChipsRow'
 
 /**
- * 어빌리티 칩(AbilityChipsRow)을 눌렀을 때 뜨는 단독 상세 모달. 게임 레퍼런스 화면과 로스터 편집
+ * 어빌리티 칩(AbilityChipsRow)을 눌렀을 때 뜨는 단독 상세 모달. 플레이 모드 화면과 로스터 편집
  * 화면(유닛 목록의 어빌리티 칩)이 함께 쓴다.
  */
 export function AbilityDetailModal({
@@ -33,7 +33,7 @@ export function AbilityDetailModal({
    *  타격틱 카드에서 온 능력이면(unitType 없음) 못 찾아도 정상 — 연관 목록이 그냥 비게 된다 */
   race: RaceData
   resourceLabel: string
-  /** 게임 레퍼런스 화면처럼 확정된 로스터를 읽기만 하는 화면인지 */
+  /** 플레이 모드 화면처럼 확정된 로스터를 읽기만 하는 화면인지 */
   readOnly?: boolean
   /** 지정하면 연관 어빌리티/무기 항목을 눌러 그 대상의 상세 모달로 이동할 수 있다 */
   onSelectAbility?: (ref: AbilitySelectionRef) => void
@@ -59,7 +59,7 @@ export function AbilityDetailModal({
     ? [...sourceUnit.abilities, ...sourceUnit.upgrades.map((u) => u.ability)]
     : []
   /**
-   * readOnly(게임 레퍼런스 화면)일 때는 비활성(미구매 업그레이드) 대상을 아예 목록에서
+   * readOnly(플레이 모드 화면)일 때는 비활성(미구매 업그레이드) 대상을 아예 목록에서
    * 빼고, 표시되는 대상의 미네랄 가격도 보여주지 않는다 — 실전 참고용 화면이라 이미 확정된 로스터
    * 기준으로 "지금 실제로 쓰이는 것"만, 군더더기 없이 보여주면 된다.
    */

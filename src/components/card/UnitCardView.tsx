@@ -29,7 +29,7 @@ export function UnitCardView({
   squadSelection?: SquadTableSelection
   /**
    * 지정하면 스탯 박스 왼쪽에 컴팩트 스쿼드 등급 선택기(SquadTierSelector)를 붙이고, 그 아래 큰
-   * 스쿼드 박스(SquadTable)는 생략한다 — 로스터 편집 화면 전용. 게임 레퍼런스/내보내기 화면은
+   * 스쿼드 박스(SquadTable)는 생략한다 — 로스터 편집 화면 전용. 플레이 모드/내보내기 화면은
    * 기존 SquadTable을 그대로 쓴다.
    */
   squadTierSelector?: ReactNode

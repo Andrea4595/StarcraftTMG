@@ -20,7 +20,7 @@ import type { AbilitySelectionRef, WeaponSummaryRef } from './AbilityChipsRow'
  * 때 — 그 변화가 실시간으로 반영돼야 하기 때문이다.
  *
  * interactive가 켜져 있으면(로스터 편집 화면 전용) 기본/활성 업그레이드 무기는 그대로, 비활성·
- * 미선택 업그레이드 무기는 어둡게 보여주고 행마다 PTS 켜기/끄기 버튼이 붙는다. 게임 레퍼런스
+ * 미선택 업그레이드 무기는 어둡게 보여주고 행마다 PTS 켜기/끄기 버튼이 붙는다. 플레이 모드
  * 화면은 읽기 전용이라 interactive를 켜지 않는데, 이때는 비활성 무기를 아예 목록에서 뺀다 —
  * "지금 실제로 쓰이는 것"만 보여주는 그 화면의 다른 부분과 일관되게.
  */
@@ -48,7 +48,7 @@ export function WeaponSummaryModal({
   const entries = interactive ? allEntries : allEntries.filter((entry) => entry.tone !== 'inactive')
   const allAbilities: Ability[] = unit ? [...unit.abilities, ...unit.upgrades.map((u) => u.ability)] : []
   /**
-   * interactive가 꺼져 있으면(게임 레퍼런스 화면) 비활성(미구매 업그레이드) 대상을 목록에서 빼고,
+   * interactive가 꺼져 있으면(플레이 모드 화면) 비활성(미구매 업그레이드) 대상을 목록에서 빼고,
    * 표시되는 대상의 미네랄 가격도 보여주지 않는다 — 위 entries 필터링과 같은 이유.
    */
   const relatedTargets = (list: Ability[]): RelatedAbilityTarget[] =>

@@ -3,7 +3,6 @@ import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { RosterExportButton } from './RosterExportButton'
-import { RosterShareButton } from './RosterShareButton'
 import { CreditButton } from './CreditButton'
 import { FaqButton } from '../../components/FaqModal'
 import { AuthButton } from './AuthButton'
@@ -67,14 +66,13 @@ export function RosterSwitcher({
       <div className="roster-switcher-actions">
         {race && roster && (
           <>
-            <RosterShareButton roster={roster} />
             <RosterExportButton race={race} roster={roster} />
             <button
               type="button"
               className="btn roster-icon-btn"
               onClick={onOpenReference}
-              aria-label="게임 레퍼런스"
-              title="게임 레퍼런스"
+              aria-label="플레이 모드"
+              title="플레이 모드"
             >
               <span className="roster-icon roster-icon-reference" aria-hidden="true" />
             </button>

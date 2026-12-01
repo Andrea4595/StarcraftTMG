@@ -1,5 +1,5 @@
 /*
-  게임 레퍼런스 전체 화면. 부모 .roster-builder는 height:100vh로 고정돼 있어서(편집 화면의 좌우
+  플레이 모드 전체 화면. 부모 .roster-builder는 height:100vh로 고정돼 있어서(편집 화면의 좌우
   분할 패널이 그 높이에 맞춰 내부 스크롤하기 위함), 이 화면처럼 내용이 100vh를 넘겨 페이지 자체가
   스크롤될 때는 .roster-builder의 padding-bottom이 더 이상 콘텐츠 끝에 붙지 못하고 그냥 넘쳐버린다
   (넘친 콘텐츠는 그 박스의 padding 밖이라 여백이 적용되지 않는다). 그래서 하단 고정 언어 전환 바
@@ -112,6 +112,33 @@
   color: var(--text);
   opacity: 0.7;
   margin: 16px 0 8px;
+}
+
+/* 제목 오른쪽에 버튼(전술 카드 '전체 복구')이 붙는 섹션 제목. 흐리게 하는 건 제목 글자만이다 */
+.game-ref-section-title-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  opacity: 1;
+}
+
+.game-ref-section-title-text {
+  opacity: 0.7;
+}
+
+.game-ref-restore-all-btn {
+  padding: 3px 10px;
+  letter-spacing: normal;
+}
+
+.game-ref-restore-all-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.game-ref-restore-all-btn:disabled:hover {
+  border-color: var(--border);
 }
 
 .game-ref-section-title:first-child {

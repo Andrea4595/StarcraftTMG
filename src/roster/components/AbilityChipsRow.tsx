@@ -17,7 +17,7 @@ export interface UpgradeToggleRef {
 }
 
 /**
- * 어빌리티(룰/무기 프로필) 하나를 단독 모달로 띄울 때 필요한 정보. 게임 레퍼런스와 로스터 편집
+ * 어빌리티(룰/무기 프로필) 하나를 단독 모달로 띄울 때 필요한 정보. 플레이 모드와 로스터 편집
  * 화면의 어빌리티 칩, 그리고 연관 어빌리티 목록에서 다른 능력으로 이동할 때 모두 이 형태를 공유한다.
  */
 export interface AbilityDetailRef {
@@ -138,7 +138,7 @@ export function AbilityChipsRow({
   abilities: Ability[]
   /** '사격'/'근접 공격'처럼 무기를 묶어 보여줄 종합 칩들. 비어 있는 항목은 알아서 무시된다 */
   weaponSummaries?: WeaponSummaryInput[]
-  /** 종합 칩 이름에서 비활성(미선택) 무기 이름을 뺀다 — 게임 레퍼런스 화면 전용 */
+  /** 종합 칩 이름에서 비활성(미선택) 무기 이름을 뺀다 — 플레이 모드 화면 전용 */
   hideInactiveWeaponNames?: boolean
   sourceId: string
   sourceLabel: string

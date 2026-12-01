@@ -3,7 +3,7 @@ import { useAuth } from '../../AuthContext'
 import { Modal } from './Modal'
 
 /**
- * 구글 공식 다색 "G" 마크. 다른 아이콘 버튼(내보내기/레퍼런스/크레딧)은 단색 PNG를 currentColor로
+ * 구글 공식 다색 "G" 마크. 다른 아이콘 버튼(내보내기/플레이 모드/크레딧)은 단색 PNG를 currentColor로
  * 마스킹해서 테마에 맞게 칠하는데, 구글 로고는 브랜드 가이드상 이 다색 그대로 써야 해서 인라인 SVG로 둔다.
  */
 function GoogleGIcon() {

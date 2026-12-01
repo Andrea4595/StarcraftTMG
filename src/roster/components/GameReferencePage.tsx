@@ -12,7 +12,7 @@ import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import '../gameReference.css'
 
-/** 게임 레퍼런스 카드 목록에서 상세 모달을 띄울 수 있는 건 유닛뿐이다 (택티컬/팩션 카드는 클릭해도
+/** 플레이 모드 카드 목록에서 상세 모달을 띄울 수 있는 건 유닛뿐이다 (택티컬/팩션 카드는 클릭해도
  *  아무 반응이 없다 — 어빌리티 칩만으로 필요한 정보가 다 보여서, 카드 자체를 눌러 여는 상세 모달은
  *  더 이상 필요 없다) */
 export type ReferenceDetailTarget = { kind: 'unit'; entryId: string }
@@ -114,7 +114,15 @@ export function GameReferencePage({
           </div>
           <div className="game-ref-header-actions">
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
-            <button type="button" className="btn" onClick={() => store.resetGameState(roster.id)}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                if (window.confirm('이번 게임의 플레이 기록(유닛 스폰/사망, 카드 소모)을 모두 초기화할까요?')) {
+                  store.resetGameState(roster.id)
+                }
+              }}
+            >
               초기화
             </button>
             <button type="button" className="btn btn-danger" onClick={onClose}>

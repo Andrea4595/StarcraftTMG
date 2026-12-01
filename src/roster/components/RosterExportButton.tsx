@@ -4,6 +4,7 @@ import type { RaceData, Roster } from '../../types'
 import { Modal } from './Modal'
 import { RosterExportView, type ExportMode } from './RosterExportView'
 import { SimulatorExportGuide } from './SimulatorExportGuide'
+import { RosterShareModal } from './RosterShareModal'
 import { buildSimulatorExport } from '../rosterCalc'
 
 type ExportState =
@@ -35,6 +36,7 @@ function downloadJson(data: unknown, fileName: string) {
 export function RosterExportButton({ race, roster }: { race: RaceData; roster: Roster }) {
   const [state, setState] = useState<ExportState | null>(null)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -110,23 +112,48 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
       {state?.phase === 'choice' && (
         <Modal title="로스터 내보내기" onClose={() => setState(null)}>
           <div className="roster-export-choice">
+            <button
+              type="button"
+              className="roster-export-choice-option"
+              onClick={() => {
+                setState(null)
+                setShareOpen(true)
+              }}
+            >
+              <span className="roster-icon roster-export-choice-option-icon roster-icon-share" aria-hidden="true" />
+              <span className="roster-export-choice-option-text">
+                <span className="roster-export-choice-option-title">로스터 링크 공유</span>
+                <span className="roster-export-choice-option-desc">
+                  받은 사람이 열면 이 로스터가 그 사람의 앱에 자동으로 추가되는 링크를 만듭니다.
+                </span>
+              </span>
+            </button>
             <button type="button" className="roster-export-choice-option" onClick={() => startExport('detailed')}>
-              <span className="roster-export-choice-option-title">상세 로스터</span>
-              <span className="roster-export-choice-option-desc">
-                포함된 모든 진영/전술 카드와 유닛 카드의 상세 정보를 그대로 보여줍니다.
+              <span className="roster-icon roster-export-choice-option-icon roster-icon-export-detailed" aria-hidden="true" />
+              <span className="roster-export-choice-option-text">
+                <span className="roster-export-choice-option-title">상세 로스터</span>
+                <span className="roster-export-choice-option-desc">
+                  포함된 모든 진영/전술 카드와 유닛 카드의 상세 정보를 그대로 보여줍니다.
+                </span>
               </span>
             </button>
             <button type="button" className="roster-export-choice-option" onClick={() => startExport('simple')}>
-              <span className="roster-export-choice-option-title">간소화 로스터</span>
-              <span className="roster-export-choice-option-desc">
-                전술 카드 이름과, 유닛별로 선택한 업그레이드만 목록으로 보여줍니다.
+              <span className="roster-icon roster-export-choice-option-icon roster-icon-export-simple" aria-hidden="true" />
+              <span className="roster-export-choice-option-text">
+                <span className="roster-export-choice-option-title">간소화 로스터</span>
+                <span className="roster-export-choice-option-desc">
+                  전술 카드 이름과, 유닛별로 선택한 업그레이드만 목록으로 보여줍니다.
+                </span>
               </span>
             </button>
             <div className="roster-export-choice-row">
               <button type="button" className="roster-export-choice-option" onClick={downloadSimulatorData}>
-                <span className="roster-export-choice-option-title">시뮬레이터 연동 데이터</span>
-                <span className="roster-export-choice-option-desc">
-                  유닛의 특성/태그/능력(무기 포함)/스쿼드 정보 전체, 베이스 크기(mm), 위치 변환 여부, 범위 표시기 가이드라인, 배치되는 토큰, 진영/전술 카드 정보를 JSON 파일로 내보냅니다.
+                <span className="roster-icon roster-export-choice-option-icon roster-icon-export-data" aria-hidden="true" />
+                <span className="roster-export-choice-option-text">
+                  <span className="roster-export-choice-option-title">시뮬레이터 연동 데이터</span>
+                  <span className="roster-export-choice-option-desc">
+                    유닛의 특성/태그/능력(무기 포함)/스쿼드 정보 전체, 베이스 크기(mm), 위치 변환 여부, 범위 표시기 가이드라인, 배치되는 토큰, 진영/전술 카드 정보를 JSON 파일로 내보냅니다.
+                  </span>
                 </span>
               </button>
               <button
@@ -142,6 +169,8 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
           </div>
         </Modal>
       )}
+
+      {shareOpen && <RosterShareModal roster={roster} onClose={() => setShareOpen(false)} />}
 
       {guideOpen && (
         <Modal title="시뮬레이터 연동 데이터 안내" onClose={() => setGuideOpen(false)} className="modal-panel-guide">
