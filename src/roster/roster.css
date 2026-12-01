@@ -1640,9 +1640,8 @@ button.roster-slot-pill:hover {
 
 .roster-export-choice-option {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  gap: 12px;
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1661,6 +1660,37 @@ button.roster-slot-pill:hover {
 .roster-export-choice-option:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* 옵션 왼쪽의 아이콘. .roster-icon 마스크 방식이라 글자색(currentColor)으로 칠해진다 */
+.roster-export-choice-option-icon {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  opacity: 0.85;
+}
+
+.roster-export-choice-option-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roster-icon-export-detailed {
+  -webkit-mask-image: url('./assets/exportDetailed.svg');
+  mask-image: url('./assets/exportDetailed.svg');
+}
+
+.roster-icon-export-simple {
+  -webkit-mask-image: url('./assets/exportSimple.svg');
+  mask-image: url('./assets/exportSimple.svg');
+}
+
+.roster-icon-export-data {
+  -webkit-mask-image: url('./assets/exportData.svg');
+  mask-image: url('./assets/exportData.svg');
 }
 
 .roster-export-choice-option-title {
