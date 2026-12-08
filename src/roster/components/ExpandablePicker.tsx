@@ -91,7 +91,7 @@ export function ExpandablePicker<T extends string | number>({
   return (
     <div
       ref={rootRef}
-      className={`xp ${open ? 'xp-open' : ''} ${className ?? ''}`}
+      className={`xp ${open ? 'xp-open' : ''} ${leading ? 'xp-has-leading' : ''} ${className ?? ''}`}
       style={style}
       role="group"
       aria-label={ariaLabel}

@@ -161,11 +161,21 @@
   border-radius: 999px;
   background: var(--code-bg);
   white-space: nowrap;
-  transition: box-shadow 0.2s;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
-.xp:not(.xp-open):hover {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chip-color, var(--accent)) 18%, transparent);
+/* 접혀 있을 땐 바깥 상자를 숨기고 칩만 보인다 */
+.xp:not(.xp-open) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.xp:not(.xp-open):hover .xp-chip-active,
+.xp:not(.xp-open):hover .xp-leading {
+  filter: brightness(1.06);
 }
 
 .xp-open {
@@ -200,16 +210,32 @@
     color 0.15s;
 }
 
-/* 상자 맨 왼쪽 레이블 칸 (예: 광물 아이콘) */
+/*
+  상자 맨 왼쪽 레이블 칸 (예: 광물 아이콘).
+  펼쳤을 땐 상자 안 맨 왼쪽에 따로 서 있고, 접혔을 땐 현재 값 칩과 같은 색으로 이어 붙어 한 알약처럼 보인다.
+*/
 .xp-leading {
   display: inline-flex;
   align-items: center;
-  padding: 0 6px 0 8px;
-  cursor: pointer;
+  align-self: stretch;
+  padding: 0 6px 0 10px;
+  border-radius: 999px 0 0 999px;
+  color: #5b9dff;
+  background: transparent;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
 
-.xp-open .xp-leading {
-  cursor: default;
+.xp:not(.xp-open) .xp-leading {
+  cursor: pointer;
+  color: #111;
+  background: var(--chip-color, var(--accent));
+}
+
+.xp-has-leading:not(.xp-open) .xp-chip-active {
+  border-radius: 0 999px 999px 0;
+  padding-left: 2px;
 }
 
 /* 접혀서 숨은 칩 */
@@ -240,8 +266,11 @@ button.xp-chip:focus-visible {
   color: #111;
 }
 
+/* 아직 값이 없을 때의 칩: 상자가 숨어 있어도 버튼으로 보이게 옅은 알약 모양 */
 .xp-chip-placeholder {
   font-weight: 600;
+  background: var(--code-bg);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .xp-chip-custom,
