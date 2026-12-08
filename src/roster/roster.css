@@ -101,72 +101,176 @@
 /* 종족/미네랄 예산: 로스터의 가장 상위 속성이라 같은 줄에 나란히 배치 */
 .roster-top-row {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
   margin-bottom: 12px;
 }
 
-/* 종족 선택: 광물 예산 프리셋과 같은 알약형 버튼 그룹. 각 버튼은 --race-color(종족 테마색)를 쓴다 */
-.roster-race-picker {
-  flex: 1;
+/* 광물 예산 / 종족: 라벨 + 확장형 선택 버튼 */
+.roster-top-field {
   display: flex;
-  padding: 3px;
+  align-items: center;
+  gap: 10px;
+}
+
+.roster-top-field-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.roster-race-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--chip-color);
+  flex-shrink: 0;
+}
+
+.xp-chip-active .roster-race-dot {
+  background: #111;
+}
+
+.roster-mineral-cap-input {
+  width: 64px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.roster-mineral-cap-input:focus {
+  outline: none;
+}
+
+.roster-mineral-cap-input::-webkit-outer-spin-button,
+.roster-mineral-cap-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/*
+  ExpandablePicker: 평소엔 현재 값 칩 하나만 담은 알약 버튼(.xp-trigger).
+  누르면 같은 모양의 그룹(.xp-menu)이 버튼 위에 겹쳐 그려지고, clip-path로 버튼 영역만 보이던 상태에서
+  좌우로 펼쳐진다. 고르면 고른 칩 쪽으로 좁아지며(clip-path + translateX) 버튼으로 돌아간다.
+  칩 강조색은 --chip-color (없으면 기본 강조색).
+*/
+.xp {
+  position: relative;
+  display: inline-flex;
+}
+
+.xp-box {
+  display: inline-flex;
+  align-items: center;
   gap: 2px;
+  padding: 3px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--code-bg);
+  white-space: nowrap;
 }
 
-.roster-race-option {
-  flex: 1;
+.xp-trigger {
+  font: inherit;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+
+.xp-trigger:hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chip-color, var(--accent)) 18%, transparent);
+}
+
+.xp-trigger:focus-visible {
+  outline: 2px solid var(--chip-color, var(--accent));
+  outline-offset: 2px;
+}
+
+.xp-menu {
+  position: absolute;
+  top: 0;
+  z-index: 30;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  clip-path: inset(0 var(--xp-clip-r) 0 var(--xp-clip-l) round 999px);
+  transform: translateX(var(--xp-dx));
+}
+
+.xp-menu-measuring {
+  visibility: hidden;
+}
+
+.xp-menu-open,
+.xp-menu-closing {
+  transition:
+    clip-path 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.22s;
+}
+
+.xp-menu-closing {
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.xp-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
+  min-height: 28px;
+  box-sizing: border-box;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text);
-  padding: 5px 12px;
+  padding: 4px 14px;
   font: inherit;
   font-size: 14px;
   font-weight: 700;
-  cursor: pointer;
+  font-variant-numeric: tabular-nums;
   transition:
     background-color 0.15s,
-    color 0.15s,
-    box-shadow 0.15s;
+    color 0.15s;
 }
 
-/* 종족 색 점: 고르기 전에도 어떤 종족인지 색으로 알 수 있게 한다 */
-.roster-race-option::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--race-color);
-  flex-shrink: 0;
+button.xp-chip {
+  cursor: pointer;
 }
 
-.roster-race-option:hover {
+.xp-menu button.xp-chip:hover {
   color: var(--text-h);
-  background: color-mix(in srgb, var(--race-color) 12%, transparent);
+  background: color-mix(in srgb, var(--chip-color, var(--accent)) 14%, transparent);
 }
 
-.roster-race-option:focus-visible {
-  outline: 2px solid var(--race-color);
-  outline-offset: 1px;
+.xp-menu button.xp-chip:focus-visible {
+  outline: 2px solid var(--chip-color, var(--accent));
+  outline-offset: -2px;
 }
 
-.roster-race-option-active,
-.roster-race-option-active:hover {
-  background: var(--race-color);
+.xp-chip-active,
+.xp-menu button.xp-chip-active:hover {
+  background: var(--chip-color, var(--accent));
   color: #111;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-  cursor: default;
 }
 
-.roster-race-option-active::before {
-  background: #111;
+.xp-chip-placeholder {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.xp-chip-custom {
+  padding-inline: 10px;
+}
+
+.xp-chip-editor {
+  padding-inline: 10px;
 }
 
 .roster-empty-state {
@@ -295,136 +399,6 @@
   padding: 10px 16px 8px;
   border-bottom: 1px solid var(--border);
 }
-
-/* 광물 예산: 라벨 · 프리셋 버튼(500/1000/2000) · 직접 입력칸. 종족을 고르면 --mineral-cap-color가 종족 테마색으로 지정된다 */
-.roster-mineral-cap {
-  --mc-color: var(--mineral-cap-color, var(--accent));
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  font-size: 13px;
-}
-
-.roster-mineral-cap-label {
-  font-weight: 700;
-  color: var(--text-h);
-  white-space: nowrap;
-  margin-right: auto;
-}
-
-.roster-mineral-cap-presets {
-  display: inline-flex;
-  padding: 3px;
-  gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--code-bg);
-}
-
-.roster-mineral-cap-preset {
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  padding: 4px 12px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition:
-    background-color 0.15s,
-    color 0.15s,
-    box-shadow 0.15s;
-}
-
-.roster-mineral-cap-preset:hover {
-  color: var(--text-h);
-}
-
-.roster-mineral-cap-preset:focus-visible {
-  outline: 2px solid var(--mc-color);
-  outline-offset: 1px;
-}
-
-.roster-mineral-cap-preset-active,
-.roster-mineral-cap-preset-active:hover {
-  background: var(--mc-color);
-  color: #111;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-}
-
-.roster-mineral-cap-input {
-  width: 84px;
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-h);
-  padding: 6px 12px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  appearance: textfield;
-  -moz-appearance: textfield;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-
-.roster-mineral-cap-input::-webkit-outer-spin-button,
-.roster-mineral-cap-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.roster-mineral-cap-input:focus {
-  outline: none;
-  border-color: var(--mc-color);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-color) 22%, transparent);
-}
-
-/* 좁은 화면에서는 광물 예산 줄과 종족 선택을 두 줄로 나눈다 */
-@media (max-width: 640px) {
-  .roster-top-row {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  .roster-top-row > .roster-mineral-cap,
-  .roster-top-row > .roster-race-picker {
-    flex: 1 1 100%;
-  }
-
-  .roster-race-option {
-    min-width: 0;
-    padding: 5px 6px;
-    gap: 5px;
-    font-size: 13px;
-  }
-
-  /* 아주 좁은 화면(폭 320px 등)에서는 입력칸이 다음 줄로 넘어가 남은 폭을 채운다 */
-  .roster-mineral-cap {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .roster-mineral-cap-preset {
-    padding: 4px 9px;
-  }
-
-  .roster-mineral-cap-input {
-    flex: 1 1 64px;
-    width: auto;
-    min-width: 64px;
-    padding: 6px;
-  }
-}
-
 
 .roster-budget-over {
   color: #f87171;
@@ -1792,6 +1766,13 @@ button.roster-slot-pill:hover {
   width: 16.8px;
   -webkit-mask-image: url('./assets/faq.svg');
   mask-image: url('./assets/faq.svg');
+}
+
+.roster-icon-pencil {
+  width: 14px;
+  height: 14px;
+  -webkit-mask-image: url('./assets/pencil.svg');
+  mask-image: url('./assets/pencil.svg');
 }
 
 .roster-icon-credit {

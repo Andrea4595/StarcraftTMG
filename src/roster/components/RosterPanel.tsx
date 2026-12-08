@@ -26,6 +26,7 @@ import { UnitModal } from './UnitModal'
 import { UnitConfigureView } from './UnitConfigureView'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
+import { ExpandablePicker } from './ExpandablePicker'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 
 type ModalState =
@@ -49,6 +50,45 @@ function ResourceSquares({ count }: { count: number }) {
 /** 광물 예산 빠른 설정 버튼 값 */
 const MINERAL_CAP_PRESETS = [500, 1000, 2000] as const
 
+/** 광물 예산 직접 입력칸. 입력하는 대로 바로 반영하고, Enter/Esc/포커스 이탈 시 편집을 마친다 */
+function MineralCapEditor({
+  initial,
+  onChange,
+  onDone,
+}: {
+  initial: number
+  onChange: (cap: number) => void
+  onDone: () => void
+}) {
+  const [text, setText] = useState(String(initial))
+  return (
+    <input
+      className="roster-mineral-cap-input"
+      type="number"
+      inputMode="numeric"
+      min={0}
+      step={50}
+      aria-label="광물 예산 직접 입력"
+      autoFocus
+      value={text}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        setText(e.target.value)
+        const cap = Number(e.target.value)
+        if (e.target.value !== '' && Number.isInteger(cap) && cap >= 0) onChange(cap)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          onDone()
+        }
+      }}
+      onBlur={onDone}
+    />
+  )
+}
+
 export function RosterPanel({
   races,
   race,
@@ -67,52 +107,48 @@ export function RosterPanel({
   return (
     <div className="roster-panel">
       <div className="roster-top-row">
-        <div
-          className="roster-mineral-cap"
-          style={race ? ({ '--mineral-cap-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
-        >
-          <span className="roster-mineral-cap-label">광물 예산</span>
-          <div className="roster-mineral-cap-presets" role="group" aria-label="광물 예산 프리셋">
-            {MINERAL_CAP_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                className={`roster-mineral-cap-preset ${roster.mineralCap === preset ? 'roster-mineral-cap-preset-active' : ''}`}
-                aria-pressed={roster.mineralCap === preset}
-                onClick={() => store.setMineralCap(roster.id, preset)}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-          <input
-            className="roster-mineral-cap-input"
-            type="number"
-            min={0}
-            step={50}
-            aria-label="광물 예산"
+        <div className="roster-top-field">
+          <span className="roster-top-field-label">광물 예산</span>
+          <ExpandablePicker
+            ariaLabel={`광물 예산: ${roster.mineralCap}`}
+            style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
+            options={MINERAL_CAP_PRESETS.map((preset) => ({ value: preset, label: preset }))}
             value={roster.mineralCap}
-            onChange={(e) => store.setMineralCap(roster.id, Number(e.target.value))}
+            onChange={(cap) => store.setMineralCap(roster.id, cap)}
+            custom={{
+              active: !MINERAL_CAP_PRESETS.some((preset) => preset === roster.mineralCap),
+              label: roster.mineralCap,
+              ariaLabel: '광물 예산 직접 입력',
+              icon: <span className="roster-icon roster-icon-pencil" aria-hidden="true" />,
+              renderEditor: (done) => (
+                <MineralCapEditor
+                  initial={roster.mineralCap}
+                  onChange={(cap) => store.setMineralCap(roster.id, cap)}
+                  onDone={done}
+                />
+              ),
+            }}
           />
         </div>
-        <div className="roster-race-picker" role="radiogroup" aria-label="종족 선택">
-          {races.map((r) => {
-            const active = roster.raceId === r.id
-            return (
-              <button
-                key={r.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                className={`roster-race-option ${active ? 'roster-race-option-active' : ''}`}
-                style={{ '--race-color': RACE_THEME_COLORS[r.id] } as CSSProperties}
-                // 종족을 바꾸면 카드/유닛 선택이 초기화되므로, 이미 고른 종족을 다시 눌렀을 때는 아무것도 하지 않는다
-                onClick={() => !active && store.setRosterRace(roster.id, r.id)}
-              >
-                {r.name}
-              </button>
-            )
-          })}
+        <div className="roster-top-field">
+          <span className="roster-top-field-label">종족</span>
+          <ExpandablePicker
+            ariaLabel={`종족: ${race?.name ?? '선택 안 됨'}`}
+            placeholder="종족 선택"
+            options={races.map((r) => ({
+              value: r.id,
+              label: (
+                <>
+                  <span className="roster-race-dot" aria-hidden="true" />
+                  {r.name}
+                </>
+              ),
+              style: { '--chip-color': RACE_THEME_COLORS[r.id] } as CSSProperties,
+            }))}
+            value={roster.raceId}
+            // 종족을 바꾸면 카드/유닛 선택이 초기화된다. 같은 종족을 다시 고르면 ExpandablePicker가 onChange를 부르지 않는다
+            onChange={(raceId) => store.setRosterRace(roster.id, raceId)}
+          />
         </div>
       </div>
 
