@@ -9,6 +9,8 @@ import { localizeTag } from './tagLabels'
 import { useLang, useLocalize } from '../../LangContext'
 import { unitForLabelResolver, unitRequiredFactionCardId } from '../../roster/rosterCalc'
 import { WaveBadge } from './WaveBadge'
+import { CardArt } from './CardArt'
+import { cardImageUrl } from './cardImages'
 
 export function UnitCardView({
   unit,
@@ -52,6 +54,9 @@ export function UnitCardView({
 
   return (
     <div className="game-card">
+      <div className="card-art-detail-top">
+      <CardArt src={cardImageUrl(unit.id)} className="card-art-detail" label={lang === 'en' ? 'Unit photo' : '유닛 사진'} />
+      <div className="card-art-detail-main">
       <div className="card-header">
         <div className="card-header-main">
           <div className="card-title-row">
@@ -84,6 +89,8 @@ export function UnitCardView({
             <div className="card-pts-badge card-pts-badge-header">PTS: {pts}</div>
           </div>
         </div>
+      </div>
+      </div>
       </div>
 
       {abilitiesOverride ? (

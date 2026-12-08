@@ -2449,3 +2449,66 @@ button.roster-slot-pill:hover {
   background: transparent;
   color: inherit;
 }
+
+/* ===== 유닛 사진/카드 일러스트 (CardArt) =====
+   이미지가 없을 때는 종족/유닛 색의 줄무늬 자리표시를 그리고, 이미지가 있을 때도 로딩 중 배경으로 그대로 쓴다.
+   이미지는 영역을 꽉 채우도록 잘라서(cover) 보여준다 */
+.card-art {
+  --art-color: var(--chip-color, #7c8799);
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='rgba(255,255,255,.55)'%3E%3Ccircle cx='12' cy='6.5' r='3.6'/%3E%3Cpath d='M4.5 23 L6 13.5 Q7 11 12 11 Q17 11 18 13.5 L19.5 23 Z'/%3E%3C/svg%3E") center 40% / 46% auto no-repeat,
+    repeating-linear-gradient(135deg, transparent 0 7px, rgba(255,255,255,.07) 7px 14px),
+    linear-gradient(160deg, color-mix(in srgb, var(--art-color) 70%, #1b2030), color-mix(in srgb, var(--art-color) 25%, #11141d));
+  transition: filter .2s, opacity .2s;
+}
+img.card-art {
+  object-fit: cover;
+  object-position: center 25%;
+}
+.card-art[data-label]::after {
+  content: attr(data-label);
+  position: absolute; left: 0; right: 0; bottom: 6px;
+  text-align: center; font-size: 10px; font-weight: 600; letter-spacing: .02em;
+  color: rgba(255,255,255,.8);
+}
+/* 1. 유닛 선택 창: 위에 배너 */
+.card-art-unit-banner { height: 120px; margin: -12px -12px 0; background-size: auto 62%, auto, auto; background-position: center 30%, 0 0, 0 0; }
+/* 2. 로스터/게임 모드 유닛 카드: 왼쪽 세로 전체 */
+.card-art-has-side { position: relative; padding-left: 104px !important; min-height: 120px; overflow: hidden; }
+.card-art-side { position: absolute; left: 0; top: 0; bottom: 0; width: 92px; border-radius: 0; background-size: 60% auto, auto, auto; background-position: center 35%, 0 0, 0 0; }
+@media (max-width: 600px) {
+  .card-art-has-side { padding-left: 10px !important; padding-top: 0 !important; }
+  .card-art-side { position: static; width: auto; height: 130px; margin: 0 -10px 8px; background-size: auto 60%, auto, auto;
+    -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+}
+/* 3. 유닛 상세: 기본 스탯 영역만 왼쪽 채움 */
+.card-art-detail-top { display: flex; align-items: stretch; border-bottom: 1px solid rgba(255,255,255,.08); }
+.card-art-detail { width: 150px; flex-shrink: 0; border-radius: 0; min-height: 180px; background-size: 50% auto, auto, auto; }
+.card-art-detail-main { flex: 1; min-width: 0; }
+@media (max-width: 600px) {
+  .card-art-detail-top { display: block; }
+  .card-art-detail { width: auto; height: 200px; background-size: auto 55%, auto, auto; }
+}
+/* 4. 진영 카드 단계 */
+.faction-step-tile { overflow: hidden; }
+.card-art-banner { height: 110px; margin: -12px -14px 2px; border-radius: 0; background-size: 22% auto, auto, auto;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); mask-image: linear-gradient(to bottom, #000 60%, transparent); }
+/* 5. 전술 카드 칩 */
+/* 6. 플레이 모드 */
+.game-ref-card-item { display: flex; gap: 10px; align-items: stretch; }
+.card-art-ref-card { width: 48px; min-height: 48px; }
+.roster-entry-dead .card-art, .game-ref-card-item-consumed .card-art { filter: grayscale(1); opacity: .45; }
+
+/* 5'. 전술 카드 버블: 능력 줄까지 왼쪽 큰 이미지 */
+.card-art-chip { display: grid !important; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; padding-left: 4px !important; }
+.card-art-chip > :not(.card-art-chip-art) { grid-column: 2; }
+.card-art-chip > .card-art-chip-art { grid-column: 1; grid-row: 1 / span 2; width: 52px; height: 52px; align-self: stretch; height: auto; min-height: 52px; border-radius: 5px; background-size: 60% auto, auto, auto; }
+/* 7. 게이지: 이름 대신 정사각형 이미지 + 개수 */
+.card-art-gauge-item { position: absolute; left: 2px; top: 0; bottom: 0; z-index: 1; display: inline-flex; align-items: center; gap: 4px; }
+.card-art-gauge-img { width: 18px; height: 18px; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); background-size: 80% auto, auto, auto; background-position: center 30%, 0 0, 0 0; }
+.card-art-gauge-count { font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }

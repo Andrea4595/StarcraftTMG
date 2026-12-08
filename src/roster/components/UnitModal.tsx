@@ -17,6 +17,8 @@ import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { BudgetGauge, mineralGaugeSegments } from './BudgetGauge'
 import { WaveBadge } from '../../components/card/WaveBadge'
+import { CardArt } from '../../components/card/CardArt'
+import { cardImageUrl } from '../../components/card/cardImages'
 
 /**
  * 유닛 선택 모달. 스쿼드 크기마다 (−) 개수 (+)로 바로 넣고 뺄 수 있고, 추가해도 창이 닫히지 않는다.
@@ -78,6 +80,11 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
               className={`game-card unit-picker-tile ${dimmed ? 'unit-picker-tile-disabled' : ''}`}
               style={typeColor ? { borderLeftWidth: 3, borderLeftColor: typeColor } : undefined}
             >
+              <CardArt
+                src={cardImageUrl(unit.id)}
+                className="card-art-banner card-art-unit-banner"
+                label={lang === 'en' ? 'Unit photo' : '유닛 사진'}
+              />
               <div className="unit-picker-name">
                 {unitName}
                 {unit.isUnique && <span className="card-unique-badge">UNIQUE</span>}

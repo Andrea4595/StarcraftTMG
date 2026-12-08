@@ -21,6 +21,8 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef, type UpgradeToggleRef, type WeaponSummaryInput } from './AbilityChipsRow'
 import { SquadTierSelector } from './SquadTierSelector'
 import { WaveBadge } from '../../components/card/WaveBadge'
+import { CardArt } from '../../components/card/CardArt'
+import { cardImageUrl } from '../../components/card/cardImages'
 
 const isNonSummaryWeapon = (a: Ability) => !(a.kind === 'weapon' && (a.phase === 'Assault' || a.phase === 'Combat'))
 
@@ -101,8 +103,9 @@ export function UnitEntryRow({
 
   return (
     <div
-      className={`roster-entry ${factionMismatch ? 'roster-entry-faction-mismatch' : ''} ${!interactive && entry.dead ? 'roster-entry-dead' : ''}`}
+      className={`roster-entry card-art-has-side ${factionMismatch ? 'roster-entry-faction-mismatch' : ''} ${!interactive && entry.dead ? 'roster-entry-dead' : ''}`}
     >
+      <CardArt src={cardImageUrl(unit.id)} className="card-art-side" />
       <div className="roster-entry-header">
         <div className="roster-entry-title">
           <span className="roster-entry-name">{localize(unit.name)}</span>

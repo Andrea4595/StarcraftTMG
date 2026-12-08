@@ -6,6 +6,8 @@ import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { WaveBadge } from '../../components/card/WaveBadge'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 import { CardCapacityMeta } from './TacticalCardModal'
+import { CardArt } from '../../components/card/CardArt'
+import { cardImageUrl } from '../../components/card/cardImages'
 
 /**
  * 단계 안내의 세 번째 단계: 종족을 고른 뒤 진영 카드를 고른다.
@@ -54,6 +56,11 @@ export function FactionCardStep({
                 }
               }}
             >
+              <CardArt
+                src={cardImageUrl(card.id)}
+                className="card-art-banner"
+                label={t('진영 카드 일러스트', 'Faction card art')}
+              />
               <div className="faction-step-tile-name">
                 {name}
                 {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}

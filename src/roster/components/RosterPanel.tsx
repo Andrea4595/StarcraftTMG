@@ -30,6 +30,8 @@ import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
 import { FactionCardStep } from './FactionCardStep'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
+import { CardArt } from '../../components/card/CardArt'
+import { cardImageUrl } from '../../components/card/cardImages'
 
 type ModalState =
   | { kind: 'tactical'; focusCardId?: string }
@@ -353,7 +355,7 @@ function RosterPanelBody({
       <div className="roster-tactical-list">
         {factionCard ? (
           <div
-            className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-clickable"
+            className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-clickable card-art-chip"
             role="button"
             tabIndex={0}
             onClick={() => setModal({ kind: 'tactical', focusCardId: factionCard.id })}
@@ -362,6 +364,7 @@ function RosterPanelBody({
                 setModal({ kind: 'tactical', focusCardId: factionCard.id })
             }}
           >
+            <CardArt src={cardImageUrl(factionCard.id)} className="card-art-chip-art" />
             <div className="roster-tactical-chip-header">
               <ResourceSquares count={factionCard.resource} />
               {localize(factionCard.name)}
@@ -403,7 +406,7 @@ function RosterPanelBody({
           const cardName = card ? localize(card.name) : id
           return (
             <div
-              className="roster-tactical-chip roster-tactical-chip-clickable"
+              className="roster-tactical-chip roster-tactical-chip-clickable card-art-chip"
               key={id}
               role="button"
               tabIndex={0}
@@ -412,6 +415,7 @@ function RosterPanelBody({
                 if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'tactical', focusCardId: id })
               }}
             >
+              <CardArt src={cardImageUrl(id)} className="card-art-chip-art" />
               <div className="roster-tactical-chip-header">
                 {card && <ResourceSquares count={card.resource} />}
                 {cardName}

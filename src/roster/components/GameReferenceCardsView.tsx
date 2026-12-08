@@ -7,6 +7,8 @@ import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitEntryRow } from './UnitEntryRow'
 import { SpawnSupplyBar, spawnAnchorId } from './SpawnSupplyBar'
 import type { ReferenceDetailTarget, ReferenceTab } from './GameReferencePage'
+import { CardArt } from '../../components/card/CardArt'
+import { cardImageUrl } from '../../components/card/cardImages'
 
 /** '전체 복구'를 한 번 누른 뒤 두 번째 누름을 기다리는 시간 */
 const RESTORE_ARM_MS = 3000
@@ -92,6 +94,7 @@ export function GameReferenceCardsView({
               return (
                 <li key={key}>
                   <div className={`game-ref-item game-ref-item-static game-ref-card-item ${consumed ? 'game-ref-card-item-consumed' : ''}`}>
+                    <CardArt src={cardImageUrl(card.id)} className="card-art-ref-card" />
                     <div className="game-ref-card-item-content">
                       <div className="game-ref-item-row">
                         <span className="game-ref-supply">
