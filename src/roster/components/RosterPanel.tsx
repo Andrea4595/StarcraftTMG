@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
+import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { useLocalize } from '../../LangContext'
 import {
   findFactionCard,
@@ -25,6 +26,9 @@ import { UnitModal } from './UnitModal'
 import { UnitConfigureView } from './UnitConfigureView'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
+import { ExpandablePicker } from './ExpandablePicker'
+import { MineralIcon } from './MineralIcon'
+import { FactionCardStep } from './FactionCardStep'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 
 type ModalState =
@@ -45,6 +49,48 @@ function ResourceSquares({ count }: { count: number }) {
   )
 }
 
+/** 광물 예산 빠른 설정 버튼 값 */
+const MINERAL_CAP_PRESETS = [500, 1000, 2000] as const
+
+/** 광물 예산 직접 입력칸. 입력하는 대로 바로 반영하고, Enter/Esc/포커스 이탈 시 편집을 마친다 */
+function MineralCapEditor({
+  initial,
+  onChange,
+  onDone,
+}: {
+  initial: number
+  onChange: (cap: number) => void
+  onDone: () => void
+}) {
+  const [text, setText] = useState(String(initial))
+  return (
+    <input
+      className="roster-mineral-cap-input"
+      type="number"
+      inputMode="numeric"
+      min={0}
+      step={50}
+      aria-label="광물 예산 직접 입력"
+      autoFocus
+      value={text}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        setText(e.target.value)
+        const cap = Number(e.target.value)
+        if (e.target.value !== '' && Number.isInteger(cap) && cap >= 0) onChange(cap)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          onDone()
+        }
+      }}
+      onBlur={onDone}
+    />
+  )
+}
+
 export function RosterPanel({
   races,
   race,
@@ -59,39 +105,86 @@ export function RosterPanel({
   onSelectAbility: (ref: AbilitySelectionRef) => void
 }) {
   const store = useRosterStore()
+  // 처음 쓰는 사람을 위한 단계 안내: 광물 예산 → 종족 → 진영 카드 → 나머지 정보 순서로 하나씩 보여준다.
+  // "이 로스터의 광물 예산을 골랐는지"는 저장(클라우드/공유 링크) 스키마를 건드리지 않도록 화면 상태로만 기억한다.
+  // 종족과 진영 카드가 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
+  const [mineralPickedIds, setMineralPickedIds] = useState<ReadonlySet<string>>(() => new Set())
+  const step: 'mineral' | 'race' | 'faction' | 'done' = race
+    ? roster.factionCardId
+      ? 'done'
+      : 'faction'
+    : mineralPickedIds.has(roster.id)
+      ? 'race'
+      : 'mineral'
+  const markMineralPicked = () =>
+    setMineralPickedIds((prev) => (prev.has(roster.id) ? prev : new Set(prev).add(roster.id)))
 
   return (
     <div className="roster-panel">
       <div className="roster-top-row">
-        <label className="roster-mineral-cap">
-          광물 예산
-          <input
-            type="number"
-            min={0}
+        <div className="roster-top-field">
+          <ExpandablePicker
+            ariaLabel={`광물 예산: ${roster.mineralCap}`}
+            leading={<MineralIcon size={20} title="광물 예산" />}
+            style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
+            options={MINERAL_CAP_PRESETS.map((preset) => ({ value: preset, label: preset }))}
             value={roster.mineralCap}
-            onChange={(e) => store.setMineralCap(roster.id, Number(e.target.value))}
+            onChange={(cap) => store.setMineralCap(roster.id, cap)}
+            // key: 로스터를 바꾸면 펼침 상태도 새로 시작한다
+            key={`mineral-${roster.id}`}
+            autoOpen={step === 'mineral'}
+            onPicked={markMineralPicked}
+            custom={{
+              active: !MINERAL_CAP_PRESETS.some((preset) => preset === roster.mineralCap),
+              label: roster.mineralCap,
+              ariaLabel: '광물 예산 직접 입력',
+              icon: <span className="roster-icon roster-icon-pencil" aria-hidden="true" />,
+              renderEditor: (done) => (
+                <MineralCapEditor
+                  initial={roster.mineralCap}
+                  onChange={(cap) => store.setMineralCap(roster.id, cap)}
+                  onDone={done}
+                />
+              ),
+            }}
           />
-        </label>
-        <select
-          className="roster-race-select"
-          value={roster.raceId ?? ''}
-          onChange={(e) => store.setRosterRace(roster.id, e.target.value)}
-        >
-          <option value="" disabled>
-            종족 선택
-          </option>
-          {races.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
+        </div>
+        {step !== 'mineral' && (
+        <div className="roster-top-field roster-step-reveal">
+          <ExpandablePicker
+            key={`race-${roster.id}`}
+            autoOpen={step === 'race'}
+            ariaLabel={`종족: ${race?.name ?? '선택 안 됨'}`}
+            placeholder="종족 선택"
+            style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
+            options={races.map((r) => ({
+              value: r.id,
+              label: (
+                <>
+                  <span className="roster-race-dot" aria-hidden="true" />
+                  {r.name}
+                </>
+              ),
+              style: { '--chip-color': RACE_THEME_COLORS[r.id] } as CSSProperties,
+            }))}
+            value={roster.raceId}
+            // 종족을 바꾸면 카드/유닛 선택이 초기화된다. 같은 종족을 다시 고르면 ExpandablePicker가 onChange를 부르지 않는다
+            onChange={(raceId) => store.setRosterRace(roster.id, raceId)}
+          />
+        </div>
+        )}
       </div>
 
-      {!race ? (
-        <div className="roster-empty">종족을 선택하면 예산/슬롯 정보와 카드 선택이 표시됩니다.</div>
+      {step === 'mineral' ? (
+        <div className="roster-empty roster-step-hint">먼저 이번 게임의 광물 예산을 골라 주세요.</div>
+      ) : !race ? (
+        <div className="roster-empty roster-step-hint">이제 플레이할 종족을 골라 주세요.</div>
+      ) : step === 'faction' ? (
+        <FactionCardStep race={race} roster={roster} onSelectAbility={onSelectAbility} />
       ) : (
-        <RosterPanelBody race={race} roster={roster} onSelectAbility={onSelectAbility} />
+        <div className="roster-step-reveal">
+          <RosterPanelBody race={race} roster={roster} onSelectAbility={onSelectAbility} />
+        </div>
       )}
     </div>
   )
