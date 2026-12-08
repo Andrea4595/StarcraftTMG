@@ -111,14 +111,12 @@
 .roster-top-field {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .roster-top-field-label {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-h);
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
 }
 
 .roster-race-dot {
@@ -250,10 +248,6 @@ button.xp-chip:focus-visible {
 
 /* 좁은 화면: 펼쳤을 때 화면 폭을 넘지 않도록 칩을 촘촘하게 */
 @media (max-width: 480px) {
-  .roster-top-field {
-    gap: 8px;
-  }
-
   .xp-chip {
     gap: 4px;
     padding: 4px 8px;

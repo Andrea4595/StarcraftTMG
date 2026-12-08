@@ -27,6 +27,7 @@ import { UnitConfigureView } from './UnitConfigureView'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { ExpandablePicker } from './ExpandablePicker'
+import { MineralIcon } from './MineralIcon'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 
 type ModalState =
@@ -108,7 +109,9 @@ export function RosterPanel({
     <div className="roster-panel">
       <div className="roster-top-row">
         <div className="roster-top-field">
-          <span className="roster-top-field-label">광물 예산</span>
+          <span className="roster-top-field-label" title="광물 예산">
+            <MineralIcon title="광물 예산" />
+          </span>
           <ExpandablePicker
             ariaLabel={`광물 예산: ${roster.mineralCap}`}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
@@ -131,7 +134,6 @@ export function RosterPanel({
           />
         </div>
         <div className="roster-top-field">
-          <span className="roster-top-field-label">종족</span>
           <ExpandablePicker
             ariaLabel={`종족: ${race?.name ?? '선택 안 됨'}`}
             placeholder="종족 선택"
