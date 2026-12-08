@@ -95,20 +95,25 @@ export function RosterPanel({
             onChange={(e) => store.setMineralCap(roster.id, Number(e.target.value))}
           />
         </div>
-        <select
-          className="roster-race-select"
-          value={roster.raceId ?? ''}
-          onChange={(e) => store.setRosterRace(roster.id, e.target.value)}
-        >
-          <option value="" disabled>
-            종족 선택
-          </option>
-          {races.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
+        <div className="roster-race-picker" role="radiogroup" aria-label="종족 선택">
+          {races.map((r) => {
+            const active = roster.raceId === r.id
+            return (
+              <button
+                key={r.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`roster-race-option ${active ? 'roster-race-option-active' : ''}`}
+                style={{ '--race-color': RACE_THEME_COLORS[r.id] } as CSSProperties}
+                // 종족을 바꾸면 카드/유닛 선택이 초기화되므로, 이미 고른 종족을 다시 눌렀을 때는 아무것도 하지 않는다
+                onClick={() => !active && store.setRosterRace(roster.id, r.id)}
+              >
+                {r.name}
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {!race ? (

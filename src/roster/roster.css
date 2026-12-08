@@ -105,15 +105,68 @@
   margin-bottom: 12px;
 }
 
-.roster-race-select {
+/* 종족 선택: 광물 예산 프리셋과 같은 알약형 버튼 그룹. 각 버튼은 --race-color(종족 테마색)를 쓴다 */
+.roster-race-picker {
   flex: 1;
+  display: flex;
+  padding: 3px;
+  gap: 2px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 999px;
+  background: var(--code-bg);
+}
+
+.roster-race-option {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: none;
+  border-radius: 999px;
   background: transparent;
   color: var(--text);
-  padding: 8px 10px;
-  font-size: 15px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 14px;
   font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+
+/* 종족 색 점: 고르기 전에도 어떤 종족인지 색으로 알 수 있게 한다 */
+.roster-race-option::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--race-color);
+  flex-shrink: 0;
+}
+
+.roster-race-option:hover {
+  color: var(--text-h);
+  background: color-mix(in srgb, var(--race-color) 12%, transparent);
+}
+
+.roster-race-option:focus-visible {
+  outline: 2px solid var(--race-color);
+  outline-offset: 1px;
+}
+
+.roster-race-option-active,
+.roster-race-option-active:hover {
+  background: var(--race-color);
+  color: #111;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  cursor: default;
+}
+
+.roster-race-option-active::before {
+  background: #111;
 }
 
 .roster-empty-state {
@@ -299,7 +352,7 @@
 .roster-mineral-cap-preset-active,
 .roster-mineral-cap-preset-active:hover {
   background: var(--mc-color);
-  color: #fff;
+  color: #111;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
@@ -343,8 +396,15 @@
   }
 
   .roster-top-row > .roster-mineral-cap,
-  .roster-top-row > .roster-race-select {
+  .roster-top-row > .roster-race-picker {
     flex: 1 1 100%;
+  }
+
+  .roster-race-option {
+    min-width: 0;
+    padding: 5px 6px;
+    gap: 5px;
+    font-size: 13px;
   }
 
   /* 아주 좁은 화면(폭 320px 등)에서는 입력칸이 다음 줄로 넘어가 남은 폭을 채운다 */
