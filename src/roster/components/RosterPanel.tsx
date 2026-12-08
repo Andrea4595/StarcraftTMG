@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
+import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { useLocalize } from '../../LangContext'
 import {
   findFactionCard,
@@ -45,6 +46,9 @@ function ResourceSquares({ count }: { count: number }) {
   )
 }
 
+/** 광물 예산 빠른 설정 버튼 값 */
+const MINERAL_CAP_PRESETS = [500, 1000, 2000] as const
+
 export function RosterPanel({
   races,
   race,
@@ -63,15 +67,34 @@ export function RosterPanel({
   return (
     <div className="roster-panel">
       <div className="roster-top-row">
-        <label className="roster-mineral-cap">
-          광물 예산
+        <div
+          className="roster-mineral-cap"
+          style={race ? ({ '--mineral-cap-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
+        >
+          <span className="roster-mineral-cap-label">광물 예산</span>
+          <div className="roster-mineral-cap-presets" role="group" aria-label="광물 예산 프리셋">
+            {MINERAL_CAP_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={`roster-mineral-cap-preset ${roster.mineralCap === preset ? 'roster-mineral-cap-preset-active' : ''}`}
+                aria-pressed={roster.mineralCap === preset}
+                onClick={() => store.setMineralCap(roster.id, preset)}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
           <input
+            className="roster-mineral-cap-input"
             type="number"
             min={0}
+            step={50}
+            aria-label="광물 예산"
             value={roster.mineralCap}
             onChange={(e) => store.setMineralCap(roster.id, Number(e.target.value))}
           />
-        </label>
+        </div>
         <select
           className="roster-race-select"
           value={roster.raceId ?? ''}

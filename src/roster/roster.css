@@ -243,17 +243,128 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* 광물 예산: 라벨 · 프리셋 버튼(500/1000/2000) · 직접 입력칸. 종족을 고르면 --mineral-cap-color가 종족 테마색으로 지정된다 */
 .roster-mineral-cap {
+  --mc-color: var(--mineral-cap-color, var(--accent));
   flex: 1;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 10px;
+  min-width: 0;
   font-size: 13px;
 }
 
-.roster-mineral-cap input {
-  width: 90px;
+.roster-mineral-cap-label {
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+  margin-right: auto;
 }
+
+.roster-mineral-cap-presets {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--code-bg);
+}
+
+.roster-mineral-cap-preset {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+
+.roster-mineral-cap-preset:hover {
+  color: var(--text-h);
+}
+
+.roster-mineral-cap-preset:focus-visible {
+  outline: 2px solid var(--mc-color);
+  outline-offset: 1px;
+}
+
+.roster-mineral-cap-preset-active,
+.roster-mineral-cap-preset-active:hover {
+  background: var(--mc-color);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.roster-mineral-cap-input {
+  width: 84px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-h);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.roster-mineral-cap-input::-webkit-outer-spin-button,
+.roster-mineral-cap-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.roster-mineral-cap-input:focus {
+  outline: none;
+  border-color: var(--mc-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-color) 22%, transparent);
+}
+
+/* 좁은 화면에서는 광물 예산 줄과 종족 선택을 두 줄로 나눈다 */
+@media (max-width: 640px) {
+  .roster-top-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .roster-top-row > .roster-mineral-cap,
+  .roster-top-row > .roster-race-select {
+    flex: 1 1 100%;
+  }
+
+  /* 아주 좁은 화면(폭 320px 등)에서는 입력칸이 다음 줄로 넘어가 남은 폭을 채운다 */
+  .roster-mineral-cap {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .roster-mineral-cap-preset {
+    padding: 4px 9px;
+  }
+
+  .roster-mineral-cap-input {
+    flex: 1 1 64px;
+    width: auto;
+    min-width: 64px;
+    padding: 6px;
+  }
+}
+
 
 .roster-budget-over {
   color: #f87171;
