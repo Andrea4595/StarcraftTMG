@@ -17,7 +17,7 @@ import {
 import { StatBoxes } from '../../components/card/StatBoxes'
 import { KeywordList } from '../../components/card/KeywordText'
 import { localizeTag } from '../../components/card/tagLabels'
-import { useLang, useLocalize } from '../../LangContext'
+import { useLang, useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef, type UpgradeToggleRef, type WeaponSummaryInput } from './AbilityChipsRow'
 import { SquadTierSelector } from './SquadTierSelector'
 import { WaveBadge } from '../../components/card/WaveBadge'
@@ -49,6 +49,7 @@ export function UnitEntryRow({
   interactive?: boolean
 }) {
   const store = useRosterStore()
+  const t = useT()
   const localize = useLocalize()
   const { lang } = useLang()
   const cost = unitEntryMineralCost(unit, entry)
@@ -120,7 +121,7 @@ export function UnitEntryRow({
             type="button"
             className="btn btn-danger roster-entry-remove"
             onClick={() => store.removeUnitEntry(roster.id, entry.id)}
-            aria-label="제거"
+            aria-label={t('제거', 'Remove')}
           >
             ✕
           </button>
@@ -135,7 +136,7 @@ export function UnitEntryRow({
             aria-pressed={!!entry.dead}
             onClick={() => store.toggleUnitDead(roster.id, entry.id)}
           >
-            사망
+            {t('사망', 'Dead')}
           </button>
         )}
         <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive={interactive} />
@@ -165,7 +166,7 @@ export function UnitEntryRow({
         )}
         <div className="roster-entry-footer-right">
           <button type="button" className="roster-entry-detail-btn" onClick={onShowDetail}>
-            유닛 상세
+            {t('유닛 상세', 'Unit details')}
           </button>
         </div>
       </div>

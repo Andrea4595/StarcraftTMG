@@ -1,6 +1,6 @@
 import type { RaceData, Roster } from '../../types'
 import { findUnit } from '../rosterCalc'
-import { useLocalize } from '../../LangContext'
+import { useLocalize, useT } from '../../LangContext'
 
 /** 서플라이 바의 버블을 눌렀을 때 스크롤해 갈 유닛 항목의 DOM id */
 export function spawnAnchorId(entryId: string): string {
@@ -15,6 +15,7 @@ export function spawnAnchorId(entryId: string): string {
  */
 export function SpawnSupplyBar({ race, roster }: { race: RaceData; roster: Roster }) {
   const localize = useLocalize()
+  const t = useT()
 
   const spawned = roster.units.flatMap((entry) => {
     const unit = findUnit(race, entry.unitId)
@@ -27,7 +28,7 @@ export function SpawnSupplyBar({ race, roster }: { race: RaceData; roster: Roste
   return (
     <div className="game-ref-spawn-bar">
       <span className="game-ref-spawn-total">
-        서플 <strong>{total}</strong>
+        {t('서플', 'Supply')} <strong>{total}</strong>
       </span>
       <div className="game-ref-spawn-bubbles">
         {spawned.map(({ entry, name, supply }) => (

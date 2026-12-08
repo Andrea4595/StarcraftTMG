@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '../../AuthContext'
 import { Modal } from './Modal'
+import { useT } from '../../LangContext'
 
 /**
  * 구글 공식 다색 "G" 마크. 다른 아이콘 버튼(내보내기/플레이 모드/크레딧)은 단색 PNG를 currentColor로
@@ -20,13 +21,14 @@ function GoogleGIcon() {
 export function AuthButton() {
   const { user, loading, signIn, signOut } = useAuth()
   const [open, setOpen] = useState(false)
+  const t = useT()
 
   // 최초 onAuthStateChanged 콜백이 오기 전까지는 아무것도 안 보여준다 (로그아웃 상태가 잠깐 깜빡이는 것 방지)
   if (loading) return null
 
   if (!user) {
     return (
-      <button type="button" className="btn roster-icon-btn" onClick={signIn} aria-label="Google 로그인" title="Google 로그인">
+      <button type="button" className="btn roster-icon-btn" onClick={signIn} aria-label={t('Google 로그인', 'Sign in with Google')} title={t('Google 로그인', 'Sign in with Google')}>
         <GoogleGIcon />
       </button>
     )
@@ -38,8 +40,8 @@ export function AuthButton() {
         type="button"
         className="btn roster-icon-btn"
         onClick={() => setOpen(true)}
-        aria-label="계정"
-        title={user.displayName ?? '계정'}
+        aria-label={t('계정', 'Account')}
+        title={user.displayName ?? t('계정', 'Account')}
       >
         {user.photoURL ? (
           <img className="roster-auth-avatar" src={user.photoURL} alt="" referrerPolicy="no-referrer" />
@@ -49,13 +51,13 @@ export function AuthButton() {
       </button>
 
       {open && (
-        <Modal title="계정" onClose={() => setOpen(false)} className="modal-panel-narrow">
+        <Modal title={t('계정', 'Account')} onClose={() => setOpen(false)} className="modal-panel-narrow">
           <div className="credit-modal">
             <p className="credit-modal-notice">
               {user.displayName}
               {user.email ? ` (${user.email})` : ''}
               <br />
-              로그인 중에는 이 계정으로 로스터가 자동으로 동기화됩니다.
+              {t('로그인 중에는 이 계정으로 로스터가 자동으로 동기화됩니다.', 'While signed in, your rosters sync automatically with this account.')}
             </p>
             <button
               type="button"
@@ -65,7 +67,7 @@ export function AuthButton() {
                 setOpen(false)
               }}
             >
-              로그아웃
+              {t('로그아웃', 'Sign out')}
             </button>
           </div>
         </Modal>

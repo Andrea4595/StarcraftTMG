@@ -37,7 +37,7 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
   const subHeader = (
     <>
       <BudgetGauge
-        label="광물"
+        label={lang === 'en' ? 'Minerals' : '광물'}
         kind="mineral"
         total={mineralTotal}
         cap={roster.mineralCap}
@@ -55,7 +55,7 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
     .map(({ unit }) => unit)
 
   return (
-    <Modal title="유닛 선택" subHeader={subHeader} onClose={onClose}>
+    <Modal title={lang === 'en' ? 'Select Units' : '유닛 선택'} subHeader={subHeader} onClose={onClose}>
       <div className="unit-picker-grid">
         {units.map((unit) => {
           const includedCount = roster.units.filter((e) => !e.summonedBy && e.unitId === unit.id).length
@@ -116,7 +116,7 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
                           className="gallery-qty-btn"
                           disabled={count === 0}
                           onClick={() => store.removeUnitEntry(roster.id, added[added.length - 1].id)}
-                          aria-label={`${unitName} (${tier.modelMax}) 하나 빼기`}
+                          aria-label={lang === 'en' ? `Remove one ${unitName} (${tier.modelMax})` : `${unitName} (${tier.modelMax}) 하나 빼기`}
                         >
                           −
                         </button>
@@ -128,7 +128,7 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
                           className="gallery-qty-btn gallery-qty-btn-add"
                           disabled={addDisabled}
                           onClick={() => store.addUnitEntry(roster.id, unit.id, tierIndex, makeId())}
-                          aria-label={`${unitName} (${tier.modelMax}) 추가`}
+                          aria-label={lang === 'en' ? `Add ${unitName} (${tier.modelMax})` : `${unitName} (${tier.modelMax}) 추가`}
                         >
                           +
                         </button>

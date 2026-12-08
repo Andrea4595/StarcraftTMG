@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useT } from '../../LangContext'
 
 /** 모달이 열릴 때마다 하나씩 올라가는 전역 카운터. 나중에 열린 모달이 항상 그 위에 그려지도록,
  *  마운트 순서를 z-index로 그대로 옮긴다. */
@@ -31,6 +32,7 @@ export function Modal({
 }) {
   /** 마운트 시점에 한 번만 발급받아 이 모달 인스턴스에 고정한다 */
   const [zIndex] = useState(nextZIndex)
+  const t = useT()
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -51,7 +53,7 @@ export function Modal({
           <span className="modal-title">{title}</span>
           <div className="modal-header-actions">
             {headerActions}
-            <button type="button" className="btn btn-danger" onClick={onClose} aria-label="닫기">
+            <button type="button" className="btn btn-danger" onClick={onClose} aria-label={t('닫기', 'Close')}>
               ✕
             </button>
           </div>

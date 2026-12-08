@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FAQ_SECTIONS, FAQ_VERSION, searchFaq } from '../data/faq'
-import { useLang } from '../LangContext'
+import { useLang, useT } from '../LangContext'
 import { Modal } from '../roster/components/Modal'
 
 /**
@@ -9,6 +9,7 @@ import { Modal } from '../roster/components/Modal'
  */
 export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; onClose: () => void }) {
   const { lang } = useLang()
+  const t = useT()
   const [query, setQuery] = useState('')
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(initialItemId ? [initialItemId] : []))
   const itemRefs = useRef(new Map<string, HTMLElement>())
@@ -38,26 +39,26 @@ export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; o
 
   return (
     <Modal
-      title="자주 묻는 질문 (FAQ)"
+      title={t('자주 묻는 질문 (FAQ)', 'Frequently Asked Questions (FAQ)')}
       className="modal-panel-faq"
       onClose={onClose}
       subHeader={
         <div className="faq-subheader">
           <div className="faq-meta">
-            FAQ v{FAQ_VERSION.version} · {FAQ_VERSION.date} · 한글 번역: 자원이 부족합니다
+            FAQ v{FAQ_VERSION.version} · {FAQ_VERSION.date} · {t('한글 번역: 자원이 부족합니다', 'Korean translation: 자원이 부족합니다')}
             {lang === 'en' && <div>English FAQ is not available yet — showing the Korean translation.</div>}
           </div>
           <input
             type="text"
             className="keyword-search-input faq-search-input"
-            placeholder="FAQ 검색..."
+            placeholder={t('FAQ 검색...', 'Search FAQ...')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
       }
     >
-      {visible.length === 0 && <div className="faq-empty">검색 결과가 없습니다.</div>}
+      {visible.length === 0 && <div className="faq-empty">{t('검색 결과가 없습니다.', 'No results found.')}</div>}
       {visible.map((section) => (
         <section key={section.id} className="faq-section">
           <h3 className="faq-section-title">{section.title}</h3>
@@ -93,6 +94,7 @@ export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; o
 
 /** 로스터 상단 아이콘 줄에 붙는 FAQ 버튼 */
 export function FaqButton() {
+  const t = useT()
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -100,8 +102,8 @@ export function FaqButton() {
         type="button"
         className="btn roster-icon-btn"
         onClick={() => setOpen(true)}
-        aria-label="자주 묻는 질문"
-        title="자주 묻는 질문 (FAQ)"
+        aria-label={t('자주 묻는 질문', 'FAQ')}
+        title={t('자주 묻는 질문 (FAQ)', 'Frequently Asked Questions (FAQ)')}
       >
         <span className="roster-icon roster-icon-faq" aria-hidden="true" />
       </button>

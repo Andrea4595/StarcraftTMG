@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { abilitySelectionRefFor, findUnit, unitActiveAbilities } from '../rosterCalc'
-import { useLang, localize } from '../../LangContext'
+import { useLang, localize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { GameReferenceCardsView } from './GameReferenceCardsView'
@@ -30,6 +30,7 @@ export function GameReferencePage({
   onClose: () => void
 }) {
   const { lang } = useLang()
+  const t = useT()
   const store = useRosterStore()
   const [tab, setTab] = useState<ReferenceTab>('units')
   /**
@@ -101,14 +102,14 @@ export function GameReferencePage({
                 className={`game-ref-tab ${tab === 'tactical' ? 'game-ref-tab-active' : ''}`}
                 onClick={() => switchTab('tactical')}
               >
-                전술
+                {t('전술', 'Tactical')}
               </button>
               <button
                 type="button"
                 className={`game-ref-tab ${tab === 'units' ? 'game-ref-tab-active' : ''}`}
                 onClick={() => switchTab('units')}
               >
-                유닛
+                {t('유닛', 'Units')}
               </button>
             </div>
           </div>
@@ -118,15 +119,20 @@ export function GameReferencePage({
               type="button"
               className="btn"
               onClick={() => {
-                if (window.confirm('이번 게임의 플레이 기록(유닛 스폰/사망, 카드 소모)을 모두 초기화할까요?')) {
+                if (window.confirm(
+                    t(
+                      '이번 게임의 플레이 기록(유닛 스폰/사망, 카드 소모)을 모두 초기화할까요?',
+                      'Reset all play records for this game (unit spawns/deaths, used cards)?',
+                    ),
+                  )) {
                   store.resetGameState(roster.id)
                 }
               }}
             >
-              초기화
+              {t('초기화', 'Reset')}
             </button>
             <button type="button" className="btn btn-danger" onClick={onClose}>
-              닫기
+              {t('닫기', 'Close')}
             </button>
           </div>
         </div>

@@ -15,7 +15,7 @@ import {
 } from '../rosterCalc'
 import { TacticalCardView } from '../../components/card/TacticalCardView'
 import { UnitCardView } from '../../components/card/UnitCardView'
-import { useLocalize } from '../../LangContext'
+import { useLocalize, useT } from '../../LangContext'
 import { BudgetGauge, gasGaugeSegments, mineralGaugeSegments } from './BudgetGauge'
 
 export type ExportMode = 'detailed' | 'simple'
@@ -51,6 +51,7 @@ export function RosterExportView({ race, roster, mode }: { race: RaceData; roste
   const factionCard = findFactionCard(race, roster)
   const tacticalCardGroups = groupedTacticalCards(race, roster)
   const localize = useLocalize()
+  const t = useT()
 
   return (
     <div className={`roster-export-sheet ${mode === 'simple' ? 'roster-export-sheet-narrow' : ''}`}>
@@ -58,20 +59,20 @@ export function RosterExportView({ race, roster, mode }: { race: RaceData; roste
         <div className="roster-export-title-group">
           <div className="roster-export-title">{roster.name}</div>
           <div className="roster-export-subtitle">
-            {race.name} · {mode === 'detailed' ? '상세 로스터' : '간소화 로스터'}
+            {race.name} · {mode === 'detailed' ? t('상세 로스터', 'Detailed Roster') : t('간소화 로스터', 'Simple Roster')}
           </div>
         </div>
         {mode === 'detailed' ? (
           <div className="roster-export-totals">
-            <TotalPill label="광물" value={String(mineralTotal)} suffix={` / ${roster.mineralCap}`} color="#5b9dff" />
-            <TotalPill label="가스" value={String(gasTotal)} suffix={` / ${gasCap}`} color="#4ade80" />
+            <TotalPill label={t('광물', 'Minerals')} value={String(mineralTotal)} suffix={` / ${roster.mineralCap}`} color="#5b9dff" />
+            <TotalPill label={t('가스', 'Gas')} value={String(gasTotal)} suffix={` / ${gasCap}`} color="#4ade80" />
             <TotalPill label={race.resourceLabel.abbr} value={String(resourceTotal)} color="#f0b429" />
           </div>
         ) : (
           /* 간소화 출력: 미네랄/가스는 항목별 칸이 보이는 게이지로, CP는 가스 게이지 옆 알약으로 */
           <div className="roster-export-gauges">
             <BudgetGauge
-              label="광물"
+              label={t('광물', 'Minerals')}
               kind="mineral"
               total={mineralTotal}
               cap={roster.mineralCap}
@@ -79,7 +80,7 @@ export function RosterExportView({ race, roster, mode }: { race: RaceData; roste
             />
             <div className="roster-export-gauge-row">
               <BudgetGauge
-                label="가스"
+                label={t('가스', 'Gas')}
                 kind="gas"
                 total={gasTotal}
                 cap={gasCap}
@@ -111,11 +112,12 @@ function DetailedBody({
   factionCard: TacticalCard | undefined
   tacticalCardGroups: { card: TacticalCard; count: number }[]
 }) {
+  const t = useT()
   return (
     <>
       {(factionCard || tacticalCardGroups.length > 0) && (
         <>
-          <div className="roster-export-section-title">전술 카드</div>
+          <div className="roster-export-section-title">{t('전술 카드', 'Tactical Cards')}</div>
           <div className="roster-export-cards-grid">
             {factionCard && <TacticalCardView card={factionCard} resourceLabel={race.resourceLabel} isFactionCard />}
             {tacticalCardGroups.map(({ card, count }) => (
@@ -127,7 +129,9 @@ function DetailedBody({
 
       {roster.units.length > 0 && (
         <>
-          <div className="roster-export-section-title">유닛 ({roster.units.length})</div>
+          <div className="roster-export-section-title">
+            {t('유닛', 'Units')} ({roster.units.length})
+          </div>
           {/* 유닛은 카드를 나란히 배열하지 않고 한 행을 다 채워, 가로로 넓게 정보를 한눈에 볼 수 있도록 한다 */}
           <div className="roster-export-units-list">
             {roster.units.map((entry) => {
@@ -171,10 +175,11 @@ function SimpleBody({
   tacticalCardGroups: { card: TacticalCard; count: number }[]
 }) {
   const localize = useLocalize()
+  const t = useT()
 
   return (
     <>
-      <div className="roster-export-section-title">전술 카드</div>
+      <div className="roster-export-section-title">{t('전술 카드', 'Tactical Cards')}</div>
       <ul className="roster-export-simple-list">
         {factionCard && (
           <li className="roster-export-simple-item">
@@ -204,7 +209,9 @@ function SimpleBody({
         ))}
       </ul>
 
-      <div className="roster-export-section-title">유닛 ({roster.units.length})</div>
+      <div className="roster-export-section-title">
+            {t('유닛', 'Units')} ({roster.units.length})
+          </div>
       <ul className="roster-export-simple-list">
         {roster.units.map((entry) => {
           const unit = findUnit(race, entry.unitId)

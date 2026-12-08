@@ -6,6 +6,7 @@ import { RosterExportButton } from './RosterExportButton'
 import { CreditButton } from './CreditButton'
 import { FaqButton } from '../../components/FaqModal'
 import { AuthButton } from './AuthButton'
+import { useT } from '../../LangContext'
 
 export function RosterSwitcher({
   race,
@@ -17,6 +18,7 @@ export function RosterSwitcher({
   onOpenReference: () => void
 }) {
   const store = useRosterStore()
+  const t = useT()
 
   return (
     <div className="roster-switcher">
@@ -36,7 +38,7 @@ export function RosterSwitcher({
               type="button"
               className="roster-tab-rename"
               onClick={() => {
-                const name = window.prompt('로스터 이름', r.name)
+                const name = window.prompt(t('로스터 이름', 'Roster name'), r.name)
                 if (name) store.renameRoster(r.id, name)
               }}
             >
@@ -46,7 +48,7 @@ export function RosterSwitcher({
               type="button"
               className="roster-tab-delete"
               onClick={() => {
-                if (window.confirm(`'${r.name}' 로스터를 삭제할까요?`)) store.deleteRoster(r.id)
+                if (window.confirm(t(`'${r.name}' 로스터를 삭제할까요?`, `Delete the roster '${r.name}'?`))) store.deleteRoster(r.id)
               }}
             >
               ×
@@ -58,9 +60,9 @@ export function RosterSwitcher({
       <button
         type="button"
         className="btn"
-        onClick={() => store.createRoster(`로스터 ${store.rosters.length + 1}`)}
+        onClick={() => store.createRoster(t(`로스터 ${store.rosters.length + 1}`, `Roster ${store.rosters.length + 1}`))}
       >
-        + 새 로스터
+        {t('+ 새 로스터', '+ New Roster')}
       </button>
 
       <div className="roster-switcher-actions">
@@ -71,8 +73,8 @@ export function RosterSwitcher({
               type="button"
               className="btn roster-icon-btn"
               onClick={onOpenReference}
-              aria-label="플레이 모드"
-              title="플레이 모드"
+              aria-label={t('플레이 모드', 'Play mode')}
+              title={t('플레이 모드', 'Play mode')}
             >
               <span className="roster-icon roster-icon-reference" aria-hidden="true" />
             </button>
