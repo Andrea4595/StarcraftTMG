@@ -107,6 +107,24 @@
   margin-bottom: 12px;
 }
 
+/* 단계 안내(광물 예산 → 종족 → 나머지)에서 다음 단계가 나타날 때 살짝 떠오르며 등장 */
+.roster-step-reveal {
+  animation: roster-step-reveal 0.3s ease-out;
+}
+
+@keyframes roster-step-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roster-step-reveal {
+    animation: none;
+  }
+}
+
 /* 광물 예산 / 종족: 라벨 + 확장형 선택 버튼 */
 .roster-top-field {
   display: flex;
@@ -302,6 +320,12 @@ button.xp-chip:focus-visible {
 
   .roster-mineral-cap-input {
     width: 52px;
+  }
+
+  /* 위의 padding이 접힌 칩의 padding-inline: 0을 덮지 않도록 다시 지정 */
+  .xp-chip-hidden,
+  .xp-chip-custom.xp-chip-hidden {
+    padding-inline: 0;
   }
 }
 

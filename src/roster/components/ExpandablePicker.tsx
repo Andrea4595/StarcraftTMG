@@ -34,6 +34,8 @@ export function ExpandablePicker<T extends string | number>({
   placeholder,
   custom,
   leading,
+  autoOpen,
+  onPicked,
   className,
   style,
 }: {
@@ -46,6 +48,10 @@ export function ExpandablePicker<T extends string | number>({
   custom?: PickerCustomSlot
   /** 상자 맨 왼쪽의 레이블 칸(아이콘 등). 접혔을 때도 펼쳤을 때도 한 번만 보인다 */
   leading?: ReactNode
+  /** true가 되면(처음 그려질 때 포함) 스스로 펼친다. 처음 쓰는 사람에게 다음에 고를 것을 보여줄 때 쓴다 */
+  autoOpen?: boolean
+  /** 사용자가 무언가를 골랐을 때(이미 선택된 값을 다시 골라도, 직접 입력을 마쳐도) 불린다 */
+  onPicked?: () => void
   className?: string
   style?: CSSProperties
 }) {
@@ -59,6 +65,13 @@ export function ExpandablePicker<T extends string | number>({
     setOpen(false)
     setEditing(false)
   }
+
+  // 접힌 상태를 한 번 그린 다음 프레임에 펼쳐야 펼쳐지는 애니메이션이 보인다
+  useEffect(() => {
+    if (!autoOpen) return
+    const id = requestAnimationFrame(() => setOpen(true))
+    return () => cancelAnimationFrame(id)
+  }, [autoOpen])
 
   // 바깥을 누르거나 Esc를 누르면 값 변경 없이 접는다
   useEffect(() => {
@@ -128,6 +141,7 @@ export function ExpandablePicker<T extends string | number>({
               }
               if (!active) onChange(o.value)
               close()
+              onPicked?.()
             }}
           >
             {o.label}
@@ -137,7 +151,10 @@ export function ExpandablePicker<T extends string | number>({
 
       {custom &&
         (editing ? (
-          <span className="xp-chip xp-chip-active xp-chip-editor">{custom.renderEditor(close)}</span>
+          <span className="xp-chip xp-chip-active xp-chip-editor">{custom.renderEditor(() => {
+            close()
+            onPicked?.()
+          })}</span>
         ) : (
           <button
             {...chipProps(open || custom.active, custom.active)}
