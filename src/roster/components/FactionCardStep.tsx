@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
-import { useLocalize } from '../../LangContext'
+import { useLocalize, useT } from '../../LangContext'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { WaveBadge } from '../../components/card/WaveBadge'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
@@ -24,14 +24,18 @@ export function FactionCardStep({
 }) {
   const store = useRosterStore()
   const localize = useLocalize()
+  const t = useT()
   const select = (cardId: string) => store.setFactionCard(roster.id, cardId)
 
   return (
     <div className="faction-step roster-step-reveal" style={{ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties}>
       <div className="roster-empty roster-step-hint">
-        이제 진영 카드를 골라 주세요. 진영 카드마다 얻는 자원과 편성할 수 있는 유닛 수가 다릅니다.
+        {t(
+          '이제 진영 카드를 골라 주세요. 진영 카드마다 얻는 자원과 편성할 수 있는 유닛 수가 다릅니다.',
+          'Now choose a faction card. Each faction card grants different resources and unit slots.',
+        )}
       </div>
-      <div className="faction-step-grid" role="group" aria-label="진영 카드">
+      <div className="faction-step-grid" role="group" aria-label={t('진영 카드', 'Faction card')}>
         {race.factionCards.map((card) => {
           const name = localize(card.name)
           return (

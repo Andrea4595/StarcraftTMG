@@ -51,7 +51,7 @@ export function RelatedAbilities({ items }: { items: RelatedAbilityTarget[] }) {
 
   return (
     <div className="card-related-abilities">
-      <div className="card-related-abilities-label">강화:</div>
+      <div className="card-related-abilities-label">{lang === 'en' ? 'Upgrades:' : '강화:'}</div>
       {weapons.length > 0 && (
         <WeaponTable
           rows={weapons.map(

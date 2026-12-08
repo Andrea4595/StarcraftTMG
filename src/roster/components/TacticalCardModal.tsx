@@ -13,7 +13,7 @@ import {
   tacticalCardRequiredFactionCardId,
   TRACKED_UNIT_TYPES,
 } from '../rosterCalc'
-import { useLang, useLocalize } from '../../LangContext'
+import { useLang, useLocalize, useT } from '../../LangContext'
 import { localizeTag } from '../../components/card/tagLabels'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { Modal } from './Modal'
@@ -37,6 +37,7 @@ export function TacticalCardModal({
 }) {
   const store = useRosterStore()
   const localize = useLocalize()
+  const t = useT()
   const [typeFilter, setTypeFilter] = useState<UnitType | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(focusCardId ?? null)
   const [abilityDetail, setAbilityDetail] = useState<AbilitySelectionRef | null>(null)
@@ -59,12 +60,12 @@ export function TacticalCardModal({
     : race.tacticalCards
 
   return (
-    <Modal title="전술 카드 선택" onClose={onClose}>
+    <Modal title={t('전술 카드 선택', 'Select Tactical Cards')} onClose={onClose}>
       <div className="tactical-picker-list">
         <div className="tactical-picker-sticky-top">
           <div className="roster-resource-row">
             <BudgetGauge
-              label="가스"
+              label={t('가스', 'Gas')}
               kind="gas"
               total={gasTotal}
               cap={gasCap}
@@ -82,7 +83,7 @@ export function TacticalCardModal({
           />
         </div>
 
-        <span className="roster-section-title">진영 카드</span>
+        <span className="roster-section-title">{t('진영 카드', 'Faction Card')}</span>
         <div className="tactical-picker-rows">
           {factionCards.map((card) => (
             <FactionPickerRow
@@ -98,7 +99,7 @@ export function TacticalCardModal({
           ))}
         </div>
 
-        <span className="roster-section-title">전술 카드</span>
+        <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
         <div className="tactical-picker-rows">
           {cards.map((card) => (
             <TacticalPickerRow
@@ -174,6 +175,7 @@ function FactionPickerRow({
   onSelectAbility: (ref: AbilitySelectionRef) => void
 }) {
   const localize = useLocalize()
+  const t = useT()
   return (
     <div
       className={`tactical-picker-row ${focused ? 'tactical-picker-row-active' : ''} ${
@@ -201,7 +203,7 @@ function FactionPickerRow({
             onSelect()
           }}
         >
-          선택
+          {t('선택', 'Select')}
         </button>
       </div>
       <AbilityChipsRow
@@ -239,6 +241,7 @@ function TacticalPickerRow({
   onSelectAbility: (ref: AbilitySelectionRef) => void
 }) {
   const localize = useLocalize()
+  const t = useT()
   const { lang } = useLang()
   /** 태그로 요구하는 팩션 카드(예: 네라짐)가 지금 선택돼 있지 않으면 이 택티컬 카드는 추가할 수 없다 */
   const factionMismatch = tacticalCardFactionMismatch(card, roster) || tacticalCardGroupMismatch(race, card, roster)
@@ -288,7 +291,7 @@ function TacticalPickerRow({
                     onFocusRow()
                     onRemove()
                   }}
-                  aria-label={`${cardName} 1장 빼기`}
+                  aria-label={t(`${cardName} 1장 빼기`, `Remove one ${cardName}`)}
                 >
                   −
                 </button>
@@ -304,7 +307,7 @@ function TacticalPickerRow({
                 onFocusRow()
                 onAdd()
               }}
-              aria-label={`${cardName} 추가`}
+              aria-label={t(`${cardName} 추가`, `Add ${cardName}`)}
             >
               +
             </button>

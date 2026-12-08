@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { findUnit, isCardConsumed, referenceCardSlots, sortedUnitEntries } from '../rosterCalc'
 import { useRosterStore } from '../RosterContext'
-import { useLocalize } from '../../LangContext'
+import { useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitEntryRow } from './UnitEntryRow'
 import { SpawnSupplyBar, spawnAnchorId } from './SpawnSupplyBar'
@@ -26,6 +26,7 @@ export function GameReferenceCardsView({
 }) {
   const store = useRosterStore()
   const localize = useLocalize()
+  const t = useT()
   /** 같은 택티컬 카드를 여러 장 채용했으면 장마다 따로 소모 처리할 수 있도록 'x2'로 묶지 않고 한 장씩 나열한다 */
   const cardSlots = referenceCardSlots(race, roster)
   const isEmpty = cardSlots.length === 0 && roster.units.length === 0
@@ -52,7 +53,7 @@ export function GameReferenceCardsView({
   }
 
   if (isEmpty) {
-    return <div className="game-ref-empty">아직 선택한 카드/유닛이 없습니다.</div>
+    return <div className="game-ref-empty">{t('아직 선택한 카드/유닛이 없습니다.', 'No cards or units selected yet.')}</div>
   }
 
   const hasCards = cardSlots.length > 0
@@ -64,15 +65,15 @@ export function GameReferenceCardsView({
     <div className={`game-ref-cards ${hasCards && hasUnits ? 'game-ref-cards-split' : ''}`}>
       {/* 좁은 화면에서 비어 있는 탭을 골랐을 때 빈 화면 대신 안내 문구를 보여준다 (넓은 화면에서는 숨김) */}
       {!hasCards && tab === 'tactical' && (
-        <div className="game-ref-empty game-ref-narrow-only">선택한 전술 카드가 없습니다.</div>
+        <div className="game-ref-empty game-ref-narrow-only">{t('선택한 전술 카드가 없습니다.', 'No tactical cards selected.')}</div>
       )}
       {!hasUnits && tab === 'units' && (
-        <div className="game-ref-empty game-ref-narrow-only">선택한 유닛이 없습니다.</div>
+        <div className="game-ref-empty game-ref-narrow-only">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
       )}
       {hasCards && (
         <section className={columnClass('tactical')}>
           <div className="game-ref-section-title game-ref-section-title-with-action">
-            <span className="game-ref-section-title-text">전술 카드</span>
+            <span className="game-ref-section-title-text">{t('전술 카드', 'Tactical Cards')}</span>
             {/* 소모 처리한 카드를 한 번에 되돌린다. 소모한 카드가 없으면 비활성 */}
             <button
               type="button"
@@ -81,8 +82,8 @@ export function GameReferenceCardsView({
               onClick={onRestoreAll}
             >
               {restoreArmed && consumedCount > 0
-                ? '한 번 더 눌러 복구'
-                : `전체 복구${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
+                ? t('한 번 더 눌러 복구', 'Tap again to restore')
+                : `${t('전체 복구', 'Restore all')}${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
             </button>
           </div>
           <ul className="game-ref-list">
@@ -115,7 +116,7 @@ export function GameReferenceCardsView({
                       aria-pressed={consumed}
                       onClick={() => store.toggleConsumedCard(roster.id, key)}
                     >
-                      소모
+                      {t('소모', 'Used')}
                     </button>
                   </div>
                 </li>
@@ -131,7 +132,9 @@ export function GameReferenceCardsView({
           <div className="game-ref-wide-only game-ref-spawn-sticky">
             <SpawnSupplyBar race={race} roster={roster} />
           </div>
-          <div className="game-ref-section-title">유닛 ({roster.units.length})</div>
+          <div className="game-ref-section-title">
+            {t('유닛', 'Units')} ({roster.units.length})
+          </div>
           <ul className="game-ref-list">
             {sortedUnitEntries(race, roster.units).map((entry) => {
               const unit = findUnit(race, entry.unitId)

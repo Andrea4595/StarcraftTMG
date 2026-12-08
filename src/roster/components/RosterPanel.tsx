@@ -1,8 +1,8 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
-import { useLocalize } from '../../LangContext'
+import { useLocalize, useT } from '../../LangContext'
 import {
   findFactionCard,
   findUnit,
@@ -52,6 +52,48 @@ function ResourceSquares({ count }: { count: number }) {
 /** 광물 예산 빠른 설정 버튼 값 */
 const MINERAL_CAP_PRESETS = [500, 1000, 2000] as const
 
+/** 단계 안내 1단계: 로스터 이름 입력. Enter나 확인 버튼으로 확정한다 */
+function RosterNameStep({
+  value,
+  onChange,
+  onConfirm,
+}: {
+  value: string
+  onChange: (text: string) => void
+  onConfirm: () => void
+}) {
+  const t = useT()
+  return (
+    <form
+      className="roster-name-step roster-step-reveal"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onConfirm()
+      }}
+    >
+      <label className="roster-empty roster-step-hint" htmlFor="roster-name-step-input">
+        {t('새 로스터의 이름을 정해 주세요.', 'Name your new roster.')}
+      </label>
+      <div className="roster-name-step-row">
+        <input
+          id="roster-name-step-input"
+          className="roster-name-step-input"
+          type="text"
+          autoFocus
+          autoComplete="off"
+          maxLength={40}
+          value={value}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button type="submit" className="roster-name-step-confirm">
+          {t('확인', 'OK')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 /** 광물 예산 직접 입력칸. 입력하는 대로 바로 반영하고, Enter/Esc/포커스 이탈 시 편집을 마친다 */
 function MineralCapEditor({
   initial,
@@ -63,6 +105,7 @@ function MineralCapEditor({
   onDone: () => void
 }) {
   const [text, setText] = useState(String(initial))
+  const t = useT()
   return (
     <input
       className="roster-mineral-cap-input"
@@ -70,7 +113,7 @@ function MineralCapEditor({
       inputMode="numeric"
       min={0}
       step={50}
-      aria-label="광물 예산 직접 입력"
+      aria-label={t('광물 예산 직접 입력', 'Enter mineral budget')}
       autoFocus
       value={text}
       onFocus={(e) => e.currentTarget.select()}
@@ -105,27 +148,70 @@ export function RosterPanel({
   onSelectAbility: (ref: AbilitySelectionRef) => void
 }) {
   const store = useRosterStore()
-  // 처음 쓰는 사람을 위한 단계 안내: 광물 예산 → 종족 → 진영 카드 → 나머지 정보 순서로 하나씩 보여준다.
-  // "이 로스터의 광물 예산을 골랐는지"는 저장(클라우드/공유 링크) 스키마를 건드리지 않도록 화면 상태로만 기억한다.
-  // 종족과 진영 카드가 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
+  const t = useT()
+  // 처음 쓰는 사람을 위한 단계 안내: 로스터 이름 → 광물 예산 → 종족 → 진영 카드 → 나머지 정보 순서로 하나씩 보여준다.
+  // "이 로스터의 이름을 확정했는지/광물 예산을 골랐는지"는 저장(클라우드/공유 링크) 스키마를 건드리지 않도록
+  // 화면 상태로만 기억한다. 종족과 진영 카드가 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
+  const [nameConfirmedIds, setNameConfirmedIds] = useState<ReadonlySet<string>>(() => new Set())
   const [mineralPickedIds, setMineralPickedIds] = useState<ReadonlySet<string>>(() => new Set())
-  const step: 'mineral' | 'race' | 'faction' | 'done' = race
+  const step: 'name' | 'mineral' | 'race' | 'faction' | 'done' = race
     ? roster.factionCardId
       ? 'done'
       : 'faction'
     : mineralPickedIds.has(roster.id)
       ? 'race'
-      : 'mineral'
+      : nameConfirmedIds.has(roster.id)
+        ? 'mineral'
+        : 'name'
   const markMineralPicked = () =>
     setMineralPickedIds((prev) => (prev.has(roster.id) ? prev : new Set(prev).add(roster.id)))
+
+  /** 이름 단계에서 입력 중인 이름. 어느 로스터의 것인지 함께 들고 있다 */
+  const [nameDraft, setNameDraft] = useState<{ rosterId: string; text: string } | null>(null)
+  const draftText = nameDraft?.rosterId === roster.id ? nameDraft.text : roster.name
+
+  /** 이름을 확정한다: 입력한 이름을 반영(비어 있으면 기존 이름 유지)하고 다음 단계(광물 예산)로 넘어간다 */
+  const confirmName = (rosterId: string, text: string) => {
+    const name = text.trim()
+    if (name) store.renameRoster(rosterId, name)
+    setNameConfirmedIds((prev) => (prev.has(rosterId) ? prev : new Set(prev).add(rosterId)))
+    setNameDraft(null)
+  }
+
+  // 이름을 입력하던 중 다른 로스터로 넘어가면, 그때까지 입력한 이름으로 자동 확정한다.
+  // (입력칸이 사라질 때가 아니라 활성 로스터가 바뀐 시점에 처리한다 - StrictMode의 개발용 재마운트에 영향받지 않게)
+  const prevRosterId = useRef(roster.id)
+  useEffect(() => {
+    const prevId = prevRosterId.current
+    prevRosterId.current = roster.id
+    if (prevId === roster.id || nameConfirmedIds.has(prevId)) return
+    const prev = store.rosters.find((r) => r.id === prevId)
+    if (!prev || prev.raceId) return
+    confirmName(prevId, nameDraft?.rosterId === prevId ? nameDraft.text : prev.name)
+    // 활성 로스터가 바뀔 때만 돈다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roster.id])
+
+  if (step === 'name') {
+    return (
+      <div className="roster-panel">
+        <RosterNameStep
+          key={roster.id}
+          value={draftText}
+          onChange={(text) => setNameDraft({ rosterId: roster.id, text })}
+          onConfirm={() => confirmName(roster.id, draftText)}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="roster-panel">
       <div className="roster-top-row">
         <div className="roster-top-field">
           <ExpandablePicker
-            ariaLabel={`광물 예산: ${roster.mineralCap}`}
-            leading={<MineralIcon size={20} title="광물 예산" />}
+            ariaLabel={t(`광물 예산: ${roster.mineralCap}`, `Mineral budget: ${roster.mineralCap}`)}
+            leading={<MineralIcon size={20} title={t('광물 예산', 'Mineral budget')} />}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={MINERAL_CAP_PRESETS.map((preset) => ({ value: preset, label: preset }))}
             value={roster.mineralCap}
@@ -137,7 +223,7 @@ export function RosterPanel({
             custom={{
               active: !MINERAL_CAP_PRESETS.some((preset) => preset === roster.mineralCap),
               label: roster.mineralCap,
-              ariaLabel: '광물 예산 직접 입력',
+              ariaLabel: t('광물 예산 직접 입력', 'Enter mineral budget'),
               icon: <span className="roster-icon roster-icon-pencil" aria-hidden="true" />,
               renderEditor: (done) => (
                 <MineralCapEditor
@@ -154,8 +240,8 @@ export function RosterPanel({
           <ExpandablePicker
             key={`race-${roster.id}`}
             autoOpen={step === 'race'}
-            ariaLabel={`종족: ${race?.name ?? '선택 안 됨'}`}
-            placeholder="종족 선택"
+            ariaLabel={t(`종족: ${race?.name ?? '선택 안 됨'}`, `Race: ${race?.name ?? 'not selected'}`)}
+            placeholder={t('종족 선택', 'Select race')}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={races.map((r) => ({
               value: r.id,
@@ -176,9 +262,13 @@ export function RosterPanel({
       </div>
 
       {step === 'mineral' ? (
-        <div className="roster-empty roster-step-hint">먼저 이번 게임의 광물 예산을 골라 주세요.</div>
+        <div className="roster-empty roster-step-hint">
+          {t('이번 게임의 광물 예산을 골라 주세요.', 'Choose the mineral budget for this game.')}
+        </div>
       ) : !race ? (
-        <div className="roster-empty roster-step-hint">이제 플레이할 종족을 골라 주세요.</div>
+        <div className="roster-empty roster-step-hint">
+          {t('이제 플레이할 종족을 골라 주세요.', 'Now choose the race you will play.')}
+        </div>
       ) : step === 'faction' ? (
         <FactionCardStep race={race} roster={roster} onSelectAbility={onSelectAbility} />
       ) : (
@@ -201,6 +291,7 @@ function RosterPanelBody({
 }) {
   const store = useRosterStore()
   const localize = useLocalize()
+  const t = useT()
   const [modal, setModal] = useState<ModalState>(null)
   const mineralTotal = rosterMineralTotal(race, roster)
   const gasTotal = rosterGasTotal(race, roster)
@@ -222,30 +313,33 @@ function RosterPanelBody({
   return (
     <>
       {uniqueViolations.length > 0 && (
-        <div className="roster-warning">Unique 중복: {uniqueViolations.map(localize).join(', ')}</div>
+        <div className="roster-warning">{t('Unique 중복', 'Duplicate Unique')}: {uniqueViolations.map(localize).join(', ')}</div>
       )}
       {exclusionViolations.length > 0 && (
         <div className="roster-warning">
-          동시 편성 불가: {exclusionViolations.map(([a, b]) => `${localize(a)} ↔ ${localize(b)}`).join(', ')}
+          {t('동시 편성 불가', 'Cannot be fielded together')}: {exclusionViolations.map(([a, b]) => `${localize(a)} ↔ ${localize(b)}`).join(', ')}
         </div>
       )}
       {cardGroupStatus && cardGroupStatus.count !== 1 && (
         <div className="roster-warning">
-          {localize(CARD_GROUP_LABELS[cardGroupStatus.group])}를 정확히 1장 넣어야 합니다 (현재 {cardGroupStatus.count}장)
+          {t(
+            `${localize(CARD_GROUP_LABELS[cardGroupStatus.group])}를 정확히 1장 넣어야 합니다 (현재 ${cardGroupStatus.count}장)`,
+            `You must include exactly 1 ${localize(CARD_GROUP_LABELS[cardGroupStatus.group])} (currently ${cardGroupStatus.count})`,
+          )}
         </div>
       )}
       {cardGroupMismatched.length > 0 && (
         <div className="roster-warning">
-          현재 진영에서 쓸 수 없는 카드: {cardGroupMismatched.map((c) => localize(c.name)).join(', ')}
+          {t('현재 진영에서 쓸 수 없는 카드', 'Cards not usable with the current faction')}: {cardGroupMismatched.map((c) => localize(c.name)).join(', ')}
         </div>
       )}
 
       <div className="roster-section-title-row">
-        <span className="roster-section-title">전술 카드</span>
+        <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
       </div>
       <div className="roster-resource-cp-row">
         <BudgetGauge
-          label="가스"
+          label={t('가스', 'Gas')}
           kind="gas"
           total={gasTotal}
           cap={gasCap}
@@ -278,7 +372,7 @@ function RosterPanelBody({
                   e.stopPropagation()
                   store.setFactionCard(roster.id, null)
                 }}
-                aria-label="진영 카드 제거"
+                aria-label={t('진영 카드 제거', 'Remove faction card')}
               >
                 ✕
               </button>
@@ -301,7 +395,7 @@ function RosterPanelBody({
               if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'tactical' })
             }}
           >
-            진영 카드 선택
+            {t('진영 카드 선택', 'Select faction card')}
           </div>
         )}
         {[...tacticalCardCounts.entries()].map(([id, count]) => {
@@ -329,7 +423,7 @@ function RosterPanelBody({
                     e.stopPropagation()
                     store.removeTacticalCard(roster.id, id)
                   }}
-                  aria-label={`${cardName} 제거`}
+                  aria-label={t(`${cardName} 제거`, `Remove ${cardName}`)}
                 >
                   ✕
                 </button>
@@ -347,19 +441,21 @@ function RosterPanelBody({
           )
         })}
         <button type="button" className="btn" onClick={() => setModal({ kind: 'tactical' })}>
-          + 카드 추가
+          {t('+ 카드 추가', '+ Add card')}
         </button>
       </div>
 
       {factionCard && (
         <>
           <div className="roster-section-title-row">
-            <span className="roster-section-title">유닛 ({roster.units.length})</span>
+            <span className="roster-section-title">
+              {t('유닛', 'Units')} ({roster.units.length})
+            </span>
           </div>
           <div className="roster-sticky-summary">
             <div className="roster-resource-row">
               <BudgetGauge
-                label="광물"
+                label={t('광물', 'Minerals')}
                 kind="mineral"
                 total={mineralTotal}
                 cap={roster.mineralCap}
@@ -373,7 +469,7 @@ function RosterPanelBody({
             <SlotUsageRow slotUsage={slotUsage} />
           </div>
           <div className="roster-unit-list">
-            {roster.units.length === 0 && <div className="roster-empty">유닛을 추가하세요.</div>}
+            {roster.units.length === 0 && <div className="roster-empty">{t('유닛을 추가하세요.', 'Add units.')}</div>}
             {sortedUnitEntries(race, roster.units).map((entry) => {
               const unit = findUnit(race, entry.unitId)
               if (!unit) return null
@@ -390,7 +486,7 @@ function RosterPanelBody({
               )
             })}
             <button type="button" className="btn btn-block" onClick={() => setModal({ kind: 'unit-add' })}>
-              + 새 유닛 추가
+              {t('+ 새 유닛 추가', '+ Add new unit')}
             </button>
           </div>
         </>

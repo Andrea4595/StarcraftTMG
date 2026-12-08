@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Roster } from '../../types'
 import { Modal } from './Modal'
 import { buildShareUrl } from '../rosterShare'
+import { useT } from '../../LangContext'
 
 type ShareState =
   | { phase: 'generating' }
@@ -14,6 +15,7 @@ type ShareState =
  */
 export function RosterShareModal({ roster, onClose }: { roster: Roster; onClose: () => void }) {
   const [state, setState] = useState<ShareState>({ phase: 'generating' })
+  const t = useT()
 
   useEffect(() => {
     let cancelled = false
@@ -51,17 +53,20 @@ export function RosterShareModal({ roster, onClose }: { roster: Roster; onClose:
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
   return (
-    <Modal title="로스터 공유" onClose={onClose}>
-      {state.phase === 'generating' && <div className="roster-export-status">링크를 만드는 중입니다...</div>}
+    <Modal title={t('로스터 공유', 'Share Roster')} onClose={onClose}>
+      {state.phase === 'generating' && <div className="roster-export-status">{t('링크를 만드는 중입니다...', 'Creating link...')}</div>}
       {state.phase === 'error' && (
         <div className="roster-export-status roster-export-status-error">
-          링크 생성에 실패했습니다. 다시 시도해주세요.
+          {t('링크 생성에 실패했습니다. 다시 시도해주세요.', 'Failed to create the link. Please try again.')}
         </div>
       )}
       {state.phase === 'ready' && (
         <div className="roster-share">
           <p className="roster-share-desc">
-            이 링크를 받은 사람이 열면 '{roster.name}' 로스터가 그 사람의 앱에 자동으로 추가됩니다.
+            {t(
+              `이 링크를 받은 사람이 열면 '${roster.name}' 로스터가 그 사람의 앱에 자동으로 추가됩니다.`,
+              `Anyone who opens this link will have the '${roster.name}' roster added to their app automatically.`,
+            )}
           </p>
           <input
             className="roster-share-url"
@@ -71,11 +76,11 @@ export function RosterShareModal({ roster, onClose }: { roster: Roster; onClose:
           />
           <div className="roster-export-result-actions">
             <button type="button" className="btn" onClick={() => copy(state.url)}>
-              {state.copied ? '복사됨 ✓' : '링크 복사'}
+              {state.copied ? t('복사됨 ✓', 'Copied ✓') : t('링크 복사', 'Copy link')}
             </button>
             {canShare && (
               <button type="button" className="btn" onClick={() => share(state.url)}>
-                공유
+                {t('공유', 'Share')}
               </button>
             )}
           </div>

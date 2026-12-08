@@ -6,6 +6,7 @@ import { RosterExportView, type ExportMode } from './RosterExportView'
 import { SimulatorExportGuide } from './SimulatorExportGuide'
 import { RosterShareModal } from './RosterShareModal'
 import { buildSimulatorExport } from '../rosterCalc'
+import { useT } from '../../LangContext'
 
 type ExportState =
   | { phase: 'choice' }
@@ -35,6 +36,7 @@ function downloadJson(data: unknown, fileName: string) {
 
 export function RosterExportButton({ race, roster }: { race: RaceData; roster: Roster }) {
   const [state, setState] = useState<ExportState | null>(null)
+  const t = useT()
   const [guideOpen, setGuideOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const nodeRef = useRef<HTMLDivElement | null>(null)
@@ -65,7 +67,7 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
   const startExport = (mode: ExportMode) => setState({ phase: 'generating', mode })
 
   const downloadImage = async (dataUrl: string, mode: ExportMode) => {
-    const fileName = `${sanitizeFileName(roster.name)}-${mode === 'detailed' ? '상세' : '간소화'}.png`
+    const fileName = `${sanitizeFileName(roster.name)}-${mode === 'detailed' ? t('상세', 'detailed') : t('간소화', 'simple')}.png`
     const file = await dataUrlToFile(dataUrl, fileName)
     const url = URL.createObjectURL(file)
     const a = document.createElement('a')
@@ -76,7 +78,7 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
   }
 
   const shareImage = async (dataUrl: string, mode: ExportMode) => {
-    const fileName = `${sanitizeFileName(roster.name)}-${mode === 'detailed' ? '상세' : '간소화'}.png`
+    const fileName = `${sanitizeFileName(roster.name)}-${mode === 'detailed' ? t('상세', 'detailed') : t('간소화', 'simple')}.png`
     const file = await dataUrlToFile(dataUrl, fileName)
     try {
       if (navigator.canShare?.({ files: [file] })) {
@@ -90,7 +92,7 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
 
   const downloadSimulatorData = () => {
     const data = buildSimulatorExport(race, roster)
-    downloadJson(data, `${sanitizeFileName(roster.name)}-시뮬레이터.json`)
+    downloadJson(data, `${sanitizeFileName(roster.name)}-${t('시뮬레이터', 'simulator')}.json`)
     setState(null)
   }
 
@@ -103,14 +105,14 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
         type="button"
         className="btn roster-export-btn roster-icon-btn"
         onClick={() => setState({ phase: 'choice' })}
-        aria-label="내보내기"
-        title="내보내기"
+        aria-label={t('내보내기', 'Export')}
+        title={t('내보내기', 'Export')}
       >
         <span className="roster-icon roster-icon-export" aria-hidden="true" />
       </button>
 
       {state?.phase === 'choice' && (
-        <Modal title="로스터 내보내기" onClose={() => setState(null)}>
+        <Modal title={t('로스터 내보내기', 'Export Roster')} onClose={() => setState(null)}>
           <div className="roster-export-choice">
             <button
               type="button"
@@ -122,27 +124,27 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
             >
               <span className="roster-icon roster-export-choice-option-icon roster-icon-share" aria-hidden="true" />
               <span className="roster-export-choice-option-text">
-                <span className="roster-export-choice-option-title">로스터 링크 공유</span>
+                <span className="roster-export-choice-option-title">{t('로스터 링크 공유', 'Share roster link')}</span>
                 <span className="roster-export-choice-option-desc">
-                  받은 사람이 열면 이 로스터가 그 사람의 앱에 자동으로 추가되는 링크를 만듭니다.
+                  {t('받은 사람이 열면 이 로스터가 그 사람의 앱에 자동으로 추가되는 링크를 만듭니다.', 'Creates a link that automatically adds this roster to the app of whoever opens it.')}
                 </span>
               </span>
             </button>
             <button type="button" className="roster-export-choice-option" onClick={() => startExport('detailed')}>
               <span className="roster-icon roster-export-choice-option-icon roster-icon-export-detailed" aria-hidden="true" />
               <span className="roster-export-choice-option-text">
-                <span className="roster-export-choice-option-title">상세 로스터</span>
+                <span className="roster-export-choice-option-title">{t('상세 로스터', 'Detailed roster')}</span>
                 <span className="roster-export-choice-option-desc">
-                  포함된 모든 진영/전술 카드와 유닛 카드의 상세 정보를 그대로 보여줍니다.
+                  {t('포함된 모든 진영/전술 카드와 유닛 카드의 상세 정보를 그대로 보여줍니다.', 'Shows the full details of every faction/tactical card and unit card in the roster.')}
                 </span>
               </span>
             </button>
             <button type="button" className="roster-export-choice-option" onClick={() => startExport('simple')}>
               <span className="roster-icon roster-export-choice-option-icon roster-icon-export-simple" aria-hidden="true" />
               <span className="roster-export-choice-option-text">
-                <span className="roster-export-choice-option-title">간소화 로스터</span>
+                <span className="roster-export-choice-option-title">{t('간소화 로스터', 'Simple roster')}</span>
                 <span className="roster-export-choice-option-desc">
-                  전술 카드 이름과, 유닛별로 선택한 업그레이드만 목록으로 보여줍니다.
+                  {t('전술 카드 이름과, 유닛별로 선택한 업그레이드만 목록으로 보여줍니다.', 'Lists only the tactical card names and the upgrades chosen for each unit.')}
                 </span>
               </span>
             </button>
@@ -150,9 +152,12 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
               <button type="button" className="roster-export-choice-option" onClick={downloadSimulatorData}>
                 <span className="roster-icon roster-export-choice-option-icon roster-icon-export-data" aria-hidden="true" />
                 <span className="roster-export-choice-option-text">
-                  <span className="roster-export-choice-option-title">시뮬레이터 연동 데이터</span>
+                  <span className="roster-export-choice-option-title">{t('시뮬레이터 연동 데이터', 'Simulator data')}</span>
                   <span className="roster-export-choice-option-desc">
-                    유닛의 특성/태그/능력(무기 포함)/스쿼드 정보 전체, 베이스 크기(mm), 위치 변환 여부, 범위 표시기 가이드라인, 배치되는 토큰, 진영/전술 카드 정보를 JSON 파일로 내보냅니다.
+                    {t(
+                      '유닛의 특성/태그/능력(무기 포함)/스쿼드 정보 전체, 베이스 크기(mm), 위치 변환 여부, 범위 표시기 가이드라인, 배치되는 토큰, 진영/전술 카드 정보를 JSON 파일로 내보냅니다.',
+                      'Exports a JSON file with every unit’s traits, tags, abilities (including weapons), squad info, base size (mm), position-swap support, range indicator guidelines, deployed tokens, and faction/tactical card info.',
+                    )}
                   </span>
                 </span>
               </button>
@@ -160,8 +165,8 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
                 type="button"
                 className="roster-export-guide-btn"
                 onClick={() => setGuideOpen(true)}
-                aria-label="시뮬레이터 연동 데이터 안내"
-                title="시뮬레이터 연동 데이터 안내"
+                aria-label={t('시뮬레이터 연동 데이터 안내', 'About simulator data')}
+                title={t('시뮬레이터 연동 데이터 안내', 'About simulator data')}
               >
                 /
               </button>
@@ -173,36 +178,36 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
       {shareOpen && <RosterShareModal roster={roster} onClose={() => setShareOpen(false)} />}
 
       {guideOpen && (
-        <Modal title="시뮬레이터 연동 데이터 안내" onClose={() => setGuideOpen(false)} className="modal-panel-guide">
+        <Modal title={t('시뮬레이터 연동 데이터 안내', 'About Simulator Data')} onClose={() => setGuideOpen(false)} className="modal-panel-guide">
           <SimulatorExportGuide />
         </Modal>
       )}
 
       {state?.phase === 'generating' && (
-        <Modal title="로스터 내보내기" onClose={() => setState(null)}>
-          <div className="roster-export-status">이미지를 생성하는 중입니다...</div>
+        <Modal title={t('로스터 내보내기', 'Export Roster')} onClose={() => setState(null)}>
+          <div className="roster-export-status">{t('이미지를 생성하는 중입니다...', 'Generating image...')}</div>
         </Modal>
       )}
 
       {state?.phase === 'error' && (
-        <Modal title="로스터 내보내기" onClose={() => setState(null)}>
+        <Modal title={t('로스터 내보내기', 'Export Roster')} onClose={() => setState(null)}>
           <div className="roster-export-status roster-export-status-error">
-            이미지 생성에 실패했습니다. 다시 시도해주세요.
+            {t('이미지 생성에 실패했습니다. 다시 시도해주세요.', 'Failed to generate the image. Please try again.')}
           </div>
         </Modal>
       )}
 
       {state?.phase === 'ready' && (
-        <Modal title="로스터 내보내기" onClose={() => setState(null)}>
+        <Modal title={t('로스터 내보내기', 'Export Roster')} onClose={() => setState(null)}>
           <div className="roster-export-result">
-            <img className="roster-export-result-img" src={state.dataUrl} alt={`${roster.name} 로스터`} />
+            <img className="roster-export-result-img" src={state.dataUrl} alt={t(`${roster.name} 로스터`, `${roster.name} roster`)} />
             <div className="roster-export-result-actions">
               <button type="button" className="btn" onClick={() => downloadImage(state.dataUrl, state.mode)}>
-                다운로드
+                {t('다운로드', 'Download')}
               </button>
               {canShareFiles && (
                 <button type="button" className="btn" onClick={() => shareImage(state.dataUrl, state.mode)}>
-                  공유
+                  {t('공유', 'Share')}
                 </button>
               )}
             </div>
