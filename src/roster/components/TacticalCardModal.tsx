@@ -133,7 +133,7 @@ export function TacticalCardModal({
 }
 
 /** 카드가 제공하는 자원(CP/BM/EN)과 유닛 수용량. 팩션/택티컬 카드 공용 */
-function CardCapacityMeta({ card, resourceAbbr }: { card: TacticalCard; resourceAbbr: string }) {
+export function CardCapacityMeta({ card, resourceAbbr }: { card: TacticalCard; resourceAbbr: string }) {
   return (
     <div className="tactical-picker-row-meta">
       {card.resource > 0 && (

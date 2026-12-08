@@ -125,6 +125,49 @@
   }
 }
 
+/* 단계 안내 3단계: 진영 카드 고르기. 카드마다 자원/슬롯/능력을 비교할 수 있는 타일 */
+.faction-step-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.faction-step-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+
+.faction-step-tile:hover {
+  border-color: var(--chip-color, var(--accent));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--chip-color, var(--accent)) 22%, transparent);
+  transform: translateY(-1px);
+}
+
+.faction-step-tile:focus-visible {
+  outline: 2px solid var(--chip-color, var(--accent));
+  outline-offset: 2px;
+}
+
+.faction-step-tile-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
 /* 광물 예산 / 종족: 라벨 + 확장형 선택 버튼 */
 .roster-top-field {
   display: flex;

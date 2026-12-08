@@ -28,6 +28,7 @@ import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
+import { FactionCardStep } from './FactionCardStep'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 
 type ModalState =
@@ -104,12 +105,14 @@ export function RosterPanel({
   onSelectAbility: (ref: AbilitySelectionRef) => void
 }) {
   const store = useRosterStore()
-  // 처음 쓰는 사람을 위한 단계 안내: 광물 예산 → 종족 → 나머지 정보 순서로 하나씩 보여준다.
+  // 처음 쓰는 사람을 위한 단계 안내: 광물 예산 → 종족 → 진영 카드 → 나머지 정보 순서로 하나씩 보여준다.
   // "이 로스터의 광물 예산을 골랐는지"는 저장(클라우드/공유 링크) 스키마를 건드리지 않도록 화면 상태로만 기억한다.
-  // 종족이 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
+  // 종족과 진영 카드가 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
   const [mineralPickedIds, setMineralPickedIds] = useState<ReadonlySet<string>>(() => new Set())
-  const step: 'mineral' | 'race' | 'done' = race
-    ? 'done'
+  const step: 'mineral' | 'race' | 'faction' | 'done' = race
+    ? roster.factionCardId
+      ? 'done'
+      : 'faction'
     : mineralPickedIds.has(roster.id)
       ? 'race'
       : 'mineral'
@@ -176,6 +179,8 @@ export function RosterPanel({
         <div className="roster-empty roster-step-hint">먼저 이번 게임의 광물 예산을 골라 주세요.</div>
       ) : !race ? (
         <div className="roster-empty roster-step-hint">이제 플레이할 종족을 골라 주세요.</div>
+      ) : step === 'faction' ? (
+        <FactionCardStep race={race} roster={roster} onSelectAbility={onSelectAbility} />
       ) : (
         <div className="roster-step-reveal">
           <RosterPanelBody race={race} roster={roster} onSelectAbility={onSelectAbility} />
