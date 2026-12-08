@@ -829,6 +829,33 @@
   cursor: pointer;
 }
 
+/*
+  '사격'/'근접 공격' 종합 칩: 해병·골리앗처럼 무기 프로필이 많으면 칩이 한없이 길어지므로 최대 폭을 두고,
+  넘치면 무기 이름 목록(.ability-chip-weapon-list)만 줄어들며 오른쪽 끝을 "…"으로 자른다.
+  phase 아이콘과 '사격' 라벨은 줄어들지 않는다
+*/
+.ability-chip-weapon-summary {
+  max-width: min(100%, 300px);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ability-chip-weapon-summary > * {
+  flex-shrink: 0;
+}
+
+.ability-chip-weapon-summary > .ability-chip-weapon-list {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ability-chip-weapon-sep {
+  opacity: 0.6;
+}
+
 /* 능력 칩: 능력 발동 자원 비용(CP/BM/EN)만큼 이름 우측에 노란 네모를 나열한다 */
 .ability-chip-resource-squares {
   display: inline-flex;

@@ -178,8 +178,14 @@ export function AbilityChipsRow({
           return (
             <button
               type="button"
-              className="ability-chip"
+              className="ability-chip ability-chip-weapon-summary"
               key={i}
+              // 무기 이름이 길어 "…"으로 잘려도 마우스를 올리면 전체 목록을 볼 수 있게 한다
+              title={
+                displayEntries.length > 0
+                  ? `${localize(input.label)} | ${displayEntries.map((entry) => localize(entry.ability.name)).join(', ')}`
+                  : undefined
+              }
               onClick={(e) => {
                 e.stopPropagation()
                 onSelectAbility({
@@ -194,17 +200,19 @@ export function AbilityChipsRow({
               }}
             >
               <PhaseBadge phase={input.phase} tone="default" />
-              {localize(input.label)}
+              <span>{localize(input.label)}</span>
               {displayEntries.length > 0 && (
                 <>
-                  {' '}
-                  |{' '}
-                  {displayEntries.map((entry, j) => (
-                    <span className={`ability-chip-weapon-name ability-chip-weapon-name-${entry.tone}`} key={j}>
-                      {localize(entry.ability.name)}
-                      {j < displayEntries.length - 1 ? ', ' : ''}
-                    </span>
-                  ))}
+                  <span className="ability-chip-weapon-sep">|</span>
+                  {/* 무기 이름 목록: 칩이 최대 폭을 넘으면 이 부분만 줄어들며 오른쪽 끝이 "…"으로 잘린다 */}
+                  <span className="ability-chip-weapon-list">
+                    {displayEntries.map((entry, j) => (
+                      <span className={`ability-chip-weapon-name ability-chip-weapon-name-${entry.tone}`} key={j}>
+                        {localize(entry.ability.name)}
+                        {j < displayEntries.length - 1 ? ', ' : ''}
+                      </span>
+                    ))}
+                  </span>
                 </>
               )}
             </button>
