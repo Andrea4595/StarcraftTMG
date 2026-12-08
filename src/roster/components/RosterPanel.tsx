@@ -135,6 +135,7 @@ export function RosterPanel({
           <ExpandablePicker
             ariaLabel={`종족: ${race?.name ?? '선택 안 됨'}`}
             placeholder="종족 선택"
+            style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={races.map((r) => ({
               value: r.id,
               label: (
