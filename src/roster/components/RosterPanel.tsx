@@ -109,11 +109,9 @@ export function RosterPanel({
     <div className="roster-panel">
       <div className="roster-top-row">
         <div className="roster-top-field">
-          <span className="roster-top-field-label" title="광물 예산">
-            <MineralIcon title="광물 예산" />
-          </span>
           <ExpandablePicker
             ariaLabel={`광물 예산: ${roster.mineralCap}`}
+            leading={<MineralIcon size={20} title="광물 예산" />}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={MINERAL_CAP_PRESETS.map((preset) => ({ value: preset, label: preset }))}
             value={roster.mineralCap}

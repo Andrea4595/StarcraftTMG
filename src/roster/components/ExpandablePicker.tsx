@@ -33,6 +33,7 @@ export function ExpandablePicker<T extends string | number>({
   ariaLabel,
   placeholder,
   custom,
+  leading,
   className,
   style,
 }: {
@@ -43,6 +44,8 @@ export function ExpandablePicker<T extends string | number>({
   /** 아직 값이 없을 때 접힌 버튼에 보여줄 내용 */
   placeholder?: ReactNode
   custom?: PickerCustomSlot
+  /** 상자 맨 왼쪽의 레이블 칸(아이콘 등). 접혔을 때도 펼쳤을 때도 한 번만 보인다 */
+  leading?: ReactNode
   className?: string
   style?: CSSProperties
 }) {
@@ -93,6 +96,12 @@ export function ExpandablePicker<T extends string | number>({
       role="group"
       aria-label={ariaLabel}
     >
+      {leading && (
+        // 레이블 칸을 눌러도 펼쳐지게 한다 (키보드 사용자는 옆의 칩 버튼으로 연다)
+        <span className="xp-leading" onClick={() => !open && setOpen(true)}>
+          {leading}
+        </span>
+      )}
       {!hasSelection && (
         <button
           {...chipProps(!open, false)}

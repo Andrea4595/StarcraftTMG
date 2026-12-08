@@ -114,11 +114,6 @@
   gap: 6px;
 }
 
-.roster-top-field-label {
-  display: inline-flex;
-  align-items: center;
-}
-
 .roster-race-dot {
   width: 8px;
   height: 8px;
@@ -203,6 +198,18 @@
     opacity 0.2s,
     background-color 0.15s,
     color 0.15s;
+}
+
+/* 상자 맨 왼쪽 레이블 칸 (예: 광물 아이콘) */
+.xp-leading {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px 0 8px;
+  cursor: pointer;
+}
+
+.xp-open .xp-leading {
+  cursor: default;
 }
 
 /* 접혀서 숨은 칩 */
