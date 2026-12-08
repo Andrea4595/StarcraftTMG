@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
@@ -51,6 +51,47 @@ function ResourceSquares({ count }: { count: number }) {
 
 /** 광물 예산 빠른 설정 버튼 값 */
 const MINERAL_CAP_PRESETS = [500, 1000, 2000] as const
+
+/** 단계 안내 1단계: 로스터 이름 입력. Enter나 확인 버튼으로 확정한다 */
+function RosterNameStep({
+  value,
+  onChange,
+  onConfirm,
+}: {
+  value: string
+  onChange: (text: string) => void
+  onConfirm: () => void
+}) {
+  return (
+    <form
+      className="roster-name-step roster-step-reveal"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onConfirm()
+      }}
+    >
+      <label className="roster-empty roster-step-hint" htmlFor="roster-name-step-input">
+        새 로스터의 이름을 정해 주세요.
+      </label>
+      <div className="roster-name-step-row">
+        <input
+          id="roster-name-step-input"
+          className="roster-name-step-input"
+          type="text"
+          autoFocus
+          autoComplete="off"
+          maxLength={40}
+          value={value}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button type="submit" className="roster-name-step-confirm">
+          확인
+        </button>
+      </div>
+    </form>
+  )
+}
 
 /** 광물 예산 직접 입력칸. 입력하는 대로 바로 반영하고, Enter/Esc/포커스 이탈 시 편집을 마친다 */
 function MineralCapEditor({
@@ -105,19 +146,61 @@ export function RosterPanel({
   onSelectAbility: (ref: AbilitySelectionRef) => void
 }) {
   const store = useRosterStore()
-  // 처음 쓰는 사람을 위한 단계 안내: 광물 예산 → 종족 → 진영 카드 → 나머지 정보 순서로 하나씩 보여준다.
-  // "이 로스터의 광물 예산을 골랐는지"는 저장(클라우드/공유 링크) 스키마를 건드리지 않도록 화면 상태로만 기억한다.
-  // 종족과 진영 카드가 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
+  // 처음 쓰는 사람을 위한 단계 안내: 로스터 이름 → 광물 예산 → 종족 → 진영 카드 → 나머지 정보 순서로 하나씩 보여준다.
+  // "이 로스터의 이름을 확정했는지/광물 예산을 골랐는지"는 저장(클라우드/공유 링크) 스키마를 건드리지 않도록
+  // 화면 상태로만 기억한다. 종족과 진영 카드가 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
+  const [nameConfirmedIds, setNameConfirmedIds] = useState<ReadonlySet<string>>(() => new Set())
   const [mineralPickedIds, setMineralPickedIds] = useState<ReadonlySet<string>>(() => new Set())
-  const step: 'mineral' | 'race' | 'faction' | 'done' = race
+  const step: 'name' | 'mineral' | 'race' | 'faction' | 'done' = race
     ? roster.factionCardId
       ? 'done'
       : 'faction'
     : mineralPickedIds.has(roster.id)
       ? 'race'
-      : 'mineral'
+      : nameConfirmedIds.has(roster.id)
+        ? 'mineral'
+        : 'name'
   const markMineralPicked = () =>
     setMineralPickedIds((prev) => (prev.has(roster.id) ? prev : new Set(prev).add(roster.id)))
+
+  /** 이름 단계에서 입력 중인 이름. 어느 로스터의 것인지 함께 들고 있다 */
+  const [nameDraft, setNameDraft] = useState<{ rosterId: string; text: string } | null>(null)
+  const draftText = nameDraft?.rosterId === roster.id ? nameDraft.text : roster.name
+
+  /** 이름을 확정한다: 입력한 이름을 반영(비어 있으면 기존 이름 유지)하고 다음 단계(광물 예산)로 넘어간다 */
+  const confirmName = (rosterId: string, text: string) => {
+    const name = text.trim()
+    if (name) store.renameRoster(rosterId, name)
+    setNameConfirmedIds((prev) => (prev.has(rosterId) ? prev : new Set(prev).add(rosterId)))
+    setNameDraft(null)
+  }
+
+  // 이름을 입력하던 중 다른 로스터로 넘어가면, 그때까지 입력한 이름으로 자동 확정한다.
+  // (입력칸이 사라질 때가 아니라 활성 로스터가 바뀐 시점에 처리한다 - StrictMode의 개발용 재마운트에 영향받지 않게)
+  const prevRosterId = useRef(roster.id)
+  useEffect(() => {
+    const prevId = prevRosterId.current
+    prevRosterId.current = roster.id
+    if (prevId === roster.id || nameConfirmedIds.has(prevId)) return
+    const prev = store.rosters.find((r) => r.id === prevId)
+    if (!prev || prev.raceId) return
+    confirmName(prevId, nameDraft?.rosterId === prevId ? nameDraft.text : prev.name)
+    // 활성 로스터가 바뀔 때만 돈다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roster.id])
+
+  if (step === 'name') {
+    return (
+      <div className="roster-panel">
+        <RosterNameStep
+          key={roster.id}
+          value={draftText}
+          onChange={(text) => setNameDraft({ rosterId: roster.id, text })}
+          onConfirm={() => confirmName(roster.id, draftText)}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="roster-panel">
@@ -176,7 +259,7 @@ export function RosterPanel({
       </div>
 
       {step === 'mineral' ? (
-        <div className="roster-empty roster-step-hint">먼저 이번 게임의 광물 예산을 골라 주세요.</div>
+        <div className="roster-empty roster-step-hint">이번 게임의 광물 예산을 골라 주세요.</div>
       ) : !race ? (
         <div className="roster-empty roster-step-hint">이제 플레이할 종족을 골라 주세요.</div>
       ) : step === 'faction' ? (
