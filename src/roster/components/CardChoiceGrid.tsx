@@ -1,5 +1,5 @@
 import type { RaceData, TacticalCard } from '../../types'
-import { useLang, useLocalize, useT } from '../../LangContext'
+import { useLang, useLocalize } from '../../LangContext'
 import { WaveBadge } from '../../components/card/WaveBadge'
 import { localizeTag } from '../../components/card/tagLabels'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
@@ -31,7 +31,6 @@ export function CardChoiceGrid({
 }) {
   const localize = useLocalize()
   const { lang } = useLang()
-  const t = useT()
 
   return (
     <div className="faction-step-grid" role="group" aria-label={ariaLabel}>
@@ -66,11 +65,7 @@ export function CardChoiceGrid({
               {name}
               {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}
               <WaveBadge wave={card.wave} />
-              {unavailableTag && (
-                <span className="card-faction-badge">
-                  {t(`${localizeTag(unavailableTag, lang)} 전용`, `${localizeTag(unavailableTag, lang)} only`)}
-                </span>
-              )}
+              {unavailableTag && <span className="card-faction-badge">{localizeTag(unavailableTag, lang)}</span>}
               {card.gasPts !== undefined && <span className="faction-step-tile-gas">{card.gasPts} Gas</span>}
             </div>
             <CardCapacityMeta card={card} resourceAbbr={race.resourceLabel.abbr} />

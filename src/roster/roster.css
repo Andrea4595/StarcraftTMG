@@ -1891,7 +1891,10 @@ button.roster-slot-pill:hover {
 .roster-entry-title .card-faction-badge,
 .roster-entry-title .card-wave-badge,
 .tactical-picker-row-name .card-faction-badge,
-.tactical-picker-row-name .card-wave-badge {
+.tactical-picker-row-name .card-wave-badge,
+.faction-step-tile-name .tactical-picker-row-unique,
+.faction-step-tile-name .card-faction-badge,
+.faction-step-tile-name .card-wave-badge {
   line-height: 1;
 }
 
