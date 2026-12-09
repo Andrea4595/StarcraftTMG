@@ -83,15 +83,33 @@ export function GroupCardChoice({
   const label = localize(CARD_GROUP_LABELS[group])
   const cards = cardGroupOptions(race, group)
   const selectedId = cards.find((c) => roster.tacticalCardIds.includes(c.id))?.id
+  const factionCard = race.factionCards.find((c) => c.id === roster.factionCardId)
+  const factionName = factionCard ? localize(factionCard.name) : undefined
 
   return (
     <div className="faction-step roster-step-reveal" style={{ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties}>
+      {/* 방금 고른 진영 카드를 함께 보여줘, 왜 이 카드를 골라야 하는지 이어지게 한다
+          (안내 문구는 흐리게 표시되므로, 진영 이름은 그 밖에 또렷하게 둔다) */}
+      {hint && factionName && (
+        <div className="group-step-faction">
+          <span className="roster-tactical-chip-group-label">{t('진영 카드', 'Faction card')}</span>
+          <span className="group-step-faction-name">{factionName}</span>
+        </div>
+      )}
       {hint && (
         <div className="roster-empty roster-step-hint">
-          {t(
-            `이제 ${label}를 골라 주세요. 지금 진영 카드는 ${label} 1장을 반드시 넣어야 합니다.`,
-            `Now choose a ${label}. Your faction card requires exactly one ${label}.`,
-          )}
+          <div>
+            {t(
+              `이 진영 카드는 ${label} 1장을 반드시 넣어야 해요. 이제 ${label}를 골라 주세요.`,
+              `This faction card requires exactly one ${label}. Choose one now.`,
+            )}
+          </div>
+          <div className="group-step-later">
+            {t(
+              `진영 카드와 ${label} 모두 나중에 로스터 화면에서 바꿀 수 있습니다.`,
+              `You can change both the faction card and the ${label} later on the roster screen.`,
+            )}
+          </div>
         </div>
       )}
       <CardChoiceGrid

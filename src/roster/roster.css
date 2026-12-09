@@ -850,6 +850,28 @@ button.roster-slot-pill:hover {
   opacity: 1;
 }
 
+/* 점막/바이러스 카드 안내 단계 위에 보여주는, 방금 고른 진영 카드 */
+.group-step-faction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-step-faction .roster-tactical-chip-group-label {
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+.group-step-faction-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.group-step-later {
+  margin-top: 2px;
+}
+
 .roster-tactical-chip-group-label {
   padding: 1px 6px;
   border-radius: 4px;
