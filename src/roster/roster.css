@@ -857,11 +857,6 @@ button.roster-slot-pill:hover {
   gap: 8px;
 }
 
-.group-step-faction .roster-tactical-chip-group-label {
-  line-height: 1;
-  padding: 2px 6px;
-}
-
 .group-step-faction-name {
   font-size: 15px;
   font-weight: 700;
@@ -873,7 +868,9 @@ button.roster-slot-pill:hover {
 }
 
 .roster-tactical-chip-group-label {
-  padding: 1px 6px;
+  /* 다른 키워드 배지들과 같은 높이 (본문 줄 높이를 물려받지 않게) */
+  line-height: 1;
+  padding: 2px 6px;
   border-radius: 4px;
   font-size: 10px;
   font-weight: 700;
