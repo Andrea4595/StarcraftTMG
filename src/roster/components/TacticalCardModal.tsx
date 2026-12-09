@@ -7,6 +7,8 @@ import {
   rosterResourceTotal,
   rosterSlotUsage,
   CARD_GROUP_LABELS,
+  cardGroupOptions,
+  requiredCardGroupOf,
   rosterCardGroupCount,
   tacticalCardFactionMismatch,
   tacticalCardGroupMismatch,
@@ -55,9 +57,13 @@ export function TacticalCardModal({
     ? race.factionCards.filter((card) => card.slot.some((s) => s.unitType === typeFilter))
     : race.factionCards
 
-  const cards = typeFilter
-    ? race.tacticalCards.filter((card) => card.slot.some((s) => s.unitType === typeFilter))
-    : race.tacticalCards
+  // 점막/바이러스 카드는 진영 카드가 요구하는 묶음만 따로 위 구역에 보여주고(정확히 한 장을 고르는 방식),
+  // 일반 전술 카드 목록에서는 빼서 다른 묶음 카드가 섞여 보이지 않게 한다
+  const requiredGroup = requiredCardGroupOf(race, roster)
+  const groupCards = requiredGroup ? cardGroupOptions(race, requiredGroup) : []
+  const cards = (
+    typeFilter ? race.tacticalCards.filter((card) => card.slot.some((s) => s.unitType === typeFilter)) : race.tacticalCards
+  ).filter((card) => card.cardGroup === undefined)
 
   return (
     <Modal title={t('전술 카드 선택', 'Select Tactical Cards')} onClose={onClose}>
@@ -98,6 +104,36 @@ export function TacticalCardModal({
             />
           ))}
         </div>
+
+        {requiredGroup && (
+          <>
+            <span className="roster-section-title">
+              {t(
+                `${localize(CARD_GROUP_LABELS[requiredGroup])} (1장 필수)`,
+                `${localize(CARD_GROUP_LABELS[requiredGroup])} (exactly 1 required)`,
+              )}
+            </span>
+            <div className="tactical-picker-rows">
+              {groupCards.map((card) => {
+                const unavailable = tacticalCardFactionMismatch(card, roster)
+                return (
+                  <FactionPickerRow
+                    key={card.id}
+                    card={card}
+                    resourceAbbr={race.resourceLabel.abbr}
+                    active={roster.tacticalCardIds.includes(card.id)}
+                    disabled={unavailable}
+                    requiredFactionTag={tacticalCardRequiredFactionCardId(card)}
+                    focused={focusedId === card.id}
+                    onFocusRow={() => setFocusedId(card.id)}
+                    onSelect={() => store.setGroupCard(roster.id, card.id)}
+                    onSelectAbility={setAbilityDetail}
+                  />
+                )
+              })}
+            </div>
+          </>
+        )}
 
         <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
         <div className="tactical-picker-rows">
@@ -161,6 +197,8 @@ function FactionPickerRow({
   card,
   resourceAbbr,
   active,
+  disabled = false,
+  requiredFactionTag,
   focused,
   onFocusRow,
   onSelect,
@@ -169,6 +207,10 @@ function FactionPickerRow({
   card: TacticalCard
   resourceAbbr: string
   active: boolean
+  /** 지금은 고를 수 없는 카드 (예: 다른 진영 전용 점막 카드) */
+  disabled?: boolean
+  /** 이 카드를 쓰려면 선택돼 있어야 하는 진영 카드 태그. 있으면 이름 옆에 배지로 보여준다 */
+  requiredFactionTag?: string
   focused: boolean
   onFocusRow: () => void
   onSelect: () => void
@@ -176,6 +218,7 @@ function FactionPickerRow({
 }) {
   const localize = useLocalize()
   const t = useT()
+  const { lang } = useLang()
   return (
     <div
       className={`tactical-picker-row ${focused ? 'tactical-picker-row-active' : ''} ${
@@ -193,11 +236,14 @@ function FactionPickerRow({
           {localize(card.name)}
           {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}
           <WaveBadge wave={card.wave} />
+          {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
         </div>
         <CardCapacityMeta card={card} resourceAbbr={resourceAbbr} />
+        {card.gasPts !== undefined && <div className="tactical-picker-row-gas">{card.gasPts} Gas</div>}
         <button
           type="button"
           className={`tactical-picker-select-btn ${active ? 'tactical-picker-select-btn-active' : ''}`}
+          disabled={disabled}
           onClick={(e) => {
             e.stopPropagation()
             onSelect()

@@ -129,6 +129,23 @@ export function rosterRequiredCardGroupStatus(
   return { group, count: rosterCardGroupCount(race, roster, group) }
 }
 
+/** 지금 선택된 진영 카드가 요구하는 카드 묶음(점막/바이러스). 요구하지 않거나 진영 카드가 없으면 undefined */
+export function requiredCardGroupOf(race: RaceData, roster: Roster): CardGroup | undefined {
+  return findFactionCard(race, roster)?.requiredCardGroup
+}
+
+/** 이 묶음에 속한 카드 후보들 (종족 카드 목록 순서 그대로) */
+export function cardGroupOptions(race: RaceData, group: CardGroup): TacticalCard[] {
+  return race.tacticalCards.filter((c) => c.cardGroup === group)
+}
+
+/** 로스터에 들어 있는, 지금 진영 카드가 요구하는 묶음 카드 (아직 안 골랐으면 undefined) */
+export function rosterGroupCard(race: RaceData, roster: Roster): TacticalCard | undefined {
+  const group = requiredCardGroupOf(race, roster)
+  if (!group) return undefined
+  return groupedTacticalCards(race, roster).find(({ card }) => card.cardGroup === group)?.card
+}
+
 /** 로스터에 들어 있지만 지금 팩션에서 쓸 수 없는 묶음 카드들 (예: 스투코프 군대로 바꿨는데 남아 있는 점막 카드) */
 export function rosterCardGroupMismatchedCards(race: RaceData, roster: Roster): TacticalCard[] {
   return groupedTacticalCards(race, roster)
@@ -415,6 +432,8 @@ export function groupedTacticalCards(race: RaceData, roster: Roster): { card: Ta
       return card ? { card, count } : null
     })
     .filter((v): v is { card: TacticalCard; count: number } => v !== null)
+    // 점막/바이러스 카드는 진영 카드에 딸린 필수 카드라, 어디서 보여주든 다른 택티컬 카드보다 앞에 둔다
+    .sort((a, b) => Number(b.card.cardGroup !== undefined) - Number(a.card.cardGroup !== undefined))
 }
 
 /** 플레이 모드 화면에 나열하는 팩션/택티컬 카드 한 장. 같은 택티컬 카드를 여러 장 채용했으면 장마다 별도 항목이 된다 */

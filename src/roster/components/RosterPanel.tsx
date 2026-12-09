@@ -17,7 +17,10 @@ import {
   rosterRequiredCardGroupStatus,
   rosterCardGroupMismatchedCards,
   CARD_GROUP_LABELS,
+  requiredCardGroupOf,
+  rosterGroupCard,
   sortedUnitEntries,
+  tacticalCardGroupMismatch,
 } from '../rosterCalc'
 import { BudgetGauge, gasGaugeSegments, mineralGaugeSegments } from './BudgetGauge'
 import { UnitEntryRow } from './UnitEntryRow'
@@ -28,11 +31,12 @@ import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
-import { FactionCardStep } from './FactionCardStep'
+import { FactionCardStep, GroupCardChoice } from './FactionCardStep'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 
 type ModalState =
   | { kind: 'tactical'; focusCardId?: string }
+  | { kind: 'group' }
   | { kind: 'unit-add' }
   | { kind: 'unit-detail'; entryId: string }
   | null
@@ -154,9 +158,19 @@ export function RosterPanel({
   // 화면 상태로만 기억한다. 종족과 진영 카드가 이미 정해진 로스터는 안내 없이 바로 전부 보여준다
   const [nameConfirmedIds, setNameConfirmedIds] = useState<ReadonlySet<string>>(() => new Set())
   const [mineralPickedIds, setMineralPickedIds] = useState<ReadonlySet<string>>(() => new Set())
-  const step: 'name' | 'mineral' | 'race' | 'faction' | 'done' = race
+  // 단계 안내 중에 진영 카드를 고른 로스터. 그 진영이 점막/바이러스 카드를 요구하면 이어서 그 카드를 고르는 단계를 보여준다.
+  // (이미 다 짜인 로스터에서 진영 카드를 바꿨을 때는 단계 화면으로 돌아가지 않고, 로스터 화면의 빈 칸으로 안내한다)
+  const [groupStepIds, setGroupStepIds] = useState<ReadonlySet<string>>(() => new Set())
+  const needsGroupStep =
+    race !== undefined &&
+    groupStepIds.has(roster.id) &&
+    requiredCardGroupOf(race, roster) !== undefined &&
+    rosterGroupCard(race, roster) === undefined
+  const step: 'name' | 'mineral' | 'race' | 'faction' | 'group' | 'done' = race
     ? roster.factionCardId
-      ? 'done'
+      ? needsGroupStep
+        ? 'group'
+        : 'done'
       : 'faction'
     : mineralPickedIds.has(roster.id)
       ? 'race'
@@ -270,9 +284,30 @@ export function RosterPanel({
           {t('이제 플레이할 종족을 골라 주세요.', 'Now choose the race you will play.')}
         </div>
       ) : step === 'faction' ? (
-        <FactionCardStep race={race} roster={roster} onSelectAbility={onSelectAbility} />
+        <FactionCardStep
+          race={race}
+          roster={roster}
+          onPicked={() => setGroupStepIds((prev) => (prev.has(roster.id) ? prev : new Set(prev).add(roster.id)))}
+          onSelectAbility={onSelectAbility}
+        />
+      ) : step === 'group' ? (
+        <GroupCardChoice
+          race={race}
+          roster={roster}
+          hint
+          // 한 번 고르고 나면 단계 안내는 끝난다. 이후 진영 카드를 바꿔 칸이 비면 로스터 화면의 빈 칸으로 안내한다
+          onPicked={() =>
+            setGroupStepIds((prev) => {
+              if (!prev.has(roster.id)) return prev
+              const next = new Set(prev)
+              next.delete(roster.id)
+              return next
+            })
+          }
+          onSelectAbility={onSelectAbility}
+        />
       ) : (
-        <div className="roster-step-reveal">
+        <div className="roster-step-reveal" style={{ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties}>
           <RosterPanelBody race={race} roster={roster} onSelectAbility={onSelectAbility} />
         </div>
       )}
@@ -304,6 +339,9 @@ function RosterPanelBody({
   const cardGroupStatus = rosterRequiredCardGroupStatus(race, roster)
   const cardGroupMismatched = rosterCardGroupMismatchedCards(race, roster)
   const factionCard = findFactionCard(race, roster)
+  const requiredGroup = requiredCardGroupOf(race, roster)
+  const groupCard = rosterGroupCard(race, roster)
+  const groupLabel = requiredGroup ? localize(CARD_GROUP_LABELS[requiredGroup]) : ''
 
   const tacticalCardCounts = new Map<string, number>()
   for (const id of roster.tacticalCardIds) {
@@ -398,8 +436,47 @@ function RosterPanelBody({
             {t('진영 카드 선택', 'Select faction card')}
           </div>
         )}
+        {/* 진영 카드가 요구하는 점막/바이러스 카드: 정확히 한 장이라 진영 카드 바로 옆 전용 칸에 둔다. 누르면 다른 카드로 바꿀 수 있다 */}
+        {requiredGroup &&
+          (groupCard ? (
+            <div
+              className="roster-tactical-chip roster-tactical-chip-group roster-tactical-chip-clickable"
+              role="button"
+              tabIndex={0}
+              onClick={() => setModal({ kind: 'group' })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'group' })
+              }}
+            >
+              <div className="roster-tactical-chip-header">
+                <span className="roster-tactical-chip-group-label">{groupLabel}</span>
+                {localize(groupCard.name)}
+              </div>
+              <AbilityChipsRow
+                abilities={groupCard.cardAbilities}
+                sourceId={groupCard.id}
+                sourceLabel={localize(groupCard.name)}
+                onSelectAbility={onSelectAbility}
+                localize={localize}
+              />
+            </div>
+          ) : (
+            <div
+              className="roster-tactical-chip roster-tactical-chip-faction-empty roster-tactical-chip-group-empty roster-tactical-chip-clickable"
+              role="button"
+              tabIndex={0}
+              onClick={() => setModal({ kind: 'group' })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'group' })
+              }}
+            >
+              {t(`${groupLabel} 선택`, `Select ${groupLabel}`)}
+            </div>
+          ))}
         {[...tacticalCardCounts.entries()].map(([id, count]) => {
           const card = race.tacticalCards.find((c) => c.id === id)
+          // 지금 진영에 맞는 점막/바이러스 카드는 위의 전용 칸에서 보여준다 (맞지 않는 카드는 경고와 함께 여기 남는다)
+          if (card?.cardGroup && !tacticalCardGroupMismatch(race, card, roster)) return null
           const cardName = card ? localize(card.name) : id
           return (
             <div
@@ -499,6 +576,16 @@ function RosterPanelBody({
           focusCardId={modal.focusCardId}
           onClose={() => setModal(null)}
         />
+      )}
+      {modal?.kind === 'group' && requiredGroup && (
+        <Modal title={t(`${groupLabel} 선택`, `Select ${groupLabel}`)} onClose={() => setModal(null)}>
+          <GroupCardChoice
+            race={race}
+            roster={roster}
+            onPicked={() => setModal(null)}
+            onSelectAbility={onSelectAbility}
+          />
+        </Modal>
       )}
       {modal?.kind === 'unit-add' && (
         <UnitModal
