@@ -73,14 +73,16 @@
   overflow-wrap: anywhere;
 }
 
-/* 전술 카드 버튼 윗줄: 자원 네모 · 능력 페이즈 아이콘 */
+/* 전술 카드 버튼 윗줄: 왼쪽 자원 네모, 오른쪽 끝에 능력 페이즈 아이콘 */
 .game-ref-grid-btn-top {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
 }
 
 .game-ref-grid-btn-phases {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 3px;
