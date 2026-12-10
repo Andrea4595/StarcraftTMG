@@ -5,7 +5,6 @@ import { useLocalize } from '../../LangContext'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { Modal } from './Modal'
 import { WeaponTable } from '../../components/card/WeaponTable'
-import { KeywordDefinitionsList } from '../../components/card/keywordHighlight'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { abilityEnhancedBy, abilityResourceCost } from '../../components/card/abilityReferences'
 import type { RelatedAbilityTarget } from '../../components/card/RelatedAbilities'
@@ -125,7 +124,6 @@ export function WeaponSummaryModal({
               }
             })}
           />
-          <KeywordDefinitionsList abilities={entries.map((entry) => entry.ability)} />
         </div>
       </div>
     </Modal>

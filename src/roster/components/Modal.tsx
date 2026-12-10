@@ -6,6 +6,9 @@ import { useT } from '../../LangContext'
  *  마운트 순서를 z-index로 그대로 옮긴다. */
 let topZIndex = 99
 
+/** 지금 열려 있는 모달들의 z-index. Esc는 이 중 가장 위(가장 큰 값)의 모달만 닫는다 */
+const openZIndexes = new Set<number>()
+
 function nextZIndex() {
   topZIndex += 1
   return topZIndex
@@ -35,12 +38,20 @@ export function Modal({
   const t = useT()
 
   useEffect(() => {
+    openZIndexes.add(zIndex)
+    return () => {
+      openZIndexes.delete(zIndex)
+    }
+  }, [zIndex])
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      // 모달 위에 모달(예: 능력 상세 위의 키워드 룰)이 떠 있으면 맨 위 것 하나만 닫는다
+      if (e.key === 'Escape' && zIndex === Math.max(...openZIndexes)) onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, zIndex])
 
   /**
    * body에 직접 포탈로 렌더링한다. 그렇지 않으면 모달이 sticky 조상(.roster-builder-body 등)의

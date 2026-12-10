@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { KEYWORDS, type KeywordEntry } from '../../data/keywords'
-import type { Ability, Keyword } from '../../types'
-import { useLocalize } from '../../LangContext'
+import { KeywordButton } from './KeywordButton'
 
 /**
  * 문법적으로 너무 흔한 단어라 강조하면 오히려 지저분해지는 키워드는 뺀다. '적', '아군', '안에'
@@ -105,16 +104,6 @@ const KEYWORD_ENTRY_PATTERNS: { entry: KeywordEntry; regex: RegExp }[] = KEYWORD
   })
   .filter((p): p is { entry: KeywordEntry; regex: RegExp } => p !== null)
 
-/** 능력 설명 본문(룰 텍스트)에 실제로 등장하는 키워드 엔트리를 (중복 없이) 찾아 반환한다 */
-export function matchedKeywordsInText(text: string): KeywordEntry[] {
-  if (!text) return []
-  const found: KeywordEntry[] = []
-  for (const { entry, regex } of KEYWORD_ENTRY_PATTERNS) {
-    if (regex.test(text)) found.push(entry)
-  }
-  return found
-}
-
 /**
  * 이름 템플릿에서 (X)/(Y)/[Tag] 같은 값 자리와 괄호 밖에 홀로 있는 X/Y를 지워 순수 이름만 남긴다.
  * 무기 프로필의 KEYWORD 칸(예: 'LONG RANGE', 'ANTI-EVADE')은 이미 이 형태(값 없는 순수 이름)로
@@ -150,26 +139,7 @@ export function stripKeywordPlaceholder(localizedName: string): string {
   return stripPlaceholder(localizedName)
 }
 
-function weaponKeywordEntries(keywords: Keyword[]): KeywordEntry[] {
-  const found: KeywordEntry[] = []
-  const seen = new Set<string>()
-  for (const kw of keywords) {
-    const entry = keywordEntryForName(kw.name)
-    if (entry && !seen.has(entry.id)) {
-      seen.add(entry.id)
-      found.push(entry)
-    }
-  }
-  return found
-}
-
-/** 어빌리티(룰/무기 프로필)에 실제로 쓰인 키워드 엔트리 목록. 상세 모달에서 설명을 나열할 때 쓴다 */
-export function keywordEntriesForAbility(ability: Ability): KeywordEntry[] {
-  if (ability.kind === 'weapon') return weaponKeywordEntries(ability.stat.keyword)
-  return matchedKeywordsInText(`${ability.rule.en} ${ability.rule.ko}`)
-}
-
-/** 능력 설명 본문에서 키워드 용어를 찾아 <span className="card-rule-keyword">로 감싼 노드 배열을 만든다 */
+/** 능력 설명 본문에서 키워드 용어를 찾아, 누르면 그 룰을 모달로 띄우는 버튼으로 감싼 노드 배열을 만든다 */
 export function highlightKeywords(text: string): ReactNode {
   if (!COMBINED || !text) return text
 
@@ -185,49 +155,21 @@ export function highlightKeywords(text: string): ReactNode {
       continue
     }
     if (match.index > lastEnd) nodes.push(text.slice(lastEnd, match.index))
+    const term = match[0]
+    const entry = KEYWORD_ENTRY_PATTERNS.find((p) => p.regex.test(term))?.entry
     nodes.push(
-      <span className="card-rule-keyword" key={key++}>
-        {match[0]}
-      </span>,
+      entry ? (
+        <KeywordButton key={key++} entry={entry} className="card-rule-keyword card-rule-keyword-btn">
+          {term}
+        </KeywordButton>
+      ) : (
+        <span className="card-rule-keyword" key={key++}>
+          {term}
+        </span>
+      ),
     )
     lastEnd = match.index + match[0].length
   }
   if (lastEnd < text.length) nodes.push(text.slice(lastEnd))
   return nodes
-}
-
-/** 여러 어빌리티(원거리 무기 종합 모달 전용)에 쓰인 키워드를 (중복 없이) 모아 반환한다 */
-function keywordEntriesForAbilities(abilities: Ability[]): KeywordEntry[] {
-  const found: KeywordEntry[] = []
-  const seen = new Set<string>()
-  for (const ability of abilities) {
-    for (const entry of keywordEntriesForAbility(ability)) {
-      if (!seen.has(entry.id)) {
-        seen.add(entry.id)
-        found.push(entry)
-      }
-    }
-  }
-  return found
-}
-
-/**
- * 어빌리티 상세 모달 전용: 그 능력(들)에 쓰인 키워드의 이름/설명을 나열한다. ability 하나만 넘기면
- * 그 능력의 키워드만, abilities를 넘기면(원거리 무기 종합 모달) 전부 모아 중복 없이 보여준다.
- */
-export function KeywordDefinitionsList({ ability, abilities }: { ability?: Ability; abilities?: Ability[] }) {
-  const localize = useLocalize()
-  const entries = ability ? keywordEntriesForAbility(ability) : abilities ? keywordEntriesForAbilities(abilities) : []
-  if (entries.length === 0) return null
-
-  return (
-    <div className="card-keyword-definitions">
-      {entries.map((entry) => (
-        <div key={entry.id}>
-          <div className="card-keyword-definition-name">{localize(entry.name)}</div>
-          <p className="card-keyword-definition-text">{localize(entry.definition)}</p>
-        </div>
-      ))}
-    </div>
-  )
 }

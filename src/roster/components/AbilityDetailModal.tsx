@@ -6,7 +6,6 @@ import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { Modal } from './Modal'
 import { RuleAbilityBlock } from '../../components/card/RuleAbilityBlock'
 import { WeaponTable } from '../../components/card/WeaponTable'
-import { KeywordDefinitionsList } from '../../components/card/keywordHighlight'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { AbilitiesSection } from '../../components/card/AbilitiesSection'
 import { abilityEnhancedBy, abilityEnhances, abilityResourceCost } from '../../components/card/abilityReferences'
@@ -127,9 +126,6 @@ export function AbilityDetailModal({
       {sourceCard ? (
         <div className="game-card game-card-flat">
           <AbilitiesSection abilities={sourceCard.cardAbilities} resourceLabel={resourceLabel} bare />
-          <div className="card-phase-body">
-            <KeywordDefinitionsList abilities={sourceCard.cardAbilities} />
-          </div>
         </div>
       ) : (
         <div className="game-card">
@@ -157,7 +153,6 @@ export function AbilityDetailModal({
                 ]}
               />
             )}
-            <KeywordDefinitionsList ability={detail.ability} />
           </div>
         </div>
       )}

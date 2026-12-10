@@ -6,7 +6,7 @@ import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 
 export interface WeaponRow {
   weapon: WeaponProfile
-  /** 이 무기가 대체/강화하는 기본 무기 이름. 없으면 넓은 표에선 '-', 좁은 폭에선 표시하지 않는다 */
+  /** 이 무기가 대체/강화하는 기본 무기 이름. 없으면 FOR 줄 자체를 표시하지 않는다 */
   for?: string
   /** 업그레이드로 제공되는 무기일 때만 지정 (미네랄 비용 표시) */
   ptsLabel?: string
@@ -100,7 +100,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             >
               <td className="card-weapon-name-col">
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
-                {!row.compact && <div className="card-weapon-for">FOR {row.for ?? '-'}</div>}
+                {showFor && <div className="card-weapon-for">FOR {row.for}</div>}
               </td>
               <td>{row.weapon.stat.rng}</td>
               <td>{localizeTag(row.weapon.stat.tgt, lang)}</td>
@@ -114,7 +114,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               <td>{row.weapon.stat.sDie}</td>
               <td>{row.weapon.stat.dmg}</td>
               <td className="card-weapon-keyword-col">
-                <KeywordList keywords={row.weapon.stat.keyword} />
+                <KeywordList keywords={row.weapon.stat.keyword} chips />
               </td>
               {showPts && <td className="card-weapon-pts-col">{pts}</td>}
             </tr>
@@ -127,7 +127,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               onClick={row.onClick}
             >
               <td colSpan={columnCount}>
-                <KeywordList keywords={row.weapon.stat.keyword} />
+                <KeywordList keywords={row.weapon.stat.keyword} chips />
               </td>
             </tr>
           )
