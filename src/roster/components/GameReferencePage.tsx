@@ -6,7 +6,7 @@ import { useLang, localize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { GameReferenceCardsView } from './GameReferenceCardsView'
-import { GameStatusPanel, cardAnchorId } from './GameStatusPanel'
+import { GameStatusPanel, cardAnchorId, spawnAnchorId, type StatusJumpTarget } from './GameStatusPanel'
 import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
@@ -64,19 +64,32 @@ function GameReferencePane({
     else window.scrollTo(0, tabScrollRef.current[tab])
   }, [tab, duo])
   /**
-   * 상태 패널의 전술 칩을 누르면 전술 탭으로 넘어가 그 카드로 스크롤한다. 탭 전환 시 스크롤 복원(위의
-   * useLayoutEffect)이 먼저 끝난 뒤에 스크롤해야 하므로, 이동할 카드를 기억해 뒀다가 그린 뒤(useEffect)에 옮긴다.
-   * 같은 카드를 다시 눌러도 동작하도록 매번 새 객체로 둔다.
+   * 상태 패널의 유닛 버블/전술 칩을 누르면 그 탭(유닛/전술)으로 넘어가 해당 항목으로 스크롤한다. 탭 전환 시 스크롤
+   * 복원(위의 useLayoutEffect)이 먼저 끝난 뒤에 스크롤해야 하므로, 이동할 항목을 기억해 뒀다가 그린 뒤(useEffect)에
+   * 옮긴다. 같은 항목을 다시 눌러도 동작하도록 매번 새 객체로 둔다.
    */
-  const [jumpTarget, setJumpTarget] = useState<{ key: string } | null>(null)
-  function jumpToCard(key: string) {
-    switchTab('tactical')
-    setJumpTarget({ key })
+  const [jumpTarget, setJumpTarget] = useState<{ anchorId: string } | null>(null)
+  function jumpTo(target: StatusJumpTarget) {
+    if (target.kind === 'card') {
+      switchTab('tactical')
+      setJumpTarget({ anchorId: cardAnchorId(roster.id, target.key) })
+    } else {
+      switchTab('units')
+      setJumpTarget({ anchorId: spawnAnchorId(target.entryId) })
+    }
   }
+  const topBarRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!jumpTarget) return
-    document.getElementById(cardAnchorId(roster.id, jumpTarget.key))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [jumpTarget, roster.id])
+    const el = document.getElementById(jumpTarget.anchorId)
+    if (!el) return
+    // 항목 맨 위(이름)가 보이도록 위에서부터 맞춘다. 상단 고정 바가 같은 스크롤 영역 위에 떠 있는 경우(좁은 화면,
+    // 나란히 보기)에는 그 높이만큼 비워 두어 바 밑에 가려지지 않게 한다. 넓은 화면은 열이 바 아래에서 따로 스크롤한다
+    const barOverlaps = duo || !window.matchMedia('(min-width: 900px)').matches
+    const offset = (barOverlaps ? (topBarRef.current?.offsetHeight ?? 0) : 0) + 8
+    el.style.scrollMarginTop = `${offset}px`
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [jumpTarget, duo])
 
   const [detail, setDetail] = useState<ReferenceDetailTarget | null>(null)
   const [abilityDetail, setAbilityDetail] = useState<AbilitySelectionRef | null>(null)
@@ -119,7 +132,7 @@ function GameReferencePane({
       className="game-ref-page"
       style={{ '--pane-color': RACE_THEME_COLORS[race.id] } as CSSProperties}
     >
-      <div className="game-ref-top-bar">
+      <div className="game-ref-top-bar" ref={topBarRef}>
         <div className="game-ref-header">
           <div className="game-ref-header-title">
             <span className="game-ref-header-name">{roster.name}</span>
@@ -163,7 +176,7 @@ function GameReferencePane({
           </div>
         </div>
         {/* 서플/자원 현황: 상단 고정 바에 붙어 어느 탭에서든, 스크롤해도 항상 보인다 */}
-        <GameStatusPanel race={race} roster={roster} onJumpToCard={jumpToCard} />
+        <GameStatusPanel race={race} roster={roster} onJump={jumpTo} />
       </div>
 
       <div className="game-ref-body">

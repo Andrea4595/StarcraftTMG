@@ -16,11 +16,14 @@ export function cardAnchorId(rosterId: string, cardKey: string): string {
  * 플레이 모드 화면 상단에 고정되는 상태 패널. 어느 탭을 보고 있든 항상 보인다.
  * 맨 위 요약 줄(서플 게이지 · 자원) 아래로 유닛 버블 줄과 카드 칩 줄이 패널 폭을 다 쓰고 이어진다.
  * - 서플: 맵에 스폰한(스쿼드 칩을 고른) 유닛의 서플라이 합계, 그리고 모든 유닛 버블. 투입한 유닛(파랑, 서플 네모),
- *   대기 중인 유닛(빈 네모, 투입 가능하다는 뜻으로 또렷하게), 사망한 유닛(해골, 흐린 빨강) 순서다. 버블을 누르면 그 유닛으로 스크롤한다.
+ *   대기 중인 유닛(빈 네모, 투입 가능하다는 뜻으로 또렷하게), 사망한 유닛(해골, 흐린 빨강) 순서다. 버블을 누르면 유닛 탭의 그 유닛으로 이동한다.
  * - 자원(CP/BM/EN): 진영/전술 카드 중 아직 소모하지 않은 카드가 주는 자원 합계와 전체 합계, 그리고 카드 칩.
  *   소모한 카드는 흐리게 취소선으로 보인다. 칩을 누르면 전술 탭의 그 카드로 이동한다(소모 처리는 카드 행의 버튼에서만).
  * 각 줄은 높이를 일정하게 유지하도록 줄바꿈하지 않고, 넘치면 옆으로 밀어서 본다.
  */
+/** 상태 패널에서 눌러 이동할 대상: 유닛 항목 또는 카드 항목 */
+export type StatusJumpTarget = { kind: 'unit'; entryId: string } | { kind: 'card'; key: string }
+
 type UnitStatus = 'deployed' | 'reserve' | 'dead'
 
 const UNIT_STATUS_CLASS: Record<UnitStatus, string> = {
@@ -99,11 +102,12 @@ function SupplyGauge({ deployed, reserve, lost }: { deployed: number; reserve: n
 export function GameStatusPanel({
   race,
   roster,
-  onJumpToCard,
+  onJump,
 }: {
   race: RaceData
   roster: Roster
-  onJumpToCard: (cardKey: string) => void
+  /** 버블/칩을 눌렀을 때: 그 항목이 있는 탭으로 넘어가 스크롤한다 */
+  onJump: (target: StatusJumpTarget) => void
 }) {
   const localize = useLocalize()
   const t = useT()
@@ -176,9 +180,7 @@ export function GameStatusPanel({
                   ? t(`${name} (대기)`, `${name} (in reserve)`)
                   : t(`${name} (사망)`, `${name} (destroyed)`)
             }
-            onClick={() =>
-              document.getElementById(spawnAnchorId(entry.id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            }
+            onClick={() => onJump({ kind: 'unit', entryId: entry.id })}
           >
             <SupplyMarks status={status} supply={supply} />
             {name}
@@ -193,7 +195,7 @@ export function GameStatusPanel({
               key={key}
               className={`game-ref-card-bubble ${consumed ? 'game-ref-card-bubble-consumed' : ''}`}
               aria-label={consumed ? t(`${localize(card.name)} (소모함)`, `${localize(card.name)} (used)`) : undefined}
-              onClick={() => onJumpToCard(key)}
+              onClick={() => onJump({ kind: 'card', key })}
             >
               {card.resource > 0 && (
                 <span className="game-ref-supply">
