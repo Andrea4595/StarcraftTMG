@@ -29,7 +29,7 @@ function GameReferencePane({
 }: {
   race: RaceData
   roster: Roster
-  /** 나란히 보기의 한 칸이면 true: 칸이 따로 스크롤하고, 상세 창 제목에 로스터 이름을 붙인다 */
+  /** 나란히 보기의 한 칸이면 true: 칸이 따로 스크롤한다 */
   duo?: boolean
   /** 헤더 오른쪽 '초기화' 버튼 뒤에 붙는 버튼들 (한 로스터만 볼 때의 나란히 보기/닫기) */
   actions?: ReactNode
@@ -74,8 +74,7 @@ function GameReferencePane({
     if (!entry || !unit) return null
 
     return {
-      // 나란히 보기에서는 어느 로스터의 유닛인지 헷갈리지 않게 로스터 이름을 함께 적는다
-      title: duo ? `${localize(unit.name, lang)} · ${roster.name}` : localize(unit.name, lang),
+      title: localize(unit.name, lang),
       node: (
         <UnitCardView
           unit={unit}
