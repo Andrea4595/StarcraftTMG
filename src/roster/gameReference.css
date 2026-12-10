@@ -92,9 +92,39 @@
   height: 11px;
 }
 
-/* 유닛 버튼의 스탯 줄: 좁은 화면에서는 숨기고, 넓은 화면(PC)에서 버튼을 키우며 보여준다 */
+/*
+  유닛 버튼: 스탯(SHLD/SPD/EVA/ARM/HP/SIZ)까지 보여주므로 폰에서는 2열, 넓은 화면(PC)에서는 더 크게 키운다
+*/
+.game-ref-units .game-ref-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
 .game-ref-grid-btn-stats {
-  display: none;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  width: 100%;
+  gap: 1px;
+}
+
+.game-ref-grid-btn-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.game-ref-grid-btn-stat-value {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.game-ref-grid-btn-stat-label {
+  font-size: 8px;
+  font-weight: 600;
+  opacity: 0.6;
 }
 
 @media (min-width: 900px) {
@@ -111,30 +141,16 @@
   }
 
   .game-ref-grid-btn-stats {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    width: 100%;
     gap: 2px;
     margin-top: 2px;
   }
 
-  .game-ref-grid-btn-stat {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-  }
-
   .game-ref-grid-btn-stat-value {
     font-size: 13px;
-    font-weight: 700;
-    color: var(--text-h);
   }
 
   .game-ref-grid-btn-stat-label {
     font-size: 9px;
-    font-weight: 600;
-    opacity: 0.6;
   }
 
   .game-ref-cards-area .game-ref-grid {

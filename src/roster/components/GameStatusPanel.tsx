@@ -196,7 +196,6 @@ export function UnitButtonGrid({
         >
           <SupplyMarks status={status} supply={supply} lost={status === 'dead' ? 0 : rosterSupply - supply} />
           <span className="game-ref-grid-btn-name">{name}</span>
-          {/* 스탯: 버튼이 커지는 넓은 화면(PC)에서만 보인다 */}
           <span className="game-ref-grid-btn-stats" aria-hidden="true">
             {unitStatEntries(unit).map(({ label, value }) => (
               <span className="game-ref-grid-btn-stat" key={label}>
