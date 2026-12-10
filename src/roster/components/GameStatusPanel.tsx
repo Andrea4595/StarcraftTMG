@@ -67,6 +67,34 @@ function SupplyMarks({ status, supply }: { status: UnitStatus; supply: number })
   )
 }
 
+/** ■■■□□ □□✕✕ 형태의 서플 게이지. 세기 쉽도록 5칸마다 틈을 둔다 */
+function SupplyGauge({ deployed, reserve, lost }: { deployed: number; reserve: number; lost: number }) {
+  const marks = [
+    ...Array<'deployed'>(deployed).fill('deployed'),
+    ...Array<'reserve'>(reserve).fill('reserve'),
+    ...Array<'lost'>(lost).fill('lost'),
+  ]
+  const groups: (typeof marks)[] = []
+  for (let i = 0; i < marks.length; i += 5) groups.push(marks.slice(i, i + 5))
+  return (
+    <span className="game-ref-supply-gauge" aria-hidden="true">
+      {groups.map((group, g) => (
+        <span className="game-ref-supply-gauge-group" key={g}>
+          {group.map((mark, i) =>
+            mark === 'lost' ? (
+              <span className="game-ref-supply-gauge-lost" key={i}>
+                ×
+              </span>
+            ) : (
+              <span className={`game-ref-supply-gauge-square game-ref-supply-gauge-${mark}`} key={i} />
+            ),
+          )}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function GameStatusPanel({
   race,
   roster,
@@ -89,13 +117,20 @@ export function GameStatusPanel({
     const tier = entry.spawnedTierIndex !== undefined ? unit.squad[entry.spawnedTierIndex] : undefined
     const status: UnitStatus = entry.dead ? 'dead' : tier ? 'deployed' : 'reserve'
     // 투입한 유닛은 실제로 깐 등급, 대기/사망 유닛은 로스터에서 정한 등급의 서플라이 (사망하면 스폰 기록이 지워진다)
-    const supply = (tier ?? unit.squad[entry.squadTierIndex])?.supply ?? 0
-    return [{ entry, name: localize(unit.name), status, supply }]
+    // 로스터에서 정한 서플라이. 서플 게이지의 칸 수는 이 값의 합이라 게임이 어떻게 흘러가든 변하지 않는다
+    const rosterSupply = unit.squad[entry.squadTierIndex]?.supply ?? 0
+    const supply = tier ? Math.min(tier.supply, rosterSupply) : rosterSupply
+    return [{ entry, name: localize(unit.name), status, supply, rosterSupply }]
   })
   const order: Record<UnitStatus, number> = { deployed: 0, reserve: 1, dead: 2 }
   units.sort((a, b) => order[a.status] - order[b.status])
-  const spawned = units.filter((u) => u.status === 'deployed')
-  const supplyTotal = spawned.reduce((sum, s) => sum + s.supply, 0)
+  /** 서플 게이지: 투입(■), 대기(□), 손실(✕: 사망 유닛 전부 + 모델을 잃어 등급이 내려간 만큼) */
+  const deployed = units.reduce((n, u) => n + (u.status === 'deployed' ? u.supply : 0), 0)
+  const reserve = units.reduce((n, u) => n + (u.status === 'reserve' ? u.rosterSupply : 0), 0)
+  const lost = units.reduce(
+    (n, u) => n + (u.status === 'dead' ? u.rosterSupply : u.status === 'deployed' ? u.rosterSupply - u.supply : 0),
+    0,
+  )
 
   const cards = referenceCardSlots(race, roster).map((slot) => ({ ...slot, consumed: isCardConsumed(roster, slot.key) }))
   const resourceTotal = cards.reduce((sum, c) => sum + c.card.resource, 0)
@@ -104,8 +139,15 @@ export function GameStatusPanel({
   return (
     <div className="game-ref-status">
       <div className="game-ref-status-row">
-        <span className="game-ref-status-total">
-          {t('서플', 'Supply')} <strong>{supplyTotal}</strong>
+        <span
+          className="game-ref-status-total"
+          aria-label={t(
+            `서플 투입 ${deployed}, 대기 ${reserve}, 손실 ${lost}`,
+            `Supply: ${deployed} deployed, ${reserve} in reserve, ${lost} lost`,
+          )}
+        >
+          {t('서플', 'Supply')}
+          <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
         </span>
         <div className="game-ref-status-items">
           {units.length === 0 && <span className="game-ref-status-empty">{t('유닛 없음', 'No units')}</span>}
@@ -134,8 +176,11 @@ export function GameStatusPanel({
       {cards.length > 0 && (
         <div className="game-ref-status-row">
           <span className="game-ref-status-total game-ref-status-total-resource">
-            {race.resourceLabel.abbr} <strong>{resourceLeft}</strong>
-            <span className="game-ref-status-total-max">/{resourceTotal}</span>
+            {race.resourceLabel.abbr}
+            <span>
+              <strong>{resourceLeft}</strong>
+              <span className="game-ref-status-total-max">/{resourceTotal}</span>
+            </span>
           </span>
           <div className="game-ref-status-items">
             {cards.map(({ card, key, consumed }) => (

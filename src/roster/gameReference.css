@@ -281,26 +281,27 @@
   두 줄의 버블이 같은 세로선에서 시작하게 한다.
 */
 .game-ref-status {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  /* 두 줄의 합계 칸 폭을 맞춰 버블이 같은 세로선에서 시작하게 한다 (서플 게이지 길이는 로스터마다 다르다) */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 8px;
 }
 
 .game-ref-status-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+  display: contents;
 }
 
 /* 합계 칸: 서플은 파랑, 자원(CP/BM/EN)은 노랑으로 라벨과 숫자를 함께 칠한다 */
 .game-ref-status-total {
   flex: 0 0 auto;
   color: #5b9dff;
-  min-width: 64px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -311,6 +312,53 @@
   color: inherit;
   font-variant-numeric: tabular-nums;
   margin-left: 2px;
+}
+
+/* 서플 게이지: ■ 투입, □ 대기, × 손실(사망 + 모델을 잃어 내려간 등급). 5칸마다 틈 */
+.game-ref-supply-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.game-ref-supply-gauge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.game-ref-supply-gauge-square {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+}
+
+.game-ref-supply-gauge-deployed {
+  background: #5b9dff;
+}
+
+.game-ref-supply-gauge-reserve {
+  border: 1px solid #5b9dff;
+}
+
+.game-ref-supply-gauge-lost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 7px;
+  height: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #b91c1c;
+  opacity: 0.75;
+}
+
+@media (prefers-color-scheme: dark) {
+  .game-ref-supply-gauge-lost {
+    color: #f87171;
+  }
 }
 
 .game-ref-status-total-resource {

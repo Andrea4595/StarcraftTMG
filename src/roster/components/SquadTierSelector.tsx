@@ -10,9 +10,10 @@ import { catalogSquadTierIndexes } from '../rosterCalc'
  * 대신 'X' 표시로 확실히 구분한다. tier가 하나뿐인 유닛도 그 정보(서플라이 몇, 모델 몇)를
  * 보여주기 위해 항상 표시한다.
  *
- * 플레이 모드 화면(interactive 꺼짐)에서는 등급 칩이 '맵에 스폰한 스쿼드' 선택 버튼이 된다. 실제
- * 게임에서는 로스터 등급과 다른 등급으로 깔 수도 있어 모든 등급(빈 칩 포함)을 고를 수 있다. 고른 칩은
- * 배경을 채우고 같은 유닛의 다른 칩은 흐리게 한다. 고른 게 없을 때만 로스터 등급을 강조한다.
+ * 플레이 모드 화면(interactive 꺼짐)에서는 등급 칩이 '맵에 스폰한 스쿼드' 선택 버튼이 된다. 게임 중에는
+ * 모델을 잃어 등급이 내려갈 수는 있어도 로스터보다 많이 깔 수는 없으므로, 로스터 등급보다 모델이나
+ * 서플라이가 많은 등급은 고를 수 없다. 고른 칩은 배경을 채우고 같은 유닛의 다른 칩은 흐리게 한다.
+ * 고른 게 없을 때만 로스터 등급을 강조한다.
  */
 export function SquadTierSelector({
   roster,
@@ -29,6 +30,7 @@ export function SquadTierSelector({
   const store = useRosterStore()
   const selectableIndexes = new Set(catalogSquadTierIndexes(unit))
   const spawned = entry.spawnedTierIndex
+  const rosterTier = unit.squad[entry.squadTierIndex]
 
   return (
     <div className="roster-squad-tier-selector">
@@ -58,13 +60,17 @@ export function SquadTierSelector({
         if (!interactive) {
           const spawnClass =
             spawned === i ? 'roster-squad-tier-chip-spawned' : spawned !== undefined ? 'roster-squad-tier-chip-muted' : ''
+          const aboveRoster =
+            rosterTier !== undefined && (tier.modelMax > rosterTier.modelMax || tier.supply > rosterTier.supply)
           return (
             <button
               type="button"
               key={i}
-              className={`roster-squad-tier-chip ${active ? 'roster-squad-tier-chip-active' : ''} ${spawnClass}`}
+              className={`roster-squad-tier-chip ${active ? 'roster-squad-tier-chip-active' : ''} ${spawnClass} ${
+                aboveRoster ? 'roster-squad-tier-chip-disabled' : ''
+              }`}
               aria-pressed={spawned === i}
-              disabled={entry.dead}
+              disabled={entry.dead || aboveRoster}
               onClick={() => store.toggleSpawnedSquad(roster.id, entry.id, i)}
             >
               {content}
