@@ -64,7 +64,7 @@ export function CardChoiceGrid({
               }
             }}
           >
-            <CardArt src={cardImageUrl(card.id)} className="card-art-banner" label={t('카드 일러스트', 'Card art')} />
+            <CardArt src={cardImageUrl(card.id)} className="card-art-tile-fill" label={t('카드 일러스트', 'Card art')} />
             <div className="faction-step-tile-name">
               {name}
               {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}
