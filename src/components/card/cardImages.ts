@@ -10,16 +10,16 @@
 const STORAGE_BUCKET = 'starcrafttmg-3157c.firebasestorage.app'
 const STORAGE_FOLDER = 'cards'
 
-/** id → Storage 안 파일 이름. Wave 4 카드 시트 PDF(EN)에서 뽑은 것 */
+/** id → Storage 안 파일 이름. Wave 4 카드 시트 PDF(EN)에서 뽑은 것. 리버·스캐럽은 PDF에 두 색이 있고, 파랑·금색(-alt)을 쓴다 */
 const CARD_IMAGE_FILES: Record<string, string> = {
   // Protoss
   Alarak: 'alarak.webp',
   "Tal'darim Pylon": 'taldarim-pylon.webp',
   'Slayer (Stalker)': 'slayer-stalker.webp',
-  Reaver: 'reaver.webp',
-  Scarab: 'scarab.webp',
-  'Solarite Scarab': 'solarite-scarab.webp',
-  'Phasing Scarab': 'phasing-scarab.webp',
+  Reaver: 'reaver-alt.webp',
+  Scarab: 'scarab-alt.webp',
+  'Solarite Scarab': 'solarite-scarab-alt.webp',
+  'Phasing Scarab': 'phasing-scarab-alt.webp',
   "Tal'darim": 'taldarim.webp',
   'Robotics Support Bay': 'robotics-support-bay.webp',
   // Terran
