@@ -2641,6 +2641,7 @@ img.card-art-tile-fill { object-position: left 25%; }
 .faction-step-tile:has(> .card-art-tile-fill) .ability-chip { background: var(--bg); }
 /* 보라 일러스트 위의 색 글자(Hero 등)가 묻히지 않도록 바탕색 테두리 빛을 두른다 */
 .faction-step-tile:has(> .card-art-tile-fill) > :not(.card-art) { text-shadow: 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 8px var(--bg); }
+.faction-step-tile:has(> .card-art-tile-fill) :is(.tactical-picker-row-unique, .card-faction-badge, .card-wave-badge, .ability-chip) { text-shadow: none; }
 .card-art-banner { height: 110px; margin: -12px -14px 2px; border-radius: 0; background-size: 22% auto, auto, auto;
   -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); mask-image: linear-gradient(to bottom, #000 60%, transparent); }
 /* 5. 전술 카드 칩 */
