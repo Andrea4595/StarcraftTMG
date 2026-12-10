@@ -1,34 +1,20 @@
-import type { RaceData, Roster } from '../../types'
-import { findUnit, isCardConsumed, referenceCardSlots } from '../rosterCalc'
+import type { RaceData, Roster, RosterUnitEntry } from '../../types'
+import { findUnit, isCardConsumed, referenceCardSlots, sortedUnitEntries } from '../rosterCalc'
 import { useLocalize, useT } from '../../LangContext'
-
-/** 정보 칸에 띄운 유닛 항목의 DOM id */
-export function spawnAnchorId(entryId: string): string {
-  return `game-ref-unit-${entryId}`
-}
-
-/** 정보 칸에 띄운 카드 항목의 DOM id. 나란히 보기에서 두 로스터의 같은 카드가 겹치지 않게 로스터 id를 붙인다 */
-export function cardAnchorId(rosterId: string, cardKey: string): string {
-  return `game-ref-card-${rosterId}-${cardKey}`
-}
+import { unitStatEntries } from '../../components/card/StatBoxes'
+import { PhaseBadge } from '../../components/card/PhaseBadge'
+import { abilityTypeTone } from './AbilityChipsRow'
 
 /**
- * 플레이 모드 화면 상단에 고정되는 상태 패널. 어느 탭을 보고 있든 항상 보인다.
- * 맨 위 요약 줄(서플 게이지 · 자원) 아래로 유닛 버블 줄과 카드 칩 줄이 패널 폭을 다 쓰고 이어진다.
- * - 서플: 맵에 스폰한(스쿼드 칩을 고른) 유닛의 서플라이 합계, 그리고 모든 유닛 버블. 투입한 유닛(파랑, 서플 네모),
- *   대기 중인 유닛(빈 네모, 투입 가능하다는 뜻으로 또렷하게), 사망한 유닛(해골, 흐린 빨강) 순서다. 모델을 잃어 로스터보다
- *   서플라이가 줄어든 유닛은 남은 서플라이 뒤에 잃은 만큼 ×를 붙인다(투입 ■×, 그대로 복귀한 예비 병력 □×). 버블을 누르면 아래 정보 칸에 그 유닛이 나온다.
- * - 자원(CP/BM/EN): 진영/전술 카드 중 아직 소모하지 않은 카드가 주는 자원 합계와 전체 합계, 그리고 카드 칩.
- *   소모한 카드는 흐리게 취소선으로 보인다. 칩을 누르면 아래 정보 칸에 그 카드가 나온다(소모 처리는 정보 칸의 버튼에서만).
- * 버블이 많으면 줄을 바꿔 모두 한눈에 보이게 한다.
+ * 플레이 모드 화면의 상태 표시들.
+ * - SupplySummary / ResourceSummary: 유닛 헤더의 서플 게이지(투입 ■, 대기 □, 손실 ×), 전술 카드 헤더의 남은 자원(CP/BM/EN).
+ * - UnitButtonGrid / CardButtonGrid: 유닛과 전술/팩션 카드를 직사각형 버튼 격자로 보여주고, 누르면 그 항목 창을 띄운다.
+ *   유닛 버튼은 투입(파랑, 채운 네모), 대기(빈 네모), 사망(해골, 흐린 빨강)으로 구분하고, 모델을 잃어 로스터보다
+ *   서플라이가 줄었으면 남은 네모 뒤에 잃은 만큼 ×를 붙인다(투입 ■×, 그대로 복귀한 예비 병력 □×).
+ *   소모한 카드는 흐리게 취소선으로 보인다.
  */
-/** 상태 패널에서 고르는 대상: 유닛 항목 또는 카드 항목 */
+/** 버튼을 눌러 창으로 띄울 대상: 유닛 항목 또는 카드 항목 */
 export type StatusJumpTarget = { kind: 'unit'; entryId: string } | { kind: 'card'; key: string }
-
-export function sameTarget(a: StatusJumpTarget, b: StatusJumpTarget): boolean {
-  if (a.kind === 'unit') return b.kind === 'unit' && a.entryId === b.entryId
-  return b.kind === 'card' && a.key === b.key
-}
 
 type UnitStatus = 'deployed' | 'reserve' | 'dead'
 
@@ -114,124 +100,154 @@ function SupplyGauge({ deployed, reserve, lost }: { deployed: number; reserve: n
   )
 }
 
-export function GameStatusPanel({
-  race,
-  roster,
-  selected,
-  onSelect,
-}: {
-  race: RaceData
-  roster: Roster
-  /** 지금 아래 정보 칸에 띄운 항목. 그 버블을 강조한다 */
-  selected: StatusJumpTarget | null
-  /** 버블/칩을 눌렀을 때: 아래 정보 칸에 그 항목을 띄운다 */
-  onSelect: (target: StatusJumpTarget) => void
-}) {
-  const localize = useLocalize()
-  const t = useT()
+/** 유닛 하나의 게임 상태와 서플라이(지금 값, 로스터 값) */
+function unitGameStatus(race: RaceData, entry: RosterUnitEntry) {
+  const unit = findUnit(race, entry.unitId)
+  if (!unit) return undefined
+  const tier = entry.spawnedTierIndex !== undefined ? unit.squad[entry.spawnedTierIndex] : undefined
+  const status: UnitStatus = entry.dead ? 'dead' : tier ? 'deployed' : 'reserve'
+  // 로스터에서 정한 서플라이. 서플 게이지의 칸 수는 이 값의 합이라 게임이 어떻게 흘러가든 변하지 않는다
+  const rosterSupply = unit.squad[entry.squadTierIndex]?.supply ?? 0
+  // 지금 서플라이: 투입한 유닛은 실제로 깐 등급, 모델을 잃고 복귀한 예비 병력은 그 줄어든 등급, 나머지는 로스터 등급
+  const reserveTier = entry.reserveTierIndex !== undefined ? unit.squad[entry.reserveTierIndex] : undefined
+  const current = tier ?? (status === 'reserve' ? reserveTier : undefined)
+  const supply = current ? Math.min(current.supply, rosterSupply) : rosterSupply
+  return { unit, status, supply, rosterSupply }
+}
 
-  /**
-   * 로스터의 모든 유닛을 상태별로 나눈다: 투입(맵에 스폰함) → 대기(아직 투입 가능) → 사망.
-   * 대기 병력이 한눈에 보여야 다음에 무엇을 투입할 수 있는지 바로 알 수 있다.
-   */
+/** 유닛 헤더에 붙는 서플 게이지: 투입(■), 대기(□), 손실(✕: 사망 유닛 전부 + 모델을 잃어 등급이 내려간 만큼) */
+export function SupplySummary({ race, roster }: { race: RaceData; roster: Roster }) {
+  const t = useT()
   const units = roster.units.flatMap((entry) => {
-    const unit = findUnit(race, entry.unitId)
-    if (!unit) return []
-    const tier = entry.spawnedTierIndex !== undefined ? unit.squad[entry.spawnedTierIndex] : undefined
-    const status: UnitStatus = entry.dead ? 'dead' : tier ? 'deployed' : 'reserve'
-    // 로스터에서 정한 서플라이. 서플 게이지의 칸 수는 이 값의 합이라 게임이 어떻게 흘러가든 변하지 않는다
-    const rosterSupply = unit.squad[entry.squadTierIndex]?.supply ?? 0
-    // 지금 서플라이: 투입한 유닛은 실제로 깐 등급, 모델을 잃고 복귀한 예비 병력은 그 줄어든 등급, 나머지는 로스터 등급
-    const reserveTier = entry.reserveTierIndex !== undefined ? unit.squad[entry.reserveTierIndex] : undefined
-    const current = tier ?? (status === 'reserve' ? reserveTier : undefined)
-    const supply = current ? Math.min(current.supply, rosterSupply) : rosterSupply
-    return [{ entry, name: localize(unit.name), status, supply, rosterSupply }]
+    const s = unitGameStatus(race, entry)
+    return s ? [s] : []
   })
-  const order: Record<UnitStatus, number> = { deployed: 0, reserve: 1, dead: 2 }
-  units.sort((a, b) => order[a.status] - order[b.status])
-  /** 서플 게이지: 투입(■), 대기(□), 손실(✕: 사망 유닛 전부 + 모델을 잃어 등급이 내려간 만큼) */
   const deployed = units.reduce((n, u) => n + (u.status === 'deployed' ? u.supply : 0), 0)
   const reserve = units.reduce((n, u) => n + (u.status === 'reserve' ? u.supply : 0), 0)
   const lost = units.reduce((n, u) => n + (u.status === 'dead' ? u.rosterSupply : u.rosterSupply - u.supply), 0)
+  return (
+    <span
+      className="game-ref-status-total"
+      aria-label={t(
+        `서플 투입 ${deployed}, 대기 ${reserve}, 손실 ${lost}`,
+        `Supply: ${deployed} deployed, ${reserve} in reserve, ${lost} lost`,
+      )}
+    >
+      {t('서플', 'Supply')}
+      <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
+    </span>
+  )
+}
 
+/** 전술 카드 헤더에 붙는 자원(CP/BM/EN): 아직 소모하지 않은 카드가 주는 자원 / 전체 */
+export function ResourceSummary({ race, roster }: { race: RaceData; roster: Roster }) {
   const cards = referenceCardSlots(race, roster).map((slot) => ({ ...slot, consumed: isCardConsumed(roster, slot.key) }))
   const resourceTotal = cards.reduce((sum, c) => sum + c.card.resource, 0)
   const resourceLeft = cards.reduce((sum, c) => sum + (c.consumed ? 0 : c.card.resource), 0)
-
   return (
-    <div className="game-ref-status">
-      {/* 요약 줄: 왼쪽 서플 게이지, 오른쪽 자원 */}
-      <div className="game-ref-status-summary">
-        <span
-          className="game-ref-status-total"
-          aria-label={t(
-            `서플 투입 ${deployed}, 대기 ${reserve}, 손실 ${lost}`,
-            `Supply: ${deployed} deployed, ${reserve} in reserve, ${lost} lost`,
-          )}
+    <span className="game-ref-status-total game-ref-status-total-resource">
+      {race.resourceLabel.abbr}
+      <span>
+        <strong>{resourceLeft}</strong>
+        <span className="game-ref-status-total-max">/{resourceTotal}</span>
+      </span>
+    </span>
+  )
+}
+
+/**
+ * 유닛 버튼 격자. 로스터 화면과 같은 순서(유닛 종류 순, 소환된 유닛은 소환한 유닛 뒤)로, 직사각형 버튼마다
+ * 지금 서플라이(투입 ■, 대기 □, 잃은 만큼 ×, 사망은 해골)와 이름을 보여준다. 누르면 그 유닛 창을 띄운다.
+ */
+export function UnitButtonGrid({
+  race,
+  roster,
+  onOpen,
+}: {
+  race: RaceData
+  roster: Roster
+  onOpen: (target: StatusJumpTarget) => void
+}) {
+  const localize = useLocalize()
+  const t = useT()
+  const units = sortedUnitEntries(race, roster.units).flatMap((entry) => {
+    const s = unitGameStatus(race, entry)
+    return s ? [{ entry, name: localize(s.unit.name), ...s }] : []
+  })
+  if (units.length === 0) return <div className="game-ref-empty">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
+  return (
+    <div className="game-ref-grid">
+      {units.map(({ entry, unit, name, status, supply, rosterSupply }) => (
+        <button
+          type="button"
+          key={entry.id}
+          className={`game-ref-grid-btn game-ref-spawn-bubble ${UNIT_STATUS_CLASS[status]}`}
+          aria-label={
+            status === 'deployed'
+              ? undefined
+              : status === 'reserve'
+                ? t(`${name} (대기)`, `${name} (in reserve)`)
+                : t(`${name} (사망)`, `${name} (destroyed)`)
+          }
+          onClick={() => onOpen({ kind: 'unit', entryId: entry.id })}
         >
-          {t('서플', 'Supply')}
-          <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
-        </span>
-        {cards.length > 0 && (
-          <span className="game-ref-status-total game-ref-status-total-resource">
-            {race.resourceLabel.abbr}
-            <span>
-              <strong>{resourceLeft}</strong>
-              <span className="game-ref-status-total-max">/{resourceTotal}</span>
+          <SupplyMarks status={status} supply={supply} lost={status === 'dead' ? 0 : rosterSupply - supply} />
+          <span className="game-ref-grid-btn-name">{name}</span>
+          <span className="game-ref-grid-btn-stats" aria-hidden="true">
+            {unitStatEntries(unit).map(({ label, value }) => (
+              <span className="game-ref-grid-btn-stat" key={label}>
+                <span className="game-ref-grid-btn-stat-value">{value}</span>
+                <span className="game-ref-grid-btn-stat-label">{label}</span>
+              </span>
+            ))}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** 전술/팩션 카드 버튼 격자. 버튼마다 주는 자원(노란 네모)과 이름. 소모한 카드는 흐리게 취소선. 누르면 그 카드 창을 띄운다 */
+export function CardButtonGrid({
+  race,
+  roster,
+  onOpen,
+}: {
+  race: RaceData
+  roster: Roster
+  onOpen: (target: StatusJumpTarget) => void
+}) {
+  const localize = useLocalize()
+  const t = useT()
+  const cards = referenceCardSlots(race, roster).map((slot) => ({ ...slot, consumed: isCardConsumed(roster, slot.key) }))
+  return (
+    <div className="game-ref-grid">
+      {cards.map(({ card, key, consumed }) => (
+        <button
+          type="button"
+          key={key}
+          className={`game-ref-grid-btn game-ref-card-bubble ${consumed ? 'game-ref-card-bubble-consumed' : ''}`}
+          aria-label={consumed ? t(`${localize(card.name)} (소모함)`, `${localize(card.name)} (used)`) : undefined}
+          onClick={() => onOpen({ kind: 'card', key })}
+        >
+          {/* 윗줄: 주는 자원(노란 네모)과 카드 능력마다 그 페이즈 아이콘(색은 액티브/패시브/리액션 구분) */}
+          <span className="game-ref-grid-btn-top">
+            {card.resource > 0 && (
+              <span className="game-ref-supply">
+                {Array.from({ length: card.resource }).map((_, i) => (
+                  <span className="game-ref-resource-square" key={i} />
+                ))}
+              </span>
+            )}
+            <span className="game-ref-grid-btn-phases">
+              {card.cardAbilities.map((ability, i) => (
+                <PhaseBadge key={i} phase={ability.phase} tone={abilityTypeTone(ability)} />
+              ))}
             </span>
           </span>
-        )}
-      </div>
-      {/* 유닛 버블 줄과 카드 칩 줄은 패널 폭을 다 쓴다 */}
-      <div className="game-ref-status-items">
-        {units.length === 0 && <span className="game-ref-status-empty">{t('유닛 없음', 'No units')}</span>}
-        {units.map(({ entry, name, status, supply, rosterSupply }) => (
-          <button
-            type="button"
-            key={entry.id}
-            className={`game-ref-spawn-bubble ${UNIT_STATUS_CLASS[status]} ${
-              selected?.kind === 'unit' && selected.entryId === entry.id ? 'game-ref-bubble-selected' : ''
-            }`}
-            aria-pressed={selected?.kind === 'unit' && selected.entryId === entry.id}
-            aria-label={
-              status === 'deployed'
-                ? undefined
-                : status === 'reserve'
-                  ? t(`${name} (대기)`, `${name} (in reserve)`)
-                  : t(`${name} (사망)`, `${name} (destroyed)`)
-            }
-            onClick={() => onSelect({ kind: 'unit', entryId: entry.id })}
-          >
-            <SupplyMarks status={status} supply={supply} lost={status === 'dead' ? 0 : rosterSupply - supply} />
-            {name}
-          </button>
-        ))}
-      </div>
-      {cards.length > 0 && (
-        <div className="game-ref-status-items">
-          {cards.map(({ card, key, consumed }) => (
-            <button
-              type="button"
-              key={key}
-              className={`game-ref-card-bubble ${consumed ? 'game-ref-card-bubble-consumed' : ''} ${
-                selected?.kind === 'card' && selected.key === key ? 'game-ref-bubble-selected' : ''
-              }`}
-              aria-pressed={selected?.kind === 'card' && selected.key === key}
-              aria-label={consumed ? t(`${localize(card.name)} (소모함)`, `${localize(card.name)} (used)`) : undefined}
-              onClick={() => onSelect({ kind: 'card', key })}
-            >
-              {card.resource > 0 && (
-                <span className="game-ref-supply">
-                  {Array.from({ length: card.resource }).map((_, i) => (
-                    <span className="game-ref-resource-square" key={i} />
-                  ))}
-                </span>
-              )}
-              <span className="game-ref-card-bubble-name">{localize(card.name)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+          <span className="game-ref-grid-btn-name game-ref-card-bubble-name">{localize(card.name)}</span>
+        </button>
+      ))}
     </div>
   )
 }

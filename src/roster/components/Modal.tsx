@@ -37,6 +37,7 @@ export function Modal({
   children,
   className,
   headerActions,
+  footer,
 }: {
   /** 보통은 문자열이지만, 제목 옆에 배지 등을 함께 붙여야 할 때는 커스텀 노드를 넘길 수 있다 */
   title: ReactNode
@@ -48,6 +49,8 @@ export function Modal({
   className?: string
   /** 닫기(✕) 버튼 바로 왼쪽, 헤더 우측 끝에 붙는 버튼 등 (예: 업그레이드 켜기/끄기 토글) */
   headerActions?: ReactNode
+  /** 스크롤되는 본문 아래, 모달 맨 밑에 고정으로 붙는 버튼 줄 등 (예: 플레이 모드의 스쿼드·소모 버튼) */
+  footer?: ReactNode
 }) {
   /** 마운트 시점에 한 번만 발급받아 이 모달 인스턴스에 고정한다 */
   const [zIndex] = useState(nextZIndex)
@@ -89,6 +92,7 @@ export function Modal({
         </div>
         {subHeader && <div className="modal-subheader">{subHeader}</div>}
         <div className="modal-body">{children}</div>
+        {footer && <div className="modal-footer">{footer}</div>}
       </div>
     </div>,
     document.body,

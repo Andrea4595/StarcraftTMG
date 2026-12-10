@@ -132,12 +132,11 @@ export function UnitEntryRow({
         )}
       </div>
 
-      {interactive ? (
+      {/* 플레이 모드의 스쿼드 줄(PlaySquadRow)은 유닛 창 맨 밑에 고정으로 따로 붙는다 */}
+      {interactive && (
         <div className="roster-entry-squad-row">
           <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive />
         </div>
-      ) : (
-        <PlaySquadRow roster={roster} unit={unit} entry={entry} />
       )}
 
       {interactive ? (
@@ -204,7 +203,7 @@ export function UnitEntryRow({
  * - 투입: 지금 등급 칩(로스터 등급부터 줄어드는 순서) · 사망 · 예비 병력으로 복귀.
  * - 사망: 가로로 꽉 찬 [사망] 버튼 하나. 다시 누르면 사망을 취소하고 예비 병력으로 돌아간다.
  */
-function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: UnitCard; entry: RosterUnitEntry }) {
+export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: UnitCard; entry: RosterUnitEntry }) {
   const store = useRosterStore()
   const t = useT()
 
