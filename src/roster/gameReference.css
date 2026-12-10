@@ -474,6 +474,35 @@
   margin: 0;
 }
 
+/* 카드 맨 아래 가로로 꽉 찬 '소모' 버튼. 아직 준비 상태면 자원 색(노랑)으로 눌리는 버튼 모양, 소모됨이면 채운다 */
+.game-ref-consume-btn.game-ref-consume-wide-btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px;
+  border: 1.5px solid #f0b429;
+  background: rgba(240, 180, 41, 0.12);
+  box-shadow: 0 2px 0 rgba(240, 180, 41, 0.4);
+  color: #c98a00;
+}
+
+.game-ref-consume-btn.game-ref-consume-wide-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.game-ref-consume-btn.game-ref-consume-wide-btn.game-ref-consume-btn-active {
+  border-color: var(--border);
+  background: var(--border);
+  box-shadow: none;
+  color: var(--text-h);
+}
+
+@media (prefers-color-scheme: dark) {
+  .game-ref-consume-btn.game-ref-consume-wide-btn:not(.game-ref-consume-btn-active) {
+    color: #f0b429;
+  }
+}
+
 /* 소모한 카드는 능력 내용도 이름처럼 흐리게 한다 */
 .game-ref-card-item-consumed .game-ref-card-abilities {
   opacity: 0.35;

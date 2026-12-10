@@ -104,19 +104,20 @@ export function GameReferenceCardsView({
                   <span className="game-ref-item-name">{localize(card.name)}</span>
                   {isFactionCard && <span className="game-ref-item-tag">Faction Card</span>}
                 </div>
-                <button
-                  type="button"
-                  className={`game-ref-consume-btn ${consumed ? 'game-ref-consume-btn-active' : ''}`}
-                  aria-pressed={consumed}
-                  onClick={() => store.toggleConsumedCard(roster.id, key)}
-                >
-                  {t('소모', 'Used')}
-                </button>
               </div>
               {/* 능력 칩 대신, 칩을 눌렀을 때 뜨던 상세 모달 내용(카드 능력 전체)을 바로 보여준다 */}
               <div className="game-card game-card-flat game-ref-card-abilities">
                 <AbilitiesSection abilities={card.cardAbilities} resourceLabel={race.resourceLabel.abbr} bare />
               </div>
+              {/* 카드 맨 아래 가로로 꽉 찬 소모 버튼. 소모 상태면 '소모됨'으로 바뀌고, 다시 누르면 준비 상태로 되돌린다 */}
+              <button
+                type="button"
+                className={`game-ref-consume-btn game-ref-consume-wide-btn ${consumed ? 'game-ref-consume-btn-active' : ''}`}
+                aria-pressed={consumed}
+                onClick={() => store.toggleConsumedCard(roster.id, key)}
+              >
+                {consumed ? t('소모됨', 'Exhausted') : t('소모', 'Exhaust')}
+              </button>
             </div>
           </li>
         </ul>

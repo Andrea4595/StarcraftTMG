@@ -80,7 +80,7 @@ export function SquadTierSelector({
               }`}
               aria-pressed={spawned === i}
               disabled={entry.dead}
-              onClick={() => store.toggleSpawnedSquad(roster.id, entry.id, i)}
+              onClick={() => store.setSpawnedSquad(roster.id, entry.id, i)}
             >
               {content}
             </button>
