@@ -41,6 +41,23 @@
   margin-top: 0;
 }
 
+/* 유닛·전술 카드 영역의 헤더: 제목 왼쪽, 서플 게이지(유닛) 또는 자원·전체 복구(전술 카드) 오른쪽.
+   영역을 내려도 보이도록 그 영역 맨 위에 붙어 있다 */
+.game-ref-area-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+}
+
+.game-ref-area-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 /*
   유닛·전술 카드 버튼 격자. 폰 폭에서 3칸 정도가 들어가는 직사각형 버튼으로, 이름이 길면 줄바꿈한다.
   색과 상태 표시(투입/대기/사망, 소모)는 버블(.game-ref-spawn-bubble / .game-ref-card-bubble)의 것을 그대로 쓴다.
@@ -296,23 +313,6 @@
   height: 6px;
   background: #f0b429;
   border-radius: 1px;
-}
-
-/* 상단 요약 패널 (GameStatusPanel): 서플 게이지 · 남은 자원 */
-.game-ref-status {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 8px;
-}
-
-.game-ref-status-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 /* 합계 칸: 서플은 파랑, 자원(CP/BM/EN)은 노랑으로 라벨과 숫자를 함께 칠한다 */

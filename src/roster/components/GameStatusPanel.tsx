@@ -7,7 +7,7 @@ import { abilityTypeTone } from './AbilityChipsRow'
 
 /**
  * 플레이 모드 화면의 상태 표시들.
- * - GameStatusPanel: 서플 게이지(투입 ■, 대기 □, 손실 ×)와 남은 자원(CP/BM/EN) 요약 줄.
+ * - SupplySummary / ResourceSummary: 유닛 헤더의 서플 게이지(투입 ■, 대기 □, 손실 ×), 전술 카드 헤더의 남은 자원(CP/BM/EN).
  * - UnitButtonGrid / CardButtonGrid: 유닛과 전술/팩션 카드를 직사각형 버튼 격자로 보여주고, 누르면 그 항목 창을 띄운다.
  *   유닛 버튼은 투입(파랑, 채운 네모), 대기(빈 네모), 사망(해골, 흐린 빨강)으로 구분하고, 모델을 잃어 로스터보다
  *   서플라이가 줄었으면 남은 네모 뒤에 잃은 만큼 ×를 붙인다(투입 ■×, 그대로 복귀한 예비 병력 □×).
@@ -115,46 +115,43 @@ function unitGameStatus(race: RaceData, entry: RosterUnitEntry) {
   return { unit, status, supply, rosterSupply }
 }
 
-/** 플레이 모드 화면 상단의 요약 줄: 왼쪽 서플 게이지, 오른쪽 남은 자원(CP/BM/EN) */
-export function GameStatusPanel({ race, roster }: { race: RaceData; roster: Roster }) {
+/** 유닛 헤더에 붙는 서플 게이지: 투입(■), 대기(□), 손실(✕: 사망 유닛 전부 + 모델을 잃어 등급이 내려간 만큼) */
+export function SupplySummary({ race, roster }: { race: RaceData; roster: Roster }) {
   const t = useT()
   const units = roster.units.flatMap((entry) => {
     const s = unitGameStatus(race, entry)
     return s ? [s] : []
   })
-  /** 서플 게이지: 투입(■), 대기(□), 손실(✕: 사망 유닛 전부 + 모델을 잃어 등급이 내려간 만큼) */
   const deployed = units.reduce((n, u) => n + (u.status === 'deployed' ? u.supply : 0), 0)
   const reserve = units.reduce((n, u) => n + (u.status === 'reserve' ? u.supply : 0), 0)
   const lost = units.reduce((n, u) => n + (u.status === 'dead' ? u.rosterSupply : u.rosterSupply - u.supply), 0)
+  return (
+    <span
+      className="game-ref-status-total"
+      aria-label={t(
+        `서플 투입 ${deployed}, 대기 ${reserve}, 손실 ${lost}`,
+        `Supply: ${deployed} deployed, ${reserve} in reserve, ${lost} lost`,
+      )}
+    >
+      {t('서플', 'Supply')}
+      <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
+    </span>
+  )
+}
 
+/** 전술 카드 헤더에 붙는 자원(CP/BM/EN): 아직 소모하지 않은 카드가 주는 자원 / 전체 */
+export function ResourceSummary({ race, roster }: { race: RaceData; roster: Roster }) {
   const cards = referenceCardSlots(race, roster).map((slot) => ({ ...slot, consumed: isCardConsumed(roster, slot.key) }))
   const resourceTotal = cards.reduce((sum, c) => sum + c.card.resource, 0)
   const resourceLeft = cards.reduce((sum, c) => sum + (c.consumed ? 0 : c.card.resource), 0)
-
   return (
-    <div className="game-ref-status">
-      <div className="game-ref-status-summary">
-        <span
-          className="game-ref-status-total"
-          aria-label={t(
-            `서플 투입 ${deployed}, 대기 ${reserve}, 손실 ${lost}`,
-            `Supply: ${deployed} deployed, ${reserve} in reserve, ${lost} lost`,
-          )}
-        >
-          {t('서플', 'Supply')}
-          <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
-        </span>
-        {cards.length > 0 && (
-          <span className="game-ref-status-total game-ref-status-total-resource">
-            {race.resourceLabel.abbr}
-            <span>
-              <strong>{resourceLeft}</strong>
-              <span className="game-ref-status-total-max">/{resourceTotal}</span>
-            </span>
-          </span>
-        )}
-      </div>
-    </div>
+    <span className="game-ref-status-total game-ref-status-total-resource">
+      {race.resourceLabel.abbr}
+      <span>
+        <strong>{resourceLeft}</strong>
+        <span className="game-ref-status-total-max">/{resourceTotal}</span>
+      </span>
+    </span>
   )
 }
 

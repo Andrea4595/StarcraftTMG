@@ -6,7 +6,7 @@ import { useLang, localize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { GameReferenceItemModal } from './GameReferenceItemModal'
-import { CardButtonGrid, GameStatusPanel, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
+import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
 import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
@@ -136,7 +136,6 @@ function GameReferencePane({
             {actions}
           </div>
         </div>
-        <GameStatusPanel race={race} roster={roster} />
       </div>
 
       {/*
@@ -144,17 +143,23 @@ function GameReferencePane({
         버튼을 누르면 그 항목을 창으로 띄운다
       */}
       <section className="game-ref-units">
-        <div className="game-ref-section-title">
-          {t('유닛', 'Units')} ({roster.units.length})
+        <div className="game-ref-section-title game-ref-section-title-with-action game-ref-area-header">
+          <span className="game-ref-section-title-text">
+            {t('유닛', 'Units')} ({roster.units.length})
+          </span>
+          <SupplySummary race={race} roster={roster} />
         </div>
         <UnitButtonGrid race={race} roster={roster} onOpen={setOpened} />
       </section>
 
       {cardSlots.length > 0 && (
         <section className="game-ref-cards-area">
-          <div className="game-ref-section-title game-ref-section-title-with-action">
+          <div className="game-ref-section-title game-ref-section-title-with-action game-ref-area-header">
             <span className="game-ref-section-title-text">{t('전술 카드', 'Tactical Cards')}</span>
-            <RestoreAllButton roster={roster} consumedCount={consumedCount} />
+            <span className="game-ref-area-header-right">
+              <ResourceSummary race={race} roster={roster} />
+              <RestoreAllButton roster={roster} consumedCount={consumedCount} />
+            </span>
           </div>
           <CardButtonGrid race={race} roster={roster} onOpen={setOpened} />
         </section>
