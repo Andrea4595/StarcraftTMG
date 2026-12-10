@@ -463,6 +463,22 @@
   min-width: 0;
 }
 
+/* 정보 칸의 전술 카드: 위에 이름 줄과 '소모' 버튼, 아래에 카드 능력 전체(상세 모달과 같은 내용) */
+.game-ref-card-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.game-ref-card-abilities {
+  margin: 0;
+}
+
+/* 소모한 카드는 능력 내용도 이름처럼 흐리게 한다 */
+.game-ref-card-item-consumed .game-ref-card-abilities {
+  opacity: 0.35;
+}
+
 /* 소모한 카드: 행 배경을 어둡게 깔고 내용은 흐리게 한다. 소모 버튼은 다시 눌러 되돌릴 수 있도록 흐리게 하지 않는다 */
 .game-ref-card-item-consumed {
   background: rgba(0, 0, 0, 0.35);

@@ -3,7 +3,8 @@ import type { RaceData, Roster } from '../../types'
 import { findUnit, isCardConsumed, referenceCardSlots } from '../rosterCalc'
 import { useRosterStore } from '../RosterContext'
 import { useLocalize, useT } from '../../LangContext'
-import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
+import type { AbilitySelectionRef } from './AbilityChipsRow'
+import { AbilitiesSection } from '../../components/card/AbilitiesSection'
 import { UnitEntryRow } from './UnitEntryRow'
 import { cardAnchorId, spawnAnchorId } from './GameStatusPanel'
 import type { ReferenceDetailTarget, ReferenceTab } from './GameReferencePage'
@@ -92,9 +93,9 @@ export function GameReferenceCardsView({
         </div>
         <ul className="game-ref-list">
           <li key={key} id={cardAnchorId(roster.id, key)}>
-            <div className={`game-ref-item game-ref-item-static game-ref-card-item ${consumed ? 'game-ref-card-item-consumed' : ''}`}>
-              <div className="game-ref-card-item-content">
-                <div className="game-ref-item-row">
+            <div className={`game-ref-item game-ref-item-static game-ref-card-detail ${consumed ? 'game-ref-card-item-consumed' : ''}`}>
+              <div className="game-ref-card-item">
+                <div className="game-ref-card-item-content game-ref-item-row">
                   <span className="game-ref-supply">
                     {Array.from({ length: card.resource }).map((_, i) => (
                       <span className="game-ref-resource-square" key={i} />
@@ -103,22 +104,19 @@ export function GameReferenceCardsView({
                   <span className="game-ref-item-name">{localize(card.name)}</span>
                   {isFactionCard && <span className="game-ref-item-tag">Faction Card</span>}
                 </div>
-                <AbilityChipsRow
-                  abilities={card.cardAbilities}
-                  sourceId={card.id}
-                  sourceLabel={localize(card.name)}
-                  onSelectAbility={onSelectAbility}
-                  localize={localize}
-                />
+                <button
+                  type="button"
+                  className={`game-ref-consume-btn ${consumed ? 'game-ref-consume-btn-active' : ''}`}
+                  aria-pressed={consumed}
+                  onClick={() => store.toggleConsumedCard(roster.id, key)}
+                >
+                  {t('소모', 'Used')}
+                </button>
               </div>
-              <button
-                type="button"
-                className={`game-ref-consume-btn ${consumed ? 'game-ref-consume-btn-active' : ''}`}
-                aria-pressed={consumed}
-                onClick={() => store.toggleConsumedCard(roster.id, key)}
-              >
-                {t('소모', 'Used')}
-              </button>
+              {/* 능력 칩 대신, 칩을 눌렀을 때 뜨던 상세 모달 내용(카드 능력 전체)을 바로 보여준다 */}
+              <div className="game-card game-card-flat game-ref-card-abilities">
+                <AbilitiesSection abilities={card.cardAbilities} resourceLabel={race.resourceLabel.abbr} bare />
+              </div>
             </div>
           </li>
         </ul>
