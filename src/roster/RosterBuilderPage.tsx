@@ -66,7 +66,7 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
   if (roster && race && referenceOpen) {
     return (
       <div className="roster-builder">
-        <GameReferencePage race={race} roster={roster} onClose={() => setReferenceOpen(false)} />
+        <GameReferencePage races={races} race={race} roster={roster} onClose={() => setReferenceOpen(false)} />
       </div>
     )
   }

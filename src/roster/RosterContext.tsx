@@ -40,6 +40,7 @@ type Action =
   | { type: 'setMineralCap'; rosterId: string; mineralCap: number }
   | { type: 'addTacticalCard'; rosterId: string; cardId: string }
   | { type: 'removeTacticalCard'; rosterId: string; cardId: string }
+  | { type: 'setGroupCard'; rosterId: string; cardId: string }
   | { type: 'addUnitEntry'; rosterId: string; unitId: string; squadTierIndex: number; id: string }
   | { type: 'removeUnitEntry'; rosterId: string; entryId: string }
   | { type: 'setUnitEntrySquadTier'; rosterId: string; entryId: string; squadTierIndex: number }
@@ -251,7 +252,30 @@ function reducer(state: State, action: Action): State {
         units: [],
       }))
     case 'setFactionCard':
-      return mapRoster(state, action.rosterId, (r) => ({ ...r, factionCardId: action.factionCardId }))
+      // 점막/바이러스 카드는 그 묶음을 요구하는 진영 카드가 있어야만 쓸 수 있다.
+      // 진영 카드를 바꾸거나 빼면 더는 쓸 수 없게 된 묶음 카드를 함께 빼서, 새 진영에 맞는 카드를 다시 고르게 한다
+      return mapRoster(state, action.rosterId, (r) => {
+        const race = RACES.find((x) => x.id === r.raceId)
+        const group = race?.factionCards.find((c) => c.id === action.factionCardId)?.requiredCardGroup
+        const tacticalCardIds = r.tacticalCardIds.filter((id) => {
+          const cardGroup = race?.tacticalCards.find((c) => c.id === id)?.cardGroup
+          return cardGroup === undefined || cardGroup === group
+        })
+        return {
+          ...r,
+          factionCardId: action.factionCardId,
+          tacticalCardIds: tacticalCardIds.length === r.tacticalCardIds.length ? r.tacticalCardIds : tacticalCardIds,
+        }
+      })
+    case 'setGroupCard':
+      // 점막/바이러스 카드는 묶음마다 정확히 한 장이라, 고르면 같은 묶음의 기존 카드를 대신한다
+      return mapRoster(state, action.rosterId, (r) => {
+        const race = RACES.find((x) => x.id === r.raceId)
+        const group = race?.tacticalCards.find((c) => c.id === action.cardId)?.cardGroup
+        if (!race || !group) return r
+        const others = r.tacticalCardIds.filter((id) => race.tacticalCards.find((c) => c.id === id)?.cardGroup !== group)
+        return { ...r, tacticalCardIds: [action.cardId, ...others] }
+      })
     case 'setMineralCap':
       return mapRoster(state, action.rosterId, (r) => ({ ...r, mineralCap: action.mineralCap }))
     case 'addTacticalCard':
@@ -443,6 +467,8 @@ interface RosterStore extends State {
   setMineralCap: (rosterId: string, mineralCap: number) => void
   addTacticalCard: (rosterId: string, cardId: string) => void
   removeTacticalCard: (rosterId: string, cardId: string) => void
+  /** 점막/바이러스 카드를 고른다. 같은 묶음 카드가 이미 있으면 그것과 바꾼다 */
+  setGroupCard: (rosterId: string, cardId: string) => void
   addUnitEntry: (rosterId: string, unitId: string, squadTierIndex: number, id: string) => void
   removeUnitEntry: (rosterId: string, entryId: string) => void
   setUnitEntrySquadTier: (rosterId: string, entryId: string, squadTierIndex: number) => void
@@ -565,6 +591,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     setMineralCap: (rosterId, mineralCap) => dispatch({ type: 'setMineralCap', rosterId, mineralCap }),
     addTacticalCard: (rosterId, cardId) => dispatch({ type: 'addTacticalCard', rosterId, cardId }),
     removeTacticalCard: (rosterId, cardId) => dispatch({ type: 'removeTacticalCard', rosterId, cardId }),
+    setGroupCard: (rosterId, cardId) => dispatch({ type: 'setGroupCard', rosterId, cardId }),
     addUnitEntry: (rosterId, unitId, squadTierIndex, id) =>
       dispatch({ type: 'addUnitEntry', rosterId, unitId, squadTierIndex, id }),
     removeUnitEntry: (rosterId, entryId) => dispatch({ type: 'removeUnitEntry', rosterId, entryId }),

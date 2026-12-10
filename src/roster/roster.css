@@ -220,6 +220,31 @@
   color: var(--text-h);
 }
 
+/* 지금 골라져 있는 카드 (점막/바이러스 카드 선택 창에서 다른 카드로 바꿀 때 현재 선택을 보여준다) */
+.faction-step-tile-selected {
+  border-color: var(--chip-color, var(--accent));
+  box-shadow: inset 0 0 0 1px var(--chip-color, var(--accent));
+  background: color-mix(in srgb, var(--chip-color, var(--accent)) 8%, transparent);
+}
+
+/* 다른 진영 전용이라 지금은 고를 수 없는 카드 */
+.faction-step-tile-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.faction-step-tile-disabled:hover {
+  border-color: var(--border);
+  box-shadow: none;
+  transform: none;
+}
+
+.faction-step-tile-gas {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4ade80;
+}
+
 /* 광물 예산 / 종족: 라벨 + 확장형 선택 버튼 */
 .roster-top-field {
   display: flex;
@@ -813,6 +838,46 @@ button.roster-slot-pill:hover {
   opacity: 0.85;
 }
 
+/* 진영 카드가 요구하는 점막/바이러스 카드 칸: 진영 카드 바로 옆에 두고, 필수 카드라는 걸 종족 색 테두리로 드러낸다 */
+.roster-tactical-chip-group {
+  border-color: color-mix(in srgb, var(--chip-color, var(--accent)) 55%, var(--border));
+}
+
+.roster-tactical-chip-group-empty {
+  border-color: var(--chip-color, var(--accent));
+  color: var(--chip-color, var(--accent));
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* 점막/바이러스 카드 안내 단계 위에 보여주는, 방금 고른 진영 카드 */
+.group-step-faction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-step-faction-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.group-step-later {
+  margin-top: 2px;
+}
+
+.roster-tactical-chip-group-label {
+  /* 다른 키워드 배지들과 같은 높이 (본문 줄 높이를 물려받지 않게) */
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--chip-color, var(--accent));
+}
+
 /* 칩 안의 제거 버튼: 칩 클릭(카드 선택 모달 열기)과 겹치지 않도록 작고 동그랗게, hover 시에만 붉은 톤 */
 .roster-tactical-chip-remove {
   display: inline-flex;
@@ -1207,6 +1272,8 @@ button.roster-slot-pill:hover {
   align-items: center;
   justify-content: center;
   padding: 24px;
+  /* 모달 안에서 끝까지 스크롤해도 뒤 페이지로 스크롤이 이어지지 않게 한다 */
+  overscroll-behavior: contain;
   /* 실제 값은 Modal.tsx가 마운트 순서대로 발급하는 인라인 z-index로 덮어쓴다(나중에 연 모달이 항상 위) */
   z-index: 100;
 }
@@ -1320,8 +1387,20 @@ button.roster-slot-pill:hover {
 .modal-body {
   padding: 18px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* 폰에서는 모달 바깥/안쪽 여백을 줄여 무기 표·능력 설명이 쓸 폭을 넓힌다 */
+@media (max-width: 480px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-body {
+    padding: 12px;
+  }
 }
 
 .modal-body .roster-section-title:first-child {
@@ -1845,7 +1924,10 @@ button.roster-slot-pill:hover {
 .roster-entry-title .card-faction-badge,
 .roster-entry-title .card-wave-badge,
 .tactical-picker-row-name .card-faction-badge,
-.tactical-picker-row-name .card-wave-badge {
+.tactical-picker-row-name .card-wave-badge,
+.faction-step-tile-name .tactical-picker-row-unique,
+.faction-step-tile-name .card-faction-badge,
+.faction-step-tile-name .card-wave-badge {
   line-height: 1;
 }
 
@@ -1940,10 +2022,11 @@ button.roster-slot-pill:hover {
   display: block;
 }
 
-/* 내보내기 방식(상세/간소화) 선택 모달 */
+/* 내보내기 방식 선택 모달. 주요 방식은 2열 정사각형 타일, 시뮬레이터 데이터는 아래에 절반 높이로 */
 .roster-export-choice {
-  display: flex;
-  flex-direction: column;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1960,6 +2043,31 @@ button.roster-slot-pill:hover {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* 정사각형 타일: 아이콘, 제목, 짧은 설명을 가운데 정렬로 세로로 쌓는다. 높이는 열 폭(정사각형) 이상이고,
+   글이 길어 늘어나도 같은 줄 타일은 그리드가 같은 높이로 맞춘다 */
+.roster-export-choice-tile {
+  min-height: calc((100cqw - 10px) / 2);
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 10px;
+  text-align: center;
+}
+
+.roster-export-choice-tile .roster-export-choice-option-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.roster-export-choice-tile .roster-export-choice-option-title {
+  font-size: 15px;
+}
+
+.roster-export-choice-tile .roster-export-choice-option-desc {
+  line-height: 1.35;
+  word-break: keep-all;
 }
 
 .roster-export-choice-option:hover:not(:disabled) {
@@ -2002,6 +2110,11 @@ button.roster-slot-pill:hover {
   mask-image: url('./assets/exportData.svg');
 }
 
+.roster-icon-export-seed {
+  -webkit-mask-image: url('./assets/exportSeed.svg');
+  mask-image: url('./assets/exportSeed.svg');
+}
+
 .roster-export-choice-option-title {
   font-weight: 700;
   color: var(--text-h);
@@ -2012,16 +2125,35 @@ button.roster-slot-pill:hover {
   opacity: 0.75;
 }
 
-/* 시뮬레이터 연동 데이터 옵션만 우측에 안내 버튼이 나란히 붙는다 */
+/* 시뮬레이터 연동 데이터: 두 열을 다 쓰는 한 줄, 타일 1/4 높이로 덜 중요한 기능임을 드러낸다. 우측에 안내 버튼이 붙는다 */
 .roster-export-choice-row {
+  grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   align-items: stretch;
+  /* 타일 한 변의 1/4 높이: 전체 폭 = 타일 2개 + 간격 10px */
+  height: calc((100cqw - 10px) / 8);
 }
 
 .roster-export-choice-row .roster-export-choice-option {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.roster-export-choice-minor {
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.roster-export-choice-minor .roster-export-choice-option-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.roster-export-choice-minor .roster-export-choice-option-title {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* 정사각형 안내(?) 버튼. 높이는 옆 옵션 버튼(내용에 따라 가변)에 맞춰 늘어나고, aspect-ratio로 정사각형을 유지한다 */

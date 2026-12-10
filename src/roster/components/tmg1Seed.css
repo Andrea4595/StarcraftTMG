@@ -1,0 +1,30 @@
+/* 다른 빌더용 시드 모달 (Tmg1SeedModal) */
+.tmg1-seed-text {
+  resize: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.tmg1-seed-notes {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.08);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tmg1-seed-notes-title {
+  font-weight: 600;
+  color: #fbbf24;
+  margin-bottom: 4px;
+}
+
+.tmg1-seed-notes ul {
+  margin: 0;
+  padding-left: 18px;
+}
