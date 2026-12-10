@@ -2601,7 +2601,7 @@ button.roster-slot-pill:hover {
 img.card-art {
   object-fit: cover;
   /* 유닛 사진은 세로로 긴 사진에서 미니어처가 가운데 아래쪽에 서 있다 */
-  object-position: center 55%;
+  object-position: center 42%;
   /* 전술 카드 일러스트는 배경이 투명한 오려낸 그림이라, 자리표시 무늬가 비쳐 보이지 않게 지운다 */
   background: none;
 }
