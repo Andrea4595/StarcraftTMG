@@ -346,14 +346,14 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 1px solid rgba(240, 180, 41, 0.5);
   border-radius: 999px;
   background: rgba(240, 180, 41, 0.12);
-  padding: 4px 10px;
+  padding: 2px 8px;
   color: var(--text-h);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -369,27 +369,54 @@
   text-decoration: line-through;
 }
 
+/* 상태 패널의 유닛 버블: 유닛 카드의 능력 칩과 같은 크기. 투입한 유닛은 파랑 */
 .game-ref-spawn-bubble {
   flex: 0 0 auto;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   border: 1px solid rgba(91, 157, 255, 0.5);
   border-radius: 999px;
   background: rgba(91, 157, 255, 0.12);
-  padding: 4px 10px;
+  padding: 2px 8px;
   color: var(--text-h);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 
+.game-ref-spawn-bubble .roster-squad-tier-supply {
+  gap: 2px;
+}
+
 .game-ref-spawn-bubble .roster-squad-tier-supply-square {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   background: #5b9dff;
+}
+
+/* 대기 병력: 아직 투입할 수 있는 유닛 (회색) */
+.game-ref-spawn-bubble-reserve {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+/* 사망한 유닛 (어두운 빨강) */
+.game-ref-spawn-bubble-dead {
+  border-color: rgba(153, 27, 27, 0.55);
+  background: rgba(153, 27, 27, 0.14);
+  color: #991b1b;
+}
+
+@media (prefers-color-scheme: dark) {
+  .game-ref-spawn-bubble-dead {
+    border-color: rgba(185, 28, 28, 0.6);
+    background: rgba(127, 29, 29, 0.35);
+    color: #f87171;
+  }
 }
 
 /* 택티컬/팩션 카드 행: 왼쪽에 카드 내용, 오른쪽에 '소모' 토글 버튼 */

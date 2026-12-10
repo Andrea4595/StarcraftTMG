@@ -14,12 +14,20 @@ export function cardAnchorId(rosterId: string, cardKey: string): string {
 
 /**
  * 플레이 모드 화면 상단에 고정되는 상태 패널. 두 줄로, 어느 탭을 보고 있든 항상 보인다.
- * - 서플: 맵에 스폰한(스쿼드 칩을 고른) 유닛의 서플라이 합계와 그 유닛 버블. 버블을 누르면 그 유닛으로 스크롤한다.
- *   사망한 유닛은 스폰 기록이 지워지므로 자연히 빠진다.
+ * - 서플: 맵에 스폰한(스쿼드 칩을 고른) 유닛의 서플라이 합계, 그리고 모든 유닛 버블. 투입한 유닛(파랑, 서플 네모),
+ *   대기 중인 유닛(회색), 사망한 유닛(어두운 빨강) 순서다. 버블을 누르면 그 유닛으로 스크롤한다.
  * - 자원(CP/BM/EN): 진영/전술 카드 중 아직 소모하지 않은 카드가 주는 자원 합계와 전체 합계, 그리고 카드 칩.
  *   소모한 카드는 흐리게 취소선으로 보인다. 칩을 누르면 전술 탭의 그 카드로 이동한다(소모 처리는 카드 행의 버튼에서만).
  * 각 줄은 높이를 일정하게 유지하도록 줄바꿈하지 않고, 넘치면 옆으로 밀어서 본다.
  */
+type UnitStatus = 'deployed' | 'reserve' | 'dead'
+
+const UNIT_STATUS_CLASS: Record<UnitStatus, string> = {
+  deployed: '',
+  reserve: 'game-ref-spawn-bubble-reserve',
+  dead: 'game-ref-spawn-bubble-dead',
+}
+
 export function GameStatusPanel({
   race,
   roster,
@@ -32,12 +40,20 @@ export function GameStatusPanel({
   const localize = useLocalize()
   const t = useT()
 
-  const spawned = roster.units.flatMap((entry) => {
+  /**
+   * 로스터의 모든 유닛을 상태별로 나눈다: 투입(맵에 스폰함) → 대기(아직 투입 가능) → 사망.
+   * 대기 병력이 한눈에 보여야 다음에 무엇을 투입할 수 있는지 바로 알 수 있다.
+   */
+  const units = roster.units.flatMap((entry) => {
     const unit = findUnit(race, entry.unitId)
-    const tier = entry.spawnedTierIndex !== undefined ? unit?.squad[entry.spawnedTierIndex] : undefined
-    if (!unit || !tier || entry.dead) return []
-    return [{ entry, name: localize(unit.name), supply: tier.supply }]
+    if (!unit) return []
+    const tier = entry.spawnedTierIndex !== undefined ? unit.squad[entry.spawnedTierIndex] : undefined
+    const status: UnitStatus = entry.dead ? 'dead' : tier ? 'deployed' : 'reserve'
+    return [{ entry, name: localize(unit.name), status, supply: tier?.supply ?? 0 }]
   })
+  const order: Record<UnitStatus, number> = { deployed: 0, reserve: 1, dead: 2 }
+  units.sort((a, b) => order[a.status] - order[b.status])
+  const spawned = units.filter((u) => u.status === 'deployed')
   const supplyTotal = spawned.reduce((sum, s) => sum + s.supply, 0)
 
   const cards = referenceCardSlots(race, roster).map((slot) => ({ ...slot, consumed: isCardConsumed(roster, slot.key) }))
@@ -51,25 +67,32 @@ export function GameStatusPanel({
           {t('서플', 'Supply')} <strong>{supplyTotal}</strong>
         </span>
         <div className="game-ref-status-items">
-          {spawned.length === 0 && (
-            <span className="game-ref-status-empty">{t('스폰한 유닛 없음', 'No units deployed')}</span>
-          )}
-          {spawned.map(({ entry, name, supply }) => (
+          {units.length === 0 && <span className="game-ref-status-empty">{t('유닛 없음', 'No units')}</span>}
+          {units.map(({ entry, name, status, supply }) => (
             <button
               type="button"
               key={entry.id}
-              className="game-ref-spawn-bubble"
+              className={`game-ref-spawn-bubble ${UNIT_STATUS_CLASS[status]}`}
+              aria-label={
+                status === 'deployed'
+                  ? undefined
+                  : status === 'reserve'
+                    ? t(`${name} (대기)`, `${name} (in reserve)`)
+                    : t(`${name} (사망)`, `${name} (destroyed)`)
+              }
               onClick={() =>
                 document.getElementById(spawnAnchorId(entry.id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
               }
             >
-              <span className="roster-squad-tier-supply">
-                {supply === 0 ? (
-                  <span className="roster-squad-tier-supply-empty">×</span>
-                ) : (
-                  Array.from({ length: supply }).map((_, j) => <span className="roster-squad-tier-supply-square" key={j} />)
-                )}
-              </span>
+              {status === 'deployed' && (
+                <span className="roster-squad-tier-supply">
+                  {supply === 0 ? (
+                    <span className="roster-squad-tier-supply-empty">×</span>
+                  ) : (
+                    Array.from({ length: supply }).map((_, j) => <span className="roster-squad-tier-supply-square" key={j} />)
+                  )}
+                </span>
+              )}
               {name}
             </button>
           ))}
