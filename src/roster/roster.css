@@ -1465,6 +1465,54 @@ button.roster-slot-pill:hover {
   같은 행의 가장 큰 카드에 맞춰 늘어나(align-items 기본값 stretch) 짧은 카드는 아래쪽에 여백만
   남을 뿐 줄이 어긋나 보이지 않는다.
 */
+/*
+  전술 카드 선택 모달에서 진영 카드·점막/바이러스 카드 구역을 접고 펴는 제목 버튼. 기본으로 접혀 있어
+  눌러야 목록이 보인다는 걸 알 수 있도록 테두리 있는 한 줄로 두고, 접혀 있을 때는 고른 카드 이름을 오른쪽에 보여준다
+*/
+.picker-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.picker-section-toggle[aria-expanded='true'] {
+  border-color: transparent;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.picker-section-toggle:hover {
+  opacity: 1;
+}
+
+.picker-section-toggle-summary {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.picker-section-toggle-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 14px;
+}
+
+.picker-section-toggle-summary + .picker-section-toggle-chevron {
+  margin-left: 0;
+}
+
 .tactical-picker-rows {
   display: grid;
   /* 폰처럼 본문이 420px보다 좁으면 한 칸이 본문 폭을 넘어 오른쪽이 잘렸다. 그때는 본문 폭에 맞춘 1열로 둔다 */

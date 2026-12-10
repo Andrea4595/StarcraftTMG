@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { RaceData, Roster, TacticalCard, UnitType } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import {
@@ -61,6 +61,16 @@ export function TacticalCardModal({
   // 일반 전술 카드 목록에서는 빼서 다른 묶음 카드가 섞여 보이지 않게 한다
   const requiredGroup = requiredCardGroupOf(race, roster)
   const groupCards = requiredGroup ? cardGroupOptions(race, requiredGroup) : []
+  const selectedFactionCard = race.factionCards.find((card) => card.id === roster.factionCardId)
+  const selectedGroupCard = groupCards.find((card) => roster.tacticalCardIds.includes(card.id))
+  // 진영 카드와 점막/바이러스 카드는 이미 고른 것이 다시 보여 헷갈리지 않게 기본으로 접어 둔다.
+  // 아직 하나도 고르지 않았거나, 이 구역의 카드를 강조하며 열었을 때만 펼친 채로 시작한다
+  const [factionOpen, setFactionOpen] = useState(
+    () => !selectedFactionCard || race.factionCards.some((card) => card.id === focusCardId),
+  )
+  const [groupOpen, setGroupOpen] = useState(
+    () => !selectedGroupCard || groupCards.some((card) => card.id === focusCardId),
+  )
   const cards = (
     typeFilter ? race.tacticalCards.filter((card) => card.slot.some((s) => s.unitType === typeFilter)) : race.tacticalCards
   ).filter((card) => card.cardGroup === undefined)
@@ -89,49 +99,63 @@ export function TacticalCardModal({
           />
         </div>
 
-        <span className="roster-section-title">{t('진영 카드', 'Faction Card')}</span>
-        <div className="tactical-picker-rows">
-          {factionCards.map((card) => (
-            <FactionPickerRow
-              key={card.id}
-              card={card}
-              resourceAbbr={race.resourceLabel.abbr}
-              active={roster.factionCardId === card.id}
-              focused={focusedId === card.id}
-              onFocusRow={() => setFocusedId(card.id)}
-              onSelect={() => store.setFactionCard(roster.id, card.id)}
-              onSelectAbility={setAbilityDetail}
-            />
-          ))}
-        </div>
+        <CollapsibleSectionTitle
+          open={factionOpen}
+          onToggle={() => setFactionOpen((v) => !v)}
+          summary={selectedFactionCard ? localize(selectedFactionCard.name) : undefined}
+        >
+          {t('진영 카드', 'Faction Card')}
+        </CollapsibleSectionTitle>
+        {factionOpen && (
+          <div className="tactical-picker-rows">
+            {factionCards.map((card) => (
+              <FactionPickerRow
+                key={card.id}
+                card={card}
+                resourceAbbr={race.resourceLabel.abbr}
+                active={roster.factionCardId === card.id}
+                focused={focusedId === card.id}
+                onFocusRow={() => setFocusedId(card.id)}
+                onSelect={() => store.setFactionCard(roster.id, card.id)}
+                onSelectAbility={setAbilityDetail}
+              />
+            ))}
+          </div>
+        )}
 
         {requiredGroup && (
           <>
-            <span className="roster-section-title">
+            <CollapsibleSectionTitle
+              open={groupOpen}
+              onToggle={() => setGroupOpen((v) => !v)}
+              summary={selectedGroupCard ? localize(selectedGroupCard.name) : undefined}
+            >
               {t(
                 `${localize(CARD_GROUP_LABELS[requiredGroup])} (1장 필수)`,
                 `${localize(CARD_GROUP_LABELS[requiredGroup])} (exactly 1 required)`,
               )}
-            </span>
-            <div className="tactical-picker-rows">
-              {groupCards.map((card) => {
-                const unavailable = tacticalCardFactionMismatch(card, roster)
-                return (
-                  <FactionPickerRow
-                    key={card.id}
-                    card={card}
-                    resourceAbbr={race.resourceLabel.abbr}
-                    active={roster.tacticalCardIds.includes(card.id)}
-                    disabled={unavailable}
-                    requiredFactionTag={tacticalCardRequiredFactionCardId(card)}
-                    focused={focusedId === card.id}
-                    onFocusRow={() => setFocusedId(card.id)}
-                    onSelect={() => store.setGroupCard(roster.id, card.id)}
-                    onSelectAbility={setAbilityDetail}
-                  />
-                )
-              })}
-            </div>
+            </CollapsibleSectionTitle>
+            {groupOpen && (
+              <div className="tactical-picker-rows">
+                {groupCards.map((card) => {
+                  const unavailable = tacticalCardFactionMismatch(card, roster)
+                  return (
+                    <FactionPickerRow
+                      key={card.id}
+                      card={card}
+                      resourceAbbr={race.resourceLabel.abbr}
+                      active={roster.tacticalCardIds.includes(card.id)}
+                      disabled={unavailable}
+                      requiredFactionTag={tacticalCardRequiredFactionCardId(card)}
+                      focused={focusedId === card.id}
+                      onFocusRow={() => setFocusedId(card.id)}
+                      onSelect={() => store.setGroupCard(roster.id, card.id)}
+                      onSelectAbility={setAbilityDetail}
+                    />
+                  )
+                })}
+              </div>
+            )}
           </>
         )}
 
@@ -166,6 +190,29 @@ export function TacticalCardModal({
         />
       )}
     </Modal>
+  )
+}
+
+/** 눌러서 아래 목록을 접고 펴는 구역 제목. 접혀 있을 때는 지금 고른 카드 이름을 옆에 보여준다 */
+function CollapsibleSectionTitle({
+  open,
+  onToggle,
+  summary,
+  children,
+}: {
+  open: boolean
+  onToggle: () => void
+  summary?: string
+  children: ReactNode
+}) {
+  return (
+    <button type="button" className="roster-section-title picker-section-toggle" aria-expanded={open} onClick={onToggle}>
+      <span>{children}</span>
+      {!open && summary && <span className="picker-section-toggle-summary">{summary}</span>}
+      <span className="picker-section-toggle-chevron" aria-hidden="true">
+        {open ? '▴' : '▾'}
+      </span>
+    </button>
   )
 }
 
