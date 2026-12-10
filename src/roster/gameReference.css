@@ -395,3 +395,110 @@
     margin-left: 0;
   }
 }
+
+/*
+  나란히 보기: 가로로 넓은 화면에서 로스터 두 개를 좌우로 띄운다 (튜토리얼처럼 기기 한 대로 두 사람이 게임할 때).
+  각 칸(.game-ref-page)이 따로 스크롤하고, 칸 폭이 휴대폰 화면 정도라 넓은 화면용 2열 배치 대신 좁은 화면처럼
+  전술/유닛 탭으로 보여준다. 위의 넓은 화면(@media min-width: 900px) 규칙을 칸 안에서만 좁은 화면 규칙으로 되돌린다.
+*/
+.game-ref-duo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.game-ref-duo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.game-ref-duo-title {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.game-ref-duo-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.game-ref-duo .game-ref-page {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 12px;
+  padding: 0 6px 24px 0;
+}
+
+/* 칸 맨 위 고정 바: 칸 자신이 스크롤 기준이라 페이지 여백을 상쇄하던 음수 여백이 필요 없다 */
+.game-ref-duo .game-ref-top-bar {
+  margin-top: 0;
+  padding-top: 0;
+  gap: 8px;
+}
+
+/* 어느 로스터 칸인지 한눈에 보이도록 헤더 위에 종족 색 띠를 두고 이름도 그 색으로 쓴다 */
+.game-ref-duo .game-ref-header {
+  border-top: 4px solid var(--pane-color, var(--accent));
+  padding-top: 10px;
+}
+
+.game-ref-duo .game-ref-header-name {
+  color: var(--pane-color, var(--text-h));
+}
+
+.game-ref-duo .game-ref-tabs {
+  display: flex;
+}
+
+.game-ref-duo .game-ref-tab-active {
+  border-color: var(--pane-color, var(--accent));
+  color: var(--pane-color, var(--accent));
+}
+
+.game-ref-duo .game-ref-narrow-only {
+  display: block;
+}
+
+.game-ref-duo .game-ref-column-inactive,
+.game-ref-duo .game-ref-wide-only {
+  display: none;
+}
+
+.game-ref-duo .game-ref-body {
+  flex: none;
+}
+
+.game-ref-duo .game-ref-cards,
+.game-ref-duo .game-ref-cards-split {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+}
+
+.game-ref-duo .game-ref-column {
+  height: auto;
+  overflow: visible;
+  padding-right: 0;
+}
+
+/* 함께 볼 로스터 고르기 창의 항목 */
+.game-ref-duo-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border-left: 4px solid var(--pane-color, var(--border));
+}
+
+.game-ref-duo-option-active {
+  border-color: var(--pane-color, var(--accent));
+}
