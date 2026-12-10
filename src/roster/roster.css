@@ -1116,11 +1116,8 @@ button.roster-slot-pill:hover {
   box-shadow: none;
 }
 
-/* 플레이 모드: 무기 칩 대신 유닛 아래에 바로 붙이는 사격/근접 무기 표 */
-.roster-entry-weapon-tables {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* 플레이 모드: 칩 대신 유닛 상세 모달처럼 펼쳐 보여주는 능력·무기 */
+.roster-entry-play-abilities {
   margin-top: 10px;
 }
 

@@ -2,6 +2,7 @@ import type { Ability, RaceData, Roster, RosterUnitEntry, UnitCard } from '../..
 import { useRosterStore } from '../RosterContext'
 import {
   FIRE_LABEL,
+  abilitySelectionRefFor,
   MELEE_LABEL,
   summonSourceLabel,
   unitAbilityChipEntries,
@@ -20,7 +21,7 @@ import { localizeTag } from '../../components/card/tagLabels'
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef, type UpgradeToggleRef, type WeaponSummaryInput } from './AbilityChipsRow'
 import { SquadTierSelector } from './SquadTierSelector'
-import { WeaponSummaryBody } from './WeaponSummaryModal'
+import { AbilitiesSection } from '../../components/card/AbilitiesSection'
 import { SkullIcon, SupplyMarks } from './GameStatusPanel'
 import { WaveBadge } from '../../components/card/WaveBadge'
 
@@ -91,7 +92,8 @@ export function UnitEntryRow({
       return { entryId: entry.id, upgradeIndex: i, pts: unit.upgrades[i].pts, exclusiveWith: upgradeExclusiveWith(unit, i) }
     }
   } else {
-    nonWeaponSummaryAbilities = unitActiveAbilities(unit, entry).filter(isNonSummaryWeapon)
+    // 플레이 모드는 칩 대신 능력 전체를 펼쳐 보여주므로 칩 목록이 필요 없다
+    nonWeaponSummaryAbilities = []
   }
 
   /** 이 유닛을 추가한 뒤 팩션 카드를 바꿔서, 태그로 요구하던 팩션 카드가 더 이상 선택돼 있지 않은 상태 */
@@ -138,40 +140,44 @@ export function UnitEntryRow({
         <PlaySquadRow roster={roster} unit={unit} entry={entry} />
       )}
 
-      <AbilityChipsRow
-        abilities={nonWeaponSummaryAbilities}
-        weaponSummaries={interactive ? weaponSummaries : undefined}
-        hideInactiveWeaponNames={!interactive}
-        sourceId={unit.id}
-        sourceLabel={localize(unit.name)}
-        unitType={unit.type}
-        entryId={entry.id}
-        onSelectAbility={onSelectAbility}
-        localize={localize}
-        upgradeStateFor={upgradeStateFor}
-        costFor={costFor}
-        forFor={forFor}
-        upgradeToggleFor={upgradeToggleFor}
-      />
-
-      {/* 플레이 모드: 사격/근접 무기 칩 대신, 칩을 눌렀을 때 뜨던 무기 표를 바로 붙여 보여준다 */}
-      {!interactive && (
-        <div className="roster-entry-weapon-tables">
-          {weaponSummaries.map((w) => (
-            <WeaponSummaryBody
-              key={w.phase}
-              detail={{
-                entryId: entry.id,
-                phase: w.phase,
-                sourceId: unit.id,
-                sourceLabel: localize(unit.name),
-                unitType: unit.type,
-              }}
-              roster={roster}
-              race={race}
-              onSelectAbility={onSelectAbility}
-            />
-          ))}
+      {interactive ? (
+        <AbilityChipsRow
+          abilities={nonWeaponSummaryAbilities}
+          weaponSummaries={weaponSummaries}
+          sourceId={unit.id}
+          sourceLabel={localize(unit.name)}
+          unitType={unit.type}
+          entryId={entry.id}
+          onSelectAbility={onSelectAbility}
+          localize={localize}
+          upgradeStateFor={upgradeStateFor}
+          costFor={costFor}
+          forFor={forFor}
+          upgradeToggleFor={upgradeToggleFor}
+        />
+      ) : (
+        /* 플레이 모드: 칩 대신 유닛 상세 모달처럼 지금 적용된 능력·무기를 페이즈별로 모두 펼쳐 보여준다 */
+        <div className="game-card game-card-flat roster-entry-play-abilities">
+          <AbilitiesSection
+            unit={unit}
+            abilities={unitActiveAbilities(unit, entry)}
+            forNameOf={forFor}
+            resourceLabel={race.resourceLabel.abbr}
+            onSelectAbility={(ability) =>
+              onSelectAbility(
+                abilitySelectionRefFor(unit, ability, {
+                  sourceId: unit.id,
+                  sourceLabel: localize(unit.name),
+                  unitType: unit.type,
+                  entryId: entry.id,
+                  localize,
+                  interactive: false,
+                }),
+              )
+            }
+            showRelated={false}
+            bare
+          />
         </div>
       )}
 
