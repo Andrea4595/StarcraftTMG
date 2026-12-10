@@ -6,6 +6,25 @@ import { useT } from '../../LangContext'
  *  마운트 순서를 z-index로 그대로 옮긴다. */
 let topZIndex = 99
 
+/** 지금 열려 있는 모달들의 z-index. Esc는 이 중 가장 위(가장 큰 값)의 모달만 닫는다 */
+const openZIndexes = new Set<number>()
+
+/**
+ * 모달이 하나라도 열려 있는 동안 뒤 페이지가 스크롤되지 않게 한다(폰에서 모달을 쓸어 넘길 때 뒤
+ * 목록이 같이 움직이던 문제). 스크롤바가 사라지며 데스크톱 레이아웃이 옆으로 밀리지 않도록 그 폭만큼
+ * 오른쪽 여백을 채운다. 모달 본문 끝에서 스크롤이 뒤로 넘어가는 것은 CSS overscroll-behavior가 막는다.
+ */
+function lockPageScroll() {
+  const scrollbar = window.innerWidth - document.documentElement.clientWidth
+  document.body.style.overflow = 'hidden'
+  if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`
+}
+
+function unlockPageScroll() {
+  document.body.style.overflow = ''
+  document.body.style.paddingRight = ''
+}
+
 function nextZIndex() {
   topZIndex += 1
   return topZIndex
@@ -35,12 +54,22 @@ export function Modal({
   const t = useT()
 
   useEffect(() => {
+    openZIndexes.add(zIndex)
+    if (openZIndexes.size === 1) lockPageScroll()
+    return () => {
+      openZIndexes.delete(zIndex)
+      if (openZIndexes.size === 0) unlockPageScroll()
+    }
+  }, [zIndex])
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      // 모달 위에 모달(예: 능력 상세 위의 키워드 룰)이 떠 있으면 맨 위 것 하나만 닫는다
+      if (e.key === 'Escape' && zIndex === Math.max(...openZIndexes)) onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, zIndex])
 
   /**
    * body에 직접 포탈로 렌더링한다. 그렇지 않으면 모달이 sticky 조상(.roster-builder-body 등)의
