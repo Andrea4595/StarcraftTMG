@@ -12,8 +12,7 @@ import { catalogSquadTierIndexes } from '../rosterCalc'
  *
  * 플레이 모드 화면(interactive 꺼짐)에서는 등급 칩이 '맵에 스폰한 스쿼드' 선택 버튼이 된다. 게임 중에는
  * 모델을 잃어 등급이 내려갈 수는 있어도 로스터보다 많이 깔 수는 없으므로, 로스터 등급보다 모델이나
- * 서플라이가 많은 등급은 고를 수 없다. 고른 칩은 배경을 채우고 같은 유닛의 다른 칩은 흐리게 한다.
- * 고른 게 없을 때만 로스터 등급을 강조한다.
+ * 서플라이가 많은 등급은 아예 보여주지 않고, 로스터 등급부터 줄어드는 순서로 나열한다. 고른 칩은 배경을 채운다.
  */
 export function SquadTierSelector({
   roster,
@@ -31,10 +30,23 @@ export function SquadTierSelector({
   const selectableIndexes = new Set(catalogSquadTierIndexes(unit))
   const spawned = entry.spawnedTierIndex
   const rosterTier = unit.squad[entry.squadTierIndex]
+  /**
+   * 편집 화면은 모든 등급을 작은 것부터 보여준다. 플레이 모드는 로스터 등급을 넘는 등급(모델이나 서플라이가
+   * 더 많아 게임 중 될 수 없는 등급)은 빼고, 로스터 등급부터 모델을 잃어 줄어드는 순서(큰 것부터)로 보여준다
+   */
+  const tiers = unit.squad.map((tier, i) => ({ tier, i }))
+  const shown = interactive
+    ? tiers
+    : tiers
+        .filter(
+          ({ tier }) =>
+            rosterTier === undefined || (tier.modelMax <= rosterTier.modelMax && tier.supply <= rosterTier.supply),
+        )
+        .reverse()
 
   return (
     <div className="roster-squad-tier-selector">
-      {unit.squad.map((tier, i) => {
+      {shown.map(({ tier, i }) => {
         const selectable = interactive && selectableIndexes.has(i)
         // 로스터 편집 화면은 플레이 모드의 스폰 기록과 상관없이 로스터 등급을 강조한다. 스폰 기록이 있을 때
         // 로스터 등급 강조를 끄는 건 플레이 모드(읽기 전용) 화면에서만이다
@@ -58,20 +70,17 @@ export function SquadTierSelector({
         )
 
         if (!interactive) {
-          const spawnClass =
-            spawned === i ? 'roster-squad-tier-chip-spawned' : spawned !== undefined ? 'roster-squad-tier-chip-muted' : ''
-          const aboveRoster =
-            rosterTier !== undefined && (tier.modelMax > rosterTier.modelMax || tier.supply > rosterTier.supply)
+          // 눌러서 바꿀 수 있는 버튼임이 보이도록 파란 테두리의 버튼 모양으로 두고, 고른 칩만 배경을 채운다
           return (
             <button
               type="button"
               key={i}
-              className={`roster-squad-tier-chip ${active ? 'roster-squad-tier-chip-active' : ''} ${spawnClass} ${
-                aboveRoster ? 'roster-squad-tier-chip-disabled' : ''
+              className={`roster-squad-tier-chip roster-squad-tier-chip-play ${active ? 'roster-squad-tier-chip-active' : ''} ${
+                spawned === i ? 'roster-squad-tier-chip-spawned' : ''
               }`}
               aria-pressed={spawned === i}
-              disabled={entry.dead || aboveRoster}
-              onClick={() => store.toggleSpawnedSquad(roster.id, entry.id, i)}
+              disabled={entry.dead}
+              onClick={() => store.setSpawnedSquad(roster.id, entry.id, i)}
             >
               {content}
             </button>

@@ -18,6 +18,11 @@ export interface RosterUnitEntry {
    * 않았으면 필드 자체가 없다 (Firestore가 undefined 값을 거부하므로 값 대신 키를 지운다).
    */
   spawnedTierIndex?: number
+  /**
+   * 플레이 모드에서 모델을 잃은 채 예비 병력으로 복귀한 유닛의 등급(UnitCard.squad 인덱스). 다시 투입하면
+   * 이 등급으로 깔린다. 로스터 등급 그대로 복귀했거나 복귀한 적이 없으면 필드 자체가 없다.
+   */
+  reserveTierIndex?: number
   /** 플레이 모드 화면에서 '사망' 처리한 유닛이면 true. 사망하면 스폰 기록은 지워진다 */
   dead?: boolean
 }

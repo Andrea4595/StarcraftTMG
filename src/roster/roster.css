@@ -1004,19 +1004,25 @@ button.roster-slot-pill:hover {
   gap: 6px;
 }
 
-/* 플레이 모드: 스쿼드 칩 줄 맨 왼쪽의 '사망' 토글 */
+/* 플레이 모드: 스쿼드 칩 줄 맨 오른쪽의 '사망' 토글. 스폰 칩처럼 눌리는 버튼 모양에 빨간 톤 */
 .roster-entry-dead-btn {
   flex: 0 0 auto;
   align-self: stretch;
-  border: 1px solid var(--border);
+  border: 1.5px solid rgba(229, 72, 77, 0.6);
   border-radius: 9px;
-  padding: 0 10px;
-  background: transparent;
-  color: var(--text);
+  padding: 0 14px;
+  background: rgba(229, 72, 77, 0.08);
+  box-shadow: 0 2px 0 rgba(229, 72, 77, 0.3);
+  color: #e5484d;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.roster-entry-dead-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
 }
 
 .roster-entry-dead-btn:hover {
@@ -1025,8 +1031,80 @@ button.roster-slot-pill:hover {
 
 .roster-entry-dead-btn-active {
   border-color: #e5484d;
-  background: rgba(229, 72, 77, 0.15);
-  color: #ff6b6f;
+  background: #e5484d;
+  color: #fff;
+}
+
+/* 플레이 모드: 가로로 꽉 찬 버튼(예비 병력의 '투입', 사망한 유닛의 '사망') */
+.roster-entry-play-wide-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* '투입': 스폰 등급 칩과 같은 파란 버튼 모양. 투입하면 깔리는 서플라이(빈 네모, 잃었으면 빨간 ×)를 함께 보여준다 */
+.roster-entry-deploy-btn {
+  border: 1.5px solid #5b9dff;
+  border-radius: 9px;
+  background: rgba(91, 157, 255, 0.14);
+  box-shadow: 0 2px 0 rgba(91, 157, 255, 0.4);
+  color: #5b9dff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.roster-entry-deploy-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.roster-entry-deploy-btn .roster-squad-tier-supply {
+  align-items: center;
+}
+
+.roster-entry-deploy-btn .roster-squad-tier-supply-square-hollow {
+  border: 1.5px solid #5b9dff;
+}
+
+.roster-entry-deploy-btn .game-ref-spawn-bubble-lost {
+  width: 9px;
+  height: 9px;
+  font-size: 15px;
+}
+
+/* '복귀'(예비 병력으로): 스쿼드 줄 맨 오른쪽. 중립 톤이지만 눌리는 버튼 모양 */
+.roster-entry-return-btn {
+  flex: 0 0 auto;
+  align-self: stretch;
+  margin-left: auto;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  padding: 0 14px;
+  background: transparent;
+  box-shadow: 0 2px 0 var(--border);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.roster-entry-return-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* 플레이 모드: 무기 칩 대신 유닛 아래에 바로 붙이는 사격/근접 무기 표 */
+.roster-entry-weapon-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 /* 사망한 유닛: 카드 배경을 어둡게 깔고 내용을 흐리게 한다. 사망 버튼은 다시 눌러 되돌릴 수 있도록 흐리게 하지 않는다 */
@@ -1116,9 +1194,40 @@ button.roster-slot-pill:hover {
   border-color: #fff;
 }
 
-/* 같은 유닛에서 스폰으로 고르지 않은 나머지 칩 */
-.roster-squad-tier-chip-muted {
-  opacity: 0.35;
+/*
+  플레이 모드의 스폰 등급 칩: 눌러서 바꾸는 버튼임이 보이도록 파란 테두리·옅은 바탕·아래 그림자를 준다.
+  고른 칩(.roster-squad-tier-chip-spawned)만 배경을 채운다
+*/
+.roster-squad-tier-chip-play {
+  border: 1.5px solid rgba(91, 157, 255, 0.7);
+  background: rgba(91, 157, 255, 0.1);
+  box-shadow: 0 2px 0 rgba(91, 157, 255, 0.35);
+  color: #5b9dff;
+  padding: 9px 14px;
+}
+
+.roster-squad-tier-chip-play .roster-squad-tier-supply-square-hollow {
+  border-color: #5b9dff;
+}
+
+.roster-squad-tier-chip-play:hover {
+  border-color: #5b9dff;
+}
+
+.roster-squad-tier-chip-play:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.roster-squad-tier-chip-play.roster-squad-tier-chip-spawned {
+  background: #5b9dff;
+  border-color: #5b9dff;
+  color: #fff;
+}
+
+.roster-squad-tier-chip-play.roster-squad-tier-chip-spawned .roster-squad-tier-supply-square-hollow {
+  background: #fff;
+  border-color: #fff;
 }
 
 .roster-squad-tier-chip:disabled {
