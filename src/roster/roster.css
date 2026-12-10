@@ -2125,14 +2125,14 @@ button.roster-slot-pill:hover {
   opacity: 0.75;
 }
 
-/* 시뮬레이터 연동 데이터: 두 열을 다 쓰는 한 줄, 타일 절반 높이로 덜 중요한 기능임을 드러낸다. 우측에 안내 버튼이 붙는다 */
+/* 시뮬레이터 연동 데이터: 두 열을 다 쓰는 한 줄, 타일 1/4 높이로 덜 중요한 기능임을 드러낸다. 우측에 안내 버튼이 붙는다 */
 .roster-export-choice-row {
   grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   align-items: stretch;
-  /* 타일 한 변의 절반 높이: 전체 폭 = 타일 2개 + 간격 10px */
-  height: calc((100cqw - 10px) / 4);
+  /* 타일 한 변의 1/4 높이: 전체 폭 = 타일 2개 + 간격 10px */
+  height: calc((100cqw - 10px) / 8);
 }
 
 .roster-export-choice-row .roster-export-choice-option {
