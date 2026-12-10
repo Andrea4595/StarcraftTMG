@@ -36,6 +36,7 @@ import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 
 type ModalState =
   | { kind: 'tactical'; focusCardId?: string }
+  | { kind: 'faction' }
   | { kind: 'group' }
   | { kind: 'unit-add' }
   | { kind: 'unit-detail'; entryId: string }
@@ -394,10 +395,9 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-clickable"
             role="button"
             tabIndex={0}
-            onClick={() => setModal({ kind: 'tactical', focusCardId: factionCard.id })}
+            onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ')
-                setModal({ kind: 'tactical', focusCardId: factionCard.id })
+              if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
             }}
           >
             <div className="roster-tactical-chip-header">
@@ -428,9 +428,9 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-faction-empty roster-tactical-chip-clickable"
             role="button"
             tabIndex={0}
-            onClick={() => setModal({ kind: 'tactical' })}
+            onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'tactical' })
+              if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
             }}
           >
             {t('진영 카드 선택', 'Select faction card')}
@@ -576,6 +576,17 @@ function RosterPanelBody({
           focusCardId={modal.focusCardId}
           onClose={() => setModal(null)}
         />
+      )}
+      {modal?.kind === 'faction' && (
+        <Modal title={t('진영 카드 선택', 'Select Faction Card')} onClose={() => setModal(null)}>
+          <FactionCardStep
+            race={race}
+            roster={roster}
+            hint={false}
+            onPicked={() => setModal(null)}
+            onSelectAbility={onSelectAbility}
+          />
+        </Modal>
       )}
       {modal?.kind === 'group' && requiredGroup && (
         <Modal title={t(`${groupLabel} 선택`, `Select ${groupLabel}`)} onClose={() => setModal(null)}>
