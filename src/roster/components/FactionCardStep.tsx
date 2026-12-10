@@ -14,18 +14,20 @@ import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { CardChoiceGrid } from './CardChoiceGrid'
 
 /**
- * 단계 안내의 세 번째 단계: 종족을 고른 뒤 진영 카드를 고른다.
- * 타일을 누르면 그 진영 카드가 선택되고 다음 단계로 넘어간다.
- * (이후 진영 카드 변경은 기존처럼 전술 카드 모달에서 한다)
+ * 진영 카드 고르기. 타일을 누르면 그 진영 카드가 선택된다.
+ * 단계 안내의 세 번째 단계(종족 다음)와, 로스터 화면에서 진영 카드 칸을 눌렀을 때 뜨는 선택 창에서 함께 쓴다.
  */
 export function FactionCardStep({
   race,
   roster,
+  hint = true,
   onPicked,
   onSelectAbility,
 }: {
   race: RaceData
   roster: Roster
+  /** 위에 안내 문구를 보여줄지 (단계 안내에서만 켠다) */
+  hint?: boolean
   /** 진영 카드를 고른 직후 호출된다 (이어서 점막/바이러스 카드 단계를 보여줄지 정하는 데 쓴다) */
   onPicked: () => void
   onSelectAbility: (ref: AbilitySelectionRef) => void
@@ -35,12 +37,14 @@ export function FactionCardStep({
 
   return (
     <div className="faction-step roster-step-reveal" style={{ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties}>
-      <div className="roster-empty roster-step-hint">
-        {t(
-          '이제 진영 카드를 골라 주세요. 진영 카드마다 얻는 자원과 편성할 수 있는 유닛 수가 다릅니다.',
-          'Now choose a faction card. Each faction card grants different resources and unit slots.',
-        )}
-      </div>
+      {hint && (
+        <div className="roster-empty roster-step-hint">
+          {t(
+              '이제 진영 카드를 골라 주세요. 진영 카드마다 얻는 자원과 편성할 수 있는 유닛 수가 다릅니다.',
+            'Now choose a faction card. Each faction card grants different resources and unit slots.',
+          )}
+        </div>
+      )}
       <CardChoiceGrid
         race={race}
         cards={race.factionCards}
