@@ -13,7 +13,8 @@ export function cardAnchorId(rosterId: string, cardKey: string): string {
 }
 
 /**
- * 플레이 모드 화면 상단에 고정되는 상태 패널. 두 줄로, 어느 탭을 보고 있든 항상 보인다.
+ * 플레이 모드 화면 상단에 고정되는 상태 패널. 어느 탭을 보고 있든 항상 보인다.
+ * 맨 위 요약 줄(서플 게이지 · 자원) 아래로 유닛 버블 줄과 카드 칩 줄이 패널 폭을 다 쓰고 이어진다.
  * - 서플: 맵에 스폰한(스쿼드 칩을 고른) 유닛의 서플라이 합계, 그리고 모든 유닛 버블. 투입한 유닛(파랑, 서플 네모),
  *   대기 중인 유닛(빈 네모, 투입 가능하다는 뜻으로 또렷하게), 사망한 유닛(해골, 흐린 빨강) 순서다. 버블을 누르면 그 유닛으로 스크롤한다.
  * - 자원(CP/BM/EN): 진영/전술 카드 중 아직 소모하지 않은 카드가 주는 자원 합계와 전체 합계, 그리고 카드 칩.
@@ -138,7 +139,8 @@ export function GameStatusPanel({
 
   return (
     <div className="game-ref-status">
-      <div className="game-ref-status-row">
+      {/* 요약 줄: 왼쪽 서플 게이지, 오른쪽 자원 */}
+      <div className="game-ref-status-summary">
         <span
           className="game-ref-status-total"
           aria-label={t(
@@ -149,32 +151,7 @@ export function GameStatusPanel({
           {t('서플', 'Supply')}
           <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
         </span>
-        <div className="game-ref-status-items">
-          {units.length === 0 && <span className="game-ref-status-empty">{t('유닛 없음', 'No units')}</span>}
-          {units.map(({ entry, name, status, supply }) => (
-            <button
-              type="button"
-              key={entry.id}
-              className={`game-ref-spawn-bubble ${UNIT_STATUS_CLASS[status]}`}
-              aria-label={
-                status === 'deployed'
-                  ? undefined
-                  : status === 'reserve'
-                    ? t(`${name} (대기)`, `${name} (in reserve)`)
-                    : t(`${name} (사망)`, `${name} (destroyed)`)
-              }
-              onClick={() =>
-                document.getElementById(spawnAnchorId(entry.id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-              }
-            >
-              <SupplyMarks status={status} supply={supply} />
-              {name}
-            </button>
-          ))}
-        </div>
-      </div>
-      {cards.length > 0 && (
-        <div className="game-ref-status-row">
+        {cards.length > 0 && (
           <span className="game-ref-status-total game-ref-status-total-resource">
             {race.resourceLabel.abbr}
             <span>
@@ -182,26 +159,52 @@ export function GameStatusPanel({
               <span className="game-ref-status-total-max">/{resourceTotal}</span>
             </span>
           </span>
-          <div className="game-ref-status-items">
-            {cards.map(({ card, key, consumed }) => (
-              <button
-                type="button"
-                key={key}
-                className={`game-ref-card-bubble ${consumed ? 'game-ref-card-bubble-consumed' : ''}`}
-                aria-label={consumed ? t(`${localize(card.name)} (소모함)`, `${localize(card.name)} (used)`) : undefined}
-                onClick={() => onJumpToCard(key)}
-              >
-                {card.resource > 0 && (
-                  <span className="game-ref-supply">
-                    {Array.from({ length: card.resource }).map((_, i) => (
-                      <span className="game-ref-resource-square" key={i} />
-                    ))}
-                  </span>
-                )}
-                <span className="game-ref-card-bubble-name">{localize(card.name)}</span>
-              </button>
-            ))}
-          </div>
+        )}
+      </div>
+      {/* 유닛 버블 줄과 카드 칩 줄은 패널 폭을 다 쓴다 */}
+      <div className="game-ref-status-items">
+        {units.length === 0 && <span className="game-ref-status-empty">{t('유닛 없음', 'No units')}</span>}
+        {units.map(({ entry, name, status, supply }) => (
+          <button
+            type="button"
+            key={entry.id}
+            className={`game-ref-spawn-bubble ${UNIT_STATUS_CLASS[status]}`}
+            aria-label={
+              status === 'deployed'
+                ? undefined
+                : status === 'reserve'
+                  ? t(`${name} (대기)`, `${name} (in reserve)`)
+                  : t(`${name} (사망)`, `${name} (destroyed)`)
+            }
+            onClick={() =>
+              document.getElementById(spawnAnchorId(entry.id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }
+          >
+            <SupplyMarks status={status} supply={supply} />
+            {name}
+          </button>
+        ))}
+      </div>
+      {cards.length > 0 && (
+        <div className="game-ref-status-items">
+          {cards.map(({ card, key, consumed }) => (
+            <button
+              type="button"
+              key={key}
+              className={`game-ref-card-bubble ${consumed ? 'game-ref-card-bubble-consumed' : ''}`}
+              aria-label={consumed ? t(`${localize(card.name)} (소모함)`, `${localize(card.name)} (used)`) : undefined}
+              onClick={() => onJumpToCard(key)}
+            >
+              {card.resource > 0 && (
+                <span className="game-ref-supply">
+                  {Array.from({ length: card.resource }).map((_, i) => (
+                    <span className="game-ref-resource-square" key={i} />
+                  ))}
+                </span>
+              )}
+              <span className="game-ref-card-bubble-name">{localize(card.name)}</span>
+            </button>
+          ))}
         </div>
       )}
     </div>

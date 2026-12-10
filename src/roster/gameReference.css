@@ -281,18 +281,19 @@
   두 줄의 버블이 같은 세로선에서 시작하게 한다.
 */
 .game-ref-status {
-  /* 두 줄의 합계 칸 폭을 맞춰 버블이 같은 세로선에서 시작하게 한다 (서플 게이지 길이는 로스터마다 다르다) */
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 4px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 8px;
 }
 
-.game-ref-status-row {
-  display: contents;
+.game-ref-status-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 /* 합계 칸: 서플은 파랑, 자원(CP/BM/EN)은 노랑으로 라벨과 숫자를 함께 칠한다 */
