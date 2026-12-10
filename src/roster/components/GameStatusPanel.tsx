@@ -20,7 +20,7 @@ export function cardAnchorId(rosterId: string, cardKey: string): string {
  *   서플라이가 줄어든 유닛은 남은 서플라이 뒤에 잃은 만큼 ×를 붙인다(투입 ■×, 그대로 복귀한 예비 병력 □×). 버블을 누르면 아래 정보 칸에 그 유닛이 나온다.
  * - 자원(CP/BM/EN): 진영/전술 카드 중 아직 소모하지 않은 카드가 주는 자원 합계와 전체 합계, 그리고 카드 칩.
  *   소모한 카드는 흐리게 취소선으로 보인다. 칩을 누르면 아래 정보 칸에 그 카드가 나온다(소모 처리는 정보 칸의 버튼에서만).
- * 각 줄은 높이를 일정하게 유지하도록 줄바꿈하지 않고, 넘치면 옆으로 밀어서 본다.
+ * 버블이 많으면 줄을 바꿔 모두 한눈에 보이게 한다.
  */
 /** 상태 패널에서 고르는 대상: 유닛 항목 또는 카드 항목 */
 export type StatusJumpTarget = { kind: 'unit'; entryId: string } | { kind: 'card'; key: string }
