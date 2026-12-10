@@ -1517,6 +1517,17 @@ button.roster-slot-pill:hover {
   min-height: 0;
 }
 
+/* 모달 맨 밑에 고정되는 버튼 줄 (본문과 따로, 스크롤되지 않는다) */
+.modal-footer {
+  flex: 0 0 auto;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.modal-footer > .roster-entry-squad-row {
+  margin-top: 0;
+}
+
 /* 폰에서는 모달 바깥/안쪽 여백을 줄여 무기 표·능력 설명이 쓸 폭을 넓힌다 */
 @media (max-width: 480px) {
   .modal-backdrop {
@@ -1525,6 +1536,10 @@ button.roster-slot-pill:hover {
 
   .modal-body {
     --modal-body-pad: 12px;
+  }
+
+  .modal-footer {
+    padding: 10px 12px;
   }
 }
 

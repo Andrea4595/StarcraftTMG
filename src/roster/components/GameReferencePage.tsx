@@ -1,23 +1,54 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
-import { abilitySelectionRefFor, findUnit, unitActiveAbilities } from '../rosterCalc'
+import { abilitySelectionRefFor, findUnit, isCardConsumed, referenceCardSlots, unitActiveAbilities } from '../rosterCalc'
 import { useLang, localize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
-import { GameReferenceCardsView } from './GameReferenceCardsView'
-import { GameStatusPanel, sameTarget, type StatusJumpTarget } from './GameStatusPanel'
+import { GameReferenceItemModal } from './GameReferenceItemModal'
+import { CardButtonGrid, GameStatusPanel, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
 import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import '../gameReference.css'
 
-/** 상태 패널에서 고른 버블: 유닛 또는 전술/팩션 카드. 그 정보가 상태 패널 아래 정보 칸에 나온다 */
-export type ReferenceDetailTarget = StatusJumpTarget
+/** '전체 복구'를 한 번 누른 뒤 두 번째 누름을 기다리는 시간 */
+const RESTORE_ARM_MS = 3000
 
-/** 정보 칸이 보여주는 쪽: 전술/팩션 카드 또는 유닛 */
-export type ReferenceTab = 'tactical' | 'units'
+/**
+ * 소모 처리한 카드를 한 번에 되돌리는 버튼. 실수로 누르지 않도록 두 번 눌러야 실행된다: 첫 번째 누름에서 문구가
+ * 바뀌고, RESTORE_ARM_MS 안에 한 번 더 누르면 복구한다. 소모한 카드가 없으면 비활성
+ */
+function RestoreAllButton({ roster, consumedCount }: { roster: Roster; consumedCount: number }) {
+  const store = useRosterStore()
+  const t = useT()
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const timer = window.setTimeout(() => setArmed(false), RESTORE_ARM_MS)
+    return () => window.clearTimeout(timer)
+  }, [armed])
+  return (
+    <button
+      type="button"
+      className={`game-ref-consume-btn game-ref-restore-all-btn ${armed && consumedCount > 0 ? 'game-ref-consume-btn-active' : ''}`}
+      disabled={consumedCount === 0}
+      onClick={() => {
+        if (!armed) {
+          setArmed(true)
+          return
+        }
+        setArmed(false)
+        store.restoreConsumedCards(roster.id)
+      }}
+    >
+      {armed && consumedCount > 0
+        ? t('한 번 더 눌러 복구', 'Tap again to restore')
+        : `${t('전체 복구', 'Restore all')}${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
+    </button>
+  )
+}
 
 function GameReferencePane({
   race,
@@ -32,11 +63,10 @@ function GameReferencePane({
   const { lang } = useLang()
   const t = useT()
   const store = useRosterStore()
-  /** 상태 패널에서 고른 버블. 같은 버블을 다시 누르면 선택을 푼다 */
-  const [selected, setSelected] = useState<ReferenceDetailTarget | null>(null)
-  function toggleSelected(target: ReferenceDetailTarget) {
-    setSelected((cur) => (cur && sameTarget(cur, target) ? null : target))
-  }
+  /** 유닛/전술 카드 버튼을 눌러 띄운 창의 대상 */
+  const [opened, setOpened] = useState<StatusJumpTarget | null>(null)
+  const cardSlots = referenceCardSlots(race, roster)
+  const consumedCount = cardSlots.filter(({ key }) => isCardConsumed(roster, key)).length
 
   /** '유닛 상세' 버튼으로 띄우는 유닛 카드 전체 모달 */
   const [detail, setDetail] = useState<{ entryId: string } | null>(null)
@@ -106,19 +136,40 @@ function GameReferencePane({
             {actions}
           </div>
         </div>
-        {/* 서플/자원 현황: 상단 고정 바에 붙어 어느 탭에서든, 스크롤해도 항상 보인다 */}
-        <GameStatusPanel race={race} roster={roster} selected={selected} onSelect={toggleSelected} />
+        <GameStatusPanel race={race} roster={roster} />
       </div>
 
-      <div className="game-ref-body">
-        <GameReferenceCardsView
+      {/*
+        위쪽은 유닛 버튼 격자(남는 높이를 다 쓰고 따로 스크롤), 아래 일부는 전술 카드 버튼 격자(높이 제한, 따로 스크롤).
+        버튼을 누르면 그 항목을 창으로 띄운다
+      */}
+      <section className="game-ref-units">
+        <div className="game-ref-section-title">
+          {t('유닛', 'Units')} ({roster.units.length})
+        </div>
+        <UnitButtonGrid race={race} roster={roster} onOpen={setOpened} />
+      </section>
+
+      {cardSlots.length > 0 && (
+        <section className="game-ref-cards-area">
+          <div className="game-ref-section-title game-ref-section-title-with-action">
+            <span className="game-ref-section-title-text">{t('전술 카드', 'Tactical Cards')}</span>
+            <RestoreAllButton roster={roster} consumedCount={consumedCount} />
+          </div>
+          <CardButtonGrid race={race} roster={roster} onOpen={setOpened} />
+        </section>
+      )}
+
+      {opened && (
+        <GameReferenceItemModal
           race={race}
           roster={roster}
-          selected={selected}
+          target={opened}
+          onClose={() => setOpened(null)}
           onShowUnitDetail={(entryId) => setDetail({ entryId })}
           onSelectAbility={setAbilityDetail}
         />
-      </div>
+      )}
 
       {detailContent && (
         <Modal title={detailContent.title} onClose={() => setDetail(null)}>
