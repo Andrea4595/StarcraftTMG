@@ -2022,10 +2022,11 @@ button.roster-slot-pill:hover {
   display: block;
 }
 
-/* 내보내기 방식(상세/간소화) 선택 모달 */
+/* 내보내기 방식 선택 모달. 주요 방식은 2열 정사각형 타일, 시뮬레이터 데이터는 아래에 절반 높이로 */
 .roster-export-choice {
-  display: flex;
-  flex-direction: column;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -2042,6 +2043,31 @@ button.roster-slot-pill:hover {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* 정사각형 타일: 아이콘, 제목, 짧은 설명을 가운데 정렬로 세로로 쌓는다. 높이는 열 폭(정사각형) 이상이고,
+   글이 길어 늘어나도 같은 줄 타일은 그리드가 같은 높이로 맞춘다 */
+.roster-export-choice-tile {
+  min-height: calc((100cqw - 10px) / 2);
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 10px;
+  text-align: center;
+}
+
+.roster-export-choice-tile .roster-export-choice-option-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.roster-export-choice-tile .roster-export-choice-option-title {
+  font-size: 15px;
+}
+
+.roster-export-choice-tile .roster-export-choice-option-desc {
+  line-height: 1.35;
+  word-break: keep-all;
 }
 
 .roster-export-choice-option:hover:not(:disabled) {
@@ -2084,6 +2110,11 @@ button.roster-slot-pill:hover {
   mask-image: url('./assets/exportData.svg');
 }
 
+.roster-icon-export-seed {
+  -webkit-mask-image: url('./assets/exportSeed.svg');
+  mask-image: url('./assets/exportSeed.svg');
+}
+
 .roster-export-choice-option-title {
   font-weight: 700;
   color: var(--text-h);
@@ -2094,16 +2125,35 @@ button.roster-slot-pill:hover {
   opacity: 0.75;
 }
 
-/* 시뮬레이터 연동 데이터 옵션만 우측에 안내 버튼이 나란히 붙는다 */
+/* 시뮬레이터 연동 데이터: 두 열을 다 쓰는 한 줄, 타일 절반 높이로 덜 중요한 기능임을 드러낸다. 우측에 안내 버튼이 붙는다 */
 .roster-export-choice-row {
+  grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   align-items: stretch;
+  /* 타일 한 변의 절반 높이: 전체 폭 = 타일 2개 + 간격 10px */
+  height: calc((100cqw - 10px) / 4);
 }
 
 .roster-export-choice-row .roster-export-choice-option {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.roster-export-choice-minor {
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.roster-export-choice-minor .roster-export-choice-option-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.roster-export-choice-minor .roster-export-choice-option-title {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* 정사각형 안내(?) 버튼. 높이는 옆 옵션 버튼(내용에 따라 가변)에 맞춰 늘어나고, aspect-ratio로 정사각형을 유지한다 */
