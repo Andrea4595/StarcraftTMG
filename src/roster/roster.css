@@ -1389,6 +1389,17 @@ button.roster-slot-pill:hover {
   min-height: 0;
 }
 
+/* 폰에서는 모달 바깥/안쪽 여백을 줄여 무기 표·능력 설명이 쓸 폭을 넓힌다 */
+@media (max-width: 480px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-body {
+    padding: 12px;
+  }
+}
+
 .modal-body .roster-section-title:first-child {
   margin-top: 0;
 }

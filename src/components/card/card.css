@@ -551,6 +551,78 @@
   margin-top: 2px;
 }
 
+/*
+  좁은 폭(폰의 상세 모달 등)용 무기 표 배치. 한 줄 표는 이름(약 120px)과 키워드 열 때문에 폰 폭에
+  들어가지 않아 가로 스크롤이 생겼다. 컨테이너가 좁으면 이름은 수치 위 별도 줄로, 키워드는 수치
+  아래 오른쪽 정렬 줄(있을 때만)로 옮기고, 가운데에는 수치 열만 남긴다. 열 제목은 맨 위에 한 번만
+  있어 무기가 여러 개여도 같은 열끼리 비교된다. 넓은 화면에서는 기존 한 줄 표 그대로다.
+*/
+.card-weapon-table-wrap {
+  container-type: inline-size;
+}
+
+.card-weapon-stack-name-row,
+.card-weapon-stack-keyword-row {
+  display: none;
+}
+
+@container (max-width: 519px) {
+  .card-weapon-table .card-weapon-name-col,
+  .card-weapon-table .card-weapon-keyword-col,
+  .card-weapon-table .card-weapon-pts-col {
+    display: none;
+  }
+
+  .card-weapon-table .card-weapon-stack-name-row,
+  .card-weapon-table .card-weapon-stack-keyword-row {
+    display: table-row;
+  }
+
+  .card-weapon-table th,
+  .card-weapon-table td {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .card-weapon-stack-name-row td {
+    border-bottom: none;
+    padding-top: 8px;
+    padding-bottom: 0;
+    white-space: normal;
+  }
+
+  /* 업그레이드 무기의 PTS는 열 대신 이름 줄 오른쪽 끝에 붙인다 */
+  .card-weapon-stack-pts {
+    float: right;
+    margin-left: 8px;
+  }
+
+  /* 여러 값이 들어가는 SURGE(예: 경장갑, 중장갑)는 표를 넓히지 않고 줄바꿈한다 */
+  .card-weapon-table .card-weapon-surge-col {
+    white-space: normal;
+  }
+
+  .card-weapon-stack-name-row .card-weapon-for {
+    display: inline;
+    margin-left: 8px;
+  }
+
+  .card-weapon-main-row td {
+    padding-top: 4px;
+  }
+
+  .card-weapon-row-has-keywords td {
+    border-bottom: none;
+    padding-bottom: 2px;
+  }
+
+  .card-weapon-stack-keyword-row td {
+    text-align: right;
+    white-space: normal;
+    padding-top: 0;
+  }
+}
+
 /* S.DIE 값은 원본 카드에서도 강조색으로 표시됨 */
 .card-weapon-table td:nth-child(7) {
   color: var(--gc-orange);

@@ -6,7 +6,7 @@ import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 
 export interface WeaponRow {
   weapon: WeaponProfile
-  /** 이 무기가 대체/강화하는 기본 무기 이름. 없으면 '-' */
+  /** 이 무기가 대체/강화하는 기본 무기 이름. 없으면 넓은 표에선 '-', 좁은 폭에선 표시하지 않는다 */
   for?: string
   /** 업그레이드로 제공되는 무기일 때만 지정 (미네랄 비용 표시) */
   ptsLabel?: string
@@ -43,23 +43,59 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
           <th>SURGE</th>
           <th>S.DIE</th>
           <th>DMG</th>
-          <th>KEYWORD</th>
-          {showPts && <th>PTS</th>}
+          <th className="card-weapon-keyword-col">KEYWORD</th>
+          {showPts && <th className="card-weapon-pts-col">PTS</th>}
         </tr>
       </thead>
       <tbody>
         {rows.flatMap((row, i) => {
           const hasRelated = !row.compact && (row.referencedBy?.length ?? 0) > 0
+          const hasKeywords = row.weapon.stat.keyword.length > 0
+          const showFor = !row.compact && row.for !== undefined
+          const rowClass = (extra: string[]) =>
+            [
+              (row.interactive && !row.interactive.active) || row.sealed ? 'card-weapon-row-dim' : '',
+              row.onClick ? 'card-weapon-row-clickable' : '',
+              ...extra,
+            ]
+              .filter(Boolean)
+              .join(' ')
+          /*
+            좁은 폭(.card-weapon-table-wrap 컨테이너 쿼리)에서만 보이는 이름 줄. 넓은 폭에서는 숨고
+            대신 메인 행의 NAME 칸이 보인다. 무기가 여러 개여도 열 제목은 표 맨 위에 한 번만 두어
+            같은 열끼리 위아래로 비교할 수 있게 한다
+          */
+          const pts =
+            row.ptsLabel === undefined ? (
+              ''
+            ) : row.interactive ? (
+              <button
+                type="button"
+                className={`card-pts-badge card-pts-toggle ${row.interactive.active ? 'card-pts-toggle-active' : ''}`}
+                onClick={row.interactive.onToggle}
+              >
+                {row.ptsLabel}
+              </button>
+            ) : (
+              row.ptsLabel
+            )
+          const nameRow = (
+            <tr key={`row-${i}-name`} className={rowClass(['card-weapon-stack-name-row'])} onClick={row.onClick}>
+              <td colSpan={columnCount}>
+                <span className="card-weapon-name">{localize(row.weapon.name)}</span>
+                {showFor && <span className="card-weapon-for">FOR {row.for}</span>}
+                {row.ptsLabel !== undefined && <span className="card-weapon-stack-pts">{pts}</span>}
+              </td>
+            </tr>
+          )
           const mainRow = (
             <tr
               key={`row-${i}`}
-              className={[
-                (row.interactive && !row.interactive.active) || row.sealed ? 'card-weapon-row-dim' : '',
-                row.onClick ? 'card-weapon-row-clickable' : '',
+              className={rowClass([
+                'card-weapon-main-row',
                 hasRelated ? 'card-weapon-row-has-related' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
+                hasKeywords ? 'card-weapon-row-has-keywords' : '',
+              ])}
               onClick={row.onClick}
             >
               <td className="card-weapon-name-col">
@@ -70,38 +106,35 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               <td>{localizeTag(row.weapon.stat.tgt, lang)}</td>
               <td>{row.weapon.stat.roa}</td>
               <td>{row.weapon.stat.hit}</td>
-              <td>
+              <td className="card-weapon-surge-col">
                 {row.weapon.stat.surge.length > 0
                   ? row.weapon.stat.surge.map((s) => localizeTag(s, lang)).join(', ')
                   : '-'}
               </td>
               <td>{row.weapon.stat.sDie}</td>
               <td>{row.weapon.stat.dmg}</td>
-              <td>
+              <td className="card-weapon-keyword-col">
                 <KeywordList keywords={row.weapon.stat.keyword} />
               </td>
-              {showPts && (
-                <td>
-                  {row.ptsLabel === undefined ? (
-                    ''
-                  ) : row.interactive ? (
-                    <button
-                      type="button"
-                      className={`card-pts-badge card-pts-toggle ${row.interactive.active ? 'card-pts-toggle-active' : ''}`}
-                      onClick={row.interactive.onToggle}
-                    >
-                      {row.ptsLabel}
-                    </button>
-                  ) : (
-                    row.ptsLabel
-                  )}
-                </td>
-              )}
+              {showPts && <td className="card-weapon-pts-col">{pts}</td>}
             </tr>
           )
-          if (!hasRelated) return [mainRow]
+          /* 좁은 폭에서만 보이는 키워드 줄 (키워드가 있을 때만, 오른쪽 정렬) */
+          const keywordRow = hasKeywords && (
+            <tr
+              key={`row-${i}-keywords`}
+              className={rowClass(['card-weapon-stack-keyword-row', hasRelated ? 'card-weapon-row-has-related' : ''])}
+              onClick={row.onClick}
+            >
+              <td colSpan={columnCount}>
+                <KeywordList keywords={row.weapon.stat.keyword} />
+              </td>
+            </tr>
+          )
+          const weaponRows = [nameRow, mainRow, ...(keywordRow ? [keywordRow] : [])]
+          if (!hasRelated) return weaponRows
           return [
-            mainRow,
+            ...weaponRows,
             <tr key={`row-${i}-related`} className="card-weapon-related-row">
               <td colSpan={columnCount}>
                 <div className="card-weapon-related-fit">
