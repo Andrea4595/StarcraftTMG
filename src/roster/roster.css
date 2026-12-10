@@ -1068,7 +1068,8 @@ button.roster-slot-pill:hover {
 }
 
 .roster-entry-deploy-btn .roster-squad-tier-supply-square-hollow {
-  border: 1.5px solid #5b9dff;
+  border: none;
+  background: #5b9dff;
 }
 
 .roster-entry-deploy-btn .game-ref-spawn-bubble-lost {
