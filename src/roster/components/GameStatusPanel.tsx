@@ -1,6 +1,9 @@
 import type { RaceData, Roster, RosterUnitEntry } from '../../types'
 import { findUnit, isCardConsumed, referenceCardSlots, sortedUnitEntries } from '../rosterCalc'
 import { useLocalize, useT } from '../../LangContext'
+import { unitStatEntries } from '../../components/card/StatBoxes'
+import { PhaseBadge } from '../../components/card/PhaseBadge'
+import { abilityTypeTone } from './AbilityChipsRow'
 
 /**
  * 플레이 모드 화면의 상태 표시들.
@@ -177,7 +180,7 @@ export function UnitButtonGrid({
   if (units.length === 0) return <div className="game-ref-empty">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
   return (
     <div className="game-ref-grid">
-      {units.map(({ entry, name, status, supply, rosterSupply }) => (
+      {units.map(({ entry, unit, name, status, supply, rosterSupply }) => (
         <button
           type="button"
           key={entry.id}
@@ -193,6 +196,15 @@ export function UnitButtonGrid({
         >
           <SupplyMarks status={status} supply={supply} lost={status === 'dead' ? 0 : rosterSupply - supply} />
           <span className="game-ref-grid-btn-name">{name}</span>
+          {/* 스탯: 버튼이 커지는 넓은 화면(PC)에서만 보인다 */}
+          <span className="game-ref-grid-btn-stats" aria-hidden="true">
+            {unitStatEntries(unit).map(({ label, value }) => (
+              <span className="game-ref-grid-btn-stat" key={label}>
+                <span className="game-ref-grid-btn-stat-value">{value}</span>
+                <span className="game-ref-grid-btn-stat-label">{label}</span>
+              </span>
+            ))}
+          </span>
         </button>
       ))}
     </div>
@@ -222,13 +234,21 @@ export function CardButtonGrid({
           aria-label={consumed ? t(`${localize(card.name)} (소모함)`, `${localize(card.name)} (used)`) : undefined}
           onClick={() => onOpen({ kind: 'card', key })}
         >
-          {card.resource > 0 && (
-            <span className="game-ref-supply">
-              {Array.from({ length: card.resource }).map((_, i) => (
-                <span className="game-ref-resource-square" key={i} />
+          {/* 윗줄: 주는 자원(노란 네모)과 카드 능력마다 그 페이즈 아이콘(색은 액티브/패시브/리액션 구분) */}
+          <span className="game-ref-grid-btn-top">
+            {card.resource > 0 && (
+              <span className="game-ref-supply">
+                {Array.from({ length: card.resource }).map((_, i) => (
+                  <span className="game-ref-resource-square" key={i} />
+                ))}
+              </span>
+            )}
+            <span className="game-ref-grid-btn-phases">
+              {card.cardAbilities.map((ability, i) => (
+                <PhaseBadge key={i} phase={ability.phase} tone={abilityTypeTone(ability)} />
               ))}
             </span>
-          )}
+          </span>
           <span className="game-ref-grid-btn-name game-ref-card-bubble-name">{localize(card.name)}</span>
         </button>
       ))}

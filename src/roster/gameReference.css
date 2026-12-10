@@ -73,6 +73,75 @@
   overflow-wrap: anywhere;
 }
 
+/* 전술 카드 버튼 윗줄: 자원 네모 · 능력 페이즈 아이콘 */
+.game-ref-grid-btn-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.game-ref-grid-btn-phases {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.game-ref-grid-btn-phases .card-phase-icon {
+  height: 11px;
+}
+
+/* 유닛 버튼의 스탯 줄: 좁은 화면에서는 숨기고, 넓은 화면(PC)에서 버튼을 키우며 보여준다 */
+.game-ref-grid-btn-stats {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .game-ref-units .game-ref-grid {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px;
+  }
+
+  .game-ref-units .game-ref-grid-btn.game-ref-spawn-bubble {
+    min-height: 92px;
+    padding: 10px 12px;
+    gap: 6px;
+    font-size: 15px;
+  }
+
+  .game-ref-grid-btn-stats {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    width: 100%;
+    gap: 2px;
+    margin-top: 2px;
+  }
+
+  .game-ref-grid-btn-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .game-ref-grid-btn-stat-value {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-h);
+  }
+
+  .game-ref-grid-btn-stat-label {
+    font-size: 9px;
+    font-weight: 600;
+    opacity: 0.6;
+  }
+
+  .game-ref-cards-area .game-ref-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+}
+
 .game-ref-header {
   display: flex;
   align-items: center;

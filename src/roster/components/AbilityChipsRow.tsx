@@ -90,7 +90,7 @@ type ChipItem =
 
 /** 어빌리티 칩 아이콘 색을 어빌리티 타입(액티브/패시브/리액션)에 맞춰 고른다. 무기 프로필은 타입
  *  개념이 없어 기본(파란) 톤을 그대로 쓴다 */
-function abilityTypeTone(ability: Ability): 'default' | 'active' | 'passive' | 'reaction' {
+export function abilityTypeTone(ability: Ability): 'default' | 'active' | 'passive' | 'reaction' {
   if (ability.kind !== 'rule') return 'default'
   switch (ability.type) {
     case 'Active':
