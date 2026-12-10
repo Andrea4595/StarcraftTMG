@@ -20,6 +20,7 @@ import { localizeTag } from '../../components/card/tagLabels'
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef, type UpgradeToggleRef, type WeaponSummaryInput } from './AbilityChipsRow'
 import { SquadTierSelector } from './SquadTierSelector'
+import { WeaponSummaryBody } from './WeaponSummaryModal'
 import { WaveBadge } from '../../components/card/WaveBadge'
 
 const isNonSummaryWeapon = (a: Ability) => !(a.kind === 'weapon' && (a.phase === 'Assault' || a.phase === 'Combat'))
@@ -129,6 +130,8 @@ export function UnitEntryRow({
       </div>
 
       <div className="roster-entry-squad-row">
+        <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive={interactive} />
+        {/* 플레이 모드: 스폰 등급 칩 뒤(가장 줄어든 상태 다음)에 '사망' 토글 */}
         {!interactive && (
           <button
             type="button"
@@ -139,12 +142,11 @@ export function UnitEntryRow({
             {t('사망', 'Dead')}
           </button>
         )}
-        <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive={interactive} />
       </div>
 
       <AbilityChipsRow
         abilities={nonWeaponSummaryAbilities}
-        weaponSummaries={weaponSummaries}
+        weaponSummaries={interactive ? weaponSummaries : undefined}
         hideInactiveWeaponNames={!interactive}
         sourceId={unit.id}
         sourceLabel={localize(unit.name)}
@@ -157,6 +159,27 @@ export function UnitEntryRow({
         forFor={forFor}
         upgradeToggleFor={upgradeToggleFor}
       />
+
+      {/* 플레이 모드: 사격/근접 무기 칩 대신, 칩을 눌렀을 때 뜨던 무기 표를 바로 붙여 보여준다 */}
+      {!interactive && (
+        <div className="roster-entry-weapon-tables">
+          {weaponSummaries.map((w) => (
+            <WeaponSummaryBody
+              key={w.phase}
+              detail={{
+                entryId: entry.id,
+                phase: w.phase,
+                sourceId: unit.id,
+                sourceLabel: localize(unit.name),
+                unitType: unit.type,
+              }}
+              roster={roster}
+              race={race}
+              onSelectAbility={onSelectAbility}
+            />
+          ))}
+        </div>
+      )}
 
       <div className="roster-entry-footer">
         {summonSource ? (

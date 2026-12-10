@@ -39,6 +39,49 @@ export function WeaponSummaryModal({
   /** 지정하면 연관 어빌리티('강화 출처') 항목을 눌러 그 대상의 상세 모달로 이동할 수 있다 */
   onSelectAbility?: (ref: AbilitySelectionRef) => void
 }) {
+  return (
+    <Modal
+      title={
+        <span className="modal-title-row">
+          <span
+            className="modal-source-badge"
+            style={{ color: detail.unitType ? UNIT_TYPE_COLORS[detail.unitType] : '#f0b429' }}
+          >
+            {detail.unitType ? 'UNIT' : 'TACTICAL'}
+          </span>
+          {detail.sourceLabel}
+        </span>
+      }
+      onClose={onClose}
+    >
+      <WeaponSummaryBody
+        detail={detail}
+        roster={roster}
+        race={race}
+        interactive={interactive}
+        onSelectAbility={onSelectAbility}
+      />
+    </Modal>
+  )
+}
+
+/**
+ * 무기 종합 모달의 본문(페이즈 머리줄 + 무기 표). 플레이 모드 정보 칸에서는 무기 칩 대신 이 본문을
+ * 유닛 아래에 바로 붙여 보여준다. 보여줄 무기가 없으면 아무것도 그리지 않는다.
+ */
+export function WeaponSummaryBody({
+  detail,
+  roster,
+  race,
+  interactive = false,
+  onSelectAbility,
+}: {
+  detail: Omit<WeaponSummaryRef, 'kind' | 'label'>
+  roster: Roster
+  race: RaceData
+  interactive?: boolean
+  onSelectAbility?: (ref: AbilitySelectionRef) => void
+}) {
   const store = useRosterStore()
   const localize = useLocalize()
   const rosterEntry = roster.units.find((u) => u.id === detail.entryId)
@@ -82,50 +125,37 @@ export function WeaponSummaryModal({
       })
       .filter((t) => interactive || t.active)
 
+  if (entries.length === 0) return null
+
   return (
-    <Modal
-      title={
-        <span className="modal-title-row">
-          <span
-            className="modal-source-badge"
-            style={{ color: detail.unitType ? UNIT_TYPE_COLORS[detail.unitType] : '#f0b429' }}
-          >
-            {detail.unitType ? 'UNIT' : 'TACTICAL'}
-          </span>
-          {detail.sourceLabel}
-        </span>
-      }
-      onClose={onClose}
-    >
-      <div className="game-card">
-        <div className="card-phase-header">
-          <PhaseBadge phase={detail.phase} />
-          {(detail.phase === 'Any' ? 'ANY' : detail.phase.toUpperCase())} PHASE
-        </div>
-        <div className="card-phase-body card-ability-detail-body">
-          <WeaponTable
-            rows={entries.map((entry) => {
-              const toggle = interactive ? entry.upgradeToggle : undefined
-              return {
-                weapon: entry.ability,
-                for: entry.forLabel,
-                sealed: entry.tone === 'inactive',
-                referencedBy: relatedTargets(abilityEnhancedBy(allAbilities, entry.ability)),
-                ptsLabel:
-                  toggle && rosterEntry ? String(resolveScaledCost(toggle.pts, rosterEntry.squadTierIndex)) : undefined,
-                interactive:
-                  toggle && rosterEntry
-                    ? {
-                        active: rosterEntry.upgradeIndexes.includes(toggle.upgradeIndex),
-                        onToggle: () =>
-                          store.toggleUnitUpgrade(roster.id, rosterEntry.id, toggle.upgradeIndex, toggle.exclusiveWith),
-                      }
-                    : undefined,
-              }
-            })}
-          />
-        </div>
+    <div className="game-card">
+      <div className="card-phase-header">
+        <PhaseBadge phase={detail.phase} />
+        {(detail.phase === 'Any' ? 'ANY' : detail.phase.toUpperCase())} PHASE
       </div>
-    </Modal>
+      <div className="card-phase-body card-ability-detail-body">
+        <WeaponTable
+          rows={entries.map((entry) => {
+            const toggle = interactive ? entry.upgradeToggle : undefined
+            return {
+              weapon: entry.ability,
+              for: entry.forLabel,
+              sealed: entry.tone === 'inactive',
+              referencedBy: relatedTargets(abilityEnhancedBy(allAbilities, entry.ability)),
+              ptsLabel:
+                toggle && rosterEntry ? String(resolveScaledCost(toggle.pts, rosterEntry.squadTierIndex)) : undefined,
+              interactive:
+                toggle && rosterEntry
+                  ? {
+                      active: rosterEntry.upgradeIndexes.includes(toggle.upgradeIndex),
+                      onToggle: () =>
+                        store.toggleUnitUpgrade(roster.id, rosterEntry.id, toggle.upgradeIndex, toggle.exclusiveWith),
+                    }
+                  : undefined,
+            }
+          })}
+        />
+      </div>
+    </div>
   )
 }
