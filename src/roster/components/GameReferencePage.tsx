@@ -6,7 +6,7 @@ import { useLang, localize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { GameReferenceCardsView } from './GameReferenceCardsView'
-import { SpawnSupplyBar } from './SpawnSupplyBar'
+import { GameStatusPanel, cardAnchorId } from './GameStatusPanel'
 import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
@@ -63,6 +63,21 @@ function GameReferencePane({
     if (duo) paneRef.current?.scrollTo(0, tabScrollRef.current[tab])
     else window.scrollTo(0, tabScrollRef.current[tab])
   }, [tab, duo])
+  /**
+   * 상태 패널의 전술 칩을 누르면 전술 탭으로 넘어가 그 카드로 스크롤한다. 탭 전환 시 스크롤 복원(위의
+   * useLayoutEffect)이 먼저 끝난 뒤에 스크롤해야 하므로, 이동할 카드를 기억해 뒀다가 그린 뒤(useEffect)에 옮긴다.
+   * 같은 카드를 다시 눌러도 동작하도록 매번 새 객체로 둔다.
+   */
+  const [jumpTarget, setJumpTarget] = useState<{ key: string } | null>(null)
+  function jumpToCard(key: string) {
+    switchTab('tactical')
+    setJumpTarget({ key })
+  }
+  useEffect(() => {
+    if (!jumpTarget) return
+    document.getElementById(cardAnchorId(roster.id, jumpTarget.key))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [jumpTarget, roster.id])
+
   const [detail, setDetail] = useState<ReferenceDetailTarget | null>(null)
   const [abilityDetail, setAbilityDetail] = useState<AbilitySelectionRef | null>(null)
 
@@ -147,12 +162,8 @@ function GameReferencePane({
             {actions}
           </div>
         </div>
-        {/* 좁은 화면의 유닛 탭: 서플라이 바를 상단 고정 바에 붙여 스크롤해도 보이게 한다 (넓은 화면은 유닛 열 맨 위) */}
-        {tab === 'units' && roster.units.length > 0 && (
-          <div className="game-ref-narrow-only">
-            <SpawnSupplyBar race={race} roster={roster} />
-          </div>
-        )}
+        {/* 서플/자원 현황: 상단 고정 바에 붙어 어느 탭에서든, 스크롤해도 항상 보인다 */}
+        <GameStatusPanel race={race} roster={roster} onJumpToCard={jumpToCard} />
       </div>
 
       <div className="game-ref-body">
