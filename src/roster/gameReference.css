@@ -206,9 +206,8 @@
 }
 
 /*
-  상단 고정 상태 패널 (GameStatusPanel): [서플 합계] [스폰한 유닛 버블...] / [자원 남음/전체] [카드 칩...].
-  줄마다 높이가 일정하도록 줄바꿈하지 않고, 넘치는 버블/칩은 옆으로 밀어서 본다. 합계 칸은 같은 폭으로 맞춰
-  두 줄의 버블이 같은 세로선에서 시작하게 한다.
+  상단 고정 상태 패널 (GameStatusPanel): 요약 줄(서플 게이지 · 자원) 아래 유닛 버블 줄, 카드 칩 줄.
+  버블/칩이 패널 폭을 넘치면 줄을 바꿔 모두 한눈에 보이게 한다.
 */
 .game-ref-status {
   display: flex;
@@ -307,14 +306,8 @@
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
-  /* 가로 스크롤바가 버블을 가리지 않게 숨긴다 (터치/트랙패드로 밀어서 본다) */
-  scrollbar-width: none;
-}
-
-.game-ref-status-items::-webkit-scrollbar {
-  display: none;
 }
 
 .game-ref-status-empty {
