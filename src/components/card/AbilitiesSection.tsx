@@ -37,6 +37,7 @@ export function AbilitiesSection({
   onSelectAbility,
   showRelated = true,
   forNameOf,
+  bare = false,
 }: {
   /** 연관 어빌리티 항목이 지금 활성인지/비용이 얼마인지 조회할 때 쓴다 (unit.upgrades 전체가 필요).
    *  택티컬/팩션 카드처럼 유닛이 없는 경우엔 생략 — 그 카드 능력들은 항상 활성으로 취급한다 */
@@ -62,6 +63,12 @@ export function AbilitiesSection({
    * 미리 걸러 넘기는 경우), 그 능력이 대체(FOR)하는 원본 이름을 알려준다
    */
   forNameOf?: (ability: Ability) => string | undefined
+  /**
+   * 섹션 제목과 바깥 여백/구분선 없이 페이즈 그룹만 그린다. 상세 모달처럼 이 섹션이 카드의 유일한
+   * 내용이라 'CARD ABILITIES' 같은 제목 상자가 한 겹 더 쌓이기만 할 때 쓴다 — 바깥 .game-card가
+   * 곧 페이즈 상자 역할을 하도록 그룹 테두리도 빼고 그룹 사이만 선으로 나눈다
+   */
+  bare?: boolean
 }) {
   const localize = useLocalize()
   const entries: Entry[] = [
@@ -135,8 +142,8 @@ export function AbilitiesSection({
   }
 
   return (
-    <div className="card-section">
-      <div className="card-section-title">{title}</div>
+    <div className={bare ? 'card-section card-section-bare' : 'card-section'}>
+      {!bare && <div className="card-section-title">{title}</div>}
       {groups.map((g) => {
         const weapons = g.items.filter((e) => entryAbility(e).kind === 'weapon')
         const rules = g.items.filter((e) => entryAbility(e).kind === 'rule')

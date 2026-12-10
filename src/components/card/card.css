@@ -361,6 +361,39 @@
   overflow: hidden;
 }
 
+/*
+  제목 없는 능력 섹션(AbilitiesSection bare). 카드 상세 모달에서 '모달 > 카드 능력 상자 > 페이즈 상자'로
+  상자가 세 겹 쌓이던 것을, 바깥 .game-card 자체가 페이즈 상자가 되게 펴서 유닛 능력 상세 모달과 같은
+  '모달 > 페이즈 상자' 두 겹으로 맞춘다. 페이즈가 여럿이면 그룹 사이만 선으로 나눈다.
+*/
+.game-card-flat {
+  overflow: hidden;
+}
+
+.card-section-bare {
+  border-top: none;
+  padding: 0;
+}
+
+.card-section-bare .card-phase-group {
+  border: none;
+  border-radius: 0;
+  margin-bottom: 0;
+}
+
+.card-section-bare .card-phase-group + .card-phase-group {
+  border-top: 1px solid var(--gc-border);
+}
+
+/* 바로 뒤에 오는 키워드 설명 블록은 위쪽 여백을 겹쳐 쌓지 않는다 (페이즈 본문 아래 여백만으로 충분) */
+.card-section-bare + .card-phase-body {
+  padding-top: 0;
+}
+
+.card-section-bare + .card-phase-body > .card-keyword-definitions:first-child {
+  margin-top: 0;
+}
+
 .card-phase-header {
   display: flex;
   align-items: center;

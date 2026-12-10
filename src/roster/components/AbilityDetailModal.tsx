@@ -125,8 +125,8 @@ export function AbilityDetailModal({
       onClose={onClose}
     >
       {sourceCard ? (
-        <div className="game-card">
-          <AbilitiesSection abilities={sourceCard.cardAbilities} resourceLabel={resourceLabel} title="CARD ABILITIES" />
+        <div className="game-card game-card-flat">
+          <AbilitiesSection abilities={sourceCard.cardAbilities} resourceLabel={resourceLabel} bare />
           <div className="card-phase-body">
             <KeywordDefinitionsList abilities={sourceCard.cardAbilities} />
           </div>
