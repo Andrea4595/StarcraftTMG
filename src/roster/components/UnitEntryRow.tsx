@@ -241,7 +241,7 @@ export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: Un
   }
 
   return (
-    <div className="roster-entry-squad-row">
+    <div className="roster-entry-squad-row roster-entry-squad-row-deployed">
       <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive={false} />
       {/* 사망·복귀는 스쿼드 칩이 많은 유닛(저글링 등)도 폰에서 한 줄에 들어가도록 글자 대신 아이콘으로 보여준다 */}
       <button

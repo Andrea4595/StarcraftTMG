@@ -80,19 +80,27 @@ export function Modal({
    */
   return createPortal(
     <div className="modal-backdrop" style={{ zIndex }} onClick={onClose}>
-      <div className={`modal-panel ${className ?? ''}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal-panel ${footer ? 'modal-panel-with-footer' : ''} ${className ?? ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">{title}</span>
           <div className="modal-header-actions">
             {headerActions}
-            <button type="button" className="btn btn-danger" onClick={onClose} aria-label={t('닫기', 'Close')}>
+            <button type="button" className="btn btn-danger modal-close-btn" onClick={onClose} aria-label={t('닫기', 'Close')}>
               ✕
             </button>
           </div>
         </div>
         {subHeader && <div className="modal-subheader">{subHeader}</div>}
         <div className="modal-body">{children}</div>
-        {footer && <div className="modal-footer">{footer}</div>}
+        {footer && (
+          <div className="modal-footer">
+            <div className="modal-footer-main">{footer}</div>
+            {/* 폰·태블릿에서는 엄지가 닿는 하단 고정 줄 맨 오른쪽에 닫기를 두고, 헤더의 닫기는 숨긴다(CSS) */}
+            <button type="button" className="btn btn-danger modal-footer-close" onClick={onClose} aria-label={t('닫기', 'Close')}>
+              ✕
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body,

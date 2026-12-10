@@ -1068,7 +1068,8 @@ button.roster-slot-pill:hover {
 }
 
 .roster-entry-deploy-btn .roster-squad-tier-supply-square-hollow {
-  border: 1.5px solid #5b9dff;
+  border: none;
+  background: #5b9dff;
 }
 
 .roster-entry-deploy-btn .game-ref-spawn-bubble-lost {
@@ -1092,6 +1093,22 @@ button.roster-slot-pill:hover {
 
 .roster-entry-dead-btn.roster-entry-icon-btn svg {
   fill: currentColor;
+}
+
+/* 투입한 유닛의 스쿼드 줄: 복귀 버튼만 오른쪽에 작게 두고, 등급 칩과 사망 버튼은 남는 폭을 나눠 넓게 채운다 */
+/* 등급 칩 묶음을 풀어 칩 하나하나가 사망 버튼과 같은 폭을 나눠 갖게 한다 */
+.roster-entry-squad-row-deployed .roster-squad-tier-selector {
+  display: contents;
+}
+
+.roster-entry-squad-row-deployed .roster-squad-tier-chip-play {
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+}
+
+.roster-entry-squad-row-deployed .roster-entry-dead-btn {
+  flex: 1 1 0;
 }
 
 /* '복귀'(예비 병력으로): 스쿼드 줄 맨 오른쪽. 중립 톤이지만 눌리는 버튼 모양 */
@@ -1520,12 +1537,41 @@ button.roster-slot-pill:hover {
 /* 모달 맨 밑에 고정되는 버튼 줄 (본문과 따로, 스크롤되지 않는다) */
 .modal-footer {
   flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--border);
 }
 
-.modal-footer > .roster-entry-squad-row {
+.modal-footer-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.modal-footer-main > .roster-entry-squad-row {
   margin-top: 0;
+}
+
+/* 하단 고정 줄의 닫기(✕): PC에서는 헤더의 닫기를 쓰므로 숨기고, 폰·태블릿에서만 보인다 */
+.modal-footer-close {
+  display: none;
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+
+@media (max-width: 899px) {
+  .modal-footer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal-panel-with-footer > .modal-header .modal-close-btn {
+    display: none;
+  }
 }
 
 /* 폰에서는 모달 바깥/안쪽 여백을 줄여 무기 표·능력 설명이 쓸 폭을 넓힌다 */
@@ -2734,4 +2780,58 @@ button.roster-slot-pill:hover {
   border: 1px solid var(--border);
   background: transparent;
   color: inherit;
+}
+
+/* 하단 고정 줄의 닫기(✕)는 사망(빨간 해골)과 헷갈리지 않게 빨간색을 빼고 회색 중립 톤으로 둔다.
+   왼쪽에 세로 구분선을 그어 스쿼드 버튼 묶음과 떨어진 별개 동작임을 보여 준다 */
+.modal-footer-close.btn {
+  position: relative;
+  margin-left: 9px;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.modal-footer-close.btn::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 6px;
+  bottom: 6px;
+  border-left: 1px solid var(--border);
+}
+
+/* PC: 모달 하단 스쿼드 줄의 버튼을 두 배쯤 높이고 글자·사각형·아이콘도 키운다 */
+@media (min-width: 900px) {
+  .modal-footer .roster-entry-squad-row .roster-squad-tier-chip,
+  .modal-footer .roster-entry-squad-row .roster-entry-dead-btn,
+  .modal-footer .roster-entry-squad-row .roster-entry-return-btn,
+  .modal-footer .roster-entry-squad-row .roster-entry-play-wide-btn {
+    min-height: 76px;
+    font-size: 26px;
+  }
+
+  .modal-footer .roster-entry-squad-row .roster-squad-tier-supply-square {
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+  }
+
+  .modal-footer .roster-entry-squad-row .roster-entry-icon-btn svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .modal-footer .roster-entry-squad-row .game-ref-spawn-bubble-lost {
+    width: 15px;
+    height: 15px;
+    font-size: 24px;
+  }
+
+  .modal-footer .game-ref-consume-btn.game-ref-consume-wide-btn {
+    min-height: 76px;
+    font-size: 24px;
+  }
 }
