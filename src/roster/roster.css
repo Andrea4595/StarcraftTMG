@@ -2780,3 +2780,57 @@ button.roster-slot-pill:hover {
   background: transparent;
   color: inherit;
 }
+
+/* 하단 고정 줄의 닫기(✕)는 사망(빨간 해골)과 헷갈리지 않게 빨간색을 빼고 회색 중립 톤으로 둔다.
+   왼쪽에 세로 구분선을 그어 스쿼드 버튼 묶음과 떨어진 별개 동작임을 보여 준다 */
+.modal-footer-close.btn {
+  position: relative;
+  margin-left: 9px;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.modal-footer-close.btn::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 6px;
+  bottom: 6px;
+  border-left: 1px solid var(--border);
+}
+
+/* PC: 모달 하단 스쿼드 줄의 버튼을 두 배쯤 높이고 글자·사각형·아이콘도 키운다 */
+@media (min-width: 900px) {
+  .modal-footer .roster-entry-squad-row .roster-squad-tier-chip,
+  .modal-footer .roster-entry-squad-row .roster-entry-dead-btn,
+  .modal-footer .roster-entry-squad-row .roster-entry-return-btn,
+  .modal-footer .roster-entry-squad-row .roster-entry-play-wide-btn {
+    min-height: 76px;
+    font-size: 26px;
+  }
+
+  .modal-footer .roster-entry-squad-row .roster-squad-tier-supply-square {
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+  }
+
+  .modal-footer .roster-entry-squad-row .roster-entry-icon-btn svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .modal-footer .roster-entry-squad-row .game-ref-spawn-bubble-lost {
+    width: 15px;
+    height: 15px;
+    font-size: 24px;
+  }
+
+  .modal-footer .game-ref-consume-btn.game-ref-consume-wide-btn {
+    min-height: 76px;
+    font-size: 24px;
+  }
+}
