@@ -39,7 +39,7 @@ const UNIT_STATUS_CLASS: Record<UnitStatus, string> = {
 }
 
 /** 사망한 유닛의 서플라이 표시에 쓰는 작은 해골 */
-function SkullIcon() {
+export function SkullIcon() {
   return (
     <svg className="game-ref-skull" viewBox="0 0 16 16" aria-hidden="true">
       <path

@@ -21,7 +21,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef, type UpgradeToggleRef, type WeaponSummaryInput } from './AbilityChipsRow'
 import { SquadTierSelector } from './SquadTierSelector'
 import { WeaponSummaryBody } from './WeaponSummaryModal'
-import { SupplyMarks } from './GameStatusPanel'
+import { SkullIcon, SupplyMarks } from './GameStatusPanel'
 import { WaveBadge } from '../../components/card/WaveBadge'
 
 const isNonSummaryWeapon = (a: Ability) => !(a.kind === 'weapon' && (a.phase === 'Assault' || a.phase === 'Combat'))
@@ -238,22 +238,37 @@ function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: UnitCard;
   return (
     <div className="roster-entry-squad-row">
       <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive={false} />
+      {/* 사망·복귀는 스쿼드 칩이 많은 유닛(저글링 등)도 폰에서 한 줄에 들어가도록 글자 대신 아이콘으로 보여준다 */}
       <button
         type="button"
-        className="roster-entry-dead-btn"
+        className="roster-entry-dead-btn roster-entry-icon-btn"
         aria-pressed={false}
+        aria-label={t('사망', 'Dead')}
+        title={t('사망', 'Dead')}
         onClick={() => store.toggleUnitDead(roster.id, entry.id)}
       >
-        {t('사망', 'Dead')}
+        <SkullIcon />
       </button>
       {/* 예비 병력으로 복귀: 전장을 떠날 뿐 파괴된 게 아니라서, 잃은 모델은 그대로 기억한다 */}
       <button
         type="button"
-        className="roster-entry-return-btn"
+        className="roster-entry-return-btn roster-entry-icon-btn"
+        aria-label={t('예비 병력으로 복귀', 'Return to reserve')}
+        title={t('예비 병력으로 복귀', 'Return to reserve')}
         onClick={() => store.returnUnitToReserve(roster.id, entry.id)}
       >
-        {t('복귀', 'Reserve')}
+        <ReturnIcon />
       </button>
     </div>
+  )
+}
+
+/** '예비 병력으로 복귀' 버튼 아이콘: 왼쪽으로 꺾여 돌아가는 화살표 */
+function ReturnIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 3.5 2.5 7 6 10.5" />
+      <path d="M2.5 7h7a4 4 0 0 1 0 8H8" />
+    </svg>
   )
 }
