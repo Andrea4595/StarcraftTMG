@@ -5,6 +5,7 @@ import { Modal } from './Modal'
 import { RosterExportView, type ExportMode } from './RosterExportView'
 import { SimulatorExportGuide } from './SimulatorExportGuide'
 import { RosterShareModal } from './RosterShareModal'
+import { Tmg1SeedModal } from './Tmg1SeedModal'
 import { buildSimulatorExport } from '../rosterCalc'
 import { useT } from '../../LangContext'
 
@@ -39,6 +40,7 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
   const t = useT()
   const [guideOpen, setGuideOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const [seedOpen, setSeedOpen] = useState(false)
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -130,6 +132,25 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
                 </span>
               </span>
             </button>
+            <button
+              type="button"
+              className="roster-export-choice-option"
+              onClick={() => {
+                setState(null)
+                setSeedOpen(true)
+              }}
+            >
+              <span className="roster-icon roster-export-choice-option-icon roster-icon-export-data" aria-hidden="true" />
+              <span className="roster-export-choice-option-text">
+                <span className="roster-export-choice-option-title">{t('다른 빌더용 시드', 'Seed for another builder')}</span>
+                <span className="roster-export-choice-option-desc">
+                  {t(
+                    'scarmybuilder.kr 아미 빌더의 시드 가져오기에 붙여 넣을 TMG1 시드를 만듭니다.',
+                    "Creates a TMG1 seed to paste into scarmybuilder.kr's Import seed.",
+                  )}
+                </span>
+              </span>
+            </button>
             <button type="button" className="roster-export-choice-option" onClick={() => startExport('detailed')}>
               <span className="roster-icon roster-export-choice-option-icon roster-icon-export-detailed" aria-hidden="true" />
               <span className="roster-export-choice-option-text">
@@ -176,6 +197,8 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
       )}
 
       {shareOpen && <RosterShareModal roster={roster} onClose={() => setShareOpen(false)} />}
+
+      {seedOpen && <Tmg1SeedModal race={race} roster={roster} onClose={() => setSeedOpen(false)} />}
 
       {guideOpen && (
         <Modal title={t('시뮬레이터 연동 데이터 안내', 'About Simulator Data')} onClose={() => setGuideOpen(false)} className="modal-panel-guide">
