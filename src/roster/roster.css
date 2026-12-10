@@ -2636,10 +2636,18 @@ img.card-art {
 .card-art-ref-card { width: 48px; min-height: 48px; }
 .roster-entry-dead .card-art, .game-ref-card-item-consumed .card-art { filter: grayscale(1); opacity: .45; }
 
-/* 5'. 전술 카드 버블: 능력 줄까지 왼쪽 큰 이미지 */
-.card-art-chip { display: grid !important; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; padding-left: 4px !important; }
-.card-art-chip > :not(.card-art-chip-art) { grid-column: 2; }
-.card-art-chip > .card-art-chip-art { grid-column: 1; grid-row: 1 / span 2; width: 52px; height: 52px; align-self: stretch; height: auto; min-height: 52px; border-radius: 5px; background-size: 60% auto, auto, auto; }
+/* 5'. 전술 카드 버블: 일러스트가 칩 전체를 여백 없이 채우고, 오른쪽으로 갈수록 그라데이션으로 사라진다.
+   글자와 능력 칩은 그 위에 얹고, 왼쪽은 이미지가 보이도록 비워 둔다 */
+.card-art-chip { position: relative; overflow: hidden; isolation: isolate; padding-left: 64px !important; min-height: 56px; justify-content: center; }
+.card-art-chip > .card-art-chip-art {
+  position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: 0;
+  background-size: 30px auto, auto, auto; background-position: 16px center, 0 0, 0 0;
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 15%, transparent 70%);
+  mask-image: linear-gradient(to right, #000 0, #000 15%, transparent 70%);
+}
+img.card-art-chip-art { object-position: left 25%; }
+/* 일러스트 위에서도 능력 칩 글자가 또렷하도록 칩 바탕을 채운다 */
+.card-art-chip .ability-chip { background: var(--bg); }
 /* 7. 게이지: 이름 대신 정사각형 이미지 + 개수 */
 .card-art-gauge-item { position: absolute; left: 2px; top: 0; bottom: 0; z-index: 1; display: inline-flex; align-items: center; gap: 4px; }
 .card-art-gauge-img { width: 18px; height: 18px; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); background-size: 80% auto, auto, auto; background-position: center 30%, 0 0, 0 0; }
