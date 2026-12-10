@@ -2669,5 +2669,5 @@ img.card-art-chip-art, img.card-art-tile-fill { right: auto; width: auto; max-wi
 .card-art-chip .ability-chip { background: var(--bg); }
 /* 7. 게이지: 이름 대신 정사각형 이미지 + 개수 */
 .card-art-gauge-item { position: absolute; left: 2px; top: 0; bottom: 0; z-index: 1; display: inline-flex; align-items: center; gap: 4px; }
-.card-art-gauge-img { width: 18px; height: 18px; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); background-size: 80% auto, auto, auto; background-position: center 30%, 0 0, 0 0; }
+.card-art-gauge-img { width: 18px; height: 18px; border-radius: 4px; background-size: 80% auto, auto, auto; background-position: center 30%, 0 0, 0 0; }
 .card-art-gauge-count { font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
