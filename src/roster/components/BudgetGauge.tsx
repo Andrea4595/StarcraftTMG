@@ -2,8 +2,6 @@ import type { CSSProperties } from 'react'
 import type { RaceData, Roster, Rule } from '../../types'
 import { findUnit, groupedTacticalCards, sortedUnitEntries, unitEntryMineralCost } from '../rosterCalc'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
-import { CardArt } from '../../components/card/CardArt'
-import { cardImageUrl } from '../../components/card/cardImages'
 
 /** 게이지 버블 하나 = 같은 유닛(또는 같은 택티컬 카드) 묶음. parts는 묶음 안 항목 하나하나의 비용이고,
  *  버블 안에서 그 비율대로 세로선으로 나뉜다 */
@@ -109,14 +107,7 @@ export function BudgetGauge({
             >
               {s.parts.length > 1 &&
                 s.parts.map((value, i) => <div key={i} className="budget-gauge-part" style={{ flexGrow: value }} />)}
-              <span className="card-art-gauge-item">
-                <CardArt
-                  src={cardImageUrl(s.key)}
-                  className="card-art-gauge-img"
-                  style={{ '--art-color': s.color } as CSSProperties}
-                />
-                {s.parts.length > 1 && <span className="card-art-gauge-count">x{s.parts.length}</span>}
-              </span>
+              <span className="budget-gauge-segment-label">{label}</span>
             </div>
           )
         })}
