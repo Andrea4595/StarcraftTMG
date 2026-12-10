@@ -275,68 +275,213 @@
   }
 }
 
-/* 넓은 화면: 서플라이 바를 유닛 열 맨 위에 고정한다 (열이 따로 스크롤하므로 열 기준 top:0) */
-.game-ref-spawn-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: var(--bg);
-  padding-bottom: 8px;
-}
-
-/* 맵에 스폰한 유닛 서플라이 바: [합계] [버블들...] */
-.game-ref-spawn-bar {
+/*
+  상단 고정 상태 패널 (GameStatusPanel): [서플 합계] [스폰한 유닛 버블...] / [자원 남음/전체] [카드 칩...].
+  줄마다 높이가 일정하도록 줄바꿈하지 않고, 넘치는 버블/칩은 옆으로 밀어서 본다. 합계 칸은 같은 폭으로 맞춰
+  두 줄의 버블이 같은 세로선에서 시작하게 한다.
+*/
+.game-ref-status {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  flex-direction: column;
+  gap: 5px;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 8px;
 }
 
-.game-ref-spawn-total {
+.game-ref-status-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* 합계 칸: 서플은 파랑, 자원(CP/BM/EN)은 노랑으로 라벨과 숫자를 함께 칠한다 */
+.game-ref-status-total {
   flex: 0 0 auto;
-  align-self: center;
+  color: #5b9dff;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
 
-.game-ref-spawn-total strong {
+.game-ref-status-total strong {
   font-size: 18px;
-  color: var(--text-h);
+  color: inherit;
   font-variant-numeric: tabular-nums;
   margin-left: 2px;
 }
 
-.game-ref-spawn-bubbles {
+/* 서플 게이지: ■ 투입, □ 대기, × 손실(사망 + 모델을 잃어 내려간 등급). 5칸마다 틈 */
+.game-ref-supply-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.game-ref-supply-gauge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.game-ref-supply-gauge-square {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+}
+
+.game-ref-supply-gauge-deployed {
+  background: #5b9dff;
+}
+
+.game-ref-supply-gauge-reserve {
+  border: 1px solid #5b9dff;
+}
+
+.game-ref-supply-gauge-lost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 7px;
+  height: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #b91c1c;
+  opacity: 0.75;
+}
+
+@media (prefers-color-scheme: dark) {
+  .game-ref-supply-gauge-lost {
+    color: #f87171;
+  }
+}
+
+.game-ref-status-total-resource {
+  color: #f0b429;
+}
+
+.game-ref-status-total-max {
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-ref-status-items {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
-  align-self: center;
+  overflow-x: auto;
+  /* 가로 스크롤바가 버블을 가리지 않게 숨긴다 (터치/트랙패드로 밀어서 본다) */
+  scrollbar-width: none;
 }
 
-.game-ref-spawn-bubble {
+.game-ref-status-items::-webkit-scrollbar {
+  display: none;
+}
+
+.game-ref-status-empty {
+  font-size: 12px;
+  opacity: 0.5;
+  white-space: nowrap;
+}
+
+/* 전술 카드 칩: 서플 버블과 같은 모양, 자원 색(노랑). 소모한 카드는 흐리게 취소선 */
+.game-ref-card-bubble {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  border: 1px solid rgba(240, 180, 41, 0.5);
+  border-radius: 999px;
+  background: rgba(240, 180, 41, 0.12);
+  padding: 2px 8px;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.game-ref-card-bubble-consumed {
+  opacity: 0.4;
+  border-style: dashed;
+  background: transparent;
+}
+
+.game-ref-card-bubble-consumed .game-ref-card-bubble-name {
+  text-decoration: line-through;
+}
+
+/* 상태 패널의 유닛 버블: 유닛 카드의 능력 칩과 같은 크기. 투입한 유닛은 파랑 */
+.game-ref-spawn-bubble {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid rgba(91, 157, 255, 0.5);
   border-radius: 999px;
   background: rgba(91, 157, 255, 0.12);
-  padding: 4px 10px;
+  padding: 2px 8px;
   color: var(--text-h);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 
+.game-ref-spawn-bubble .roster-squad-tier-supply {
+  gap: 2px;
+}
+
 .game-ref-spawn-bubble .roster-squad-tier-supply-square {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   background: #5b9dff;
+}
+
+/*
+  대기 병력: 아직 투입할 수 있는 유닛. 다음에 무엇을 깔지 고를 때 봐야 하므로 사망 유닛보다 또렷하게 —
+  투입 유닛과 같은 파란 테두리에 바탕만 비우고, 서플라이는 파란 빈 네모(아직 깔지 않은 서플라이)로 보여준다.
+*/
+.game-ref-spawn-bubble-reserve {
+  background: transparent;
+}
+
+.game-ref-spawn-bubble-reserve .roster-squad-tier-supply-square-hollow {
+  box-sizing: border-box;
+  background: transparent;
+  border: 1px solid #5b9dff;
+}
+
+/* 사망한 유닛: 이름만 알아보면 되므로 연한 빨강 테두리, 흐린 빨강 글자와 해골 서플라이로 가라앉힌다 */
+.game-ref-spawn-bubble-dead {
+  border-color: rgba(185, 28, 28, 0.3);
+  background: transparent;
+  color: #991b1b;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.game-ref-skull {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+}
+
+@media (prefers-color-scheme: dark) {
+  .game-ref-spawn-bubble-dead {
+    color: #f87171;
+  }
 }
 
 /* 택티컬/팩션 카드 행: 왼쪽에 카드 내용, 오른쪽에 '소모' 토글 버튼 */
@@ -394,4 +539,111 @@
   .game-ref-resource-badge {
     margin-left: 0;
   }
+}
+
+/*
+  나란히 보기: 가로로 넓은 화면에서 로스터 두 개를 좌우로 띄운다 (튜토리얼처럼 기기 한 대로 두 사람이 게임할 때).
+  각 칸(.game-ref-page)이 따로 스크롤하고, 칸 폭이 휴대폰 화면 정도라 넓은 화면용 2열 배치 대신 좁은 화면처럼
+  전술/유닛 탭으로 보여준다. 위의 넓은 화면(@media min-width: 900px) 규칙을 칸 안에서만 좁은 화면 규칙으로 되돌린다.
+*/
+.game-ref-duo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.game-ref-duo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.game-ref-duo-title {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.game-ref-duo-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.game-ref-duo .game-ref-page {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 12px;
+  padding: 0 6px 24px 0;
+}
+
+/* 칸 맨 위 고정 바: 칸 자신이 스크롤 기준이라 페이지 여백을 상쇄하던 음수 여백이 필요 없다 */
+.game-ref-duo .game-ref-top-bar {
+  margin-top: 0;
+  padding-top: 0;
+  gap: 8px;
+}
+
+/* 어느 로스터 칸인지 한눈에 보이도록 헤더 위에 종족 색 띠를 두고 이름도 그 색으로 쓴다 */
+.game-ref-duo .game-ref-header {
+  border-top: 4px solid var(--pane-color, var(--accent));
+  padding-top: 10px;
+}
+
+.game-ref-duo .game-ref-header-name {
+  color: var(--pane-color, var(--text-h));
+}
+
+.game-ref-duo .game-ref-tabs {
+  display: flex;
+}
+
+.game-ref-duo .game-ref-tab-active {
+  border-color: var(--pane-color, var(--accent));
+  color: var(--pane-color, var(--accent));
+}
+
+.game-ref-duo .game-ref-narrow-only {
+  display: block;
+}
+
+.game-ref-duo .game-ref-column-inactive,
+.game-ref-duo .game-ref-wide-only {
+  display: none;
+}
+
+.game-ref-duo .game-ref-body {
+  flex: none;
+}
+
+.game-ref-duo .game-ref-cards,
+.game-ref-duo .game-ref-cards-split {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+}
+
+.game-ref-duo .game-ref-column {
+  height: auto;
+  overflow: visible;
+  padding-right: 0;
+}
+
+/* 함께 볼 로스터 고르기 창의 항목 */
+.game-ref-duo-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border-left: 4px solid var(--pane-color, var(--border));
+}
+
+.game-ref-duo-option-active {
+  border-color: var(--pane-color, var(--accent));
 }

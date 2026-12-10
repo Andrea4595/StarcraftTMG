@@ -5,7 +5,7 @@ import { useRosterStore } from '../RosterContext'
 import { useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitEntryRow } from './UnitEntryRow'
-import { SpawnSupplyBar, spawnAnchorId } from './SpawnSupplyBar'
+import { cardAnchorId, spawnAnchorId } from './GameStatusPanel'
 import type { ReferenceDetailTarget, ReferenceTab } from './GameReferencePage'
 
 /** '전체 복구'를 한 번 누른 뒤 두 번째 누름을 기다리는 시간 */
@@ -90,7 +90,7 @@ export function GameReferenceCardsView({
             {cardSlots.map(({ card, isFactionCard, key }) => {
               const consumed = isCardConsumed(roster, key)
               return (
-                <li key={key}>
+                <li key={key} id={cardAnchorId(roster.id, key)}>
                   <div className={`game-ref-item game-ref-item-static game-ref-card-item ${consumed ? 'game-ref-card-item-consumed' : ''}`}>
                     <div className="game-ref-card-item-content">
                       <div className="game-ref-item-row">
@@ -128,10 +128,6 @@ export function GameReferenceCardsView({
 
       {hasUnits && (
         <section className={columnClass('units')}>
-          {/* 좁은 화면에서는 상단 고정 바 안에 따로 그린다 (GameReferencePage) */}
-          <div className="game-ref-wide-only game-ref-spawn-sticky">
-            <SpawnSupplyBar race={race} roster={roster} />
-          </div>
           <div className="game-ref-section-title">
             {t('유닛', 'Units')} ({roster.units.length})
           </div>
