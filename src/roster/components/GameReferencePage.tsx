@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { abilitySelectionRefFor, findUnit, unitActiveAbilities } from '../rosterCalc'
@@ -6,92 +6,40 @@ import { useLang, localize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { GameReferenceCardsView } from './GameReferenceCardsView'
-import { GameStatusPanel, cardAnchorId, spawnAnchorId, type StatusJumpTarget } from './GameStatusPanel'
+import { GameStatusPanel, sameTarget, type StatusJumpTarget } from './GameStatusPanel'
 import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import '../gameReference.css'
 
-/** 플레이 모드 카드 목록에서 상세 모달을 띄울 수 있는 건 유닛뿐이다 (택티컬/팩션 카드는 클릭해도
- *  아무 반응이 없다 — 어빌리티 칩만으로 필요한 정보가 다 보여서, 카드 자체를 눌러 여는 상세 모달은
- *  더 이상 필요 없다) */
-export type ReferenceDetailTarget = { kind: 'unit'; entryId: string }
+/** 상태 패널에서 고른 버블: 유닛 또는 전술/팩션 카드. 그 정보가 상태 패널 아래 정보 칸에 나온다 */
+export type ReferenceDetailTarget = StatusJumpTarget
 
-/** 좁은 화면에서 택티컬 카드/유닛 중 어느 쪽을 보여줄지. 넓은 화면에서는 두 열로 둘 다 보여서 쓰이지 않는다 */
+/** 정보 칸이 보여주는 쪽: 전술/팩션 카드 또는 유닛 */
 export type ReferenceTab = 'tactical' | 'units'
 
 function GameReferencePane({
   race,
   roster,
-  duo = false,
   actions,
 }: {
   race: RaceData
   roster: Roster
-  /** 나란히 보기의 한 칸이면 true: 칸이 따로 스크롤한다 */
-  duo?: boolean
   /** 헤더 오른쪽 '초기화' 버튼 뒤에 붙는 버튼들 (한 로스터만 볼 때의 나란히 보기/닫기) */
   actions?: ReactNode
 }) {
   const { lang } = useLang()
   const t = useT()
   const store = useRosterStore()
-  const [tab, setTab] = useState<ReferenceTab>('units')
-  /**
-   * 좁은 화면에서 탭마다 마지막 스크롤 위치. 탭을 떠날 때 저장했다가 돌아오면 복원해, 탭을 오가며
-   * 보던 위치를 잃지 않게 한다. 한 번도 안 본 탭은 맨 위에서 시작한다. 이 화면을 닫으면 잊는다.
-   */
-  const tabScrollRef = useRef<Record<ReferenceTab, number>>({ tactical: 0, units: 0 })
-
-  /** 나란히 보기에서는 칸 자신이, 아니면 페이지 전체가 스크롤한다 */
-  const paneRef = useRef<HTMLDivElement>(null)
-
-  function switchTab(next: ReferenceTab) {
-    if (next === tab) return
-    tabScrollRef.current[tab] = duo ? (paneRef.current?.scrollTop ?? 0) : window.scrollY
-    setTab(next)
+  /** 상태 패널에서 고른 버블. 같은 버블을 다시 누르면 선택을 푼다 */
+  const [selected, setSelected] = useState<ReferenceDetailTarget | null>(null)
+  function toggleSelected(target: ReferenceDetailTarget) {
+    setSelected((cur) => (cur && sameTarget(cur, target) ? null : target))
   }
 
-  // 새 탭의 내용이 그려진 직후, 화면에 나타나기 전에 스크롤을 옮겨야 깜빡임 없이 복원된다
-  const isFirstRender = useRef(true)
-  useLayoutEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false
-      return
-    }
-    if (duo) paneRef.current?.scrollTo(0, tabScrollRef.current[tab])
-    else window.scrollTo(0, tabScrollRef.current[tab])
-  }, [tab, duo])
-  /**
-   * 상태 패널의 유닛 버블/전술 칩을 누르면 그 탭(유닛/전술)으로 넘어가 해당 항목으로 스크롤한다. 탭 전환 시 스크롤
-   * 복원(위의 useLayoutEffect)이 먼저 끝난 뒤에 스크롤해야 하므로, 이동할 항목을 기억해 뒀다가 그린 뒤(useEffect)에
-   * 옮긴다. 같은 항목을 다시 눌러도 동작하도록 매번 새 객체로 둔다.
-   */
-  const [jumpTarget, setJumpTarget] = useState<{ anchorId: string } | null>(null)
-  function jumpTo(target: StatusJumpTarget) {
-    if (target.kind === 'card') {
-      switchTab('tactical')
-      setJumpTarget({ anchorId: cardAnchorId(roster.id, target.key) })
-    } else {
-      switchTab('units')
-      setJumpTarget({ anchorId: spawnAnchorId(target.entryId) })
-    }
-  }
-  const topBarRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!jumpTarget) return
-    const el = document.getElementById(jumpTarget.anchorId)
-    if (!el) return
-    // 항목 맨 위(이름)가 보이도록 위에서부터 맞춘다. 상단 고정 바가 같은 스크롤 영역 위에 떠 있는 경우(좁은 화면,
-    // 나란히 보기)에는 그 높이만큼 비워 두어 바 밑에 가려지지 않게 한다. 넓은 화면은 열이 바 아래에서 따로 스크롤한다
-    const barOverlaps = duo || !window.matchMedia('(min-width: 900px)').matches
-    const offset = (barOverlaps ? (topBarRef.current?.offsetHeight ?? 0) : 0) + 8
-    el.style.scrollMarginTop = `${offset}px`
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [jumpTarget, duo])
-
-  const [detail, setDetail] = useState<ReferenceDetailTarget | null>(null)
+  /** '유닛 상세' 버튼으로 띄우는 유닛 카드 전체 모달 */
+  const [detail, setDetail] = useState<{ entryId: string } | null>(null)
   const [abilityDetail, setAbilityDetail] = useState<AbilitySelectionRef | null>(null)
 
   const detailContent = (() => {
@@ -128,31 +76,14 @@ function GameReferencePane({
 
   return (
     <div
-      ref={paneRef}
       className="game-ref-page"
       style={{ '--pane-color': RACE_THEME_COLORS[race.id] } as CSSProperties}
     >
-      <div className="game-ref-top-bar" ref={topBarRef}>
+      <div className="game-ref-top-bar">
         <div className="game-ref-header">
           <div className="game-ref-header-title">
             <span className="game-ref-header-name">{roster.name}</span>
             <span className="game-ref-header-race">{race.name}</span>
-            <div className="game-ref-tabs">
-              <button
-                type="button"
-                className={`game-ref-tab ${tab === 'tactical' ? 'game-ref-tab-active' : ''}`}
-                onClick={() => switchTab('tactical')}
-              >
-                {t('전술', 'Tactical')}
-              </button>
-              <button
-                type="button"
-                className={`game-ref-tab ${tab === 'units' ? 'game-ref-tab-active' : ''}`}
-                onClick={() => switchTab('units')}
-              >
-                {t('유닛', 'Units')}
-              </button>
-            </div>
           </div>
           <div className="game-ref-header-actions">
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
@@ -176,11 +107,17 @@ function GameReferencePane({
           </div>
         </div>
         {/* 서플/자원 현황: 상단 고정 바에 붙어 어느 탭에서든, 스크롤해도 항상 보인다 */}
-        <GameStatusPanel race={race} roster={roster} onJump={jumpTo} />
+        <GameStatusPanel race={race} roster={roster} selected={selected} onSelect={toggleSelected} />
       </div>
 
       <div className="game-ref-body">
-        <GameReferenceCardsView race={race} roster={roster} tab={tab} onSelect={setDetail} onSelectAbility={setAbilityDetail} />
+        <GameReferenceCardsView
+          race={race}
+          roster={roster}
+          selected={selected}
+          onShowUnitDetail={(entryId) => setDetail({ entryId })}
+          onSelectAbility={setAbilityDetail}
+        />
       </div>
 
       {detailContent && (
@@ -255,7 +192,7 @@ function useMediaQuery(query: string): boolean {
 /**
  * 플레이 모드 화면. 평소에는 지금 로스터 하나를 보여준다.
  * 가로로 넓은 화면(태블릿 가로 모드 등)에서는 '나란히 보기'로 다른 로스터 하나를 골라 좌우로 함께 띄울 수 있다
- * (튜토리얼처럼 기기 한 대로 두 사람이 게임할 때). 각 칸은 따로 스크롤하고, 좁은 화면처럼 전술/유닛 탭으로 본다.
+ * (튜토리얼처럼 기기 한 대로 두 사람이 게임할 때). 각 칸은 따로 스크롤한다.
  */
 export function GameReferencePage({
   races,
@@ -367,7 +304,7 @@ export function GameReferencePage({
       </div>
       <div className="game-ref-duo-panes">
         {panes.map((p) => (
-          <GameReferencePane key={p.roster.id} race={p.race} roster={p.roster} duo />
+          <GameReferencePane key={p.roster.id} race={p.race} roster={p.roster} />
         ))}
       </div>
       {picker}

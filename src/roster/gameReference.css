@@ -48,38 +48,6 @@
   flex-wrap: wrap;
 }
 
-/* 로스터 이름 우측의 '택티컬/유닛' 탭. 좁은 화면 전용이라 넓은 화면(2열 배치)에서는 숨긴다 */
-.game-ref-tabs {
-  display: flex;
-  gap: 6px;
-  align-self: center;
-  margin-left: 4px;
-}
-
-.game-ref-tab {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 4px 12px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.game-ref-tab:hover {
-  border-color: var(--accent, var(--border));
-}
-
-.game-ref-tab-active {
-  border-color: var(--accent);
-  background: var(--accent-bg, rgba(255, 255, 255, 0.06));
-  color: var(--accent);
-}
-
 .game-ref-header-name {
   font-size: 18px;
   font-weight: 700;
@@ -212,35 +180,16 @@
 }
 
 /*
-  카드/유닛 목록. 좁은 화면에서는 헤더의 '택티컬/유닛' 탭으로 고른 쪽만 보여주고, 가로로 넓은 화면에서는
-  탭을 숨기고 택티컬 카드를 왼쪽, 유닛을 오른쪽에 나란히 둔다. 유닛 행은 칩이 많아 택티컬 카드보다 폭을
-  더 준다. 한쪽만 있으면(예: 유닛만 고른 로스터) split 클래스가 안 붙어 그쪽이 전체 폭을 쓴다.
+  정보 칸: 상태 패널에서 고른 버블 하나(유닛 또는 전술/팩션 카드)의 정보와 조작 버튼.
+  넓은 화면에서는 페이지 대신 이 칸이 스크롤한다 — 화면 높이가 100vh로 고정된 .roster-builder 안에서
+  상단 바가 늘 보이도록, 페이지/본문이 남는 높이를 나눠 갖는다 (min-height:0이 없으면 flex 자식이
+  내용 높이만큼 늘어나 스크롤이 생기지 않는다). 하단 언어 바 여백은 .roster-builder의 padding이 맡는다.
 */
-.game-ref-cards {
-  display: flex;
-  flex-direction: column;
-}
-
-@media (max-width: 899px) {
-  .game-ref-column-inactive,
-  .game-ref-wide-only {
-    display: none;
-  }
+.game-ref-detail > .game-ref-section-title {
+  margin-top: 0;
 }
 
 @media (min-width: 900px) {
-  .game-ref-tabs,
-  .game-ref-narrow-only {
-    display: none;
-  }
-
-  /*
-    넓은 화면에서는 페이지 전체가 아니라 좌우 열이 각자 스크롤한다 — 유닛 목록을 내려도 택티컬 카드가
-    위로 밀려 올라가지 않게. 그러려면 화면 높이가 고정돼야 하므로, 이미 100vh로 고정된 .roster-builder
-    안에서 페이지/본문/열이 남는 높이를 차례로 나눠 갖는다 (min-height:0이 없으면 flex/grid 자식이
-    내용 높이만큼 늘어나 스크롤이 생기지 않는다). 하단 언어 바 여백은 .roster-builder의 padding이
-    맡으므로, 페이지 자신의 padding-bottom은 필요 없다.
-  */
   .game-ref-page {
     flex: 1;
     min-height: 0;
@@ -250,28 +199,9 @@
   .game-ref-body {
     flex: 1;
     min-height: 0;
-  }
-
-  .game-ref-cards {
-    height: 100%;
-  }
-
-  .game-ref-column {
-    height: 100%;
     overflow-y: auto;
     /* 스크롤바가 카드 테두리에 바짝 붙지 않게 */
     padding-right: 6px;
-  }
-
-  .game-ref-cards-split {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: 16px;
-  }
-
-  /* 두 열이 나란히 놓이므로 각 열 제목이 같은 높이에서 시작하도록 위쪽 여백을 없앤다 */
-  .game-ref-column > .game-ref-section-title {
-    margin-top: 0;
   }
 }
 
@@ -484,6 +414,43 @@
   }
 }
 
+/* 모델을 잃어 줄어든 서플라이: 남은 네모 뒤에 서플 게이지의 손실 표시와 같은 빨간 × (예: ■×) */
+.game-ref-spawn-bubble-lost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 6px;
+  height: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .game-ref-spawn-bubble-lost {
+    color: #f87171;
+  }
+}
+
+/* 지금 아래 정보 칸에 띄운 버블: 테두리를 진하게 두르고, 흐리게 가라앉힌 버블(사망/소모)도 또렷하게 되살린다 */
+.game-ref-spawn-bubble.game-ref-bubble-selected {
+  border-color: #5b9dff;
+  box-shadow: 0 0 0 1px #5b9dff;
+}
+
+.game-ref-spawn-bubble-dead.game-ref-bubble-selected {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px #ef4444;
+  opacity: 1;
+}
+
+.game-ref-card-bubble.game-ref-bubble-selected {
+  border-color: #f0b429;
+  box-shadow: 0 0 0 1px #f0b429;
+  opacity: 1;
+}
+
 /* 택티컬/팩션 카드 행: 왼쪽에 카드 내용, 오른쪽에 '소모' 토글 버튼 */
 .game-ref-card-item {
   display: flex;
@@ -543,8 +510,8 @@
 
 /*
   나란히 보기: 가로로 넓은 화면에서 로스터 두 개를 좌우로 띄운다 (튜토리얼처럼 기기 한 대로 두 사람이 게임할 때).
-  각 칸(.game-ref-page)이 따로 스크롤하고, 칸 폭이 휴대폰 화면 정도라 넓은 화면용 2열 배치 대신 좁은 화면처럼
-  전술/유닛 탭으로 보여준다. 위의 넓은 화면(@media min-width: 900px) 규칙을 칸 안에서만 좁은 화면 규칙으로 되돌린다.
+  각 칸(.game-ref-page)이 통째로 따로 스크롤하므로, 위의 넓은 화면(@media min-width: 900px)에서 정보 칸만
+  스크롤하던 규칙을 칸 안에서는 되돌린다.
 */
 .game-ref-duo {
   flex: 1;
@@ -601,37 +568,8 @@
   color: var(--pane-color, var(--text-h));
 }
 
-.game-ref-duo .game-ref-tabs {
-  display: flex;
-}
-
-.game-ref-duo .game-ref-tab-active {
-  border-color: var(--pane-color, var(--accent));
-  color: var(--pane-color, var(--accent));
-}
-
-.game-ref-duo .game-ref-narrow-only {
-  display: block;
-}
-
-.game-ref-duo .game-ref-column-inactive,
-.game-ref-duo .game-ref-wide-only {
-  display: none;
-}
-
 .game-ref-duo .game-ref-body {
   flex: none;
-}
-
-.game-ref-duo .game-ref-cards,
-.game-ref-duo .game-ref-cards-split {
-  display: flex;
-  flex-direction: column;
-  height: auto;
-}
-
-.game-ref-duo .game-ref-column {
-  height: auto;
   overflow: visible;
   padding-right: 0;
 }
