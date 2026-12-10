@@ -1,6 +1,7 @@
 /*
-  게임 카드는 실제 플레이 중 참조용이라 항상 어두운 배경 UI로 고정한다.
-  (사이트 전체 라이트/다크 테마와 무관하게, 참고 이미지의 룩앤필을 그대로 따름)
+  게임 카드의 색은 전부 아래 --gc-* 변수로 정한다. 기본값은 어두운 카드이고, 기기가 라이트 모드면
+  맨 아래의 라이트 값으로 바뀐다. 내보내기 이미지(.roster-export-sheet)는 배경이 항상 어두우므로
+  그 안의 카드는 라이트 모드에서도 어두운 값을 그대로 쓴다.
 */
 .game-card {
   --gc-bg: #12131a;
@@ -1060,4 +1061,23 @@
 .card-weapon-row-dim .card-weapon-name,
 .card-weapon-row-dim td {
   color: var(--gc-text-disabled);
+}
+
+/* 라이트 모드의 카드 색. 강조색은 흰 배경에서도 읽히도록 다크 모드보다 한 단계 진하게 쓴다 */
+@media (prefers-color-scheme: light) {
+  .game-card:not(.roster-export-sheet .game-card) {
+    --gc-bg: #ffffff;
+    --gc-bg-raised: #f4f5f8;
+    --gc-border: #d9dce3;
+    --gc-text: #1f2330;
+    --gc-text-dim: #6b7080;
+    --gc-text-disabled: #b4b8c3;
+    --gc-blue: #3b82f6;
+    --gc-green: #16a34a;
+    --gc-yellow: #d99a0b;
+    --gc-orange: #ea580c;
+    --gc-red: #dc2626;
+    --gc-purple: #9333ea;
+    --gc-keyword: #0d9488;
+  }
 }

@@ -272,7 +272,7 @@ code {
 }
 
 .keyword-search-result:hover {
-  background: var(--bg-raised, rgba(255, 255, 255, 0.06));
+  background: color-mix(in srgb, var(--text-h) 6%, transparent);
 }
 
 .keyword-search-result-faq {
