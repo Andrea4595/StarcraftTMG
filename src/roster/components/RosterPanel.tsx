@@ -25,6 +25,7 @@ import {
 } from '../rosterCalc'
 import { BudgetGauge, gasGaugeSegments, mineralGaugeSegments } from './BudgetGauge'
 import { UnitEntryRow } from './UnitEntryRow'
+import { ScenarioCardsSection } from './ScenarioCardsSection'
 import { TacticalCardModal } from './TacticalCardModal'
 import { UnitModal } from './UnitModal'
 import { UnitConfigureView } from './UnitConfigureView'
@@ -34,7 +35,6 @@ import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
 import { FactionCardStep, GroupCardChoice } from './FactionCardStep'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
-import { ScenarioCardsSection } from './ScenarioCardsSection'
 
 type ModalState =
   | { kind: 'tactical'; focusCardId?: string }
