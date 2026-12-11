@@ -1,0 +1,720 @@
+/* 임무·전장 카드(시나리오 카드): 로스터의 카드 칸, 카드 상세, 게임 준비(드래프트), 플레이 모드 요약 줄 */
+
+.scenario-scale-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.scenario-wave-badge {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+/* ── 로스터 편집 화면 ── */
+.scenario-roster-rows {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scenario-roster-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.scenario-roster-label {
+  flex: 0 0 auto;
+  min-width: 84px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.scenario-roster-count {
+  font-weight: 400;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.scenario-roster-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.scenario-roster-chip {
+  font-size: 13px;
+  padding: 4px 6px 4px 10px;
+}
+
+/* ── 카드 고르기 목록 ── */
+.scenario-pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scenario-pick-list li {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.scenario-pick-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scenario-pick-row:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.scenario-pick-row-on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.scenario-pick-check {
+  flex: 0 0 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.scenario-pick-row-on .scenario-pick-check {
+  border-color: var(--accent);
+}
+
+.scenario-pick-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scenario-pick-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.scenario-pick-sub {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.btn.scenario-pick-view {
+  flex: 0 0 auto;
+}
+
+/* ── 카드 상세 ── */
+.scenario-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-h);
+}
+
+.scenario-card + .scenario-card {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.scenario-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.scenario-card-name {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.scenario-mission-stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.scenario-stat b {
+  color: var(--text-h);
+  font-size: 14px;
+}
+
+.scenario-section {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.scenario-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.scenario-text {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.scenario-text p {
+  margin: 0 0 4px;
+}
+
+.scenario-text p:last-child {
+  margin-bottom: 0;
+}
+
+.scenario-text strong {
+  color: var(--text-h);
+}
+
+.scenario-text-bullet {
+  position: relative;
+  padding-left: 14px;
+  margin-bottom: 2px;
+}
+
+.scenario-text-bullet::before {
+  content: '•';
+  position: absolute;
+  left: 3px;
+  color: var(--text);
+}
+
+.scenario-other-side {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* ── 전장 배치도 (SVG, 인치 단위) ── */
+.scenario-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+}
+
+.scenario-map-compact {
+  flex: 0 0 auto;
+  width: 54px;
+  height: 40px;
+  max-height: none;
+}
+
+.scenario-map-table {
+  fill: color-mix(in srgb, var(--text-h) 4%, transparent);
+}
+
+.scenario-map-border {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 0.35;
+}
+
+.scenario-map-compact .scenario-map-border {
+  stroke-width: 0.8;
+}
+
+.scenario-map-grid {
+  stroke: color-mix(in srgb, var(--text) 18%, transparent);
+  stroke-width: 0.12;
+}
+
+.scenario-map-center {
+  stroke: color-mix(in srgb, var(--text) 55%, transparent);
+  stroke-width: 0.2;
+  stroke-dasharray: 0.8 0.6;
+}
+
+.scenario-map-marker-num {
+  font-size: 2.2px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.scenario-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.scenario-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.scenario-legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.scenario-legend-swatch-red {
+  background: rgba(220, 38, 38, 0.45);
+  border-left: 3px solid #dc2626;
+}
+
+.scenario-legend-swatch-blue {
+  background: rgba(37, 99, 235, 0.45);
+  border-left: 3px solid #2563eb;
+}
+
+.scenario-legend-me {
+  color: var(--text-h);
+}
+
+.scenario-legend-note {
+  flex-basis: 100%;
+}
+
+.scenario-marker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  font-size: 13px;
+}
+
+@media (min-width: 520px) {
+  .scenario-marker-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.scenario-marker-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scenario-marker-dot {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  box-sizing: border-box;
+}
+
+.scenario-marker-dot-red {
+  color: #ef4444;
+}
+
+.scenario-marker-dot-blue {
+  color: #3b82f6;
+}
+
+.scenario-marker-dot-neutral {
+  color: #22c55e;
+}
+
+.scenario-marker-aff {
+  flex: 0 0 32px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* ── 게임 준비(드래프트) ── */
+.scenario-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.scenario-step {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  padding: 4px 2px;
+  border-radius: 6px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  white-space: nowrap;
+}
+
+.scenario-step-done {
+  color: var(--text-h);
+}
+
+.scenario-step-on {
+  color: #fff;
+  background: var(--accent);
+  font-weight: 700;
+}
+
+.scenario-draft-instruction {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-h);
+  margin-bottom: 4px;
+}
+
+.scenario-draft-sub {
+  font-size: 13px;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+
+.scenario-draft-empty {
+  font-size: 14px;
+  color: var(--text-h);
+  line-height: 1.6;
+}
+
+.scenario-draft-rosters {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scenario-draft-roster {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--pane-color, var(--border));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scenario-draft-roster-on {
+  border-color: var(--accent);
+  border-left-color: var(--pane-color, var(--accent));
+  background: var(--accent-bg);
+}
+
+.scenario-draft-roster-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.scenario-draft-roster-cards {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.scenario-draft-manual-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+  margin: 4px 0 6px;
+}
+
+.scenario-draft-manual-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 10px 0 6px;
+}
+
+.scenario-draft-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.scenario-draft-field-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.scenario-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.scenario-seg-btn {
+  min-width: 72px;
+  padding: 8px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scenario-seg-btn + .scenario-seg-btn {
+  border-left: 1px solid var(--border);
+}
+
+.scenario-seg-btn-on {
+  color: #fff;
+  background: var(--accent);
+}
+
+.scenario-seg-btn-red.scenario-seg-btn-on {
+  background: #dc2626;
+}
+
+.scenario-seg-btn-blue.scenario-seg-btn-on {
+  background: #2563eb;
+}
+
+.scenario-draft-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scenario-draft-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.scenario-draft-item-removed {
+  opacity: 0.45;
+}
+
+.scenario-draft-item-removed .scenario-draft-name {
+  text-decoration: line-through;
+}
+
+.scenario-draft-item-picked {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.scenario-owner-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.scenario-owner-tag-me {
+  background: var(--accent);
+}
+
+.scenario-owner-tag-op {
+  background: #64748b;
+}
+
+.scenario-draft-name {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  padding: 4px 0;
+  cursor: pointer;
+  text-decoration: underline dotted color-mix(in srgb, var(--text) 60%, transparent);
+  text-underline-offset: 3px;
+}
+
+.btn.scenario-draft-action {
+  flex: 0 0 auto;
+  min-width: 64px;
+  justify-content: center;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+.btn.scenario-draft-action-picked {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.btn.scenario-draft-undo {
+  margin-top: 10px;
+}
+
+.scenario-draft-footer {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn.scenario-draft-prev,
+.btn.scenario-draft-next,
+.btn.scenario-redo-btn {
+  justify-content: center;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+.btn.scenario-draft-prev {
+  flex: 0 0 auto;
+  min-width: 72px;
+}
+
+.btn.scenario-draft-next {
+  flex: 1;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.btn.scenario-draft-next:hover:not(:disabled) {
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.btn.scenario-redo-btn {
+  flex: 1;
+  width: 100%;
+}
+
+/* ── 플레이 모드 헤더 아래 요약 줄 ── */
+.scenario-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.scenario-bar-empty {
+  justify-content: center;
+  border-style: dashed;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.scenario-bar-color {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.scenario-bar-color-red {
+  background: #dc2626;
+}
+
+.scenario-bar-color-blue {
+  background: #2563eb;
+}
+
+.scenario-bar-item {
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.scenario-bar-label {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text);
+}
+
+.scenario-bar-value {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn.scenario-draft-manual-toggle {
+  width: 100%;
+  justify-content: center;
+  padding: 8px 12px;
+  font-size: 13px;
+}

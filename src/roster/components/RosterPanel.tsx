@@ -34,6 +34,7 @@ import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
 import { FactionCardStep, GroupCardChoice } from './FactionCardStep'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
+import { ScenarioCardsSection } from './ScenarioCardsSection'
 
 type ModalState =
   | { kind: 'tactical'; focusCardId?: string }
@@ -569,6 +570,8 @@ function RosterPanelBody({
           </div>
         </>
       )}
+
+      <ScenarioCardsSection roster={roster} />
 
       {modal?.kind === 'tactical' && (
         <TacticalCardModal

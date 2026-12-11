@@ -12,6 +12,7 @@ import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
+import { ScenarioBar } from './ScenarioBar'
 import '../gameReference.css'
 
 /** '전체 복구'를 한 번 누른 뒤 두 번째 누름을 기다리는 시간 */
@@ -52,10 +53,12 @@ function RestoreAllButton({ roster, consumedCount }: { roster: Roster; consumedC
 }
 
 function GameReferencePane({
+  races,
   race,
   roster,
   actions,
 }: {
+  races: RaceData[]
   race: RaceData
   roster: Roster
   /** 헤더 오른쪽 '초기화' 버튼 뒤에 붙는 버튼들 (한 로스터만 볼 때의 나란히 보기/닫기) */
@@ -124,8 +127,8 @@ function GameReferencePane({
               onClick={() => {
                 if (window.confirm(
                     t(
-                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모)을 모두 초기화할까요?',
-                      'Reset all play records for this game (unit spawns/deaths, used cards)?',
+                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모, 임무·전장)을 모두 초기화할까요?',
+                      'Reset all play records for this game (unit spawns/deaths, used cards, mission & deployment)?',
                     ),
                   )) {
                   store.resetGameState(roster.id)
@@ -137,6 +140,7 @@ function GameReferencePane({
             {actions}
           </div>
         </div>
+        <ScenarioBar races={races} roster={roster} />
       </div>
 
       {/*
@@ -317,6 +321,7 @@ export function GameReferencePage({
     return (
       <>
         <GameReferencePane
+          races={races}
           race={race}
           roster={roster}
           actions={
@@ -361,7 +366,7 @@ export function GameReferencePage({
       </div>
       <div className="game-ref-duo-panes">
         {panes.map((p) => (
-          <GameReferencePane key={p.roster.id} race={p.race} roster={p.roster} />
+          <GameReferencePane key={p.roster.id} races={races} race={p.race} roster={p.roster} />
         ))}
       </div>
       {picker}
