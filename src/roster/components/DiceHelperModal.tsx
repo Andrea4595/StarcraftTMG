@@ -276,7 +276,7 @@ function loadMode(): Mode {
 }
 
 /** 크게 그린 주사위 하나. 누를 때마다 새 눈이 나온다. value가 null이면 아직 굴리지 않은 빈 면 */
-function BigDie({ value, color, label, onRoll }: {
+export function BigDie({ value, color, label, onRoll }: {
   value: number | null
   color?: string
   label: string
