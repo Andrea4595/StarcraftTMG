@@ -527,51 +527,29 @@ code {
   background: color-mix(in srgb, var(--text-h) 5%, transparent);
 }
 
-/* FAQ 표시: FAQ가 바꾸거나 분명히 한 능력 이름 옆의 작은 칩, 키워드 오른쪽 위의 점 */
+/* 능력 설명 아래 오른쪽의 작은 FAQ 링크. 눈에 띄지 않게 흐린 글자로 둔다 */
 .faq-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
+  display: block;
+  margin: 6px 0 0 auto;
+  padding: 2px 0;
+  border: none;
+  background: none;
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.2;
-  padding: 4px 10px 4px 4px;
-  border: 1px solid var(--accent-border);
-  border-radius: 6px;
-  background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--text);
+  opacity: 0.6;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.faq-mark-tag {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: var(--bg, #fff);
+.faq-mark:hover {
+  opacity: 1;
 }
 
-.keyword-has-faq::after {
-  content: '';
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-left: 2px;
-  border-radius: 50%;
-  background: var(--accent);
-  vertical-align: super;
-}
-
-/* 이미지 내보내기에는 FAQ 표시를 넣지 않는다 */
 .roster-export-sheet .faq-mark {
   display: none;
-}
-
-.roster-export-sheet .keyword-has-faq::after {
-  content: none;
 }
 
 .faq-linked {

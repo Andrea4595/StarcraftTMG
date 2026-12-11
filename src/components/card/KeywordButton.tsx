@@ -44,7 +44,7 @@ export function KeywordButton({
     <>
       <button
         type="button"
-        className={faqForKeyword(entry.id).length > 0 ? `${className} keyword-has-faq` : className}
+        className={className}
         onClick={(e) => {
           e.stopPropagation()
           setOpen(true)

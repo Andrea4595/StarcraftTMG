@@ -139,7 +139,7 @@ export function FaqItemList({ items }: { items: FaqItem[] }) {
 }
 
 /**
- * 능력 설명 아래에 붙는 'FAQ' 버튼. 누르면 그 능력을 다루는 FAQ 문항만 모아 모달로 보여 준다.
+ * 능력 설명 아래 오른쪽에 붙는 작은 'FAQ' 링크. 누르면 그 능력을 다루는 FAQ 문항만 모아 모달로 보여 준다.
  * 연결된 문항이 없으면 아무것도 그리지 않는다. 이미지 내보내기에서는 CSS로 숨긴다.
  */
 export function FaqMarkButton({ title, items }: { title: string; items: FaqItem[] }) {
@@ -158,8 +158,7 @@ export function FaqMarkButton({ title, items }: { title: string; items: FaqItem[
         aria-label={t(`${title} 관련 FAQ ${items.length}개`, `${items.length} FAQ entries about ${title}`)}
         title={t('FAQ로 바뀌거나 분명해진 내용이 있습니다', 'Changed or clarified by the FAQ')}
       >
-        <span className="faq-mark-tag">FAQ</span>
-        {t(`관련 문항 ${items.length}개`, `${items.length} FAQ ${items.length === 1 ? 'entry' : 'entries'} on this ability`)}
+        FAQ
       </button>
       {open && (
         <span onClick={(e) => e.stopPropagation()}>
