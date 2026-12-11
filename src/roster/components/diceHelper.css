@@ -76,22 +76,12 @@
   filter: grayscale(1);
 }
 
-/* 상성 표시: 빨간 테두리 + 오른쪽 위 점 */
+/* 상성 표시: 빨간 테두리 (점은 눈금과 헷갈려서 쓰지 않는다) */
 .dice-die.is-surge {
   border-color: #dc2626;
   box-shadow: inset 0 0 0 1.5px #dc2626;
 }
 
-.dice-die.is-surge::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #dc2626;
-}
 
 /* 방어 굴림에서 굴리지 않고 고정된 상성 주사위는 굴림 애니메이션을 하지 않는다 */
 .dice-die.is-fixed {
@@ -181,4 +171,33 @@
 
 .modal-panel-narrow.dice-modal {
   max-width: 520px;
+}
+
+/* 눈금(점) 주사위 면: 3×3 격자에 점을 찍는다 */
+.dice-face {
+  width: 76%;
+  height: 76%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+}
+
+.dice-face > span {
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.dice-face > .dice-pip {
+  background: currentColor;
+}
+
+.dice-die {
+  border-radius: 18%;
+}
+
+.dice-surge-toggle.is-result .dice-face {
+  width: 70%;
+  height: 70%;
 }

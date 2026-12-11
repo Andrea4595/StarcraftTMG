@@ -49,6 +49,28 @@ const INITIAL: DiceState = {
   rollId: 0,
 }
 
+/** 3×3 칸(0~8) 중 눈금이 찍히는 자리. 진짜 주사위 배치를 따른다 */
+const PIPS: Record<number, number[]> = {
+  1: [4],
+  2: [2, 6],
+  3: [2, 4, 6],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+}
+
+/** 숫자 대신 눈금으로 그린 주사위 면 */
+function DieFace({ value }: { value: number }) {
+  const on = PIPS[value] ?? []
+  return (
+    <span className="dice-face" data-value={value} aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => (
+        <span key={i} className={on.includes(i) ? 'dice-pip' : undefined} />
+      ))}
+    </span>
+  )
+}
+
 const d6 = () => Math.floor(Math.random() * 6) + 1
 const rollSorted = (n: number) => Array.from({ length: n }, d6).sort((a, b) => b - a)
 
@@ -145,6 +167,7 @@ function Die({
   return (
     <button
       type="button"
+      aria-label={String(value)}
       className={`dice-die ${dim ? 'is-dim' : ''} ${surge ? 'is-surge' : ''} ${fixed ? 'is-fixed' : ''}`}
       onPointerDown={onPointerDown}
       onPointerUp={clear}
@@ -163,7 +186,7 @@ function Die({
         onLongPress()
       }}
     >
-      <span className="dice-die-value">{value}</span>
+      <DieFace value={value} />
     </button>
   )
 }
@@ -294,7 +317,9 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
           </div>
           {s.stage === 'hit' && s.surgeValue !== null && (
             <div className="dice-surge-row">
-              <span key={s.rollId} className="dice-die dice-surge-toggle is-on is-result">{s.surgeValue}</span>
+              <span key={s.rollId} className="dice-die dice-surge-toggle is-on is-result" aria-label={String(s.surgeValue)}>
+                <DieFace value={s.surgeValue} />
+              </span>
               <span className="dice-surge-label">{t('상성 주사위', 'Surge die')}</span>
             </div>
           )}
