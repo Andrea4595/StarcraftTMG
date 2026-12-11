@@ -6,10 +6,10 @@ import { KeywordList } from './KeywordText'
 import { AbilitiesSection, type UpgradeToggleState } from './AbilitiesSection'
 import { formatScaledCost } from './costDisplay'
 import { localizeTag } from './tagLabels'
+import { unitTypeLabel } from './gameTerms'
 import { useLang, useLocalize } from '../../LangContext'
 import { unitForLabelResolver, unitRequiredFactionCardId } from '../../roster/rosterCalc'
 import { WaveBadge } from './WaveBadge'
-import { unitTypeLabel } from './gameTerms'
 
 export function UnitCardView({
   unit,
