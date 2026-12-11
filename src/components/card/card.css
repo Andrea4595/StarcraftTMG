@@ -685,6 +685,17 @@
   flex: 0 0 auto;
 }
 
+/*
+  업그레이드 비용(PTS) 상자와 능력 유형 배지는 글자 크기·안쪽 여백·테두리가 달라 높이가 제각각이었다.
+  둘 다 줄 높이를 꽉 채우게 늘리고 글자는 세로 가운데에 두어 같은 높이로 맞춘다.
+*/
+.card-rule-ability-right > .card-pts-badge,
+.card-rule-ability-right > .card-badge {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+}
+
 .card-rule-ability-name {
   font-weight: 700;
 }
