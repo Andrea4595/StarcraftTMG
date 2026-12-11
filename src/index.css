@@ -397,3 +397,92 @@ code {
   background: var(--accent);
   color: #fff;
 }
+
+/* 키워드 검색의 룰북 결과: 번호·제목 한 줄 + 본문 일치 부분 한 줄 */
+.keyword-search-rule-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.keyword-search-rule-snippet {
+  font-size: 11px;
+  opacity: 0.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 룰북 섹션 모달 */
+.modal-panel-rulebook {
+  max-width: 720px;
+}
+
+.rulebook-meta {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.rulebook-link {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rulebook-body {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 165%;
+}
+
+.rulebook-body p {
+  margin: 0 0 10px;
+}
+
+.rulebook-body .rulebook-bullet {
+  padding-left: 1em;
+  text-indent: -0.8em;
+  margin-bottom: 6px;
+}
+
+.rulebook-subhead {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.rulebook-body mark {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.rulebook-empty {
+  opacity: 0.75;
+}
+
+.rulebook-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.rulebook-nav .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.rulebook-nav .btn:last-child {
+  text-align: right;
+}

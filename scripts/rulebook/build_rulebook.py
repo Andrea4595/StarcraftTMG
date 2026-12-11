@@ -1,0 +1,185 @@
+"""
+룰북 PDF를 섹션(목차 번호) 단위 JSON으로 만든다. 
+
+  python3 scripts/rulebook/build_rulebook.py <rulebook.pdf> <en|ko> <out.json>
+
+필요: pip install pdfminer.six
+결과: src/data/rulebook/<lang>.json (앱은 검색할 때만 이 파일을 불러온다)
+- 다단 레이아웃이라 pdfminer의 텍스트 박스를 단(x 위치)별로 모아 위→아래로 읽는다.
+- 제목 글자 크기(본문보다 큼)이면서 "8.9.4 ..." 꼴인 줄을 섹션 시작으로 본다. 목차 순서보다 앞선 번호(표·여백에
+  다시 나오는 번호)는 무시한다.
+- 11장(키워드 용어집)은 항목마다 따로 나눈다(번호는 "11").
+- 본문: 문단은 빈 줄, 소제목은 "### ", 글머리표는 "• "로 남긴다.
+"""
+import json
+import re
+import sys
+from pdfminer.high_level import extract_pages
+from pdfminer.layout import LAParams, LTChar, LTTextBox, LTTextLine
+
+SECTION_RE = re.compile(r"^(\d+(?:\.\d+)+)\s+(\S.*)$")
+CHAPTER_RE = {"en": re.compile(r"^PART (\d+):\s*(.*)$"), "ko": re.compile(r"^(\d+)장:\s*(.*)$")}
+SKIP_RE = re.compile(r"^(BACK TO TABLE OF CONTENTS|목차로 돌아가기)$|©")
+GLOSSARY = "11"
+FIRST_BODY_PAGE = 7
+BODY_MAX = 9.4      # 본문 글자 크기 상한
+SECTION_MIN = 9.8   # 섹션·소제목 글자 크기 하한
+
+
+def first_char(line):
+    for c in line:
+        if isinstance(c, LTChar) and c.get_text().strip():
+            return c.fontname.split("+")[-1], round(c.size, 1)
+    return "", 0.0
+
+
+def page_lines(path):
+    params = LAParams(line_margin=0.6, boxes_flow=None)
+    for pi, page in enumerate(extract_pages(path, laparams=params)):
+        pno = pi + 1
+        W, H = page.width, page.height
+        boxes = [
+            b for b in page
+            if isinstance(b, LTTextBox) and b.x0 >= 0 and b.x1 <= W + 1
+            and b.y0 >= 0 and b.y1 <= H + 1 and b.get_text().strip()
+        ]
+        normal = [b for b in boxes if b.width <= 300]
+        wide = [b for b in boxes if b.width > 300]
+        cols = []
+        for x in sorted(set(round(b.x0) for b in normal)):
+            if cols and x - cols[-1][-1] < 40:
+                cols[-1].append(x)
+            else:
+                cols.append([x])
+
+        def col(b):
+            for i, c in enumerate(cols):
+                if c[0] - 1 <= round(b.x0) <= c[-1] + 1:
+                    return i
+            return 0
+
+        ordered = sorted(normal, key=lambda b: (col(b), H - b.y1)) + sorted(wide, key=lambda b: H - b.y1)
+        for bi, b in enumerate(ordered):
+            for line in b:
+                if not isinstance(line, LTTextLine):
+                    continue
+                # 글리프 대응이 없는 문자(�, 사설 영역)는 버린다
+                text = re.sub(r"[\ufffd\ue000-\uf8ff]", "", line.get_text())
+                text = re.sub(r"\s+", " ", text).strip()
+                if not text:
+                    continue
+                font, size = first_char(line)
+                yield {"page": pno, "box": bi, "col": col(b) if b.width <= 300 else -1,
+                       "y": H - line.y1, "font": font, "size": size, "text": text}
+
+
+def num_key(num):
+    return tuple(int(p) for p in num.split("."))
+
+
+def build(path, lang):
+    sections = []
+    cur = None
+    last_key = (0,)
+    seen = set()
+    pending_title = None  # 제목이 두 줄로 나뉜 경우 이어 붙이기
+    prev_box = None
+    prev = None
+    para = []
+
+    def flush_para():
+        nonlocal para
+        if cur is not None and para:
+            # 한국어는 낱말 중간에서도 줄이 바뀌지만 구분할 수 없어 공백으로 잇는다. 검색은 공백을 무시한다.
+            text = para[0]
+            for nxt in para[1:]:
+                text = text + " " + nxt
+            cur["paras"].append(text)
+        para = []
+
+    def start(num, title, page, key=None):
+        nonlocal cur
+        flush_para()
+        cur = {"key": key or num, "num": num, "title": title.strip(), "page": page, "paras": []}
+        sections.append(cur)
+
+    for ln in page_lines(path):
+        if ln["page"] < FIRST_BODY_PAGE:
+            continue
+        t = ln["text"]
+        if SKIP_RE.search(t) or ln["font"].startswith("Geogrotesque") or re.fullmatch(r"\d{1,4}", t):
+            continue
+        if lang == "ko" and ln["font"].startswith(("Gineso-Nor", "NotoSans-Condensed")) \
+                and not re.search(r"[가-힣]", t):
+            continue  # 한국어판에 남아 있는 영문 레이어
+        size = ln["size"]
+
+        if pending_title and ln["box"] == pending_title["box"] and ln["page"] == pending_title["page"] \
+                and abs(size - pending_title["size"]) < 0.3 and pending_title["lines"] < 3 \
+                and not SECTION_RE.match(t) and (lang == "en" or pending_title["chapter"]):
+            cur["title"] = (cur["title"] + " " + t).strip()
+            pending_title["lines"] += 1
+            continue
+        pending_title = None
+
+        m_ch = CHAPTER_RE[lang].match(t)
+        m_sec = SECTION_RE.match(t)
+        if m_ch and size >= 12:
+            num = m_ch.group(1)
+            k = (int(num),)
+            if k > last_key and num not in seen:
+                seen.add(num)
+                last_key = k
+                start(num, m_ch.group(2), ln["page"])
+                pending_title = {"box": ln["box"], "page": ln["page"], "size": size, "lines": 0, "chapter": True}
+                prev_box = ln["box"]
+                continue
+        if m_sec and size >= SECTION_MIN:
+            num = m_sec.group(1)
+            k = num_key(num)
+            if k > last_key and num not in seen:
+                seen.add(num)
+                last_key = k
+                start(num, m_sec.group(2), ln["page"])
+                pending_title = {"box": ln["box"], "page": ln["page"], "size": size, "lines": 1, "chapter": False}
+                prev_box = ln["box"]
+                continue
+        if cur is None:
+            continue
+        # 용어집 항목: 11장 안의 소제목 크기 줄
+        if cur["num"] == GLOSSARY and size >= SECTION_MIN and size < 12:
+            start(GLOSSARY, t, ln["page"], key=f"{GLOSSARY}:{t}")
+            prev_box = ln["box"]
+            continue
+        if size >= SECTION_MIN and size < 12.5 and len(t) < 60:
+            flush_para()
+            cur["paras"].append("### " + t)
+            prev_box = ln["box"]
+            continue
+        bullet = ln["font"].startswith("Wingdings") and t.startswith("X ")
+        if bullet:
+            t = "• " + t[2:]
+        same_flow = prev is not None and prev["page"] == ln["page"] and prev["col"] == ln["col"]
+        gap = same_flow and ln["y"] - prev["y"] > size * 2.0
+        if bullet or t.startswith("• ") or gap or (same_flow and ln["y"] < prev["y"]) \
+                or re.match(r"^\d+\.\s", t):
+            flush_para()
+        para.append(t)
+        prev = ln
+        prev_box = ln["box"]
+    flush_para()
+
+    out = []
+    for s in sections:
+        body = "\n\n".join(p for p in s["paras"] if p.strip())
+        out.append({"key": s["key"], "num": s["num"], "title": s["title"], "page": s["page"], "body": body})
+    return out
+
+
+if __name__ == "__main__":
+    pdf, lang, out = sys.argv[1:4]
+    sections = build(pdf, lang)
+    data = {"lang": lang, "source": pdf.split("/")[-1], "sections": sections}
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"{len(sections)} sections -> {out}")
