@@ -297,13 +297,18 @@
 }
 
 /* 플레이 화면 헤더의 주사위 아이콘 버튼 */
-.dice-open-btn {
+.btn.dice-open-btn {
   display: inline-flex;
   align-self: stretch;
+  padding-top: 0;
+  padding-bottom: 0;
   align-items: center;
   justify-content: center;
 }
 
 .dice-icon {
   display: block;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
 }
