@@ -92,17 +92,30 @@ export function RulebookModal({
       {section && (
         <div className="rulebook-body">
           {section.body ? (
-            section.body.split('\n\n').map((para, i) =>
-              para.startsWith('### ') ? (
-                <h4 key={i} className="rulebook-subhead">
-                  {renderPara(para.slice(4))}
-                </h4>
-              ) : (
+            section.body.split('\n\n').map((para, i) => {
+              if (para.startsWith('### '))
+                return (
+                  <h4 key={i} className="rulebook-subhead">
+                    {renderPara(para.slice(4))}
+                  </h4>
+                )
+              if (para.startsWith('> ')) {
+                // 여백 글(디자이너 노트·아바투르의 조언·참고)과 그림 설명은 본문과 구분되는 글상자로
+                const text = para.slice(2)
+                const label = text.match(NOTE_LABEL)
+                return (
+                  <aside key={i} className="rulebook-note">
+                    {label && <strong className="rulebook-note-label">{label[1]}</strong>}
+                    {renderPara(label ? text.slice(label[0].length) : text)}
+                  </aside>
+                )
+              }
+              return (
                 <p key={i} className={para.startsWith('• ') ? 'rulebook-bullet' : undefined}>
                   {renderPara(para)}
                 </p>
-              ),
-            )
+              )
+            })
           ) : (
             <p className="rulebook-empty">{t('본문 없이 아래 항목들로 이어집니다.', 'This section continues in its sub-sections.')}</p>
           )}
@@ -119,6 +132,9 @@ export function RulebookModal({
     </Modal>
   )
 }
+
+/** 글상자 머리말. 머리말만 굵게 따로 보여 준다 */
+const NOTE_LABEL = /^(디자이너 노트|아바투르의 조언|참고|핵심 규칙|DESIGNER[’']S NOTE|Abathur[’']s TIP|NOTE|IMPORTANT)\s*:?\s*/
 
 /** 공백을 무시하고 검색어를 찾아 <mark>로 감싼다 (한국어 본문은 낱말 중간에 공백이 낄 수 있다) */
 function highlightText(text: string, query?: string): ReactNode {

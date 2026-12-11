@@ -9,7 +9,7 @@
 - 제목 글자 크기(본문보다 큼)이면서 "8.9.4 ..." 꼴인 줄을 섹션 시작으로 본다. 목차 순서보다 앞선 번호(표·여백에
   다시 나오는 번호)는 무시한다.
 - 11장(키워드 용어집)은 항목마다 따로 나눈다(번호는 "11").
-- 본문: 문단은 빈 줄, 소제목은 "### ", 글머리표는 "• "로 남긴다.
+- 본문: 문단은 빈 줄, 소제목은 "### ", 글머리표는 "• ", 여백 글(디자이너 노트 등)·그림 설명은 "> "로 남긴다.
 """
 import json
 import re
@@ -21,6 +21,10 @@ SECTION_RE = re.compile(r"^(\d+(?:\.\d+)+)\s+(\S.*)$")
 CHAPTER_RE = {"en": re.compile(r"^PART (\d+):\s*(.*)$"), "ko": re.compile(r"^(\d+)장:\s*(.*)$")}
 SKIP_RE = re.compile(r"^(BACK TO TABLE OF CONTENTS|목차로 돌아가기)$|©")
 GLOSSARY = "11"
+# 여백 글·그림 설명에만 쓰는 글꼴 (한국어판 가는 글꼴, 영문판 기울임·초압축)
+NOTE_FONTS = ("NotoSansKR-Thin", "NotoSans-ExtraCondensed", "NotoSans-CondensedItalic")
+# 여백 글 머리말. 여기서 새 글상자(> 문단)를 시작한다
+NOTE_LABEL_RE = re.compile(r"^(디자이너 노트|아바투르의 조언|참고|핵심 규칙|DESIGNER[’']S NOTE|Abathur[’']s TIP|NOTE|IMPORTANT)\b\s*:?")
 FIRST_BODY_PAGE = 7
 BODY_MAX = 9.4      # 본문 글자 크기 상한
 SECTION_MIN = 9.8   # 섹션·소제목 글자 크기 하한
@@ -60,6 +64,11 @@ def page_lines(path):
 
         ordered = sorted(normal, key=lambda b: (col(b), H - b.y1)) + sorted(wide, key=lambda b: H - b.y1)
         for bi, b in enumerate(ordered):
+            # 여백 글(디자이너 노트·아바투르의 조언·참고)과 그림 설명: 바깥 여백 단이거나
+            # 이런 글에만 쓰는 글꼴(NOTE_FONTS)로 된 글상자
+            lines = [l for l in b if isinstance(l, LTTextLine) and l.get_text().strip()]
+            note_fonts = sum(first_char(l)[0].startswith(NOTE_FONTS) for l in lines)
+            note = b.x0 > W * 0.7 or note_fonts * 2 > len(lines)
             for line in b:
                 if not isinstance(line, LTTextLine):
                     continue
@@ -69,7 +78,7 @@ def page_lines(path):
                 if not text:
                     continue
                 font, size = first_char(line)
-                yield {"page": pno, "box": bi, "col": col(b) if b.width <= 300 else -1,
+                yield {"page": pno, "box": bi, "note": note, "col": col(b) if b.width <= 300 else -1,
                        "y": H - line.y1, "font": font, "size": size, "text": text}
 
 
@@ -86,6 +95,7 @@ def build(path, lang):
     prev_box = None
     prev = None
     para = []
+    para_note = False
 
     def flush_para():
         nonlocal para
@@ -94,7 +104,7 @@ def build(path, lang):
             text = para[0]
             for nxt in para[1:]:
                 text = text + " " + nxt
-            cur["paras"].append(text)
+            cur["paras"].append(("> " + text) if para_note else text)
         para = []
 
     def start(num, title, page, key=None):
@@ -109,6 +119,10 @@ def build(path, lang):
         t = ln["text"]
         if SKIP_RE.search(t) or ln["font"].startswith("Geogrotesque") or re.fullmatch(r"\d{1,4}", t):
             continue
+        if lang == "ko":
+            t = re.sub(r"^Abathur[’']s TIP\s*", "", t)  # 한국어 머리말 앞에 남은 영문 머리말
+            if not t:
+                continue
         if lang == "ko" and ln["font"].startswith(("Gineso-Nor", "NotoSans-Condensed")) \
                 and not re.search(r"[가-힣]", t):
             continue  # 한국어판에 남아 있는 영문 레이어
@@ -161,9 +175,13 @@ def build(path, lang):
             t = "• " + t[2:]
         same_flow = prev is not None and prev["page"] == ln["page"] and prev["col"] == ln["col"]
         gap = same_flow and ln["y"] - prev["y"] > size * 2.0
+        note = ln["note"] or bool(NOTE_LABEL_RE.match(t))
+        if para_note and not note and ln["box"] == prev_box and not gap and not bullet:
+            note = True  # 본문 글상자 안의 "참고:" 문단은 다음 줄도 이어진다
         if bullet or t.startswith("• ") or gap or (same_flow and ln["y"] < prev["y"]) \
-                or re.match(r"^\d+\.\s", t):
+                or re.match(r"^\d+\.\s", t) or note != para_note or NOTE_LABEL_RE.match(t):
             flush_para()
+        para_note = note
         para.append(t)
         prev = ln
         prev_box = ln["box"]
@@ -171,7 +189,15 @@ def build(path, lang):
 
     out = []
     for s in sections:
-        body = "\n\n".join(p for p in s["paras"] if p.strip())
+        # 머리말만 있는 글상자("아바투르의 조언:")는 바로 뒤 글상자와 합친다
+        paras = []
+        for p in s["paras"]:
+            if paras and paras[-1].startswith("> ") and p.startswith("> ") \
+                    and NOTE_LABEL_RE.fullmatch(paras[-1][2:].strip()):
+                paras[-1] = paras[-1].rstrip() + " " + p[2:]
+            else:
+                paras.append(p)
+        body = "\n\n".join(p for p in paras if p.strip())
         out.append({"key": s["key"], "num": s["num"], "title": s["title"], "page": s["page"], "body": body})
     return out
 
