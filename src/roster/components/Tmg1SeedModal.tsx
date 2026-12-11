@@ -41,15 +41,15 @@ export function Tmg1SeedModal({ race, roster, onClose }: { race: RaceData; roste
           `${loc(n.name)} - ${loc(n.upgrade)}: upgrade not in that builder, left out.`,
         )
       case 'limitAdjusted':
-        return t(`미네랄 한도 ${n.from} → ${n.to} (그쪽은 10 단위만 받습니다).`, `Mineral limit ${n.from} → ${n.to} (must be a multiple of 10 there).`)
+        return t(`광물 한도 ${n.from} → ${n.to} (그쪽은 10 단위만 받습니다).`, `Mineral limit ${n.from} → ${n.to} (must be a multiple of 10 there).`)
     }
   }
 
   const failText = (reason: 'noFaction' | 'factionMissing' | 'noUnits') =>
     reason === 'noFaction'
-      ? t('세력 카드를 먼저 고르세요.', 'Pick a faction card first.')
+      ? t('진영 카드를 먼저 고르세요.', 'Pick a faction card first.')
       : reason === 'factionMissing'
-        ? t('이 세력 카드는 그쪽 빌더에 없어 시드를 만들 수 없습니다.', "This faction card isn't in that builder, so no seed can be made.")
+        ? t('이 진영 카드는 그쪽 빌더에 없어 시드를 만들 수 없습니다.', "This faction card isn't in that builder, so no seed can be made.")
         : t('그쪽으로 옮길 수 있는 유닛이 없습니다.', 'No units can be carried over to that builder.')
 
   return (

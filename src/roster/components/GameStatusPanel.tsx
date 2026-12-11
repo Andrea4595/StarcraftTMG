@@ -130,11 +130,11 @@ export function SupplySummary({ race, roster }: { race: RaceData; roster: Roster
     <span
       className="game-ref-status-total"
       aria-label={t(
-        `서플 투입 ${deployed}, 대기 ${reserve}, 손실 ${lost}`,
+        `인구수: 전개 ${deployed}, 예비 병력 ${reserve}, 손실 ${lost}`,
         `Supply: ${deployed} deployed, ${reserve} in reserve, ${lost} lost`,
       )}
     >
-      {t('서플', 'Supply')}
+      {t('인구수', 'Supply')}
       <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
     </span>
   )
@@ -188,8 +188,8 @@ export function UnitButtonGrid({
             status === 'deployed'
               ? undefined
               : status === 'reserve'
-                ? t(`${name} (대기)`, `${name} (in reserve)`)
-                : t(`${name} (사망)`, `${name} (destroyed)`)
+                ? t(`${name} (예비 병력)`, `${name} (in reserve)`)
+                : t(`${name} (파괴됨)`, `${name} (destroyed)`)
           }
           onClick={() => onOpen({ kind: 'unit', entryId: entry.id })}
         >

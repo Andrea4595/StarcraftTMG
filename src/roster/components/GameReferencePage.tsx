@@ -45,8 +45,8 @@ function RestoreAllButton({ roster, consumedCount }: { roster: Roster; consumedC
       }}
     >
       {armed && consumedCount > 0
-        ? t('한 번 더 눌러 복구', 'Tap again to restore')
-        : `${t('전체 복구', 'Restore all')}${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
+        ? t('한 번 더 눌러 갱신', 'Tap again to refresh')
+        : `${t('전체 갱신', 'Refresh all')}${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
     </button>
   )
 }
@@ -124,7 +124,7 @@ function GameReferencePane({
               onClick={() => {
                 if (window.confirm(
                     t(
-                      '이번 게임의 플레이 기록(유닛 스폰/사망, 카드 소모)을 모두 초기화할까요?',
+                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모)을 모두 초기화할까요?',
                       'Reset all play records for this game (unit spawns/deaths, used cards)?',
                     ),
                   )) {

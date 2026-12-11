@@ -119,7 +119,7 @@ function MineralCapEditor({
       inputMode="numeric"
       min={0}
       step={50}
-      aria-label={t('광물 예산 직접 입력', 'Enter mineral budget')}
+      aria-label={t('광물 한도 직접 입력', 'Enter mineral limit')}
       autoFocus
       value={text}
       onFocus={(e) => e.currentTarget.select()}
@@ -226,8 +226,8 @@ export function RosterPanel({
       <div className="roster-top-row">
         <div className="roster-top-field">
           <ExpandablePicker
-            ariaLabel={t(`광물 예산: ${roster.mineralCap}`, `Mineral budget: ${roster.mineralCap}`)}
-            leading={<MineralIcon size={20} title={t('광물 예산', 'Mineral budget')} />}
+            ariaLabel={t(`광물 한도: ${roster.mineralCap}`, `Mineral limit: ${roster.mineralCap}`)}
+            leading={<MineralIcon size={20} title={t('광물 한도', 'Mineral limit')} />}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={MINERAL_CAP_PRESETS.map((preset) => ({ value: preset, label: preset }))}
             value={roster.mineralCap}
@@ -239,7 +239,7 @@ export function RosterPanel({
             custom={{
               active: !MINERAL_CAP_PRESETS.some((preset) => preset === roster.mineralCap),
               label: roster.mineralCap,
-              ariaLabel: t('광물 예산 직접 입력', 'Enter mineral budget'),
+              ariaLabel: t('광물 한도 직접 입력', 'Enter mineral limit'),
               icon: <span className="roster-icon roster-icon-pencil" aria-hidden="true" />,
               renderEditor: (done) => (
                 <MineralCapEditor
@@ -279,7 +279,7 @@ export function RosterPanel({
 
       {step === 'mineral' ? (
         <div className="roster-empty roster-step-hint">
-          {t('이번 게임의 광물 예산을 골라 주세요.', 'Choose the mineral budget for this game.')}
+          {t('이번 게임의 광물 한도를 골라 주세요.', 'Choose the mineral limit for this game.')}
         </div>
       ) : !race ? (
         <div className="roster-empty roster-step-hint">
@@ -353,7 +353,7 @@ function RosterPanelBody({
   return (
     <>
       {uniqueViolations.length > 0 && (
-        <div className="roster-warning">{t('Unique 중복', 'Duplicate Unique')}: {uniqueViolations.map(localize).join(', ')}</div>
+        <div className="roster-warning">{t('유일 중복', 'Duplicate Unique')}: {uniqueViolations.map(localize).join(', ')}</div>
       )}
       {exclusionViolations.length > 0 && (
         <div className="roster-warning">
