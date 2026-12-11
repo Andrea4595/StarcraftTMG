@@ -59,18 +59,18 @@
   text-shadow: 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);
 }
 
-/* 전술 카드 일러스트: 배경이 투명한 오려낸 그림이라 자르지 않고 위쪽 가운데에 통째로 두고 아래로 사라지게 한다 */
+/* 전술 카드 일러스트: 배경이 투명한 오려낸 그림이라 자르지 않고 카드 한가운데에 통째로 두고, 아래쪽 이름과 겹치는 부분만 살짝 흐린다 */
 .game-ref-grid-art-card {
-  top: 4px;
+  top: 15%;
   left: 0;
   right: 0;
-  height: 76%;
+  height: 70%;
   width: 100%;
   object-fit: contain;
-  object-position: center top;
+  object-position: center;
   opacity: 0.9;
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 95%);
-  mask-image: linear-gradient(to bottom, #000 45%, transparent 95%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 65%, transparent 100%);
 }
 
 /* 자원 네모·페이즈 아이콘이 그림 위에 얹혀도 또렷하게 */
