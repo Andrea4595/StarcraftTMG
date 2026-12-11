@@ -1,0 +1,53 @@
+/*
+  내보내기 이미지의 카드 아트 (공식 이미지 브랜치 전용). main과 겹치지 않도록 이 파일에만 둔다.
+  간소화 출력: 줄마다 오른쪽에 그림을 깔고 왼쪽(이름)으로 갈수록 사라지게 한다.
+*/
+.roster-export-simple-item.roster-export-simple-item-has-art {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 46px;
+  justify-content: center;
+}
+
+.roster-export-simple-art {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 유닛 사진: 줄 오른쪽 절반을 채우게 자른다. 폭 약 190px, 높이 46px → 사진 높이의 약 11.5%가 보인다 */
+.roster-export-simple-art-unit {
+  width: 48%;
+  object-fit: cover;
+  --crop-b: 0.115;
+  object-position: 50% clamp(0%, calc((var(--focus-y, 0.42) - var(--crop-b) * 0.5) / (1 - var(--crop-b)) * 100%), 100%);
+  opacity: 0.7;
+  -webkit-mask-image: linear-gradient(to left, #000 30%, transparent);
+  mask-image: linear-gradient(to left, #000 30%, transparent);
+}
+
+/* 전술 카드 일러스트: 배경이 투명한 오려낸 그림이라 자르지 않고 줄 왼쪽에 아이콘처럼 통째로 둔다
+   (로스터 화면의 전술 카드 칩과 같은 배치). 오른쪽의 자원 배지와 겹치지 않는다 */
+.roster-export-simple-item-has-art:has(> .roster-export-simple-art-card) {
+  padding-left: 66px;
+}
+
+.roster-export-simple-art-card {
+  top: 3px;
+  bottom: 3px;
+  left: 6px;
+  right: auto;
+  height: calc(100% - 6px);
+  width: 54px;
+  object-fit: contain;
+  object-position: center;
+}
+
+/* 그림 위에 걸치는 글자가 읽히도록 바탕색 빛을 두른다 */
+.roster-export-simple-item-has-art .roster-export-simple-item-row > span:not(.roster-export-resource-badge):not(.roster-export-supply) {
+  text-shadow: 0 0 2px #0c0d12, 0 0 4px #0c0d12, 0 0 8px #0c0d12;
+}

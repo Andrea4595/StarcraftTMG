@@ -5,6 +5,8 @@ import { localizeTag } from './tagLabels'
 import { tacticalCardRequiredFactionCardId } from '../../roster/rosterCalc'
 import { WaveBadge } from './WaveBadge'
 import { unitTypeLabel } from './gameTerms'
+import { cardImageUrl } from './cardImages'
+import './cardArt.css'
 
 export function TacticalCardView({
   card,
@@ -28,6 +30,7 @@ export function TacticalCardView({
       ? lang === 'en' ? `${card.gasPts} Gas` : `가스 ${card.gasPts}`
       : ''
   const requiredFactionTag = tacticalCardRequiredFactionCardId(card)
+  const art = cardImageUrl(card.id)
 
   return (
     <div className="game-card">
@@ -61,6 +64,8 @@ export function TacticalCardView({
             ))}
           </div>
         </div>
+        {/* 카드 일러스트: 자원·슬롯 목록 오른쪽 빈자리에 통째로 */}
+        {art && <img className="tactical-card-view-art" src={art} alt="" />}
       </div>
 
       <AbilitiesSection

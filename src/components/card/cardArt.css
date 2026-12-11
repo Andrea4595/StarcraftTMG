@@ -22,3 +22,26 @@ img.card-art-focus.card-art-detail { --crop-b: 0.6; }
   img.card-art-focus.card-art-side { --crop-b: 0.18; --crop-anchor: 0.6; }
   img.card-art-focus.card-art-detail { --crop-b: 0.28; --crop-anchor: 0.6; }
 }
+
+/* 전술 카드 상세(내보내기): 자원·슬롯 목록 오른쪽에 오려낸 일러스트를 통째로 */
+.tactical-card-view-art {
+  flex: 0 0 120px;
+  width: 120px;
+  max-height: 150px;
+  align-self: center;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
+}
+
+/* 내보내기 시트는 기기 폭과 상관없이 넓은 PC 배치다: 폰 화면에서 내보내도 유닛 사진을 위 배너가 아닌 왼쪽 칸으로 둔다 */
+.roster-export-sheet .card-art-detail-top {
+  display: flex;
+}
+
+.roster-export-sheet img.card-art-detail.card-art-focus {
+  width: 170px;
+  height: auto;
+  min-height: 180px;
+  --crop-b: 0.6;
+  --crop-anchor: 0.5;
+}

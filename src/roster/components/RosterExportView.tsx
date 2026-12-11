@@ -18,6 +18,22 @@ import { UnitCardView } from '../../components/card/UnitCardView'
 import { useLocalize, useT } from '../../LangContext'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { BudgetGauge, gasGaugeSegments, mineralGaugeSegments } from './BudgetGauge'
+import { cardImageFocus, cardImageUrl } from '../../components/card/cardImages'
+import '../cardArtExport.css'
+
+/** 간소화 출력 한 줄의 오른쪽에 까는 그림. 유닛은 사진(중심점 맞춰 자름), 카드는 오려낸 일러스트 */
+function SimpleRowArt({ id, kind }: { id: string; kind: 'unit' | 'card' }) {
+  const src = cardImageUrl(id)
+  if (!src) return null
+  return (
+    <img
+      className={`roster-export-simple-art roster-export-simple-art-${kind}`}
+      src={src}
+      alt=""
+      style={kind === 'unit' ? ({ '--focus-y': cardImageFocus(id) } as CSSProperties) : undefined}
+    />
+  )
+}
 
 export type ExportMode = 'detailed' | 'simple'
 
@@ -183,7 +199,8 @@ function SimpleBody({
       <div className="roster-export-section-title">{t('전술 카드', 'Tactical Cards')}</div>
       <ul className="roster-export-simple-list">
         {factionCard && (
-          <li className="roster-export-simple-item">
+          <li className="roster-export-simple-item roster-export-simple-item-has-art">
+            <SimpleRowArt id={factionCard.id} kind="card" />
             <div className="roster-export-simple-item-row">
               <span className="roster-export-simple-item-name">{localize(factionCard.name)}</span>
               <span className="roster-export-simple-item-upgrades">{t('진영 카드', 'Faction Card')}</span>
@@ -196,7 +213,8 @@ function SimpleBody({
           </li>
         )}
         {tacticalCardGroups.map(({ card, count }) => (
-          <li className="roster-export-simple-item" key={card.id}>
+          <li className="roster-export-simple-item roster-export-simple-item-has-art" key={card.id}>
+            <SimpleRowArt id={card.id} kind="card" />
             <div className="roster-export-simple-item-row">
               <span className="roster-export-simple-item-name">{localize(card.name)}</span>
               {count > 1 && <span className="roster-export-simple-item-upgrades">x{count}</span>}
@@ -220,7 +238,8 @@ function SimpleBody({
           const tier = unit.squad[entry.squadTierIndex]
           const upgrades = unitEquippedUpgrades(unit, entry)
           return (
-            <li className="roster-export-simple-item" key={entry.id}>
+            <li className="roster-export-simple-item roster-export-simple-item-has-art" key={entry.id}>
+              <SimpleRowArt id={unit.id} kind="unit" />
               <div className="roster-export-simple-item-row">
                 <span className="roster-export-supply">
                   {Array.from({ length: tier?.supply ?? 0 }).map((_, i) => (

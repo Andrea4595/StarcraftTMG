@@ -9,6 +9,10 @@ import { Tmg1SeedModal } from './Tmg1SeedModal'
 import { buildSimulatorExport } from '../rosterCalc'
 import { useT } from '../../LangContext'
 
+/** 받아 오지 못한 이미지 자리에 넣는 1x1 투명 PNG */
+const TRANSPARENT_PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
 type ExportState =
   | { phase: 'choice' }
   | { phase: 'generating'; mode: ExportMode }
@@ -63,7 +67,8 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
     ;(async () => {
       try {
         await document.fonts?.ready
-        const dataUrl = await toPng(node, { backgroundColor: '#0c0d12', pixelRatio: 2 })
+        // 카드 그림을 못 받아 오면(CORS 등) 내보내기 전체가 실패하지 않도록 투명 그림으로 대신한다
+        const dataUrl = await toPng(node, { backgroundColor: '#0c0d12', pixelRatio: 2, imagePlaceholder: TRANSPARENT_PIXEL })
         if (cancelled) return
         setState({ phase: 'ready', mode: state.mode, dataUrl })
       } catch (err) {
