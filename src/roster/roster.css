@@ -812,7 +812,7 @@ button.roster-slot-pill:hover {
   gap: 6px;
 }
 
-/* 카드가 제공하는 자원(CP/BM/EN) 양만큼 이름 왼쪽에 작은 사각형을 나열한다 (.game-ref-supply와 같은 형태, 색만 자원 색) */
+/* 카드가 제공하는 자원(CP/BM/PE) 양만큼 이름 왼쪽에 작은 사각형을 나열한다 (.game-ref-supply와 같은 형태, 색만 자원 색) */
 .roster-tactical-chip-resource-squares {
   display: inline-flex;
   gap: 2px;

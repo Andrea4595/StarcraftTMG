@@ -24,7 +24,7 @@ export interface ResourceCost {
 }
 
 /**
- * 룰 어빌리티를 실제로 발동시키는 데 드는 자원 비용(CP/EN/BM 등). Passive는 발동 개념이 없어
+ * 룰 어빌리티를 실제로 발동시키는 데 드는 자원 비용(CP/PE/BM 등). Passive는 발동 개념이 없어
  * 항상 undefined, Active/Reaction이면서 비용이 0보다 클 때만(가변 비용 'X' 포함) 값을 돌려준다.
  * 미네랄로 사는 업그레이드 비용(RelatedAbilityTarget.cost)과는 다른 값이다.
  */

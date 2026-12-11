@@ -41,7 +41,7 @@ export const protoss: RaceData = {
   id: 'protoss',
   race: 'Protoss',
   name: 'Protoss',
-  resourceLabel: { full: 'Psionic Energy', abbr: 'EN' },
+  resourceLabel: { full: 'Psionic Energy', abbr: 'PE' },
   factionCards: [daelaam, khalai, nerazim, templarCaste, taldarim],
   tacticalCards: [
     forge,

@@ -696,7 +696,7 @@ html:lang(ko) .card-badge {
   color: var(--gc-yellow);
 }
 
-/* 능력 발동 자원 비용(CP/BM/EN 등). 타입 배지 옆에 노란색으로 채운 알약 버블로 띄워 눈에 확 띄게 한다.
+/* 능력 발동 자원 비용(CP/BM/PE 등). 타입 배지 옆에 노란색으로 채운 알약 버블로 띄워 눈에 확 띄게 한다.
    색은 로스터 쪽 자원 표시(#f0b429)와 같다 */
 .card-resource-bubble {
   display: inline-flex;
@@ -981,7 +981,7 @@ html:lang(ko) .card-badge {
   opacity: 0.6;
 }
 
-/* 능력 칩: 능력 발동 자원 비용(CP/BM/EN)만큼 이름 우측에 노란 네모를 나열한다 */
+/* 능력 칩: 능력 발동 자원 비용(CP/BM/PE)만큼 이름 우측에 노란 네모를 나열한다 */
 .ability-chip-resource-squares {
   display: inline-flex;
   align-items: center;

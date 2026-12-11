@@ -307,7 +307,7 @@
   gap: 2px;
 }
 
-/* 팩션/택티컬 카드가 제공하는 자원(CP/BM/EN) 양만큼 이름 왼쪽에 나열한다 (.game-ref-supply 컨테이너와 함께 쓴다) */
+/* 팩션/택티컬 카드가 제공하는 자원(CP/BM/PE) 양만큼 이름 왼쪽에 나열한다 (.game-ref-supply 컨테이너와 함께 쓴다) */
 .game-ref-resource-square {
   width: 6px;
   height: 6px;
@@ -315,7 +315,7 @@
   border-radius: 1px;
 }
 
-/* 합계 칸: 서플은 파랑, 자원(CP/BM/EN)은 노랑으로 라벨과 숫자를 함께 칠한다 */
+/* 합계 칸: 서플은 파랑, 자원(CP/BM/PE)은 노랑으로 라벨과 숫자를 함께 칠한다 */
 .game-ref-status-total {
   flex: 0 0 auto;
   color: #5b9dff;
