@@ -1,0 +1,24 @@
+/*
+  유닛 사진 자르는 위치. 사진마다 꼭 보여야 하는 세로 위치(--focus-y, 0~1, cardImages.ts)가 있고,
+  자리마다 보이는 높이가 사진 높이의 몇 배인지(--crop-b)를 정해 두면, 그 점이 보이는 영역 가운데 오도록 object-position을 계산한다.
+  (object-position y% = (focus - b × anchor) / (1 - b), 사진 밖으로 나가지 않게 0~100%로 자른다.
+   anchor는 그 점을 보이는 영역의 어디에 둘지(기본 0.5 = 가운데). 낮고 넓은 배너는 머리가 잘리지 않게 조금 아래(0.6)에 둔다)
+  사진 비율은 모두 약 1:2.1이다.
+*/
+img.card-art.card-art-focus {
+  --crop-b: 0.3;
+  object-position: 50% clamp(0%, calc((var(--focus-y, 0.42) - var(--crop-b) * var(--crop-anchor, 0.5)) / (1 - var(--crop-b)) * 100%), 100%);
+}
+
+/* 유닛 선택 창 배너: 높이 120px, 타일 폭 */
+img.card-art-focus.card-art-unit-banner { --crop-b: 0.25; --crop-anchor: 0.6; }
+/* 로스터 유닛 줄 왼쪽 띠(PC): 폭 92px, 줄 높이만큼 */
+img.card-art-focus.card-art-side { --crop-b: 0.75; }
+/* 유닛 상세 왼쪽 사진(PC): 폭 150px */
+img.card-art-focus.card-art-detail { --crop-b: 0.6; }
+
+@media (max-width: 600px) {
+  /* 폰: 로스터 줄 위 배너(높이 130px), 유닛 상세 위 배너(높이 200px) */
+  img.card-art-focus.card-art-side { --crop-b: 0.18; --crop-anchor: 0.6; }
+  img.card-art-focus.card-art-detail { --crop-b: 0.28; --crop-anchor: 0.6; }
+}

@@ -25,7 +25,7 @@ import { AbilitiesSection } from '../../components/card/AbilitiesSection'
 import { SkullIcon, SupplyMarks } from './GameStatusPanel'
 import { WaveBadge } from '../../components/card/WaveBadge'
 import { CardArt } from '../../components/card/CardArt'
-import { cardImageUrl } from '../../components/card/cardImages'
+import { cardImageFocus, cardImageUrl } from '../../components/card/cardImages'
 
 const isNonSummaryWeapon = (a: Ability) => !(a.kind === 'weapon' && (a.phase === 'Assault' || a.phase === 'Combat'))
 
@@ -109,7 +109,7 @@ export function UnitEntryRow({
     <div
       className={`roster-entry card-art-has-side ${factionMismatch ? 'roster-entry-faction-mismatch' : ''} ${!interactive && entry.dead ? 'roster-entry-dead' : ''}`}
     >
-      <CardArt src={cardImageUrl(unit.id)} className="card-art-side" />
+      <CardArt src={cardImageUrl(unit.id)} focus={cardImageFocus(unit.id)} className="card-art-side" />
       <div className="roster-entry-header">
         <div className="roster-entry-title">
           <span className="roster-entry-name">{localize(unit.name)}</span>

@@ -19,7 +19,7 @@ import { SlotUsageRow } from './SlotUsageRow'
 import { BudgetGauge, mineralGaugeSegments } from './BudgetGauge'
 import { WaveBadge } from '../../components/card/WaveBadge'
 import { CardArt } from '../../components/card/CardArt'
-import { cardImageUrl } from '../../components/card/cardImages'
+import { cardImageFocus, cardImageUrl } from '../../components/card/cardImages'
 
 /**
  * 유닛 선택 모달. 스쿼드 크기마다 (−) 개수 (+)로 바로 넣고 뺄 수 있고, 추가해도 창이 닫히지 않는다.
@@ -83,6 +83,7 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
             >
               <CardArt
                 src={cardImageUrl(unit.id)}
+                focus={cardImageFocus(unit.id)}
                 className="card-art-banner card-art-unit-banner"
                 label={lang === 'en' ? 'Unit photo' : '유닛 사진'}
               />

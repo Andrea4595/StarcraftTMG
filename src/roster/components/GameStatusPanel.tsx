@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { RaceData, Roster, RosterUnitEntry } from '../../types'
 import { findUnit, isCardConsumed, referenceCardSlots, sortedUnitEntries } from '../rosterCalc'
 import { useLang, useLocalize, useT } from '../../LangContext'
@@ -5,7 +6,7 @@ import { statLabel } from '../../components/card/gameTerms'
 import { unitStatEntries } from '../../components/card/StatBoxes'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { abilityTypeTone } from './AbilityChipsRow'
-import { cardImageUrl } from '../../components/card/cardImages'
+import { cardImageFocus, cardImageUrl } from '../../components/card/cardImages'
 import '../cardArtPlay.css'
 
 /**
@@ -198,7 +199,16 @@ export function UnitButtonGrid({
           onClick={() => onOpen({ kind: 'unit', entryId: entry.id })}
         >
           {/* 유닛 사진: 버튼 오른쪽에 깔고 왼쪽(이름·서플라이 쪽)으로 갈수록 흐려진다 */}
-          {art && <img className="game-ref-grid-art game-ref-grid-art-unit" src={art} alt="" loading="lazy" decoding="async" />}
+          {art && (
+            <img
+              className="game-ref-grid-art game-ref-grid-art-unit"
+              src={art}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              style={{ '--focus-y': cardImageFocus(unit.id) } as CSSProperties}
+            />
+          )}
           <SupplyMarks status={status} supply={supply} lost={status === 'dead' ? 0 : rosterSupply - supply} />
           <span className="game-ref-grid-btn-name">{name}</span>
           <span className="game-ref-grid-btn-stats" aria-hidden="true">

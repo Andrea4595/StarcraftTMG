@@ -136,6 +136,80 @@ const CARD_IMAGE_FILES: Record<string, string> = {
   'Zerg Swarm': 'zerg-swarm.webp',
 }
 
+/**
+ * 유닛 사진에서 꼭 보여야 하는 곳의 세로 위치(사진 높이의 %). 미니어처 상반신쯤에 둔다.
+ * 사진은 세로로 길고 쓰는 곳마다 잘리는 모양이 달라서(게임 버튼 4:3, 창 배너, 로스터 띠 등), 위치 하나만 정해 두고
+ * 각 자리의 CSS(--crop-b: 그 자리에서 보이는 높이 / 사진 높이)가 그 점이 보이는 영역 가운데 오도록 계산한다.
+ * 목록에 없는 사진은 42%로 본다.
+ */
+const CARD_IMAGE_FOCUS_Y: Record<string, number> = {
+  'adept': 37,
+  'alarak': 38,
+  'artanis': 37,
+  'auto-turret': 57,
+  'bile-launcher': 50,
+  'corpser-roach': 45,
+  'defiler': 50,
+  'firebat': 33,
+  'goliath': 40,
+  'high-templar': 39,
+  'holo-decoy': 40,
+  'hydralisk': 35,
+  'immortal': 50,
+  'infested-marine': 32,
+  'infested-missile-turret': 45,
+  'infested-trooper': 33,
+  'jim-raynor': 32,
+  'kerrigan': 42,
+  'kerrigan-swarm-raptor-zergling': 55,
+  'marauder': 52,
+  'marine': 32,
+  'medic': 32,
+  'nerazim-watchers-adept': 45,
+  'nova-assault-mode': 38,
+  'nova-stealth-mode': 33,
+  'omega-worm': 48,
+  'phasing-scarab-alt': 55,
+  'point-defense-drone': 42,
+  'praetor-guard-zealot': 60,
+  'pylon': 42,
+  'queen': 42,
+  'raptor-zergling': 40,
+  'ravager': 50,
+  'raven': 42,
+  'raynors-raider-marine': 33,
+  'reaver-alt': 55,
+  'roach': 50,
+  'roachling': 55,
+  'sabotage-drone': 42,
+  'scarab-alt': 57,
+  'sentry': 45,
+  'siege-tank': 48,
+  'slayer-stalker': 50,
+  'solarite-scarab-alt': 57,
+  'spec-ops-marauder-marauder': 30,
+  'stalker': 35,
+  'stukov': 46,
+  'swarmling-zergling': 45,
+  'taldarim-pylon': 44,
+  'tassadar': 38,
+  'twilight-templar-high-templar': 42,
+  'vile-roach': 50,
+  'vileling-zergling': 50,
+  'zagara': 45,
+  'zealot': 45,
+  'zeratul': 45,
+  'zergling': 42,
+}
+
+const DEFAULT_FOCUS_Y = 42
+
+/** 유닛 사진의 중심 세로 위치(0~1). CardArt의 focus로 넘긴다 */
+export function cardImageFocus(id: string): number {
+  const file = CARD_IMAGE_FILES[id]?.replace(/\.webp$/, '')
+  return (file ? CARD_IMAGE_FOCUS_Y[file] ?? DEFAULT_FOCUS_Y : DEFAULT_FOCUS_Y) / 100
+}
+
 const LOCAL_BASE: string | undefined = import.meta.env.VITE_CARD_IMAGE_BASE
 
 export function cardImageUrl(id: string): string | undefined {
