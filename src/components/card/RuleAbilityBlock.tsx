@@ -4,6 +4,8 @@ import { highlightKeywords } from './keywordHighlight'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 import { ResourceCostBubble } from './ResourceCostBubble'
 import { abilityTypeLabel, forLine } from './gameTerms'
+import { faqForAbility } from '../../data/faqLinks'
+import { FaqMarkButton } from '../FaqModal'
 
 
 
@@ -38,6 +40,7 @@ export function RuleAbilityBlock({
       <div className="card-rule-ability-header">
         <div className="card-rule-ability-title">
           <span className="card-rule-ability-name">{name}</span>
+          <FaqMarkButton title={name} items={faqForAbility(ability.id)} />
         </div>
         <div className="card-rule-ability-right">
           {ptsLabel !== undefined &&

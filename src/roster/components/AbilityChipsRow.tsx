@@ -1,5 +1,6 @@
 import { PHASES, type Ability, type Phase, type Rule, type SquadScaledCost, type UnitType, type WeaponProfile } from '../../types'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
+import { faqForAbility } from '../../data/faqLinks'
 
 /**
  * 상세 모달에서 업그레이드 켜기/끄기 버튼을 그리는 데 필요한, 이 업그레이드를 가리키는 안정적인
@@ -245,6 +246,9 @@ export function AbilityChipsRow({
             <PhaseBadge phase={ability.phase} tone={abilityTypeTone(ability)} />
             {localize(ability.name)}
             {cost !== undefined && ` (${cost})`}
+            {ability.kind === 'rule' && faqForAbility(ability.id).length > 0 && (
+              <span className="faq-dot" title="FAQ" aria-label="FAQ" />
+            )}
             <ResourceCostSquares ability={ability} />
           </button>
         )

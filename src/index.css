@@ -526,3 +526,71 @@ code {
   border-radius: 6px;
   background: color-mix(in srgb, var(--text-h) 5%, transparent);
 }
+
+/* FAQ 표시: FAQ가 바꾸거나 분명히 한 능력 이름 옆의 작은 칩, 키워드 오른쪽 위의 점 */
+.faq-mark {
+  flex: 0 0 auto;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  padding: 3px 5px;
+  border: 1px solid var(--accent-border);
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.keyword-has-faq {
+  position: relative;
+}
+
+.faq-dot,
+.keyword-has-faq::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: super;
+}
+
+/* 이미지 내보내기에는 FAQ 표시를 넣지 않는다 */
+.faq-dot {
+  vertical-align: middle;
+  margin-left: 0;
+  align-self: flex-start;
+}
+
+.roster-export-sheet .faq-dot,
+.roster-export-sheet .faq-mark {
+  display: none;
+}
+
+.roster-export-sheet .keyword-has-faq::after {
+  content: none;
+}
+
+.faq-linked {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.faq-linked-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.faq-linked-list .faq-item:last-child {
+  border-bottom: none;
+}
+
+.faq-question-static {
+  cursor: default;
+}

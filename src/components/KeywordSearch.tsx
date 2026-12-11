@@ -2,11 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { KEYWORDS, type KeywordEntry } from '../data/keywords'
 import { searchFaq } from '../data/faq'
 import { localize, useLang } from '../LangContext'
-import { Modal } from '../roster/components/Modal'
 import { FaqModal } from './FaqModal'
 import { loadRulebook, searchRulebook, sectionLabel, type RulebookMatch } from '../data/rulebook'
 import { RulebookModal } from './RulebookModal'
-import { linkRuleRefs } from './RuleRefText'
+import { KeywordDefinitionModal } from './card/KeywordButton'
 
 /** 키워드 결과 아래에 붙는 FAQ 결과 최대 개수. 키워드 결과를 밀어내지 않도록 적게 둔다 */
 const MAX_FAQ_RESULTS = 6
@@ -102,11 +101,7 @@ export function KeywordSearch() {
         </div>
       )}
       {selected && (
-        <Modal title={localize(selected.name, lang)} onClose={() => setSelected(null)}>
-          <p className="keyword-search-definition">
-            {linkRuleRefs(lang === 'en' ? selected.definition.en : selected.definition.ko)}
-          </p>
-        </Modal>
+        <KeywordDefinitionModal entry={selected} onClose={() => setSelected(null)} />
       )}
       {rulebook && (
         <RulebookModal sectionKey={rulebook.key} highlight={rulebook.query} onClose={() => setRulebook(null)} />

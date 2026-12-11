@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FAQ_SECTIONS, FAQ_VERSION, searchFaq } from '../data/faq'
+import { FAQ_SECTIONS, FAQ_VERSION, searchFaq, type FaqItem } from '../data/faq'
 import { useLang, useT } from '../LangContext'
 import { Modal } from '../roster/components/Modal'
 import { linkRuleRefs } from './RuleRefText'
@@ -109,6 +109,64 @@ export function FaqButton() {
         <span className="roster-icon roster-icon-faq" aria-hidden="true" />
       </button>
       {open && <FaqModal onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+/**
+ * 능력·키워드에 연결된 FAQ 문항 목록. 보통 1~3개라 처음부터 답까지 펼쳐 둔다. 영문 모드에서도 한글
+ * 번역만 있어 그 사실을 한 줄로 알린다.
+ */
+export function FaqItemList({ items }: { items: FaqItem[] }) {
+  const { lang } = useLang()
+  return (
+    <div className="faq-linked-list">
+      {lang === 'en' && <div className="faq-meta">English FAQ is not available yet — showing the Korean translation.</div>}
+      {items.map((item) => (
+        <div key={item.id} className="faq-item faq-item-open">
+          <div className="faq-question faq-question-static">
+            <span className="faq-q-mark">Q</span>
+            <span>{item.q}</span>
+          </div>
+          <div className="faq-answer">
+            <span className="faq-a-mark">A</span>
+            <span>{linkRuleRefs(item.a)}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * 능력 이름 옆에 붙는 작은 'FAQ' 표시. 누르면 그 능력을 다루는 FAQ 문항만 모아 모달로 보여 준다.
+ * 연결된 문항이 없으면 아무것도 그리지 않는다. 이미지 내보내기에서는 CSS로 숨긴다.
+ */
+export function FaqMarkButton({ title, items }: { title: string; items: FaqItem[] }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  if (items.length === 0) return null
+  return (
+    <>
+      <button
+        type="button"
+        className="faq-mark"
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen(true)
+        }}
+        aria-label={t(`${title} 관련 FAQ ${items.length}개`, `${items.length} FAQ entries about ${title}`)}
+        title={t('FAQ로 바뀌거나 분명해진 내용이 있습니다', 'Changed or clarified by the FAQ')}
+      >
+        FAQ
+      </button>
+      {open && (
+        <span onClick={(e) => e.stopPropagation()}>
+          <Modal title={`${title} · FAQ`} className="modal-panel-narrow" onClose={() => setOpen(false)}>
+            <FaqItemList items={items} />
+          </Modal>
+        </span>
+      )}
     </>
   )
 }
