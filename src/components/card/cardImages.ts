@@ -185,7 +185,7 @@ const CARD_IMAGE_FOCUS_Y: Record<string, number> = {
   'scarab-alt': 57,
   'sentry': 45,
   'siege-tank': 48,
-  'slayer-stalker': 58,
+  'slayer-stalker': 64,
   'solarite-scarab-alt': 57,
   'spec-ops-marauder-marauder': 30,
   'stalker': 35,
