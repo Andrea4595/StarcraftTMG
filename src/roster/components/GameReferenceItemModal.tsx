@@ -7,7 +7,8 @@ import { AbilitiesSection } from '../../components/card/AbilitiesSection'
 import { UnitEntryRow, PlaySquadRow } from './UnitEntryRow'
 import { Modal } from './Modal'
 import type { StatusJumpTarget } from './GameStatusPanel'
-import { cardImageUrl } from '../../components/card/cardImages'
+import { cardImageFocus, cardImageUrl } from '../../components/card/cardImages'
+import { CardArt } from '../../components/card/CardArt'
 
 /**
  * 플레이 모드에서 유닛/전술 카드 버튼을 눌렀을 때 뜨는 창. 본문은 스크롤되고, 게임 중 누르는 버튼(유닛의 투입·스쿼드·
@@ -82,8 +83,21 @@ export function GameReferenceItemModal({
   const entry = roster.units.find((e) => e.id === target.entryId)
   const unit = entry ? findUnit(race, entry.unitId) : undefined
   if (!entry || !unit) return null
+  const art = cardImageUrl(unit.id)
   return (
-    <Modal title={localize(unit.name)} onClose={onClose} footer={<PlaySquadRow roster={roster} unit={unit} entry={entry} />}>
+    <Modal
+      title={localize(unit.name)}
+      onClose={onClose}
+      className="game-ref-unit-modal"
+      footer={<PlaySquadRow roster={roster} unit={unit} entry={entry} />}
+    >
+      {/* 유닛 사진을 창 맨 위에 꽉 차게. 넓은 창에서는 사진을 가운데 두고 양옆은 같은 사진을 흐리게 깐다. 사망한 유닛은 흑백 */}
+      {art && (
+        <div className={`game-ref-modal-unit-art ${entry.dead ? 'game-ref-modal-unit-art-dead' : ''}`}>
+          <div className="game-ref-modal-unit-art-blur" style={{ backgroundImage: `url("${art}")` }} aria-hidden="true" />
+          <CardArt src={art} focus={cardImageFocus(unit.id)} className="game-ref-modal-unit-art-img" />
+        </div>
+      )}
       <UnitEntryRow
         race={race}
         roster={roster}
