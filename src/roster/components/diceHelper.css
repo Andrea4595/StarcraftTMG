@@ -67,8 +67,24 @@
 
 .dice-die {
   position: relative;
-  animation: dice-roll 260ms ease-out;
-  transition: opacity 120ms, filter 120ms;
+  transition: opacity 120ms, filter 120ms, translate 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 정렬 전 자리: translate 칸 수만큼 옮겨 그렸다가, 클래스가 빠지면 transition으로 제자리에 미끄러진다.
+   100%는 주사위 자신의 크기, 5px은 .dice-grid의 gap */
+.dice-die.is-shifted {
+  translate: calc(var(--dx) * (100% + 5px)) calc(var(--dy) * (100% + 5px));
+  transition: none;
+}
+
+/* 눈금 섞기: 흔들리며 눈이 계속 바뀐다. translate와 겹치지 않게 rotate/scale만 쓴다 */
+.dice-die.is-rolling {
+  animation: dice-shake 180ms ease-in-out infinite alternate;
+}
+
+@keyframes dice-shake {
+  from { rotate: -14deg; scale: 1.06; }
+  to { rotate: 12deg; scale: 0.96; }
 }
 
 .dice-die.is-dim {
@@ -112,7 +128,10 @@
 
 .dice-surge-toggle.is-result {
   cursor: default;
-  animation: dice-roll 260ms ease-out;
+}
+
+.dice-surge-toggle.is-result.is-rolling {
+  animation: dice-shake 180ms ease-in-out infinite alternate;
 }
 
 .dice-surge-label {
@@ -156,16 +175,11 @@
   opacity: 0.4;
 }
 
-@keyframes dice-roll {
-  0% { transform: rotate(-25deg) scale(0.6); opacity: 0; }
-  70% { transform: rotate(6deg) scale(1.05); opacity: 1; }
-  100% { transform: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dice-die,
-  .dice-surge-toggle.is-result {
+  .dice-die.is-rolling {
     animation: none;
+    transition: none;
   }
 }
 
