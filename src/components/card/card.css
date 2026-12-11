@@ -678,6 +678,12 @@
   border: 1px solid currentColor;
 }
 
+/* 한국어 유형명(발동형/지속형/반응형)은 영문 대문자보다 작아 보여서 글자를 키운다 */
+html:lang(ko) .card-badge {
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
 .card-badge-active {
   color: var(--gc-blue);
 }
