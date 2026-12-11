@@ -1,0 +1,81 @@
+/* 로스터 화면 맨 위 편성 규칙 위반 상자 (RosterWarnings) */
+.roster-warnings {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: rgba(248, 113, 113, 0.08);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.roster-warnings-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+.roster-warnings-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  flex: none;
+}
+
+.roster-warnings-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.roster-warnings-item {
+  padding: 3px 0 3px 22px;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+
+.roster-warnings-item + .roster-warnings-item {
+  border-top: 1px dashed rgba(248, 113, 113, 0.25);
+}
+
+.roster-warnings-label {
+  font-weight: 600;
+  color: #dc2626;
+}
+
+.roster-warnings-detail {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.roster-warnings-ref {
+  margin-left: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  .roster-warnings {
+    background: rgba(248, 113, 113, 0.1);
+  }
+
+  .roster-warnings-title,
+  .roster-warnings-label {
+    color: #f87171;
+  }
+
+  .roster-warnings-icon {
+    background: #f87171;
+    color: #16171d;
+  }
+}

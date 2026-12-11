@@ -13,10 +13,6 @@ import {
   rosterResourceTotal,
   rosterSlotUsage,
   rosterSupplyTotal,
-  rosterUniqueViolations,
-  rosterExclusionViolations,
-  rosterRequiredCardGroupStatus,
-  rosterCardGroupMismatchedCards,
   CARD_GROUP_LABELS,
   requiredCardGroupOf,
   rosterGroupCard,
@@ -30,6 +26,7 @@ import { UnitModal } from './UnitModal'
 import { UnitConfigureView } from './UnitConfigureView'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
+import { RosterWarnings } from './RosterWarnings'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
 import { FactionCardStep, GroupCardChoice } from './FactionCardStep'
@@ -336,10 +333,6 @@ function RosterPanelBody({
   const resourceTotal = rosterResourceTotal(race, roster)
   const supplyTotal = rosterSupplyTotal(race, roster)
   const slotUsage = rosterSlotUsage(race, roster)
-  const uniqueViolations = rosterUniqueViolations(race, roster)
-  const exclusionViolations = rosterExclusionViolations(race, roster)
-  const cardGroupStatus = rosterRequiredCardGroupStatus(race, roster)
-  const cardGroupMismatched = rosterCardGroupMismatchedCards(race, roster)
   const factionCard = findFactionCard(race, roster)
   const requiredGroup = requiredCardGroupOf(race, roster)
   const groupCard = rosterGroupCard(race, roster)
@@ -352,27 +345,7 @@ function RosterPanelBody({
 
   return (
     <>
-      {uniqueViolations.length > 0 && (
-        <div className="roster-warning">{t('유일 중복', 'Duplicate Unique')}: {uniqueViolations.map(localize).join(', ')}</div>
-      )}
-      {exclusionViolations.length > 0 && (
-        <div className="roster-warning">
-          {t('동시 편성 불가', 'Cannot be fielded together')}: {exclusionViolations.map(([a, b]) => `${localize(a)} ↔ ${localize(b)}`).join(', ')}
-        </div>
-      )}
-      {cardGroupStatus && cardGroupStatus.count !== 1 && (
-        <div className="roster-warning">
-          {t(
-            `${localize(CARD_GROUP_LABELS[cardGroupStatus.group])}를 정확히 1장 넣어야 합니다 (현재 ${cardGroupStatus.count}장)`,
-            `You must include exactly 1 ${localize(CARD_GROUP_LABELS[cardGroupStatus.group])} (currently ${cardGroupStatus.count})`,
-          )}
-        </div>
-      )}
-      {cardGroupMismatched.length > 0 && (
-        <div className="roster-warning">
-          {t('현재 진영에서 쓸 수 없는 카드', 'Cards not usable with the current faction')}: {cardGroupMismatched.map((c) => localize(c.name)).join(', ')}
-        </div>
-      )}
+      <RosterWarnings race={race} roster={roster} />
 
       <div className="roster-section-title-row">
         <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
