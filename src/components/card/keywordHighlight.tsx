@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { KEYWORDS, type KeywordEntry } from '../../data/keywords'
 import { KeywordButton } from './KeywordButton'
+import { splitRuleRefs } from '../../data/rulebook'
+import { RuleRefButton } from '../RuleRefButton'
 
 /**
  * 문법적으로 너무 흔한 단어라 강조하면 오히려 지저분해지는 키워드는 뺀다. '적', '아군', '안에'
@@ -139,8 +141,26 @@ export function stripKeywordPlaceholder(localizedName: string): string {
   return stripPlaceholder(localizedName)
 }
 
-/** 능력 설명 본문에서 키워드 용어를 찾아, 누르면 그 룰을 모달로 띄우는 버튼으로 감싼 노드 배열을 만든다 */
+/**
+ * 능력 설명 본문에서 키워드 용어를 찾아, 누르면 그 룰을 모달로 띄우는 버튼으로 감싼 노드 배열을 만든다.
+ * 룰북 번호("8.9.4 항목", "Part 8.9.4")는 누르면 룰북 섹션을 여는 버튼으로 바꾼다.
+ */
 export function highlightKeywords(text: string): ReactNode {
+  if (!text) return text
+  const pieces = splitRuleRefs(text)
+  if (pieces.length === 1 && !('num' in pieces[0])) return highlightKeywordTerms(text)
+  return pieces.map((piece, i) =>
+    'num' in piece ? (
+      <RuleRefButton key={`ref${i}`} num={piece.num}>
+        {piece.text}
+      </RuleRefButton>
+    ) : (
+      <Fragment key={`txt${i}`}>{highlightKeywordTerms(piece.text)}</Fragment>
+    ),
+  )
+}
+
+function highlightKeywordTerms(text: string): ReactNode {
   if (!COMBINED || !text) return text
 
   COMBINED.lastIndex = 0

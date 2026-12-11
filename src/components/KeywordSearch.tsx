@@ -6,6 +6,7 @@ import { Modal } from '../roster/components/Modal'
 import { FaqModal } from './FaqModal'
 import { loadRulebook, searchRulebook, sectionLabel, type RulebookMatch } from '../data/rulebook'
 import { RulebookModal } from './RulebookModal'
+import { linkRuleRefs } from './RuleRefText'
 
 /** 키워드 결과 아래에 붙는 FAQ 결과 최대 개수. 키워드 결과를 밀어내지 않도록 적게 둔다 */
 const MAX_FAQ_RESULTS = 6
@@ -103,7 +104,7 @@ export function KeywordSearch() {
       {selected && (
         <Modal title={localize(selected.name, lang)} onClose={() => setSelected(null)}>
           <p className="keyword-search-definition">
-            {lang === 'en' ? selected.definition.en : selected.definition.ko}
+            {linkRuleRefs(lang === 'en' ? selected.definition.en : selected.definition.ko)}
           </p>
         </Modal>
       )}

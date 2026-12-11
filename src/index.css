@@ -486,3 +486,15 @@ code {
 .rulebook-nav .btn:last-child {
   text-align: right;
 }
+
+/* 능력·키워드·룰북 본문 속 룰북 번호 링크 */
+.rule-ref-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

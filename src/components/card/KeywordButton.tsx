@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react'
 import type { KeywordEntry } from '../../data/keywords'
 import { useLocalize } from '../../LangContext'
 import { Modal } from '../../roster/components/Modal'
+import { linkRuleRefs } from '../RuleRefText'
 
 /** 키워드 하나의 룰(정의)을 보여주는 작은 모달. 상단 키워드 검색 결과 모달과 같은 내용이다 */
 export function KeywordDefinitionModal({ entry, onClose }: { entry: KeywordEntry; onClose: () => void }) {
   const localize = useLocalize()
   return (
     <Modal title={localize(entry.name)} onClose={onClose} className="modal-panel-narrow">
-      <p className="keyword-search-definition">{localize(entry.definition)}</p>
+      <p className="keyword-search-definition">{linkRuleRefs(localize(entry.definition))}</p>
     </Modal>
   )
 }

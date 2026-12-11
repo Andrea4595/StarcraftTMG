@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { loadRulebook, RULEBOOK_SOURCE, sectionLabel, type RulebookSection } from '../data/rulebook'
+import { loadRulebook, RULEBOOK_SOURCE, sectionLabel, splitRuleRefs, type RulebookSection } from '../data/rulebook'
 import { useLang, useT } from '../LangContext'
 import { Modal } from '../roster/components/Modal'
 
@@ -53,6 +53,17 @@ export function RulebookModal({
   const parentNum = section && section.num.includes('.') ? section.num.replace(/\.\d+$/, '') : null
   const parent = parentNum ? sections?.find((s) => s.num === parentNum) ?? null : null
   const mark = key === sectionKey ? highlight : undefined
+  /** 본문 속 다른 섹션 번호("8.9.1 항목")는 눌러서 이 모달 안에서 그 섹션으로 옮긴다 */
+  const renderPara = (text: string) =>
+    splitRuleRefs(text).map((piece, i) =>
+      'num' in piece && piece.num !== section?.num && sections?.some((s) => s.num === piece.num) ? (
+        <button key={i} type="button" className="rule-ref-btn" onClick={() => setKey(piece.num)}>
+          {piece.text}
+        </button>
+      ) : (
+        <Fragment key={i}>{highlightText(piece.text, mark)}</Fragment>
+      ),
+    )
 
   return (
     <Modal
@@ -84,11 +95,11 @@ export function RulebookModal({
             section.body.split('\n\n').map((para, i) =>
               para.startsWith('### ') ? (
                 <h4 key={i} className="rulebook-subhead">
-                  {highlightText(para.slice(4), mark)}
+                  {renderPara(para.slice(4))}
                 </h4>
               ) : (
                 <p key={i} className={para.startsWith('• ') ? 'rulebook-bullet' : undefined}>
-                  {highlightText(para, mark)}
+                  {renderPara(para)}
                 </p>
               ),
             )
