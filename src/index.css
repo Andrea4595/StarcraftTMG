@@ -526,3 +526,48 @@ code {
   border-radius: 6px;
   background: color-mix(in srgb, var(--text-h) 5%, transparent);
 }
+
+/* 능력 설명 아래 오른쪽의 작은 FAQ 링크. 눈에 띄지 않게 흐린 글자로 둔다 */
+.faq-mark {
+  display: block;
+  margin: 6px 0 0 auto;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text);
+  opacity: 0.6;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.faq-mark:hover {
+  opacity: 1;
+}
+
+.roster-export-sheet .faq-mark {
+  display: none;
+}
+
+.faq-linked {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.faq-linked-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.faq-linked-list .faq-item:last-child {
+  border-bottom: none;
+}
+
+.faq-question-static {
+  cursor: default;
+}

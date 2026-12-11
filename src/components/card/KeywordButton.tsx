@@ -1,15 +1,25 @@
 import { useState, type ReactNode } from 'react'
 import type { KeywordEntry } from '../../data/keywords'
-import { useLocalize } from '../../LangContext'
+import { useLocalize, useT } from '../../LangContext'
 import { Modal } from '../../roster/components/Modal'
 import { linkRuleRefs } from '../RuleRefText'
+import { faqForKeyword } from '../../data/faqLinks'
+import { FaqItemList } from '../FaqModal'
 
 /** 키워드 하나의 룰(정의)을 보여주는 작은 모달. 상단 키워드 검색 결과 모달과 같은 내용이다 */
 export function KeywordDefinitionModal({ entry, onClose }: { entry: KeywordEntry; onClose: () => void }) {
   const localize = useLocalize()
+  const t = useT()
+  const faq = faqForKeyword(entry.id)
   return (
     <Modal title={localize(entry.name)} onClose={onClose} className="modal-panel-narrow">
       <p className="keyword-search-definition">{linkRuleRefs(localize(entry.definition))}</p>
+      {faq.length > 0 && (
+        <section className="faq-linked">
+          <h3 className="faq-linked-title">{t('관련 FAQ', 'Related FAQ')}</h3>
+          <FaqItemList items={faq} />
+        </section>
+      )}
     </Modal>
   )
 }
