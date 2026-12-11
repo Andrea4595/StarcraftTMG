@@ -39,9 +39,42 @@ img.card-art-focus.card-art-detail { --crop-b: 0.6; }
 }
 
 .roster-export-sheet img.card-art-detail.card-art-focus {
-  width: 170px;
-  height: auto;
-  min-height: 180px;
   --crop-b: 0.6;
   --crop-anchor: 0.5;
+}
+
+/*
+  유닛 상세(넓은 화면, 내보내기): 사진은 오른쪽 이름·스탯·스쿼드 영역의 높이에 맞춰 왼쪽 칸을 채운다.
+  img를 흐름에 두면 사진 자체 비율(세로로 긴 1:2.1) 때문에 칸이 사진 높이만큼 늘어나므로, 칸에서 띄워 깐다.
+*/
+@media (min-width: 601px) {
+  .card-art-detail-top:has(> img.card-art-detail) {
+    position: relative;
+    padding-left: 150px;
+  }
+
+  .card-art-detail-top > img.card-art-detail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 150px;
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.roster-export-sheet .card-art-detail-top:has(> img.card-art-detail) {
+  position: relative;
+  padding-left: 170px;
+}
+
+.roster-export-sheet .card-art-detail-top > img.card-art-detail.card-art-focus {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 170px;
+  height: 100%;
+  min-height: 0;
 }
