@@ -22,45 +22,26 @@ type Owner = 'me' | 'op'
 type Step = 'opponent' | 'setup' | 'mission' | 'battlefield' | 'done'
 const d6 = () => Math.floor(Math.random() * 6) + 1
 
-/** 굴림 대결(기본 규칙서 3.2)을 앱 주사위로 굴리는 칸. 승패가 나면 승자를 바로 골라 준다. 동점이면 다시 굴린다 */
-function SetupRollOff({ who, onWinner }: { who: (o: Owner) => string; onWinner: (o: Owner) => void }) {
+type DieRoll = { value: number; id: number }
+
+/** 굴림 대결(기본 규칙서 3.2) 주사위 칸. 굴린 결과만 그리고, 굴리기는 부모가 한다 (승자를 바로 골라 주려고) */
+function SetupRollOff({
+  rolls,
+  who,
+  onRoll,
+}: {
+  rolls: [DieRoll, DieRoll]
+  who: (o: Owner) => string
+  /** 0 = 나, 1 = 상대, 'both' = 둘 다 */
+  onRoll: (which: 0 | 1 | 'both') => void
+}) {
   const t = useT()
-  const [open, setOpen] = useState(false)
-  const [rolls, setRolls] = useState<{ value: number | null; id: number }[]>([
-    { value: null, id: 0 },
-    { value: null, id: 0 },
-  ])
   const owners: Owner[] = ['me', 'op']
-
-  const apply = (next: { value: number | null; id: number }[]) => {
-    setRolls(next)
-    const [a, b] = next.map((r) => r.value)
-    if (a !== null && b !== null && a !== b) onWinner(a > b ? 'me' : 'op')
-  }
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        className="btn scenario-rolloff-open"
-        onClick={() => {
-          setOpen(true)
-          apply(rolls.map((r) => ({ value: d6(), id: r.id + 1 })))
-        }}
-      >
-        <DiceIcon />
-        {t('주사위로 굴림 대결', 'Roll off with dice')}
-      </button>
-    )
-  }
-
   const [a, b] = rolls.map((r) => r.value)
   const result =
-    a === null || b === null
-      ? ''
-      : a === b
-        ? t('동점이에요. 다시 굴리세요.', 'Tie. Roll again.')
-        : t(`${who(a > b ? 'me' : 'op')} 승`, `${who(a > b ? 'me' : 'op')} win${a > b ? '' : 's'}`)
+    a === b
+      ? t('동점이에요. 다시 굴리세요.', 'Tie. Roll again.')
+      : t(`${who(a > b ? 'me' : 'op')} 승`, `${who(a > b ? 'me' : 'op')} win${a > b ? '' : 's'}`)
   return (
     <div className="scenario-rolloff">
       <div className="dice-rolloff-row">
@@ -71,7 +52,7 @@ function SetupRollOff({ who, onWinner }: { who: (o: Owner) => string; onWinner: 
               value={rolls[i].value}
               color={o === 'me' ? 'var(--accent)' : '#64748b'}
               label={who(o)}
-              onRoll={() => apply(rolls.map((r, j) => (j === i ? { value: d6(), id: r.id + 1 } : r)))}
+              onRoll={() => onRoll(i as 0 | 1)}
             />
             <span className="dice-rolloff-name">{who(o)}</span>
           </div>
@@ -79,7 +60,7 @@ function SetupRollOff({ who, onWinner }: { who: (o: Owner) => string; onWinner: 
       </div>
       <div className="scenario-rolloff-foot">
         <span className="scenario-rolloff-result">{result}</span>
-        <button type="button" className="btn" onClick={() => apply(rolls.map((r) => ({ value: d6(), id: r.id + 1 })))}>
+        <button type="button" className="btn" onClick={() => onRoll('both')}>
           {t('다시 굴리기', 'Roll again')}
         </button>
       </div>
@@ -128,6 +109,8 @@ export function ScenarioDraftModal({
   const [winner, setWinner] = useState<Owner | null>(null)
   const [winnerColor, setWinnerColor] = useState<PlayerColor | null>(null)
   const [winnerControl, setWinnerControl] = useState<ScenarioKind | null>(null)
+  /** 굴림 대결 주사위 결과. 주사위 버튼을 누르기 전에는 null (주사위 칸을 띄우지 않는다) */
+  const [rolloff, setRolloff] = useState<[DieRoll, DieRoll] | null>(null)
   const [missionRow, setMissionRow] = useState<DraftRow>({ removed: [], picked: null })
   const [battlefieldRow, setBattlefieldRow] = useState<DraftRow>({ removed: [], picked: null })
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
@@ -142,6 +125,23 @@ export function ScenarioDraftModal({
 
   const who = (o: Owner) => (o === 'me' ? t('나', 'You') : t('상대', 'Opponent'))
   const other = (o: Owner): Owner => (o === 'me' ? 'op' : 'me')
+  /** 굴림 대결 주사위를 굴리고, 승패가 나면 승자를 고른다 (동점이면 그대로 두고 다시 굴리게 한다) */
+  const rollOff = (which: 0 | 1 | 'both') => {
+    const prev: [DieRoll, DieRoll] = rolloff ?? [
+      { value: 1, id: 0 },
+      { value: 1, id: 0 },
+    ]
+    const next = prev.map((r, i) => (which === 'both' || which === i ? { value: d6(), id: r.id + 1 } : r)) as [
+      DieRoll,
+      DieRoll,
+    ]
+    setRolloff(next)
+    if (next[0].value !== next[1].value) {
+      const o: Owner = next[0].value > next[1].value ? 'me' : 'op'
+      if (winner !== o) resetDraftRows()
+      setWinner(o)
+    }
+  }
   const otherColor = (c: PlayerColor): PlayerColor => (c === 'red' ? 'blue' : 'red')
   /** 내 색상과 임무 선정권을 가진 쪽 (전장 선정권은 다른 쪽) */
   const color: PlayerColor | null =
@@ -373,30 +373,36 @@ export function ScenarioDraftModal({
             </div>
             <div className="scenario-draft-field">
               <span className="scenario-draft-field-label">{t('굴림 대결 승자', 'Roll-off winner')}</span>
-              <div className="scenario-seg">
-                {(['me', 'op'] as const).map((o) => (
-                  <button
-                    key={o}
-                    type="button"
-                    className={`scenario-seg-btn ${winner === o ? 'scenario-seg-btn-on' : ''}`}
-                    aria-pressed={winner === o}
-                    onClick={() => {
-                      if (winner !== o) resetDraftRows()
-                      setWinner(o)
-                    }}
-                  >
-                    {who(o)}
-                  </button>
-                ))}
+              <div className="scenario-draft-field-controls">
+                <button
+                  type="button"
+                  className="btn scenario-rolloff-btn"
+                  aria-label={t('주사위로 굴림 대결', 'Roll off with dice')}
+                  title={t('주사위로 굴림 대결', 'Roll off with dice')}
+                  aria-pressed={rolloff !== null}
+                  onClick={() => rollOff('both')}
+                >
+                  <DiceIcon />
+                </button>
+                <div className="scenario-seg">
+                  {(['me', 'op'] as const).map((o) => (
+                    <button
+                      key={o}
+                      type="button"
+                      className={`scenario-seg-btn ${winner === o ? 'scenario-seg-btn-on' : ''}`}
+                      aria-pressed={winner === o}
+                      onClick={() => {
+                        if (winner !== o) resetDraftRows()
+                        setWinner(o)
+                      }}
+                    >
+                      {who(o)}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-            <SetupRollOff
-              who={who}
-              onWinner={(o) => {
-                if (winner !== o) resetDraftRows()
-                setWinner(o)
-              }}
-            />
+            {rolloff && <SetupRollOff rolls={rolloff} who={who} onRoll={rollOff} />}
             <div className="scenario-draft-field">
               <span className="scenario-draft-field-label">{t('승자의 색상', "Winner's colour")}</span>
               <div className="scenario-seg">

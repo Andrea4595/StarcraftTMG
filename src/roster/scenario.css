@@ -826,12 +826,21 @@
 }
 
 /* 게임 준비의 굴림 대결 주사위 (주사위 도우미의 큰 주사위를 그대로 쓴다) */
-.btn.scenario-rolloff-open {
-  width: 100%;
+.scenario-draft-field-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn.scenario-rolloff-btn {
+  align-self: stretch;
+  padding: 0 10px;
   justify-content: center;
-  padding: 8px 12px;
-  font-size: 13px;
-  margin: -4px 0 12px;
+}
+
+.btn.scenario-rolloff-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .scenario-rolloff {
