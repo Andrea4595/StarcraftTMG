@@ -40,7 +40,6 @@ export function RuleAbilityBlock({
       <div className="card-rule-ability-header">
         <div className="card-rule-ability-title">
           <span className="card-rule-ability-name">{name}</span>
-          <FaqMarkButton title={name} items={faqForAbility(ability.id)} />
         </div>
         <div className="card-rule-ability-right">
           {ptsLabel !== undefined &&
@@ -63,6 +62,7 @@ export function RuleAbilityBlock({
       </div>
       {forWeapon && <div className="card-weapon-for">{forLine(forWeapon, lang)}</div>}
       <p className="card-rule-text">{highlightKeywords(text)}</p>
+      <FaqMarkButton title={name} items={faqForAbility(ability.id)} />
       <RelatedAbilities items={relatedTo ?? []} />
       <RelatedAbilities items={referencedBy ?? []} />
     </div>
