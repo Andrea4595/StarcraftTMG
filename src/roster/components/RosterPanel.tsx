@@ -43,7 +43,7 @@ type ModalState =
   | { kind: 'unit-detail'; entryId: string }
   | null
 
-/** 카드가 제공하는 자원(CP/BM/EN) 양만큼 노란 사각형을 나열한다. 보통 최대 2개 정도라 텍스트 배지보다 훨씬 작게 보여준다 */
+/** 카드가 제공하는 자원(CP/BM/PE) 양만큼 노란 사각형을 나열한다. 보통 최대 2개 정도라 텍스트 배지보다 훨씬 작게 보여준다 */
 function ResourceSquares({ count }: { count: number }) {
   if (count <= 0) return null
   return (

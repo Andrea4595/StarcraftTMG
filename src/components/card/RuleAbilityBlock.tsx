@@ -17,7 +17,7 @@ export function RuleAbilityBlock({
   referencedBy,
 }: {
   ability: RuleAbility
-  /** 이 종족의 자원 약어 (예: 'CP', 'BM', 'EN') */
+  /** 이 종족의 자원 약어 (예: 'CP', 'BM', 'PE') */
   resourceLabel: string
   /** 업그레이드로 제공되는 능력일 때만 지정 (미네랄 비용 표시) */
   ptsLabel?: string

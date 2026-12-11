@@ -115,7 +115,7 @@ export function TacticalCardModal({
   )
 }
 
-/** 카드가 제공하는 자원(CP/BM/EN)과 유닛 수용량. 팩션/택티컬 카드 공용 */
+/** 카드가 제공하는 자원(CP/BM/PE)과 유닛 수용량. 팩션/택티컬 카드 공용 */
 export function CardCapacityMeta({ card, resourceAbbr }: { card: TacticalCard; resourceAbbr: string }) {
   const { lang } = useLang()
   return (

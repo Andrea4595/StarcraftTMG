@@ -198,14 +198,14 @@ export function SimulatorExportGuide() {
       {en ? (
         <p className="export-guide-text">
           It consists of five parts: <code>roster_name</code> (roster name), <code>resource_label</code> (name of this
-          race&apos;s card resource — Terran CP, Zerg BM, Protoss EN, etc.), <code>units</code> (unit list),{' '}
+          race&apos;s card resource — Terran CP, Zerg BM, Protoss PE, etc.), <code>units</code> (unit list),{' '}
           <code>tokens</code> (tokens that units/cards place on the battlefield), and <code>tactical_cards</code> (the
           faction card and chosen tactical cards).
         </p>
       ) : (
         <p className="export-guide-text">
           <code>roster_name</code>(로스터 이름), <code>resource_label</code>(이 종족의 카드 자원 명칭 — 테란 CP, 저그
-          BM, 프로토스 EN 등), <code>units</code>(유닛 목록), <code>tokens</code>(유닛/카드가 전장에 배치하는 토큰
+          BM, 프로토스 PE 등), <code>units</code>(유닛 목록), <code>tokens</code>(유닛/카드가 전장에 배치하는 토큰
           목록), <code>tactical_cards</code>(진영 카드와 선택한 전술 카드 목록) 다섯 부분으로 이루어져 있습니다.
         </p>
       )}
