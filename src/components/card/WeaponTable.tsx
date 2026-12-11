@@ -2,6 +2,7 @@ import type { WeaponProfile } from '../../types'
 import { KeywordList } from './KeywordText'
 import { useLang, useLocalize } from '../../LangContext'
 import { localizeTag } from './tagLabels'
+import { WEAPON_HEADERS, forLine } from './gameTerms'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 
 export interface WeaponRow {
@@ -28,22 +29,23 @@ export interface WeaponRow {
 export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
   const localize = useLocalize()
   const { lang } = useLang()
+  const h = (k: keyof typeof WEAPON_HEADERS) => WEAPON_HEADERS[k][lang]
   const showPts = rows.some((r) => r.ptsLabel !== undefined)
   const columnCount = 9 + (showPts ? 1 : 0)
   return (
     <div className="card-weapon-table-wrap">
     <table className="card-weapon-table">
-      <thead>
+      <thead className="card-weapon-thead">
         <tr>
-          <th className="card-weapon-name-col">NAME</th>
-          <th>RNG</th>
-          <th>TGT</th>
-          <th>RoA</th>
-          <th>HIT</th>
-          <th>SURGE</th>
-          <th>S.DIE</th>
-          <th>DMG</th>
-          <th className="card-weapon-keyword-col">KEYWORD</th>
+          <th className="card-weapon-name-col">{h('name')}</th>
+          <th>{h('rng')}</th>
+          <th>{h('tgt')}</th>
+          <th>{h('roa')}</th>
+          <th>{h('hit')}</th>
+          <th>{h('surge')}</th>
+          <th>{h('sdie')}</th>
+          <th>{h('dmg')}</th>
+          <th className="card-weapon-keyword-col">{h('keyword')}</th>
           {showPts && <th className="card-weapon-pts-col">PTS</th>}
         </tr>
       </thead>
@@ -61,9 +63,9 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               .filter(Boolean)
               .join(' ')
           /*
-            좁은 폭(.card-weapon-table-wrap 컨테이너 쿼리)에서만 보이는 이름 줄. 넓은 폭에서는 숨고
-            대신 메인 행의 NAME 칸이 보인다. 무기가 여러 개여도 열 제목은 표 맨 위에 한 번만 두어
-            같은 열끼리 위아래로 비교할 수 있게 한다
+            좁은 폭(.card-weapon-table-wrap 컨테이너 쿼리)에서만 보이는 이름 줄과 열 제목 줄. 넓은
+            폭에서는 숨고 대신 메인 행의 NAME 칸과 표 맨 위 머리글이 보인다. 좁은 폭에서는 무기마다
+            이름 아래에 열 제목을 붙여, 무기가 여러 개여도 각 수치가 무엇인지 바로 읽히게 한다
           */
           const pts =
             row.ptsLabel === undefined ? (
@@ -83,9 +85,23 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             <tr key={`row-${i}-name`} className={rowClass(['card-weapon-stack-name-row'])} onClick={row.onClick}>
               <td colSpan={columnCount}>
                 <span className="card-weapon-name">{localize(row.weapon.name)}</span>
-                {showFor && <span className="card-weapon-for">FOR {row.for}</span>}
+                {showFor && <span className="card-weapon-for">{forLine(row.for ?? '', lang)}</span>}
                 {row.ptsLabel !== undefined && <span className="card-weapon-stack-pts">{pts}</span>}
               </td>
+            </tr>
+          )
+          const labelRow = (
+            <tr key={`row-${i}-labels`} className={rowClass(['card-weapon-stack-label-row'])} onClick={row.onClick}>
+              <td className="card-weapon-name-col" />
+              <td>{h('rng')}</td>
+              <td>{h('tgt')}</td>
+              <td>{h('roa')}</td>
+              <td>{h('hit')}</td>
+              <td className="card-weapon-surge-col">{h('surge')}</td>
+              <td>{h('sdie')}</td>
+              <td>{h('dmg')}</td>
+              <td className="card-weapon-keyword-col" />
+              {showPts && <td className="card-weapon-pts-col" />}
             </tr>
           )
           const mainRow = (
@@ -100,7 +116,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             >
               <td className="card-weapon-name-col">
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
-                {showFor && <div className="card-weapon-for">FOR {row.for}</div>}
+                {showFor && <div className="card-weapon-for">{forLine(row.for ?? '', lang)}</div>}
               </td>
               <td>{row.weapon.stat.rng}</td>
               <td>{localizeTag(row.weapon.stat.tgt, lang)}</td>
@@ -131,7 +147,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               </td>
             </tr>
           )
-          const weaponRows = [nameRow, mainRow, ...(keywordRow ? [keywordRow] : [])]
+          const weaponRows = [nameRow, labelRow, mainRow, ...(keywordRow ? [keywordRow] : [])]
           if (!hasRelated) return weaponRows
           return [
             ...weaponRows,

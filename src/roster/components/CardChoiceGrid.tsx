@@ -67,10 +67,10 @@ export function CardChoiceGrid({
             <CardArt src={cardImageUrl(card.id)} className="card-art-tile-fill" label={t('카드 일러스트', 'Card art')} />
             <div className="faction-step-tile-name">
               {name}
-              {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}
+              {card.isUnique && <span className="tactical-picker-row-unique">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
               <WaveBadge wave={card.wave} />
               {unavailableTag && <span className="card-faction-badge">{localizeTag(unavailableTag, lang)}</span>}
-              {card.gasPts !== undefined && <span className="faction-step-tile-gas">{card.gasPts} Gas</span>}
+              {card.gasPts !== undefined && <span className="faction-step-tile-gas">{lang === 'en' ? `${card.gasPts} Gas` : `가스 ${card.gasPts}`}</span>}
             </div>
             <CardCapacityMeta card={card} resourceAbbr={race.resourceLabel.abbr} />
             <AbilityChipsRow

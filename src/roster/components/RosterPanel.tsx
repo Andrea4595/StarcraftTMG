@@ -3,6 +3,7 @@ import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { useLocalize, useT } from '../../LangContext'
+import { raceNameLabel } from '../../components/card/gameTerms'
 import {
   findFactionCard,
   findUnit,
@@ -38,12 +39,13 @@ import { cardImageUrl } from '../../components/card/cardImages'
 
 type ModalState =
   | { kind: 'tactical'; focusCardId?: string }
+  | { kind: 'faction' }
   | { kind: 'group' }
   | { kind: 'unit-add' }
   | { kind: 'unit-detail'; entryId: string }
   | null
 
-/** 카드가 제공하는 자원(CP/BM/EN) 양만큼 노란 사각형을 나열한다. 보통 최대 2개 정도라 텍스트 배지보다 훨씬 작게 보여준다 */
+/** 카드가 제공하는 자원(CP/BM/PE) 양만큼 노란 사각형을 나열한다. 보통 최대 2개 정도라 텍스트 배지보다 훨씬 작게 보여준다 */
 function ResourceSquares({ count }: { count: number }) {
   if (count <= 0) return null
   return (
@@ -256,7 +258,7 @@ export function RosterPanel({
           <ExpandablePicker
             key={`race-${roster.id}`}
             autoOpen={step === 'race'}
-            ariaLabel={t(`종족: ${race?.name ?? '선택 안 됨'}`, `Race: ${race?.name ?? 'not selected'}`)}
+            ariaLabel={t(`종족: ${race ? raceNameLabel(race.name, 'ko') : '선택 안 됨'}`, `Race: ${race?.name ?? 'not selected'}`)}
             placeholder={t('종족 선택', 'Select race')}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={races.map((r) => ({
@@ -264,7 +266,7 @@ export function RosterPanel({
               label: (
                 <>
                   <span className="roster-race-dot" aria-hidden="true" />
-                  {r.name}
+                  {t(raceNameLabel(r.name, 'ko'), r.name)}
                 </>
               ),
               style: { '--chip-color': RACE_THEME_COLORS[r.id] } as CSSProperties,
@@ -396,10 +398,9 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-clickable card-art-chip"
             role="button"
             tabIndex={0}
-            onClick={() => setModal({ kind: 'tactical', focusCardId: factionCard.id })}
+            onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ')
-                setModal({ kind: 'tactical', focusCardId: factionCard.id })
+              if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
             }}
           >
             <CardArt src={cardImageUrl(factionCard.id)} className="card-art-chip-art" />
@@ -431,9 +432,9 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-faction-empty roster-tactical-chip-clickable"
             role="button"
             tabIndex={0}
-            onClick={() => setModal({ kind: 'tactical' })}
+            onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'tactical' })
+              if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
             }}
           >
             {t('진영 카드 선택', 'Select faction card')}
@@ -581,6 +582,17 @@ function RosterPanelBody({
           focusCardId={modal.focusCardId}
           onClose={() => setModal(null)}
         />
+      )}
+      {modal?.kind === 'faction' && (
+        <Modal title={t('진영 카드 선택', 'Select Faction Card')} onClose={() => setModal(null)}>
+          <FactionCardStep
+            race={race}
+            roster={roster}
+            hint={false}
+            onPicked={() => setModal(null)}
+            onSelectAbility={onSelectAbility}
+          />
+        </Modal>
       )}
       {modal?.kind === 'group' && requiredGroup && (
         <Modal title={t(`${groupLabel} 선택`, `Select ${groupLabel}`)} onClose={() => setModal(null)}>

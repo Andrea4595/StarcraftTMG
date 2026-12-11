@@ -54,7 +54,12 @@ type Action =
     }
   | { type: 'toggleConsumedCard'; rosterId: string; cardKey: string }
   /** 같은 등급을 다시 고르면 스폰 기록을 지운다 */
-  | { type: 'toggleSpawnedSquad'; rosterId: string; entryId: string; squadTierIndex: number }
+  /** 투입한 유닛의 지금 등급을 바꾼다 (모델을 잃어 등급이 내려갈 때) */
+  | { type: 'setSpawnedSquad'; rosterId: string; entryId: string; squadTierIndex: number }
+  /** 예비 병력의 유닛을 전장에 투입한다. 모델을 잃은 채 복귀했던 유닛은 그 줄어든 등급으로 투입된다 */
+  | { type: 'deployUnit'; rosterId: string; entryId: string }
+  /** 투입한 유닛을 예비 병력으로 복귀시킨다. 잃은 모델(줄어든 등급)은 그대로 기억한다 */
+  | { type: 'returnUnitToReserve'; rosterId: string; entryId: string }
   | { type: 'toggleUnitDead'; rosterId: string; entryId: string }
   /** 플레이 모드의 게임 진행 기록(스폰, 사망, 카드 소모)을 모두 지운다 */
   | { type: 'resetGameState'; rosterId: string }
@@ -119,6 +124,7 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
       // 값으로 명시하면 Firestore setDoc이 "Unsupported field value: undefined"로 거부한다
       ...(typeof u.summonedBy === 'string' ? { summonedBy: u.summonedBy } : {}),
       ...(typeof u.spawnedTierIndex === 'number' ? { spawnedTierIndex: u.spawnedTierIndex } : {}),
+      ...(typeof u.reserveTierIndex === 'number' ? { reserveTierIndex: u.reserveTierIndex } : {}),
       ...(u.dead === true ? { dead: true } : {}),
     })),
     // 예전 버전의 favoriteAbilities(즐겨찾기, 기능 삭제됨)는 옮기지 않고 버린다
@@ -203,10 +209,10 @@ function mapUnitEntry(roster: Roster, entryId: string, fn: (e: RosterUnitEntry) 
   return { ...roster, units: roster.units.map((e) => (e.id === entryId ? fn(e) : e)) }
 }
 
-/** 게임 진행 기록(스폰 등급, 사망)을 뺀 항목. Firestore가 undefined 값을 거부해서 값 대신 키를 지운다 */
+/** 게임 진행 기록(스폰 등급, 복귀 등급, 사망)을 뺀 항목. Firestore가 undefined 값을 거부해서 값 대신 키를 지운다 */
 function withoutGameState(e: RosterUnitEntry): RosterUnitEntry {
-  if (e.spawnedTierIndex === undefined && !e.dead) return e
-  const { spawnedTierIndex: _spawned, dead: _dead, ...rest } = e
+  if (e.spawnedTierIndex === undefined && e.reserveTierIndex === undefined && !e.dead) return e
+  const { spawnedTierIndex: _spawned, reserveTierIndex: _reserve, dead: _dead, ...rest } = e
   return rest
 }
 
@@ -341,12 +347,27 @@ function reducer(state: State, action: Action): State {
             : [...keys, action.cardKey],
         }
       })
-    case 'toggleSpawnedSquad':
+    case 'setSpawnedSquad':
       return mapRoster(state, action.rosterId, (r) =>
         mapUnitEntry(r, action.entryId, (e) => {
-          if (e.dead) return e
-          if (e.spawnedTierIndex === action.squadTierIndex) return withoutGameState(e)
+          if (e.dead || e.spawnedTierIndex === undefined || e.spawnedTierIndex === action.squadTierIndex) return e
           return { ...e, spawnedTierIndex: action.squadTierIndex }
+        }),
+      )
+    case 'deployUnit':
+      return mapRoster(state, action.rosterId, (r) =>
+        mapUnitEntry(r, action.entryId, (e) => {
+          if (e.dead || e.spawnedTierIndex !== undefined) return e
+          const { reserveTierIndex, ...rest } = e
+          return { ...rest, spawnedTierIndex: reserveTierIndex ?? e.squadTierIndex }
+        }),
+      )
+    case 'returnUnitToReserve':
+      return mapRoster(state, action.rosterId, (r) =>
+        mapUnitEntry(r, action.entryId, (e) => {
+          if (e.dead || e.spawnedTierIndex === undefined) return e
+          const { spawnedTierIndex, ...rest } = e
+          return spawnedTierIndex === e.squadTierIndex ? rest : { ...rest, reserveTierIndex: spawnedTierIndex }
         }),
       )
     case 'toggleUnitDead':
@@ -474,7 +495,9 @@ interface RosterStore extends State {
   setUnitEntrySquadTier: (rosterId: string, entryId: string, squadTierIndex: number) => void
   toggleUnitUpgrade: (rosterId: string, entryId: string, upgradeIndex: number, exclusiveWith?: number[]) => void
   toggleConsumedCard: (rosterId: string, cardKey: string) => void
-  toggleSpawnedSquad: (rosterId: string, entryId: string, squadTierIndex: number) => void
+  setSpawnedSquad: (rosterId: string, entryId: string, squadTierIndex: number) => void
+  deployUnit: (rosterId: string, entryId: string) => void
+  returnUnitToReserve: (rosterId: string, entryId: string) => void
   toggleUnitDead: (rosterId: string, entryId: string) => void
   resetGameState: (rosterId: string) => void
   restoreConsumedCards: (rosterId: string) => void
@@ -600,8 +623,10 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     toggleUnitUpgrade: (rosterId, entryId, upgradeIndex, exclusiveWith) =>
       dispatch({ type: 'toggleUnitUpgrade', rosterId, entryId, upgradeIndex, exclusiveWith }),
     toggleConsumedCard: (rosterId, cardKey) => dispatch({ type: 'toggleConsumedCard', rosterId, cardKey }),
-    toggleSpawnedSquad: (rosterId, entryId, squadTierIndex) =>
-      dispatch({ type: 'toggleSpawnedSquad', rosterId, entryId, squadTierIndex }),
+    setSpawnedSquad: (rosterId, entryId, squadTierIndex) =>
+      dispatch({ type: 'setSpawnedSquad', rosterId, entryId, squadTierIndex }),
+    deployUnit: (rosterId, entryId) => dispatch({ type: 'deployUnit', rosterId, entryId }),
+    returnUnitToReserve: (rosterId, entryId) => dispatch({ type: 'returnUnitToReserve', rosterId, entryId }),
     toggleUnitDead: (rosterId, entryId) => dispatch({ type: 'toggleUnitDead', rosterId, entryId }),
     resetGameState: (rosterId) => dispatch({ type: 'resetGameState', rosterId }),
     restoreConsumedCards: (rosterId) => dispatch({ type: 'restoreConsumedCards', rosterId }),

@@ -1052,7 +1052,7 @@ export interface SimulatorExportTacticalCard {
   count: number
   /** 이 카드를 로스터에 포함시키는 데 드는 가스 비용. 팩션 카드처럼 비용이 없으면 null */
   gas_cost: number | null
-  /** 이 카드가 소모될 때 얻는 종족 자원(CP/BM/EN 등)의 양. 실제 명칭은 최상위 resource_label 참고 */
+  /** 이 카드가 소모될 때 얻는 종족 자원(CP/BM/PE 등)의 양. 실제 명칭은 최상위 resource_label 참고 */
   resource: number
   slots: SimulatorExportSlot[]
   abilities: SimulatorExportAbility[]
@@ -1072,7 +1072,7 @@ function toExportTacticalCard(card: TacticalCard, isFactionCard: boolean, count:
 
 export interface SimulatorExportData {
   roster_name: string
-  /** 이 로스터 종족의 카드 능력/자원 명칭 (테란 CP, 저그 BM, 프로토스 EN 등). tactical_cards의 resource가 이 단위 */
+  /** 이 로스터 종족의 카드 능력/자원 명칭 (테란 CP, 저그 BM, 프로토스 PE 등). tactical_cards의 resource가 이 단위 */
   resource_label: { full: string; abbr: string }
   units: SimulatorExportUnit[]
   tokens: SimulatorExportToken[]

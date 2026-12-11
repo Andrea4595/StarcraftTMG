@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FAQ_SECTIONS, FAQ_VERSION, searchFaq } from '../data/faq'
 import { useLang, useT } from '../LangContext'
 import { Modal } from '../roster/components/Modal'
+import { linkRuleRefs } from './RuleRefText'
 
 /**
  * 공식 FAQ 한글 번역을 섹션별로 접고 펼쳐 보여주는 모달. initialItemId를 주면(키워드 검색에서 FAQ 결과를
@@ -80,7 +81,7 @@ export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; o
                 {open && (
                   <div className="faq-answer">
                     <span className="faq-a-mark">A</span>
-                    <span>{item.a}</span>
+                    <span>{linkRuleRefs(item.a)}</span>
                   </div>
                 )}
               </div>

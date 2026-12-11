@@ -1,34 +1,180 @@
 /*
-  플레이 모드 전체 화면. 부모 .roster-builder는 height:100vh로 고정돼 있어서(편집 화면의 좌우
-  분할 패널이 그 높이에 맞춰 내부 스크롤하기 위함), 이 화면처럼 내용이 100vh를 넘겨 페이지 자체가
-  스크롤될 때는 .roster-builder의 padding-bottom이 더 이상 콘텐츠 끝에 붙지 못하고 그냥 넘쳐버린다
-  (넘친 콘텐츠는 그 박스의 padding 밖이라 여백이 적용되지 않는다). 그래서 하단 고정 언어 전환 바
-  (44px)에 안 가려지도록 이 화면 자신의 padding-bottom을 따로 둔다.
+  플레이 모드 전체 화면. 부모 .roster-builder가 height:100vh로 고정돼 있고(하단 언어 바 여백은 그 padding이 맡는다),
+  이 화면은 그 높이를 나눠 쓴다: 위에 헤더와 서플/자원 요약, 가운데 유닛 버튼 격자(남는 높이를 다 쓰고 따로 스크롤),
+  아래 일부에 전술 카드 버튼 격자(높이 제한, 따로 스크롤). 페이지 자체는 스크롤하지 않는다.
+  min-height:0이 없으면 flex 자식이 내용 높이만큼 늘어나 안쪽 스크롤이 생기지 않는다.
 */
 .game-ref-page {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-bottom: 68px;
+  gap: 12px;
+}
+
+.game-ref-top-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.game-ref-units {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.game-ref-cards-area {
+  flex: 0 1 auto;
+  max-height: 38%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.game-ref-units > .game-ref-section-title,
+.game-ref-cards-area > .game-ref-section-title {
+  margin-top: 0;
+}
+
+/* 유닛·전술 카드 영역의 헤더: 제목 왼쪽, 서플 게이지(유닛) 또는 자원·전체 복구(전술 카드) 오른쪽.
+   영역을 내려도 보이도록 그 영역 맨 위에 붙어 있다 */
+.game-ref-area-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+}
+
+.game-ref-area-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
 /*
-  헤더를 화면 위에 고정해, 긴 목록을 스크롤해도 로스터 이름과 닫기 버튼이 항상 보이게 한다.
-  top은 반드시 0이어야 한다: 0보다 크면 뷰포트 맨 위와 고정 바 사이에 아무것도 덮지 않는 틈이 생겨,
-  스크롤 중 그 틈으로 뒤의 내용이 순간적으로 비쳐 보인다.
+  유닛·전술 카드 버튼 격자. 폰 폭에서 3칸 정도가 들어가는 직사각형 버튼으로, 이름이 길면 줄바꿈한다.
+  색과 상태 표시(투입/대기/사망, 소모)는 버블(.game-ref-spawn-bubble / .game-ref-card-bubble)의 것을 그대로 쓴다.
 */
-.game-ref-top-bar {
+.game-ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 6px;
+}
+
+.game-ref-grid-btn.game-ref-spawn-bubble,
+.game-ref-grid-btn.game-ref-card-bubble {
+  min-width: 0;
+  min-height: 48px;
+  border-radius: 8px;
+  padding: 6px 8px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--bg);
-  padding-top: 24px;
-  margin-top: -24px;
-  padding-bottom: 8px;
-  box-shadow: 0 8px 8px -8px rgba(0, 0, 0, 0.4);
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  white-space: normal;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.game-ref-grid-btn-name {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 전술 카드 버튼 윗줄: 왼쪽 자원 네모, 오른쪽 끝에 능력 페이즈 아이콘 */
+.game-ref-grid-btn-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.game-ref-grid-btn-phases {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.game-ref-grid-btn-phases .card-phase-icon {
+  height: 11px;
+}
+
+/*
+  유닛 버튼: 스탯(SHLD/SPD/EVA/ARM/HP/SIZ)까지 보여주므로 폰에서는 2열, 넓은 화면(PC)에서는 더 크게 키운다
+*/
+.game-ref-units .game-ref-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.game-ref-grid-btn-stats {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  width: 100%;
+  gap: 1px;
+}
+
+.game-ref-grid-btn-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.game-ref-grid-btn-stat-value {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.game-ref-grid-btn-stat-label {
+  font-size: 8px;
+  font-weight: 600;
+  opacity: 0.6;
+}
+
+@media (min-width: 900px) {
+  .game-ref-units .game-ref-grid {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px;
+  }
+
+  .game-ref-units .game-ref-grid-btn.game-ref-spawn-bubble {
+    min-height: 92px;
+    padding: 10px 12px;
+    gap: 6px;
+    font-size: 15px;
+  }
+
+  .game-ref-grid-btn-stats {
+    gap: 2px;
+    margin-top: 2px;
+  }
+
+  .game-ref-grid-btn-stat-value {
+    font-size: 13px;
+  }
+
+  .game-ref-grid-btn-stat-label {
+    font-size: 9px;
+  }
+
+  .game-ref-cards-area .game-ref-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
 }
 
 .game-ref-header {
@@ -46,38 +192,6 @@
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-/* 로스터 이름 우측의 '택티컬/유닛' 탭. 좁은 화면 전용이라 넓은 화면(2열 배치)에서는 숨긴다 */
-.game-ref-tabs {
-  display: flex;
-  gap: 6px;
-  align-self: center;
-  margin-left: 4px;
-}
-
-.game-ref-tab {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 4px 12px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.game-ref-tab:hover {
-  border-color: var(--accent, var(--border));
-}
-
-.game-ref-tab-active {
-  border-color: var(--accent);
-  background: var(--accent-bg, rgba(255, 255, 255, 0.06));
-  color: var(--accent);
 }
 
 .game-ref-header-name {
@@ -171,16 +285,6 @@
   border-color: var(--accent, var(--border));
 }
 
-/* 택티컬/팩션 카드 행: 클릭해도 아무 반응이 없다(어빌리티 칩만으로 정보가 충분해 상세 모달을
-   없앴다) — 클릭 가능한 것처럼 보이던 포인터 커서/hover 강조를 꺼서 상호작용이 없다는 걸 알린다 */
-.game-ref-item-static {
-  cursor: default;
-}
-
-.game-ref-item-static:hover {
-  border-color: var(--border);
-}
-
 .game-ref-item-row {
   display: flex;
   align-items: center;
@@ -203,7 +307,7 @@
   gap: 2px;
 }
 
-/* 팩션/택티컬 카드가 제공하는 자원(CP/BM/EN) 양만큼 이름 왼쪽에 나열한다 (.game-ref-supply 컨테이너와 함께 쓴다) */
+/* 팩션/택티컬 카드가 제공하는 자원(CP/BM/PE) 양만큼 이름 왼쪽에 나열한다 (.game-ref-supply 컨테이너와 함께 쓴다) */
 .game-ref-resource-square {
   width: 6px;
   height: 6px;
@@ -211,92 +315,7 @@
   border-radius: 1px;
 }
 
-/*
-  카드/유닛 목록. 좁은 화면에서는 헤더의 '택티컬/유닛' 탭으로 고른 쪽만 보여주고, 가로로 넓은 화면에서는
-  탭을 숨기고 택티컬 카드를 왼쪽, 유닛을 오른쪽에 나란히 둔다. 유닛 행은 칩이 많아 택티컬 카드보다 폭을
-  더 준다. 한쪽만 있으면(예: 유닛만 고른 로스터) split 클래스가 안 붙어 그쪽이 전체 폭을 쓴다.
-*/
-.game-ref-cards {
-  display: flex;
-  flex-direction: column;
-}
-
-@media (max-width: 899px) {
-  .game-ref-column-inactive,
-  .game-ref-wide-only {
-    display: none;
-  }
-}
-
-@media (min-width: 900px) {
-  .game-ref-tabs,
-  .game-ref-narrow-only {
-    display: none;
-  }
-
-  /*
-    넓은 화면에서는 페이지 전체가 아니라 좌우 열이 각자 스크롤한다 — 유닛 목록을 내려도 택티컬 카드가
-    위로 밀려 올라가지 않게. 그러려면 화면 높이가 고정돼야 하므로, 이미 100vh로 고정된 .roster-builder
-    안에서 페이지/본문/열이 남는 높이를 차례로 나눠 갖는다 (min-height:0이 없으면 flex/grid 자식이
-    내용 높이만큼 늘어나 스크롤이 생기지 않는다). 하단 언어 바 여백은 .roster-builder의 padding이
-    맡으므로, 페이지 자신의 padding-bottom은 필요 없다.
-  */
-  .game-ref-page {
-    flex: 1;
-    min-height: 0;
-    padding-bottom: 0;
-  }
-
-  .game-ref-body {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .game-ref-cards {
-    height: 100%;
-  }
-
-  .game-ref-column {
-    height: 100%;
-    overflow-y: auto;
-    /* 스크롤바가 카드 테두리에 바짝 붙지 않게 */
-    padding-right: 6px;
-  }
-
-  .game-ref-cards-split {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: 16px;
-  }
-
-  /* 두 열이 나란히 놓이므로 각 열 제목이 같은 높이에서 시작하도록 위쪽 여백을 없앤다 */
-  .game-ref-column > .game-ref-section-title {
-    margin-top: 0;
-  }
-}
-
-/*
-  상단 고정 상태 패널 (GameStatusPanel): [서플 합계] [스폰한 유닛 버블...] / [자원 남음/전체] [카드 칩...].
-  줄마다 높이가 일정하도록 줄바꿈하지 않고, 넘치는 버블/칩은 옆으로 밀어서 본다. 합계 칸은 같은 폭으로 맞춰
-  두 줄의 버블이 같은 세로선에서 시작하게 한다.
-*/
-.game-ref-status {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 8px;
-}
-
-.game-ref-status-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-/* 합계 칸: 서플은 파랑, 자원(CP/BM/EN)은 노랑으로 라벨과 숫자를 함께 칠한다 */
+/* 합계 칸: 서플은 파랑, 자원(CP/BM/PE)은 노랑으로 라벨과 숫자를 함께 칠한다 */
 .game-ref-status-total {
   flex: 0 0 auto;
   color: #5b9dff;
@@ -371,26 +390,6 @@
   color: var(--text);
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
-}
-
-.game-ref-status-items {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  /* 가로 스크롤바가 버블을 가리지 않게 숨긴다 (터치/트랙패드로 밀어서 본다) */
-  scrollbar-width: none;
-}
-
-.game-ref-status-items::-webkit-scrollbar {
-  display: none;
-}
-
-.game-ref-status-empty {
-  font-size: 12px;
-  opacity: 0.5;
-  white-space: nowrap;
 }
 
 /* 전술 카드 칩: 서플 버블과 같은 모양, 자원 색(노랑). 소모한 카드는 흐리게 취소선 */
@@ -484,24 +483,60 @@
   }
 }
 
-/* 택티컬/팩션 카드 행: 왼쪽에 카드 내용, 오른쪽에 '소모' 토글 버튼 */
-.game-ref-card-item {
-  display: flex;
+/* 모델을 잃어 줄어든 서플라이: 남은 네모 뒤에 서플 게이지의 손실 표시와 같은 빨간 × (예: ■×) */
+.game-ref-spawn-bubble-lost {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  width: 6px;
+  height: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #b91c1c;
 }
 
-.game-ref-card-item-content {
-  flex: 1 1 auto;
-  min-width: 0;
+@media (prefers-color-scheme: dark) {
+  .game-ref-spawn-bubble-lost {
+    color: #f87171;
+  }
 }
 
-/* 소모한 카드: 행 배경을 어둡게 깔고 내용은 흐리게 한다. 소모 버튼은 다시 눌러 되돌릴 수 있도록 흐리게 하지 않는다 */
-.game-ref-card-item-consumed {
-  background: rgba(0, 0, 0, 0.35);
+.game-ref-card-abilities {
+  margin: 0;
 }
 
-.game-ref-card-item-consumed .game-ref-card-item-content {
+/* 카드 창 맨 밑에 고정된 가로로 꽉 찬 '소모' 버튼. 아직 준비 상태면 자원 색(노랑)으로 눌리는 버튼 모양, 소모됨이면 채운다 */
+.game-ref-consume-btn.game-ref-consume-wide-btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px;
+  border: 1.5px solid #f0b429;
+  background: rgba(240, 180, 41, 0.12);
+  box-shadow: 0 2px 0 rgba(240, 180, 41, 0.4);
+  color: #c98a00;
+}
+
+.game-ref-consume-btn.game-ref-consume-wide-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.game-ref-consume-btn.game-ref-consume-wide-btn.game-ref-consume-btn-active {
+  border-color: var(--border);
+  background: var(--border);
+  box-shadow: none;
+  color: var(--text-h);
+}
+
+@media (prefers-color-scheme: dark) {
+  .game-ref-consume-btn.game-ref-consume-wide-btn:not(.game-ref-consume-btn-active) {
+    color: #f0b429;
+  }
+}
+
+/* 소모한 카드 창: 능력 내용을 흐리게 한다. 아래 고정된 소모 버튼은 다시 눌러 되돌릴 수 있도록 흐리게 하지 않는다 */
+.game-ref-card-abilities-consumed {
   opacity: 0.35;
 }
 
@@ -543,8 +578,7 @@
 
 /*
   나란히 보기: 가로로 넓은 화면에서 로스터 두 개를 좌우로 띄운다 (튜토리얼처럼 기기 한 대로 두 사람이 게임할 때).
-  각 칸(.game-ref-page)이 따로 스크롤하고, 칸 폭이 휴대폰 화면 정도라 넓은 화면용 2열 배치 대신 좁은 화면처럼
-  전술/유닛 탭으로 보여준다. 위의 넓은 화면(@media min-width: 900px) 규칙을 칸 안에서만 좁은 화면 규칙으로 되돌린다.
+  각 칸(.game-ref-page)이 한 로스터 화면과 같은 배치로 자기 높이를 나눠 쓴다.
 */
 .game-ref-duo {
   flex: 1;
@@ -579,15 +613,9 @@
 .game-ref-duo .game-ref-page {
   height: 100%;
   min-height: 0;
-  overflow-y: auto;
-  gap: 12px;
-  padding: 0 6px 24px 0;
 }
 
-/* 칸 맨 위 고정 바: 칸 자신이 스크롤 기준이라 페이지 여백을 상쇄하던 음수 여백이 필요 없다 */
 .game-ref-duo .game-ref-top-bar {
-  margin-top: 0;
-  padding-top: 0;
   gap: 8px;
 }
 
@@ -599,41 +627,6 @@
 
 .game-ref-duo .game-ref-header-name {
   color: var(--pane-color, var(--text-h));
-}
-
-.game-ref-duo .game-ref-tabs {
-  display: flex;
-}
-
-.game-ref-duo .game-ref-tab-active {
-  border-color: var(--pane-color, var(--accent));
-  color: var(--pane-color, var(--accent));
-}
-
-.game-ref-duo .game-ref-narrow-only {
-  display: block;
-}
-
-.game-ref-duo .game-ref-column-inactive,
-.game-ref-duo .game-ref-wide-only {
-  display: none;
-}
-
-.game-ref-duo .game-ref-body {
-  flex: none;
-}
-
-.game-ref-duo .game-ref-cards,
-.game-ref-duo .game-ref-cards-split {
-  display: flex;
-  flex-direction: column;
-  height: auto;
-}
-
-.game-ref-duo .game-ref-column {
-  height: auto;
-  overflow: visible;
-  padding-right: 0;
 }
 
 /* 함께 볼 로스터 고르기 창의 항목 */

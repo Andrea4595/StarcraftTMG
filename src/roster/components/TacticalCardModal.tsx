@@ -7,8 +7,6 @@ import {
   rosterResourceTotal,
   rosterSlotUsage,
   CARD_GROUP_LABELS,
-  cardGroupOptions,
-  requiredCardGroupOf,
   rosterCardGroupCount,
   tacticalCardFactionMismatch,
   tacticalCardGroupMismatch,
@@ -18,6 +16,7 @@ import {
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { localizeTag } from '../../components/card/tagLabels'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
+import { unitTypeLabel } from '../../components/card/gameTerms'
 import { Modal } from './Modal'
 import { BudgetGauge, gasGaugeSegments } from './BudgetGauge'
 import { SlotUsageRow } from './SlotUsageRow'
@@ -53,14 +52,7 @@ export function TacticalCardModal({
     (unitType) => slotUsageByType.find((s) => s.unitType === unitType) ?? { unitType, budget: 0, used: 0 },
   )
 
-  const factionCards = typeFilter
-    ? race.factionCards.filter((card) => card.slot.some((s) => s.unitType === typeFilter))
-    : race.factionCards
-
-  // 점막/바이러스 카드는 진영 카드가 요구하는 묶음만 따로 위 구역에 보여주고(정확히 한 장을 고르는 방식),
-  // 일반 전술 카드 목록에서는 빼서 다른 묶음 카드가 섞여 보이지 않게 한다
-  const requiredGroup = requiredCardGroupOf(race, roster)
-  const groupCards = requiredGroup ? cardGroupOptions(race, requiredGroup) : []
+  // 진영 카드와 점막/바이러스 카드는 로스터 화면의 전용 칸에서 고르므로 여기서는 일반 전술 카드만 보여준다
   const cards = (
     typeFilter ? race.tacticalCards.filter((card) => card.slot.some((s) => s.unitType === typeFilter)) : race.tacticalCards
   ).filter((card) => card.cardGroup === undefined)
@@ -88,52 +80,6 @@ export function TacticalCardModal({
             onFilterClick={(unitType) => setTypeFilter((current) => (current === unitType ? null : unitType))}
           />
         </div>
-
-        <span className="roster-section-title">{t('진영 카드', 'Faction Card')}</span>
-        <div className="tactical-picker-rows">
-          {factionCards.map((card) => (
-            <FactionPickerRow
-              key={card.id}
-              card={card}
-              resourceAbbr={race.resourceLabel.abbr}
-              active={roster.factionCardId === card.id}
-              focused={focusedId === card.id}
-              onFocusRow={() => setFocusedId(card.id)}
-              onSelect={() => store.setFactionCard(roster.id, card.id)}
-              onSelectAbility={setAbilityDetail}
-            />
-          ))}
-        </div>
-
-        {requiredGroup && (
-          <>
-            <span className="roster-section-title">
-              {t(
-                `${localize(CARD_GROUP_LABELS[requiredGroup])} (1장 필수)`,
-                `${localize(CARD_GROUP_LABELS[requiredGroup])} (exactly 1 required)`,
-              )}
-            </span>
-            <div className="tactical-picker-rows">
-              {groupCards.map((card) => {
-                const unavailable = tacticalCardFactionMismatch(card, roster)
-                return (
-                  <FactionPickerRow
-                    key={card.id}
-                    card={card}
-                    resourceAbbr={race.resourceLabel.abbr}
-                    active={roster.tacticalCardIds.includes(card.id)}
-                    disabled={unavailable}
-                    requiredFactionTag={tacticalCardRequiredFactionCardId(card)}
-                    focused={focusedId === card.id}
-                    onFocusRow={() => setFocusedId(card.id)}
-                    onSelect={() => store.setGroupCard(roster.id, card.id)}
-                    onSelectAbility={setAbilityDetail}
-                  />
-                )
-              })}
-            </div>
-          </>
-        )}
 
         <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
         <div className="tactical-picker-rows">
@@ -169,8 +115,9 @@ export function TacticalCardModal({
   )
 }
 
-/** 카드가 제공하는 자원(CP/BM/EN)과 유닛 수용량. 팩션/택티컬 카드 공용 */
+/** 카드가 제공하는 자원(CP/BM/PE)과 유닛 수용량. 팩션/택티컬 카드 공용 */
 export function CardCapacityMeta({ card, resourceAbbr }: { card: TacticalCard; resourceAbbr: string }) {
+  const { lang } = useLang()
   return (
     <div className="tactical-picker-row-meta">
       {card.resource > 0 && (
@@ -181,84 +128,10 @@ export function CardCapacityMeta({ card, resourceAbbr }: { card: TacticalCard; r
       <span className="tactical-picker-row-slots">
         {card.slot.map((s) => (
           <span key={s.unitType} style={{ color: UNIT_TYPE_COLORS[s.unitType] }}>
-            {s.unitType} {s.count}
+            {unitTypeLabel(s.unitType, lang)} {s.count}
           </span>
         ))}
       </span>
-    </div>
-  )
-}
-
-/**
- * 팩션 카드는 하나만 고를 수 있다: 고른 것만 밝게, 나머지는 어둡게. 카드 본문을 누르면(=onFocusRow)
- * 목록에서 이 행을 강조 표시하고, 실제 선택은 우측 '선택' 버튼(=onSelect)으로 분리한다.
- */
-function FactionPickerRow({
-  card,
-  resourceAbbr,
-  active,
-  disabled = false,
-  requiredFactionTag,
-  focused,
-  onFocusRow,
-  onSelect,
-  onSelectAbility,
-}: {
-  card: TacticalCard
-  resourceAbbr: string
-  active: boolean
-  /** 지금은 고를 수 없는 카드 (예: 다른 진영 전용 점막 카드) */
-  disabled?: boolean
-  /** 이 카드를 쓰려면 선택돼 있어야 하는 진영 카드 태그. 있으면 이름 옆에 배지로 보여준다 */
-  requiredFactionTag?: string
-  focused: boolean
-  onFocusRow: () => void
-  onSelect: () => void
-  onSelectAbility: (ref: AbilitySelectionRef) => void
-}) {
-  const localize = useLocalize()
-  const t = useT()
-  const { lang } = useLang()
-  return (
-    <div
-      className={`tactical-picker-row ${focused ? 'tactical-picker-row-active' : ''} ${
-        active ? '' : 'tactical-picker-row-dimmed'
-      }`}
-      role="button"
-      tabIndex={0}
-      onClick={onFocusRow}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') onFocusRow()
-      }}
-    >
-      <div className="tactical-picker-row-header">
-        <div className="tactical-picker-row-name">
-          {localize(card.name)}
-          {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}
-          <WaveBadge wave={card.wave} />
-          {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
-        </div>
-        <CardCapacityMeta card={card} resourceAbbr={resourceAbbr} />
-        {card.gasPts !== undefined && <div className="tactical-picker-row-gas">{card.gasPts} Gas</div>}
-        <button
-          type="button"
-          className={`tactical-picker-select-btn ${active ? 'tactical-picker-select-btn-active' : ''}`}
-          disabled={disabled}
-          onClick={(e) => {
-            e.stopPropagation()
-            onSelect()
-          }}
-        >
-          {t('선택', 'Select')}
-        </button>
-      </div>
-      <AbilityChipsRow
-        abilities={card.cardAbilities}
-        sourceId={card.id}
-        sourceLabel={localize(card.name)}
-        onSelectAbility={onSelectAbility}
-        localize={localize}
-      />
     </div>
   )
 }
@@ -312,7 +185,7 @@ function TacticalPickerRow({
       <div className="tactical-picker-row-header">
         <div className="tactical-picker-row-name">
           {cardName}
-          {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}
+          {card.isUnique && <span className="tactical-picker-row-unique">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
           <WaveBadge wave={card.wave} />
           {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
           {card.cardGroup && <span className="card-faction-badge">{localize(CARD_GROUP_LABELS[card.cardGroup])}</span>}
@@ -325,7 +198,7 @@ function TacticalPickerRow({
         */}
         <div className="tactical-picker-row-cost">
           {/* 카드를 고르는 데 드는 가스는 중요한 정보라 +/- 버튼 앞에 항상 같은 위치로 열을 맞춰 강조한다 */}
-          <div className="tactical-picker-row-gas">{card.gasPts !== undefined ? `${card.gasPts} Gas` : ''}</div>
+          <div className="tactical-picker-row-gas">{card.gasPts !== undefined ? (lang === 'en' ? `${card.gasPts} Gas` : `가스 ${card.gasPts}`) : ''}</div>
           <div className="tactical-picker-row-qty">
             {count > 0 && (
               <>

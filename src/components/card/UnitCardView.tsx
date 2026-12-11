@@ -6,6 +6,7 @@ import { KeywordList } from './KeywordText'
 import { AbilitiesSection, type UpgradeToggleState } from './AbilitiesSection'
 import { formatScaledCost } from './costDisplay'
 import { localizeTag } from './tagLabels'
+import { unitTypeLabel } from './gameTerms'
 import { useLang, useLocalize } from '../../LangContext'
 import { unitForLabelResolver, unitRequiredFactionCardId } from '../../roster/rosterCalc'
 import { WaveBadge } from './WaveBadge'
@@ -62,7 +63,7 @@ export function UnitCardView({
           <div className="card-title-row">
             <div className="card-title">
               {localize(unit.name)}
-              {unit.isUnique && <span className="card-unique-badge">UNIQUE</span>}
+              {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
               <WaveBadge wave={unit.wave} />
               {requiredFactionTag && (
                 <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>
@@ -72,7 +73,7 @@ export function UnitCardView({
               <KeywordList keywords={unit.tags.filter((t) => t.name !== 'Unique' && t.name !== requiredFactionTag)} />
             </div>
           </div>
-          <div className="card-subtitle">{unit.type}</div>
+          <div className="card-subtitle">{unitTypeLabel(unit.type, lang)}</div>
         </div>
         <StatBoxes unit={unit} />
         {finalCost !== undefined && (

@@ -1,4 +1,6 @@
 import type { UnitCard } from '../../types'
+import { useLang } from '../../LangContext'
+import { statLabel } from './gameTerms'
 
 function StatBox({ label, value }: { label: string; value: string }) {
   return (
@@ -32,10 +34,11 @@ export function unitStatEntries(unit: UnitCard): { label: string; value: string 
 }
 
 export function StatBoxes({ unit }: { unit: UnitCard }) {
+  const { lang } = useLang()
   return (
     <div className="card-statboxes">
       {unitStatEntries(unit).map(({ label, value }) => (
-        <StatBox key={label} label={label} value={value} />
+        <StatBox key={label} label={statLabel(label, lang)} value={value} />
       ))}
     </div>
   )

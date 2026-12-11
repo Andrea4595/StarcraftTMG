@@ -2,6 +2,7 @@ import type { Ability, RaceData, Roster, RosterUnitEntry, UnitCard } from '../..
 import { useRosterStore } from '../RosterContext'
 import {
   FIRE_LABEL,
+  abilitySelectionRefFor,
   MELEE_LABEL,
   summonSourceLabel,
   unitAbilityChipEntries,
@@ -20,6 +21,8 @@ import { localizeTag } from '../../components/card/tagLabels'
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { AbilityChipsRow, type AbilitySelectionRef, type UpgradeToggleRef, type WeaponSummaryInput } from './AbilityChipsRow'
 import { SquadTierSelector } from './SquadTierSelector'
+import { AbilitiesSection } from '../../components/card/AbilitiesSection'
+import { SkullIcon, SupplyMarks } from './GameStatusPanel'
 import { WaveBadge } from '../../components/card/WaveBadge'
 import { CardArt } from '../../components/card/CardArt'
 import { cardImageUrl } from '../../components/card/cardImages'
@@ -91,7 +94,8 @@ export function UnitEntryRow({
       return { entryId: entry.id, upgradeIndex: i, pts: unit.upgrades[i].pts, exclusiveWith: upgradeExclusiveWith(unit, i) }
     }
   } else {
-    nonWeaponSummaryAbilities = unitActiveAbilities(unit, entry).filter(isNonSummaryWeapon)
+    // 플레이 모드는 칩 대신 능력 전체를 펼쳐 보여주므로 칩 목록이 필요 없다
+    nonWeaponSummaryAbilities = []
   }
 
   /** 이 유닛을 추가한 뒤 팩션 카드를 바꿔서, 태그로 요구하던 팩션 카드가 더 이상 선택돼 있지 않은 상태 */
@@ -109,7 +113,7 @@ export function UnitEntryRow({
       <div className="roster-entry-header">
         <div className="roster-entry-title">
           <span className="roster-entry-name">{localize(unit.name)}</span>
-          {unit.isUnique && <span className="card-unique-badge">UNIQUE</span>}
+          {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
           <WaveBadge wave={unit.wave} />
           {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
           <span className="roster-entry-tags">
@@ -131,35 +135,53 @@ export function UnitEntryRow({
         )}
       </div>
 
-      <div className="roster-entry-squad-row">
-        {!interactive && (
-          <button
-            type="button"
-            className={`roster-entry-dead-btn ${entry.dead ? 'roster-entry-dead-btn-active' : ''}`}
-            aria-pressed={!!entry.dead}
-            onClick={() => store.toggleUnitDead(roster.id, entry.id)}
-          >
-            {t('사망', 'Dead')}
-          </button>
-        )}
-        <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive={interactive} />
-      </div>
+      {/* 플레이 모드의 스쿼드 줄(PlaySquadRow)은 유닛 창 맨 밑에 고정으로 따로 붙는다 */}
+      {interactive && (
+        <div className="roster-entry-squad-row">
+          <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive />
+        </div>
+      )}
 
-      <AbilityChipsRow
-        abilities={nonWeaponSummaryAbilities}
-        weaponSummaries={weaponSummaries}
-        hideInactiveWeaponNames={!interactive}
-        sourceId={unit.id}
-        sourceLabel={localize(unit.name)}
-        unitType={unit.type}
-        entryId={entry.id}
-        onSelectAbility={onSelectAbility}
-        localize={localize}
-        upgradeStateFor={upgradeStateFor}
-        costFor={costFor}
-        forFor={forFor}
-        upgradeToggleFor={upgradeToggleFor}
-      />
+      {interactive ? (
+        <AbilityChipsRow
+          abilities={nonWeaponSummaryAbilities}
+          weaponSummaries={weaponSummaries}
+          sourceId={unit.id}
+          sourceLabel={localize(unit.name)}
+          unitType={unit.type}
+          entryId={entry.id}
+          onSelectAbility={onSelectAbility}
+          localize={localize}
+          upgradeStateFor={upgradeStateFor}
+          costFor={costFor}
+          forFor={forFor}
+          upgradeToggleFor={upgradeToggleFor}
+        />
+      ) : (
+        /* 플레이 모드: 칩 대신 유닛 상세 모달처럼 지금 적용된 능력·무기를 페이즈별로 모두 펼쳐 보여준다 */
+        <div className="game-card game-card-flat roster-entry-play-abilities">
+          <AbilitiesSection
+            unit={unit}
+            abilities={unitActiveAbilities(unit, entry)}
+            forNameOf={forFor}
+            resourceLabel={race.resourceLabel.abbr}
+            onSelectAbility={(ability) =>
+              onSelectAbility(
+                abilitySelectionRefFor(unit, ability, {
+                  sourceId: unit.id,
+                  sourceLabel: localize(unit.name),
+                  unitType: unit.type,
+                  entryId: entry.id,
+                  localize,
+                  interactive: false,
+                }),
+              )
+            }
+            showRelated={false}
+            bare
+          />
+        </div>
+      )}
 
       <div className="roster-entry-footer">
         {summonSource ? (
@@ -174,5 +196,87 @@ export function UnitEntryRow({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * 플레이 모드의 스쿼드 줄. 상태마다 필요한 버튼만 보여준다.
+ * - 예비 병력: 가로로 꽉 찬 [투입 □□] 버튼 하나. 투입하면 깔리는 서플라이를 보여주고, 모델을 잃은 채 복귀했으면
+ *   잃은 만큼 ×를 붙인다(□×).
+ * - 투입: 지금 등급 칩(로스터 등급부터 줄어드는 순서) · 사망 · 예비 병력으로 복귀.
+ * - 사망: 가로로 꽉 찬 [사망] 버튼 하나. 다시 누르면 사망을 취소하고 예비 병력으로 돌아간다.
+ */
+export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: UnitCard; entry: RosterUnitEntry }) {
+  const store = useRosterStore()
+  const t = useT()
+
+  if (entry.dead) {
+    return (
+      <div className="roster-entry-squad-row">
+        <button
+          type="button"
+          className="roster-entry-dead-btn roster-entry-dead-btn-active roster-entry-play-wide-btn"
+          aria-pressed
+          onClick={() => store.toggleUnitDead(roster.id, entry.id)}
+        >
+          {t('사망 (눌러서 취소)', 'Destroyed (tap to undo)')}
+        </button>
+      </div>
+    )
+  }
+
+  if (entry.spawnedTierIndex === undefined) {
+    const rosterSupply = unit.squad[entry.squadTierIndex]?.supply ?? 0
+    const reserveTier = entry.reserveTierIndex !== undefined ? unit.squad[entry.reserveTierIndex] : undefined
+    const supply = reserveTier ? Math.min(reserveTier.supply, rosterSupply) : rosterSupply
+    return (
+      <div className="roster-entry-squad-row">
+        <button
+          type="button"
+          className="roster-entry-deploy-btn roster-entry-play-wide-btn"
+          onClick={() => store.deployUnit(roster.id, entry.id)}
+        >
+          {t('투입', 'Deploy')}
+          <SupplyMarks status="reserve" supply={supply} lost={rosterSupply - supply} />
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="roster-entry-squad-row roster-entry-squad-row-deployed">
+      <SquadTierSelector roster={roster} unit={unit} entry={entry} interactive={false} />
+      {/* 사망·복귀는 스쿼드 칩이 많은 유닛(저글링 등)도 폰에서 한 줄에 들어가도록 글자 대신 아이콘으로 보여준다 */}
+      <button
+        type="button"
+        className="roster-entry-dead-btn roster-entry-icon-btn"
+        aria-pressed={false}
+        aria-label={t('사망', 'Dead')}
+        title={t('사망', 'Dead')}
+        onClick={() => store.toggleUnitDead(roster.id, entry.id)}
+      >
+        <SkullIcon />
+      </button>
+      {/* 예비 병력으로 복귀: 전장을 떠날 뿐 파괴된 게 아니라서, 잃은 모델은 그대로 기억한다 */}
+      <button
+        type="button"
+        className="roster-entry-return-btn roster-entry-icon-btn"
+        aria-label={t('예비 병력으로 복귀', 'Return to reserve')}
+        title={t('예비 병력으로 복귀', 'Return to reserve')}
+        onClick={() => store.returnUnitToReserve(roster.id, entry.id)}
+      >
+        <ReturnIcon />
+      </button>
+    </div>
+  )
+}
+
+/** '예비 병력으로 복귀' 버튼 아이콘: 왼쪽으로 꺾여 돌아가는 화살표 */
+function ReturnIcon() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 3.5 2.5 7 6 10.5" />
+      <path d="M2.5 7h7a4 4 0 0 1 0 8H8" />
+    </svg>
   )
 }

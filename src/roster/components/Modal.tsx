@@ -37,6 +37,7 @@ export function Modal({
   children,
   className,
   headerActions,
+  footer,
 }: {
   /** 보통은 문자열이지만, 제목 옆에 배지 등을 함께 붙여야 할 때는 커스텀 노드를 넘길 수 있다 */
   title: ReactNode
@@ -48,6 +49,8 @@ export function Modal({
   className?: string
   /** 닫기(✕) 버튼 바로 왼쪽, 헤더 우측 끝에 붙는 버튼 등 (예: 업그레이드 켜기/끄기 토글) */
   headerActions?: ReactNode
+  /** 스크롤되는 본문 아래, 모달 맨 밑에 고정으로 붙는 버튼 줄 등 (예: 플레이 모드의 스쿼드·소모 버튼) */
+  footer?: ReactNode
 }) {
   /** 마운트 시점에 한 번만 발급받아 이 모달 인스턴스에 고정한다 */
   const [zIndex] = useState(nextZIndex)
@@ -77,18 +80,27 @@ export function Modal({
    */
   return createPortal(
     <div className="modal-backdrop" style={{ zIndex }} onClick={onClose}>
-      <div className={`modal-panel ${className ?? ''}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal-panel ${footer ? 'modal-panel-with-footer' : ''} ${className ?? ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">{title}</span>
           <div className="modal-header-actions">
             {headerActions}
-            <button type="button" className="btn btn-danger" onClick={onClose} aria-label={t('닫기', 'Close')}>
+            <button type="button" className="btn btn-danger modal-close-btn" onClick={onClose} aria-label={t('닫기', 'Close')}>
               ✕
             </button>
           </div>
         </div>
         {subHeader && <div className="modal-subheader">{subHeader}</div>}
         <div className="modal-body">{children}</div>
+        {footer && (
+          <div className="modal-footer">
+            <div className="modal-footer-main">{footer}</div>
+            {/* 폰·태블릿에서는 엄지가 닿는 하단 고정 줄 맨 오른쪽에 닫기를 두고, 헤더의 닫기는 숨긴다(CSS) */}
+            <button type="button" className="btn btn-danger modal-footer-close" onClick={onClose} aria-label={t('닫기', 'Close')}>
+              ✕
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body,

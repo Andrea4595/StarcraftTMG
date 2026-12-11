@@ -4,6 +4,7 @@ import { useLang, useLocalize } from '../../LangContext'
 import { localizeTag } from './tagLabels'
 import { tacticalCardRequiredFactionCardId } from '../../roster/rosterCalc'
 import { WaveBadge } from './WaveBadge'
+import { unitTypeLabel } from './gameTerms'
 
 export function TacticalCardView({
   card,
@@ -21,7 +22,11 @@ export function TacticalCardView({
 }) {
   const localize = useLocalize()
   const { lang } = useLang()
-  const subtitle = isFactionCard ? 'Faction Card' : card.gasPts !== undefined ? `${card.gasPts} Gas` : ''
+  const subtitle = isFactionCard
+    ? lang === 'en' ? 'Faction Card' : '진영 카드'
+    : card.gasPts !== undefined
+      ? lang === 'en' ? `${card.gasPts} Gas` : `가스 ${card.gasPts}`
+      : ''
   const requiredFactionTag = tacticalCardRequiredFactionCardId(card)
 
   return (
@@ -30,7 +35,7 @@ export function TacticalCardView({
         <div>
           <div className="card-title">
             {localize(card.name)}
-            {card.isUnique && <span className="card-unique-badge">UNIQUE</span>}
+            {card.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
             <WaveBadge wave={card.wave} />
             {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
             {count !== undefined && count > 1 && <span className="card-count-badge">x{count}</span>}
@@ -44,13 +49,13 @@ export function TacticalCardView({
           <div className="card-slot-list">
             {card.resource > 0 && (
               <div className="card-slot-row card-slot-row-resource">
-                <span>RESOURCE</span>
+                <span>{lang === 'en' ? 'RESOURCE' : '자원'}</span>
                 <span>+{card.resource} {resourceLabel.abbr}</span>
               </div>
             )}
             {card.slot.map((s, i) => (
               <div className={`card-slot-row card-slot-row-${s.unitType.toLowerCase()}`} key={i}>
-                <span>{s.unitType.toUpperCase()} SLOT</span>
+                <span>{lang === 'en' ? `${s.unitType.toUpperCase()} SLOT` : `${unitTypeLabel(s.unitType, lang)} 슬롯`}</span>
                 <span>{s.count}</span>
               </div>
             ))}
@@ -61,7 +66,7 @@ export function TacticalCardView({
       <AbilitiesSection
         abilities={card.cardAbilities}
         resourceLabel={resourceLabel.abbr}
-        title="CARD ABILITIES"
+        title={lang === 'en' ? 'CARD ABILITIES' : '특수 능력'}
       />
     </div>
   )

@@ -736,7 +736,7 @@ button.roster-slot-pill {
 }
 
 button.roster-slot-pill:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--text-h) 6%, transparent);
 }
 
 /* button.roster-slot-pill 리셋(요소+클래스, 명시도 0,1,1)보다 우선하도록 클래스를 겹쳐서 명시도를 높인다 */
@@ -812,7 +812,7 @@ button.roster-slot-pill:hover {
   gap: 6px;
 }
 
-/* 카드가 제공하는 자원(CP/BM/EN) 양만큼 이름 왼쪽에 작은 사각형을 나열한다 (.game-ref-supply와 같은 형태, 색만 자원 색) */
+/* 카드가 제공하는 자원(CP/BM/PE) 양만큼 이름 왼쪽에 작은 사각형을 나열한다 (.game-ref-supply와 같은 형태, 색만 자원 색) */
 .roster-tactical-chip-resource-squares {
   display: inline-flex;
   gap: 2px;
@@ -828,7 +828,7 @@ button.roster-slot-pill:hover {
 
 /* 팩션 카드: 다른 택티컬 카드 칩과 동일한 모양, 배경만 살짝 밝게 해서 구분 */
 .roster-tactical-chip-faction {
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--text-h) 6%, transparent);
 }
 
 .roster-tactical-chip-faction-empty {
@@ -1004,19 +1004,25 @@ button.roster-slot-pill:hover {
   gap: 6px;
 }
 
-/* 플레이 모드: 스쿼드 칩 줄 맨 왼쪽의 '사망' 토글 */
+/* 플레이 모드: 스쿼드 칩 줄 맨 오른쪽의 '사망' 토글. 스폰 칩처럼 눌리는 버튼 모양에 빨간 톤 */
 .roster-entry-dead-btn {
   flex: 0 0 auto;
   align-self: stretch;
-  border: 1px solid var(--border);
+  border: 1.5px solid rgba(229, 72, 77, 0.6);
   border-radius: 9px;
-  padding: 0 10px;
-  background: transparent;
-  color: var(--text);
+  padding: 0 14px;
+  background: rgba(229, 72, 77, 0.08);
+  box-shadow: 0 2px 0 rgba(229, 72, 77, 0.3);
+  color: #e5484d;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.roster-entry-dead-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
 }
 
 .roster-entry-dead-btn:hover {
@@ -1025,8 +1031,111 @@ button.roster-slot-pill:hover {
 
 .roster-entry-dead-btn-active {
   border-color: #e5484d;
-  background: rgba(229, 72, 77, 0.15);
-  color: #ff6b6f;
+  background: #e5484d;
+  color: #fff;
+}
+
+/* 플레이 모드: 가로로 꽉 찬 버튼(예비 병력의 '투입', 사망한 유닛의 '사망') */
+.roster-entry-play-wide-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* '투입': 스폰 등급 칩과 같은 파란 버튼 모양. 투입하면 깔리는 서플라이(빈 네모, 잃었으면 빨간 ×)를 함께 보여준다 */
+.roster-entry-deploy-btn {
+  border: 1.5px solid #5b9dff;
+  border-radius: 9px;
+  background: rgba(91, 157, 255, 0.14);
+  box-shadow: 0 2px 0 rgba(91, 157, 255, 0.4);
+  color: #5b9dff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.roster-entry-deploy-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.roster-entry-deploy-btn .roster-squad-tier-supply {
+  align-items: center;
+}
+
+.roster-entry-deploy-btn .roster-squad-tier-supply-square-hollow {
+  border: none;
+  background: #5b9dff;
+}
+
+.roster-entry-deploy-btn .game-ref-spawn-bubble-lost {
+  width: 9px;
+  height: 9px;
+  font-size: 15px;
+}
+
+/* 플레이 모드 스쿼드 줄의 아이콘 버튼(사망·복귀): 폭을 줄여 칩과 한 줄에 들어가게 한다 */
+.roster-entry-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+}
+
+.roster-entry-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.roster-entry-dead-btn.roster-entry-icon-btn svg {
+  fill: currentColor;
+}
+
+/* 투입한 유닛의 스쿼드 줄: 복귀 버튼만 오른쪽에 작게 두고, 등급 칩과 사망 버튼은 남는 폭을 나눠 넓게 채운다 */
+/* 등급 칩 묶음을 풀어 칩 하나하나가 사망 버튼과 같은 폭을 나눠 갖게 한다 */
+.roster-entry-squad-row-deployed .roster-squad-tier-selector {
+  display: contents;
+}
+
+.roster-entry-squad-row-deployed .roster-squad-tier-chip-play {
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+}
+
+.roster-entry-squad-row-deployed .roster-entry-dead-btn {
+  flex: 1 1 0;
+}
+
+/* '복귀'(예비 병력으로): 스쿼드 줄 맨 오른쪽. 중립 톤이지만 눌리는 버튼 모양 */
+.roster-entry-return-btn {
+  flex: 0 0 auto;
+  align-self: stretch;
+  margin-left: auto;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  padding: 0 14px;
+  background: transparent;
+  box-shadow: 0 2px 0 var(--border);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.roster-entry-return-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* 플레이 모드: 칩 대신 유닛 상세 모달처럼 펼쳐 보여주는 능력·무기 */
+.roster-entry-play-abilities {
+  margin-top: 10px;
 }
 
 /* 사망한 유닛: 카드 배경을 어둡게 깔고 내용을 흐리게 한다. 사망 버튼은 다시 눌러 되돌릴 수 있도록 흐리게 하지 않는다 */
@@ -1116,9 +1225,40 @@ button.roster-slot-pill:hover {
   border-color: #fff;
 }
 
-/* 같은 유닛에서 스폰으로 고르지 않은 나머지 칩 */
-.roster-squad-tier-chip-muted {
-  opacity: 0.35;
+/*
+  플레이 모드의 스폰 등급 칩: 눌러서 바꾸는 버튼임이 보이도록 파란 테두리·옅은 바탕·아래 그림자를 준다.
+  고른 칩(.roster-squad-tier-chip-spawned)만 배경을 채운다
+*/
+.roster-squad-tier-chip-play {
+  border: 1.5px solid rgba(91, 157, 255, 0.7);
+  background: rgba(91, 157, 255, 0.1);
+  box-shadow: 0 2px 0 rgba(91, 157, 255, 0.35);
+  color: #5b9dff;
+  padding: 9px 10px;
+}
+
+.roster-squad-tier-chip-play .roster-squad-tier-supply-square-hollow {
+  border-color: #5b9dff;
+}
+
+.roster-squad-tier-chip-play:hover {
+  border-color: #5b9dff;
+}
+
+.roster-squad-tier-chip-play:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.roster-squad-tier-chip-play.roster-squad-tier-chip-spawned {
+  background: #5b9dff;
+  border-color: #5b9dff;
+  color: #fff;
+}
+
+.roster-squad-tier-chip-play.roster-squad-tier-chip-spawned .roster-squad-tier-supply-square-hollow {
+  background: #fff;
+  border-color: #fff;
 }
 
 .roster-squad-tier-chip:disabled {
@@ -1385,11 +1525,53 @@ button.roster-slot-pill:hover {
 }
 
 .modal-body {
-  padding: 18px;
+  /* 안쪽 여백. 택티컬 카드 선택의 고정 바가 이 값만큼 좌우·위로 넓혀 붙으므로 변수로 둔다 */
+  --modal-body-pad: 18px;
+  padding: var(--modal-body-pad);
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* 모달 맨 밑에 고정되는 버튼 줄 (본문과 따로, 스크롤되지 않는다) */
+.modal-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.modal-footer-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.modal-footer-main > .roster-entry-squad-row {
+  margin-top: 0;
+}
+
+/* 하단 고정 줄의 닫기(✕): PC에서는 헤더의 닫기를 쓰므로 숨기고, 폰·태블릿에서만 보인다 */
+.modal-footer-close {
+  display: none;
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+
+@media (max-width: 899px) {
+  .modal-footer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal-panel-with-footer > .modal-header .modal-close-btn {
+    display: none;
+  }
 }
 
 /* 폰에서는 모달 바깥/안쪽 여백을 줄여 무기 표·능력 설명이 쓸 폭을 넓힌다 */
@@ -1399,7 +1581,11 @@ button.roster-slot-pill:hover {
   }
 
   .modal-body {
-    padding: 12px;
+    --modal-body-pad: 12px;
+  }
+
+  .modal-footer {
+    padding: 10px 12px;
   }
 }
 
@@ -1434,15 +1620,15 @@ button.roster-slot-pill:hover {
     margin-top의 음수 트릭 대신 top 자체를 패딩만큼 음수로 줘서 (스크롤포트 패딩 경계가 아니라)
     테두리 경계에 붙게 한다 — sticky-top:0에 margin-top 음수를 더하는 방식은 이 모달처럼 flex 컨테이너를
     여러 겹 거쳐 중첩된 경우 고정 위치 계산에 반영되지 않아 틈이 그대로 남았다.
-    좌우도 마찬가지 이유로 넓힌다: .modal-body의 좌우 패딩(18px)만큼은 이 컬럼(.tactical-picker-list)
+    좌우도 마찬가지 이유로 넓힌다: .modal-body의 좌우 패딩(--modal-body-pad)만큼은 이 컬럼(.tactical-picker-list)
     폭 밖이라 고정 바가 안 덮어서, 그 틈으로 스크롤되는 카드가 비쳐 보였다. 가로는 sticky top처럼
     특별한 계산이 없어 margin 트릭이 그대로 먹힌다.
   */
-  top: -18px;
+  top: calc(-1 * var(--modal-body-pad, 18px));
   z-index: 2;
   background: var(--bg, #0c0d12);
-  margin: 0 -18px 4px;
-  padding: 18px 18px 12px;
+  margin: 0 calc(-1 * var(--modal-body-pad, 18px)) 4px;
+  padding: var(--modal-body-pad, 18px) var(--modal-body-pad, 18px) 12px;
   border-bottom: 1px solid var(--border);
   box-shadow: 0 8px 8px -8px rgba(0, 0, 0, 0.4);
 }
@@ -1465,7 +1651,8 @@ button.roster-slot-pill:hover {
 */
 .tactical-picker-rows {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  /* 폰처럼 본문이 420px보다 좁으면 한 칸이 본문 폭을 넘어 오른쪽이 잘렸다. 그때는 본문 폭에 맞춘 1열로 둔다 */
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   gap: 6px;
 }
 
@@ -1540,8 +1727,9 @@ button.roster-slot-pill:hover {
   margin-left: auto;
   border: none;
   border-radius: 999px;
-  background: #2b2e3a;
-  color: #e5e7eb;
+  /* 게임 카드 안에서는 카드 색(--gc-*)을, 바깥에서는 사이트 테마 색을 따른다 */
+  background: var(--gc-border, var(--border));
+  color: var(--gc-text, var(--text-h));
   padding: 2px 10px;
   font: inherit;
   font-size: 12px;
@@ -1609,8 +1797,8 @@ button.roster-slot-pill:hover {
 
 .gallery-qty-btn {
   border: none;
-  background: #2b2e3a;
-  color: #e5e7eb;
+  background: var(--gc-border, var(--border));
+  color: var(--gc-text, var(--text-h));
   width: 24px;
   height: 24px;
   border-radius: 50%;
@@ -1629,8 +1817,8 @@ button.roster-slot-pill:hover {
 }
 
 .gallery-qty-btn:disabled {
-  background: #2b2e3a;
-  color: #6b6f80;
+  background: var(--gc-border, var(--border));
+  color: var(--gc-text-disabled, var(--text));
   cursor: not-allowed;
   opacity: 0.6;
 }
@@ -1640,7 +1828,7 @@ button.roster-slot-pill:hover {
   text-align: center;
   font-weight: 700;
   font-size: 13px;
-  color: #e5e7eb;
+  color: var(--gc-text, var(--text-h));
 }
 
 .gallery-unit-tiers {
@@ -1752,15 +1940,16 @@ button.roster-slot-pill:hover {
   padding: 2px;
   box-sizing: border-box;
   border-radius: 8px;
-  background-color: rgba(255, 255, 255, 0.03);
+  /* 빈 칸의 줄무늬와 테두리는 글자색(--text-h)을 옅게 섞어 그려서, 라이트/다크 어느 쪽에서도 보이게 한다 */
+  background-color: color-mix(in srgb, var(--text-h) 3%, transparent);
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.035) 0,
-    rgba(255, 255, 255, 0.035) 4px,
+    color-mix(in srgb, var(--text-h) 6%, transparent) 0,
+    color-mix(in srgb, var(--text-h) 6%, transparent) 4px,
     transparent 4px,
     transparent 8px
   );
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 0 0 1px color-mix(in srgb, var(--text-h) 10%, transparent);
   overflow: hidden;
 }
 
@@ -2209,7 +2398,7 @@ button.roster-slot-pill:hover {
   font-size: 11px;
   padding: 1px 4px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--text-h) 8%, transparent);
 }
 
 .export-guide-list {
@@ -2330,6 +2519,17 @@ button.roster-slot-pill:hover {
 }
 
 .roster-export-sheet {
+  /* 내보내기 이미지는 기기 테마와 상관없이 항상 어두운 배경이다. 안에서 쓰는 사이트 테마 색(--text-h 등)이
+     라이트 모드 값(검은 글자)으로 풀리면 어두운 배경에 묻히므로, 여기서 다크 모드 값으로 고정한다 */
+  --text: #9ca3af;
+  --text-h: #f3f4f6;
+  --bg: #16171d;
+  --border: #2e303a;
+  --code-bg: #1f2028;
+  --accent: #c084fc;
+  --accent-bg: rgba(192, 132, 252, 0.15);
+  --accent-border: rgba(192, 132, 252, 0.5);
+  color-scheme: dark;
   width: 1200px;
   box-sizing: border-box;
   padding: 32px;
@@ -2667,3 +2867,57 @@ img.card-art-chip-art, img.card-art-tile-fill { right: auto; width: auto; max-wi
   -webkit-mask-image: none; mask-image: none; }
 /* 일러스트 위에서도 능력 칩 글자가 또렷하도록 칩 바탕을 채운다 */
 .card-art-chip .ability-chip { background: var(--bg); }
+
+/* 하단 고정 줄의 닫기(✕)는 사망(빨간 해골)과 헷갈리지 않게 빨간색을 빼고 회색 중립 톤으로 둔다.
+   왼쪽에 세로 구분선을 그어 스쿼드 버튼 묶음과 떨어진 별개 동작임을 보여 준다 */
+.modal-footer-close.btn {
+  position: relative;
+  margin-left: 9px;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.modal-footer-close.btn::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 6px;
+  bottom: 6px;
+  border-left: 1px solid var(--border);
+}
+
+/* PC: 모달 하단 스쿼드 줄의 버튼을 두 배쯤 높이고 글자·사각형·아이콘도 키운다 */
+@media (min-width: 900px) {
+  .modal-footer .roster-entry-squad-row .roster-squad-tier-chip,
+  .modal-footer .roster-entry-squad-row .roster-entry-dead-btn,
+  .modal-footer .roster-entry-squad-row .roster-entry-return-btn,
+  .modal-footer .roster-entry-squad-row .roster-entry-play-wide-btn {
+    min-height: 76px;
+    font-size: 26px;
+  }
+
+  .modal-footer .roster-entry-squad-row .roster-squad-tier-supply-square {
+    width: 15px;
+    height: 15px;
+    border-radius: 3px;
+  }
+
+  .modal-footer .roster-entry-squad-row .roster-entry-icon-btn svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .modal-footer .roster-entry-squad-row .game-ref-spawn-bubble-lost {
+    width: 15px;
+    height: 15px;
+    font-size: 24px;
+  }
+
+  .modal-footer .game-ref-consume-btn.game-ref-consume-wide-btn {
+    min-height: 76px;
+    font-size: 24px;
+  }
+}

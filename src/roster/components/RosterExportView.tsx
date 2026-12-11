@@ -16,6 +16,7 @@ import {
 import { TacticalCardView } from '../../components/card/TacticalCardView'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import { useLocalize, useT } from '../../LangContext'
+import { raceNameLabel } from '../../components/card/gameTerms'
 import { BudgetGauge, gasGaugeSegments, mineralGaugeSegments } from './BudgetGauge'
 
 export type ExportMode = 'detailed' | 'simple'
@@ -59,7 +60,7 @@ export function RosterExportView({ race, roster, mode }: { race: RaceData; roste
         <div className="roster-export-title-group">
           <div className="roster-export-title">{roster.name}</div>
           <div className="roster-export-subtitle">
-            {race.name} · {mode === 'detailed' ? t('상세 로스터', 'Detailed Roster') : t('간소화 로스터', 'Simple Roster')}
+            {t(raceNameLabel(race.name, 'ko'), race.name)} · {mode === 'detailed' ? t('상세 로스터', 'Detailed Roster') : t('간소화 로스터', 'Simple Roster')}
           </div>
         </div>
         {mode === 'detailed' ? (
@@ -185,7 +186,7 @@ function SimpleBody({
           <li className="roster-export-simple-item">
             <div className="roster-export-simple-item-row">
               <span className="roster-export-simple-item-name">{localize(factionCard.name)}</span>
-              <span className="roster-export-simple-item-upgrades">Faction Card</span>
+              <span className="roster-export-simple-item-upgrades">{t('진영 카드', 'Faction Card')}</span>
               {factionCard.resource > 0 && (
                 <span className="roster-export-resource-badge">
                   +{factionCard.resource} {race.resourceLabel.abbr}
