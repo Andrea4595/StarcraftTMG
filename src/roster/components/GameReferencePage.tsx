@@ -10,7 +10,7 @@ import { GameReferenceItemModal } from './GameReferenceItemModal'
 import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
 import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
-import { DiceHelperModal } from './DiceHelperModal'
+import { DiceHelperModal, DiceIcon } from './DiceHelperModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import '../gameReference.css'
@@ -119,8 +119,8 @@ function GameReferencePane({
             <span className="game-ref-header-race">{t(raceNameLabel(race.name, 'ko'), race.name)}</span>
           </div>
           <div className="game-ref-header-actions">
-            <button type="button" className="btn" onClick={() => setDiceOpen(true)}>
-              {t('주사위', 'Dice')}
+            <button type="button" className="btn dice-open-btn" onClick={() => setDiceOpen(true)} aria-label={t('주사위', 'Dice')} title={t('주사위', 'Dice')}>
+              <DiceIcon />
             </button>
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
             <button

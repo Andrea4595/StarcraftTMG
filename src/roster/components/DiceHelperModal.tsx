@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useT } from '../../LangContext'
 import { Modal } from './Modal'
 import './diceHelper.css'
@@ -191,8 +191,113 @@ function Die({
   )
 }
 
+type Mode = 'single' | 'rolloff' | 'attack'
+const MODES: Mode[] = ['single', 'rolloff', 'attack']
+/** 마지막으로 쓴 모드를 이 기기에 기억해 다음에 열 때 그대로 보여 준다 */
+const MODE_STORAGE_KEY = 'tmg-dice-mode'
+
+function loadMode(): Mode {
+  try {
+    const saved = localStorage.getItem(MODE_STORAGE_KEY)
+    return MODES.includes(saved as Mode) ? (saved as Mode) : 'attack'
+  } catch {
+    return 'attack'
+  }
+}
+
+/** 크게 그린 주사위 하나. 누를 때마다 새 눈이 나온다. value가 null이면 아직 굴리지 않은 빈 면 */
+function BigDie({ value, color, label, onRoll }: {
+  value: number | null
+  color?: string
+  label: string
+  onRoll: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className={`dice-die dice-big ${color ? 'is-colored' : ''}`}
+      style={color ? ({ '--die-color': color } as CSSProperties) : undefined}
+      onClick={onRoll}
+      aria-label={value === null ? label : `${label} ${value}`}
+    >
+      {value === null ? <span className="dice-big-empty">?</span> : <DieFace value={value} />}
+    </button>
+  )
+}
+
+function SingleDie() {
+  const t = useT()
+  const [roll, setRoll] = useState<{ value: number | null; id: number }>({ value: null, id: 0 })
+  return (
+    <div className="dice-single">
+      <BigDie
+        key={roll.id}
+        value={roll.value}
+        label={t('주사위', 'Die')}
+        onRoll={() => setRoll((r) => ({ value: d6(), id: r.id + 1 }))}
+      />
+      <p className="dice-hint">{t('주사위를 누르면 다시 굴려요.', 'Tap the die to roll.')}</p>
+    </div>
+  )
+}
+
+/** 롤오프 두 플레이어 색 (빨강 / 파랑) */
+const ROLLOFF_PLAYERS = [
+  { color: '#dc2626', ko: '빨강', en: 'Red' },
+  { color: '#2563eb', ko: '파랑', en: 'Blue' },
+] as const
+
+function RollOff() {
+  const t = useT()
+  const [rolls, setRolls] = useState<{ value: number | null; id: number }[]>([
+    { value: null, id: 0 },
+    { value: null, id: 0 },
+  ])
+  const [a, b] = rolls.map((r) => r.value)
+  const result = a === null || b === null
+    ? t('두 주사위를 각각 눌러 굴려요.', 'Tap each die to roll.')
+    : a === b
+      ? t('동점, 다시 굴려요.', 'Tie, roll again.')
+      : a > b
+        ? t(`${ROLLOFF_PLAYERS[0].ko} 승`, `${ROLLOFF_PLAYERS[0].en} wins`)
+        : t(`${ROLLOFF_PLAYERS[1].ko} 승`, `${ROLLOFF_PLAYERS[1].en} wins`)
+  return (
+    <div className="dice-rolloff">
+      <div className="dice-rolloff-row">
+        {ROLLOFF_PLAYERS.map((p, i) => (
+          <div key={p.color} className="dice-rolloff-player">
+            <BigDie
+              key={rolls[i].id}
+              value={rolls[i].value}
+              color={p.color}
+              label={t(p.ko, p.en)}
+              onRoll={() => setRolls((rs) => rs.map((r, j) => (j === i ? { value: d6(), id: r.id + 1 } : r)))}
+            />
+            <span className="dice-rolloff-name" style={{ color: p.color }}>{t(p.ko, p.en)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="dice-rolloff-result">{result}</p>
+    </div>
+  )
+}
+
 export function DiceHelperModal({ onClose }: { onClose: () => void }) {
   const t = useT()
+  const [mode, setMode] = useState<Mode>(loadMode)
+  const selectMode = (m: Mode) => {
+    setMode(m)
+    try {
+      localStorage.setItem(MODE_STORAGE_KEY, m)
+    } catch {
+      // 저장 못 해도 이번에 연 창에서는 그대로 쓴다
+    }
+  }
+  const modeLabel: Record<Mode, string> = {
+    single: t('주사위 하나', 'Single die'),
+    rolloff: t('롤오프', 'Roll-off'),
+    attack: t('공격', 'Attack'),
+  }
   const [state, setState] = useState<DiceState>(INITIAL)
   const [history, setHistory] = useState<DiceState[]>([])
 
@@ -262,7 +367,31 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
   )
 
   return (
-    <Modal title={t('주사위 도우미', 'Dice helper')} onClose={onClose} footer={footer} className="modal-panel-narrow dice-modal">
+    <Modal
+      title={t('주사위', 'Dice')}
+      onClose={onClose}
+      footer={mode === 'attack' ? footer : undefined}
+      className="modal-panel-narrow dice-modal"
+    >
+      <div className="dice-mode-tabs" role="tablist">
+        {MODES.map((m) => (
+          <button
+            type="button"
+            role="tab"
+            key={m}
+            aria-selected={mode === m}
+            className={`dice-mode-tab ${mode === m ? 'is-active' : ''}`}
+            onClick={() => selectMode(m)}
+          >
+            {modeLabel[m]}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'single' && <SingleDie />}
+      {mode === 'rolloff' && <RollOff />}
+      {mode === 'attack' && (
+      <>
       <div className="dice-stage-head">
         <span className="dice-stage-title">{stageTitle}</span>
         <span className="dice-stage-summary">{summary}</span>
@@ -325,6 +454,22 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
           )}
         </>
       )}
+      </>
+      )}
     </Modal>
+  )
+}
+
+/** 플레이 화면 헤더의 주사위 버튼 아이콘 (눈 5개 주사위) */
+export function DiceIcon() {
+  return (
+    <svg className="dice-icon" viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true">
+      <rect x="3" y="3" width="1.2em" height="1.2em" rx="4" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="8" cy="8" r="1.6" fill="currentColor" />
+      <circle cx="16" cy="8" r="1.6" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="8" cy="16" r="1.6" fill="currentColor" />
+      <circle cx="16" cy="16" r="1.6" fill="currentColor" />
+    </svg>
   )
 }
