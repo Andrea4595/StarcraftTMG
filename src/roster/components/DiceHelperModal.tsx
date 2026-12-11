@@ -440,7 +440,7 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
   const hint = {
     pick: t('칸을 눌러 공격 주사위 수를 고르세요.', 'Tap squares to choose how many attack dice.'),
     hit: t('누른 주사위 오른쪽은 실패로 어두워져요. 길게 누르면 그 주사위까지 왼쪽에 상성 표시.', 'Tap a die to dim the ones right of it. Long-press to mark surge up to it.'),
-    defense: t('상성 주사위는 고정돼요. 누른 주사위 오른쪽(어두운 쪽)이 방어 실패예요.', 'Surge dice stay fixed. Dimmed dice right of your tap failed the armour roll.'),
+    defense: t('상성 주사위는 처음부터 방어 실패예요. 누른 주사위 오른쪽(어두운 쪽)도 방어 실패예요.', 'Surge dice skip the armour roll and already count as failed. Dimmed dice right of your tap failed too.'),
     evade: t('누른 주사위 오른쪽(어두운 쪽)이 회피 실패, 최종 피해예요.', 'Dimmed dice right of your tap failed to evade and deal damage.'),
   }[s.stage]
 
@@ -544,10 +544,13 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
                   value={value}
                   rolling={rolling}
                   shift={animPhase === 'shuffle' && (shift[0] !== 0 || shift[1] !== 0) ? shift : undefined}
-                  dim={i >= bright}
+                  // 방어 굴림에서 상성 주사위는 방어 굴림 없이 피해가 되므로 처음부터 실패(어둡게)로 보여 준다
+                  dim={isFixed || i >= bright}
                   fixed={isFixed}
                   surge={isFixed || (s.stage === 'hit' && i < s.surged)}
-                  onTap={() => update({ ...s, bright: nextBright(s.bright, i) })}
+                  onTap={() => {
+                    if (!isFixed) update({ ...s, bright: nextBright(s.bright, i) })
+                  }}
                   onLongPress={s.stage === 'hit' ? () => update({ ...s, surged: s.surged === i + 1 ? 0 : i + 1 }) : undefined}
                 />
               )

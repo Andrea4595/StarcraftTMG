@@ -326,3 +326,9 @@
   width: 18px;
   height: 18px;
 }
+
+/* 방어 굴림의 상성 주사위: 처음부터 실패(어둡게)지만 상성 빨간 테두리는 보이게 흑백 처리는 하지 않는다 */
+.dice-die.is-fixed.is-dim {
+  filter: none;
+  opacity: 0.4;
+}
