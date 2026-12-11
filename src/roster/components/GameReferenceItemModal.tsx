@@ -48,7 +48,7 @@ export function GameReferenceItemModal({
               ))}
             </span>
             {localize(card.name)}
-            {isFactionCard && <span className="game-ref-item-tag">Faction Card</span>}
+            {isFactionCard && <span className="game-ref-item-tag">{t('진영 카드', 'Faction Card')}</span>}
           </span>
         }
         onClose={onClose}

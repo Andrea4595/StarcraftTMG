@@ -1,7 +1,8 @@
 import type { Ability, RaceData, Roster } from '../../types'
 import { abilityActiveState, abilitySelectionRefFor, findUnit, resolveScaledCost, unitWeaponSummaryEntries } from '../rosterCalc'
 import { useRosterStore } from '../RosterContext'
-import { useLocalize } from '../../LangContext'
+import { useLang, useLocalize } from '../../LangContext'
+import { phaseLabel } from '../../components/card/gameTerms'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { Modal } from './Modal'
 import { WeaponTable } from '../../components/card/WeaponTable'
@@ -39,6 +40,7 @@ export function WeaponSummaryModal({
   /** 지정하면 연관 어빌리티('강화 출처') 항목을 눌러 그 대상의 상세 모달로 이동할 수 있다 */
   onSelectAbility?: (ref: AbilitySelectionRef) => void
 }) {
+  const { lang } = useLang()
   return (
     <Modal
       title={
@@ -47,7 +49,7 @@ export function WeaponSummaryModal({
             className="modal-source-badge"
             style={{ color: detail.unitType ? UNIT_TYPE_COLORS[detail.unitType] : '#f0b429' }}
           >
-            {detail.unitType ? 'UNIT' : 'TACTICAL'}
+            {detail.unitType ? (lang === 'en' ? 'UNIT' : '유닛') : lang === 'en' ? 'TACTICAL' : '전술'}
           </span>
           {detail.sourceLabel}
         </span>
@@ -84,6 +86,7 @@ export function WeaponSummaryBody({
 }) {
   const store = useRosterStore()
   const localize = useLocalize()
+  const { lang } = useLang()
   const rosterEntry = roster.units.find((u) => u.id === detail.entryId)
   const unit = rosterEntry ? findUnit(race, rosterEntry.unitId) : undefined
   const allEntries = unit && rosterEntry ? unitWeaponSummaryEntries(unit, rosterEntry, detail.phase, localize) : []
@@ -131,7 +134,7 @@ export function WeaponSummaryBody({
     <div className="game-card">
       <div className="card-phase-header">
         <PhaseBadge phase={detail.phase} />
-        {(detail.phase === 'Any' ? 'ANY' : detail.phase.toUpperCase())} PHASE
+        {phaseLabel(detail.phase, lang)}
       </div>
       <div className="card-phase-body card-ability-detail-body">
         <WeaponTable

@@ -3,6 +3,7 @@ import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { useLocalize, useT } from '../../LangContext'
+import { raceNameLabel } from '../../components/card/gameTerms'
 import {
   findFactionCard,
   findUnit,
@@ -255,7 +256,7 @@ export function RosterPanel({
           <ExpandablePicker
             key={`race-${roster.id}`}
             autoOpen={step === 'race'}
-            ariaLabel={t(`종족: ${race?.name ?? '선택 안 됨'}`, `Race: ${race?.name ?? 'not selected'}`)}
+            ariaLabel={t(`종족: ${race ? raceNameLabel(race.name, 'ko') : '선택 안 됨'}`, `Race: ${race?.name ?? 'not selected'}`)}
             placeholder={t('종족 선택', 'Select race')}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={races.map((r) => ({
@@ -263,7 +264,7 @@ export function RosterPanel({
               label: (
                 <>
                   <span className="roster-race-dot" aria-hidden="true" />
-                  {r.name}
+                  {t(raceNameLabel(r.name, 'ko'), r.name)}
                 </>
               ),
               style: { '--chip-color': RACE_THEME_COLORS[r.id] } as CSSProperties,

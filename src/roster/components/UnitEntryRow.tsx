@@ -110,7 +110,7 @@ export function UnitEntryRow({
       <div className="roster-entry-header">
         <div className="roster-entry-title">
           <span className="roster-entry-name">{localize(unit.name)}</span>
-          {unit.isUnique && <span className="card-unique-badge">UNIQUE</span>}
+          {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
           <WaveBadge wave={unit.wave} />
           {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
           <span className="roster-entry-tags">
