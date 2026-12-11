@@ -1,5 +1,6 @@
 import type { RaceData, Roster, RosterUnitEntry } from '../types'
 import { makeId } from './makeId'
+import { findBattlefieldCard, findMissionCard } from '../data/scenario'
 
 /**
  * 로스터 공유 링크. 서버에 아무것도 저장하지 않고 로스터 구성 자체를 URL 해시(#share=...)에 담는다.
@@ -28,6 +29,8 @@ interface SharePayload {
   /** tacticalCardIds */
   t: string[]
   u: ShareUnit[]
+  /** [임무 카드 id들, 전장 카드 id들]. 고른 카드가 없거나 이 필드가 생기기 전의 링크에는 없다 */
+  s?: [string[], string[]]
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -65,6 +68,9 @@ export async function buildShareUrl(roster: Roster): Promise<string> {
         : [e.unitId, e.squadTierIndex, e.upgradeIndexes],
     ),
   }
+  const missions = roster.missionCardIds ?? []
+  const battlefields = roster.battlefieldCardIds ?? []
+  if (missions.length > 0 || battlefields.length > 0) payload.s = [missions, battlefields]
   const json = new TextEncoder().encode(JSON.stringify(payload))
   const encoded = canCompress
     ? toBase64Url(await pipeThrough(json, new CompressionStream('deflate-raw')))
@@ -126,9 +132,19 @@ export async function decodeSharedRoster(encoded: string, races: RaceData[]): Pr
     })
   }
 
+  const [sharedMissions, sharedBattlefields] = Array.isArray(p.s) ? p.s : [[], []]
+  const missionCardIds = (Array.isArray(sharedMissions) ? sharedMissions : [])
+    .filter((id): id is string => typeof id === 'string' && findMissionCard(id) !== undefined)
+    .slice(0, 2)
+  const battlefieldCardIds = (Array.isArray(sharedBattlefields) ? sharedBattlefields : [])
+    .filter((id): id is string => typeof id === 'string' && findBattlefieldCard(id) !== undefined)
+    .slice(0, 2)
+
   return {
     id: makeId(),
     name: p.n.slice(0, 100),
+    ...(missionCardIds.length > 0 ? { missionCardIds } : {}),
+    ...(battlefieldCardIds.length > 0 ? { battlefieldCardIds } : {}),
     raceId: race.id,
     factionCardId,
     mineralCap: p.m,

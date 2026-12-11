@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { collection, doc, onSnapshot, setDoc, type DocumentData } from 'firebase/firestore'
-import type { RaceData, Roster, RosterUnitEntry } from '../types'
+import type { GameScenario, RaceData, Roster, RosterUnitEntry } from '../types'
 import { makeId } from './makeId'
 import { pruneConsumedCards, syncSummonedUnits } from './rosterCalc'
 import { useAuth } from '../AuthContext'
@@ -65,6 +65,10 @@ type Action =
   | { type: 'resetGameState'; rosterId: string }
   /** 플레이 모드에서 소모 처리한 팩션/전술 카드를 모두 복구한다 (유닛 스폰/사망 기록은 그대로 둔다) */
   | { type: 'restoreConsumedCards'; rosterId: string }
+  /** 로스터가 게임에 가져가는 임무/전장 카드 목록을 바꾼다 */
+  | { type: 'setScenarioCards'; rosterId: string; kind: 'mission' | 'battlefield'; ids: string[] }
+  /** 게임 준비(드래프트)로 정한 임무·전장을 기록한다. null이면 지운다 */
+  | { type: 'setGameScenario'; rosterId: string; scenario: GameScenario | null }
   /** 로그인 후 서버에서 받은 첫 스냅샷(컬렉션 전체)으로 로컬 로스터와 클라우드를 맞춘다 */
   | { type: 'reconcileCloud'; uid: string; docs: CloudDoc[] }
   /** 그 이후 스냅샷의 문서 단위 변경 사항 */
@@ -129,8 +133,21 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
     })),
     // 예전 버전의 favoriteAbilities(즐겨찾기, 기능 삭제됨)는 옮기지 않고 버린다
     consumedCardKeys: Array.isArray(r.consumedCardKeys) ? (r.consumedCardKeys as string[]) : [],
+    ...(isStringArray(r.missionCardIds) ? { missionCardIds: r.missionCardIds } : {}),
+    ...(isStringArray(r.battlefieldCardIds) ? { battlefieldCardIds: r.battlefieldCardIds } : {}),
+    ...(isGameScenario(r.scenario) ? { scenario: r.scenario } : {}),
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {}),
   }
+}
+
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === 'string')
+}
+
+function isGameScenario(v: unknown): v is GameScenario {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  return typeof o.missionId === 'string' && typeof o.battlefieldId === 'string' && (o.color === 'red' || o.color === 'blue')
 }
 
 /** Firestore 문서 데이터를 CloudDoc으로 바꾼다. 톰스톤이면 roster가 null */
@@ -381,8 +398,25 @@ function reducer(state: State, action: Action): State {
     case 'resetGameState':
       return mapRoster(state, action.rosterId, (r) => {
         const units = r.units.map(withoutGameState)
-        const unchanged = units.every((e, i) => e === r.units[i]) && (r.consumedCardKeys ?? []).length === 0
-        return unchanged ? r : { ...r, units, consumedCardKeys: [] }
+        const unchanged =
+          units.every((e, i) => e === r.units[i]) && (r.consumedCardKeys ?? []).length === 0 && !r.scenario
+        if (unchanged) return r
+        // 이번 게임의 임무·전장도 게임 기록이라 함께 지운다 (Firestore가 undefined를 거부해서 키를 지운다)
+        const { scenario: _scenario, ...rest } = r
+        return { ...rest, units, consumedCardKeys: [] }
+      })
+    case 'setScenarioCards':
+      return mapRoster(state, action.rosterId, (r) => {
+        // 자기 카드끼리는 중복 불가, 최대 2장 (기본 규칙서 9.2)
+        const ids = [...new Set(action.ids)].slice(0, 2)
+        return action.kind === 'mission' ? { ...r, missionCardIds: ids } : { ...r, battlefieldCardIds: ids }
+      })
+    case 'setGameScenario':
+      return mapRoster(state, action.rosterId, (r) => {
+        if (action.scenario) return { ...r, scenario: action.scenario }
+        if (!r.scenario) return r
+        const { scenario: _scenario, ...rest } = r
+        return rest
       })
     case 'reconcileCloud': {
       const cloud = new Map<string, Roster | null>(action.docs.map((d) => [d.id, d.roster]))
@@ -501,6 +535,8 @@ interface RosterStore extends State {
   toggleUnitDead: (rosterId: string, entryId: string) => void
   resetGameState: (rosterId: string) => void
   restoreConsumedCards: (rosterId: string) => void
+  setScenarioCards: (rosterId: string, kind: 'mission' | 'battlefield', ids: string[]) => void
+  setGameScenario: (rosterId: string, scenario: GameScenario | null) => void
 }
 
 const RosterStoreContext = createContext<RosterStore | null>(null)
@@ -630,6 +666,8 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     toggleUnitDead: (rosterId, entryId) => dispatch({ type: 'toggleUnitDead', rosterId, entryId }),
     resetGameState: (rosterId) => dispatch({ type: 'resetGameState', rosterId }),
     restoreConsumedCards: (rosterId) => dispatch({ type: 'restoreConsumedCards', rosterId }),
+    setScenarioCards: (rosterId, kind, ids) => dispatch({ type: 'setScenarioCards', rosterId, kind, ids }),
+    setGameScenario: (rosterId, scenario) => dispatch({ type: 'setGameScenario', rosterId, scenario }),
   }
 
   return <RosterStoreContext.Provider value={store}>{children}</RosterStoreContext.Provider>
