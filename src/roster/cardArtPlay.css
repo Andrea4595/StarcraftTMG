@@ -1,0 +1,104 @@
+/*
+  플레이 모드의 카드 아트 (공식 이미지 브랜치 전용).
+  - 유닛/전술 카드 버튼: 오른쪽에 그림을 깔고 왼쪽(이름·서플라이)으로 갈수록 사라지게 한다.
+  - 전술 카드 창: 본문 맨 위에 일러스트를 크게 보여준다.
+  main과 겹치지 않도록 이 파일에만 둔다.
+*/
+.game-ref-grid-btn.game-ref-grid-btn-has-art {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.game-ref-grid-art {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  transition: filter 0.2s, opacity 0.2s;
+}
+
+/* 유닛 사진: 세로로 긴 사진이라 버튼 오른쪽 절반을 채우게 잘라(cover) 미니어처 몸통쯤을 보여준다 */
+.game-ref-grid-art-unit {
+  top: 0;
+  right: 0;
+  width: 62%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  opacity: 0.6;
+  -webkit-mask-image: linear-gradient(to left, #000 35%, transparent);
+  mask-image: linear-gradient(to left, #000 35%, transparent);
+}
+
+/* 이름 줄은 그림 위에 걸쳐도 읽히도록 바탕색 빛을 두른다 */
+.game-ref-grid-btn-has-art .game-ref-grid-btn-name,
+.game-ref-grid-btn-has-art .game-ref-grid-btn-stat {
+  text-shadow: 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);
+}
+
+/* 전술 카드 일러스트: 배경이 투명한 오려낸 그림이라 자르지 않고 오른쪽 아래에 통째로 둔다 */
+.game-ref-grid-art-card {
+  right: -4px;
+  bottom: -6px;
+  height: 115%;
+  width: auto;
+  max-width: 70%;
+  object-fit: contain;
+  object-position: right bottom;
+  opacity: 0.5;
+}
+
+/* 페이즈 아이콘이 그림 위에 얹혀도 또렷하게 */
+.game-ref-grid-btn-has-art .game-ref-grid-btn-phases {
+  filter: drop-shadow(0 0 2px var(--bg));
+}
+
+/* 사망한 유닛, 소모한 카드: 흑백으로 가라앉힌다 */
+.game-ref-spawn-bubble-dead .game-ref-grid-art,
+.game-ref-card-bubble-consumed .game-ref-grid-art {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+
+/* 대기(예비 병력) 유닛은 아직 전장에 없으니 조금 흐리게 */
+.game-ref-spawn-bubble-reserve .game-ref-grid-art-unit {
+  opacity: 0.4;
+}
+
+/* 전술 카드 창 맨 위 일러스트 */
+.game-ref-modal-card-art {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: 160px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: radial-gradient(ellipse 45% 50% at 50% 60%, rgba(240, 180, 41, 0.24), transparent);
+}
+
+.game-ref-modal-card-art img {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  transition: filter 0.2s, opacity 0.2s;
+}
+
+.game-ref-modal-card-art-consumed img {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+@media (min-width: 900px) {
+  .game-ref-modal-card-art {
+    height: 200px;
+  }
+}
+
+/* 유닛 창(폰): 로스터 줄의 사진 배너를 조금 더 높이고 미니어처 상반신쯤에 맞춘다 */
+@media (max-width: 600px) {
+  .modal-body .roster-entry > img.card-art-side {
+    height: 190px;
+    object-position: center 28%;
+  }
+}

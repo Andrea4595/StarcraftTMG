@@ -5,6 +5,8 @@ import { statLabel } from '../../components/card/gameTerms'
 import { unitStatEntries } from '../../components/card/StatBoxes'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { abilityTypeTone } from './AbilityChipsRow'
+import { cardImageUrl } from '../../components/card/cardImages'
+import '../cardArtPlay.css'
 
 /**
  * 플레이 모드 화면의 상태 표시들.
@@ -179,11 +181,13 @@ export function UnitButtonGrid({
   if (units.length === 0) return <div className="game-ref-empty">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
   return (
     <div className="game-ref-grid">
-      {units.map(({ entry, unit, name, status, supply, rosterSupply }) => (
+      {units.map(({ entry, unit, name, status, supply, rosterSupply }) => {
+        const art = cardImageUrl(unit.id)
+        return (
         <button
           type="button"
           key={entry.id}
-          className={`game-ref-grid-btn game-ref-spawn-bubble ${UNIT_STATUS_CLASS[status]}`}
+          className={`game-ref-grid-btn game-ref-spawn-bubble ${UNIT_STATUS_CLASS[status]} ${art ? 'game-ref-grid-btn-has-art' : ''}`}
           aria-label={
             status === 'deployed'
               ? undefined
@@ -193,6 +197,8 @@ export function UnitButtonGrid({
           }
           onClick={() => onOpen({ kind: 'unit', entryId: entry.id })}
         >
+          {/* 유닛 사진: 버튼 오른쪽에 깔고 왼쪽(이름·서플라이 쪽)으로 갈수록 흐려진다 */}
+          {art && <img className="game-ref-grid-art game-ref-grid-art-unit" src={art} alt="" loading="lazy" decoding="async" />}
           <SupplyMarks status={status} supply={supply} lost={status === 'dead' ? 0 : rosterSupply - supply} />
           <span className="game-ref-grid-btn-name">{name}</span>
           <span className="game-ref-grid-btn-stats" aria-hidden="true">
@@ -204,7 +210,8 @@ export function UnitButtonGrid({
             ))}
           </span>
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -224,14 +231,18 @@ export function CardButtonGrid({
   const cards = referenceCardSlots(race, roster).map((slot) => ({ ...slot, consumed: isCardConsumed(roster, slot.key) }))
   return (
     <div className="game-ref-grid">
-      {cards.map(({ card, key, consumed }) => (
+      {cards.map(({ card, key, consumed }) => {
+        const art = cardImageUrl(card.id)
+        return (
         <button
           type="button"
           key={key}
-          className={`game-ref-grid-btn game-ref-card-bubble ${consumed ? 'game-ref-card-bubble-consumed' : ''}`}
+          className={`game-ref-grid-btn game-ref-card-bubble ${consumed ? 'game-ref-card-bubble-consumed' : ''} ${art ? 'game-ref-grid-btn-has-art' : ''}`}
           aria-label={consumed ? t(`${localize(card.name)} (소모함)`, `${localize(card.name)} (used)`) : undefined}
           onClick={() => onOpen({ kind: 'card', key })}
         >
+          {/* 카드 일러스트(배경이 투명한 오려낸 그림): 버튼 오른쪽 아래에 통째로 흐리게 깐다 */}
+          {art && <img className="game-ref-grid-art game-ref-grid-art-card" src={art} alt="" loading="lazy" decoding="async" />}
           {/* 윗줄: 주는 자원(노란 네모)과 카드 능력마다 그 페이즈 아이콘(색은 액티브/패시브/리액션 구분) */}
           <span className="game-ref-grid-btn-top">
             {card.resource > 0 && (
@@ -249,7 +260,8 @@ export function CardButtonGrid({
           </span>
           <span className="game-ref-grid-btn-name game-ref-card-bubble-name">{localize(card.name)}</span>
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 }

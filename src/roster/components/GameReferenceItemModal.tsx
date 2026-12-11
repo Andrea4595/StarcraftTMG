@@ -7,6 +7,7 @@ import { AbilitiesSection } from '../../components/card/AbilitiesSection'
 import { UnitEntryRow, PlaySquadRow } from './UnitEntryRow'
 import { Modal } from './Modal'
 import type { StatusJumpTarget } from './GameStatusPanel'
+import { cardImageUrl } from '../../components/card/cardImages'
 
 /**
  * 플레이 모드에서 유닛/전술 카드 버튼을 눌렀을 때 뜨는 창. 본문은 스크롤되고, 게임 중 누르는 버튼(유닛의 투입·스쿼드·
@@ -38,6 +39,7 @@ export function GameReferenceItemModal({
     if (!slot) return null
     const { card, isFactionCard, key } = slot
     const consumed = isCardConsumed(roster, key)
+    const art = cardImageUrl(card.id)
     return (
       <Modal
         title={
@@ -64,6 +66,12 @@ export function GameReferenceItemModal({
           </button>
         }
       >
+        {/* 카드 일러스트를 본문 맨 위에 크게. 소모 상태면 흑백으로 가라앉힌다 */}
+        {art && (
+          <div className={`game-ref-modal-card-art ${consumed ? 'game-ref-modal-card-art-consumed' : ''}`}>
+            <img src={art} alt="" decoding="async" />
+          </div>
+        )}
         <div className={`game-card game-card-flat game-ref-card-abilities ${consumed ? 'game-ref-card-abilities-consumed' : ''}`}>
           <AbilitiesSection abilities={card.cardAbilities} resourceLabel={race.resourceLabel.abbr} bare />
         </div>
