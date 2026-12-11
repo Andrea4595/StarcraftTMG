@@ -56,9 +56,10 @@ export function ScenarioDraftModal({
   const [opMissions, setOpMissions] = useState<string[]>([])
   const [opBattlefields, setOpBattlefields] = useState<string[]>([])
   const [opSource, setOpSource] = useState<string | null>(null)
-  const [color, setColor] = useState<PlayerColor | null>(null)
-  /** 임무 선정권을 가진 쪽. 전장 선정권은 자동으로 다른 쪽 */
-  const [missionControl, setMissionControl] = useState<Owner | null>(null)
+  /** 굴림에서 이긴 쪽, 그쪽이 고른 색상, 그쪽이 고른 선정권(임무 드래프트 또는 전장 드래프트) */
+  const [winner, setWinner] = useState<Owner | null>(null)
+  const [winnerColor, setWinnerColor] = useState<PlayerColor | null>(null)
+  const [winnerControl, setWinnerControl] = useState<ScenarioKind | null>(null)
   const [missionRow, setMissionRow] = useState<DraftRow>({ removed: [], picked: null })
   const [battlefieldRow, setBattlefieldRow] = useState<DraftRow>({ removed: [], picked: null })
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
@@ -73,6 +74,12 @@ export function ScenarioDraftModal({
 
   const who = (o: Owner) => (o === 'me' ? t('나', 'You') : t('상대', 'Opponent'))
   const other = (o: Owner): Owner => (o === 'me' ? 'op' : 'me')
+  const otherColor = (c: PlayerColor): PlayerColor => (c === 'red' ? 'blue' : 'red')
+  /** 내 색상과 임무 선정권을 가진 쪽 (전장 선정권은 다른 쪽) */
+  const color: PlayerColor | null =
+    winner && winnerColor ? (winner === 'me' ? winnerColor : otherColor(winnerColor)) : null
+  const missionControl: Owner | null =
+    winner && winnerControl ? (winnerControl === 'mission' ? winner : other(winner)) : null
 
   const missionName = (id: string) => {
     const c = findMissionCard(id)
@@ -230,8 +237,18 @@ export function ScenarioDraftModal({
                           )}
                         </span>
                         <span className="scenario-draft-roster-cards">
-                          {(r.missionCardIds ?? []).map(missionName).join(', ')} /{' '}
-                          {(r.battlefieldCardIds ?? []).map(battlefieldName).join(', ')}
+                          {(r.missionCardIds ?? []).map((id) => (
+                            <span key={`m-${id}`} className="scenario-draft-roster-card">
+                              <ScenarioIcon kind="mission" id={id} scale={scale} size={14} />
+                              {missionName(id)}
+                            </span>
+                          ))}
+                          {(r.battlefieldCardIds ?? []).map((id) => (
+                            <span key={`b-${id}`} className="scenario-draft-roster-card">
+                              <ScenarioIcon kind="battlefield" id={id} scale={scale} size={14} />
+                              {battlefieldName(id)}
+                            </span>
+                          ))}
                         </span>
                       </button>
                     </li>
@@ -287,33 +304,17 @@ export function ScenarioDraftModal({
               )}
             </div>
             <div className="scenario-draft-field">
-              <span className="scenario-draft-field-label">{t('내 색상', 'Your colour')}</span>
-              <div className="scenario-seg">
-                {(['red', 'blue'] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`scenario-seg-btn scenario-seg-btn-${c} ${color === c ? 'scenario-seg-btn-on' : ''}`}
-                    aria-pressed={color === c}
-                    onClick={() => setColor(c)}
-                  >
-                    {localize(COLOR_LABEL[c])}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="scenario-draft-field">
-              <span className="scenario-draft-field-label">{t('임무 선정권', 'Mission Draft control')}</span>
+              <span className="scenario-draft-field-label">{t('굴림 승자', 'Roll-off winner')}</span>
               <div className="scenario-seg">
                 {(['me', 'op'] as const).map((o) => (
                   <button
                     key={o}
                     type="button"
-                    className={`scenario-seg-btn ${missionControl === o ? 'scenario-seg-btn-on' : ''}`}
-                    aria-pressed={missionControl === o}
+                    className={`scenario-seg-btn ${winner === o ? 'scenario-seg-btn-on' : ''}`}
+                    aria-pressed={winner === o}
                     onClick={() => {
-                      if (missionControl !== o) resetDraftRows()
-                      setMissionControl(o)
+                      if (winner !== o) resetDraftRows()
+                      setWinner(o)
                     }}
                   >
                     {who(o)}
@@ -321,14 +322,62 @@ export function ScenarioDraftModal({
                 ))}
               </div>
             </div>
-            {missionControl && (
-              <div className="scenario-draft-sub">
-                {t(
-                  `전장 선정권: ${who(other(missionControl))}`,
-                  `Deployment Draft control: ${who(other(missionControl))}`,
-                )}
+            <div className="scenario-draft-field">
+              <span className="scenario-draft-field-label">{t('승자의 색상', "Winner's colour")}</span>
+              <div className="scenario-seg">
+                {(['red', 'blue'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`scenario-seg-btn scenario-seg-btn-${c} ${winnerColor === c ? 'scenario-seg-btn-on' : ''}`}
+                    aria-pressed={winnerColor === c}
+                    onClick={() => setWinnerColor(c)}
+                  >
+                    {localize(COLOR_LABEL[c])}
+                  </button>
+                ))}
               </div>
+            </div>
+            <div className="scenario-draft-field">
+              <span className="scenario-draft-field-label">{t('승자의 선정권', "Winner's draft control")}</span>
+              <div className="scenario-seg">
+                {(['mission', 'battlefield'] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`scenario-seg-btn ${winnerControl === k ? 'scenario-seg-btn-on' : ''}`}
+                    aria-pressed={winnerControl === k}
+                    onClick={() => {
+                      if (winnerControl !== k) resetDraftRows()
+                      setWinnerControl(k)
+                    }}
+                  >
+                    {k === 'mission' ? t('임무', 'Mission') : t('전장', 'Deployment')}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {color && missionControl && (
+              <ul className="scenario-draft-summary">
+                {(['me', 'op'] as const).map((o) => (
+                  <li key={o}>
+                    <b>{who(o)}</b>
+                    <span className={`scenario-bar-color scenario-bar-color-${o === 'me' ? color : otherColor(color)}`}>
+                      {localize(COLOR_LABEL[o === 'me' ? color : otherColor(color)])}
+                    </span>
+                    {o === missionControl
+                      ? t('임무 선정권', 'Mission Draft control')
+                      : t('전장 선정권', 'Deployment Draft control')}
+                  </li>
+                ))}
+              </ul>
             )}
+            <div className="scenario-draft-sub">
+              {t(
+                '드래프트는 룰북 순서대로 임무를 먼저, 전장을 나중에 정합니다. 어느 쪽이든 선정권이 없는 플레이어가 먼저 2장을 뺍니다.',
+                'Per the rulebook the Mission Draft is resolved first, then the Deployment Draft. In each, the player without control removes 2 cards first.',
+              )}
+            </div>
           </>
         )
       case 'mission':

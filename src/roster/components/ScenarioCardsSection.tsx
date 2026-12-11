@@ -148,7 +148,7 @@ export function ScenarioCardsSection({ roster }: { roster: Roster }) {
 
   return (
     <>
-      <div className="roster-section-title-row">
+      <div className="roster-section-title-row scenario-roster-divider">
         <span className="roster-section-title">{t('임무·전장 카드', 'Mission & Deployment')}</span>
         <span className="scenario-scale-badge">{localize(SCALE_LABEL[scale])}</span>
       </div>

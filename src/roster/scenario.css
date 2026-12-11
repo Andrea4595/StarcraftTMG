@@ -749,3 +749,45 @@
 .scenario-wave-badge {
   white-space: nowrap;
 }
+
+/* 로스터 편집 화면에서 유닛 목록과 임무·전장 카드 칸을 나누는 선 */
+.roster-section-title-row.scenario-roster-divider {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.scenario-draft-roster-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.scenario-draft-roster-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.scenario-draft-summary {
+  list-style: none;
+  margin: 4px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.scenario-draft-summary li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scenario-draft-summary b {
+  min-width: 32px;
+}
