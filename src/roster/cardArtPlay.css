@@ -17,40 +17,63 @@
   transition: filter 0.2s, opacity 0.2s;
 }
 
-/* 유닛 사진: 세로로 긴 사진이라 버튼 오른쪽 절반을 채우게 잘라(cover) 미니어처 몸통쯤을 보여준다 */
-.game-ref-grid-art-unit {
-  top: 0;
-  right: 0;
-  width: 62%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 30%;
-  opacity: 0.6;
-  -webkit-mask-image: linear-gradient(to left, #000 35%, transparent);
-  mask-image: linear-gradient(to left, #000 35%, transparent);
+/* 카드형 버튼: 버튼을 세로로 키우고, 위쪽에 그림을 깔아 아래로 갈수록 사라지게 한다. 글자는 아래쪽에 모은다 */
+.game-ref-units .game-ref-grid-btn.game-ref-grid-btn-has-art {
+  min-height: 150px;
+  justify-content: flex-end;
 }
 
-/* 이름 줄은 그림 위에 걸쳐도 읽히도록 바탕색 빛을 두른다 */
+.game-ref-cards-area .game-ref-grid-btn.game-ref-grid-btn-has-art {
+  min-height: 112px;
+  justify-content: space-between;
+}
+
+/* 유닛 사진: 버튼 전체 폭으로 잘라(cover) 미니어처 상반신쯤을 위에 둔다 */
+.game-ref-grid-art-unit {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  opacity: 0.9;
+  -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 78%);
+  mask-image: linear-gradient(to bottom, #000 25%, transparent 78%);
+}
+
+/* 글자는 그림 위에 걸쳐도 읽히도록 바탕색 빛을 두른다 */
 .game-ref-grid-btn-has-art .game-ref-grid-btn-name,
-.game-ref-grid-btn-has-art .game-ref-grid-btn-stat {
+.game-ref-grid-btn-has-art .game-ref-grid-btn-stat,
+.game-ref-grid-btn-has-art .roster-squad-tier-supply {
   text-shadow: 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);
 }
 
-/* 전술 카드 일러스트: 배경이 투명한 오려낸 그림이라 자르지 않고 오른쪽 아래에 통째로 둔다 */
+/* 전술 카드 일러스트: 배경이 투명한 오려낸 그림이라 자르지 않고 위쪽 가운데에 통째로 두고 아래로 사라지게 한다 */
 .game-ref-grid-art-card {
-  right: -4px;
-  bottom: -6px;
-  height: 115%;
-  width: auto;
-  max-width: 70%;
+  top: 4px;
+  left: 0;
+  right: 0;
+  height: 76%;
+  width: 100%;
   object-fit: contain;
-  object-position: right bottom;
-  opacity: 0.5;
+  object-position: center top;
+  opacity: 0.9;
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 95%);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 95%);
 }
 
-/* 페이즈 아이콘이 그림 위에 얹혀도 또렷하게 */
-.game-ref-grid-btn-has-art .game-ref-grid-btn-phases {
-  filter: drop-shadow(0 0 2px var(--bg));
+/* 자원 네모·페이즈 아이콘이 그림 위에 얹혀도 또렷하게 */
+.game-ref-grid-btn-has-art .game-ref-grid-btn-phases,
+.game-ref-grid-btn-has-art .game-ref-grid-btn-top .game-ref-supply {
+  filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 2px var(--bg));
+}
+
+@media (min-width: 900px) {
+  .game-ref-units .game-ref-grid-btn.game-ref-grid-btn-has-art {
+    min-height: 200px;
+  }
+  .game-ref-cards-area .game-ref-grid-btn.game-ref-grid-btn-has-art {
+    min-height: 140px;
+  }
 }
 
 /* 사망한 유닛, 소모한 카드: 흑백으로 가라앉힌다 */
@@ -62,7 +85,7 @@
 
 /* 대기(예비 병력) 유닛은 아직 전장에 없으니 조금 흐리게 */
 .game-ref-spawn-bubble-reserve .game-ref-grid-art-unit {
-  opacity: 0.4;
+  opacity: 0.55;
 }
 
 /* 전술 카드 창 맨 위 일러스트 */
