@@ -27,13 +27,13 @@ interface DiceState {
   surgeOn: boolean
   /** 상성 주사위 눈 (hit 단계에서만 보여 준다) */
   surgeValue: number | null
-  /** defense 단계에서 방어 굴림 없이 고정된 상성 주사위들 (왼쪽에 고정) */
+  /** defense 단계에서 방어 굴림 없이 피해가 되는 상성 주사위들 (오른쪽 끝에 어둡게 고정) */
   fixed: number[]
   /** 이번 단계에 굴린 주사위 (내림차순) */
   dice: number[]
   /** dice[i]가 정렬 전 굴린 순서로는 몇 번째였는지. 정렬 이동 연출에 쓴다 */
   order: number[]
-  /** 앞에서부터 밝게 남는 주사위 수(fixed 포함). null이면 아직 아무것도 누르지 않음 = 모두 밝음 */
+  /** dice 중 앞에서부터 밝게 남는 수. null이면 아직 아무것도 누르지 않음 = 모두 밝음 (fixed는 dice 뒤, 오른쪽 끝에 그린다) */
   bright: number | null
   /** hit 단계에서 상성 표시가 붙은 주사위 수 (왼쪽부터) */
   surged: number
@@ -83,9 +83,9 @@ function rollSorted(n: number): { dice: number[]; order: number[] } {
   return { dice: sorted.map((d) => d.value), order: sorted.map((d) => d.i) }
 }
 
-/** 단계 내 주사위 전체(고정 + 굴린 것) 중 밝게 남은 수 */
+/** 이번 단계에 굴린 주사위(dice) 중 밝게 남은 수. 상성 고정 주사위(fixed)는 세지 않는다 */
 function brightCount(s: DiceState) {
-  const total = s.fixed.length + s.dice.length
+  const total = s.dice.length
   return s.bright === null ? total : Math.min(s.bright, total)
 }
 
@@ -128,7 +128,7 @@ function advance(s: DiceState): DiceState {
     }
   }
   // defense → evade: 상성 고정 주사위 + 방어 실패(어두운) 주사위가 모두 회피 굴림으로 넘어간다
-  const failedDefense = s.dice.length - Math.max(0, brightCount(s) - s.fixed.length)
+  const failedDefense = s.dice.length - brightCount(s)
   return {
     ...s,
     stage: 'evade',
@@ -427,7 +427,7 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
         : t(`명중 ${bright}`, `${bright} hits`)
     }
     const damage = s.stage === 'defense'
-      ? s.fixed.length + (s.dice.length - Math.max(0, bright - s.fixed.length))
+      ? s.fixed.length + (s.dice.length - bright)
       : s.dice.length - bright
     if (s.bright === null) return s.stage === 'defense' && s.fixed.length > 0
       ? t(`상성 ${s.fixed.length}`, `${s.fixed.length} surge`)
@@ -440,7 +440,7 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
   const hint = {
     pick: t('칸을 눌러 공격 주사위 수를 고르세요.', 'Tap squares to choose how many attack dice.'),
     hit: t('누른 주사위 오른쪽은 실패로 어두워져요. 길게 누르면 그 주사위까지 왼쪽에 상성 표시.', 'Tap a die to dim the ones right of it. Long-press to mark surge up to it.'),
-    defense: t('상성 주사위는 처음부터 방어 실패예요. 누른 주사위 오른쪽(어두운 쪽)도 방어 실패예요.', 'Surge dice skip the armour roll and already count as failed. Dimmed dice right of your tap failed too.'),
+    defense: t('오른쪽 끝 상성 주사위는 처음부터 방어 실패예요. 누른 주사위 오른쪽(어두운 쪽)도 방어 실패예요.', 'Surge dice skip the armour roll and already count as failed. Dimmed dice right of your tap failed too.'),
     evade: t('누른 주사위 오른쪽(어두운 쪽)이 회피 실패, 최종 피해예요.', 'Dimmed dice right of your tap failed to evade and deal damage.'),
   }[s.stage]
 
@@ -532,12 +532,12 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
               skipAnim()
             }}
           >
-            {[...s.fixed, ...s.dice].map((value, i) => {
-              const isFixed = i < s.fixed.length
+            {[...s.dice, ...s.fixed].map((value, i) => {
+              const isFixed = i >= s.dice.length
               // 굴린 주사위가 정렬 전 몇 번째 자리였는지: 섞는 동안은 그 자리에 그렸다가 정렬 이동 때 제자리로 옮긴다
-              const from = isFixed ? i : s.fixed.length + (s.order[i - s.fixed.length] ?? i - s.fixed.length)
+              const from = isFixed ? i : (s.order[i] ?? i)
               const shift: [number, number] = [(from % GRID_COLUMNS) - (i % GRID_COLUMNS), Math.floor(from / GRID_COLUMNS) - Math.floor(i / GRID_COLUMNS)]
-              const rolling = !isFixed && animPhase === 'shuffle' && elapsed < (anim?.stops[from - s.fixed.length] ?? 0)
+              const rolling = !isFixed && animPhase === 'shuffle' && elapsed < (anim?.stops[from] ?? 0)
               return (
                 <Die
                   key={`${s.rollId}-${i}`}
