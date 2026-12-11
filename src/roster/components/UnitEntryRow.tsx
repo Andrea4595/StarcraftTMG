@@ -216,7 +216,7 @@ export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: Un
           aria-pressed
           onClick={() => store.toggleUnitDead(roster.id, entry.id)}
         >
-          {t('사망 (눌러서 취소)', 'Destroyed (tap to undo)')}
+          {t('파괴됨 (눌러서 취소)', 'Destroyed (tap to undo)')}
         </button>
       </div>
     )
@@ -233,7 +233,7 @@ export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: Un
           className="roster-entry-deploy-btn roster-entry-play-wide-btn"
           onClick={() => store.deployUnit(roster.id, entry.id)}
         >
-          {t('투입', 'Deploy')}
+          {t('전개', 'Deploy')}
           <SupplyMarks status="reserve" supply={supply} lost={rosterSupply - supply} />
         </button>
       </div>
@@ -248,8 +248,8 @@ export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: Un
         type="button"
         className="roster-entry-dead-btn roster-entry-icon-btn"
         aria-pressed={false}
-        aria-label={t('사망', 'Dead')}
-        title={t('사망', 'Dead')}
+        aria-label={t('파괴', 'Destroyed')}
+        title={t('파괴', 'Destroyed')}
         onClick={() => store.toggleUnitDead(roster.id, entry.id)}
       >
         <SkullIcon />
