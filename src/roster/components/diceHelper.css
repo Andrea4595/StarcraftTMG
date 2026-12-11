@@ -1,0 +1,184 @@
+/* 주사위 도우미 (DiceHelperModal) */
+.dice-modal .modal-body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dice-stage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dice-stage-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.dice-stage-summary {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.dice-hint {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* 10칸씩 4줄. 폰(약 340px 본문)에서도 칸이 엄지로 누를 만큼 커지도록 폭을 꽉 채운다 */
+.dice-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.dice-slot,
+.dice-die {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: clamp(13px, 4vw, 20px);
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.dice-slot {
+  border: 1.5px solid color-mix(in srgb, var(--text) 45%, transparent);
+  background: transparent;
+  color: transparent;
+}
+
+.dice-slot.is-selected,
+.dice-die {
+  border: 1.5px solid #d4d4d8;
+  background: #fafafa;
+  color: #18181b;
+}
+
+.dice-die {
+  position: relative;
+  animation: dice-roll 260ms ease-out;
+  transition: opacity 120ms, filter 120ms;
+}
+
+.dice-die.is-dim {
+  opacity: 0.28;
+  filter: grayscale(1);
+}
+
+/* 상성 표시: 빨간 테두리 + 오른쪽 위 점 */
+.dice-die.is-surge {
+  border-color: #dc2626;
+  box-shadow: inset 0 0 0 1.5px #dc2626;
+}
+
+.dice-die.is-surge::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #dc2626;
+}
+
+/* 방어 굴림에서 굴리지 않고 고정된 상성 주사위는 굴림 애니메이션을 하지 않는다 */
+.dice-die.is-fixed {
+  animation: none;
+}
+
+.dice-surge-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.dice-surge-toggle {
+  width: 44px;
+  flex: 0 0 auto;
+  border: 1.5px solid #dc2626;
+  background: transparent;
+  color: #dc2626;
+  font-size: 18px;
+  animation: none;
+}
+
+.dice-surge-toggle.is-on {
+  background: #dc2626;
+  color: #fff;
+}
+
+.dice-surge-toggle.is-result {
+  cursor: default;
+  animation: dice-roll 260ms ease-out;
+}
+
+.dice-surge-label {
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.dice-empty {
+  grid-column: 1 / -1;
+  padding: 12px 0;
+  font-size: 14px;
+}
+
+.dice-footer {
+  display: flex;
+  gap: 8px;
+  height: 100%;
+}
+
+.dice-footer .btn {
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dice-undo {
+  flex: 0 0 auto;
+  padding: 0 14px;
+}
+
+.dice-footer .btn.dice-roll {
+  justify-content: center;
+  flex: 1 1 auto;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.dice-footer .btn.dice-roll:disabled,
+.dice-undo:disabled {
+  opacity: 0.4;
+}
+
+@keyframes dice-roll {
+  0% { transform: rotate(-25deg) scale(0.6); opacity: 0; }
+  70% { transform: rotate(6deg) scale(1.05); opacity: 1; }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dice-die,
+  .dice-surge-toggle.is-result {
+    animation: none;
+  }
+}
+
+.modal-panel-narrow.dice-modal {
+  max-width: 520px;
+}
