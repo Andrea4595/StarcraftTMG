@@ -49,7 +49,7 @@ export function KeywordSearch() {
       <input
         type="text"
         className="keyword-search-input"
-        placeholder={lang === 'en' ? 'Search keywords, FAQ, rules (8.9.4)...' : '키워드·FAQ·룰북 검색 (8.9.4)...'}
+        placeholder={lang === 'en' ? 'Search keywords, FAQ, rules...' : '키워드·FAQ·룰북 검색...'}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />

@@ -12,7 +12,7 @@ export interface RulebookSection {
   title: string
   /** PDF 쪽 번호 */
   page: number
-  /** 문단은 빈 줄, 소제목은 "### ", 글머리표는 "• "로 시작 */
+  /** 문단은 빈 줄, 소제목은 "### ", 글머리표는 "• ", 여백 글·그림 설명은 "> ", 그림은 "![](파일명)" */
   body: string
 }
 
@@ -36,6 +36,13 @@ export const RULEBOOK_SOURCE: Record<Lang, string> = {
   en: 'Core Rulebook',
 }
 
+/** 본문 속 그림 자리 "![](p067-1.webp)". 파일은 public/rulebook/<lang>/에 있다 */
+export const FIGURE_RE = /!\[\]\(([^)]+)\)/g
+
+export function figureUrl(lang: Lang, file: string): string {
+  return `${import.meta.env.BASE_URL}rulebook/${lang}/${file}`
+}
+
 const cache = new Map<Lang, Promise<LoadedRulebook>>()
 
 /** 공백을 지우고 소문자로 바꾼다. 한국어 PDF는 낱말 중간에서 줄이 바뀌어 공백이 끼므로 공백을 무시하고 찾는다 */
@@ -54,7 +61,7 @@ export function loadRulebook(lang: Lang): Promise<LoadedRulebook> {
         indexed: data.sections.map((section) => ({
           section,
           normTitle: normalizeRulebookText(section.title),
-          normBody: normalizeRulebookText(section.body),
+          normBody: normalizeRulebookText(section.body.replace(FIGURE_RE, '')),
         })),
       }
     })
@@ -102,7 +109,7 @@ export function searchRulebook(book: LoadedRulebook, query: string, limit: numbe
 
 /** 본문에서 검색어가 처음 나온 곳의 앞뒤를 잘라 보여 준다. 공백을 무시하고 찾으므로 원문 위치를 따로 되짚는다 */
 function makeSnippet(body: string, normQuery: string): string {
-  const flat = body.replace(/^### /gm, '').replace(/\n+/g, ' ')
+  const flat = body.replace(FIGURE_RE, '').replace(/^(### |> )/gm, '').replace(/\n+/g, ' ')
   const map: number[] = []
   let norm = ''
   for (let i = 0; i < flat.length; i++) {
