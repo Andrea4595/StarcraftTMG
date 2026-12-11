@@ -11,6 +11,7 @@ import {
 } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import '../scenario.css'
+import { BattlefieldIcon, MissionIcon } from './scenarioIcons'
 
 /**
  * 카드 문구 한 덩어리. 줄마다 한 문단이고, '• '로 시작하는 줄은 목록, '라벨: 내용' 꼴(라벨이 짧은 경우)은 라벨을 굵게 한다.
@@ -78,7 +79,10 @@ export function MissionCardView({ card, scale }: { card: MissionCard; scale: Eng
   return (
     <div className="scenario-card scenario-card-mission">
       <div className="scenario-card-head">
-        <span className="scenario-card-name">{localize(card.name)}</span>
+        <span className="scenario-card-name">
+          <MissionIcon id={card.id} size={22} />
+          {localize(card.name)}
+        </span>
         <span className="scenario-scale-badge">{localize(SCALE_LABEL[scale])}</span>
       </div>
       <MissionStats card={card} scale={scale} />
@@ -217,7 +221,10 @@ export function BattlefieldCardView({
   return (
     <div className="scenario-card scenario-card-battlefield">
       <div className="scenario-card-head">
-        <span className="scenario-card-name">{localize(side.name)}</span>
+        <span className="scenario-card-name">
+          <BattlefieldIcon id={card.id} scale={scale} size={22} />
+          {localize(side.name)}
+        </span>
         <span className="scenario-scale-badge">
           {side.width}×{side.height}″ · {localize(SCALE_LABEL[scale])}
         </span>

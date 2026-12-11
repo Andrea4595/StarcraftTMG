@@ -15,6 +15,7 @@ import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { ScenarioDetailModal, ScenarioPickList, type ScenarioDetail, type ScenarioKind } from './ScenarioCardsSection'
 import { BattlefieldCardView, MissionCardView } from './ScenarioViews'
+import { ScenarioIcon } from './scenarioIcons'
 
 type Owner = 'me' | 'op'
 type Step = 'opponent' | 'setup' | 'mission' | 'battlefield' | 'done'
@@ -135,6 +136,7 @@ export function ScenarioDraftModal({
               >
                 <span className={`scenario-owner-tag scenario-owner-tag-${e.owner}`}>{who(e.owner)}</span>
                 <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind, id: e.id })}>
+                  <ScenarioIcon kind={kind} id={e.id} scale={scale} />
                   {name(e.id)}
                 </button>
                 <button

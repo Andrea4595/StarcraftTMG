@@ -5,6 +5,7 @@ import { useLocalize, useT } from '../../LangContext'
 import { Modal } from './Modal'
 import { ScenarioDraftModal } from './ScenarioDraftModal'
 import { BattlefieldCardView, MissionCardView } from './ScenarioViews'
+import { BattlefieldIcon, MissionIcon } from './scenarioIcons'
 
 /**
  * 플레이 모드 헤더 아래 한 줄. 이번 게임의 임무·전장이 정해졌으면 요약을 보여주고(누르면 카드 내용),
@@ -29,10 +30,12 @@ export function ScenarioBar({ races, roster }: { races: RaceData[]; roster: Rost
           </span>
           <span className="scenario-bar-item">
             <span className="scenario-bar-label">{t('임무', 'Mission')}</span>
+            <MissionIcon id={mission.id} size={16} />
             <span className="scenario-bar-value">{localize(mission.name)}</span>
           </span>
           <span className="scenario-bar-item">
             <span className="scenario-bar-label">{t('전장', 'Deployment')}</span>
+            <BattlefieldIcon id={battlefield.id} scale={scale} size={16} />
             <span className="scenario-bar-value">{localize(battlefield.sides[scale].name)}</span>
           </span>
         </button>

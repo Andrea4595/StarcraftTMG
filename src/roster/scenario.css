@@ -718,3 +718,34 @@
   padding: 8px 12px;
   font-size: 13px;
 }
+
+/* 임무·전장 카드 아이콘 (lucide). 이름 앞에 붙는다 */
+.scenario-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.scenario-card-name,
+.scenario-pick-name,
+.scenario-draft-name,
+.scenario-roster-chip .roster-tactical-chip-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scenario-pick-name .scenario-wave-badge {
+  margin-left: 0;
+}
+
+.scenario-bar-item {
+  align-items: center;
+}
+
+.scenario-pick-name {
+  flex-wrap: wrap;
+}
+
+.scenario-wave-badge {
+  white-space: nowrap;
+}

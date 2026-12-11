@@ -13,6 +13,7 @@ import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { BattlefieldCardView, BattlefieldMap, MissionCardView, MissionStats } from './ScenarioViews'
+import { ScenarioIcon } from './scenarioIcons'
 
 export type ScenarioKind = 'mission' | 'battlefield'
 
@@ -96,6 +97,7 @@ export function ScenarioPickList({
                 {kind === 'battlefield' && <BattlefieldMap side={findBattlefieldCard(c.id)!.sides[scale]} compact />}
                 <span className="scenario-pick-main">
                   <span className="scenario-pick-name">
+                    <ScenarioIcon kind={kind} id={c.id} scale={scale} />
                     {c.name}
                     {c.wave > 1 && <span className="scenario-wave-badge">Wave {c.wave}</span>}
                   </span>
@@ -168,6 +170,7 @@ export function ScenarioCardsSection({ roster }: { roster: Roster }) {
                       if (e.key === 'Enter' || e.key === ' ') setDetail({ kind: row.kind, id })
                     }}
                   >
+                    <ScenarioIcon kind={row.kind} id={id} scale={scale} size={16} />
                     {cardName(row.kind, id)}
                     <button
                       type="button"
