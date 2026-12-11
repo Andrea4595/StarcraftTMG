@@ -2657,6 +2657,15 @@ button.roster-slot-pill:hover {
   flex-wrap: nowrap;
 }
 
+/*
+  무기 표는 화면에서는 좁을 때 가로 스크롤(overflow-x: auto)하지만, 내보내기 시트(폭 1200px)에서는 표가 늘 다 들어간다.
+  그런데 html-to-image로 캡처하면 복제된 표가 몇 px 넓게 그려져 이미지 안에 스크롤바가 찍히고 줄이 잘렸다.
+  캡처에는 스크롤이 쓸모없으므로 이 시트 안에서는 넘쳐도 그대로 보이게 한다.
+*/
+.roster-export-sheet .card-weapon-table-wrap {
+  overflow: visible;
+}
+
 .roster-export-simple-list {
   list-style: none;
   margin: 0;
