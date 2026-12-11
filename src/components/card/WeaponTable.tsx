@@ -35,7 +35,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
   return (
     <div className="card-weapon-table-wrap">
     <table className="card-weapon-table">
-      <thead>
+      <thead className="card-weapon-thead">
         <tr>
           <th className="card-weapon-name-col">{h('name')}</th>
           <th>{h('rng')}</th>
@@ -63,9 +63,9 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               .filter(Boolean)
               .join(' ')
           /*
-            좁은 폭(.card-weapon-table-wrap 컨테이너 쿼리)에서만 보이는 이름 줄. 넓은 폭에서는 숨고
-            대신 메인 행의 NAME 칸이 보인다. 무기가 여러 개여도 열 제목은 표 맨 위에 한 번만 두어
-            같은 열끼리 위아래로 비교할 수 있게 한다
+            좁은 폭(.card-weapon-table-wrap 컨테이너 쿼리)에서만 보이는 이름 줄과 열 제목 줄. 넓은
+            폭에서는 숨고 대신 메인 행의 NAME 칸과 표 맨 위 머리글이 보인다. 좁은 폭에서는 무기마다
+            이름 아래에 열 제목을 붙여, 무기가 여러 개여도 각 수치가 무엇인지 바로 읽히게 한다
           */
           const pts =
             row.ptsLabel === undefined ? (
@@ -88,6 +88,20 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
                 {showFor && <span className="card-weapon-for">{forLine(row.for ?? '', lang)}</span>}
                 {row.ptsLabel !== undefined && <span className="card-weapon-stack-pts">{pts}</span>}
               </td>
+            </tr>
+          )
+          const labelRow = (
+            <tr key={`row-${i}-labels`} className={rowClass(['card-weapon-stack-label-row'])} onClick={row.onClick}>
+              <td className="card-weapon-name-col" />
+              <td>{h('rng')}</td>
+              <td>{h('tgt')}</td>
+              <td>{h('roa')}</td>
+              <td>{h('hit')}</td>
+              <td className="card-weapon-surge-col">{h('surge')}</td>
+              <td>{h('sdie')}</td>
+              <td>{h('dmg')}</td>
+              <td className="card-weapon-keyword-col" />
+              {showPts && <td className="card-weapon-pts-col" />}
             </tr>
           )
           const mainRow = (
@@ -133,7 +147,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               </td>
             </tr>
           )
-          const weaponRows = [nameRow, mainRow, ...(keywordRow ? [keywordRow] : [])]
+          const weaponRows = [nameRow, labelRow, mainRow, ...(keywordRow ? [keywordRow] : [])]
           if (!hasRelated) return weaponRows
           return [
             ...weaponRows,
