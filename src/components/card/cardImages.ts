@@ -89,6 +89,9 @@ const CARD_IMAGE_FILES: Record<string, string> = {
   'Terran Armed Forces': 'terran-armed-forces.webp',
   'Vanadium Plating': 'vanadium-plating.webp',
   // Zerg
+  // 감염된 골리앗/공성전차는 PDF에 전용 사진이 없어, 테란 골리앗/공성전차 사진을 쓴다(사용자 결정)
+  'Infested Goliath': 'goliath.webp',
+  'Infested Siege Tank': 'siege-tank.webp',
   'Bile Launcher': 'bile-launcher.webp',
   'Corpser (Roach)': 'corpser-roach.webp',
   Defiler: 'defiler.webp',
