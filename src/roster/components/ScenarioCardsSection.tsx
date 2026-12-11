@@ -89,9 +89,11 @@ export function ScenarioPickList({
               <button
                 type="button"
                 className={`scenario-pick-row ${on ? 'scenario-pick-row-on' : ''}`}
-                disabled={!on && full}
+                disabled={!on && full && max > 1}
                 aria-pressed={on}
-                onClick={() => onChange(on ? selected.filter((id) => id !== c.id) : [...selected, c.id])}
+                onClick={() =>
+                  onChange(on ? selected.filter((id) => id !== c.id) : max === 1 ? [c.id] : [...selected, c.id])
+                }
               >
                 <span className="scenario-pick-check">{on ? '✓' : ''}</span>
                 {kind === 'battlefield' && <BattlefieldMap side={findBattlefieldCard(c.id)!.sides[scale]} compact />}
