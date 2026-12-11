@@ -554,6 +554,7 @@
 }
 
 .card-weapon-stack-name-row,
+.card-weapon-stack-label-row,
 .card-weapon-stack-keyword-row {
   display: none;
 }
@@ -566,8 +567,26 @@
   }
 
   .card-weapon-table .card-weapon-stack-name-row,
+  .card-weapon-table .card-weapon-stack-label-row,
   .card-weapon-table .card-weapon-stack-keyword-row {
     display: table-row;
+  }
+
+  /* 열 제목은 무기마다 이름 아래(.card-weapon-stack-label-row)에 붙으므로 맨 위 머리글은 숨긴다 */
+  .card-weapon-table .card-weapon-thead {
+    display: none;
+  }
+
+  /* 무기마다 붙는 열 제목. 표 머리글과 같은 작은 흐린 글씨로, 아래 수치와 같은 열에 맞춘다 */
+  .card-weapon-table .card-weapon-stack-label-row td {
+    color: var(--gc-text-dim);
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    line-height: 1.3;
+    border-bottom: none;
+    padding-top: 6px;
+    padding-bottom: 0;
   }
 
   .card-weapon-table th,
@@ -592,6 +611,7 @@
   /* 여러 값이 들어가는 SURGE(예: 경장갑, 중장갑)는 표를 넓히지 않고 줄바꿈한다 */
   .card-weapon-table .card-weapon-surge-col {
     white-space: normal;
+    word-break: keep-all;
   }
 
   .card-weapon-stack-name-row .card-weapon-for {
@@ -616,7 +636,7 @@
 }
 
 /* S.DIE 값은 원본 카드에서도 강조색으로 표시됨 */
-.card-weapon-table td:nth-child(7) {
+.card-weapon-table tr:not(.card-weapon-stack-label-row) > td:nth-child(7) {
   color: var(--gc-orange);
 }
 
@@ -663,6 +683,17 @@
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+}
+
+/*
+  업그레이드 비용(PTS) 상자와 능력 유형 배지는 글자 크기·안쪽 여백·테두리가 달라 높이가 제각각이었다.
+  둘 다 줄 높이를 꽉 채우게 늘리고 글자는 세로 가운데에 두어 같은 높이로 맞춘다.
+*/
+.card-rule-ability-right > .card-pts-badge,
+.card-rule-ability-right > .card-badge {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
 }
 
 .card-rule-ability-name {
