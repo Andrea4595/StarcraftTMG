@@ -516,3 +516,13 @@ code {
   margin-bottom: 2px;
   color: var(--text-h);
 }
+
+/* 룰북 그림 (PDF에서 잘라 낸 도식·삽화) */
+.rulebook-figure {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 12px auto;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-h) 5%, transparent);
+}

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { loadRulebook, RULEBOOK_SOURCE, sectionLabel, splitRuleRefs, type RulebookSection } from '../data/rulebook'
+import { loadRulebook, RULEBOOK_SOURCE, sectionLabel, splitRuleRefs, figureUrl, type RulebookSection } from '../data/rulebook'
 import { useLang, useT } from '../LangContext'
 import { Modal } from '../roster/components/Modal'
 
@@ -93,6 +93,18 @@ export function RulebookModal({
         <div className="rulebook-body">
           {section.body ? (
             section.body.split('\n\n').map((para, i) => {
+              const figure = para.match(/^!\[\]\(([^)]+)\)$/)
+              if (figure)
+                return (
+                  <img
+                    key={i}
+                    className="rulebook-figure"
+                    src={figureUrl(lang, figure[1])}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )
               if (para.startsWith('### '))
                 return (
                   <h4 key={i} className="rulebook-subhead">
