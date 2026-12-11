@@ -2,6 +2,8 @@ import type { CSSProperties } from 'react'
 import type { UnitType } from '../../types'
 import type { SlotUsage } from '../rosterCalc'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
+import { useLang } from '../../LangContext'
+import { unitTypeLabel } from '../../components/card/gameTerms'
 
 export function SlotUsageRow({
   slotUsage,
@@ -14,6 +16,7 @@ export function SlotUsageRow({
   /** 지정하면 각 칸이 해당 타입으로 필터링하는 버튼이 된다 */
   onFilterClick?: (unitType: UnitType) => void
 }) {
+  const { lang } = useLang()
   if (slotUsage.length === 0) return null
 
   return (
@@ -27,7 +30,7 @@ export function SlotUsageRow({
         const className = `roster-slot-pill ${over ? 'roster-budget-over' : ''} ${active ? 'roster-slot-pill-active' : ''} ${dimmed ? 'roster-slot-pill-dimmed' : ''}`
         const content = (
           <>
-            <span className="roster-slot-pill-label">{s.unitType}</span>
+            <span className="roster-slot-pill-label">{unitTypeLabel(s.unitType, lang)}</span>
             <span className="roster-slot-pill-count">
               {s.used} / {s.budget}
             </span>

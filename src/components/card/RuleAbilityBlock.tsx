@@ -3,6 +3,7 @@ import { localize, useLang } from '../../LangContext'
 import { highlightKeywords } from './keywordHighlight'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 import { ResourceCostBubble } from './ResourceCostBubble'
+import { abilityTypeLabel, forLine } from './gameTerms'
 
 
 
@@ -51,13 +52,13 @@ export function RuleAbilityBlock({
             ) : (
               <span className="card-pts-badge">PTS: {ptsLabel}</span>
             ))}
-          <span className={`card-badge card-badge-${ability.type.toLowerCase()}`}>{ability.type.toUpperCase()}</span>
+          <span className={`card-badge card-badge-${ability.type.toLowerCase()}`}>{abilityTypeLabel(ability.type, lang)}</span>
           {ability.type !== 'Passive' && ability.cost !== 0 && (
             <ResourceCostBubble amount={ability.cost} label={resourceLabel} />
           )}
         </div>
       </div>
-      {forWeapon && <div className="card-weapon-for">FOR {forWeapon}</div>}
+      {forWeapon && <div className="card-weapon-for">{forLine(forWeapon, lang)}</div>}
       <p className="card-rule-text">{highlightKeywords(text)}</p>
       <RelatedAbilities items={relatedTo ?? []} />
       <RelatedAbilities items={referencedBy ?? []} />

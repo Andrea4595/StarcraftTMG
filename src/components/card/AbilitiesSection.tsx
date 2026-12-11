@@ -3,7 +3,8 @@ import { WeaponTable, type WeaponRow } from './WeaponTable'
 import { RuleAbilityBlock } from './RuleAbilityBlock'
 import { PhaseBadge } from './PhaseBadge'
 import { formatScaledCost, resolveScaledCost } from './costDisplay'
-import { useLocalize } from '../../LangContext'
+import { useLang, useLocalize, useT } from '../../LangContext'
+import { phaseLabel } from './gameTerms'
 import { abilityEnhancedBy, abilityEnhances, abilityResourceCost } from './abilityReferences'
 import type { RelatedAbilityTarget } from './RelatedAbilities'
 import { abilityActiveState } from '../../roster/rosterCalc'
@@ -32,7 +33,7 @@ export function AbilitiesSection({
   abilities,
   upgrades = [],
   resourceLabel,
-  title = 'ABILITIES',
+  title,
   upgradeToggle,
   onSelectAbility,
   showRelated = true,
@@ -71,6 +72,8 @@ export function AbilitiesSection({
   bare?: boolean
 }) {
   const localize = useLocalize()
+  const { lang } = useLang()
+  const t = useT()
   const entries: Entry[] = [
     ...abilities.map((ability): Entry => ({ kind: 'ability', ability })),
     ...upgrades.map((upgrade, index): Entry => ({ kind: 'upgrade', upgrade, index })),
@@ -143,7 +146,7 @@ export function AbilitiesSection({
 
   return (
     <div className={bare ? 'card-section card-section-bare' : 'card-section'}>
-      {!bare && <div className="card-section-title">{title}</div>}
+      {!bare && <div className="card-section-title">{title ?? t('특수 능력', 'ABILITIES')}</div>}
       {groups.map((g) => {
         const weapons = g.items.filter((e) => entryAbility(e).kind === 'weapon')
         const rules = g.items.filter((e) => entryAbility(e).kind === 'rule')
@@ -151,7 +154,7 @@ export function AbilitiesSection({
           <div className="card-phase-group" key={g.phase}>
             <div className="card-phase-header">
               <PhaseBadge phase={g.phase} />
-              {g.phase.toUpperCase()} PHASE
+              {phaseLabel(g.phase, lang)}
             </div>
             <div className="card-phase-body">
               {weapons.length > 0 && (

@@ -1,4 +1,5 @@
 import type { Squad } from '../../types'
+import { useLang } from '../../LangContext'
 
 export interface SquadTableSelection {
   activeIndex: number
@@ -17,6 +18,7 @@ export function SquadTable({
   /** selection이 없을 때, 이 인덱스의 칸을 현재 등급으로 강조 표시한다 (버튼이 아닌 읽기 전용 강조) */
   highlightIndex?: number
 }) {
+  const { lang } = useLang()
   return (
     <div className="card-squad">
       {squad.map((s, i) => {
@@ -25,9 +27,9 @@ export function SquadTable({
             <div className="card-squad-tier-value">
               {s.modelMin === s.modelMax ? s.modelMin : `${s.modelMin} - ${s.modelMax}`}
             </div>
-            <div className="card-squad-tier-label">MODELS</div>
+            <div className="card-squad-tier-label">{lang === 'en' ? 'MODELS' : '모형'}</div>
             <div className="card-squad-tier-value">{s.supply}</div>
-            <div className="card-squad-tier-label">SUPPLY</div>
+            <div className="card-squad-tier-label">{lang === 'en' ? 'SUPPLY' : '인구수'}</div>
           </>
         )
 

@@ -12,6 +12,7 @@ import {
 import { makeId } from '../makeId'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { localizeTag } from '../../components/card/tagLabels'
+import { unitTypeLabel } from '../../components/card/gameTerms'
 import { useLang, useLocalize } from '../../LangContext'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
@@ -80,14 +81,14 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
             >
               <div className="unit-picker-name">
                 {unitName}
-                {unit.isUnique && <span className="card-unique-badge">UNIQUE</span>}
+                {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
                 <WaveBadge wave={unit.wave} />
                 {requiredFactionTag && (
                   <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>
                 )}
               </div>
               <div className="unit-picker-type" style={typeColor ? { color: typeColor } : undefined}>
-                {unit.type}
+                {unitTypeLabel(unit.type, lang)}
               </div>
               <div className="unit-picker-tiers">
                 {catalogSquadTierIndexes(unit).map((tierIndex) => {

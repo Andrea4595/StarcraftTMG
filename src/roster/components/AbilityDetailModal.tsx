@@ -1,7 +1,8 @@
 import type { Ability, RaceData, Roster } from '../../types'
 import { abilityActiveState, abilitySelectionRefFor, findUnit, resolveScaledCost } from '../rosterCalc'
 import { useRosterStore } from '../RosterContext'
-import { useLocalize } from '../../LangContext'
+import { useLang, useLocalize } from '../../LangContext'
+import { phaseLabel } from '../../components/card/gameTerms'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { Modal } from './Modal'
 import { RuleAbilityBlock } from '../../components/card/RuleAbilityBlock'
@@ -39,6 +40,7 @@ export function AbilityDetailModal({
 }) {
   const store = useRosterStore()
   const localize = useLocalize()
+  const { lang } = useLang()
   /**
    * 모달이 떠 있는 동안 다른 곳에서 이 업그레이드가 켜지거나 꺼져도 실시간으로 반영되도록,
    * active/cost를 detail에 얼려두지 않고 매 렌더 roster에서 직접 읽는다.
@@ -102,7 +104,7 @@ export function AbilityDetailModal({
             className="modal-source-badge"
             style={{ color: detail.unitType ? UNIT_TYPE_COLORS[detail.unitType] : '#f0b429' }}
           >
-            {detail.unitType ? 'UNIT' : 'TACTICAL'}
+            {detail.unitType ? (lang === 'en' ? 'UNIT' : '유닛') : lang === 'en' ? 'TACTICAL' : '전술'}
           </span>
           {detail.sourceLabel}
         </span>
@@ -131,7 +133,7 @@ export function AbilityDetailModal({
         <div className="game-card">
           <div className="card-phase-header">
             <PhaseBadge phase={detail.ability.phase} />
-            {(detail.ability.phase === 'Any' ? 'ANY' : detail.ability.phase.toUpperCase())} PHASE
+            {phaseLabel(detail.ability.phase, lang)}
           </div>
           <div className="card-phase-body card-ability-detail-body">
             {detail.ability.kind === 'rule' ? (

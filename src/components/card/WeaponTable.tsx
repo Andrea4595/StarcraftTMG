@@ -2,6 +2,7 @@ import type { WeaponProfile } from '../../types'
 import { KeywordList } from './KeywordText'
 import { useLang, useLocalize } from '../../LangContext'
 import { localizeTag } from './tagLabels'
+import { WEAPON_HEADERS, forLine } from './gameTerms'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 
 export interface WeaponRow {
@@ -28,6 +29,7 @@ export interface WeaponRow {
 export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
   const localize = useLocalize()
   const { lang } = useLang()
+  const h = (k: keyof typeof WEAPON_HEADERS) => WEAPON_HEADERS[k][lang]
   const showPts = rows.some((r) => r.ptsLabel !== undefined)
   const columnCount = 9 + (showPts ? 1 : 0)
   return (
@@ -35,15 +37,15 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
     <table className="card-weapon-table">
       <thead>
         <tr>
-          <th className="card-weapon-name-col">NAME</th>
-          <th>RNG</th>
-          <th>TGT</th>
-          <th>RoA</th>
-          <th>HIT</th>
-          <th>SURGE</th>
-          <th>S.DIE</th>
-          <th>DMG</th>
-          <th className="card-weapon-keyword-col">KEYWORD</th>
+          <th className="card-weapon-name-col">{h('name')}</th>
+          <th>{h('rng')}</th>
+          <th>{h('tgt')}</th>
+          <th>{h('roa')}</th>
+          <th>{h('hit')}</th>
+          <th>{h('surge')}</th>
+          <th>{h('sdie')}</th>
+          <th>{h('dmg')}</th>
+          <th className="card-weapon-keyword-col">{h('keyword')}</th>
           {showPts && <th className="card-weapon-pts-col">PTS</th>}
         </tr>
       </thead>
@@ -83,7 +85,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             <tr key={`row-${i}-name`} className={rowClass(['card-weapon-stack-name-row'])} onClick={row.onClick}>
               <td colSpan={columnCount}>
                 <span className="card-weapon-name">{localize(row.weapon.name)}</span>
-                {showFor && <span className="card-weapon-for">FOR {row.for}</span>}
+                {showFor && <span className="card-weapon-for">{forLine(row.for ?? '', lang)}</span>}
                 {row.ptsLabel !== undefined && <span className="card-weapon-stack-pts">{pts}</span>}
               </td>
             </tr>
@@ -100,7 +102,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             >
               <td className="card-weapon-name-col">
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
-                {showFor && <div className="card-weapon-for">FOR {row.for}</div>}
+                {showFor && <div className="card-weapon-for">{forLine(row.for ?? '', lang)}</div>}
               </td>
               <td>{row.weapon.stat.rng}</td>
               <td>{localizeTag(row.weapon.stat.tgt, lang)}</td>

@@ -1,6 +1,7 @@
 import type { RaceData, Roster, RosterUnitEntry } from '../../types'
 import { findUnit, isCardConsumed, referenceCardSlots, sortedUnitEntries } from '../rosterCalc'
-import { useLocalize, useT } from '../../LangContext'
+import { useLang, useLocalize, useT } from '../../LangContext'
+import { statLabel } from '../../components/card/gameTerms'
 import { unitStatEntries } from '../../components/card/StatBoxes'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { abilityTypeTone } from './AbilityChipsRow'
@@ -170,6 +171,7 @@ export function UnitButtonGrid({
 }) {
   const localize = useLocalize()
   const t = useT()
+  const { lang } = useLang()
   const units = sortedUnitEntries(race, roster.units).flatMap((entry) => {
     const s = unitGameStatus(race, entry)
     return s ? [{ entry, name: localize(s.unit.name), ...s }] : []
@@ -197,7 +199,7 @@ export function UnitButtonGrid({
             {unitStatEntries(unit).map(({ label, value }) => (
               <span className="game-ref-grid-btn-stat" key={label}>
                 <span className="game-ref-grid-btn-stat-value">{value}</span>
-                <span className="game-ref-grid-btn-stat-label">{label}</span>
+                <span className="game-ref-grid-btn-stat-label">{statLabel(label, lang)}</span>
               </span>
             ))}
           </span>

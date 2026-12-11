@@ -3,6 +3,7 @@ import type { RaceData, Roster } from '../../types'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { abilitySelectionRefFor, findUnit, isCardConsumed, referenceCardSlots, unitActiveAbilities } from '../rosterCalc'
 import { useLang, localize, useT } from '../../LangContext'
+import { raceNameLabel } from '../../components/card/gameTerms'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { GameReferenceItemModal } from './GameReferenceItemModal'
@@ -113,7 +114,7 @@ function GameReferencePane({
         <div className="game-ref-header">
           <div className="game-ref-header-title">
             <span className="game-ref-header-name">{roster.name}</span>
-            <span className="game-ref-header-race">{race.name}</span>
+            <span className="game-ref-header-race">{t(raceNameLabel(race.name, 'ko'), race.name)}</span>
           </div>
           <div className="game-ref-header-actions">
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
@@ -303,7 +304,7 @@ export function GameReferencePage({
                 }}
               >
                 <span className="game-ref-item-name">{c.roster.name}</span>
-                <span className="game-ref-header-race">{c.race.name}</span>
+                <span className="game-ref-header-race">{t(raceNameLabel(c.race.name, 'ko'), c.race.name)}</span>
               </button>
             </li>
           ))}

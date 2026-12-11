@@ -16,6 +16,7 @@ import {
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { localizeTag } from '../../components/card/tagLabels'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
+import { unitTypeLabel } from '../../components/card/gameTerms'
 import { Modal } from './Modal'
 import { BudgetGauge, gasGaugeSegments } from './BudgetGauge'
 import { SlotUsageRow } from './SlotUsageRow'
@@ -116,6 +117,7 @@ export function TacticalCardModal({
 
 /** 카드가 제공하는 자원(CP/BM/EN)과 유닛 수용량. 팩션/택티컬 카드 공용 */
 export function CardCapacityMeta({ card, resourceAbbr }: { card: TacticalCard; resourceAbbr: string }) {
+  const { lang } = useLang()
   return (
     <div className="tactical-picker-row-meta">
       {card.resource > 0 && (
@@ -126,7 +128,7 @@ export function CardCapacityMeta({ card, resourceAbbr }: { card: TacticalCard; r
       <span className="tactical-picker-row-slots">
         {card.slot.map((s) => (
           <span key={s.unitType} style={{ color: UNIT_TYPE_COLORS[s.unitType] }}>
-            {s.unitType} {s.count}
+            {unitTypeLabel(s.unitType, lang)} {s.count}
           </span>
         ))}
       </span>
@@ -183,7 +185,7 @@ function TacticalPickerRow({
       <div className="tactical-picker-row-header">
         <div className="tactical-picker-row-name">
           {cardName}
-          {card.isUnique && <span className="tactical-picker-row-unique">UNIQUE</span>}
+          {card.isUnique && <span className="tactical-picker-row-unique">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
           <WaveBadge wave={card.wave} />
           {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
           {card.cardGroup && <span className="card-faction-badge">{localize(CARD_GROUP_LABELS[card.cardGroup])}</span>}
@@ -196,7 +198,7 @@ function TacticalPickerRow({
         */}
         <div className="tactical-picker-row-cost">
           {/* 카드를 고르는 데 드는 가스는 중요한 정보라 +/- 버튼 앞에 항상 같은 위치로 열을 맞춰 강조한다 */}
-          <div className="tactical-picker-row-gas">{card.gasPts !== undefined ? `${card.gasPts} Gas` : ''}</div>
+          <div className="tactical-picker-row-gas">{card.gasPts !== undefined ? (lang === 'en' ? `${card.gasPts} Gas` : `가스 ${card.gasPts}`) : ''}</div>
           <div className="tactical-picker-row-qty">
             {count > 0 && (
               <>
