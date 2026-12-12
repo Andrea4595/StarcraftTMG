@@ -139,7 +139,7 @@ function isGameScenario(v: unknown): v is GameScenario {
 function isGameScore(v: unknown): v is GameScore {
   if (!v || typeof v !== 'object') return false
   const o = v as Record<string, unknown>
-  return typeof o.round === 'number' && typeof o.myVp === 'number' && typeof o.opponentVp === 'number'
+  return typeof o.round === 'number' && Array.isArray(o.rounds)
 }
 
 /** Firestore 문서 데이터를 CloudDoc으로 바꾼다. 톰스톤이면 roster가 null */

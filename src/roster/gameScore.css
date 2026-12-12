@@ -96,18 +96,6 @@
   color: var(--text);
 }
 
-.game-score-round {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.game-score-round-length {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text);
-}
-
 .game-score-stepper {
   display: inline-flex;
   align-items: stretch;
@@ -141,7 +129,7 @@
 }
 
 .game-score-note {
-  margin-top: 10px;
+  margin: 10px 0 16px;
   font-size: 14px;
   color: var(--text-h);
 }
@@ -164,11 +152,13 @@
 }
 
 .game-score-player {
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 10px 6px;
+  padding: 10px 8px;
   border: 1px solid var(--border);
   border-top-width: 4px;
   border-radius: 10px;
@@ -198,11 +188,100 @@
 }
 
 .game-score-stepper-vp .btn.game-score-step-btn {
-  min-width: 44px;
+  min-width: 34px;
+  min-height: 40px;
+  font-size: 20px;
 }
 
 .game-score-stepper-vp .game-score-step-value {
-  min-width: 46px;
+  min-width: 32px;
+  font-size: 20px;
+}
+
+/* 라운드 칸: 게임 길이만큼 한 줄로 놓는다 */
+.game-score-rounds {
+  display: grid;
+  gap: 6px;
+}
+
+.game-score-round-box {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-score-round-box-current {
+  border: 2px solid var(--accent);
+  padding: 5px 1px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.game-score-round-box-future {
+  opacity: 0.45;
+}
+
+.game-score-round-box-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.game-score-round-box-vp {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.game-score-kind {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.game-score-kind-label {
+  flex: none;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.game-score-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  text-align: center;
+}
+
+.game-score-total {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.game-score-total-num {
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.game-score-total-sub {
+  font-size: 12px;
+  color: var(--text);
 }
 
 .game-score-notes {

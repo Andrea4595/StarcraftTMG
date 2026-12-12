@@ -35,14 +35,24 @@ export interface GameScenario {
   color: 'red' | 'blue'
 }
 
-/** 플레이 모드의 라운드·승점 카운터 (기본 규칙서 8.9.2 승점 획득). 처음 바꾸기 전에는 필드 자체가 없다 */
+/** 한 라운드에 한 플레이어가 얻은 승점 (임무 카드 득점 조건: 임무 마커 등 / 파괴한 적의 인구수) */
+export interface RoundPoints {
+  mission: number
+  kill: number
+}
+
+/** 한 라운드의 양쪽 승점 */
+export interface RoundScore {
+  me: RoundPoints
+  opponent: RoundPoints
+}
+
+/** 플레이 모드의 라운드·승점 기록 (기본 규칙서 8.9.2 승점 획득). 처음 바꾸기 전에는 필드 자체가 없다 */
 export interface GameScore {
   /** 지금 라운드 (1부터) */
   round: number
-  /** 이 로스터 쪽 플레이어의 승점 */
-  myVp: number
-  /** 상대 플레이어의 승점 */
-  opponentVp: number
+  /** 라운드별 승점. rounds[0]이 1라운드. 적지 않은 라운드는 비어 있을 수 있다 */
+  rounds: RoundScore[]
 }
 
 export interface Roster {

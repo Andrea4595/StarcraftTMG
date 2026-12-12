@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { GameScore, RaceData, Roster } from '../../types'
+import type { GameScore, RaceData, Roster, RoundPoints, RoundScore } from '../../types'
+import { gameScoreTotals, pointsTotal, roundScoreAt, withRoundPoints } from '../gameState'
 import {
   COLOR_LABEL,
   findMissionCard,
@@ -15,7 +16,7 @@ import { Modal } from './Modal'
 import { unitGameStatus } from './GameStatusPanel'
 import '../gameScore.css'
 
-const DEFAULT_SCORE: GameScore = { round: 1, myVp: 0, opponentVp: 0 }
+const DEFAULT_SCORE: GameScore = { round: 1, rounds: [] }
 
 /** 지금 전장에 전개한 유닛들의 현재 인구수 합 (보급품 한도와 비교한다) */
 function deployedSupply(race: RaceData, roster: Roster): number {
@@ -74,6 +75,9 @@ function Stepper({
   )
 }
 
+/** 임무를 정하지 않았을 때 보여 줄 라운드 칸 수. 대부분의 임무가 5라운드다 (기본 규칙서 5.5 게임 길이) */
+const DEFAULT_LENGTH = 5
+
 function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
   const store = useRosterStore()
   const localize = useLocalize()
@@ -82,19 +86,27 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
   const side = missionSideOf(roster)
   const myColor: PlayerColor | undefined = roster.scenario?.color
   const opponentColor: PlayerColor | undefined = myColor && (myColor === 'red' ? 'blue' : 'red')
-  const set = (patch: Partial<GameScore>) => store.setGameScore(roster.id, { ...score, ...patch })
+  const save = (next: GameScore) => store.setGameScore(roster.id, next)
 
   const length = side?.length
+  const boxCount = Math.max(length ?? DEFAULT_LENGTH, score.round, score.rounds.length)
+  const index = score.round - 1
+  const current = roundScoreAt(score, index)
+  const totals = gameScoreTotals(score)
   const limit = side ? supplyLimitForRound(side, score.round) : undefined
   const deployed = deployedSupply(race, roster)
   const lead = side ? specialWinLead(side) : null
-  const diff = Math.abs(score.myVp - score.opponentVp)
+  const diff = Math.abs(totals.me.total - totals.opponent.total)
   const specialWinReached = lead !== null && diff >= lead
   const isFinalRound = length !== undefined && score.round >= length
 
-  const players: { key: 'myVp' | 'opponentVp'; name: string; color?: PlayerColor }[] = [
-    { key: 'myVp', name: t('나', 'You'), color: myColor },
-    { key: 'opponentVp', name: t('상대', 'Opponent'), color: opponentColor },
+  const players: { key: keyof RoundScore; name: string; color?: PlayerColor }[] = [
+    { key: 'me', name: t('나', 'You'), color: myColor },
+    { key: 'opponent', name: t('상대', 'Opponent'), color: opponentColor },
+  ]
+  const kinds: { key: keyof RoundPoints; label: string }[] = [
+    { key: 'mission', label: t('임무', 'Mission') },
+    { key: 'kill', label: t('파괴', 'Destroyed') },
   ]
 
   return (
@@ -107,70 +119,76 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
           <button
             type="button"
             className="btn scenario-draft-next"
-            disabled={isFinalRound}
-            onClick={() => set({ round: score.round + 1 })}
+            disabled={score.round >= boxCount}
+            onClick={() => save({ ...score, round: score.round + 1 })}
           >
             {t('다음 라운드', 'Next round')}
           </button>
         </div>
       }
     >
-      <div className="game-score-section">
-        <div className="game-score-section-title">{t('라운드', 'Round')}</div>
-        <div className="game-score-round">
-          <Stepper
-            value={score.round}
-            label={t('라운드', 'Round')}
-            min={1}
-            max={length}
-            onChange={(round) => set({ round })}
-            className="game-score-stepper-round"
-          />
-          {length !== undefined && (
-            <span className="game-score-round-length">
-              / {length} {t('라운드', 'rounds')}
-            </span>
-          )}
-        </div>
+      {/* 라운드 칸: 게임 길이만큼 놓고, 칸마다 그 라운드에 양쪽이 얻은 승점을 보여 준다. 누르면 그 라운드로 간다 */}
+      <div className="game-score-rounds" style={{ gridTemplateColumns: `repeat(${boxCount}, 1fr)` }}>
+        {Array.from({ length: boxCount }, (_, i) => {
+          const r = roundScoreAt(score, i)
+          const state = i === index ? 'current' : i < index ? 'past' : 'future'
+          return (
+            <button
+              key={i}
+              type="button"
+              className={`game-score-round-box game-score-round-box-${state}`}
+              aria-pressed={i === index}
+              onClick={() => save({ ...score, round: i + 1 })}
+            >
+              <span className="game-score-round-box-num">{t(`${i + 1}R`, `R${i + 1}`)}</span>
+              <span className="game-score-round-box-vp">
+                <span className={myColor ? `game-score-vp-${myColor}` : ''}>{pointsTotal(r.me)}</span>
+                <span className="game-score-bar-sep">:</span>
+                <span className={opponentColor ? `game-score-vp-${opponentColor}` : ''}>{pointsTotal(r.opponent)}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="game-score-note">
         {side ? (
-          <div className="game-score-note">
-            {limit === null ? (
-              <>
-                <strong>{t('최종 라운드', 'Final round')}</strong>
-                {t(': 보급품 한도가 무제한입니다.', ': Supply Limit is unlimited.')}
-              </>
-            ) : (
-              <>
-                {t('보급품 한도', 'Supply Limit')} <strong>{limit}</strong>
-                <span className="game-score-note-sub">
-                  {t(
-                    ` (시작 보급품 ${side.supply}, 라운드마다 +${side.escalation})`,
-                    ` (starts at ${side.supply}, +${side.escalation} each round)`,
-                  )}
-                </span>
-                {limit !== undefined && limit !== null && deployed > limit && (
-                  <div className="game-score-warn">
-                    {t(
-                      `전장의 인구수 ${deployed}가 보급품 한도를 넘었습니다.`,
-                      `Deployed supply ${deployed} is over the Supply Limit.`,
-                    )}
-                  </div>
+          limit === null ? (
+            <>
+              <strong>{t('최종 라운드', 'Final round')}</strong>
+              {t(': 보급품 한도가 무제한입니다.', ': Supply Limit is unlimited.')}
+            </>
+          ) : (
+            <>
+              {t(`${score.round}라운드 보급품 한도`, `Round ${score.round} Supply Limit`)} <strong>{limit}</strong>
+              <span className="game-score-note-sub">
+                {t(
+                  ` (시작 보급품 ${side.supply}, 라운드마다 +${side.escalation})`,
+                  ` (starts at ${side.supply}, +${side.escalation} each round)`,
                 )}
-              </>
-            )}
-          </div>
+              </span>
+              {limit !== undefined && deployed > limit && (
+                <div className="game-score-warn">
+                  {t(
+                    `전장의 인구수 ${deployed}가 보급품 한도를 넘었습니다.`,
+                    `Deployed supply ${deployed} is over the Supply Limit.`,
+                  )}
+                </div>
+              )}
+            </>
+          )
         ) : (
-          <div className="game-score-note game-score-note-sub">
+          <span className="game-score-note-sub">
             {t(
-              '임무를 정하면 보급품 한도와 게임 길이도 함께 보여 줍니다.',
-              'Choose a mission to also see the Supply Limit and game length.',
+              '임무를 정하면 게임 길이와 보급품 한도도 함께 보여 줍니다.',
+              'Choose a mission to also see the game length and Supply Limit.',
             )}
-          </div>
+          </span>
         )}
       </div>
 
       <div className="game-score-section">
-        <div className="game-score-section-title">{t('승점', 'Victory Points')}</div>
+        <div className="game-score-section-title">{t(`${score.round}라운드에 얻은 승점`, `VPs scored in round ${score.round}`)}</div>
         <div className="game-score-players">
           {players.map((p) => (
             <div key={p.key} className={`game-score-player ${p.color ? `game-score-player-${p.color}` : ''}`}>
@@ -178,13 +196,37 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
                 {p.name}
                 {p.color && <span className="game-score-player-color">{localize(COLOR_LABEL[p.color])}</span>}
               </div>
-              <Stepper
-                value={score[p.key]}
-                label={`${p.name} ${t('승점', 'VP')}`}
-                min={0}
-                onChange={(v) => set({ [p.key]: v })}
-                className="game-score-stepper-vp"
-              />
+              {kinds.map((k) => (
+                <div key={k.key} className="game-score-kind">
+                  <span className="game-score-kind-label">{k.label}</span>
+                  <Stepper
+                    value={current[p.key][k.key]}
+                    label={`${p.name} ${k.label}`}
+                    min={0}
+                    onChange={(v) => save(withRoundPoints(score, index, p.key, k.key, v))}
+                    className="game-score-stepper-vp"
+                  />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="game-score-section">
+        <div className="game-score-section-title">{t('합계', 'Total')}</div>
+        <div className="game-score-totals">
+          {players.map((p) => (
+            <div key={p.key} className="game-score-total">
+              <span className={`game-score-total-num ${p.color ? `game-score-vp-${p.color}` : ''}`}>
+                {totals[p.key].total}
+              </span>
+              <span className="game-score-total-sub">
+                {t(
+                  `임무 ${totals[p.key].mission} · 파괴 ${totals[p.key].kill}`,
+                  `Mission ${totals[p.key].mission} · Destroyed ${totals[p.key].kill}`,
+                )}
+              </span>
             </div>
           ))}
         </div>
@@ -192,8 +234,8 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
           {specialWinReached ? (
             <li className="game-score-warn">
               {t(
-                `특수 승리 조건 충족: ${score.myVp > score.opponentVp ? '내가' : '상대가'} 승점 ${diff}점 차로 앞서 게임이 즉시 종료됩니다.`,
-                `Special winning condition met: ${score.myVp > score.opponentVp ? 'you lead' : 'opponent leads'} by ${diff} VPs, the game ends immediately.`,
+                `특수 승리 조건 충족: ${totals.me.total > totals.opponent.total ? '내가' : '상대가'} 승점 ${diff}점 차로 앞서 게임이 즉시 종료됩니다.`,
+                `Special winning condition met: ${totals.me.total > totals.opponent.total ? 'you lead' : 'opponent leads'} by ${diff} VPs, the game ends immediately.`,
               )}
             </li>
           ) : (
@@ -208,14 +250,14 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
           )}
           {!specialWinReached && (
             <li>
-              {score.myVp === score.opponentVp
+              {totals.me.total === totals.opponent.total
                 ? t(
                     '주도권: 승점이 같으면 굴림 대결로 선공 마커를 가져갈 플레이어를 정합니다.',
                     'Initiative: tied on VPs, so roll off for the First Player Marker.',
                   )
                 : t(
-                    `주도권: 승점이 적은 ${score.myVp < score.opponentVp ? '내가' : '상대가'} 선공 마커를 가져갑니다.`,
-                    `Initiative: ${score.myVp < score.opponentVp ? 'you have' : 'your opponent has'} fewer VPs and takes the First Player Marker.`,
+                    `주도권: 승점이 적은 ${totals.me.total < totals.opponent.total ? '내가' : '상대가'} 선공 마커를 가져갑니다.`,
+                    `Initiative: ${totals.me.total < totals.opponent.total ? 'you have' : 'your opponent has'} fewer VPs and takes the First Player Marker.`,
                   )}
             </li>
           )}
@@ -246,6 +288,7 @@ export function GameScoreBar({ race, roster }: { race: RaceData; roster: Roster 
   const over = limit !== undefined && limit !== null && deployedSupply(race, roster) > limit
   const myColor = roster.scenario?.color
   const opponentColor = myColor && (myColor === 'red' ? 'blue' : 'red')
+  const totals = gameScoreTotals(score)
 
   return (
     <>
@@ -265,10 +308,10 @@ export function GameScoreBar({ race, roster }: { race: RaceData; roster: Roster 
         )}
         <span className="game-score-bar-item game-score-bar-vp">
           <span className="game-score-bar-label">{t('승점', 'VP')}</span>
-          <span className={`game-score-bar-value ${myColor ? `game-score-vp-${myColor}` : ''}`}>{score.myVp}</span>
+          <span className={`game-score-bar-value ${myColor ? `game-score-vp-${myColor}` : ''}`}>{totals.me.total}</span>
           <span className="game-score-bar-sep">:</span>
           <span className={`game-score-bar-value ${opponentColor ? `game-score-vp-${opponentColor}` : ''}`}>
-            {score.opponentVp}
+            {totals.opponent.total}
           </span>
         </span>
       </button>
