@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { collection, doc, onSnapshot, setDoc, type DocumentData } from 'firebase/firestore'
-import type { GameScenario, GameScore, RaceData, Roster } from '../types'
+import type { DeployPlans, GameScenario, GameScore, RaceData, Roster } from '../types'
 import { makeId } from './makeId'
 import { collectDeleted, duplicateName, duplicateRoster, restoreDeleted, type DeletedRosters } from './rosterManage'
 import { applyGameAction, isGameAction, mapUnitEntry, normalizeGameScore, type GameAction } from './gameState'
@@ -129,10 +129,18 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
     ...(isStringArray(r.battlefieldCardIds) ? { battlefieldCardIds: r.battlefieldCardIds } : {}),
     ...(isGameScenario(r.scenario) ? { scenario: r.scenario } : {}),
     ...(isGameScore(r.gameScore) ? { gameScore: normalizeGameScore(r.gameScore) } : {}),
+    ...(isDeployPlans(r.deployPlans) ? { deployPlans: r.deployPlans } : {}),
     ...(typeof r.opponentRosterId === 'string' ? { opponentRosterId: r.opponentRosterId } : {}),
     ...(r.opponentOnly === true ? { opponentOnly: true as const } : {}),
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {}),
   }
+}
+
+function isDeployPlans(v: unknown): v is DeployPlans {
+  if (!v || typeof v !== 'object') return false
+  return Object.values(v).every(
+    (plan) => !!plan && typeof plan === 'object' && Object.values(plan).every((n) => typeof n === 'number'),
+  )
 }
 
 function isStringArray(v: unknown): v is string[] {
@@ -506,6 +514,7 @@ interface RosterStore extends State {
   setScenarioCards: (rosterId: string, kind: 'mission' | 'battlefield', ids: string[]) => void
   setGameScenario: (rosterId: string, scenario: GameScenario | null) => void
   setGameScore: (rosterId: string, score: GameScore | null) => void
+  setDeployRound: (rosterId: string, missionId: string, entryId: string, round: number | null) => void
   setOpponent: (rosterId: string, opponentRosterId: string | null) => void
 }
 
@@ -657,6 +666,8 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     setScenarioCards: (rosterId, kind, ids) => dispatch({ type: 'setScenarioCards', rosterId, kind, ids }),
     setGameScenario: (rosterId, scenario) => dispatch({ type: 'setGameScenario', rosterId, scenario }),
     setGameScore: (rosterId, score) => dispatch({ type: 'setGameScore', rosterId, score }),
+    setDeployRound: (rosterId, missionId, entryId, round) =>
+      dispatch({ type: 'setDeployRound', rosterId, missionId, entryId, round }),
     setOpponent: (rosterId, opponentRosterId) => dispatch({ type: 'setOpponent', rosterId, opponentRosterId }),
   }
 

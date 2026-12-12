@@ -15,6 +15,7 @@ import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { unitGameStatus } from './GameStatusPanel'
+import { DeployPlanRoundNote } from './DeployPlan'
 import '../gameScore.css'
 
 const DEFAULT_SCORE: GameScore = { round: 1, rounds: [] }
@@ -221,6 +222,7 @@ function ScoreModal({
             )}
           </span>
         )}
+        <DeployPlanRoundNote race={race} roster={roster} round={score.round} />
       </div>
 
       <div className="game-score-section">

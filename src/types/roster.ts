@@ -82,6 +82,12 @@ export interface Roster {
   /** 플레이 모드의 라운드·승점. 기본값(1라운드, 0:0)에서 바꾸기 전이면 필드 자체가 없다 */
   gameScore?: GameScore
   /**
+   * 라운드별 전개 계획: 임무 카드 id → (유닛 항목 id → 전개할 라운드, 1부터). 계획에 없는 유닛은 최종 라운드
+   * (보급품 한도 무제한)에 전개하는 것으로 본다. 게임 기록이 아니라 준비 메모라 게임 초기화로 지우지 않는다.
+   * 계획을 세우기 전이면 필드 자체가 없다
+   */
+  deployPlans?: DeployPlans
+  /**
    * 플레이 모드에서 이 로스터와 대전하는 상대 로스터의 id (같은 앱의 다른 로스터. 보통 상대가 보낸 공유 링크로 추가한 것).
    * 상대를 정하지 않았거나 이 필드가 생기기 전 로스터에는 없다. 가리키는 로스터가 지워졌으면 무시한다
    */
@@ -97,6 +103,9 @@ export interface Roster {
    */
   updatedAt?: number
 }
+
+/** 임무 카드 id → (유닛 항목 id → 전개할 라운드) */
+export type DeployPlans = Record<string, Record<string, number>>
 
 export type GameResult = 'win' | 'loss' | 'draw'
 

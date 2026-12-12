@@ -22,6 +22,7 @@ import {
 import { BudgetGauge, gasGaugeSegments, mineralGaugeSegments } from './BudgetGauge'
 import { UnitEntryRow } from './UnitEntryRow'
 import { ScenarioCardsSection } from './ScenarioCardsSection'
+import { DeployPlanSection } from './DeployPlan'
 import { TacticalCardModal } from './TacticalCardModal'
 import { UnitModal } from './UnitModal'
 import { UnitConfigureView } from './UnitConfigureView'
@@ -545,6 +546,8 @@ function RosterPanelBody({
       )}
 
       <ScenarioCardsSection roster={roster} />
+
+      <DeployPlanSection race={race} roster={roster} />
 
       {modal?.kind === 'tactical' && (
         <TacticalCardModal

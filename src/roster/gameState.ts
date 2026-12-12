@@ -25,6 +25,8 @@ export type GameAction =
   | { type: 'setGameScore'; rosterId: string; score: GameScore | null }
   /** 플레이 모드에서 대전할 상대 로스터를 정한다. null이면 지운다 */
   | { type: 'setOpponent'; rosterId: string; opponentRosterId: string | null }
+  /** 라운드별 전개 계획에서 한 유닛을 전개할 라운드를 정한다. null이면 계획에서 뺀다 */
+  | { type: 'setDeployRound'; rosterId: string; missionId: string; entryId: string; round: number | null }
 
 const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'toggleConsumedCard',
@@ -38,6 +40,7 @@ const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'setGameScenario',
   'setGameScore',
   'setOpponent',
+  'setDeployRound',
 ])
 
 export function isGameAction(action: { type: string }): action is GameAction {
@@ -112,6 +115,8 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
       const { scenario: _scenario, ...rest } = r
       return rest
     }
+    case 'setDeployRound':
+      return withDeployRound(r, action.missionId, action.entryId, action.round)
     case 'setGameScore': {
       const score = action.score && normalizeGameScore(action.score)
       if (score && !isEmptyGameScore(score)) {
@@ -198,4 +203,24 @@ export function gameScoreTotals(s: GameScore): Record<keyof RoundScore, RoundPoi
     return { mission, kill, total: mission + kill }
   }
   return { me: sum('me'), opponent: sum('opponent') }
+}
+
+/**
+ * 라운드별 전개 계획의 한 칸을 바꾼다. 지금 로스터에 없는 유닛 항목은 함께 정리하고, 비면 키를 지운다
+ * (Firestore가 undefined를 거부해서 값 대신 키를 지운다)
+ */
+function withDeployRound(r: Roster, missionId: string, entryId: string, round: number | null): Roster {
+  const unitIds = new Set(r.units.map((e) => e.id))
+  const plans = { ...(r.deployPlans ?? {}) }
+  const plan: Record<string, number> = {}
+  for (const [id, n] of Object.entries(plans[missionId] ?? {})) {
+    if (unitIds.has(id) && id !== entryId) plan[id] = n
+  }
+  if (round !== null && unitIds.has(entryId)) plan[entryId] = round
+  if (Object.keys(plan).length > 0) plans[missionId] = plan
+  else delete plans[missionId]
+  if (JSON.stringify(plans) === JSON.stringify(r.deployPlans ?? {})) return r
+  if (Object.keys(plans).length > 0) return { ...r, deployPlans: plans }
+  const { deployPlans: _plans, ...rest } = r
+  return rest
 }
