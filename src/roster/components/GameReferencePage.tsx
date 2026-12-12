@@ -11,6 +11,7 @@ import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type St
 import { AbilityDetailModal } from './AbilityDetailModal'
 import { WeaponSummaryModal } from './WeaponSummaryModal'
 import { DiceHelperModal, DiceIcon } from './DiceHelperModal'
+import { RosterMemoButton } from './RosterMemo'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import { ScenarioBar } from './ScenarioBar'
@@ -136,6 +137,8 @@ function GameReferencePane({
             <button type="button" className="btn dice-open-btn" onClick={() => setDiceOpen(true)} aria-label={t('주사위', 'Dice')} title={t('주사위', 'Dice')}>
               <DiceIcon />
             </button>
+            {/* 상대 전용 로스터(공유 링크로 받은 것)에는 내 메모가 없다 */}
+            {!roster.opponentOnly && <RosterMemoButton roster={roster} />}
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
             <button
               type="button"
