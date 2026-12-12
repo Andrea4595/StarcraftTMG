@@ -28,6 +28,8 @@ import { UnitConfigureView } from './UnitConfigureView'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { RosterWarnings } from './RosterWarnings'
+import { CardChangedBadge, RosterCardChanges } from './RosterCardChanges'
+import { rosterCardChanges, type StampedCard } from '../cardChanges'
 import { OwnedModelsCheck } from './OwnedModelsCheck'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
@@ -340,6 +342,17 @@ function RosterPanelBody({
   const groupCard = rosterGroupCard(race, roster)
   const groupLabel = requiredGroup ? localize(CARD_GROUP_LABELS[requiredGroup]) : ''
 
+  const cardChanges = rosterCardChanges(race, roster)
+  const changedIds = new Set(cardChanges.map((c) => c.target.card.id))
+  const openChangedCard = (target: StampedCard) => {
+    if (target.kind === 'unit') {
+      const entry = roster.units.find((e) => e.unitId === target.card.id)
+      if (entry) setModal({ kind: 'unit-detail', entryId: entry.id })
+    } else if (target.card.id === factionCard?.id) setModal({ kind: 'faction' })
+    else if (target.card.id === groupCard?.id) setModal({ kind: 'group' })
+    else setModal({ kind: 'tactical', focusCardId: target.card.id })
+  }
+
   const tacticalCardCounts = new Map<string, number>()
   for (const id of roster.tacticalCardIds) {
     tacticalCardCounts.set(id, (tacticalCardCounts.get(id) ?? 0) + 1)
@@ -348,6 +361,7 @@ function RosterPanelBody({
   return (
     <>
       <RosterWarnings race={race} roster={roster} />
+      <RosterCardChanges roster={roster} changes={cardChanges} onOpen={openChangedCard} />
 
       <div className="roster-section-title-row">
         <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
@@ -379,6 +393,7 @@ function RosterPanelBody({
             <div className="roster-tactical-chip-header">
               <ResourceSquares count={factionCard.resource} />
               {localize(factionCard.name)}
+              {changedIds.has(factionCard.id) && <CardChangedBadge />}
               <button
                 type="button"
                 className="roster-tactical-chip-remove"
@@ -427,6 +442,7 @@ function RosterPanelBody({
               <div className="roster-tactical-chip-header">
                 <span className="roster-tactical-chip-group-label">{groupLabel}</span>
                 {localize(groupCard.name)}
+                {changedIds.has(groupCard.id) && <CardChangedBadge />}
               </div>
               <AbilityChipsRow
                 abilities={groupCard.cardAbilities}
@@ -469,6 +485,7 @@ function RosterPanelBody({
                 {card && <ResourceSquares count={card.resource} />}
                 {cardName}
                 {count > 1 ? ` x${count}` : ''}
+                {changedIds.has(id) && <CardChangedBadge />}
                 <button
                   type="button"
                   className="roster-tactical-chip-remove"
@@ -534,6 +551,7 @@ function RosterPanelBody({
                   roster={roster}
                   unit={unit}
                   entry={entry}
+                  changed={changedIds.has(unit.id)}
                   onShowDetail={() => setModal({ kind: 'unit-detail', entryId: entry.id })}
                   onSelectAbility={onSelectAbility}
                 />

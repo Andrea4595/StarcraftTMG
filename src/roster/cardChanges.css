@@ -1,0 +1,138 @@
+/* 카드 내용 변경 알림 상자 (RosterCardChanges)와 바뀐 카드의 '변경' 표시 */
+.roster-card-changes {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(217, 119, 6, 0.5);
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.roster-card-changes-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.roster-card-changes-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #b45309;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: italic;
+  flex: none;
+}
+
+.roster-card-changes-title {
+  flex: 1;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.roster-card-changes-ok {
+  flex: none;
+  padding: 3px 12px;
+  border: 1px solid rgba(217, 119, 6, 0.6);
+  border-radius: 999px;
+  background: transparent;
+  color: #b45309;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.roster-card-changes-note {
+  margin: 2px 0 0 22px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.roster-card-changes-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.roster-card-changes-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 3px 0 3px 22px;
+  color: var(--text-h);
+}
+
+.roster-card-changes-item + .roster-card-changes-item {
+  border-top: 1px dashed rgba(217, 119, 6, 0.25);
+}
+
+.roster-card-changes-name {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(217, 119, 6, 0.6);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.roster-card-changes-what {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.roster-card-changes-kind + .roster-card-changes-kind::before {
+  content: '·';
+  margin-right: 6px;
+}
+
+.roster-card-changes-cost {
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-changed-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #b45309;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+@media (prefers-color-scheme: dark) {
+  .roster-card-changes {
+    background: rgba(245, 158, 11, 0.1);
+  }
+
+  .roster-card-changes-title,
+  .roster-card-changes-ok {
+    color: #fbbf24;
+  }
+
+  .roster-card-changes-icon,
+  .card-changed-badge {
+    background: #fbbf24;
+    color: #16171d;
+  }
+}
