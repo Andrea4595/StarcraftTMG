@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useT } from '../../LangContext'
 import { Modal } from './Modal'
+import { readLocalPref, writeLocalPref } from '../localPrefs'
 import './diceHelper.css'
 
 /** 1단계에서 고를 수 있는 공격 주사위 칸 수 (10개씩 4줄) */
@@ -267,12 +268,8 @@ const MODES: Mode[] = ['single', 'rolloff', 'attack']
 const MODE_STORAGE_KEY = 'tmg-dice-mode'
 
 function loadMode(): Mode {
-  try {
-    const saved = localStorage.getItem(MODE_STORAGE_KEY)
-    return MODES.includes(saved as Mode) ? (saved as Mode) : 'attack'
-  } catch {
-    return 'attack'
-  }
+  const saved = readLocalPref(MODE_STORAGE_KEY)
+  return MODES.includes(saved as Mode) ? (saved as Mode) : 'attack'
 }
 
 /** 크게 그린 주사위 하나. 누를 때마다 새 눈이 나온다. value가 null이면 아직 굴리지 않은 빈 면 */
@@ -370,11 +367,7 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<Mode>(loadMode)
   const selectMode = (m: Mode) => {
     setMode(m)
-    try {
-      localStorage.setItem(MODE_STORAGE_KEY, m)
-    } catch {
-      // 저장 못 해도 이번에 연 창에서는 그대로 쓴다
-    }
+    writeLocalPref(MODE_STORAGE_KEY, m)
   }
   const modeLabel: Record<Mode, string> = {
     single: t('주사위 하나', 'Single die'),
