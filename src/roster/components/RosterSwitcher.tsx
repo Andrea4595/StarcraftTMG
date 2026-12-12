@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
+import { listedRosters } from '../opponent'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { RosterExportButton } from './RosterExportButton'
 import { CreditButton } from './CreditButton'
@@ -22,7 +23,7 @@ export function RosterSwitcher({
 
   return (
     <div className="roster-switcher">
-      {store.rosters.map((r) => {
+      {listedRosters(store.rosters).map((r) => {
         const themeColor = r.raceId ? RACE_THEME_COLORS[r.raceId] : undefined
         const style = themeColor ? ({ '--roster-tab-color': themeColor } as CSSProperties) : undefined
         return (
@@ -60,7 +61,7 @@ export function RosterSwitcher({
       <button
         type="button"
         className="btn"
-        onClick={() => store.createRoster(t(`로스터 ${store.rosters.length + 1}`, `Roster ${store.rosters.length + 1}`))}
+        onClick={() => store.createRoster(t(`로스터 ${listedRosters(store.rosters).length + 1}`, `Roster ${listedRosters(store.rosters).length + 1}`))}
       >
         {t('+ 새 로스터', '+ New Roster')}
       </button>

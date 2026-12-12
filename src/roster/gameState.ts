@@ -21,6 +21,8 @@ export type GameAction =
   | { type: 'setScenarioCards'; rosterId: string; kind: 'mission' | 'battlefield'; ids: string[] }
   /** 게임 준비(드래프트)로 정한 임무·전장을 기록한다. null이면 지운다 */
   | { type: 'setGameScenario'; rosterId: string; scenario: GameScenario | null }
+  /** 플레이 모드에서 대전할 상대 로스터를 정한다. null이면 지운다 */
+  | { type: 'setOpponent'; rosterId: string; opponentRosterId: string | null }
 
 const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'toggleConsumedCard',
@@ -32,6 +34,7 @@ const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'restoreConsumedCards',
   'setScenarioCards',
   'setGameScenario',
+  'setOpponent',
 ])
 
 export function isGameAction(action: { type: string }): action is GameAction {
@@ -101,6 +104,14 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
       if (action.scenario) return { ...r, scenario: action.scenario }
       if (!r.scenario) return r
       const { scenario: _scenario, ...rest } = r
+      return rest
+    }
+    case 'setOpponent': {
+      // 자기 자신은 상대가 될 수 없다
+      const id = action.opponentRosterId === r.id ? null : action.opponentRosterId
+      if (id) return r.opponentRosterId === id ? r : { ...r, opponentRosterId: id }
+      if (!r.opponentRosterId) return r
+      const { opponentRosterId: _opponent, ...rest } = r
       return rest
     }
   }
