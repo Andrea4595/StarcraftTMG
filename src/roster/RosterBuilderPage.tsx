@@ -10,18 +10,11 @@ import type { AbilitySelectionRef } from './components/AbilityChipsRow'
 import { Modal } from './components/Modal'
 import { clearShareHash, decodeSharedRoster, readShareHash } from './rosterShare'
 import { useT } from '../LangContext'
+import { readLocalPref, writeLocalPref } from './localPrefs'
 import './roster.css'
 
 /** 플레이 화면을 열어 둔 로스터 id. 새로고침하거나 앱을 다시 열어도 플레이 화면으로 돌아오게 이 기기에 기억한다 */
 const PLAY_OPEN_STORAGE_KEY = 'tmg-play-open'
-
-function loadPlayOpenRosterId(): string | null {
-  try {
-    return localStorage.getItem(PLAY_OPEN_STORAGE_KEY)
-  } catch {
-    return null
-  }
-}
 
 export function RosterBuilderPage({ races }: { races: RaceData[] }) {
   const store = useRosterStore()
@@ -30,7 +23,7 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
   const race = races.find((r) => r.id === roster?.raceId)
   // 마지막에 플레이 화면을 열어 둔 채였던 로스터가 지금 로스터면 플레이 화면으로 시작한다
   const [referenceOpen, setReferenceOpen] = useState(
-    () => roster !== undefined && race !== undefined && loadPlayOpenRosterId() === roster.id,
+    () => roster !== undefined && race !== undefined && readLocalPref(PLAY_OPEN_STORAGE_KEY) === roster.id,
   )
   /**
    * '연관 어빌리티' 클릭 이동이 로스터 편집 화면 어디서든(유닛 목록의 칩, 유닛 상세 모달) 같은
@@ -73,12 +66,8 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
   }, [rosterId])
 
   useEffect(() => {
-    try {
-      if (referenceOpen && rosterId) localStorage.setItem(PLAY_OPEN_STORAGE_KEY, rosterId)
-      else localStorage.removeItem(PLAY_OPEN_STORAGE_KEY)
-    } catch {
-      // 저장이 막힌 환경이면 새로고침 때 편집 화면으로 돌아갈 뿐이다
-    }
+    // 저장이 막힌 환경이면 새로고침 때 편집 화면으로 돌아갈 뿐이다
+    writeLocalPref(PLAY_OPEN_STORAGE_KEY, referenceOpen && rosterId ? rosterId : null)
   }, [referenceOpen, rosterId])
 
   const importNoticeModal = importNotice && (

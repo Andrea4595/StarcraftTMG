@@ -14,6 +14,8 @@ import { DiceHelperModal, DiceIcon } from './DiceHelperModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import { ScenarioBar } from './ScenarioBar'
+import { readLocalPref, writeLocalPref } from '../localPrefs'
+import { useMediaQuery } from '../useMediaQuery'
 import '../gameReference.css'
 
 /** '전체 복구'를 한 번 누른 뒤 두 번째 누름을 기다리는 시간 */
@@ -231,7 +233,7 @@ type DuoPrefs = {
 
 function loadDuoPrefs(): DuoPrefs {
   try {
-    const parsed = JSON.parse(localStorage.getItem(DUO_STORAGE_KEY) ?? 'null')
+    const parsed = JSON.parse(readLocalPref(DUO_STORAGE_KEY) ?? 'null')
     if (parsed && typeof parsed === 'object') {
       return {
         partnerId: typeof parsed.partnerId === 'string' ? parsed.partnerId : null,
@@ -242,18 +244,6 @@ function loadDuoPrefs(): DuoPrefs {
     // 손상된 값이면 기본값으로 시작한다
   }
   return { partnerId: null, swapped: false }
-}
-
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const mql = window.matchMedia(query)
-    const onChange = () => setMatches(mql.matches)
-    onChange()
-    mql.addEventListener('change', onChange)
-    return () => mql.removeEventListener('change', onChange)
-  }, [query])
-  return matches
 }
 
 /**
@@ -279,7 +269,7 @@ export function GameReferencePage({
   const [pickerOpen, setPickerOpen] = useState(false)
 
   useEffect(() => {
-    localStorage.setItem(DUO_STORAGE_KEY, JSON.stringify(prefs))
+    writeLocalPref(DUO_STORAGE_KEY, JSON.stringify(prefs))
   }, [prefs])
 
   /** 함께 띄울 수 있는 로스터: 지금 로스터가 아니고 종족을 고른 로스터 */
