@@ -489,3 +489,18 @@ export function findMissionCard(id: string): MissionCard | undefined {
 export function findBattlefieldCard(id: string): BattlefieldCard | undefined {
   return BATTLEFIELD_CARDS.find((c) => c.id === id)
 }
+
+/**
+ * 라운드의 보급품 한도 (기본 규칙서 6.2, 9.1): 1라운드는 시작 보급품, 이후 라운드마다 보급품 증가만큼 늘어난다.
+ * 최종 라운드(게임 길이)부터는 무제한이라 null
+ */
+export function supplyLimitForRound(side: MissionSide, round: number): number | null {
+  if (round >= side.length) return null
+  return side.supply + side.escalation * (Math.max(round, 1) - 1)
+}
+
+/** 임무 카드 추가 조건의 특수 승리 조건(승점 N점 이상 차이로 앞서면 즉시 종료)의 N. 없으면 null */
+export function specialWinLead(side: MissionSide): number | null {
+  const m = /leads by (\d+)\+ VPs/.exec(side.additional.en)
+  return m ? Number(m[1]) : null
+}

@@ -1,4 +1,4 @@
-import type { GameScenario, Roster, RosterUnitEntry } from '../types'
+import type { GameScenario, GameScore, Roster, RosterUnitEntry, RoundPoints, RoundScore } from '../types'
 
 /**
  * 플레이 모드(게임 진행)에서만 쓰는 로스터 동작. 로스터 편집 동작과 섞이지 않도록 따로 둔다.
@@ -21,6 +21,8 @@ export type GameAction =
   | { type: 'setScenarioCards'; rosterId: string; kind: 'mission' | 'battlefield'; ids: string[] }
   /** 게임 준비(드래프트)로 정한 임무·전장을 기록한다. null이면 지운다 */
   | { type: 'setGameScenario'; rosterId: string; scenario: GameScenario | null }
+  /** 라운드·승점 카운터를 바꾼다. null이면 지운다(1라운드, 0:0) */
+  | { type: 'setGameScore'; rosterId: string; score: GameScore | null }
   /** 플레이 모드에서 대전할 상대 로스터를 정한다. null이면 지운다 */
   | { type: 'setOpponent'; rosterId: string; opponentRosterId: string | null }
 
@@ -34,6 +36,7 @@ const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'restoreConsumedCards',
   'setScenarioCards',
   'setGameScenario',
+  'setGameScore',
   'setOpponent',
 ])
 
@@ -89,10 +92,13 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
     case 'resetGameState': {
       const units = r.units.map(withoutGameState)
       const unchanged =
-        units.every((e, i) => e === r.units[i]) && (r.consumedCardKeys ?? []).length === 0 && !r.scenario
+        units.every((e, i) => e === r.units[i]) &&
+        (r.consumedCardKeys ?? []).length === 0 &&
+        !r.scenario &&
+        !r.gameScore
       if (unchanged) return r
-      // 이번 게임의 임무·전장도 게임 기록이라 함께 지운다 (Firestore가 undefined를 거부해서 키를 지운다)
-      const { scenario: _scenario, ...rest } = r
+      // 이번 게임의 임무·전장, 라운드·승점도 게임 기록이라 함께 지운다 (Firestore가 undefined를 거부해서 키를 지운다)
+      const { scenario: _scenario, gameScore: _score, ...rest } = r
       return { ...rest, units, consumedCardKeys: [] }
     }
     case 'setScenarioCards': {
@@ -106,6 +112,17 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
       const { scenario: _scenario, ...rest } = r
       return rest
     }
+    case 'setGameScore': {
+      const score = action.score && normalizeGameScore(action.score)
+      if (score && !isEmptyGameScore(score)) {
+        if (r.gameScore && JSON.stringify(r.gameScore) === JSON.stringify(score)) return r
+        return { ...r, gameScore: score }
+      }
+      // 아무것도 적지 않은 상태(1라운드, 승점 없음)면 필드를 남기지 않는다
+      if (!r.gameScore) return r
+      const { gameScore: _score, ...rest } = r
+      return rest
+    }
     case 'setOpponent': {
       // 자기 자신은 상대가 될 수 없다
       const id = action.opponentRosterId === r.id ? null : action.opponentRosterId
@@ -115,4 +132,70 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
       return rest
     }
   }
+}
+
+const EMPTY_POINTS: RoundPoints = { mission: 0, kill: 0 }
+
+function int(n: unknown, min: number): number {
+  return typeof n === 'number' && Number.isFinite(n) ? Math.max(min, Math.round(n)) : min
+}
+
+function normalizePoints(p: unknown): RoundPoints {
+  const o = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>
+  return { mission: int(o.mission, 0), kill: int(o.kill, 0) }
+}
+
+/**
+ * 라운드는 1 이상, 승점은 0 이상의 정수로 맞추고, 끝에 붙은 빈 라운드는 잘라낸다.
+ * 저장된 값(localStorage, Firestore)을 읽을 때도 쓰므로 모양이 어긋난 값도 받아 준다
+ */
+export function normalizeGameScore(s: unknown): GameScore {
+  const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>
+  const rounds = (Array.isArray(o.rounds) ? o.rounds : []).map((x): RoundScore => {
+    const r = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+    return { me: normalizePoints(r.me), opponent: normalizePoints(r.opponent) }
+  })
+  while (rounds.length > 0 && isEmptyRound(rounds[rounds.length - 1])) rounds.pop()
+  return { round: int(o.round, 1), rounds }
+}
+
+function isEmptyRound(r: RoundScore): boolean {
+  return r.me.mission === 0 && r.me.kill === 0 && r.opponent.mission === 0 && r.opponent.kill === 0
+}
+
+function isEmptyGameScore(s: GameScore): boolean {
+  return s.round === 1 && s.rounds.length === 0
+}
+
+/** index번째(0부터) 라운드의 승점. 적지 않았으면 0 */
+export function roundScoreAt(s: GameScore, index: number): RoundScore {
+  return s.rounds[index] ?? { me: EMPTY_POINTS, opponent: EMPTY_POINTS }
+}
+
+/** 한 라운드의 승점 한 칸을 바꾼 새 기록 */
+export function withRoundPoints(
+  s: GameScore,
+  index: number,
+  side: keyof RoundScore,
+  kind: keyof RoundPoints,
+  value: number,
+): GameScore {
+  const rounds = Array.from({ length: Math.max(s.rounds.length, index + 1) }, (_, i) => roundScoreAt(s, i))
+  const cur = rounds[index]
+  rounds[index] = { ...cur, [side]: { ...cur[side], [kind]: Math.max(0, value) } }
+  return { ...s, rounds }
+}
+
+export function pointsTotal(p: RoundPoints): number {
+  return p.mission + p.kill
+}
+
+/** 양쪽의 지금까지 승점 합계 (임무·파괴 따로) */
+export function gameScoreTotals(s: GameScore): Record<keyof RoundScore, RoundPoints & { total: number }> {
+  const sum = (side: keyof RoundScore) => {
+    const mission = s.rounds.reduce((n, r) => n + r[side].mission, 0)
+    const kill = s.rounds.reduce((n, r) => n + r[side].kill, 0)
+    return { mission, kill, total: mission + kill }
+  }
+  return { me: sum('me'), opponent: sum('opponent') }
 }

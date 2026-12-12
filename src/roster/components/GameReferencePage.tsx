@@ -14,6 +14,7 @@ import { DiceHelperModal, DiceIcon } from './DiceHelperModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import { ScenarioBar } from './ScenarioBar'
+import { GameScoreBar } from './GameScoreBar'
 import { OpponentBar, OpponentViewBar } from './OpponentBar'
 import { useOpponent } from '../opponent'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
@@ -63,6 +64,7 @@ function GameReferencePane({
   roster,
   actions,
   subBar,
+  showScore = true,
 }: {
   races: RaceData[]
   race: RaceData
@@ -71,6 +73,8 @@ function GameReferencePane({
   actions?: ReactNode
   /** 헤더 아래 줄. 없으면 임무·전장 줄만 둔다 */
   subBar?: ReactNode
+  /** 라운드·승점 줄을 보일지. 좁은 화면에서 상대 로스터를 보는 동안은 숨긴다 */
+  showScore?: boolean
 }) {
   const { lang } = useLang()
   const t = useT()
@@ -139,8 +143,8 @@ function GameReferencePane({
               onClick={() => {
                 if (window.confirm(
                     t(
-                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모, 임무·전장)을 모두 초기화할까요?',
-                      'Reset all play records for this game (unit spawns/deaths, used cards, mission & deployment)?',
+                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모, 임무·전장, 라운드·승점)을 모두 초기화할까요?',
+                      'Reset all play records for this game (unit spawns/deaths, used cards, mission & deployment, round & VP)?',
                     ),
                   )) {
                   store.resetGameState(roster.id)
@@ -153,6 +157,7 @@ function GameReferencePane({
           </div>
         </div>
         {subBar ?? <ScenarioBar races={races} roster={roster} />}
+        {showScore && <GameScoreBar race={race} roster={roster} />}
       </div>
 
       {/*
@@ -347,6 +352,7 @@ export function GameReferencePage({
           races={races}
           race={viewing ? viewing.race : race}
           roster={viewing ? viewing.roster : roster}
+          showScore={!viewing}
           subBar={
             viewing ? (
               <OpponentViewBar races={races} me={roster} onBack={() => setViewOpponent(false)} />

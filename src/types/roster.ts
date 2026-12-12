@@ -35,6 +35,26 @@ export interface GameScenario {
   color: 'red' | 'blue'
 }
 
+/** 한 라운드에 한 플레이어가 얻은 승점 (임무 카드 득점 조건: 임무 마커 등 / 파괴한 적의 인구수) */
+export interface RoundPoints {
+  mission: number
+  kill: number
+}
+
+/** 한 라운드의 양쪽 승점 */
+export interface RoundScore {
+  me: RoundPoints
+  opponent: RoundPoints
+}
+
+/** 플레이 모드의 라운드·승점 기록 (기본 규칙서 8.9.2 승점 획득). 처음 바꾸기 전에는 필드 자체가 없다 */
+export interface GameScore {
+  /** 지금 라운드 (1부터) */
+  round: number
+  /** 라운드별 승점. rounds[0]이 1라운드. 적지 않은 라운드는 비어 있을 수 있다 */
+  rounds: RoundScore[]
+}
+
 export interface Roster {
   id: string
   name: string
@@ -59,6 +79,8 @@ export interface Roster {
   battlefieldCardIds?: string[]
   /** 플레이 모드 '게임 준비'(임무 선택 및 드래프트)로 정한 이번 게임의 임무·전장. 정하기 전이면 필드 자체가 없다 */
   scenario?: GameScenario
+  /** 플레이 모드의 라운드·승점. 기본값(1라운드, 0:0)에서 바꾸기 전이면 필드 자체가 없다 */
+  gameScore?: GameScore
   /**
    * 플레이 모드에서 이 로스터와 대전하는 상대 로스터의 id (같은 앱의 다른 로스터. 보통 상대가 보낸 공유 링크로 추가한 것).
    * 상대를 정하지 않았거나 이 필드가 생기기 전 로스터에는 없다. 가리키는 로스터가 지워졌으면 무시한다

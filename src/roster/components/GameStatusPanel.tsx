@@ -102,7 +102,7 @@ function SupplyGauge({ deployed, reserve, lost }: { deployed: number; reserve: n
 }
 
 /** 유닛 하나의 게임 상태와 서플라이(지금 값, 로스터 값) */
-function unitGameStatus(race: RaceData, entry: RosterUnitEntry) {
+export function unitGameStatus(race: RaceData, entry: RosterUnitEntry) {
   const unit = findUnit(race, entry.unitId)
   if (!unit) return undefined
   const tier = entry.spawnedTierIndex !== undefined ? unit.squad[entry.spawnedTierIndex] : undefined

@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { collection, doc, onSnapshot, setDoc, type DocumentData } from 'firebase/firestore'
-import type { GameScenario, RaceData, Roster } from '../types'
+import type { GameScenario, GameScore, RaceData, Roster } from '../types'
 import { makeId } from './makeId'
-import { applyGameAction, isGameAction, mapUnitEntry, type GameAction } from './gameState'
+import { applyGameAction, isGameAction, mapUnitEntry, normalizeGameScore, type GameAction } from './gameState'
 import { pruneConsumedCards, syncSummonedUnits } from './rosterCalc'
 import { useAuth } from '../AuthContext'
 import { db } from '../firebase'
@@ -123,6 +123,7 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
     ...(isStringArray(r.missionCardIds) ? { missionCardIds: r.missionCardIds } : {}),
     ...(isStringArray(r.battlefieldCardIds) ? { battlefieldCardIds: r.battlefieldCardIds } : {}),
     ...(isGameScenario(r.scenario) ? { scenario: r.scenario } : {}),
+    ...(isGameScore(r.gameScore) ? { gameScore: normalizeGameScore(r.gameScore) } : {}),
     ...(typeof r.opponentRosterId === 'string' ? { opponentRosterId: r.opponentRosterId } : {}),
     ...(r.opponentOnly === true ? { opponentOnly: true as const } : {}),
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {}),
@@ -137,6 +138,12 @@ function isGameScenario(v: unknown): v is GameScenario {
   if (!v || typeof v !== 'object') return false
   const o = v as Record<string, unknown>
   return typeof o.missionId === 'string' && typeof o.battlefieldId === 'string' && (o.color === 'red' || o.color === 'blue')
+}
+
+function isGameScore(v: unknown): v is GameScore {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  return typeof o.round === 'number' && Array.isArray(o.rounds)
 }
 
 /** Firestore 문서 데이터를 CloudDoc으로 바꾼다. 톰스톤이면 roster가 null */
@@ -477,6 +484,7 @@ interface RosterStore extends State {
   restoreConsumedCards: (rosterId: string) => void
   setScenarioCards: (rosterId: string, kind: 'mission' | 'battlefield', ids: string[]) => void
   setGameScenario: (rosterId: string, scenario: GameScenario | null) => void
+  setGameScore: (rosterId: string, score: GameScore | null) => void
   setOpponent: (rosterId: string, opponentRosterId: string | null) => void
 }
 
@@ -610,6 +618,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     restoreConsumedCards: (rosterId) => dispatch({ type: 'restoreConsumedCards', rosterId }),
     setScenarioCards: (rosterId, kind, ids) => dispatch({ type: 'setScenarioCards', rosterId, kind, ids }),
     setGameScenario: (rosterId, scenario) => dispatch({ type: 'setGameScenario', rosterId, scenario }),
+    setGameScore: (rosterId, score) => dispatch({ type: 'setGameScore', rosterId, score }),
     setOpponent: (rosterId, opponentRosterId) => dispatch({ type: 'setOpponent', rosterId, opponentRosterId }),
   }
 
