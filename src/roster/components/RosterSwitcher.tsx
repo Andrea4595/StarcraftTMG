@@ -8,6 +8,8 @@ import { CreditButton } from './CreditButton'
 import { FaqButton } from '../../components/FaqModal'
 import { AuthButton } from './AuthButton'
 import { useT } from '../../LangContext'
+import { RosterUndoToast } from './RosterUndoToast'
+import '../rosterManage.css'
 
 export function RosterSwitcher({
   race,
@@ -47,10 +49,20 @@ export function RosterSwitcher({
             </button>
             <button
               type="button"
+              className="roster-tab-duplicate"
+              onClick={() => store.duplicateRoster(r.id)}
+              aria-label={t(`'${r.name}' 로스터 복제`, `Duplicate the roster '${r.name}'`)}
+              title={t('복제', 'Duplicate')}
+            >
+              <span className="roster-icon roster-icon-copy" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               className="roster-tab-delete"
-              onClick={() => {
-                if (window.confirm(t(`'${r.name}' 로스터를 삭제할까요?`, `Delete the roster '${r.name}'?`))) store.deleteRoster(r.id)
-              }}
+              // 확인 창 대신, 지운 뒤 잠깐 '되돌리기'를 띄운다 (RosterUndoToast)
+              onClick={() => store.deleteRoster(r.id)}
+              aria-label={t(`'${r.name}' 로스터 삭제`, `Delete the roster '${r.name}'`)}
+              title={t('삭제', 'Delete')}
             >
               ×
             </button>
@@ -65,6 +77,8 @@ export function RosterSwitcher({
       >
         {t('+ 새 로스터', '+ New Roster')}
       </button>
+
+      <RosterUndoToast />
 
       <div className="roster-switcher-actions">
         {race && roster && (
