@@ -33,6 +33,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border-top: 1px solid var(--border);
+}
+
+/* 경계선과 제목 사이 여백은 영역이 아니라 고정 헤더가 가진다. 영역 padding으로 두면 그 틈은 헤더가
+   덮지 못해, 아래로 스크롤한 카드가 헤더 위로 비쳐 보였다 */
+.game-ref-cards-area > .game-ref-area-header {
   padding-top: 10px;
 }
 

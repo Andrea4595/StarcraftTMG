@@ -29,6 +29,7 @@ import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { RosterWarnings } from './RosterWarnings'
 import { RosterMemoSection } from './RosterMemo'
+import { OwnedModelsCheck } from './OwnedModelsCheck'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
 import { FactionCardStep, GroupCardChoice } from './FactionCardStep'
@@ -504,6 +505,7 @@ function RosterPanelBody({
             <span className="roster-section-title">
               {t('유닛', 'Units')} ({roster.units.length})
             </span>
+            <OwnedModelsCheck race={race} roster={roster} />
           </div>
           <div className="roster-sticky-summary">
             <div className="roster-resource-row">
