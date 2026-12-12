@@ -121,6 +121,7 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
     ...(isStringArray(r.missionCardIds) ? { missionCardIds: r.missionCardIds } : {}),
     ...(isStringArray(r.battlefieldCardIds) ? { battlefieldCardIds: r.battlefieldCardIds } : {}),
     ...(isGameScenario(r.scenario) ? { scenario: r.scenario } : {}),
+    ...(typeof r.opponentRosterId === 'string' ? { opponentRosterId: r.opponentRosterId } : {}),
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {}),
   }
 }
@@ -448,6 +449,7 @@ interface RosterStore extends State {
   restoreConsumedCards: (rosterId: string) => void
   setScenarioCards: (rosterId: string, kind: 'mission' | 'battlefield', ids: string[]) => void
   setGameScenario: (rosterId: string, scenario: GameScenario | null) => void
+  setOpponent: (rosterId: string, opponentRosterId: string | null) => void
 }
 
 const RosterStoreContext = createContext<RosterStore | null>(null)
@@ -579,6 +581,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     restoreConsumedCards: (rosterId) => dispatch({ type: 'restoreConsumedCards', rosterId }),
     setScenarioCards: (rosterId, kind, ids) => dispatch({ type: 'setScenarioCards', rosterId, kind, ids }),
     setGameScenario: (rosterId, scenario) => dispatch({ type: 'setGameScenario', rosterId, scenario }),
+    setOpponent: (rosterId, opponentRosterId) => dispatch({ type: 'setOpponent', rosterId, opponentRosterId }),
   }
 
   return <RosterStoreContext.Provider value={store}>{children}</RosterStoreContext.Provider>

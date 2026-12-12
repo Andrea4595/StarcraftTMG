@@ -8,6 +8,7 @@ import { AbilityDetailModal } from './components/AbilityDetailModal'
 import { WeaponSummaryModal } from './components/WeaponSummaryModal'
 import type { AbilitySelectionRef } from './components/AbilityChipsRow'
 import { Modal } from './components/Modal'
+import { SharedRosterImportModal } from './components/SharedRosterImportModal'
 import { clearShareHash, decodeSharedRoster, readShareHash } from './rosterShare'
 import { useT } from '../LangContext'
 import { readLocalPref, writeLocalPref } from './localPrefs'
@@ -32,7 +33,11 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
   const [abilityDetail, setAbilityDetail] = useState<AbilitySelectionRef | null>(null)
 
   /** 공유 링크로 들어왔을 때 로스터를 추가한 결과 안내. 문구는 그릴 때 현재 언어로 만든다 (ok=false면 실패) */
-  const [importNotice, setImportNotice] = useState<{ ok: true; name: string } | { ok: false } | null>(null)
+  const [importNotice, setImportNotice] = useState<
+    { ok: true; id: string; name: string; raceId: string | null } | { ok: false } | null
+  >(null)
+  /** 공유받은 로스터로 대전을 시작하며 고른 내 로스터. 로스터가 바뀌어도 플레이 화면을 닫지 않도록 표시해 둔다 */
+  const keepPlayOpenForRef = useRef<string | null>(null)
   const importHandledRef = useRef(false)
 
   // 공유 링크(#share=...)로 열렸으면 그 로스터를 새로 추가한다. 해시는 바로 지워서 새로고침해도 다시 추가되지 않게 한다
@@ -45,7 +50,7 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
     decodeSharedRoster(encoded, races)
       .then((shared) => {
         store.importRoster(shared)
-        setImportNotice({ ok: true, name: shared.name })
+        setImportNotice({ ok: true, id: shared.id, name: shared.name, raceId: shared.raceId })
       })
       .catch((err) => {
         console.error(err)
@@ -61,8 +66,12 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
     // 처음 그릴 때는 건너뛴다 (새로고침 뒤 복원한 플레이 화면을 바로 닫지 않도록)
     if (prevRosterIdRef.current === rosterId) return
     prevRosterIdRef.current = rosterId
-    setReferenceOpen(false)
     setAbilityDetail(null)
+    if (keepPlayOpenForRef.current !== null && keepPlayOpenForRef.current === rosterId) {
+      keepPlayOpenForRef.current = null
+      return
+    }
+    setReferenceOpen(false)
   }, [rosterId])
 
   useEffect(() => {
@@ -70,12 +79,25 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
     writeLocalPref(PLAY_OPEN_STORAGE_KEY, referenceOpen && rosterId ? rosterId : null)
   }, [referenceOpen, rosterId])
 
-  const importNoticeModal = importNotice && (
+  const importNoticeModal = importNotice?.ok ? (
+    <SharedRosterImportModal
+      races={races}
+      imported={importNotice}
+      onClose={() => setImportNotice(null)}
+      onStartGame={(myRosterId) => {
+        store.setOpponent(myRosterId, importNotice.id)
+        if (myRosterId !== rosterId) {
+          keepPlayOpenForRef.current = myRosterId
+          store.selectRoster(myRosterId)
+        }
+        setReferenceOpen(true)
+        setImportNotice(null)
+      }}
+    />
+  ) : importNotice && (
     <Modal title={t('로스터 공유', 'Shared Roster')} onClose={() => setImportNotice(null)}>
-      <div className={`roster-export-status ${importNotice.ok ? '' : 'roster-export-status-error'}`}>
-        {importNotice.ok
-          ? t(`공유받은 '${importNotice.name}' 로스터를 추가했습니다.`, `Added the shared roster '${importNotice.name}'.`)
-          : t('공유 링크가 올바르지 않아 로스터를 추가하지 못했습니다.', 'This share link is invalid, so the roster could not be added.')}
+      <div className="roster-export-status roster-export-status-error">
+        {t('공유 링크가 올바르지 않아 로스터를 추가하지 못했습니다.', 'This share link is invalid, so the roster could not be added.')}
       </div>
     </Modal>
   )
@@ -84,6 +106,7 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
     return (
       <div className="roster-builder">
         <GameReferencePage races={races} race={race} roster={roster} onClose={() => setReferenceOpen(false)} />
+        {importNoticeModal}
       </div>
     )
   }

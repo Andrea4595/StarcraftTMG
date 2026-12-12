@@ -94,18 +94,30 @@ export function ScenarioDraftModal({
   const myBattlefields = roster.battlefieldCardIds ?? []
   const ready = myMissions.length === 2 && myBattlefields.length === 2
 
+  /** 상대 카드로 불러올 수 있는 로스터: 지금 로스터가 아니고 임무 2장·전장 2장을 다 고른 로스터. 상대로 정한 로스터가 맨 앞 */
+  const candidates = store.rosters
+    .filter(
+      (r) => r.id !== roster.id && (r.missionCardIds ?? []).length === 2 && (r.battlefieldCardIds ?? []).length === 2,
+    )
+    .sort((a, b) => Number(b.id === roster.opponentRosterId) - Number(a.id === roster.opponentRosterId))
+  /** 플레이 화면에서 상대로 정한 로스터(보통 상대의 공유 링크로 받은 것)가 카드를 다 골랐으면 처음부터 그 카드를 불러 둔다 */
+  const opponentRoster = candidates.find((r) => r.id === roster.opponentRosterId)
+
   const [step, setStep] = useState<DraftStep>('opponent')
-  const [opponent, setOpponent] = useState<OpponentCards>({ missions: [], battlefields: [], source: null })
+  const [opponent, setOpponent] = useState<OpponentCards>(() =>
+    opponentRoster
+      ? {
+          missions: opponentRoster.missionCardIds ?? [],
+          battlefields: opponentRoster.battlefieldCardIds ?? [],
+          source: opponentRoster.id,
+        }
+      : { missions: [], battlefields: [], source: null },
+  )
   const [setup, setSetup] = useState<DraftSetup>({ winner: null, winnerColor: null, winnerControl: null })
   /** 굴림 대결 주사위 결과. 주사위 버튼을 누르기 전에는 null (주사위 칸을 띄우지 않는다) */
   const [rolloff, setRolloff] = useState<[DieRoll, DieRoll] | null>(null)
   const [rows, setRows] = useState<DraftRows>(EMPTY_DRAFT_ROWS)
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
-
-  /** 상대 카드로 불러올 수 있는 로스터: 지금 로스터가 아니고 임무 2장·전장 2장을 다 고른 로스터 */
-  const candidates = store.rosters.filter(
-    (r) => r.id !== roster.id && (r.missionCardIds ?? []).length === 2 && (r.battlefieldCardIds ?? []).length === 2,
-  )
 
   /** 상대 카드를 목록에서 직접 고르는 칸. 불러올 로스터가 없으면 처음부터 펼친다 */
   const [manualOpen, setManualOpen] = useState(candidates.length === 0)
