@@ -30,6 +30,7 @@ import { SlotUsageRow } from './SlotUsageRow'
 import { RosterWarnings } from './RosterWarnings'
 import { CardChangedBadge, RosterCardChanges } from './RosterCardChanges'
 import { rosterCardChanges, type StampedCard } from '../cardChanges'
+import { RosterMemoSection } from './RosterMemo'
 import { OwnedModelsCheck } from './OwnedModelsCheck'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
@@ -565,6 +566,8 @@ function RosterPanelBody({
       )}
 
       <ScenarioCardsSection roster={roster} />
+
+      <RosterMemoSection roster={roster} />
 
       {modal?.kind === 'tactical' && (
         <TacticalCardModal

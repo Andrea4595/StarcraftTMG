@@ -1,0 +1,57 @@
+/* 로스터 메모: 편집 화면 맨 아래 칸과 플레이 화면의 메모 버튼·창 */
+
+.roster-section-title-row.roster-memo-divider {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.roster-memo-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 76px;
+  max-height: 60vh;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--text-h);
+  font: inherit;
+  /* 폰에서 입력칸을 누를 때 화면이 확대되지 않도록 16px */
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+
+.roster-memo-input::placeholder {
+  color: var(--text);
+  opacity: 0.45;
+}
+
+.roster-memo-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+
+.btn.roster-memo-open-btn {
+  position: relative;
+  display: inline-flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.roster-memo-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pane-color, var(--accent, #e0a030));
+}
