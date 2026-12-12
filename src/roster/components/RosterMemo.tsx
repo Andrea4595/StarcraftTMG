@@ -3,6 +3,7 @@ import type { Roster } from '../../types'
 import { useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
+import { SituationNotesButton, SituationNotesPanel, useGameSituation, useMatchingNoteCount } from './SituationNotes'
 import '../rosterMemo.css'
 
 /** 입력을 멈추고 이만큼 지나면 저장한다 (글자마다 클라우드에 올리지 않도록) */
@@ -77,6 +78,7 @@ export function RosterMemoSection({ roster }: { roster: Roster }) {
     <div className="roster-memo-section">
       <div className="roster-section-title-row roster-memo-divider">
         <span className="roster-section-title">{t('메모', 'Notes')}</span>
+        <SituationNotesButton roster={roster} />
       </div>
       <MemoTextArea key={roster.id} roster={roster} />
     </div>
@@ -102,7 +104,9 @@ function MemoIcon() {
 export function RosterMemoButton({ roster }: { roster: Roster }) {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const hasMemo = (roster.memo ?? '').trim() !== ''
+  const situation = useGameSituation(roster)
+  const matching = useMatchingNoteCount(situation)
+  const hasMemo = (roster.memo ?? '').trim() !== '' || matching > 0
   return (
     <>
       <button
@@ -117,7 +121,13 @@ export function RosterMemoButton({ roster }: { roster: Roster }) {
       </button>
       {open && (
         <Modal title={t('메모', 'Notes')} onClose={() => setOpen(false)} className="modal-panel-narrow">
-          <MemoTextArea roster={roster} autoFocus={!hasMemo} />
+          <div className="situation-section-title">{t('로스터 메모', 'Roster notes')}</div>
+          <MemoTextArea roster={roster} />
+          <div className="situation-section-title situation-section-title-gap">
+            {t('상황 메모', 'Situation notes')}
+            {matching > 0 && <span className="situation-count">{matching}</span>}
+          </div>
+          <SituationNotesPanel situation={situation} mode="game" />
         </Modal>
       )}
     </>

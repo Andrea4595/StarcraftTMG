@@ -5,6 +5,7 @@ import { protoss } from './data/protoss'
 import { RosterProvider } from './roster/RosterContext'
 import { RosterBuilderPage } from './roster/RosterBuilderPage'
 import { GameRecordsProvider } from './roster/gameRecords'
+import { SituationNotesProvider } from './roster/situationNotes'
 import { LangProvider } from './LangContext'
 import { AuthProvider } from './AuthContext'
 import { LangToggleBar } from './components/LangToggleBar'
@@ -18,7 +19,9 @@ function App() {
       <AuthProvider>
         <RosterProvider>
           <GameRecordsProvider>
-            <RosterBuilderPage races={RACES} />
+            <SituationNotesProvider>
+              <RosterBuilderPage races={RACES} />
+            </SituationNotesProvider>
           </GameRecordsProvider>
         </RosterProvider>
       </AuthProvider>
