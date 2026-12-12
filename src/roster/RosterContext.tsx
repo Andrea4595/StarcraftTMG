@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { collection, doc, onSnapshot, setDoc, type DocumentData } from 'firebase/firestore'
-import type { GameScenario, RaceData, Roster, RosterUnitEntry } from '../types'
+import type { GameScenario, RaceData, Roster } from '../types'
 import { makeId } from './makeId'
+import { applyGameAction, isGameAction, mapUnitEntry, type GameAction } from './gameState'
 import { pruneConsumedCards, syncSummonedUnits } from './rosterCalc'
 import { useAuth } from '../AuthContext'
 import { db } from '../firebase'
@@ -52,23 +53,7 @@ type Action =
       /** 이 업그레이드를 켤 때 함께 꺼야 하는 다른 업그레이드 인덱스들 (같은 무기를 대체하는 상호 배타 업그레이드) */
       exclusiveWith?: number[]
     }
-  | { type: 'toggleConsumedCard'; rosterId: string; cardKey: string }
-  /** 같은 등급을 다시 고르면 스폰 기록을 지운다 */
-  /** 투입한 유닛의 지금 등급을 바꾼다 (모델을 잃어 등급이 내려갈 때) */
-  | { type: 'setSpawnedSquad'; rosterId: string; entryId: string; squadTierIndex: number }
-  /** 예비 병력의 유닛을 전장에 투입한다. 모델을 잃은 채 복귀했던 유닛은 그 줄어든 등급으로 투입된다 */
-  | { type: 'deployUnit'; rosterId: string; entryId: string }
-  /** 투입한 유닛을 예비 병력으로 복귀시킨다. 잃은 모델(줄어든 등급)은 그대로 기억한다 */
-  | { type: 'returnUnitToReserve'; rosterId: string; entryId: string }
-  | { type: 'toggleUnitDead'; rosterId: string; entryId: string }
-  /** 플레이 모드의 게임 진행 기록(스폰, 사망, 카드 소모)을 모두 지운다 */
-  | { type: 'resetGameState'; rosterId: string }
-  /** 플레이 모드에서 소모 처리한 팩션/전술 카드를 모두 복구한다 (유닛 스폰/사망 기록은 그대로 둔다) */
-  | { type: 'restoreConsumedCards'; rosterId: string }
-  /** 로스터가 게임에 가져가는 임무/전장 카드 목록을 바꾼다 */
-  | { type: 'setScenarioCards'; rosterId: string; kind: 'mission' | 'battlefield'; ids: string[] }
-  /** 게임 준비(드래프트)로 정한 임무·전장을 기록한다. null이면 지운다 */
-  | { type: 'setGameScenario'; rosterId: string; scenario: GameScenario | null }
+  | GameAction
   /** 로그인 후 서버에서 받은 첫 스냅샷(컬렉션 전체)으로 로컬 로스터와 클라우드를 맞춘다 */
   | { type: 'reconcileCloud'; uid: string; docs: CloudDoc[] }
   /** 그 이후 스냅샷의 문서 단위 변경 사항 */
@@ -222,18 +207,8 @@ function mapRoster(state: State, rosterId: string, fn: (r: Roster) => Roster): S
   }
 }
 
-function mapUnitEntry(roster: Roster, entryId: string, fn: (e: RosterUnitEntry) => RosterUnitEntry): Roster {
-  return { ...roster, units: roster.units.map((e) => (e.id === entryId ? fn(e) : e)) }
-}
-
-/** 게임 진행 기록(스폰 등급, 복귀 등급, 사망)을 뺀 항목. Firestore가 undefined 값을 거부해서 값 대신 키를 지운다 */
-function withoutGameState(e: RosterUnitEntry): RosterUnitEntry {
-  if (e.spawnedTierIndex === undefined && e.reserveTierIndex === undefined && !e.dead) return e
-  const { spawnedTierIndex: _spawned, reserveTierIndex: _reserve, dead: _dead, ...rest } = e
-  return rest
-}
-
 function reducer(state: State, action: Action): State {
+  if (isGameAction(action)) return mapRoster(state, action.rosterId, (r) => applyGameAction(r, action))
   switch (action.type) {
     case 'createRoster': {
       const roster = createEmptyRoster(action.name)
@@ -354,70 +329,6 @@ function reducer(state: State, action: Action): State {
           }
         }),
       )
-    case 'toggleConsumedCard':
-      return mapRoster(state, action.rosterId, (r) => {
-        const keys = r.consumedCardKeys ?? []
-        return {
-          ...r,
-          consumedCardKeys: keys.includes(action.cardKey)
-            ? keys.filter((k) => k !== action.cardKey)
-            : [...keys, action.cardKey],
-        }
-      })
-    case 'setSpawnedSquad':
-      return mapRoster(state, action.rosterId, (r) =>
-        mapUnitEntry(r, action.entryId, (e) => {
-          if (e.dead || e.spawnedTierIndex === undefined || e.spawnedTierIndex === action.squadTierIndex) return e
-          return { ...e, spawnedTierIndex: action.squadTierIndex }
-        }),
-      )
-    case 'deployUnit':
-      return mapRoster(state, action.rosterId, (r) =>
-        mapUnitEntry(r, action.entryId, (e) => {
-          if (e.dead || e.spawnedTierIndex !== undefined) return e
-          const { reserveTierIndex, ...rest } = e
-          return { ...rest, spawnedTierIndex: reserveTierIndex ?? e.squadTierIndex }
-        }),
-      )
-    case 'returnUnitToReserve':
-      return mapRoster(state, action.rosterId, (r) =>
-        mapUnitEntry(r, action.entryId, (e) => {
-          if (e.dead || e.spawnedTierIndex === undefined) return e
-          const { spawnedTierIndex, ...rest } = e
-          return spawnedTierIndex === e.squadTierIndex ? rest : { ...rest, reserveTierIndex: spawnedTierIndex }
-        }),
-      )
-    case 'toggleUnitDead':
-      return mapRoster(state, action.rosterId, (r) =>
-        mapUnitEntry(r, action.entryId, (e) => (e.dead ? withoutGameState(e) : { ...withoutGameState(e), dead: true })),
-      )
-    case 'restoreConsumedCards':
-      return mapRoster(state, action.rosterId, (r) =>
-        (r.consumedCardKeys ?? []).length === 0 ? r : { ...r, consumedCardKeys: [] },
-      )
-    case 'resetGameState':
-      return mapRoster(state, action.rosterId, (r) => {
-        const units = r.units.map(withoutGameState)
-        const unchanged =
-          units.every((e, i) => e === r.units[i]) && (r.consumedCardKeys ?? []).length === 0 && !r.scenario
-        if (unchanged) return r
-        // 이번 게임의 임무·전장도 게임 기록이라 함께 지운다 (Firestore가 undefined를 거부해서 키를 지운다)
-        const { scenario: _scenario, ...rest } = r
-        return { ...rest, units, consumedCardKeys: [] }
-      })
-    case 'setScenarioCards':
-      return mapRoster(state, action.rosterId, (r) => {
-        // 자기 카드끼리는 중복 불가, 최대 2장 (기본 규칙서 9.2)
-        const ids = [...new Set(action.ids)].slice(0, 2)
-        return action.kind === 'mission' ? { ...r, missionCardIds: ids } : { ...r, battlefieldCardIds: ids }
-      })
-    case 'setGameScenario':
-      return mapRoster(state, action.rosterId, (r) => {
-        if (action.scenario) return { ...r, scenario: action.scenario }
-        if (!r.scenario) return r
-        const { scenario: _scenario, ...rest } = r
-        return rest
-      })
     case 'reconcileCloud': {
       const cloud = new Map<string, Roster | null>(action.docs.map((d) => [d.id, d.roster]))
       const pending = new Set(state.pendingDeletes.filter((p) => p.uid === action.uid).map((p) => p.rosterId))
