@@ -824,3 +824,51 @@
   font-size: 13px;
   color: var(--text);
 }
+
+/* 게임 준비의 굴림 대결 주사위 (주사위 도우미의 큰 주사위를 그대로 쓴다) */
+.scenario-draft-field-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn.scenario-rolloff-btn {
+  align-self: stretch;
+  padding: 0 10px;
+  justify-content: center;
+}
+
+.btn.scenario-rolloff-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.scenario-rolloff {
+  margin: -4px 0 14px;
+  padding: 12px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.scenario-rolloff-foot {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scenario-rolloff-result {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.scenario-rolloff .dice-big {
+  width: 84px;
+}
+
+.scenario-rolloff .scenario-rolloff-result {
+  margin: 10px 0 0;
+  text-align: center;
+}
