@@ -28,6 +28,7 @@ import { UnitConfigureView } from './UnitConfigureView'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { RosterWarnings } from './RosterWarnings'
+import { RosterMemoSection } from './RosterMemo'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
 import { FactionCardStep, GroupCardChoice } from './FactionCardStep'
@@ -545,6 +546,8 @@ function RosterPanelBody({
       )}
 
       <ScenarioCardsSection roster={roster} />
+
+      <RosterMemoSection roster={roster} />
 
       {modal?.kind === 'tactical' && (
         <TacticalCardModal
