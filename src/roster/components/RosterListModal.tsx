@@ -5,6 +5,8 @@ import { useRosterStore } from '../RosterContext'
 import { listedRosters } from '../opponent'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { findFactionCard, rosterMineralTotal } from '../rosterCalc'
+import { rosterCardChanges } from '../cardChanges'
+import { CardChangedBadge } from './RosterCardChanges'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { useLang, useLocalize, useT } from '../../LangContext'
@@ -116,6 +118,10 @@ export function RosterListModal({ races, onClose }: { races: RaceData[]; onClose
                   <span className="roster-list-name">
                     <span className="roster-current-dot" aria-hidden="true" />
                     {r.name}
+                    {(() => {
+                      const race = races.find((x) => x.id === r.raceId)
+                      return race && rosterCardChanges(race, r).length > 0 ? <CardChangedBadge long /> : null
+                    })()}
                   </span>
                   <span className="roster-list-sub">{subtitle(r)}</span>
                 </button>

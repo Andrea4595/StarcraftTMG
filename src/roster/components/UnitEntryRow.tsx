@@ -24,6 +24,7 @@ import { SquadTierSelector } from './SquadTierSelector'
 import { AbilitiesSection } from '../../components/card/AbilitiesSection'
 import { SkullIcon, SupplyMarks } from './GameStatusPanel'
 import { WaveBadge } from '../../components/card/WaveBadge'
+import { CardChangedBadge } from './RosterCardChanges'
 
 const isNonSummaryWeapon = (a: Ability) => !(a.kind === 'weapon' && (a.phase === 'Assault' || a.phase === 'Combat'))
 
@@ -35,6 +36,7 @@ export function UnitEntryRow({
   onShowDetail,
   onSelectAbility,
   interactive = true,
+  changed = false,
 }: {
   race: RaceData
   roster: Roster
@@ -50,6 +52,8 @@ export function UnitEntryRow({
    * 값만 강조해 보여줄 뿐 바꿀 수 없으며, 제거/이동 버튼은 아예 나오지 않는다.
    */
   interactive?: boolean
+  /** 앱 업데이트로 이 유닛 카드의 내용이 바뀌었고 아직 확인하지 않았으면 true ('변경' 표시) */
+  changed?: boolean
 }) {
   const store = useRosterStore()
   const t = useT()
@@ -112,6 +116,7 @@ export function UnitEntryRow({
           <span className="roster-entry-name">{localize(unit.name)}</span>
           {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
           <WaveBadge wave={unit.wave} />
+          {changed && <CardChangedBadge />}
           {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
           <span className="roster-entry-tags">
             <KeywordList keywords={unit.tags.filter((t) => t.name !== 'Unique' && t.name !== requiredFactionTag)} />

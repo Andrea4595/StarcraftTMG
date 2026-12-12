@@ -5,6 +5,7 @@ import { makeId } from './makeId'
 import { collectDeleted, duplicateName, duplicateRoster, restoreDeleted, type DeletedRosters } from './rosterManage'
 import { applyGameAction, isGameAction, mapUnitEntry, normalizeGameScore, type GameAction } from './gameState'
 import { pruneConsumedCards, syncSummonedUnits } from './rosterCalc'
+import { currentCardStamps, syncedCardStamps } from './cardChanges'
 import { useAuth } from '../AuthContext'
 import { db } from '../firebase'
 import { terran } from '../data/terran'
@@ -68,6 +69,10 @@ type Action =
   /** 그 이후 스냅샷의 문서 단위 변경 사항 */
   | { type: 'applyCloudChanges'; uid: string; changes: CloudDoc[] }
   | { type: 'markSynced'; rosterId: string; uid: string }
+  /** 로스터들의 카드 지문을 지금 구성에 맞춘다 (새 카드 기준 잡기·빠진 카드 정리). 사용자 수정이 아니라 수정 시각은 그대로 둔다 */
+  | { type: 'syncCardStamps' }
+  /** 카드 내용 변경 알림을 확인했다: 이 로스터의 카드 지문을 지금 데이터로 덮어쓴다 */
+  | { type: 'acknowledgeCardChanges'; rosterId: string }
   | { type: 'clearPendingDelete'; rosterId: string; uid: string }
 
 /**
@@ -135,8 +140,13 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
     ...(r.opponentOnly === true ? { opponentOnly: true as const } : {}),
     ...(typeof r.memo === 'string' && r.memo.trim() ? { memo: r.memo } : {}),
     ...(r.pinned === true ? { pinned: true as const } : {}),
+    ...(isStringRecord(r.cardStamps) ? { cardStamps: r.cardStamps } : {}),
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {}),
   }
+}
+
+function isStringRecord(v: unknown): v is Record<string, string> {
+  return !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string')
 }
 
 function isStringArray(v: unknown): v is string[] {
@@ -473,6 +483,22 @@ function reducer(state: State, action: Action): State {
       if (!changed) return state
       return { ...state, rosters, activeRosterId: validActiveId(rosters, state.activeRosterId), syncedUids }
     }
+    case 'syncCardStamps': {
+      let changed = false
+      const rosters = state.rosters.map((r) => {
+        const race = r.opponentOnly ? undefined : RACES.find((x) => x.id === r.raceId)
+        const stamps = race ? syncedCardStamps(race, r) : undefined
+        if (!stamps) return r
+        changed = true
+        return { ...r, cardStamps: stamps }
+      })
+      return changed ? { ...state, rosters } : state
+    }
+    case 'acknowledgeCardChanges':
+      return mapRoster(state, action.rosterId, (r) => {
+        const race = RACES.find((x) => x.id === r.raceId)
+        return race ? { ...r, cardStamps: currentCardStamps(race, r) } : r
+      })
     case 'markSynced': {
       if (state.syncedUids[action.rosterId] === action.uid) return state
       if (!state.rosters.some((r) => r.id === action.rosterId)) return state
@@ -528,6 +554,7 @@ interface RosterStore extends State {
   setGameScenario: (rosterId: string, scenario: GameScenario | null) => void
   setGameScore: (rosterId: string, score: GameScore | null) => void
   setOpponent: (rosterId: string, opponentRosterId: string | null) => void
+  acknowledgeCardChanges: (rosterId: string) => void
 }
 
 const RosterStoreContext = createContext<RosterStore | null>(null)
@@ -628,6 +655,11 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     }
   }, [state.pendingDeletes, uid])
 
+  // 카드가 로스터에 들어오거나 빠질 때마다 카드 지문을 맞춘다 (바뀐 게 없으면 state가 그대로라 다시 돌지 않는다)
+  useEffect(() => {
+    dispatch({ type: 'syncCardStamps' })
+  }, [state.rosters])
+
   const [lastDeleted, setLastDeleted] = useState<DeletedRosters | null>(null)
 
   const store: RosterStore = {
@@ -681,6 +713,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     setGameScenario: (rosterId, scenario) => dispatch({ type: 'setGameScenario', rosterId, scenario }),
     setGameScore: (rosterId, score) => dispatch({ type: 'setGameScore', rosterId, score }),
     setOpponent: (rosterId, opponentRosterId) => dispatch({ type: 'setOpponent', rosterId, opponentRosterId }),
+    acknowledgeCardChanges: (rosterId) => dispatch({ type: 'acknowledgeCardChanges', rosterId }),
   }
 
   return <RosterStoreContext.Provider value={store}>{children}</RosterStoreContext.Provider>
