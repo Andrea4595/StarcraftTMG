@@ -39,6 +39,16 @@ function useRaceName() {
   }
 }
 
+/** 진영 카드 이름, 모르면 종족 이름 */
+function useSideLabel() {
+  const localize = useLocalize()
+  const raceName = useRaceName()
+  return (raceId: string | undefined, factionCardId: string | undefined) => {
+    const faction = factionName(raceId, factionCardId)
+    return faction ? localize(faction) : raceName(raceId)
+  }
+}
+
 function factionName(raceId: string | undefined, cardId: string | undefined): Rule | undefined {
   const race = RACES.find((r) => r.id === raceId)
   return race?.factionCards.find((c) => c.id === cardId)?.name
@@ -50,6 +60,26 @@ function formatDate(ms: number, lang: string): string {
     month: 'short',
     day: 'numeric',
   })
+}
+
+/** 상대 진영 카드별로 게임을 묶는다. 진영 카드를 모르는 게임은 종족별로 묶는다. 종족 순서(테란·저그·프로토스·모름)대로 */
+function opponentGroups(records: GameRecord[]) {
+  const groups = new Map<string, { key: string; raceId?: string; factionCardId?: string; games: GameRecord[] }>()
+  for (const r of records) {
+    const { raceId, factionCardId } = r.opponent
+    const known = factionCardId && factionName(raceId, factionCardId) ? factionCardId : undefined
+    const key = `${raceId ?? '?'}/${known ?? ''}`
+    const g = groups.get(key) ?? { key, raceId, factionCardId: known, games: [] }
+    g.games.push(r)
+    groups.set(key, g)
+  }
+  const raceOrder = (id?: string) => {
+    const i = RACES.findIndex((r) => r.id === id)
+    return i < 0 ? RACES.length : i
+  }
+  return [...groups.values()].sort(
+    (a, b) => raceOrder(a.raceId) - raceOrder(b.raceId) || Number(!a.factionCardId) - Number(!b.factionCardId),
+  )
 }
 
 type Tally = { win: number; draw: number; loss: number }
@@ -219,13 +249,14 @@ function RecordDetailModal({ record, onClose }: { record: GameRecord; onClose: (
   )
 }
 
-/** 전적 창: 전체·상대 진영별 성적과 게임 목록. 목록을 누르면 그 게임의 라운드별 승점을 본다 */
+/** 전적 창: 전체·상대 진영 카드별 성적과 게임 목록. 목록을 누르면 그 게임의 라운드별 승점을 본다 */
 function GameHistoryModal({ onClose }: { onClose: () => void }) {
   const { records } = useGameRecords()
   const { lang } = useLang()
   const localize = useLocalize()
   const t = useT()
   const raceName = useRaceName()
+  const sideLabel = useSideLabel()
   const [myRace, setMyRace] = useState<string | null>(null)
   const [opened, setOpened] = useState<GameRecord | null>(null)
   const shown = myRace ? records.filter((r) => r.myRaceId === myRace) : records
@@ -242,7 +273,7 @@ function GameHistoryModal({ onClose }: { onClose: () => void }) {
       ) : (
         <>
           <div className="game-history-filter">
-            <span className="game-history-filter-label">{t('내 진영', 'My race')}</span>
+            <span className="game-history-filter-label">{t('내 종족', 'My race')}</span>
             <div className="scenario-seg">
               {[null, ...RACES.map((r) => r.id)].map((id) => (
                 <button
@@ -266,18 +297,19 @@ function GameHistoryModal({ onClose }: { onClose: () => void }) {
                   <TallyText value={tally(shown)} />
                 </td>
               </tr>
-              {[...RACES.map((r) => r.id), undefined].map((raceId) => {
-                const games = shown.filter((r) => r.opponent.raceId === raceId)
-                if (games.length === 0) return null
-                return (
-                  <tr key={raceId ?? 'unknown'}>
-                    <th>{t(`vs ${raceName(raceId)} ${games.length}전`, `vs ${raceName(raceId)} (${games.length})`)}</th>
-                    <td>
-                      <TallyText value={tally(games)} />
-                    </td>
-                  </tr>
-                )
-              })}
+              {opponentGroups(shown).map((g) => (
+                <tr key={g.key}>
+                  <th>
+                    {t(
+                      `vs ${sideLabel(g.raceId, g.factionCardId)} ${g.games.length}전`,
+                      `vs ${sideLabel(g.raceId, g.factionCardId)} (${g.games.length})`,
+                    )}
+                  </th>
+                  <td>
+                    <TallyText value={tally(g.games)} />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
 
@@ -290,7 +322,7 @@ function GameHistoryModal({ onClose }: { onClose: () => void }) {
                     <ResultBadge result={r.result} />
                     <span className="game-history-item-main">
                       <span className="game-history-item-title">
-                        {raceName(r.myRaceId)} vs {raceName(r.opponent.raceId)}
+                        {sideLabel(r.myRaceId, r.myFactionCardId)} vs {sideLabel(r.opponent.raceId, r.opponent.factionCardId)}
                         {r.opponent.name && <span className="game-history-item-opponent"> · {r.opponent.name}</span>}
                       </span>
                       <span className="game-history-item-sub">

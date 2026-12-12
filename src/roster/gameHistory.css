@@ -49,6 +49,22 @@
   background: #6b7280;
 }
 
+.game-end-faction-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.game-end-faction-list .scenario-seg-btn.game-end-faction-btn {
+  flex: 1 1 40%;
+  word-break: keep-all;
+  min-width: 0;
+  padding: 9px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
 .game-end-input {
   width: 100%;
   box-sizing: border-box;
@@ -201,9 +217,7 @@
 .game-history-item-title {
   font-size: 14px;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .game-history-item-opponent {

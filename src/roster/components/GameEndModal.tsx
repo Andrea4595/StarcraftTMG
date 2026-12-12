@@ -13,8 +13,8 @@ import { RESULT_LABEL } from './GameHistory'
 import '../gameHistory.css'
 
 /**
- * 게임을 끝내고 결과를 전적에 기록하는 창. 승패는 승점으로 미리 골라 두고(바꿀 수 있다), 상대 진영은 상대 로스터를
- * 정했으면 그 종족으로 채운다. 기록하면 이번 게임의 플레이 기록(라운드·승점, 임무·전장, 유닛·카드 상태)을 지울 수 있다.
+ * 게임을 끝내고 결과를 전적에 기록하는 창. 승패는 승점으로 미리 골라 두고(바꿀 수 있다), 상대 종족·진영 카드는 상대 로스터를
+ * 정했으면 그것으로 채운다. 기록하면 이번 게임의 플레이 기록(라운드·승점, 임무·전장, 유닛·카드 상태)을 지울 수 있다.
  */
 export function GameEndModal({
   races,
@@ -39,6 +39,7 @@ export function GameEndModal({
   const opponent = useOpponent(races, roster)
   const [result, setResult] = useState<GameResult>(suggested)
   const [opponentRaceId, setOpponentRaceId] = useState<string | null>(opponent?.race.id ?? null)
+  const [opponentFactionId, setOpponentFactionId] = useState<string | null>(opponent?.roster.factionCardId ?? null)
   const [opponentName, setOpponentName] = useState(opponent?.roster.name ?? '')
   const [reset, setReset] = useState(true)
 
@@ -49,7 +50,8 @@ export function GameEndModal({
 
   const save = () => {
     const name = opponentName.trim()
-    const opponentFaction = opponent && opponent.race.id === opponentRaceId ? opponent.roster.factionCardId : null
+    const opponentRace = races.find((r) => r.id === opponentRaceId)
+    const opponentFaction = opponentRace?.factionCards.some((c) => c.id === opponentFactionId) ? opponentFactionId : null
     records.addRecord({
       id: makeId(),
       endedAt: Date.now(),
@@ -120,7 +122,7 @@ export function GameEndModal({
       </div>
 
       <div className="scenario-draft-field">
-        <span className="scenario-draft-field-label">{t('상대 진영', 'Opponent race')}</span>
+        <span className="scenario-draft-field-label">{t('상대 종족', 'Opponent race')}</span>
         <div className="scenario-seg game-end-race-seg">
           {races.map((r) => (
             <button
@@ -128,13 +130,37 @@ export function GameEndModal({
               type="button"
               className={`scenario-seg-btn ${opponentRaceId === r.id ? 'scenario-seg-btn-on' : ''}`}
               aria-pressed={opponentRaceId === r.id}
-              onClick={() => setOpponentRaceId(opponentRaceId === r.id ? null : r.id)}
+              onClick={() => {
+                setOpponentRaceId(opponentRaceId === r.id ? null : r.id)
+                setOpponentFactionId(null)
+              }}
             >
               {raceNameLabel(r.name, lang)}
             </button>
           ))}
         </div>
       </div>
+
+      {opponentRaceId && (
+        <div className="scenario-draft-field">
+          <span className="scenario-draft-field-label">{t('상대 진영 카드', 'Opponent faction card')}</span>
+          <div className="game-end-faction-list">
+            {races
+              .find((r) => r.id === opponentRaceId)
+              ?.factionCards.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`scenario-seg-btn game-end-faction-btn ${opponentFactionId === c.id ? 'scenario-seg-btn-on' : ''}`}
+                  aria-pressed={opponentFactionId === c.id}
+                  onClick={() => setOpponentFactionId(opponentFactionId === c.id ? null : c.id)}
+                >
+                  {localize(c.name)}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
 
       <label className="scenario-draft-field game-end-name">
         <span className="scenario-draft-field-label">{t('상대 이름 (선택)', 'Opponent name (optional)')}</span>
