@@ -1,4 +1,4 @@
-import type { GameScenario, Roster, RosterUnitEntry } from '../types'
+import type { GameScenario, GameScore, Roster, RosterUnitEntry } from '../types'
 
 /**
  * 플레이 모드(게임 진행)에서만 쓰는 로스터 동작. 로스터 편집 동작과 섞이지 않도록 따로 둔다.
@@ -21,6 +21,8 @@ export type GameAction =
   | { type: 'setScenarioCards'; rosterId: string; kind: 'mission' | 'battlefield'; ids: string[] }
   /** 게임 준비(드래프트)로 정한 임무·전장을 기록한다. null이면 지운다 */
   | { type: 'setGameScenario'; rosterId: string; scenario: GameScenario | null }
+  /** 라운드·승점 카운터를 바꾼다. null이면 지운다(1라운드, 0:0) */
+  | { type: 'setGameScore'; rosterId: string; score: GameScore | null }
 
 const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'toggleConsumedCard',
@@ -32,6 +34,7 @@ const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'restoreConsumedCards',
   'setScenarioCards',
   'setGameScenario',
+  'setGameScore',
 ])
 
 export function isGameAction(action: { type: string }): action is GameAction {
@@ -86,10 +89,13 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
     case 'resetGameState': {
       const units = r.units.map(withoutGameState)
       const unchanged =
-        units.every((e, i) => e === r.units[i]) && (r.consumedCardKeys ?? []).length === 0 && !r.scenario
+        units.every((e, i) => e === r.units[i]) &&
+        (r.consumedCardKeys ?? []).length === 0 &&
+        !r.scenario &&
+        !r.gameScore
       if (unchanged) return r
-      // 이번 게임의 임무·전장도 게임 기록이라 함께 지운다 (Firestore가 undefined를 거부해서 키를 지운다)
-      const { scenario: _scenario, ...rest } = r
+      // 이번 게임의 임무·전장, 라운드·승점도 게임 기록이라 함께 지운다 (Firestore가 undefined를 거부해서 키를 지운다)
+      const { scenario: _scenario, gameScore: _score, ...rest } = r
       return { ...rest, units, consumedCardKeys: [] }
     }
     case 'setScenarioCards': {
@@ -103,5 +109,23 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
       const { scenario: _scenario, ...rest } = r
       return rest
     }
+    case 'setGameScore': {
+      const score = action.score && normalizeGameScore(action.score)
+      if (score && (score.round !== 1 || score.myVp !== 0 || score.opponentVp !== 0)) {
+        const prev = r.gameScore
+        if (prev && prev.round === score.round && prev.myVp === score.myVp && prev.opponentVp === score.opponentVp) return r
+        return { ...r, gameScore: score }
+      }
+      // 기본값(1라운드, 0:0)이면 필드를 남기지 않는다
+      if (!r.gameScore) return r
+      const { gameScore: _score, ...rest } = r
+      return rest
+    }
   }
+}
+
+/** 라운드는 1 이상, 승점은 0 이상의 정수로 맞춘다 */
+export function normalizeGameScore(s: GameScore): GameScore {
+  const int = (n: number, min: number) => (Number.isFinite(n) ? Math.max(min, Math.round(n)) : min)
+  return { round: int(s.round, 1), myVp: int(s.myVp, 0), opponentVp: int(s.opponentVp, 0) }
 }

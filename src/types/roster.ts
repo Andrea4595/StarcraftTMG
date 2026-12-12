@@ -35,6 +35,16 @@ export interface GameScenario {
   color: 'red' | 'blue'
 }
 
+/** 플레이 모드의 라운드·승점 카운터 (기본 규칙서 8.9.2 승점 획득). 처음 바꾸기 전에는 필드 자체가 없다 */
+export interface GameScore {
+  /** 지금 라운드 (1부터) */
+  round: number
+  /** 이 로스터 쪽 플레이어의 승점 */
+  myVp: number
+  /** 상대 플레이어의 승점 */
+  opponentVp: number
+}
+
 export interface Roster {
   id: string
   name: string
@@ -59,6 +69,8 @@ export interface Roster {
   battlefieldCardIds?: string[]
   /** 플레이 모드 '게임 준비'(임무 선택 및 드래프트)로 정한 이번 게임의 임무·전장. 정하기 전이면 필드 자체가 없다 */
   scenario?: GameScenario
+  /** 플레이 모드의 라운드·승점. 기본값(1라운드, 0:0)에서 바꾸기 전이면 필드 자체가 없다 */
+  gameScore?: GameScore
   /**
    * 마지막으로 내용이 바뀐 시각(ms). 여러 기기에서 같은 로스터를 고쳤을 때 로그인 시점에 어느 쪽이
    * 더 최신인지 가르는 데 쓴다. 이 필드가 생기기 전에 저장된 로스터에는 없다.

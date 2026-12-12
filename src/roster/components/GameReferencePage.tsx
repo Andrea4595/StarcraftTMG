@@ -14,6 +14,7 @@ import { DiceHelperModal, DiceIcon } from './DiceHelperModal'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import { ScenarioBar } from './ScenarioBar'
+import { GameScoreBar } from './GameScoreBar'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
 import { useMediaQuery } from '../useMediaQuery'
 import '../gameReference.css'
@@ -134,8 +135,8 @@ function GameReferencePane({
               onClick={() => {
                 if (window.confirm(
                     t(
-                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모, 임무·전장)을 모두 초기화할까요?',
-                      'Reset all play records for this game (unit spawns/deaths, used cards, mission & deployment)?',
+                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모, 임무·전장, 라운드·승점)을 모두 초기화할까요?',
+                      'Reset all play records for this game (unit spawns/deaths, used cards, mission & deployment, round & VP)?',
                     ),
                   )) {
                   store.resetGameState(roster.id)
@@ -147,7 +148,10 @@ function GameReferencePane({
             {actions}
           </div>
         </div>
-        <ScenarioBar races={races} roster={roster} />
+        <div className="game-ref-scenario-row">
+          <ScenarioBar races={races} roster={roster} />
+          <GameScoreBar race={race} roster={roster} />
+        </div>
       </div>
 
       {/*

@@ -1,0 +1,220 @@
+/* ── 플레이 모드: 임무·전장 줄과 라운드·승점 줄 ── */
+.game-ref-scenario-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* 정하기 전의 '+ 임무·전장' 버튼은 옆의 라운드·승점 줄과 높이를 맞춘다 */
+.game-ref-scenario-row > .btn.scenario-bar-empty {
+  align-self: stretch;
+  align-items: center;
+}
+
+/* 임무·전장을 정했으면 그 요약이 한 줄을 다 쓰고, 라운드·승점은 그 아래 줄에 온다 */
+.game-ref-scenario-row > .scenario-bar {
+  flex: 1 1 100%;
+}
+
+.game-score-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.game-score-bar-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.game-score-bar-vp {
+  margin-left: auto;
+}
+
+.game-score-bar-label {
+  font-size: 11px;
+  color: var(--text);
+}
+
+.game-score-bar-value {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-score-bar-of {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.game-score-bar-sep {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.game-score-bar-over .game-score-bar-value,
+.game-score-bar-over .game-score-bar-label {
+  color: #dc2626;
+}
+
+.game-score-vp-red {
+  color: #ef4444;
+}
+
+.game-score-vp-blue {
+  color: #3b82f6;
+}
+
+/* ── 라운드·승점 창 ── */
+.game-score-section + .game-score-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.game-score-section-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.game-score-round {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.game-score-round-length {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.game-score-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.btn.game-score-step-btn {
+  min-width: 48px;
+  min-height: 48px;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.game-score-step-value {
+  min-width: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.game-score-note {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.game-score-note-sub {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.game-score-warn {
+  margin-top: 4px;
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.game-score-players {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.game-score-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-top-width: 4px;
+  border-radius: 10px;
+}
+
+.game-score-player-red {
+  border-top-color: #dc2626;
+}
+
+.game-score-player-blue {
+  border-top-color: #2563eb;
+}
+
+.game-score-player-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.game-score-player-color {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.game-score-stepper-vp .btn.game-score-step-btn {
+  min-width: 44px;
+}
+
+.game-score-stepper-vp .game-score-step-value {
+  min-width: 46px;
+}
+
+.game-score-notes {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.game-score-notes .game-score-warn {
+  margin-top: 0;
+}
