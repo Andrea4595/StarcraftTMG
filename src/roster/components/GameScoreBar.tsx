@@ -98,7 +98,8 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
   const lead = side ? specialWinLead(side) : null
   const diff = Math.abs(totals.me.total - totals.opponent.total)
   const specialWinReached = lead !== null && diff >= lead
-  const isFinalRound = length !== undefined && score.round >= length
+  const isFinalRound = length !== undefined && score.round === length
+  const beyondLength = length !== undefined && score.round > length
 
   const players: { key: keyof RoundScore; name: string; color?: PlayerColor }[] = [
     { key: 'me', name: t('나', 'You'), color: myColor },
@@ -119,7 +120,6 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
           <button
             type="button"
             className="btn scenario-draft-next"
-            disabled={score.round >= boxCount}
             onClick={() => save({ ...score, round: score.round + 1 })}
           >
             {t('다음 라운드', 'Next round')}
@@ -127,17 +127,18 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
         </div>
       }
     >
-      {/* 라운드 칸: 게임 길이만큼 놓고, 칸마다 그 라운드에 양쪽이 얻은 승점을 보여 준다. 누르면 그 라운드로 간다 */}
-      <div className="game-score-rounds" style={{ gridTemplateColumns: `repeat(${boxCount}, 1fr)` }}>
+      {/* 라운드 칸: 게임 길이만큼 놓고, 칸마다 그 라운드에 양쪽이 얻은 승점을 보여 준다. 메모용이라 어느 칸이든 눌러 오가며,
+          다음 라운드로 게임 길이를 넘기면 칸이 늘어난다 (한 줄에 6칸까지, 넘치면 다음 줄) */}
+      <div className="game-score-rounds" style={{ gridTemplateColumns: `repeat(${Math.min(boxCount, 6)}, 1fr)` }}>
         {Array.from({ length: boxCount }, (_, i) => {
           const r = roundScoreAt(score, i)
-          const state = i === index ? 'current' : i < index ? 'past' : 'future'
+          const isCurrent = i === index
           return (
             <button
               key={i}
               type="button"
-              className={`game-score-round-box game-score-round-box-${state}`}
-              aria-pressed={i === index}
+              className={`game-score-round-box ${isCurrent ? 'game-score-round-box-current' : ''}`}
+              aria-pressed={isCurrent}
               onClick={() => save({ ...score, round: i + 1 })}
             >
               <span className="game-score-round-box-num">{t(`${i + 1}R`, `R${i + 1}`)}</span>
@@ -152,7 +153,11 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
       </div>
 
       <div className="game-score-note">
-        {side ? (
+        {side && beyondLength ? (
+          <span className="game-score-note-sub">
+            {t(`게임 길이(${side.length}라운드)를 넘긴 라운드입니다.`, `Past the game length (${side.length} rounds).`)}
+          </span>
+        ) : side ? (
           limit === null ? (
             <>
               <strong>{t('최종 라운드', 'Final round')}</strong>
