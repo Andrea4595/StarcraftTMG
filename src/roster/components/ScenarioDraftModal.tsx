@@ -1,25 +1,32 @@
 import { useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
-import {
-  COLOR_LABEL,
-  findBattlefieldCard,
-  findMissionCard,
-  scaleForMineralCap,
-  type EngagementScale,
-  type PlayerColor,
-} from '../../data/scenario'
+import { COLOR_LABEL, findBattlefieldCard, findMissionCard, scaleForMineralCap, type EngagementScale } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
-import { ScenarioDetailModal, ScenarioPickList, type ScenarioDetail, type ScenarioKind } from './ScenarioCardsSection'
+import { ScenarioDetailModal, ScenarioPickList, type ScenarioDetail } from './ScenarioCardsSection'
 import { BattlefieldCardView, MissionCardView } from './ScenarioViews'
 import { ScenarioIcon } from './scenarioIcons'
+import { ScenarioDraftRowStep } from './ScenarioDraftRowStep'
+import {
+  DRAFT_STEPS,
+  EMPTY_DRAFT_ROWS,
+  idOfKey,
+  isRowDone,
+  missionControlOf,
+  myColorOf,
+  otherColor,
+  otherOwner,
+  type DraftRows,
+  type DraftSetup,
+  type DraftStep,
+  type OpponentCards,
+  type Owner,
+} from '../scenarioDraft'
 import { BigDie, DiceIcon } from './DiceHelperModal'
 
-type Owner = 'me' | 'op'
-type Step = 'opponent' | 'setup' | 'mission' | 'battlefield' | 'done'
 const d6 = () => Math.floor(Math.random() * 6) + 1
 
 type DieRoll = { value: number | null; id: number }
@@ -65,17 +72,6 @@ function SetupRollOff({
   )
 }
 
-const STEPS: Step[] = ['opponent', 'setup', 'mission', 'battlefield', 'done']
-
-/** 드래프트 한 줄(임무 또는 전장)의 진행 상태. 카드 키는 `${owner}:${id}` (두 플레이어가 같은 카드를 가져올 수 있다) */
-interface DraftRow {
-  removed: string[]
-  picked: string | null
-}
-
-const keyOf = (owner: Owner, id: string) => `${owner}:${id}`
-const idOfKey = (key: string) => key.slice(key.indexOf(':') + 1)
-
 /**
  * 플레이 모드의 '게임 준비': 기본 규칙서 9.2 임무 선택 및 드래프트를 순서대로 진행한다.
  * 1) 상대 카드(다른 로스터에서 불러오거나 직접 고르기) 2) 굴림 대결 승자가 정한 색상과 선정권
@@ -98,18 +94,12 @@ export function ScenarioDraftModal({
   const myBattlefields = roster.battlefieldCardIds ?? []
   const ready = myMissions.length === 2 && myBattlefields.length === 2
 
-  const [step, setStep] = useState<Step>('opponent')
-  const [opMissions, setOpMissions] = useState<string[]>([])
-  const [opBattlefields, setOpBattlefields] = useState<string[]>([])
-  const [opSource, setOpSource] = useState<string | null>(null)
-  /** 굴림 대결에서 이긴 쪽, 그쪽이 고른 색상, 그쪽이 고른 선정권(임무 드래프트 또는 전장 드래프트) */
-  const [winner, setWinner] = useState<Owner | null>(null)
-  const [winnerColor, setWinnerColor] = useState<PlayerColor | null>(null)
-  const [winnerControl, setWinnerControl] = useState<ScenarioKind | null>(null)
+  const [step, setStep] = useState<DraftStep>('opponent')
+  const [opponent, setOpponent] = useState<OpponentCards>({ missions: [], battlefields: [], source: null })
+  const [setup, setSetup] = useState<DraftSetup>({ winner: null, winnerColor: null, winnerControl: null })
   /** 굴림 대결 주사위 결과. 주사위 버튼을 누르기 전에는 null (주사위 칸을 띄우지 않는다) */
   const [rolloff, setRolloff] = useState<[DieRoll, DieRoll] | null>(null)
-  const [missionRow, setMissionRow] = useState<DraftRow>({ removed: [], picked: null })
-  const [battlefieldRow, setBattlefieldRow] = useState<DraftRow>({ removed: [], picked: null })
+  const [rows, setRows] = useState<DraftRows>(EMPTY_DRAFT_ROWS)
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
 
   /** 상대 카드로 불러올 수 있는 로스터: 지금 로스터가 아니고 임무 2장·전장 2장을 다 고른 로스터 */
@@ -121,7 +111,6 @@ export function ScenarioDraftModal({
   const [manualOpen, setManualOpen] = useState(candidates.length === 0)
 
   const who = (o: Owner) => (o === 'me' ? t('나', 'You') : t('상대', 'Opponent'))
-  const other = (o: Owner): Owner => (o === 'me' ? 'op' : 'me')
   /** 굴림 대결 주사위를 굴리고, 승패가 나면 승자를 고른다 (동점이면 그대로 두고 다시 굴리게 한다) */
   const rollOff = (which: 0 | 1) => {
     const prev: [DieRoll, DieRoll] = rolloff ?? [
@@ -132,17 +121,12 @@ export function ScenarioDraftModal({
     setRolloff(next)
     const [a, b] = next.map((r) => r.value)
     if (a !== null && b !== null && a !== b) {
-      const o: Owner = a > b ? 'me' : 'op'
-      if (winner !== o) resetDraftRows()
-      setWinner(o)
+      chooseWinner(a > b ? 'me' : 'op')
     }
   }
-  const otherColor = (c: PlayerColor): PlayerColor => (c === 'red' ? 'blue' : 'red')
-  /** 내 색상과 임무 선정권을 가진 쪽 (전장 선정권은 다른 쪽) */
-  const color: PlayerColor | null =
-    winner && winnerColor ? (winner === 'me' ? winnerColor : otherColor(winnerColor)) : null
-  const missionControl: Owner | null =
-    winner && winnerControl ? (winnerControl === 'mission' ? winner : other(winner)) : null
+  const { winner, winnerColor, winnerControl } = setup
+  const color = myColorOf(setup)
+  const missionControl = missionControlOf(setup)
 
   const missionName = (id: string) => {
     const c = findMissionCard(id)
@@ -153,104 +137,27 @@ export function ScenarioDraftModal({
     return c ? localize(c.sides[scale].name) : id
   }
 
-  const resetDraftRows = () => {
-    setMissionRow({ removed: [], picked: null })
-    setBattlefieldRow({ removed: [], picked: null })
+  /** 상대 카드나 선정권이 바뀌면 이미 진행한 드래프트는 무효라 처음부터 다시 한다 */
+  const resetDraftRows = () => setRows(EMPTY_DRAFT_ROWS)
+  const chooseWinner = (o: Owner) => {
+    if (winner !== o) resetDraftRows()
+    setSetup((prev) => ({ ...prev, winner: o }))
   }
 
-  const draftStep = (kind: ScenarioKind) => {
-    const control: Owner = kind === 'mission' ? missionControl! : other(missionControl!)
-    const remover = other(control)
-    const row = kind === 'mission' ? missionRow : battlefieldRow
-    const setRow = kind === 'mission' ? setMissionRow : setBattlefieldRow
-    const entries: { key: string; owner: Owner; id: string }[] = [
-      ...(kind === 'mission' ? myMissions : myBattlefields).map((id) => ({
-        key: keyOf('me', id),
-        owner: 'me' as Owner,
-        id,
-      })),
-      ...(kind === 'mission' ? opMissions : opBattlefields).map((id) => ({
-        key: keyOf('op', id),
-        owner: 'op' as Owner,
-        id,
-      })),
-    ]
-    const removing = row.removed.length < 2
-    const name = kind === 'mission' ? missionName : battlefieldName
-    const kindLabel = kind === 'mission' ? t('임무 카드', 'Mission Card') : t('전장 카드', 'Deployment Card')
-    return (
-      <>
-        <div className="scenario-draft-instruction">
-          {removing
-            ? t(
-                `${who(remover)}: ${kindLabel} 2장을 빼세요 (${row.removed.length}/2)`,
-                `${who(remover)}: remove 2 ${kindLabel}s (${row.removed.length}/2)`,
-              )
-            : t(`${who(control)}: 남은 2장 중 1장을 고르세요`, `${who(control)}: choose 1 of the remaining 2`)}
-        </div>
-        <div className="scenario-draft-sub">
-          {t(
-            `${who(control)}에게 ${kind === 'mission' ? '임무' : '전장'} 선정권이 있습니다. 카드 이름을 누르면 내용을 볼 수 있어요.`,
-            `${who(control)} ${control === 'me' ? 'have' : 'has'} ${kind === 'mission' ? 'Mission' : 'Deployment'} Draft control. Tap a card name to read it.`,
-          )}
-        </div>
-        <ul className="scenario-draft-list">
-          {entries.map((e) => {
-            const isRemoved = row.removed.includes(e.key)
-            const isPicked = row.picked === e.key
-            const selectable = removing ? true : !isRemoved
-            return (
-              <li
-                key={e.key}
-                className={`scenario-draft-item ${isRemoved ? 'scenario-draft-item-removed' : ''} ${isPicked ? 'scenario-draft-item-picked' : ''}`}
-              >
-                <span className={`scenario-owner-tag scenario-owner-tag-${e.owner}`}>{who(e.owner)}</span>
-                <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind, id: e.id })}>
-                  <ScenarioIcon kind={kind} id={e.id} scale={scale} />
-                  {name(e.id)}
-                </button>
-                <button
-                  type="button"
-                  className={`btn scenario-draft-action ${isPicked ? 'scenario-draft-action-picked' : ''}`}
-                  disabled={!selectable}
-                  onClick={() => {
-                    if (removing) {
-                      setRow({
-                        removed: isRemoved ? row.removed.filter((k) => k !== e.key) : [...row.removed, e.key],
-                        picked: null,
-                      })
-                    } else if (isRemoved) {
-                      // 고르는 단계에서 제거한 카드를 누르면 제거를 되돌린다
-                      setRow({ removed: row.removed.filter((k) => k !== e.key), picked: null })
-                    } else {
-                      setRow({ ...row, picked: isPicked ? null : e.key })
-                    }
-                  }}
-                >
-                  {removing
-                    ? isRemoved
-                      ? t('되돌리기', 'Undo')
-                      : t('빼기', 'Remove')
-                    : isPicked
-                      ? t('선택됨', 'Chosen')
-                      : t('고르기', 'Choose')}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        {!removing && (
-          <button
-            type="button"
-            className="btn scenario-draft-undo"
-            onClick={() => setRow({ removed: [], picked: null })}
-          >
-            {t('빼기부터 다시', 'Redo removals')}
-          </button>
-        )}
-      </>
-    )
-  }
+  const draftStep = (kind: 'mission' | 'battlefield') => (
+    <ScenarioDraftRowStep
+      kind={kind}
+      control={kind === 'mission' ? missionControl! : otherOwner(missionControl!)}
+      row={rows[kind]}
+      onChange={(row) => setRows((prev) => ({ ...prev, [kind]: row }))}
+      myIds={kind === 'mission' ? myMissions : myBattlefields}
+      opIds={kind === 'mission' ? opponent.missions : opponent.battlefields}
+      scale={scale}
+      who={who}
+      nameOf={kind === 'mission' ? missionName : battlefieldName}
+      onShowDetail={setDetail}
+    />
+  )
 
   const body = (() => {
     if (!ready) {
@@ -282,12 +189,14 @@ export function ScenarioDraftModal({
                     <li key={r.id}>
                       <button
                         type="button"
-                        className={`scenario-draft-roster ${opSource === r.id ? 'scenario-draft-roster-on' : ''}`}
+                        className={`scenario-draft-roster ${opponent.source === r.id ? 'scenario-draft-roster-on' : ''}`}
                         style={{ '--pane-color': rRace ? RACE_THEME_COLORS[rRace.id] : undefined } as CSSProperties}
                         onClick={() => {
-                          setOpSource(r.id)
-                          setOpMissions(r.missionCardIds ?? [])
-                          setOpBattlefields(r.battlefieldCardIds ?? [])
+                          setOpponent({
+                            missions: r.missionCardIds ?? [],
+                            battlefields: r.battlefieldCardIds ?? [],
+                            source: r.id,
+                          })
                           resetDraftRows()
                         }}
                       >
@@ -327,28 +236,26 @@ export function ScenarioDraftModal({
               <>
                 <div className="scenario-draft-manual-title">{t('직접 고르기', 'Choose here')}</div>
                 <div className="scenario-draft-manual-label">
-                  {t('임무 카드', 'Mission Cards')} ({opMissions.length}/2)
+                  {t('임무 카드', 'Mission Cards')} ({opponent.missions.length}/2)
                 </div>
                 <ScenarioPickList
                   kind="mission"
                   scale={scale}
-                  selected={opMissions}
+                  selected={opponent.missions}
                   onChange={(ids) => {
-                    setOpSource(null)
-                    setOpMissions(ids)
+                    setOpponent((prev) => ({ ...prev, missions: ids, source: null }))
                     resetDraftRows()
                   }}
                 />
                 <div className="scenario-draft-manual-label">
-                  {t('전장 카드', 'Deployment Cards')} ({opBattlefields.length}/2)
+                  {t('전장 카드', 'Deployment Cards')} ({opponent.battlefields.length}/2)
                 </div>
                 <ScenarioPickList
                   kind="battlefield"
                   scale={scale}
-                  selected={opBattlefields}
+                  selected={opponent.battlefields}
                   onChange={(ids) => {
-                    setOpSource(null)
-                    setOpBattlefields(ids)
+                    setOpponent((prev) => ({ ...prev, battlefields: ids, source: null }))
                     resetDraftRows()
                   }}
                 />
@@ -395,10 +302,7 @@ export function ScenarioDraftModal({
                       type="button"
                       className={`scenario-seg-btn ${winner === o ? 'scenario-seg-btn-on' : ''}`}
                       aria-pressed={winner === o}
-                      onClick={() => {
-                        if (winner !== o) resetDraftRows()
-                        setWinner(o)
-                      }}
+                      onClick={() => chooseWinner(o)}
                     >
                       {who(o)}
                     </button>
@@ -416,7 +320,7 @@ export function ScenarioDraftModal({
                     type="button"
                     className={`scenario-seg-btn scenario-seg-btn-${c} ${winnerColor === c ? 'scenario-seg-btn-on' : ''}`}
                     aria-pressed={winnerColor === c}
-                    onClick={() => setWinnerColor(c)}
+                    onClick={() => setSetup((prev) => ({ ...prev, winnerColor: c }))}
                   >
                     {localize(COLOR_LABEL[c])}
                   </button>
@@ -434,7 +338,7 @@ export function ScenarioDraftModal({
                     aria-pressed={winnerControl === k}
                     onClick={() => {
                       if (winnerControl !== k) resetDraftRows()
-                      setWinnerControl(k)
+                      setSetup((prev) => ({ ...prev, winnerControl: k }))
                     }}
                   >
                     {k === 'mission' ? t('임무', 'Mission') : t('전장', 'Deployment')}
@@ -470,8 +374,8 @@ export function ScenarioDraftModal({
       case 'battlefield':
         return draftStep('battlefield')
       case 'done': {
-        const mission = findMissionCard(idOfKey(missionRow.picked!))
-        const battlefield = findBattlefieldCard(idOfKey(battlefieldRow.picked!))
+        const mission = findMissionCard(idOfKey(rows.mission.picked!))
+        const battlefield = findBattlefieldCard(idOfKey(rows.battlefield.picked!))
         return (
           <>
             <div className="scenario-draft-instruction">
@@ -494,19 +398,19 @@ export function ScenarioDraftModal({
   const canNext = (() => {
     switch (step) {
       case 'opponent':
-        return opMissions.length === 2 && opBattlefields.length === 2
+        return opponent.missions.length === 2 && opponent.battlefields.length === 2
       case 'setup':
         return color !== null && missionControl !== null
       case 'mission':
-        return missionRow.removed.length === 2 && missionRow.picked !== null
+        return isRowDone(rows.mission)
       case 'battlefield':
-        return battlefieldRow.removed.length === 2 && battlefieldRow.picked !== null
+        return isRowDone(rows.battlefield)
       case 'done':
         return true
     }
   })()
 
-  const stepIndex = STEPS.indexOf(step)
+  const stepIndex = DRAFT_STEPS.indexOf(step)
   const stepLabels = [
     t('상대 카드', 'Opponent'),
     t('선정권', 'Control'),
@@ -542,7 +446,7 @@ export function ScenarioDraftModal({
                 type="button"
                 className="btn scenario-draft-prev"
                 disabled={stepIndex === 0}
-                onClick={() => setStep(STEPS[stepIndex - 1])}
+                onClick={() => setStep(DRAFT_STEPS[stepIndex - 1])}
               >
                 {t('이전', 'Back')}
               </button>
@@ -553,14 +457,14 @@ export function ScenarioDraftModal({
                 onClick={() => {
                   if (step === 'done') {
                     store.setGameScenario(roster.id, {
-                      missionId: idOfKey(missionRow.picked!),
-                      battlefieldId: idOfKey(battlefieldRow.picked!),
+                      missionId: idOfKey(rows.mission.picked!),
+                      battlefieldId: idOfKey(rows.battlefield.picked!),
                       color: color!,
                     })
                     onClose()
                     return
                   }
-                  setStep(STEPS[stepIndex + 1])
+                  setStep(DRAFT_STEPS[stepIndex + 1])
                 }}
               >
                 {step === 'done' ? t('이대로 시작', 'Start with this') : t('다음', 'Next')}
