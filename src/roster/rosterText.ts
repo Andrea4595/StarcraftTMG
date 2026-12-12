@@ -59,7 +59,7 @@ export function buildRosterText(race: RaceData, roster: Roster, lang: Lang): str
       if (!unit) continue
       const tier = unit.squad[entry.squadTierIndex]
       const detail = tier
-        ? ` (${t(`모델 ${tier.modelMax}`, `${tier.modelMax} models`)}, ${t('인구수', 'supply')} ${tier.supply})`
+        ? ` (${t(`모형 ${tier.modelMax}`, `${tier.modelMax} models`)}, ${t('인구수', 'supply')} ${tier.supply})`
         : ''
       lines.push(`- ${loc(unit.name)}${detail} ${unitEntryMineralCost(unit, entry)}`)
       for (const upgrade of unitEquippedUpgrades(unit, entry)) {

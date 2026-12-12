@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type CSSProperties } from 'react'
 import { useRosterStore } from '../RosterContext'
 import { useT } from '../../LangContext'
 
@@ -27,6 +27,17 @@ export function RosterUndoToast() {
         {t(`'${deleted.name}' 삭제됨`, `Deleted '${deleted.name}'`)}
       </span>
       <button type="button" className="roster-undo-toast-btn" onClick={store.undoDelete}>
+        {/* 되돌릴 수 있는 남은 시간. 지운 로스터가 바뀌면 key로 새로 그려 처음부터 다시 줄어든다 */}
+        <svg
+          key={deleted.rosters[0].id}
+          className="roster-undo-ring"
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          style={{ '--undo-ms': `${UNDO_MS}ms` } as CSSProperties}
+        >
+          <circle className="roster-undo-ring-track" cx="10" cy="10" r="8" />
+          <circle className="roster-undo-ring-fill" cx="10" cy="10" r="8" pathLength={100} />
+        </svg>
         {t('되돌리기', 'Undo')}
       </button>
     </div>

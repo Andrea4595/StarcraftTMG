@@ -129,7 +129,16 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
 
       {state?.phase === 'choice' && (
         <Modal title={t('로스터 내보내기', 'Export Roster')} onClose={() => setState(null)} className="modal-panel-narrow">
-          <div className="roster-export-choice">
+          <div className="roster-export-choice roster-export-choice-3-2">
+            <ChoiceTile
+              icon="roster-icon-export-text"
+              title={t('텍스트', 'Text')}
+              desc={t('메신저에 붙여 넣을 글자 목록', 'A plain list to paste in a chat')}
+              onClick={() => {
+                setState(null)
+                setTextOpen(true)
+              }}
+            />
             <ChoiceTile
               icon="roster-icon-export-simple"
               title={t('간소화 로스터', 'Simple roster')}
@@ -160,19 +169,6 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
                 setSeedOpen(true)
               }}
             />
-            <div className="roster-export-choice-row">
-              <button
-                type="button"
-                className="roster-export-choice-option roster-export-choice-minor"
-                onClick={() => {
-                  setState(null)
-                  setTextOpen(true)
-                }}
-              >
-                <span className="roster-icon roster-export-choice-option-icon roster-icon-export-text" aria-hidden="true" />
-                <span className="roster-export-choice-option-title">{t('텍스트로 내보내기', 'Export as text')}</span>
-              </button>
-            </div>
             <div className="roster-export-choice-row">
               <button type="button" className="roster-export-choice-option roster-export-choice-minor" onClick={downloadSimulatorData}>
                 <span className="roster-icon roster-export-choice-option-icon roster-icon-export-data" aria-hidden="true" />

@@ -64,6 +64,9 @@
 
 .roster-undo-toast-btn {
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -78,5 +81,54 @@
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+/* 내보내기 메뉴: 첫 줄 3칸(텍스트/간소화/상세), 둘째 줄 2칸(링크/시드). 6열 격자에서 2칸·3칸씩 차지한다.
+   모든 타일 높이는 3칸 줄의 정사각형에 맞춘다 */
+.roster-export-choice.roster-export-choice-3-2 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.roster-export-choice-3-2 .roster-export-choice-tile {
+  grid-column: span 3;
+  min-height: calc((100cqw - 20px) / 3);
+}
+
+.roster-export-choice-3-2 .roster-export-choice-tile:nth-child(-n + 3) {
+  grid-column: span 2;
+}
+
+.roster-export-choice-3-2 .roster-export-choice-tile .roster-export-choice-option-desc {
+  font-size: 11px;
+}
+
+/* 되돌리기 버튼 왼쪽의 원형 게이지: 12시 방향부터 시계 방향으로 채워진 호가 UNDO_MS 동안 줄어든다 */
+.roster-undo-ring {
+  width: 20px;
+  height: 20px;
+  transform: rotate(-90deg);
+}
+
+.roster-undo-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.roster-undo-ring-track {
+  stroke: var(--border);
+}
+
+.roster-undo-ring-fill {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: roster-undo-ring var(--undo-ms, 7000ms) linear forwards;
+}
+
+@keyframes roster-undo-ring {
+  to {
+    stroke-dashoffset: 100;
   }
 }
