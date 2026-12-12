@@ -21,15 +21,8 @@
   mask-image: url('./assets/copy.svg');
 }
 
-.roster-tab .roster-tab-duplicate {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  padding: 0 6px;
-  opacity: 0.8;
-}
 
-/* 지운 직후 화면 아래 가운데에 뜨는 되돌리기 안내. 모달(z-index 100~)보다는 아래에 둔다 */
+/* 지운 직후 화면 아래 가운데에 뜨는 되돌리기 안내 */
 .roster-undo-toast {
   position: fixed;
   /* left:50% + transform이면 쓸 수 있는 폭이 화면 오른쪽 절반으로 줄어 글자가 잘린다 */
@@ -39,7 +32,8 @@
   width: max-content;
   /* 화면 하단 고정 바(.lang-toggle-bar, 높이 44px) 바로 위 */
   bottom: calc(44px + 12px + env(safe-area-inset-bottom, 0px));
-  z-index: 50;
+  /* 목록 창(모달, z-index 100~)에서 지워도 보이도록 모달 위, 하단 고정 바(1000) 아래 */
+  z-index: 999;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -131,4 +125,181 @@
   to {
     stroke-dashoffset: 100;
   }
+}
+
+/* 상단의 현재 로스터 버튼: 누르면 로스터 목록 창이 뜬다. 종족을 고르면 그 테마색을 쓴다 */
+.roster-current-btn {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--roster-tab-color, var(--accent));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--roster-tab-color, var(--accent));
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.roster-current-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--roster-tab-color, var(--border));
+}
+
+.roster-current-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 전체 로스터 개수. 목록에 더 있다는 걸 알려 준다 */
+.roster-current-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 18px;
+}
+
+.roster-current-caret {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* 로스터 목록 창 */
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.roster-list-sort {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  align-self: flex-start;
+}
+
+.roster-list-sort-btn {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.roster-list-sort-btn-on {
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.roster-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.roster-list-item {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.roster-list-item-active {
+  border-color: var(--roster-tab-color, var(--accent));
+}
+
+.roster-list-item button {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.roster-list-pin {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 10px;
+  opacity: 0.35;
+}
+
+.roster-list-pin-on {
+  opacity: 1;
+  color: var(--accent) !important;
+}
+
+.roster-icon-pin {
+  width: 16px;
+  height: 16px;
+  -webkit-mask-image: url('./assets/pin.svg');
+  mask-image: url('./assets/pin.svg');
+}
+
+.roster-list-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 6px;
+  text-align: left;
+}
+
+.roster-list-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: var(--text-h);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-list-item-active .roster-list-name {
+  color: var(--roster-tab-color, var(--accent));
+}
+
+.roster-list-sub {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-list-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+}
+
+.roster-list-actions button {
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
 }

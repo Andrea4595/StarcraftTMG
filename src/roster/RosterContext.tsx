@@ -39,6 +39,7 @@ type Action =
   | { type: 'deleteRoster'; rosterId: string; uid: string | null }
   | { type: 'renameRoster'; rosterId: string; name: string }
   | { type: 'setRosterMemo'; rosterId: string; memo: string }
+  | { type: 'togglePinned'; rosterId: string }
   /** 로스터를 복제해 바로 뒤에 넣고 선택한다 */
   | { type: 'duplicateRoster'; rosterId: string; name: string }
   /** 방금 지운 로스터를 되살린다 */
@@ -133,6 +134,7 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
     ...(typeof r.opponentRosterId === 'string' ? { opponentRosterId: r.opponentRosterId } : {}),
     ...(r.opponentOnly === true ? { opponentOnly: true as const } : {}),
     ...(typeof r.memo === 'string' && r.memo.trim() ? { memo: r.memo } : {}),
+    ...(r.pinned === true ? { pinned: true as const } : {}),
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {}),
   }
 }
@@ -298,6 +300,12 @@ function reducer(state: State, action: Action): State {
         // 비우면 필드를 아예 없앤다 (Firestore setDoc은 undefined 값을 거부한다)
         const { memo: _old, ...rest } = r
         return memo === undefined ? rest : { ...rest, memo }
+      })
+    case 'togglePinned':
+      return mapRoster(state, action.rosterId, (r) => {
+        if (!r.pinned) return { ...r, pinned: true }
+        const { pinned: _pinned, ...rest } = r
+        return rest
       })
     case 'selectRoster':
       return { ...state, activeRosterId: action.rosterId }
@@ -496,6 +504,7 @@ interface RosterStore extends State {
   renameRoster: (rosterId: string, name: string) => void
   /** 로스터 메모를 바꾼다. 공백뿐이면 메모를 지운다 */
   setRosterMemo: (rosterId: string, memo: string) => void
+  togglePinned: (rosterId: string) => void
   selectRoster: (rosterId: string) => void
   setRosterRace: (rosterId: string, raceId: string) => void
   setFactionCard: (rosterId: string, factionCardId: string | null) => void
@@ -645,6 +654,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     },
     renameRoster: (rosterId, name) => dispatch({ type: 'renameRoster', rosterId, name }),
     setRosterMemo: (rosterId, memo) => dispatch({ type: 'setRosterMemo', rosterId, memo }),
+    togglePinned: (rosterId) => dispatch({ type: 'togglePinned', rosterId }),
     selectRoster: (rosterId) => dispatch({ type: 'selectRoster', rosterId }),
     setRosterRace: (rosterId, raceId) => dispatch({ type: 'setRosterRace', rosterId, raceId }),
     setFactionCard: (rosterId, factionCardId) => dispatch({ type: 'setFactionCard', rosterId, factionCardId }),

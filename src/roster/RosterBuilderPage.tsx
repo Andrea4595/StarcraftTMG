@@ -119,7 +119,7 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
 
   return (
     <div className="roster-builder">
-      <RosterSwitcher race={race} roster={roster} onOpenReference={() => setReferenceOpen(true)} />
+      <RosterSwitcher races={races} race={race} roster={roster} onOpenReference={() => setReferenceOpen(true)} />
 
       {!roster ? (
         <div className="roster-empty-state">
