@@ -6,6 +6,7 @@ import { RosterProvider } from './roster/RosterContext'
 import { RosterBuilderPage } from './roster/RosterBuilderPage'
 import { GameRecordsProvider } from './roster/gameRecords'
 import { OwnedModelsProvider } from './roster/ownedModelsStore'
+import { SituationNotesProvider } from './roster/situationNotes'
 import { LangProvider } from './LangContext'
 import { AuthProvider } from './AuthContext'
 import { LangToggleBar } from './components/LangToggleBar'
@@ -20,7 +21,9 @@ function App() {
         <RosterProvider>
           <GameRecordsProvider>
             <OwnedModelsProvider>
-              <RosterBuilderPage races={RACES} />
+              <SituationNotesProvider>
+                <RosterBuilderPage races={RACES} />
+              </SituationNotesProvider>
             </OwnedModelsProvider>
           </GameRecordsProvider>
         </RosterProvider>

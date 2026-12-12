@@ -1,0 +1,148 @@
+/* 상황 메모: 임무·상대 종족 조건을 붙인 메모. 플레이 화면 메모 창과 로스터 편집 화면의 상황 메모 창 */
+
+.situation-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.situation-section-title-gap {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.situation-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.situation-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.situation-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.btn.situation-notes-toggle {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.situation-notes-empty {
+  padding: 10px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.situation-note-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.situation-note {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.situation-note-conds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.situation-cond {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.situation-cond-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.situation-cond select {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* 조건을 건 칸은 강조 */
+.situation-cond-on select {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.situation-note-body {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.roster-memo-input.situation-note-input {
+  flex: 1 1 auto;
+  min-height: 52px;
+}
+
+.btn.situation-note-delete {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--text);
+}
+
+.btn.situation-notes-add {
+  margin-top: 10px;
+}
+
+.situation-notes-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.btn.situation-notes-open {
+  margin-left: auto;
+  padding: 4px 10px;
+  font-size: 12px;
+}
