@@ -23,6 +23,8 @@ export type GameAction =
   | { type: 'setGameScenario'; rosterId: string; scenario: GameScenario | null }
   /** 라운드·승점 카운터를 바꾼다. null이면 지운다(1라운드, 0:0) */
   | { type: 'setGameScore'; rosterId: string; score: GameScore | null }
+  /** 플레이 모드에서 대전할 상대 로스터를 정한다. null이면 지운다 */
+  | { type: 'setOpponent'; rosterId: string; opponentRosterId: string | null }
 
 const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'toggleConsumedCard',
@@ -35,6 +37,7 @@ const GAME_ACTION_TYPES: ReadonlySet<string> = new Set<GameAction['type']>([
   'setScenarioCards',
   'setGameScenario',
   'setGameScore',
+  'setOpponent',
 ])
 
 export function isGameAction(action: { type: string }): action is GameAction {
@@ -118,6 +121,14 @@ export function applyGameAction(r: Roster, action: GameAction): Roster {
       // 아무것도 적지 않은 상태(1라운드, 승점 없음)면 필드를 남기지 않는다
       if (!r.gameScore) return r
       const { gameScore: _score, ...rest } = r
+      return rest
+    }
+    case 'setOpponent': {
+      // 자기 자신은 상대가 될 수 없다
+      const id = action.opponentRosterId === r.id ? null : action.opponentRosterId
+      if (id) return r.opponentRosterId === id ? r : { ...r, opponentRosterId: id }
+      if (!r.opponentRosterId) return r
+      const { opponentRosterId: _opponent, ...rest } = r
       return rest
     }
   }

@@ -1,22 +1,4 @@
-/* ── 플레이 모드: 임무·전장 줄과 라운드·승점 줄 ── */
-.game-ref-scenario-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-}
-
-/* 정하기 전의 '+ 임무·전장' 버튼은 옆의 라운드·승점 줄과 높이를 맞춘다 */
-.game-ref-scenario-row > .btn.scenario-bar-empty {
-  align-self: stretch;
-  align-items: center;
-}
-
-/* 임무·전장을 정했으면 그 요약이 한 줄을 다 쓰고, 라운드·승점은 그 아래 줄에 온다 */
-.game-ref-scenario-row > .scenario-bar {
-  flex: 1 1 100%;
-}
-
+/* ── 플레이 모드: 임무·전장 줄 아래 라운드·승점 줄 ── */
 .game-score-bar {
   flex: 1 1 auto;
   min-width: 0;

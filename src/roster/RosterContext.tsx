@@ -32,6 +32,8 @@ type Action =
   | { type: 'createRoster'; name: string }
   /** 공유 링크로 받은 로스터를 새 로스터로 추가하고 선택한다 */
   | { type: 'importRoster'; roster: Roster }
+  /** 공유 링크로 받은 로스터를 상대 전용 로스터로 추가하고, 고른 내 로스터의 상대로 정한 뒤 내 로스터를 선택한다 */
+  | { type: 'importOpponent'; roster: Roster; forRosterId: string }
   /** uid: 지금 로그인 중인 계정. 이미 동기화 기록이 있으면 그 계정이 우선한다 */
   | { type: 'deleteRoster'; rosterId: string; uid: string | null }
   | { type: 'renameRoster'; rosterId: string; name: string }
@@ -122,6 +124,8 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
     ...(isStringArray(r.battlefieldCardIds) ? { battlefieldCardIds: r.battlefieldCardIds } : {}),
     ...(isGameScenario(r.scenario) ? { scenario: r.scenario } : {}),
     ...(isGameScore(r.gameScore) ? { gameScore: normalizeGameScore(r.gameScore) } : {}),
+    ...(typeof r.opponentRosterId === 'string' ? { opponentRosterId: r.opponentRosterId } : {}),
+    ...(r.opponentOnly === true ? { opponentOnly: true as const } : {}),
     ...(typeof r.updatedAt === 'number' ? { updatedAt: r.updatedAt } : {}),
   }
 }
@@ -172,8 +176,33 @@ function omitKey(record: Record<string, string>, key: string): Record<string, st
 
 /** 활성 로스터가 목록에서 사라졌으면 첫 로스터(없으면 null)로 옮긴다 */
 function validActiveId(rosters: Roster[], activeRosterId: string | null): string | null {
-  if (activeRosterId && rosters.some((r) => r.id === activeRosterId)) return activeRosterId
-  return rosters[0]?.id ?? null
+  if (activeRosterId && rosters.some((r) => r.id === activeRosterId && !r.opponentOnly)) return activeRosterId
+  return rosters.find((r) => !r.opponentOnly)?.id ?? null
+}
+
+/** 로스터 하나를 지운다. 클라우드에 올라간 적 있으면 톰스톤을 예약한다 (uid: 지금 로그인한 계정) */
+function removeRoster(state: State, rosterId: string, currentUid: string | null): State {
+  const rosters = state.rosters.filter((r) => r.id !== rosterId)
+  // 클라우드에 올라가 있을 수 있는 로스터면 톰스톤을 남기도록 예약한다. 로그아웃 상태라면 다음에
+  // 그 계정으로 로그인할 때 기록된다 - 안 그러면 로그인하는 순간 클라우드 사본이 다시 내려온다.
+  const uid = state.syncedUids[rosterId] ?? currentUid
+  const pendingDeletes = uid
+    ? [...state.pendingDeletes.filter((p) => p.rosterId !== rosterId), { rosterId, uid }]
+    : state.pendingDeletes
+  return {
+    rosters,
+    activeRosterId: validActiveId(rosters, state.activeRosterId),
+    syncedUids: omitKey(state.syncedUids, rosterId),
+    pendingDeletes,
+  }
+}
+
+/** 어느 로스터의 상대도 아니게 된 상대 전용 로스터를 지운다 */
+function pruneOrphanOpponents(state: State, uid: string | null): State {
+  const used = new Set(state.rosters.flatMap((r) => (r.opponentRosterId ? [r.opponentRosterId] : [])))
+  return state.rosters
+    .filter((r) => r.opponentOnly && !used.has(r.id))
+    .reduce((s, r) => removeRoster(s, r.id, uid), state)
 }
 
 /** localStorage에 저장된 이전 상태를 불러온다. 없거나 손상됐으면 빈 상태로 시작한다 */
@@ -215,7 +244,10 @@ function mapRoster(state: State, rosterId: string, fn: (r: Roster) => Roster): S
 }
 
 function reducer(state: State, action: Action): State {
-  if (isGameAction(action)) return mapRoster(state, action.rosterId, (r) => applyGameAction(r, action))
+  if (isGameAction(action)) {
+    const next = mapRoster(state, action.rosterId, (r) => applyGameAction(r, action))
+    return action.type === 'setOpponent' ? pruneOrphanOpponents(next, null) : next
+  }
   switch (action.type) {
     case 'createRoster': {
       const roster = createEmptyRoster(action.name)
@@ -228,21 +260,17 @@ function reducer(state: State, action: Action): State {
       const roster = race ? pruneConsumedCards(race, syncSummonedUnits(race, imported)) : imported
       return { ...state, rosters: [...state.rosters, roster], activeRosterId: roster.id }
     }
-    case 'deleteRoster': {
-      const rosters = state.rosters.filter((r) => r.id !== action.rosterId)
-      // 클라우드에 올라가 있을 수 있는 로스터면 톰스톤을 남기도록 예약한다. 로그아웃 상태라면 다음에
-      // 그 계정으로 로그인할 때 기록된다 - 안 그러면 로그인하는 순간 클라우드 사본이 다시 내려온다.
-      const uid = state.syncedUids[action.rosterId] ?? action.uid
-      const pendingDeletes = uid
-        ? [...state.pendingDeletes.filter((p) => p.rosterId !== action.rosterId), { rosterId: action.rosterId, uid }]
-        : state.pendingDeletes
-      return {
-        rosters,
-        activeRosterId: validActiveId(rosters, state.activeRosterId),
-        syncedUids: omitKey(state.syncedUids, action.rosterId),
-        pendingDeletes,
-      }
+    case 'importOpponent': {
+      const imported: Roster = { ...action.roster, opponentOnly: true }
+      const race = RACES.find((r) => r.id === imported.raceId)
+      const roster = race ? pruneConsumedCards(race, syncSummonedUnits(race, imported)) : imported
+      const added = { ...state, rosters: [...state.rosters, roster], activeRosterId: action.forRosterId }
+      const linked = mapRoster(added, action.forRosterId, (r) => ({ ...r, opponentRosterId: roster.id }))
+      return pruneOrphanOpponents(linked, null)
     }
+    case 'deleteRoster':
+      // 지운 로스터의 상대 전용 로스터도 함께 지운다
+      return pruneOrphanOpponents(removeRoster(state, action.rosterId, action.uid), action.uid)
     case 'renameRoster':
       return mapRoster(state, action.rosterId, (r) => ({ ...r, name: action.name }))
     case 'selectRoster':
@@ -432,6 +460,7 @@ interface RosterStore extends State {
   activeRoster: Roster | undefined
   createRoster: (name: string) => void
   importRoster: (roster: Roster) => void
+  importOpponent: (roster: Roster, forRosterId: string) => void
   deleteRoster: (rosterId: string) => void
   renameRoster: (rosterId: string, name: string) => void
   selectRoster: (rosterId: string) => void
@@ -456,6 +485,7 @@ interface RosterStore extends State {
   setScenarioCards: (rosterId: string, kind: 'mission' | 'battlefield', ids: string[]) => void
   setGameScenario: (rosterId: string, scenario: GameScenario | null) => void
   setGameScore: (rosterId: string, score: GameScore | null) => void
+  setOpponent: (rosterId: string, opponentRosterId: string | null) => void
 }
 
 const RosterStoreContext = createContext<RosterStore | null>(null)
@@ -561,6 +591,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     activeRoster: state.rosters.find((r) => r.id === state.activeRosterId),
     createRoster: (name) => dispatch({ type: 'createRoster', name }),
     importRoster: (roster) => dispatch({ type: 'importRoster', roster }),
+    importOpponent: (roster, forRosterId) => dispatch({ type: 'importOpponent', roster, forRosterId }),
     deleteRoster: (rosterId) => dispatch({ type: 'deleteRoster', rosterId, uid }),
     renameRoster: (rosterId, name) => dispatch({ type: 'renameRoster', rosterId, name }),
     selectRoster: (rosterId) => dispatch({ type: 'selectRoster', rosterId }),
@@ -588,6 +619,7 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     setScenarioCards: (rosterId, kind, ids) => dispatch({ type: 'setScenarioCards', rosterId, kind, ids }),
     setGameScenario: (rosterId, scenario) => dispatch({ type: 'setGameScenario', rosterId, scenario }),
     setGameScore: (rosterId, score) => dispatch({ type: 'setGameScore', rosterId, score }),
+    setOpponent: (rosterId, opponentRosterId) => dispatch({ type: 'setOpponent', rosterId, opponentRosterId }),
   }
 
   return <RosterStoreContext.Provider value={store}>{children}</RosterStoreContext.Provider>

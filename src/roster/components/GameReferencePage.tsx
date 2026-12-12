@@ -15,6 +15,8 @@ import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
 import { ScenarioBar } from './ScenarioBar'
 import { GameScoreBar } from './GameScoreBar'
+import { OpponentBar, OpponentViewBar } from './OpponentBar'
+import { useOpponent } from '../opponent'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
 import { useMediaQuery } from '../useMediaQuery'
 import '../gameReference.css'
@@ -61,12 +63,18 @@ function GameReferencePane({
   race,
   roster,
   actions,
+  subBar,
+  showScore = true,
 }: {
   races: RaceData[]
   race: RaceData
   roster: Roster
   /** 헤더 오른쪽 '초기화' 버튼 뒤에 붙는 버튼들 (한 로스터만 볼 때의 나란히 보기/닫기) */
   actions?: ReactNode
+  /** 헤더 아래 줄. 없으면 임무·전장 줄만 둔다 */
+  subBar?: ReactNode
+  /** 라운드·승점 줄을 보일지. 좁은 화면에서 상대 로스터를 보는 동안은 숨긴다 */
+  showScore?: boolean
 }) {
   const { lang } = useLang()
   const t = useT()
@@ -148,10 +156,8 @@ function GameReferencePane({
             {actions}
           </div>
         </div>
-        <div className="game-ref-scenario-row">
-          <ScenarioBar races={races} roster={roster} />
-          <GameScoreBar race={race} roster={roster} />
-        </div>
+        {subBar ?? <ScenarioBar races={races} roster={roster} />}
+        {showScore && <GameScoreBar race={race} roster={roster} />}
       </div>
 
       {/*
@@ -276,11 +282,31 @@ export function GameReferencePage({
     writeLocalPref(DUO_STORAGE_KEY, JSON.stringify(prefs))
   }, [prefs])
 
-  /** 함께 띄울 수 있는 로스터: 지금 로스터가 아니고 종족을 고른 로스터 */
-  const candidates = store.rosters.flatMap((r) => {
-    const rRace = races.find((x) => x.id === r.raceId)
-    return r.id !== roster.id && rRace ? [{ roster: r, race: rRace }] : []
-  })
+  const opponent = useOpponent(races, roster)
+  /** 좁은 화면에서 'VS 상대'를 눌러 상대 로스터를 보고 있는지 */
+  const [viewOpponent, setViewOpponent] = useState(false)
+
+  /** 함께 띄울 수 있는 로스터: 지금 로스터가 아니고 종족을 고른 로스터. 상대로 정한 로스터를 맨 앞에 둔다 */
+  const candidates = store.rosters
+    .flatMap((r) => {
+      const rRace = races.find((x) => x.id === r.raceId)
+      const pickable = !r.opponentOnly || r.id === roster.opponentRosterId
+      return r.id !== roster.id && pickable && rRace ? [{ roster: r, race: rRace }] : []
+    })
+    .sort((a, b) => Number(b.roster.id === roster.opponentRosterId) - Number(a.roster.id === roster.opponentRosterId))
+
+  /** 넓은 화면이면 상대를 나란히 띄우고, 좁으면 화면을 상대 로스터로 바꾼다 */
+  const showOpponent = () => {
+    if (!opponent) return
+    if (wide) setPrefs((p) => ({ ...p, partnerId: opponent.roster.id }))
+    else setViewOpponent(true)
+  }
+  const subBarOf = (r: Roster) => (
+    <div className="game-ref-subbar">
+      <ScenarioBar races={races} roster={r} />
+      <OpponentBar races={races} roster={r} onShowOpponent={showOpponent} />
+    </div>
+  )
   const partner = candidates.find((c) => c.roster.id === prefs.partnerId)
   // 화면이 좁아지면(세로로 돌리는 등) 설정은 그대로 두고 지금 로스터만 보여준다
   const duoActive = wide && partner !== undefined
@@ -318,12 +344,22 @@ export function GameReferencePage({
   )
 
   if (!duoActive) {
+    const viewing = viewOpponent && opponent ? opponent : null
     return (
       <>
         <GameReferencePane
+          key={viewing ? viewing.roster.id : roster.id}
           races={races}
-          race={race}
-          roster={roster}
+          race={viewing ? viewing.race : race}
+          roster={viewing ? viewing.roster : roster}
+          showScore={!viewing}
+          subBar={
+            viewing ? (
+              <OpponentViewBar races={races} me={roster} onBack={() => setViewOpponent(false)} />
+            ) : (
+              subBarOf(roster)
+            )
+          }
           actions={
             <>
               {wide && (
@@ -366,7 +402,13 @@ export function GameReferencePage({
       </div>
       <div className="game-ref-duo-panes">
         {panes.map((p) => (
-          <GameReferencePane key={p.roster.id} races={races} race={p.race} roster={p.roster} />
+          <GameReferencePane
+            key={p.roster.id}
+            races={races}
+            race={p.race}
+            roster={p.roster}
+            subBar={p.roster.id === roster.id ? subBarOf(roster) : undefined}
+          />
         ))}
       </div>
       {picker}
