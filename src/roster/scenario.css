@@ -867,3 +867,8 @@
 .scenario-rolloff .dice-big {
   width: 84px;
 }
+
+.scenario-rolloff .scenario-rolloff-result {
+  margin: 10px 0 0;
+  text-align: center;
+}

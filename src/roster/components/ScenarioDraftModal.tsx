@@ -22,7 +22,7 @@ type Owner = 'me' | 'op'
 type Step = 'opponent' | 'setup' | 'mission' | 'battlefield' | 'done'
 const d6 = () => Math.floor(Math.random() * 6) + 1
 
-type DieRoll = { value: number; id: number }
+type DieRoll = { value: number | null; id: number }
 
 /** 굴림 대결(기본 규칙서 3.2) 주사위 칸. 굴린 결과만 그리고, 굴리기는 부모가 한다 (승자를 바로 골라 주려고) */
 function SetupRollOff({
@@ -32,16 +32,18 @@ function SetupRollOff({
 }: {
   rolls: [DieRoll, DieRoll]
   who: (o: Owner) => string
-  /** 0 = 나, 1 = 상대, 'both' = 둘 다 */
-  onRoll: (which: 0 | 1 | 'both') => void
+  /** 0 = 나, 1 = 상대 */
+  onRoll: (which: 0 | 1) => void
 }) {
   const t = useT()
   const owners: Owner[] = ['me', 'op']
   const [a, b] = rolls.map((r) => r.value)
   const result =
-    a === b
-      ? t('동점이에요. 다시 굴리세요.', 'Tie. Roll again.')
-      : t(`${who(a > b ? 'me' : 'op')} 승`, `${who(a > b ? 'me' : 'op')} win${a > b ? '' : 's'}`)
+    a === null || b === null
+      ? t('각자 자기 주사위를 눌러 굴리세요.', 'Each player taps their die to roll.')
+      : a === b
+        ? t('동점이에요. 각자 다시 굴리세요.', 'Tie. Each player rolls again.')
+        : t(`${who(a > b ? 'me' : 'op')} 승`, `${who(a > b ? 'me' : 'op')} win${a > b ? '' : 's'}`)
   return (
     <div className="scenario-rolloff">
       <div className="dice-rolloff-row">
@@ -58,12 +60,7 @@ function SetupRollOff({
           </div>
         ))}
       </div>
-      <div className="scenario-rolloff-foot">
-        <span className="scenario-rolloff-result">{result}</span>
-        <button type="button" className="btn" onClick={() => onRoll('both')}>
-          {t('다시 굴리기', 'Roll again')}
-        </button>
-      </div>
+      <p className="scenario-rolloff-result">{result}</p>
     </div>
   )
 }
@@ -126,18 +123,16 @@ export function ScenarioDraftModal({
   const who = (o: Owner) => (o === 'me' ? t('나', 'You') : t('상대', 'Opponent'))
   const other = (o: Owner): Owner => (o === 'me' ? 'op' : 'me')
   /** 굴림 대결 주사위를 굴리고, 승패가 나면 승자를 고른다 (동점이면 그대로 두고 다시 굴리게 한다) */
-  const rollOff = (which: 0 | 1 | 'both') => {
+  const rollOff = (which: 0 | 1) => {
     const prev: [DieRoll, DieRoll] = rolloff ?? [
-      { value: 1, id: 0 },
-      { value: 1, id: 0 },
+      { value: null, id: 0 },
+      { value: null, id: 0 },
     ]
-    const next = prev.map((r, i) => (which === 'both' || which === i ? { value: d6(), id: r.id + 1 } : r)) as [
-      DieRoll,
-      DieRoll,
-    ]
+    const next = prev.map((r, i) => (which === i ? { value: d6(), id: r.id + 1 } : r)) as [DieRoll, DieRoll]
     setRolloff(next)
-    if (next[0].value !== next[1].value) {
-      const o: Owner = next[0].value > next[1].value ? 'me' : 'op'
+    const [a, b] = next.map((r) => r.value)
+    if (a !== null && b !== null && a !== b) {
+      const o: Owner = a > b ? 'me' : 'op'
       if (winner !== o) resetDraftRows()
       setWinner(o)
     }
@@ -380,7 +375,16 @@ export function ScenarioDraftModal({
                   aria-label={t('주사위로 굴림 대결', 'Roll off with dice')}
                   title={t('주사위로 굴림 대결', 'Roll off with dice')}
                   aria-pressed={rolloff !== null}
-                  onClick={() => rollOff('both')}
+                  onClick={() =>
+                    setRolloff(
+                      rolloff
+                        ? null
+                        : [
+                            { value: null, id: 0 },
+                            { value: null, id: 0 },
+                          ],
+                    )
+                  }
                 >
                   <DiceIcon />
                 </button>
