@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Save, Swords } from 'lucide-react'
 import type { RaceData, Roster } from '../../types'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { useT } from '../../LangContext'
@@ -44,9 +45,10 @@ export function SharedRosterImportModal({
       {!pickMine ? (
         <div className="shared-import-choices">
           <button type="button" className="shared-import-choice" onClick={onSave}>
+            <Save className="shared-import-choice-icon" size={34} aria-hidden />
             <span className="shared-import-choice-title">{t('로스터로 저장', 'Save as roster')}</span>
             <span className="shared-import-choice-desc">
-              {t('내 로스터 목록에 추가합니다.', 'Adds it to your roster list.')}
+              {t('내 로스터 목록에 추가', 'Add to your roster list')}
             </span>
           </button>
           <button
@@ -55,14 +57,16 @@ export function SharedRosterImportModal({
             disabled={mine.length === 0}
             onClick={() => setPickMine(true)}
           >
-            <span className="shared-import-choice-title">{t('게임 모드에서 상대로 지정', 'Set as opponent in game mode')}</span>
+            <Swords className="shared-import-choice-icon" size={34} aria-hidden />
+            <span className="shared-import-choice-title">
+              {t('게임 모드에서', 'Set as opponent')}
+              <br />
+              {t('상대로 지정', 'in game mode')}
+            </span>
             <span className="shared-import-choice-desc">
               {mine.length === 0
-                ? t('상대로 지정하려면 종족을 고른 내 로스터가 있어야 합니다.', 'You need a roster with a race chosen first.')
-                : t(
-                    '내 로스터를 고르면 플레이 화면에서 상대로 등록합니다. 로스터 목록에는 추가하지 않아요.',
-                    "Pick your roster and this one becomes its opponent on the play screen. It isn't added to your roster list.",
-                  )}
+                ? t('종족을 고른 내 로스터가 먼저 필요해요', 'Needs a roster with a race first')
+                : t('내 로스터를 골라 바로 대전 (목록에는 추가 안 함)', "Pick your roster and play (not added to your list)")}
             </span>
           </button>
         </div>
