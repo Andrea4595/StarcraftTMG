@@ -6,6 +6,8 @@ import { RosterExportView, type ExportMode } from './RosterExportView'
 import { SimulatorExportGuide } from './SimulatorExportGuide'
 import { RosterShareModal } from './RosterShareModal'
 import { Tmg1SeedModal } from './Tmg1SeedModal'
+import { RosterTextModal } from './RosterTextModal'
+import '../rosterManage.css'
 import { buildSimulatorExport } from '../rosterCalc'
 import { useT } from '../../LangContext'
 
@@ -52,6 +54,7 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
   const [guideOpen, setGuideOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [seedOpen, setSeedOpen] = useState(false)
+  const [textOpen, setTextOpen] = useState(false)
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -158,6 +161,19 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
               }}
             />
             <div className="roster-export-choice-row">
+              <button
+                type="button"
+                className="roster-export-choice-option roster-export-choice-minor"
+                onClick={() => {
+                  setState(null)
+                  setTextOpen(true)
+                }}
+              >
+                <span className="roster-icon roster-export-choice-option-icon roster-icon-export-text" aria-hidden="true" />
+                <span className="roster-export-choice-option-title">{t('텍스트로 내보내기', 'Export as text')}</span>
+              </button>
+            </div>
+            <div className="roster-export-choice-row">
               <button type="button" className="roster-export-choice-option roster-export-choice-minor" onClick={downloadSimulatorData}>
                 <span className="roster-icon roster-export-choice-option-icon roster-icon-export-data" aria-hidden="true" />
                 <span className="roster-export-choice-option-title">{t('시뮬레이터 연동 데이터', 'Simulator data')}</span>
@@ -177,6 +193,8 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
       )}
 
       {shareOpen && <RosterShareModal roster={roster} onClose={() => setShareOpen(false)} />}
+
+      {textOpen && <RosterTextModal race={race} roster={roster} onClose={() => setTextOpen(false)} />}
 
       {seedOpen && <Tmg1SeedModal race={race} roster={roster} onClose={() => setSeedOpen(false)} />}
 

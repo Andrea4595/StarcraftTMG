@@ -1,0 +1,82 @@
+/* 로스터 관리 기능(텍스트 내보내기, 로스터 복제, 삭제 되돌리기)의 스타일. 공식 이미지 브랜치와 겹치지 않게 따로 둔다 */
+
+.roster-icon-export-text {
+  -webkit-mask-image: url('./assets/exportText.svg');
+  mask-image: url('./assets/exportText.svg');
+}
+
+.roster-text-export {
+  resize: none;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.roster-icon-copy {
+  width: 14px;
+  height: 14px;
+  -webkit-mask-image: url('./assets/copy.svg');
+  mask-image: url('./assets/copy.svg');
+}
+
+.roster-tab .roster-tab-duplicate {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 6px;
+  opacity: 0.8;
+}
+
+/* 지운 직후 화면 아래 가운데에 뜨는 되돌리기 안내. 모달(z-index 100~)보다는 아래에 둔다 */
+.roster-undo-toast {
+  position: fixed;
+  /* left:50% + transform이면 쓸 수 있는 폭이 화면 오른쪽 절반으로 줄어 글자가 잘린다 */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
+  /* 화면 하단 고정 바(.lang-toggle-bar, 높이 44px) 바로 위 */
+  bottom: calc(44px + 12px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  animation: roster-undo-toast-in 0.18s ease-out;
+}
+
+.roster-undo-toast-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-undo-toast-btn {
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+@keyframes roster-undo-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

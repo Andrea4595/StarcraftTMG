@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useReducer, useRef, useState, typ
 import { collection, doc, onSnapshot, setDoc, type DocumentData } from 'firebase/firestore'
 import type { GameScenario, GameScore, RaceData, Roster } from '../types'
 import { makeId } from './makeId'
+import { collectDeleted, duplicateName, duplicateRoster, restoreDeleted, type DeletedRosters } from './rosterManage'
 import { applyGameAction, isGameAction, mapUnitEntry, normalizeGameScore, type GameAction } from './gameState'
 import { pruneConsumedCards, syncSummonedUnits } from './rosterCalc'
 import { useAuth } from '../AuthContext'
@@ -37,6 +38,10 @@ type Action =
   /** uid: 지금 로그인 중인 계정. 이미 동기화 기록이 있으면 그 계정이 우선한다 */
   | { type: 'deleteRoster'; rosterId: string; uid: string | null }
   | { type: 'renameRoster'; rosterId: string; name: string }
+  /** 로스터를 복제해 바로 뒤에 넣고 선택한다 */
+  | { type: 'duplicateRoster'; rosterId: string; name: string }
+  /** 방금 지운 로스터를 되살린다 */
+  | { type: 'restoreDeleted'; deleted: DeletedRosters }
   | { type: 'selectRoster'; rosterId: string }
   | { type: 'setRosterRace'; rosterId: string; raceId: string }
   | { type: 'setFactionCard'; rosterId: string; factionCardId: string | null }
@@ -271,6 +276,17 @@ function reducer(state: State, action: Action): State {
     case 'deleteRoster':
       // 지운 로스터의 상대 전용 로스터도 함께 지운다
       return pruneOrphanOpponents(removeRoster(state, action.rosterId, action.uid), action.uid)
+    case 'duplicateRoster': {
+      const index = state.rosters.findIndex((r) => r.id === action.rosterId)
+      if (index === -1) return state
+      const copy = duplicateRoster(state.rosters[index], action.name)
+      const rosters = [...state.rosters.slice(0, index + 1), copy, ...state.rosters.slice(index + 1)]
+      return { ...state, rosters, activeRosterId: copy.id }
+    }
+    case 'restoreDeleted': {
+      const { rosters, activeId } = restoreDeleted(state.rosters, action.deleted)
+      return { ...state, rosters, activeRosterId: activeId }
+    }
     case 'renameRoster':
       return mapRoster(state, action.rosterId, (r) => ({ ...r, name: action.name }))
     case 'selectRoster':
@@ -462,6 +478,11 @@ interface RosterStore extends State {
   importRoster: (roster: Roster) => void
   importOpponent: (roster: Roster, forRosterId: string) => void
   deleteRoster: (rosterId: string) => void
+  /** 방금 지운 로스터. 되돌리기 안내를 띄우는 동안만 있다 (기기에만 두고 저장하지 않는다) */
+  lastDeleted: DeletedRosters | null
+  undoDelete: () => void
+  dismissDeleted: () => void
+  duplicateRoster: (rosterId: string) => void
   renameRoster: (rosterId: string, name: string) => void
   selectRoster: (rosterId: string) => void
   setRosterRace: (rosterId: string, raceId: string) => void
@@ -586,13 +607,30 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     }
   }, [state.pendingDeletes, uid])
 
+  const [lastDeleted, setLastDeleted] = useState<DeletedRosters | null>(null)
+
   const store: RosterStore = {
     ...state,
     activeRoster: state.rosters.find((r) => r.id === state.activeRosterId),
     createRoster: (name) => dispatch({ type: 'createRoster', name }),
     importRoster: (roster) => dispatch({ type: 'importRoster', roster }),
     importOpponent: (roster, forRosterId) => dispatch({ type: 'importOpponent', roster, forRosterId }),
-    deleteRoster: (rosterId) => dispatch({ type: 'deleteRoster', rosterId, uid }),
+    deleteRoster: (rosterId) => {
+      setLastDeleted(collectDeleted(state.rosters, rosterId))
+      dispatch({ type: 'deleteRoster', rosterId, uid })
+    },
+    lastDeleted,
+    undoDelete: () => {
+      if (!lastDeleted) return
+      dispatch({ type: 'restoreDeleted', deleted: lastDeleted })
+      setLastDeleted(null)
+    },
+    dismissDeleted: () => setLastDeleted(null),
+    duplicateRoster: (rosterId) => {
+      const source = state.rosters.find((r) => r.id === rosterId)
+      if (!source) return
+      dispatch({ type: 'duplicateRoster', rosterId, name: duplicateName(source.name, state.rosters.map((r) => r.name)) })
+    },
     renameRoster: (rosterId, name) => dispatch({ type: 'renameRoster', rosterId, name }),
     selectRoster: (rosterId) => dispatch({ type: 'selectRoster', rosterId }),
     setRosterRace: (rosterId, raceId) => dispatch({ type: 'setRosterRace', rosterId, raceId }),
