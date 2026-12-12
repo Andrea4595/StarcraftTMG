@@ -1,0 +1,379 @@
+/* ── 게임 종료(전적 기록) 창 ── */
+.game-end-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.game-end-vp {
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.game-end-scenario {
+  font-size: 13px;
+  color: var(--text);
+  text-align: center;
+}
+
+/* 좁은 창에서는 라벨 아래로 버튼 줄을 꽉 채운다 */
+.modal-panel .game-end-summary ~ .scenario-draft-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.game-end-summary ~ .scenario-draft-field .scenario-seg {
+  display: flex;
+}
+
+.game-end-summary ~ .scenario-draft-field .scenario-seg-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 6px;
+}
+
+.scenario-seg-btn.game-end-result-win.scenario-seg-btn-on {
+  background: #16a34a;
+}
+
+.scenario-seg-btn.game-end-result-loss.scenario-seg-btn-on {
+  background: #dc2626;
+}
+
+.scenario-seg-btn.game-end-result-draw.scenario-seg-btn-on {
+  background: #6b7280;
+}
+
+.game-end-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 15px;
+}
+
+.game-end-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.game-end-check input {
+  margin-top: 2px;
+  flex: none;
+}
+
+.game-end-hint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* ── 전적 창 ── */
+.btn.game-history-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.game-history-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.game-history-filter-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.game-history-filter .scenario-seg {
+  display: flex;
+}
+
+.game-history-filter .scenario-seg-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px;
+  font-size: 13px;
+}
+
+.game-history-stats {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+
+.game-history-stats th,
+.game-history-stats td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.game-history-stats th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.game-history-stats td {
+  text-align: right;
+}
+
+.game-history-stats-total th,
+.game-history-stats-total td {
+  font-weight: 800;
+}
+
+.game-history-tally {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.game-history-result-win {
+  color: #16a34a;
+}
+
+.game-history-result-draw {
+  color: var(--text);
+}
+
+.game-history-result-loss {
+  color: #dc2626;
+}
+
+.game-history-rate {
+  display: inline-block;
+  min-width: 44px;
+  margin-left: 10px;
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.game-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.game-history-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.game-history-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.game-history-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-history-item-opponent {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.game-history-item-sub {
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-history-item-vp {
+  flex: none;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-history-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.game-history-badge-win {
+  background: #16a34a;
+}
+
+.game-history-badge-draw {
+  background: #6b7280;
+}
+
+.game-history-badge-loss {
+  background: #dc2626;
+}
+
+/* ── 기록 한 판 상세 ── */
+.game-history-detail-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-history-versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.game-history-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-top-width: 4px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.game-history-side-red {
+  border-top-color: #dc2626;
+}
+
+.game-history-side-blue {
+  border-top-color: #2563eb;
+}
+
+.game-history-side-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.game-history-side-color {
+  font-weight: 500;
+}
+
+.game-history-side-name {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-history-side-race {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.game-history-side-vp {
+  margin-top: 4px;
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+
+.game-history-scenario {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin: 14px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.game-history-scenario-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.game-history-muted {
+  font-weight: 400;
+  color: var(--text);
+}
+
+.game-history-rounds {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.game-history-rounds th,
+.game-history-rounds td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.game-history-rounds th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.game-history-rounds td {
+  color: var(--text-h);
+}
+
+.game-history-rounds tfoot td {
+  font-weight: 800;
+  border-bottom: none;
+}
+
+.btn.game-history-delete-armed {
+  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
+}

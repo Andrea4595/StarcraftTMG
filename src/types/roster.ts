@@ -97,3 +97,25 @@ export interface Roster {
    */
   updatedAt?: number
 }
+
+export type GameResult = 'win' | 'loss' | 'draw'
+
+/** 끝난 게임 한 판의 기록 (전적). 로스터와 따로 저장하며, 만든 뒤로는 바꾸지 않는다 */
+export interface GameRecord {
+  id: string
+  /** 게임을 끝내고 기록한 시각(ms) */
+  endedAt: number
+  result: GameResult
+  /** 기록할 때의 내 로스터 이름·종족·진영 카드 (로스터가 나중에 바뀌거나 지워져도 남도록 복사해 둔다) */
+  myRosterName: string
+  myRaceId: string
+  myFactionCardId?: string
+  mineralCap: number
+  opponent: { raceId?: string; name?: string; factionCardId?: string }
+  missionId?: string
+  battlefieldId?: string
+  color?: 'red' | 'blue'
+  rounds: RoundScore[]
+  myVp: number
+  opponentVp: number
+}
