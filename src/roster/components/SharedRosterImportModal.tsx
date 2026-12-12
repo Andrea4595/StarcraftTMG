@@ -1,70 +1,86 @@
+import { useState } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
+import { listedRosters } from '../opponent'
 import { Modal } from './Modal'
 import { RosterPickList } from './OpponentBar'
 
 /**
- * 공유 링크로 로스터를 추가한 뒤 띄우는 창. 상대가 보낸 링크면 여기서 내 로스터를 골라 바로 대전(플레이 화면)을 시작한다:
- * 고른 내 로스터의 상대로 받은 로스터를 정하고 플레이 화면을 연다. 그냥 로스터만 받으려면 닫으면 된다.
+ * 공유 링크를 열었을 때 받은 로스터를 어떻게 쓸지 고르는 창.
+ * - 로스터로 저장: 예전처럼 내 로스터 목록에 추가한다
+ * - 게임 모드에서 상대로 지정: 내 로스터를 고르면 받은 로스터를 그 상대로 두고(로스터 목록에는 안 보인다) 플레이 화면을 연다
  */
 export function SharedRosterImportModal({
   races,
-  imported,
-  onStartGame,
+  shared,
+  onSave,
+  onSetOpponent,
   onClose,
 }: {
   races: RaceData[]
-  imported: { id: string; name: string; raceId: string | null }
+  shared: Roster
+  onSave: () => void
   /** 고른 내 로스터 id. 상대 지정과 플레이 화면 열기는 부르는 쪽이 한다 */
-  onStartGame: (myRosterId: string) => void
+  onSetOpponent: (myRosterId: string) => void
   onClose: () => void
 }) {
   const store = useRosterStore()
   const t = useT()
-  const importedRace = races.find((r) => r.id === imported.raceId)
-  const mine = store.rosters.flatMap((r) => {
+  const [pickMine, setPickMine] = useState(false)
+  const sharedRace = races.find((r) => r.id === shared.raceId)
+  const mine = listedRosters(store.rosters).flatMap((r) => {
     const rRace = races.find((x) => x.id === r.raceId)
-    return r.id !== imported.id && rRace ? [{ roster: r as Roster, race: rRace }] : []
+    return rRace ? [{ roster: r, race: rRace }] : []
   })
-  const raceLabel = importedRace ? ` (${t(raceNameLabel(importedRace.name, 'ko'), importedRace.name)})` : ''
+  const raceLabel = sharedRace ? ` (${t(raceNameLabel(sharedRace.name, 'ko'), sharedRace.name)})` : ''
 
   return (
-    <Modal
-      title={t('공유받은 로스터', 'Shared Roster')}
-      onClose={onClose}
-      className="modal-panel-narrow"
-      footer={
-        <div className="scenario-draft-footer">
-          <button type="button" className="btn shared-import-only" onClick={onClose}>
-            {t('로스터만 추가하기', 'Just add the roster')}
+    <Modal title={t('공유받은 로스터', 'Shared Roster')} onClose={onClose} className="modal-panel-narrow">
+      <div className="shared-import-name">
+        {t(`'${shared.name}'${raceLabel} 로스터를 받았습니다.`, `You received the roster '${shared.name}'${raceLabel}.`)}
+      </div>
+      {!pickMine ? (
+        <div className="shared-import-choices">
+          <button type="button" className="shared-import-choice" onClick={onSave}>
+            <span className="shared-import-choice-title">{t('로스터로 저장', 'Save as roster')}</span>
+            <span className="shared-import-choice-desc">
+              {t('내 로스터 목록에 추가합니다.', 'Adds it to your roster list.')}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="shared-import-choice"
+            disabled={mine.length === 0}
+            onClick={() => setPickMine(true)}
+          >
+            <span className="shared-import-choice-title">{t('게임 모드에서 상대로 지정', 'Set as opponent in game mode')}</span>
+            <span className="shared-import-choice-desc">
+              {mine.length === 0
+                ? t('상대로 지정하려면 종족을 고른 내 로스터가 있어야 합니다.', 'You need a roster with a race chosen first.')
+                : t(
+                    '내 로스터를 고르면 플레이 화면에서 상대로 등록합니다. 로스터 목록에는 추가하지 않아요.',
+                    "Pick your roster and this one becomes its opponent on the play screen. It isn't added to your roster list.",
+                  )}
+            </span>
           </button>
         </div>
-      }
-    >
-      <div className="roster-export-status">
-        {t(`'${imported.name}'${raceLabel} 로스터를 추가했습니다.`, `Added the shared roster '${imported.name}'${raceLabel}.`)}
-      </div>
-      <div className="shared-import-battle">
-        <div className="scenario-draft-instruction">{t('이 로스터와 대전하기', 'Play against this roster')}</div>
-        <div className="scenario-draft-sub">
-          {t(
-            '내 로스터를 고르면 받은 로스터를 상대로 정하고 바로 플레이 화면을 엽니다. 상대가 고른 임무·전장 카드는 게임 준비 드래프트에 자동으로 불러옵니다.',
-            "Pick your roster to set this one as your opponent and open the play screen. Their mission and deployment cards are loaded into the game setup draft.",
-          )}
-        </div>
-        {mine.length === 0 ? (
-          <div className="game-ref-empty">
+      ) : (
+        <div className="shared-import-battle">
+          <div className="scenario-draft-instruction">{t('대전할 내 로스터', 'Your roster')}</div>
+          <div className="scenario-draft-sub">
             {t(
-              '대전할 내 로스터가 없습니다. 로스터를 만들고 종족을 고른 뒤 플레이 화면의 "+ 상대"로 정할 수 있어요.',
-              'You have no roster to play with. Create one, choose its race, then set the opponent with "+ Opponent" on the play screen.',
+              '상대가 고른 임무·전장 카드는 게임 준비 드래프트에 자동으로 불러옵니다.',
+              "Their mission and deployment cards are loaded into the game setup draft.",
             )}
           </div>
-        ) : (
-          <RosterPickList items={mine} onPick={onStartGame} />
-        )}
-      </div>
+          <RosterPickList items={mine} onPick={onSetOpponent} />
+          <button type="button" className="btn shared-import-back" onClick={() => setPickMine(false)}>
+            {t('← 뒤로', '← Back')}
+          </button>
+        </div>
+      )}
     </Modal>
   )
 }

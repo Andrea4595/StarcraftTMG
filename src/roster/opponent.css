@@ -94,7 +94,6 @@
 }
 
 .shared-import-battle {
-  margin-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -104,7 +103,55 @@
   margin-top: 4px;
 }
 
-.btn.shared-import-only {
+/* 공유 링크를 열었을 때 '로스터로 저장' / '게임 모드에서 상대로 지정' 고르기 */
+.shared-import-name {
+  font-size: 14px;
+  color: var(--text-h);
+  margin-bottom: 14px;
+}
+
+.shared-import-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shared-import-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   width: 100%;
-  justify-content: center;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shared-import-choice:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.shared-import-choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.shared-import-choice-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.shared-import-choice-desc {
+  font-size: 13px;
+}
+
+.btn.shared-import-back {
+  align-self: flex-start;
+  margin-top: 4px;
 }

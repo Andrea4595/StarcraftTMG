@@ -9,3 +9,8 @@ export function useOpponent(races: RaceData[], roster: Roster): { roster: Roster
   const race = races.find((r) => r.id === opponent?.raceId)
   return opponent && race ? { roster: opponent, race } : undefined
 }
+
+/** 로스터 목록에 보이는 로스터 (상대 전용 로스터 제외) */
+export function listedRosters(rosters: Roster[]): Roster[] {
+  return rosters.filter((r) => !r.opponentOnly)
+}

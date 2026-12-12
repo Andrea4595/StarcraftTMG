@@ -97,7 +97,10 @@ export function ScenarioDraftModal({
   /** 상대 카드로 불러올 수 있는 로스터: 지금 로스터가 아니고 임무 2장·전장 2장을 다 고른 로스터. 상대로 정한 로스터가 맨 앞 */
   const candidates = store.rosters
     .filter(
-      (r) => r.id !== roster.id && (r.missionCardIds ?? []).length === 2 && (r.battlefieldCardIds ?? []).length === 2,
+      (r) =>
+        r.id !== roster.id &&
+        (!r.opponentOnly || r.id === roster.opponentRosterId) &&
+        (r.missionCardIds ?? []).length === 2 && (r.battlefieldCardIds ?? []).length === 2,
     )
     .sort((a, b) => Number(b.id === roster.opponentRosterId) - Number(a.id === roster.opponentRosterId))
   /** 플레이 화면에서 상대로 정한 로스터(보통 상대의 공유 링크로 받은 것)가 카드를 다 골랐으면 처음부터 그 카드를 불러 둔다 */

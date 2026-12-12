@@ -52,7 +52,9 @@ export function OpponentPickerModal({
   const t = useT()
   const candidates = store.rosters.flatMap((r) => {
     const rRace = races.find((x) => x.id === r.raceId)
-    return r.id !== roster.id && rRace ? [{ roster: r, race: rRace }] : []
+    // 다른 로스터의 상대 전용 로스터는 고를 수 없다
+    const pickable = !r.opponentOnly || r.id === roster.opponentRosterId
+    return r.id !== roster.id && pickable && rRace ? [{ roster: r, race: rRace }] : []
   })
   return (
     <Modal title={t('상대 로스터 고르기', 'Choose opponent roster')} onClose={onClose} className="modal-panel-narrow">

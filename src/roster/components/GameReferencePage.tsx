@@ -285,7 +285,8 @@ export function GameReferencePage({
   const candidates = store.rosters
     .flatMap((r) => {
       const rRace = races.find((x) => x.id === r.raceId)
-      return r.id !== roster.id && rRace ? [{ roster: r, race: rRace }] : []
+      const pickable = !r.opponentOnly || r.id === roster.opponentRosterId
+      return r.id !== roster.id && pickable && rRace ? [{ roster: r, race: rRace }] : []
     })
     .sort((a, b) => Number(b.roster.id === roster.opponentRosterId) - Number(a.roster.id === roster.opponentRosterId))
 
