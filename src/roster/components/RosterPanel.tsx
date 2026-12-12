@@ -28,6 +28,7 @@ import { UnitConfigureView } from './UnitConfigureView'
 import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { RosterWarnings } from './RosterWarnings'
+import { rosterTarget } from '../rosterTargets'
 import { OwnedModelsCheck } from './OwnedModelsCheck'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
@@ -353,13 +354,15 @@ function RosterPanelBody({
         <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
       </div>
       <div className="roster-resource-cp-row">
-        <BudgetGauge
-          label={t('가스', 'Gas')}
-          kind="gas"
-          total={gasTotal}
-          cap={gasCap}
-          segments={gasGaugeSegments(race, roster, localize)}
-        />
+        <div className="roster-target-wrap" data-roster-target={rosterTarget.gas}>
+          <BudgetGauge
+            label={t('가스', 'Gas')}
+            kind="gas"
+            total={gasTotal}
+            cap={gasCap}
+            segments={gasGaugeSegments(race, roster, localize)}
+          />
+        </div>
         <span className="roster-cp-badge">
           <span className="roster-cp-badge-icon" />
           {resourceTotal}
@@ -371,6 +374,7 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-clickable"
             role="button"
             tabIndex={0}
+            data-roster-target={rosterTarget.faction}
             onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
@@ -404,6 +408,7 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-faction-empty roster-tactical-chip-clickable"
             role="button"
             tabIndex={0}
+            data-roster-target={rosterTarget.faction}
             onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
@@ -419,6 +424,7 @@ function RosterPanelBody({
               className="roster-tactical-chip roster-tactical-chip-group roster-tactical-chip-clickable"
               role="button"
               tabIndex={0}
+              data-roster-target={rosterTarget.group}
               onClick={() => setModal({ kind: 'group' })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'group' })
@@ -441,6 +447,7 @@ function RosterPanelBody({
               className="roster-tactical-chip roster-tactical-chip-faction-empty roster-tactical-chip-group-empty roster-tactical-chip-clickable"
               role="button"
               tabIndex={0}
+              data-roster-target={rosterTarget.group}
               onClick={() => setModal({ kind: 'group' })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'group' })
@@ -460,6 +467,7 @@ function RosterPanelBody({
               key={id}
               role="button"
               tabIndex={0}
+              data-roster-target={rosterTarget.card(id)}
               onClick={() => setModal({ kind: 'tactical', focusCardId: id })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'tactical', focusCardId: id })
@@ -508,19 +516,23 @@ function RosterPanelBody({
           </div>
           <div className="roster-sticky-summary">
             <div className="roster-resource-row">
-              <BudgetGauge
-                label={t('광물', 'Minerals')}
-                kind="mineral"
-                total={mineralTotal}
-                cap={roster.mineralCap}
-                segments={mineralGaugeSegments(race, roster, localize)}
-              />
+              <div className="roster-target-wrap" data-roster-target={rosterTarget.mineral}>
+                <BudgetGauge
+                  label={t('광물', 'Minerals')}
+                  kind="mineral"
+                  total={mineralTotal}
+                  cap={roster.mineralCap}
+                  segments={mineralGaugeSegments(race, roster, localize)}
+                />
+              </div>
               <span className="roster-cp-badge roster-cp-badge-supply">
                 <span className="roster-cp-badge-icon" />
                 {supplyTotal}
               </span>
             </div>
-            <SlotUsageRow slotUsage={slotUsage} />
+            <div className="roster-target-wrap" data-roster-target={rosterTarget.slots}>
+              <SlotUsageRow slotUsage={slotUsage} />
+            </div>
           </div>
           <div className="roster-unit-list">
             {roster.units.length === 0 && <div className="roster-empty">{t('유닛을 추가하세요.', 'Add units.')}</div>}
@@ -528,15 +540,20 @@ function RosterPanelBody({
               const unit = findUnit(race, entry.unitId)
               if (!unit) return null
               return (
-                <UnitEntryRow
+                <div
                   key={entry.id}
-                  race={race}
-                  roster={roster}
-                  unit={unit}
-                  entry={entry}
-                  onShowDetail={() => setModal({ kind: 'unit-detail', entryId: entry.id })}
-                  onSelectAbility={onSelectAbility}
-                />
+                  className="roster-target-wrap"
+                  data-roster-target={`${rosterTarget.unit(unit.id)} ${rosterTarget.unitType(unit.type)}`}
+                >
+                  <UnitEntryRow
+                    race={race}
+                    roster={roster}
+                    unit={unit}
+                    entry={entry}
+                    onShowDetail={() => setModal({ kind: 'unit-detail', entryId: entry.id })}
+                    onSelectAbility={onSelectAbility}
+                  />
+                </div>
               )
             })}
             <button type="button" className="btn btn-block" onClick={() => setModal({ kind: 'unit-add' })}>

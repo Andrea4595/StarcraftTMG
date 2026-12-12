@@ -79,3 +79,78 @@
     color: #16171d;
   }
 }
+
+/* 누르면 문제가 된 유닛·카드로 스크롤하는 항목 이름 (rosterTargets.ts) */
+.roster-warnings-jump {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.roster-warnings-jump .roster-warnings-label {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+.roster-warnings-jump-arrow {
+  margin-left: 4px;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+/* 경고가 가리킬 요소를 감싸는 래퍼: 자리를 차지하지 않아 기존 배치를 그대로 둔다 */
+.roster-target-wrap {
+  display: contents;
+}
+
+/* 경고를 눌러 찾아간 유닛·카드·게이지를 잠깐 빨갛게 깜박인다 */
+.roster-target-flash {
+  animation: roster-target-flash 1.8s ease-out;
+}
+
+@keyframes roster-target-flash {
+  0%,
+  40% {
+    box-shadow:
+      0 0 0 2px #dc2626,
+      0 0 0 6px rgba(248, 113, 113, 0.35);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(220, 38, 38, 0),
+      0 0 0 6px rgba(248, 113, 113, 0);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .roster-warnings-jump-arrow {
+    color: #f87171;
+  }
+
+  @keyframes roster-target-flash {
+    0%,
+    40% {
+      box-shadow:
+        0 0 0 2px #f87171,
+        0 0 0 6px rgba(248, 113, 113, 0.3);
+    }
+    100% {
+      box-shadow:
+        0 0 0 2px rgba(248, 113, 113, 0),
+        0 0 0 6px rgba(248, 113, 113, 0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roster-target-flash {
+    animation: none;
+    box-shadow: 0 0 0 2px #dc2626;
+  }
+}
