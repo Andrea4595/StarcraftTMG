@@ -7,6 +7,7 @@ import { RosterExportButton } from './RosterExportButton'
 import { CreditButton } from './CreditButton'
 import { FaqButton } from '../../components/FaqModal'
 import { AuthButton } from './AuthButton'
+import { GameHistoryButton } from './GameHistory'
 import { useT } from '../../LangContext'
 import { RosterUndoToast } from './RosterUndoToast'
 import '../rosterManage.css'
@@ -96,6 +97,7 @@ export function RosterSwitcher({
           </>
         )}
 
+        <GameHistoryButton />
         <FaqButton />
         <CreditButton />
         <AuthButton />

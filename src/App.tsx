@@ -4,6 +4,7 @@ import { zerg } from './data/zerg'
 import { protoss } from './data/protoss'
 import { RosterProvider } from './roster/RosterContext'
 import { RosterBuilderPage } from './roster/RosterBuilderPage'
+import { GameRecordsProvider } from './roster/gameRecords'
 import { LangProvider } from './LangContext'
 import { AuthProvider } from './AuthContext'
 import { LangToggleBar } from './components/LangToggleBar'
@@ -16,7 +17,9 @@ function App() {
     <LangProvider>
       <AuthProvider>
         <RosterProvider>
-          <RosterBuilderPage races={RACES} />
+          <GameRecordsProvider>
+            <RosterBuilderPage races={RACES} />
+          </GameRecordsProvider>
         </RosterProvider>
       </AuthProvider>
       <LangToggleBar />

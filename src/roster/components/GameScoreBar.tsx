@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { GameScore, RaceData, Roster, RoundPoints, RoundScore } from '../../types'
+import type { GameResult, GameScore, RaceData, Roster, RoundPoints, RoundScore } from '../../types'
+import { GameEndModal } from './GameEndModal'
 import { gameScoreTotals, pointsTotal, roundScoreAt, withRoundPoints } from '../gameState'
 import {
   COLOR_LABEL,
@@ -87,7 +88,18 @@ function scoreForMission(roster: Roster, side: MissionSide | undefined): GameSco
 /** 임무를 정하지 않았을 때 보여 줄 라운드 칸 수. 대부분의 임무가 5라운드다 (기본 규칙서 5.5 게임 길이) */
 const DEFAULT_LENGTH = 5
 
-function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
+function ScoreModal({
+  race,
+  roster,
+  onClose,
+  onEndGame,
+}: {
+  race: RaceData
+  roster: Roster
+  onClose: () => void
+  /** '게임 종료'를 눌렀을 때. 이번 게임의 결과를 기록하는 창을 연다 */
+  onEndGame: (score: GameScore, suggested: GameResult) => void
+}) {
   const store = useRosterStore()
   const localize = useLocalize()
   const t = useT()
@@ -109,6 +121,9 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
   const diff = Math.abs(totals.me.total - totals.opponent.total)
   const specialWinReached = lead !== null && diff >= lead
   const isFinalRound = length !== undefined && score.round >= length
+  // 기록 창에 미리 골라 둘 결과: 승점이 높은 쪽이 승리 (특수 승리 조건도 승점이 앞선 쪽이 이긴다)
+  const suggestedResult: GameResult =
+    totals.me.total > totals.opponent.total ? 'win' : totals.me.total < totals.opponent.total ? 'loss' : 'draw'
 
   const players: { key: keyof RoundScore; name: string; color?: PlayerColor }[] = [
     { key: 'me', name: t('나', 'You'), color: myColor },
@@ -126,14 +141,24 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
       className="modal-panel-narrow"
       footer={
         <div className="scenario-draft-footer">
-          <button
-            type="button"
-            className="btn scenario-draft-next"
-            disabled={isFinalRound}
-            onClick={() => save({ ...score, round: score.round + 1 })}
-          >
-            {t('다음 라운드', 'Next round')}
-          </button>
+          {isFinalRound ? (
+            <button type="button" className="btn scenario-draft-next" onClick={() => onEndGame(score, suggestedResult)}>
+              {t('게임 종료', 'End game')}
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn scenario-redo-btn" onClick={() => onEndGame(score, suggestedResult)}>
+                {t('게임 종료', 'End game')}
+              </button>
+              <button
+                type="button"
+                className="btn scenario-draft-next"
+                onClick={() => save({ ...score, round: score.round + 1 })}
+              >
+                {t('다음 라운드', 'Next round')}
+              </button>
+            </>
+          )}
         </div>
       }
     >
@@ -290,9 +315,10 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
  * 플레이 모드 헤더의 라운드·승점 요약 줄. 누르면 라운드와 양쪽 승점을 바꾸는 창을 연다.
  * 임무를 정했으면 게임 길이와 이번 라운드의 보급품 한도(최종 라운드는 무제한)도 함께 보여 준다.
  */
-export function GameScoreBar({ race, roster }: { race: RaceData; roster: Roster }) {
+export function GameScoreBar({ races, race, roster }: { races: RaceData[]; race: RaceData; roster: Roster }) {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const [ending, setEnding] = useState<{ score: GameScore; suggested: GameResult } | null>(null)
   const side = missionSideOf(roster)
   const score = scoreForMission(roster, side)
   const limit = side ? supplyLimitForRound(side, score.round) : undefined
@@ -326,7 +352,27 @@ export function GameScoreBar({ race, roster }: { race: RaceData; roster: Roster 
           </span>
         </span>
       </button>
-      {open && <ScoreModal race={race} roster={roster} onClose={() => setOpen(false)} />}
+      {open && (
+        <ScoreModal
+          race={race}
+          roster={roster}
+          onClose={() => setOpen(false)}
+          onEndGame={(score, suggested) => setEnding({ score, suggested })}
+        />
+      )}
+      {ending && (
+        <GameEndModal
+          races={races}
+          roster={roster}
+          score={ending.score}
+          suggested={ending.suggested}
+          onClose={() => setEnding(null)}
+          onSaved={() => {
+            setEnding(null)
+            setOpen(false)
+          }}
+        />
+      )}
     </>
   )
 }

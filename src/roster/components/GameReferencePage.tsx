@@ -157,7 +157,7 @@ function GameReferencePane({
           </div>
         </div>
         {subBar ?? <ScenarioBar races={races} roster={roster} />}
-        {showScore && <GameScoreBar race={race} roster={roster} />}
+        {showScore && <GameScoreBar races={races} race={race} roster={roster} />}
       </div>
 
       {/*
