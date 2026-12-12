@@ -75,6 +75,15 @@ function Stepper({
   )
 }
 
+/**
+ * 화면에 쓸 라운드·승점. 임무를 정했으면 그 게임 길이 안으로 맞춘다(임무를 바꿔 길이가 줄었을 때 넘치는 라운드는 버린다)
+ */
+function scoreForMission(roster: Roster, side: MissionSide | undefined): GameScore {
+  const score = roster.gameScore ?? DEFAULT_SCORE
+  if (!side) return score
+  return { round: Math.min(score.round, side.length), rounds: score.rounds.slice(0, side.length) }
+}
+
 /** 임무를 정하지 않았을 때 보여 줄 라운드 칸 수. 대부분의 임무가 5라운드다 (기본 규칙서 5.5 게임 길이) */
 const DEFAULT_LENGTH = 5
 
@@ -82,14 +91,15 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
   const store = useRosterStore()
   const localize = useLocalize()
   const t = useT()
-  const score = roster.gameScore ?? DEFAULT_SCORE
   const side = missionSideOf(roster)
+  const score = scoreForMission(roster, side)
   const myColor: PlayerColor | undefined = roster.scenario?.color
   const opponentColor: PlayerColor | undefined = myColor && (myColor === 'red' ? 'blue' : 'red')
   const save = (next: GameScore) => store.setGameScore(roster.id, next)
 
   const length = side?.length
-  const boxCount = Math.max(length ?? DEFAULT_LENGTH, score.round, score.rounds.length)
+  // 임무를 정했으면 게임 길이만큼 고정, 아니면 5칸에서 시작해 다음 라운드로 넘어갈 때 늘어난다
+  const boxCount = length ?? Math.max(DEFAULT_LENGTH, score.round, score.rounds.length)
   const index = score.round - 1
   const current = roundScoreAt(score, index)
   const totals = gameScoreTotals(score)
@@ -98,8 +108,7 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
   const lead = side ? specialWinLead(side) : null
   const diff = Math.abs(totals.me.total - totals.opponent.total)
   const specialWinReached = lead !== null && diff >= lead
-  const isFinalRound = length !== undefined && score.round === length
-  const beyondLength = length !== undefined && score.round > length
+  const isFinalRound = length !== undefined && score.round >= length
 
   const players: { key: keyof RoundScore; name: string; color?: PlayerColor }[] = [
     { key: 'me', name: t('나', 'You'), color: myColor },
@@ -120,6 +129,7 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
           <button
             type="button"
             className="btn scenario-draft-next"
+            disabled={isFinalRound}
             onClick={() => save({ ...score, round: score.round + 1 })}
           >
             {t('다음 라운드', 'Next round')}
@@ -127,8 +137,8 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
         </div>
       }
     >
-      {/* 라운드 칸: 게임 길이만큼 놓고, 칸마다 그 라운드에 양쪽이 얻은 승점을 보여 준다. 메모용이라 어느 칸이든 눌러 오가며,
-          다음 라운드로 게임 길이를 넘기면 칸이 늘어난다 (한 줄에 6칸까지, 넘치면 다음 줄) */}
+      {/* 라운드 칸: 게임 길이만큼 놓고, 칸마다 그 라운드에 양쪽이 얻은 승점을 보여 준다. 메모용이라 어느 칸이든 눌러 오간다.
+          임무가 없으면 다음 라운드로 칸이 늘어난다 (한 줄에 6칸까지, 넘치면 다음 줄) */}
       <div className="game-score-rounds" style={{ gridTemplateColumns: `repeat(${Math.min(boxCount, 6)}, 1fr)` }}>
         {Array.from({ length: boxCount }, (_, i) => {
           const r = roundScoreAt(score, i)
@@ -153,11 +163,7 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
       </div>
 
       <div className="game-score-note">
-        {side && beyondLength ? (
-          <span className="game-score-note-sub">
-            {t(`게임 길이(${side.length}라운드)를 넘긴 라운드입니다.`, `Past the game length (${side.length} rounds).`)}
-          </span>
-        ) : side ? (
+        {side ? (
           limit === null ? (
             <>
               <strong>{t('최종 라운드', 'Final round')}</strong>
@@ -287,8 +293,8 @@ function ScoreModal({ race, roster, onClose }: { race: RaceData; roster: Roster;
 export function GameScoreBar({ race, roster }: { race: RaceData; roster: Roster }) {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const score = roster.gameScore ?? DEFAULT_SCORE
   const side = missionSideOf(roster)
+  const score = scoreForMission(roster, side)
   const limit = side ? supplyLimitForRound(side, score.round) : undefined
   const over = limit !== undefined && limit !== null && deployedSupply(race, roster) > limit
   const myColor = roster.scenario?.color
