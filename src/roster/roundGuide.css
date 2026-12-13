@@ -1,0 +1,207 @@
+/* ── 라운드·승점 줄과 그 옆 ? 버튼 ── */
+.game-score-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.round-guide-btn {
+  flex: 0 0 auto;
+  width: 36px;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ── 라운드 진행 안내 창 ── */
+.round-guide-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.round-guide-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-height: 44px;
+  padding: 4px 2px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.round-guide-tab-num {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.round-guide-tab.is-active {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.round-guide-phase-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.round-guide-phase-title .rule-ref-btn {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.round-guide-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.round-guide-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.round-guide-item:last-child {
+  border-bottom: none;
+}
+
+.round-guide-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.round-guide-item-text {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.round-guide-item-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+/* 라운드 시작·종료 시 항목 아래 '이번 게임에서 처리할 것' 상자.
+   줄마다 왼쪽 색 띠와 아이콘으로 출처를 나눈다: 임무 = 보라(앱 강조색), 전술 카드 = 노랑, 유닛 = 파랑 */
+.round-guide-mine {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.round-guide-mine-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.round-guide-mine-empty {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.round-guide-mine-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.round-guide-mine-item {
+  --kind-color: var(--accent);
+  margin-top: 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--kind-color);
+}
+
+.round-guide-mine-card {
+  --kind-color: #f0b429;
+}
+
+.round-guide-mine-unit {
+  --kind-color: #3b82f6;
+}
+
+.round-guide-mine-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.round-guide-mine-icon {
+  display: inline-flex;
+  color: var(--kind-color);
+}
+
+.round-guide-mine-icon .scenario-icon {
+  color: inherit;
+}
+
+.round-guide-mine-source {
+  color: var(--kind-color);
+}
+
+.round-guide-mine-count {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.round-guide-mine-ability {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.round-guide-mine-text {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-line;
+}
+
+.round-guide-mine-text strong {
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+/* 밝은 화면에서 노랑 글자는 잘 안 보여 진하게 */
+@media (prefers-color-scheme: light) {
+  .round-guide-mine-card .round-guide-mine-source,
+  .round-guide-mine-card .round-guide-mine-icon {
+    color: #b7791f;
+  }
+}
