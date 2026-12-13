@@ -129,6 +129,29 @@
   font-size: 13px;
 }
 
+.game-history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.game-history-chip {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.game-history-chip-on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .game-history-stats {
   width: 100%;
   border-collapse: collapse;
@@ -350,6 +373,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.game-history-scenario-item:hover {
+  border-color: var(--accent);
+}
+
+.game-history-scenario-more {
+  opacity: 0.6;
 }
 
 .game-history-muted {

@@ -8,6 +8,7 @@ import {
   findMissionCard,
   scaleForMineralCap,
   type EngagementScale,
+  type PlayerColor,
 } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
@@ -24,10 +25,13 @@ export type ScenarioDetail = { kind: ScenarioKind; id: string }
 export function ScenarioDetailModal({
   detail,
   scale,
+  myColor,
   onClose,
 }: {
   detail: ScenarioDetail
   scale: EngagementScale
+  /** 색상이 정해진 게임이면 전장 영향권에 나/상대를 표시한다 */
+  myColor?: PlayerColor
   onClose: () => void
 }) {
   const localize = useLocalize()
@@ -46,7 +50,7 @@ export function ScenarioDetailModal({
   const other: EngagementScale = scale === 'standard' ? 'skirmish' : 'standard'
   return (
     <Modal title={t('전장 카드', 'Deployment Card')} onClose={onClose} className="modal-panel-narrow">
-      <BattlefieldCardView card={card} scale={scale} />
+      <BattlefieldCardView card={card} scale={scale} myColor={myColor} />
       <div className="scenario-other-side">
         {t('뒷면', 'Other side')} ({localize(SCALE_LABEL[other])}): {localize(card.sides[other].name)}
       </div>
