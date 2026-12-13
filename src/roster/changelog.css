@@ -122,3 +122,8 @@
 .app-info-tabs + .faq-subheader {
   margin-top: 10px;
 }
+
+/* 헤더 내보내기 버튼도 앱 정보 버튼과 같은 선 아이콘(lucide)을 쓴다 */
+.btn.roster-export-btn {
+  justify-content: center;
+}
