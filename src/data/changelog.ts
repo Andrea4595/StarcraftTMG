@@ -1,5 +1,5 @@
 /**
- * 앱 업데이트 소식(헤더의 확성기 버튼). 사용자에게 보이는 변화만 날짜별로 짧게 적는다.
+ * 앱 업데이트 소식(헤더의 앱 정보 버튼 → 업데이트 소식 탭). 사용자에게 보이는 변화만 날짜별로 짧게 적는다.
  * 새 기능·수정을 main에 병합할 때 맨 위 날짜 묶음에 한 줄씩 더한다 (없으면 새 날짜 묶음을 맨 위에 만든다).
  * 날짜는 병합한 날(YYYY-MM-DD). 가장 위 묶음의 날짜가 바뀌면 헤더 버튼에 '새 소식' 점이 뜬다.
  * 포인트 패치는 kind: 'points'를 붙인다.
@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     items: [
-      { ko: '앱 업데이트 소식 추가: 확성기 버튼에서 새로 바뀐 점을 볼 수 있어요', en: "Added What's new: see recent changes from the megaphone button" },
+      { ko: '크레딧 버튼을 앱 정보로 바꾸고 업데이트 소식 추가: 새로 바뀐 점을 여기서 볼 수 있어요', en: "Credits became About, with a new What's new tab for recent changes" },
       { ko: '로스터 경고를 누르면 해당 유닛·카드로 이동', en: 'Tap a roster warning to jump to its unit or card' },
       { ko: '앱 업데이트로 카드 내용이 바뀌면 로스터에 카드 업데이트 알림 표시', en: 'Rosters flag cards whose data changed in an app update' },
     ],

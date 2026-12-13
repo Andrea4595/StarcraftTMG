@@ -1,4 +1,4 @@
-/* 앱 업데이트 소식 버튼과 창 */
+/* 앱 정보 버튼과 창 (업데이트 소식 · 크레딧) */
 .btn.changelog-btn {
   position: relative;
   display: inline-flex;
@@ -67,23 +67,30 @@
   color: var(--text);
 }
 
-/*
-  확성기 버튼이 더해져 헤더 아이콘이 7개가 되면서 360px 폰에서 줄이 화면 밖으로 넘쳤다.
-  좁은 화면에서는 아이콘 줄을 한 줄 전체로 펴고 버튼을 같은 폭으로 나눈다.
-*/
-@media (max-width: 420px) {
-  .roster-switcher-actions {
-    flex: 1 1 100%;
-    gap: 6px;
-  }
+/* 앱 정보 창 위쪽 탭: 업데이트 소식 / 크레딧 */
+.app-info-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
 
-  .roster-switcher-actions .roster-icon-btn {
-    flex: 1 1 0;
-    min-width: 0;
-    justify-content: center;
-    padding-left: 0;
-    padding-right: 0;
-  }
+.app-info-tab {
+  min-height: 36px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-info-tab.is-active {
+  background: var(--accent-bg);
+  color: var(--accent);
 }
 
 /* 포인트 업데이트 항목은 글자색으로 강조한다 */
