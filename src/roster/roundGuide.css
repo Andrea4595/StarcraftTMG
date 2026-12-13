@@ -110,19 +110,19 @@
   font-size: 12px;
 }
 
-/* 라운드 시작·종료 시 항목 아래 '내 로스터' 상자 */
+/* 라운드 시작·종료 시 항목 아래 '이번 게임에서 처리할 것' 상자.
+   줄마다 왼쪽 색 띠와 아이콘으로 출처를 나눈다: 임무 = 보라(앱 강조색), 전술 카드 = 노랑, 유닛 = 파랑 */
 .round-guide-mine {
   margin-top: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--accent-border, var(--border));
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--accent-bg);
 }
 
 .round-guide-mine-title {
   font-size: 12px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--text);
 }
 
 .round-guide-mine-empty {
@@ -137,23 +137,42 @@
   padding: 0;
 }
 
-.round-guide-mine-list li {
-  padding-top: 6px;
+.round-guide-mine-item {
+  --kind-color: var(--accent);
+  margin-top: 8px;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--kind-color);
 }
 
-.round-guide-mine-list li + li {
-  margin-top: 6px;
-  border-top: 1px solid var(--border);
+.round-guide-mine-card {
+  --kind-color: #f0b429;
+}
+
+.round-guide-mine-unit {
+  --kind-color: #3b82f6;
 }
 
 .round-guide-mine-name {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 2px 6px;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-h);
+}
+
+.round-guide-mine-icon {
+  display: inline-flex;
+  color: var(--kind-color);
+}
+
+.round-guide-mine-icon .scenario-icon {
+  color: inherit;
+}
+
+.round-guide-mine-source {
+  color: var(--kind-color);
 }
 
 .round-guide-mine-count {
@@ -163,17 +182,26 @@
 
 .round-guide-mine-ability {
   font-weight: 600;
-  color: var(--text);
-}
-
-.round-guide-mine-ability::before {
-  content: '· ';
+  color: var(--text-h);
 }
 
 .round-guide-mine-text {
-  white-space: pre-line;
   margin-top: 2px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text);
+  white-space: pre-line;
+}
+
+.round-guide-mine-text strong {
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+/* 밝은 화면에서 노랑 글자는 잘 안 보여 진하게 */
+@media (prefers-color-scheme: light) {
+  .round-guide-mine-card .round-guide-mine-source,
+  .round-guide-mine-card .round-guide-mine-icon {
+    color: #b7791f;
+  }
 }

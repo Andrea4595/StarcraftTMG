@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { RaceData, Roster } from '../../types'
-import { useLocalize, useT } from '../../LangContext'
+import { SquareStack, Users } from 'lucide-react'
+import { useLang, useLocalize, useT } from '../../LangContext'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { Modal } from './Modal'
+import { MissionIcon } from './scenarioIcons'
 import { roundTimingEffects, type RoundTiming, type RoundTimingEffect } from '../roundTimingEffects'
 import '../roundGuide.css'
 
@@ -11,7 +13,7 @@ interface GuideItem {
   title: [ko: string, en: string]
   text: [ko: string, en: string]
   refs: string[]
-  /** 라운드 시작·종료 시 처리 항목이면, 내 로스터에서 그 시점에 처리할 것을 모아 아래에 붙인다 */
+  /** 라운드 시작·종료 시 처리 항목이면, 이번 게임에서 그 시점에 처리할 것을 모아 아래에 붙인다 */
   timing?: RoundTiming
 }
 
@@ -253,25 +255,41 @@ const PHASES: GuidePhase[] = [
   },
 ]
 
-/** 라운드 시작·종료 시 항목 아래에 붙는 '내 로스터' 상자. 해당하는 것이 없으면 없다고 적는다 */
-function RosterTimingBox({ effects }: { effects: RoundTimingEffect[] }) {
+/** 출처 종류마다 색과 아이콘: 플레이 화면과 같은 색(유닛 = 파랑, 전술 카드 = 노랑, 임무 = 보라) */
+function SourceIcon({ effect }: { effect: RoundTimingEffect }) {
+  if (effect.kind === 'mission' && effect.missionId) return <MissionIcon id={effect.missionId} size={15} />
+  const Icon = effect.kind === 'card' ? SquareStack : Users
+  return <Icon size={15} strokeWidth={2} aria-hidden />
+}
+
+/** 라운드 시작·종료 시 항목 아래에 붙는 상자: 이번 게임(임무, 내 카드와 유닛)에서 그때 처리할 것 */
+function TimingEffectsBox({ effects }: { effects: RoundTimingEffect[] }) {
   const t = useT()
   const localize = useLocalize()
+  const { lang } = useLang()
+  const kindLabel = { mission: t('임무', 'Mission'), card: t('전술 카드', 'Tactical card'), unit: t('유닛', 'Unit') }
   return (
     <div className="round-guide-mine">
-      <div className="round-guide-mine-title">{t('내 로스터', 'My roster')}</div>
+      <div className="round-guide-mine-title">{t('이번 게임에서 처리할 것', 'In this game')}</div>
       {effects.length === 0 ? (
         <div className="round-guide-mine-empty">{t('해당하는 능력이 없습니다.', 'No matching abilities.')}</div>
       ) : (
         <ul className="round-guide-mine-list">
           {effects.map((e) => (
-            <li key={e.key}>
+            <li key={e.key} className={`round-guide-mine-item round-guide-mine-${e.kind}`}>
               <div className="round-guide-mine-name">
-                {localize(e.source)}
+                <span className="round-guide-mine-icon" title={kindLabel[e.kind]} aria-label={kindLabel[e.kind]}>
+                  <SourceIcon effect={e} />
+                </span>
+                <span className="round-guide-mine-source">{localize(e.source)}</span>
                 {e.count > 1 && <span className="round-guide-mine-count">×{e.count}</span>}
                 {e.ability && <span className="round-guide-mine-ability">{localize(e.ability)}</span>}
               </div>
-              <div className="round-guide-mine-text">{localize(e.text)}</div>
+              <div className="round-guide-mine-text">
+                {e.sentences[lang === 'en' ? 'en' : 'ko'].map((s, i) =>
+                  s.hit ? <strong key={i}>{s.text}</strong> : <span key={i}>{s.text}</span>,
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -282,7 +300,7 @@ function RosterTimingBox({ effects }: { effects: RoundTimingEffect[] }) {
 
 /**
  * 라운드·승점 줄 옆 ? 버튼으로 여는 창. 단계마다 탭을 두고 그 단계에 확인할 것을 적어 둔다.
- * 라운드 시작·종료 시 항목에는 내 로스터에서 그때 처리할 능력·임무 규칙을 모아 보여 준다
+ * 라운드 시작·종료 시 항목에는 이번 게임의 임무 규칙과 내 카드·유닛 능력 중 그때 처리할 것을 모아 보여 준다
  */
 export function RoundGuideModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
   const t = useT()
@@ -332,7 +350,7 @@ export function RoundGuideModal({ race, roster, onClose }: { race: RaceData; ros
                 </RuleRefButton>
               ))}
             </div>
-            {item.timing && <RosterTimingBox effects={timingEffects[item.timing]} />}
+            {item.timing && <TimingEffectsBox effects={timingEffects[item.timing]} />}
           </li>
         ))}
       </ul>
