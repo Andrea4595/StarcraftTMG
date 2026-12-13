@@ -23,7 +23,7 @@ export const hive: TacticalCard = {
       // 원문의 'a Friendly, Ground Unit' 쉼표는 카드 표기 그대로 둔다
       rule: {
         en: 'Immediately after an Enemy Unit ends its Activation Within 12" of a Friendly, Ground Unit. That Friendly Unit gains or loses the BURROWED Status.',
-        ko: '적 유닛이 아군 지상 유닛의 12인치 이내에서 활성화를 끝낸 직후 사용합니다. 해당 아군 유닛은 잠복 상태를 얻거나 잃습니다.',
+        ko: '적 유닛이 아군 지상 유닛의 12인치 이내에 들어온 상태로 활성화를 끝낸 직후 사용합니다. 해당 아군 유닛은 잠복 상태를 얻거나 잃습니다.',
       },
     },
     {

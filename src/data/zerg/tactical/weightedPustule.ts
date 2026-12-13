@@ -3,7 +3,7 @@ import type { TacticalCard } from '../../../types'
 export const weightedPustule: TacticalCard = {
   category: 'tactical',
   id: 'Weighted Pustule',
-  name: { en: 'Weighted Pustule', ko: '무거운 고름주머니' },
+  name: { en: 'Weighted Pustule', ko: '독성 고름' },
   isUnique: true,
   cardGroup: 'Virus',
   wave: 4,
@@ -14,13 +14,13 @@ export const weightedPustule: TacticalCard = {
     {
       kind: 'rule',
       id: 'Fetid Touch',
-      name: { en: 'Fetid Touch', ko: '악취 나는 손길' },
+      name: { en: 'Fetid Touch', ko: '역겨운 손길' },
       phase: 'Any',
       type: 'Passive',
       cost: 0,
       rule: {
         en: 'While an Enemy Unit has the INFESTATION Status, it cannot resolve the PLACE and set effects and cannot be returned to Reserves.',
-        ko: '적 유닛이 감염 상태인 동안, 해당 유닛은 배치 효과 및 놓기 효과를 처리할 수 없으며 예비 병력으로 복귀할 수 없습니다.',
+        ko: '적 유닛이 감염 상태인 동안, 배치 및 모형을 놓는 효과를 수행할 수 없으며 예비 병력으로 복귀할 수 없습니다.',
       },
     },
     {

@@ -19,6 +19,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-14',
+    items: [
+      { ko: '카드 한국어 문구를 커뮤니티 번역 1.2판에 맞춤 (웨이브 4 카드 공식 번역 반영: 파괴자·갑충탄, 스투코프의 부대 등)', en: 'Korean card text updated to community translation v1.2 (Wave 4 cards now use the official Korean names)' },
+    ],
+  },
+  {
     date: '2026-12-13',
     items: [
       { ko: '전적: 내 종족을 고르면 내 진영 카드로도 걸러 보기', en: 'Game history: after picking your race, filter by your faction too' },

@@ -29,7 +29,7 @@ export const defiler: UnitCard = {
       cost: 0,
       rule: {
         en: "When this Unit resolves a Special Ability that costs BM, it can remove one model from a Friendly Unit Within 4\" to generate 1 BM to spend towards that ability's cost.",
-        ko: '이 유닛이 BM 비용이 있는 특수 능력을 처리할 때, 4인치 이내에 들어온 아군 유닛에서 모형 1기를 제거하여 해당 능력의 비용에 사용할 BM 1을 생성할 수 있습니다.',
+        ko: '이 유닛이 BM 비용이 있는 특수 능력을 수행할 때, 4인치 이내에 들어온 아군 유닛에서 모형 1기를 제거하여 해당 능력의 비용에 사용할 BM 1을 생성할 수 있습니다.',
       },
     },
     {

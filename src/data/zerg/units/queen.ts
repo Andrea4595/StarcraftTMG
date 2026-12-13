@@ -45,7 +45,7 @@ export const queen: UnitCard = {
       cost: 1,
       rule: {
         en: 'Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4". Reduce the Total Damage before allocation by 2.',
-        ko: '4인치 이내에 들어온 다른 아군 생체 유닛(구조물 포함)이 피해를 받을 때 사용합니다. 피해 배분 전에 최종 피해를 2 감소시킵니다.',
+        ko: '4인치 이내의 다른 아군 생체 유닛(구조물 포함)이 피해를 받을 때 사용합니다. 피해 배분 전에 최종 피해를 2 감소시킵니다.',
       },
       simulatorFeature: { kind: 'targetOne', side: 'ally', range: 4 },
     },
@@ -71,7 +71,7 @@ export const queen: UnitCard = {
       cost: 0,
       rule: {
         en: 'Once per Round, if there are at least 7 Friendly models Within 6" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1.',
-        ko: '라운드당 1회, 이 유닛의 6인치 이내에 최소 7기의 아군 모형이 있다면, 이 유닛은 BM 비용이 1 감소된 상태로 특수 능력을 처리할 수 있습니다.',
+        ko: '라운드당 1회, 이 유닛의 6인치 이내에 최소 7개의 아군 모형이 있다면, 이 유닛은 BM 비용이 1 감소된 상태로 특수 능력을 수행할 수 있습니다.',
       },
     },
     {

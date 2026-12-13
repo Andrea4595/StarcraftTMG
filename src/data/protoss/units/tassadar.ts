@@ -73,7 +73,7 @@ export const tassadar: UnitCard = {
       cost: 0,
       rule: {
         en: 'Target another Friendly Biological Unit Within 12". Until the End of the Round, that Unit resolves its first Special Ability with the cost reduced by 1 (to a minimum of 0).',
-        ko: '12인치 이내에 들어온 다른 아군 생체 유닛 1개를 선택합니다. 라운드 종료 시까지 해당 유닛이 처음 처리하는 특수 능력의 비용을 1 감소시킵니다(최소 0).',
+        ko: '12인치 이내에 들어온 다른 아군 생체 유닛 1개를 선택합니다. 라운드 종료 시까지 해당 유닛이 처음 수행하는 특수 능력의 비용을 1 감소시킵니다(최소 0).',
       },
       simulatorFeature: { kind: 'targetOne', side: 'ally', range: 12 },
     },

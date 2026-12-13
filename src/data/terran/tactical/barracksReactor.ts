@@ -25,13 +25,13 @@ export const barracksReactor: TacticalCard = {
     {
       kind: 'rule',
       id: 'Terran Charge',
-      name: { en: 'Terran Charge', ko: '테란의 돌격' },
+      name: { en: 'Terran Charge', ko: '테란 돌격' },
       phase: 'Assault',
       type: 'Reaction',
       cost: 0,
       rule: {
         en: 'Immediately after a Friendly Biological Unit completes a successful Charge, resolve the IMPACT (1) 4+ effect.',
-        ko: '아군 생체 유닛이 돌격에 성공한 직후, 충격(1) 4+ 효과를 수행합니다.',
+        ko: '아군 생체 유닛이 돌격에 성공한 직후 사용합니다. 충격(1) 4+ 효과를 수행합니다.',
       },
     },
   ],

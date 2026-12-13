@@ -227,7 +227,7 @@ export interface Slot {
 /**
  * 팩션 카드가 '아미 구성 시 정확히 한 장 넣으라'고 요구하는 택티컬 카드 묶음.
  * - Creep: 점막 카드 (케리건/자가라/저그 군단의 '저그 점막' 규칙)
- * - Virus: 바이러스 카드 (스투코프 군대의 '감염' 규칙. 점막 카드 대신 넣는다)
+ * - Virus: 바이러스 카드 (스투코프의 부대의 '감염' 규칙. 점막 카드 대신 넣는다)
  */
 export const CARD_GROUPS = ['Creep', 'Virus'] as const
 export type CardGroup = (typeof CARD_GROUPS)[number]

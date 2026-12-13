@@ -44,7 +44,7 @@ export const zagara: UnitCard = {
       cost: 1,
       rule: {
         en: 'Use when another Friendly Biological Unit (including a Structure) suffers Damage Within 4". Reduce the Total Damage before allocation by 2.',
-        ko: '4인치 이내에 들어온 다른 아군 생체 유닛(구조물 포함)이 피해를 받을 때 사용합니다. 피해 배분 전에 최종 피해를 2 감소시킵니다.',
+        ko: '4인치 이내의 다른 아군 생체 유닛(구조물 포함)이 피해를 받을 때 사용합니다. 피해 배분 전에 최종 피해를 2 감소시킵니다.',
       },
       simulatorFeature: { kind: 'targetOne', side: 'ally', range: 4 },
     },
@@ -57,7 +57,7 @@ export const zagara: UnitCard = {
       cost: 0,
       rule: {
         en: 'Once per Round, if there are at least 7 Friendly models Within 6" of this Unit, it may resolve its Special Ability with the BM cost reduced by 1.',
-        ko: '라운드당 1회, 이 유닛의 6인치 이내에 최소 7기의 아군 모형이 있다면, 이 유닛은 BM 비용이 1 감소된 상태로 특수 능력을 처리할 수 있습니다.',
+        ko: '라운드당 1회, 이 유닛의 6인치 이내에 최소 7개의 아군 모형이 있다면, 이 유닛은 BM 비용이 1 감소된 상태로 특수 능력을 수행할 수 있습니다.',
       },
     },
     {
@@ -81,7 +81,7 @@ export const zagara: UnitCard = {
       cost: 0,
       rule: {
         en: 'The base of the Zagara counts as an Entry Edge. Each Round, Friendly Units with a combined Supply cost of 1 may be Deployed via this Entry Edge.',
-        ko: '자가라의 베이스는 진입 경계로 간주합니다. 매 라운드마다 합산 인구수가 1인 아군 유닛들을 이 진입 경계를 통해 전개할 수 있습니다.',
+        ko: '자가라의 베이스는 진입 경계로 간주합니다. 매 라운드에 합산 인구수가 1인 아군 유닛들을 이 진입 경계를 통해 전개할 수 있습니다.',
       },
     },
     {
@@ -125,7 +125,7 @@ export const zagara: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.',
-        ko: '교전 중인 동안, 이 유닛은 교전 중이 아닌 적 유닛을 대상으로 할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 선택될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
+        ko: '이 유닛은 교전 중인 동안에도 교전 중이 아닌 적 유닛을 대상으로 지정할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 지정될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
       },
     },
     {

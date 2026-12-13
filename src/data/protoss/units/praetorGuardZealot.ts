@@ -36,7 +36,7 @@ export const praetorGuardZealot: UnitCard = {
       cost: 0,
       rule: {
         en: 'This Unit gains TOUGH (2) on the first Armour Roll each Round.',
-        ko: '이 유닛은 매 라운드마다 처음 수행하는 방어 굴림에서 강인함(2) 특성을 얻습니다.',
+        ko: '이 유닛은 매 라운드에 처음 수행하는 방어 굴림에서 강인함(2) 특성을 얻습니다.',
       },
     },
     {

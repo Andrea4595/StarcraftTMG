@@ -31,7 +31,7 @@ export const factoryTechLab: TacticalCard = {
       cost: 0,
       rule: {
         en: 'If the active Mechanical Unit has the Stationary Status, its first Ranged Weapon used gains PRECISION (2).',
-        ko: '활성화된 기계 유닛이 정지한 상태라면, 처음 사용하는 원거리 무기는 정밀(2) 특성을 얻습니다.',
+        ko: '활성화된 기계 유닛이 정지 상태라면, 처음 사용하는 원거리 무기는 정밀(2) 특성을 얻습니다.',
       },
     },
   ],

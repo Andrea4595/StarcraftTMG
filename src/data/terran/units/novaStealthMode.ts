@@ -42,7 +42,7 @@ export const novaStealthMode: UnitCard = {
       cost: 0,
       rule: {
         en: 'After this Unit fully resolves an Action, it gains the HIDDEN Status.',
-        ko: '이 유닛이 행동을 완전히 처리한 후, 은신 상태를 얻습니다.',
+        ko: '이 유닛이 행동을 완전히 수행한 후, 은신 상태를 얻습니다.',
       },
     },
     {
@@ -54,7 +54,7 @@ export const novaStealthMode: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Enemy Units are Within 6" of this Unit, they lose the HIDDEN Status.',
-        ko: '이 유닛의 6인치 이내에 들어온 적 유닛은 은신 상태를 잃습니다.',
+        ko: '적 유닛이 이 유닛의 6인치 이내에 있는 동안, 해당 유닛은 은신 상태를 잃습니다.',
       },
     },
     {
@@ -116,7 +116,7 @@ export const novaStealthMode: UnitCard = {
       cost: 0,
       rule: {
         en: 'After this Unit fully resolves a Ranged Attack with its C-20A Canister Rifle, if the target Enemy Unit was Destroyed or its Current Supply Value was reduced, the active player may return one of their Exhausted non-Unique Tactical Cards to its Ready state.',
-        ko: '이 유닛이 C-20A 산탄 소총으로 원거리 공격을 완전히 처리한 후, 대상 적 유닛이 파괴되었거나 현재 인구수가 감소했다면 활성 플레이어는 자신의 유일이 아닌 소모 상태 전술 카드 중 1장을 준비 상태로 되돌릴 수 있습니다.',
+        ko: '이 유닛이 C-20A 산탄 소총으로 원거리 공격을 완전히 수행한 후, 대상 적 유닛이 파괴되었거나 현재 인구수가 감소했다면 활성 플레이어는 자신의 유일이 아닌 소모 상태 전술 카드 중 1장을 준비 상태로 되돌릴 수 있습니다.',
       },
     },
     {
