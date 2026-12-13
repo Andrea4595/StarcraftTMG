@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Info } from 'lucide-react'
 import { Modal } from './Modal'
 import { CreditContent } from './CreditContent'
+import { FaqBrowserHeader, FaqBrowserList, useFaqBrowser } from '../../components/FaqModal'
 import { useLang, useT } from '../../LangContext'
 import { CHANGELOG } from '../../data/changelog'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
@@ -11,7 +12,7 @@ import '../changelog.css'
 const SEEN_STORAGE_KEY = 'tmg-changelog-seen'
 const LATEST_DATE = CHANGELOG[0]?.date ?? ''
 
-type AppInfoTab = 'changelog' | 'credit'
+type AppInfoTab = 'changelog' | 'faq' | 'credit'
 
 function formatDate(date: string, lang: 'ko' | 'en'): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -20,7 +21,7 @@ function formatDate(date: string, lang: 'ko' | 'en'): string {
 }
 
 /**
- * 헤더의 '앱 정보' 버튼. 업데이트 소식과 크레딧을 탭 두 개로 담은 창을 연다.
+ * 헤더의 '앱 정보' 버튼. 업데이트 소식, FAQ, 크레딧을 탭 세 개로 담은 창을 연다.
  * 마지막으로 본 뒤 새 소식이 있으면 버튼에 점을 띄운다.
  */
 export function AppInfoButton() {
@@ -59,8 +60,11 @@ export function AppInfoButton() {
 function AppInfoModal({ seenBefore, onClose }: { seenBefore: string | null; onClose: () => void }) {
   const t = useT()
   const [tab, setTab] = useState<AppInfoTab>('changelog')
+  /** 탭을 오가도 FAQ 검색어와 펼친 문항이 남도록 상태를 여기에 둔다 */
+  const faq = useFaqBrowser()
   const tabs: { id: AppInfoTab; label: string }[] = [
     { id: 'changelog', label: t('업데이트 소식', "What's new") },
+    { id: 'faq', label: 'FAQ' },
     { id: 'credit', label: t('크레딧', 'Credits') },
   ]
 
@@ -68,25 +72,30 @@ function AppInfoModal({ seenBefore, onClose }: { seenBefore: string | null; onCl
     <Modal
       title={t('앱 정보', 'About')}
       onClose={onClose}
-      className="modal-panel-narrow"
+      className="modal-panel-app-info"
       subHeader={
-        <div className="app-info-tabs" role="tablist">
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className={`app-info-tab ${tab === item.id ? 'is-active' : ''}`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="app-info-tabs" role="tablist">
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                className={`app-info-tab ${tab === item.id ? 'is-active' : ''}`}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {tab === 'faq' && <FaqBrowserHeader faq={faq} />}
+        </>
       }
     >
-      {tab === 'changelog' ? <ChangelogList seenBefore={seenBefore} /> : <CreditContent />}
+      {tab === 'changelog' && <ChangelogList seenBefore={seenBefore} />}
+      {tab === 'faq' && <FaqBrowserList faq={faq} />}
+      {tab === 'credit' && <CreditContent />}
     </Modal>
   )
 }

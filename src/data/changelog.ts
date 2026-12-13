@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     items: [
-      { ko: '크레딧 버튼을 앱 정보로 바꾸고 업데이트 소식 추가: 새로 바뀐 점을 여기서 볼 수 있어요', en: "Credits became About, with a new What's new tab for recent changes" },
+      { ko: '앱 정보 버튼 추가: 업데이트 소식, FAQ, 크레딧을 한곳에서 볼 수 있어요', en: "New About button: What's new, FAQ and credits in one place" },
       { ko: '로스터 경고를 누르면 해당 유닛·카드로 이동', en: 'Tap a roster warning to jump to its unit or card' },
       { ko: '앱 업데이트로 카드 내용이 바뀌면 로스터에 카드 업데이트 알림 표시', en: 'Rosters flag cards whose data changed in an app update' },
     ],

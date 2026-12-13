@@ -1,4 +1,4 @@
-/* 앱 정보 버튼과 창 (업데이트 소식 · 크레딧) */
+/* 앱 정보 버튼과 창 (업데이트 소식 · FAQ · 크레딧) */
 .btn.changelog-btn {
   position: relative;
   display: inline-flex;
@@ -67,10 +67,16 @@
   color: var(--text);
 }
 
-/* 앱 정보 창 위쪽 탭: 업데이트 소식 / 크레딧 */
+/* 앱 정보 창. FAQ 문단이 길어 넓은 화면에서는 FAQ 창만큼은 아니어도 넓게 쓴다. 탭을 바꿔도 크기가 출렁이지 않게 높이를 채운다 */
+.modal-panel-app-info {
+  max-width: 720px;
+  height: 100%;
+}
+
+/* 앱 정보 창 위쪽 탭: 업데이트 소식 / FAQ / 크레딧 */
 .app-info-tabs {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border);
@@ -83,9 +89,17 @@
   border-radius: 7px;
   background: transparent;
   color: var(--text);
+  padding: 0 4px;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+@media (max-width: 400px) {
+  .app-info-tab {
+    font-size: 13px;
+  }
 }
 
 .app-info-tab.is-active {
@@ -103,4 +117,8 @@
   .changelog-items .changelog-item-points {
     color: #fbbf24;
   }
+}
+
+.app-info-tabs + .faq-subheader {
+  margin-top: 10px;
 }
