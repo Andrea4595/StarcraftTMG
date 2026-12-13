@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Trophy } from 'lucide-react'
+import { ChevronRight, Trophy } from 'lucide-react'
 import type { GameRecord, GameResult, RaceData, Rule } from '../../types'
 import { COLOR_LABEL, findBattlefieldCard, findMissionCard, scaleForMineralCap } from '../../data/scenario'
 import { raceNameLabel } from '../../components/card/gameTerms'
@@ -11,6 +11,7 @@ import { useGameRecords } from '../gameRecords'
 import { pointsTotal } from '../gameState'
 import { Modal } from './Modal'
 import { BattlefieldIcon, MissionIcon } from './scenarioIcons'
+import { ScenarioDetailModal, type ScenarioDetail } from './ScenarioCardsSection'
 import '../gameHistory.css'
 
 const RACES: RaceData[] = [terran, zerg, protoss]
@@ -125,6 +126,7 @@ function RecordDetailModal({ record, onClose }: { record: GameRecord; onClose: (
   const t = useT()
   const raceName = useRaceName()
   const [armed, setArmed] = useState(false)
+  const [detail, setDetail] = useState<ScenarioDetail | null>(null)
   useEffect(() => {
     if (!armed) return
     const timer = window.setTimeout(() => setArmed(false), DELETE_ARM_MS)
@@ -196,14 +198,24 @@ function RecordDetailModal({ record, onClose }: { record: GameRecord; onClose: (
       <div className="game-history-scenario">
         {mission && battlefield ? (
           <>
-            <span className="game-history-scenario-item">
+            <button
+              type="button"
+              className="game-history-scenario-item"
+              onClick={() => setDetail({ kind: 'mission', id: mission.id })}
+            >
               <MissionIcon id={mission.id} size={16} />
               {localize(mission.name)}
-            </span>
-            <span className="game-history-scenario-item">
+              <ChevronRight size={14} aria-hidden="true" className="game-history-scenario-more" />
+            </button>
+            <button
+              type="button"
+              className="game-history-scenario-item"
+              onClick={() => setDetail({ kind: 'battlefield', id: battlefield.id })}
+            >
               <BattlefieldIcon id={battlefield.id} scale={scale} size={16} />
               {localize(battlefield.sides[scale].name)}
-            </span>
+              <ChevronRight size={14} aria-hidden="true" className="game-history-scenario-more" />
+            </button>
           </>
         ) : (
           <span className="game-history-muted">{t('임무·전장 없음', 'No mission & deployment')}</span>
@@ -244,6 +256,9 @@ function RecordDetailModal({ record, onClose }: { record: GameRecord; onClose: (
             </tr>
           </tfoot>
         </table>
+      )}
+      {detail && (
+        <ScenarioDetailModal detail={detail} scale={scale} myColor={record.color} onClose={() => setDetail(null)} />
       )}
     </Modal>
   )

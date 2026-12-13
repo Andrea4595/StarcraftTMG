@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     items: [
+      { ko: '전적의 게임 기록에서 임무·전장을 누르면 그 카드 내용 보기', en: 'Tap the mission or deployment in a game record to see that card' },
       { ko: '앱 정보 버튼 추가: 업데이트 소식, FAQ, 크레딧을 한곳에서 볼 수 있어요', en: "New About button: What's new, FAQ and credits in one place" },
       { ko: '전투 계산기: 플레이 화면 주사위 창의 계산 탭에서 공격 한 번의 평균 처치 수와 확률 보기', en: 'Combat calculator: a Calculate tab in the play mode dice window shows average kills and odds for one attack' },
       { ko: '플레이 화면 라운드·승점 줄 옆 ? 버튼으로 라운드 진행 안내 (단계별 확인할 것, 이번 게임의 라운드 시작·종료 시 효과 모아 보기)', en: 'Round guide from the ? button by the round/VP bar in play mode (what to check each phase, plus this game’s start/end of round effects)' },
