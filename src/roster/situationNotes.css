@@ -72,7 +72,7 @@
 .situation-note-conds {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 6px;
 }
 
@@ -92,13 +92,14 @@
 .situation-cond select {
   width: 100%;
   min-width: 0;
-  padding: 5px 4px;
+  padding: 5px 2px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
   font-size: 13px;
+  letter-spacing: -0.02em;
 }
 
 /* 조건을 건 칸은 강조 */
@@ -145,4 +146,11 @@
   margin-left: auto;
   padding: 4px 10px;
   font-size: 12px;
+}
+
+/* 폰: 진영 카드 이름이 잘리지 않도록 칸 글씨를 줄인다 */
+@media (max-width: 420px) {
+  .situation-cond select {
+    font-size: 12px;
+  }
 }

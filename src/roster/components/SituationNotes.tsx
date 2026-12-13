@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Roster } from '../../types'
+import type { RaceData, Roster } from '../../types'
+import { terran } from '../../data/terran'
+import { zerg } from '../../data/zerg'
+import { protoss } from '../../data/protoss'
 import { MISSION_CARDS, findMissionCard } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
@@ -19,6 +22,17 @@ const RACE_OPTIONS: { id: string; ko: string; en: string }[] = [
   { id: 'protoss', ko: '프로토스', en: 'Protoss' },
 ]
 
+const RACE_DATA: RaceData[] = [terran, zerg, protoss]
+
+/** 진영 카드가 속한 종족 id */
+function factionRaceId(cardId: string): string | undefined {
+  return RACE_DATA.find((r) => r.factionCards.some((c) => c.id === cardId))?.id
+}
+
+function findFaction(cardId: string | undefined) {
+  return cardId ? RACE_DATA.flatMap((r) => r.factionCards).find((c) => c.id === cardId) : undefined
+}
+
 /** 입력을 멈추고 이만큼 지나면 저장한다 (글자마다 클라우드에 올리지 않도록) */
 const SAVE_DELAY_MS = 600
 
@@ -28,8 +42,10 @@ export function useGameSituation(roster: Roster): GameSituation {
   const opponent = roster.opponentRosterId ? store.rosters.find((r) => r.id === roster.opponentRosterId) : undefined
   return {
     ...(roster.raceId ? { myRaceId: roster.raceId } : {}),
+    ...(roster.factionCardId ? { myFactionCardId: roster.factionCardId } : {}),
     ...(roster.scenario ? { missionId: roster.scenario.missionId } : {}),
     ...(opponent?.raceId ? { opponentRaceId: opponent.raceId } : {}),
+    ...(opponent?.factionCardId ? { opponentFactionCardId: opponent.factionCardId } : {}),
   }
 }
 
@@ -41,7 +57,76 @@ export function useMatchingNoteCount(situation: GameSituation): number {
 
 /** 내 종족 조건만 보고 고른다 (임무·상대 조건은 상관없이). 전체 보기·모아 보기용 */
 function isMyRaceNote(n: SituationNote, myRaceId: string | undefined): boolean {
-  return !n.myRaceId || n.myRaceId === myRaceId
+  if (n.myRaceId) return n.myRaceId === myRaceId
+  if (n.myFactionCardId) return factionRaceId(n.myFactionCardId) === myRaceId
+  return true
+}
+
+/** 새 메모의 기본 조건: 나는 종족, 상대는 진영 카드를 알면 진영 카드(아니면 종족), 임무는 정했으면 그 임무 */
+function defaultConditions(situation: GameSituation, mode: 'game' | 'mine'): NoteConditions {
+  if (mode === 'mine') return situation.myRaceId ? { myRaceId: situation.myRaceId } : {}
+  return {
+    ...(situation.myRaceId ? { myRaceId: situation.myRaceId } : {}),
+    ...(situation.missionId ? { missionId: situation.missionId } : {}),
+    ...(situation.opponentFactionCardId
+      ? { opponentFactionCardId: situation.opponentFactionCardId }
+      : situation.opponentRaceId
+        ? { opponentRaceId: situation.opponentRaceId }
+        : {}),
+  }
+}
+
+/** 나·상대 칸: 종족이나 진영 카드 중 하나 (select 값은 'r:종족id' / 'f:카드id') */
+function SideSelect({
+  label,
+  raceId,
+  factionCardId,
+  onChange,
+}: {
+  label: string
+  raceId?: string
+  factionCardId?: string
+  onChange: (raceId: string | undefined, factionCardId: string | undefined) => void
+}) {
+  const localize = useLocalize()
+  const t = useT()
+  const value = factionCardId ? `f:${factionCardId}` : raceId ? `r:${raceId}` : ''
+  return (
+    <label className={`situation-cond ${value ? 'situation-cond-on' : ''}`}>
+      <span className="situation-cond-label">{label}</span>
+      <select
+        value={value}
+        aria-label={label}
+        onChange={(e) => {
+          const v = e.target.value
+          if (v.startsWith('r:')) onChange(v.slice(2), undefined)
+          else if (v.startsWith('f:')) onChange(undefined, v.slice(2))
+          else onChange(undefined, undefined)
+        }}
+      >
+        <option value="">{t('모두', 'Any')}</option>
+        <optgroup label={t('종족', 'Race')}>
+          {RACE_OPTIONS.map((r) => (
+            <option key={r.id} value={`r:${r.id}`}>
+              {t(r.ko, r.en)}
+            </option>
+          ))}
+        </optgroup>
+        {RACE_DATA.map((race) => {
+          const ro = RACE_OPTIONS.find((r) => r.id === race.id)!
+          return (
+            <optgroup key={race.id} label={t(`${ro.ko} 진영 카드`, `${ro.en} factions`)}>
+              {race.factionCards.map((c) => (
+                <option key={c.id} value={`f:${c.id}`}>
+                  {localize(c.name)}
+                </option>
+              ))}
+            </optgroup>
+          )
+        })}
+      </select>
+    </label>
+  )
 }
 
 function ConditionSelect({
@@ -106,16 +191,25 @@ function NoteItem({ note, autoFocus }: { note: SituationNote; autoFocus?: boolea
     el.style.height = `${el.scrollHeight + 2}px`
   }, [text])
 
-  const races = RACE_OPTIONS.map((r) => ({ id: r.id, name: t(r.ko, r.en) }))
   const missions = MISSION_CARDS.map((c) => ({ id: c.id, name: localize(c.name) }))
   const setCond = (key: keyof NoteConditions) => (v: string | undefined) => notesStore.updateNote(note.id, { [key]: v })
 
   return (
     <li className="situation-note">
       <div className="situation-note-conds">
-        <ConditionSelect label={t('내 종족', 'Me')} value={note.myRaceId} anyLabel={t('모두', 'Any')} options={races} onChange={setCond('myRaceId')} />
+        <SideSelect
+          label={t('나', 'Me')}
+          raceId={note.myRaceId}
+          factionCardId={note.myFactionCardId}
+          onChange={(r, f) => notesStore.updateNote(note.id, { myRaceId: r, myFactionCardId: f })}
+        />
         <ConditionSelect label={t('임무', 'Mission')} value={note.missionId} anyLabel={t('모두', 'Any')} options={missions} onChange={setCond('missionId')} />
-        <ConditionSelect label={t('상대', 'Opponent')} value={note.opponentRaceId} anyLabel={t('모두', 'Any')} options={races} onChange={setCond('opponentRaceId')} />
+        <SideSelect
+          label={t('상대', 'Opponent')}
+          raceId={note.opponentRaceId}
+          factionCardId={note.opponentFactionCardId}
+          onChange={(r, f) => notesStore.updateNote(note.id, { opponentRaceId: r, opponentFactionCardId: f })}
+        />
       </div>
       <div className="situation-note-body">
         <textarea
@@ -171,12 +265,20 @@ function NoteItem({ note, autoFocus }: { note: SituationNote; autoFocus?: boolea
 function SituationLine({ situation }: { situation: GameSituation }) {
   const localize = useLocalize()
   const t = useT()
-  const race = (id?: string) => RACE_OPTIONS.find((r) => r.id === id)
+  const raceName = (id?: string) => {
+    const r = RACE_OPTIONS.find((o) => o.id === id)
+    return r ? t(r.ko, r.en) : undefined
+  }
+  const side = (raceId?: string, factionCardId?: string) => {
+    const f = findFaction(factionCardId)
+    return f ? localize(f.name) : raceName(raceId)
+  }
+  const me = side(situation.myRaceId, situation.myFactionCardId)
+  const opp = side(situation.opponentRaceId, situation.opponentFactionCardId)
+  const mission = situation.missionId ? findMissionCard(situation.missionId) : undefined
   const parts = [
-    race(situation.myRaceId) && t(race(situation.myRaceId)!.ko, race(situation.myRaceId)!.en),
-    race(situation.opponentRaceId) &&
-      t(`${race(situation.opponentRaceId)!.ko} 상대`, `vs ${race(situation.opponentRaceId)!.en}`),
-    situation.missionId && findMissionCard(situation.missionId) && localize(findMissionCard(situation.missionId)!.name),
+    me && opp ? t(`${me} vs ${opp}`, `${me} vs ${opp}`) : me,
+    mission && localize(mission.name),
   ].filter(Boolean)
   return <span className="situation-line">{parts.join(' · ')}</span>
 }
@@ -190,7 +292,7 @@ export function SituationNotesPanel({ situation, mode }: { situation: GameSituat
   const t = useT()
   const [showAll, setShowAll] = useState(mode === 'all')
   const [justAdded, setJustAdded] = useState<string | null>(null)
-  const mine: GameSituation = situation.myRaceId ? { myRaceId: situation.myRaceId } : {}
+  const mine: GameSituation = defaultConditions(situation, 'mine')
   const shown = notesStore.notes.filter(
     (n) => n.id === justAdded || (showAll ? isMyRaceNote(n, situation.myRaceId) : noteMatches(n, situation)),
   )
@@ -225,7 +327,7 @@ export function SituationNotesPanel({ situation, mode }: { situation: GameSituat
         type="button"
         className="btn btn-block situation-notes-add"
         onClick={() => {
-          const id = notesStore.addNote(showAll ? mine : situation)
+          const id = notesStore.addNote(defaultConditions(situation, showAll ? 'mine' : 'game'))
           setJustAdded(id)
         }}
       >

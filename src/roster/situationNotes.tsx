@@ -13,10 +13,21 @@ const STORAGE_KEY = 'tmg-situation-notes'
 
 /** 메모가 보일 조건. 비어 있는 조건은 '모두'다 */
 export interface NoteConditions {
+  /** 나와 상대는 종족이나 진영 카드 중 하나로 고른다 (둘 다 비면 '모두') */
   myRaceId?: string
+  myFactionCardId?: string
   missionId?: string
   opponentRaceId?: string
+  opponentFactionCardId?: string
 }
+
+export const CONDITION_KEYS = [
+  'myRaceId',
+  'myFactionCardId',
+  'missionId',
+  'opponentRaceId',
+  'opponentFactionCardId',
+] as const
 
 export interface SituationNote extends NoteConditions {
   id: string
@@ -32,7 +43,7 @@ export type GameSituation = NoteConditions
 
 /** 메모의 조건이 모두 지금 게임과 맞으면 true. 조건을 걸었는데 지금 값을 모르면 보이지 않는다 */
 export function noteMatches(note: NoteConditions, now: GameSituation): boolean {
-  return (['myRaceId', 'missionId', 'opponentRaceId'] as const).every((k) => !note[k] || note[k] === now[k])
+  return CONDITION_KEYS.every((k) => !note[k] || note[k] === now[k])
 }
 
 type Action =
@@ -77,9 +88,7 @@ function parseNote(v: unknown): SituationNote | null {
     text: typeof o.text === 'string' ? o.text : '',
     createdAt: typeof o.createdAt === 'number' ? o.createdAt : o.updatedAt,
     updatedAt: o.updatedAt,
-    ...(str(o.myRaceId) ? { myRaceId: str(o.myRaceId) } : {}),
-    ...(str(o.missionId) ? { missionId: str(o.missionId) } : {}),
-    ...(str(o.opponentRaceId) ? { opponentRaceId: str(o.opponentRaceId) } : {}),
+    ...Object.fromEntries(CONDITION_KEYS.flatMap((k) => (str(o[k]) ? [[k, str(o[k])]] : []))),
     ...(o.deleted === true ? { deleted: true as const } : {}),
   }
 }
@@ -203,7 +212,7 @@ export function SituationNotesProvider({ children }: { children: ReactNode }) {
       const old = find(id)
       if (!old || old.deleted) return
       const next: SituationNote = { ...old, ...patch, updatedAt: Math.max(Date.now(), old.updatedAt + 1) }
-      for (const k of ['myRaceId', 'missionId', 'opponentRaceId'] as const) {
+      for (const k of CONDITION_KEYS) {
         if (!next[k]) delete next[k]
       }
       if (JSON.stringify({ ...next, updatedAt: 0 }) === JSON.stringify({ ...old, updatedAt: 0 })) return
