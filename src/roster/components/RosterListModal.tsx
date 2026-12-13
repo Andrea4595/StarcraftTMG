@@ -120,7 +120,7 @@ export function RosterListModal({ races, onClose }: { races: RaceData[]; onClose
                     {r.name}
                     {(() => {
                       const race = races.find((x) => x.id === r.raceId)
-                      return race && rosterCardChanges(race, r).length > 0 ? <CardChangedBadge long /> : null
+                      return race && rosterCardChanges(race, r).length > 0 ? <CardChangedBadge /> : null
                     })()}
                   </span>
                   <span className="roster-list-sub">{subtitle(r)}</span>

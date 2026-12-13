@@ -4,10 +4,10 @@ import { useRosterStore } from '../RosterContext'
 import type { CardChange, CardChangeKind, StampedCard } from '../cardChanges'
 import '../cardChanges.css'
 
-/** 바뀐 카드에 붙는 작은 '변경' 표시. 카드 내용 변경 알림을 확인하면 사라진다 */
-export function CardChangedBadge({ long = false }: { long?: boolean }) {
+/** 바뀐 카드에 붙는 작은 '업데이트' 표시. 카드 내용 변경 알림을 확인하면 사라진다 */
+export function CardChangedBadge() {
   const t = useT()
-  return <span className="card-changed-badge">{long ? t('카드 변경', 'Cards changed') : t('변경', 'Changed')}</span>
+  return <span className="card-changed-badge">{t('업데이트', 'Updated')}</span>
 }
 
 /**
@@ -46,7 +46,7 @@ export function RosterCardChanges({
       <div className="roster-card-changes-head">
         <span className="roster-card-changes-icon" aria-hidden="true">i</span>
         <span className="roster-card-changes-title">
-          {t('카드 내용 변경', 'Card updates')} ({changes.length})
+          {t('카드 업데이트', 'Card updates')} ({changes.length})
         </span>
         <button type="button" className="roster-card-changes-ok" onClick={() => store.acknowledgeCardChanges(roster.id)}>
           {t('확인', 'Got it')}

@@ -52,7 +52,7 @@ export function UnitEntryRow({
    * 값만 강조해 보여줄 뿐 바꿀 수 없으며, 제거/이동 버튼은 아예 나오지 않는다.
    */
   interactive?: boolean
-  /** 앱 업데이트로 이 유닛 카드의 내용이 바뀌었고 아직 확인하지 않았으면 true ('변경' 표시) */
+  /** 앱 업데이트로 이 유닛 카드의 내용이 바뀌었고 아직 확인하지 않았으면 true ('업데이트' 표시) */
   changed?: boolean
 }) {
   const store = useRosterStore()
