@@ -1,0 +1,141 @@
+/**
+ * 앱 업데이트 소식(헤더의 앱 정보 버튼 → 업데이트 소식 탭). 사용자에게 보이는 변화만 날짜별로 짧게 적는다.
+ * 새 기능·수정을 main에 병합할 때 맨 위 날짜 묶음에 한 줄씩 더한다 (없으면 새 날짜 묶음을 맨 위에 만든다).
+ * 날짜는 병합한 날(YYYY-MM-DD). 가장 위 묶음의 날짜가 바뀌면 헤더 버튼에 '새 소식' 점이 뜬다.
+ * 포인트 패치는 kind: 'points'를 붙인다.
+ * 카드 데이터가 바뀐 것은 '카드 업데이트'(cardChanges.ts)가 따로 알려 주므로, 여기서는 '앱' 변화를 다룬다.
+ */
+export interface ChangelogItem {
+  ko: string
+  en: string
+  /** 'points' = 포인트(광물·가스 비용) 업데이트. 글자색을 바꿔 눈에 띄게 한다 */
+  kind?: 'points'
+}
+
+export interface ChangelogEntry {
+  date: string
+  items: ChangelogItem[]
+}
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: '2026-12-13',
+    items: [
+      { ko: '앱 정보 버튼 추가: 업데이트 소식, FAQ, 크레딧을 한곳에서 볼 수 있어요', en: "New About button: What's new, FAQ and credits in one place" },
+      { ko: '전투 계산기: 플레이 화면 주사위 창의 계산 탭에서 공격 한 번의 평균 처치 수와 확률 보기', en: 'Combat calculator: a Calculate tab in the play mode dice window shows average kills and odds for one attack' },
+      { ko: '플레이 화면 라운드·승점 줄 옆 ? 버튼으로 라운드 진행 안내 (단계별 확인할 것, 이번 게임의 라운드 시작·종료 시 효과 모아 보기)', en: 'Round guide from the ? button by the round/VP bar in play mode (what to check each phase, plus this game’s start/end of round effects)' },
+      { ko: '로스터 경고를 누르면 해당 유닛·카드로 이동', en: 'Tap a roster warning to jump to its unit or card' },
+      { ko: '앱 업데이트로 카드 내용이 바뀌면 로스터에 카드 업데이트 알림 표시', en: 'Rosters flag cards whose data changed in an app update' },
+    ],
+  },
+  {
+    date: '2026-12-12',
+    items: [
+      { ko: '상대의 로스터 공유 링크를 열면 바로 대전 시작', en: "Open an opponent's shared roster link straight into a game" },
+      { ko: '플레이 화면에 라운드·승점 카운터', en: 'Round and VP counters in play mode' },
+      { ko: '게임 기록(전적) 남기기와 결과 보기', en: 'Game history: record finished games and view results' },
+      { ko: '로스터 복제, 삭제 되돌리기, 텍스트 내보내기', en: 'Duplicate rosters, undo delete, plain-text export' },
+      { ko: '로스터 탭을 목록 창으로 (고정·정렬)', en: 'Roster tabs became a roster list window (pin, sort)' },
+      { ko: '로스터 메모', en: 'Roster memo' },
+      { ko: '보유 모형 체크: 가진 모형으로 로스터를 짤 수 있는지 표시', en: 'Owned models check: see if your models cover a roster' },
+      { ko: '게임 준비의 굴림 대결을 주사위로 굴리기', en: 'Roll the game setup roll-off with dice' },
+      { ko: '전술 카드 목록이 스크롤 때 헤더 위로 비치던 문제 수정', en: 'Fixed tactical cards showing over the header while scrolling' },
+    ],
+  },
+  {
+    date: '2026-12-11',
+    items: [
+      { ko: '임무·전장 카드와 게임 준비 드래프트', en: 'Mission and deployment cards, plus the pre-game draft' },
+      { ko: '플레이 화면 주사위 (주사위 하나, 굴림 대결, 공격)', en: 'Dice in play mode (single die, roll-off, attack)' },
+      { ko: '로스터 편성 규칙 위반 경고', en: 'Roster building rule warnings' },
+      { ko: 'FAQ가 다루는 능력·키워드에 표시', en: 'Abilities and keywords covered by the FAQ are marked' },
+      { ko: '검색: 룰북 본문·목차 번호까지 검색, 룰북에 그림 추가', en: 'Search covers rulebook text and section numbers; rulebook pictures added' },
+      { ko: '앱 용어를 한국어 규칙서 표기로 통일 (발동형·지속형·반응형, 전개, 갱신 등)', en: 'Korean terms now match the Korean rulebook' },
+      { ko: '프로토스 자원 약어를 공식 표기 PE로', en: 'Protoss resource abbreviation is now PE' },
+      { ko: '새로고침해도 플레이 화면 유지', en: 'Play mode stays open after a refresh' },
+      { ko: '좁은 화면 무기 표 정리, 상세 내보내기 무기 표 스크롤바 문제 수정', en: 'Cleaner weapon tables on phones; fixed a scrollbar in detailed export' },
+    ],
+  },
+  {
+    date: '2026-12-10',
+    items: [
+      { ko: '플레이 화면 새 단장: 나란히 보기, 상태 패널 고정, 유닛·전술 카드 버튼 격자', en: 'Play mode redesign: side-by-side view, pinned status panel, unit and card button grid' },
+      { ko: '플레이 화면 버블을 누르면 아래에 정보 표시, 사망·복귀 아이콘', en: 'Tap a play mode bubble for details; destroyed and return icons' },
+      { ko: '상세 창 정리: 폰에 맞춘 무기 표, 누를 수 있는 키워드', en: 'Cleaner detail windows: phone-friendly weapon tables, tappable keywords' },
+      { ko: '진영 카드 전용 선택 창, 전술 카드 선택 창 정리', en: 'Separate faction card picker; tidier tactical card picker' },
+      { ko: '다른 로스터 빌더(scarmybuilder.kr)용 내보내기', en: 'Export for another roster builder (scarmybuilder.kr)' },
+      { ko: '내보내기 메뉴를 2열 타일로', en: 'Export menu laid out as a 2-column grid' },
+      { ko: '라이트 모드 색 다듬기', en: 'Light mode colour fixes' },
+    ],
+  },
+  {
+    date: '2026-12-08',
+    items: [
+      { ko: '영문 화면 전면 지원', en: 'Full English UI' },
+      { ko: '새 로스터 만들 때 이름 입력 단계', en: 'Name step when creating a roster' },
+      { ko: '광물 예산 500/1000/2000 버튼', en: 'Mineral budget presets: 500 / 1000 / 2000' },
+    ],
+  },
+  {
+    date: '2026-12-01',
+    items: [
+      { ko: '게임 레퍼런스를 플레이 모드로 이름 변경', en: 'Game reference renamed to Play mode' },
+      { ko: '공유를 내보내기 메뉴로 합침', en: 'Sharing moved into the export menu' },
+    ],
+  },
+  {
+    date: '2026-11-27',
+    items: [
+      { ko: '커뮤니티 한글 번역 v1.1 적용, FAQ 추가', en: 'Community Korean translation v1.1 and FAQ added' },
+      { ko: 'Wave 4 카드 추가, 점막·바이러스 카드 규칙 반영', en: 'Wave 4 cards; creep and virus card rules' },
+      { ko: '로스터 공유 링크', en: 'Roster share links' },
+      { ko: '미네랄·가스 예산 게이지, 유닛 타입 순 자동 정렬', en: 'Mineral and gas budget gauges; units sorted by type' },
+    ],
+  },
+  {
+    date: '2026-11-19',
+    items: [
+      { ko: '플레이 모드: 전술 카드 소모, 사망 표시, 서플라이 합계', en: 'Play mode: spend tactical cards, mark destroyed, supply total' },
+      { ko: '폰에서 당겨서 새로고침 막기', en: 'Pull-to-refresh disabled on phones' },
+    ],
+  },
+  {
+    date: '2026-10-16',
+    items: [{ ko: '다른 기기에서 지운 로스터가 로그인 때 되살아나던 문제 수정', en: 'Fixed rosters deleted on another device coming back on sign-in' }],
+  },
+  {
+    date: '2026-10-13',
+    items: [
+      { ko: 'Wave 3 카드 21종 추가', en: '21 Wave 3 cards added' },
+      { ko: '포인트 패치 반영', en: 'Points update applied', kind: 'points' },
+    ],
+  },
+  {
+    date: '2026-09-24',
+    items: [{ ko: 'Wave 2 포인트 반영', en: 'Wave 2 points applied', kind: 'points' }],
+  },
+  {
+    date: '2026-09-09',
+    items: [{ ko: '소환 유닛 자동 추가', en: 'Summoned units are added automatically' }],
+  },
+  {
+    date: '2026-09-02',
+    items: [{ ko: 'Wave 2 카드 추가', en: 'Wave 2 cards added' }],
+  },
+  {
+    date: '2026-08-25',
+    items: [{ ko: '홈 화면에 앱으로 설치(PWA), 새 앱 아이콘', en: 'Install as an app (PWA); new app icon' }],
+  },
+  {
+    date: '2026-08-21',
+    items: [
+      { ko: '카드·키워드 한글화 완성, 새 글꼴, 룰 텍스트 키워드 강조', en: 'Korean cards and keywords complete; new font; keyword highlights' },
+      { ko: 'Google 로그인과 로스터 동기화', en: 'Google sign-in and roster sync' },
+      { ko: '크레딧 창', en: 'Credits window' },
+    ],
+  },
+  {
+    date: '2026-08-17',
+    items: [{ ko: '룰북 키워드 13개 추가', en: '13 rulebook keywords added' }],
+  },
+]

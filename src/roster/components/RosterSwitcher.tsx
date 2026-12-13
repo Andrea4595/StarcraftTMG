@@ -4,10 +4,9 @@ import { useRosterStore } from '../RosterContext'
 import { listedRosters } from '../opponent'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { RosterExportButton } from './RosterExportButton'
-import { CreditButton } from './CreditButton'
-import { FaqButton } from '../../components/FaqModal'
 import { AuthButton } from './AuthButton'
 import { GameHistoryButton } from './GameHistory'
+import { AppInfoButton } from './AppInfoButton'
 import { useT } from '../../LangContext'
 import { RosterUndoToast } from './RosterUndoToast'
 import { RosterListModal } from './RosterListModal'
@@ -67,8 +66,7 @@ export function RosterSwitcher({
         )}
 
         <GameHistoryButton />
-        <FaqButton />
-        <CreditButton />
+        <AppInfoButton />
         <AuthButton />
       </div>
     </div>

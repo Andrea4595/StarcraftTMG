@@ -1,0 +1,129 @@
+/* 앱 정보 버튼과 창 (업데이트 소식 · FAQ · 크레딧) */
+.btn.changelog-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 마지막으로 본 뒤 새 소식이 있으면 버튼 오른쪽 위에 작은 점 */
+.changelog-btn-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.changelog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: left;
+}
+
+.changelog-entry + .changelog-entry {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.changelog-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.changelog-new {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.changelog-items {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  word-break: keep-all;
+  color: var(--text-h);
+}
+
+.changelog-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* 앱 정보 창. FAQ 문단이 길어 넓은 화면에서는 FAQ 창만큼은 아니어도 넓게 쓴다. 탭을 바꿔도 크기가 출렁이지 않게 높이를 채운다 */
+.modal-panel-app-info {
+  max-width: 720px;
+  height: 100%;
+}
+
+/* 앱 정보 창 위쪽 탭: 업데이트 소식 / FAQ / 크레딧 */
+.app-info-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.app-info-tab {
+  min-height: 36px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (max-width: 400px) {
+  .app-info-tab {
+    font-size: 13px;
+  }
+}
+
+.app-info-tab.is-active {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+/* 포인트 업데이트 항목은 글자색으로 강조한다 */
+.changelog-items .changelog-item-points {
+  color: #b45309;
+  font-weight: 700;
+}
+
+@media (prefers-color-scheme: dark) {
+  .changelog-items .changelog-item-points {
+    color: #fbbf24;
+  }
+}
+
+.app-info-tabs + .faq-subheader {
+  margin-top: 10px;
+}
+
+/* 헤더 내보내기 버튼도 앱 정보 버튼과 같은 선 아이콘(lucide)을 쓴다 */
+.btn.roster-export-btn {
+  justify-content: center;
+}

@@ -5,12 +5,10 @@ import { Modal } from '../roster/components/Modal'
 import { linkRuleRefs } from './RuleRefText'
 
 /**
- * 공식 FAQ 한글 번역을 섹션별로 접고 펼쳐 보여주는 모달. initialItemId를 주면(키워드 검색에서 FAQ 결과를
- * 눌렀을 때) 그 문항을 펼친 채 그 위치로 스크롤해 연다.
+ * 전체 FAQ를 보는 상태(검색어, 펼친 문항). 단독 FAQ 창과 앱 정보 창의 FAQ 탭이 함께 쓴다.
+ * initialItemId를 주면(키워드 검색에서 FAQ 결과를 눌렀을 때) 그 문항을 펼친 채 그 위치로 스크롤해 연다.
  */
-export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; onClose: () => void }) {
-  const { lang } = useLang()
-  const t = useT()
+export function useFaqBrowser(initialItemId?: string) {
   const [query, setQuery] = useState('')
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(initialItemId ? [initialItemId] : []))
   const itemRefs = useRef(new Map<string, HTMLElement>())
@@ -20,7 +18,44 @@ export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; o
     itemRefs.current.get(initialItemId)?.scrollIntoView({ block: 'start' })
   }, [initialItemId])
 
-  /** 검색 중이면 맞는 문항만 남기고 모두 펼친다. 검색어가 없으면 전체 섹션을 그대로 보여준다 */
+  const toggle = (id: string) =>
+    setOpenIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  return { query, setQuery, openIds, toggle, itemRefs }
+}
+
+export type FaqBrowser = ReturnType<typeof useFaqBrowser>
+
+/** 모달 헤더 아래 고정되는 FAQ 버전 안내와 검색창 */
+export function FaqBrowserHeader({ faq }: { faq: FaqBrowser }) {
+  const { lang } = useLang()
+  const t = useT()
+  return (
+    <div className="faq-subheader">
+      <div className="faq-meta">
+        FAQ v{FAQ_VERSION.version} · {FAQ_VERSION.date} · {t('한글 번역: 자원이 부족합니다', 'Korean translation: 자원이 부족합니다')}
+        {lang === 'en' && <div>English FAQ is not available yet — showing the Korean translation.</div>}
+      </div>
+      <input
+        type="text"
+        className="keyword-search-input faq-search-input"
+        placeholder={t('FAQ 검색...', 'Search FAQ...')}
+        value={faq.query}
+        onChange={(e) => faq.setQuery(e.target.value)}
+      />
+    </div>
+  )
+}
+
+/** 공식 FAQ 한글 번역을 섹션별로 접고 펼쳐 보여 준다. 검색 중이면 맞는 문항만 남기고 모두 펼친다 */
+export function FaqBrowserList({ faq }: { faq: FaqBrowser }) {
+  const t = useT()
+  const { query, openIds, toggle, itemRefs } = faq
   const visible = useMemo(() => {
     if (!query.trim()) return FAQ_SECTIONS
     const matchedIds = new Set(searchFaq(query).map((m) => m.item.id))
@@ -30,35 +65,8 @@ export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; o
   }, [query])
   const searching = query.trim().length > 0
 
-  const toggle = (id: string) =>
-    setOpenIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-
   return (
-    <Modal
-      title={t('자주 묻는 질문 (FAQ)', 'Frequently Asked Questions (FAQ)')}
-      className="modal-panel-faq"
-      onClose={onClose}
-      subHeader={
-        <div className="faq-subheader">
-          <div className="faq-meta">
-            FAQ v{FAQ_VERSION.version} · {FAQ_VERSION.date} · {t('한글 번역: 자원이 부족합니다', 'Korean translation: 자원이 부족합니다')}
-            {lang === 'en' && <div>English FAQ is not available yet — showing the Korean translation.</div>}
-          </div>
-          <input
-            type="text"
-            className="keyword-search-input faq-search-input"
-            placeholder={t('FAQ 검색...', 'Search FAQ...')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-      }
-    >
+    <>
       {visible.length === 0 && <div className="faq-empty">{t('검색 결과가 없습니다.', 'No results found.')}</div>}
       {visible.map((section) => (
         <section key={section.id} className="faq-section">
@@ -89,27 +97,23 @@ export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; o
           })}
         </section>
       ))}
-    </Modal>
+    </>
   )
 }
 
-/** 로스터 상단 아이콘 줄에 붙는 FAQ 버튼 */
-export function FaqButton() {
+/** 단독 FAQ 창. 키워드 검색에서 FAQ 결과를 눌렀을 때 그 문항으로 바로 연다 */
+export function FaqModal({ initialItemId, onClose }: { initialItemId?: string; onClose: () => void }) {
   const t = useT()
-  const [open, setOpen] = useState(false)
+  const faq = useFaqBrowser(initialItemId)
   return (
-    <>
-      <button
-        type="button"
-        className="btn roster-icon-btn"
-        onClick={() => setOpen(true)}
-        aria-label={t('자주 묻는 질문', 'FAQ')}
-        title={t('자주 묻는 질문 (FAQ)', 'Frequently Asked Questions (FAQ)')}
-      >
-        <span className="roster-icon roster-icon-faq" aria-hidden="true" />
-      </button>
-      {open && <FaqModal onClose={() => setOpen(false)} />}
-    </>
+    <Modal
+      title={t('자주 묻는 질문 (FAQ)', 'Frequently Asked Questions (FAQ)')}
+      className="modal-panel-faq"
+      onClose={onClose}
+      subHeader={<FaqBrowserHeader faq={faq} />}
+    >
+      <FaqBrowserList faq={faq} />
+    </Modal>
   )
 }
 
