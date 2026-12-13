@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { toPng } from 'html-to-image'
-import { Share } from 'lucide-react'
+import { Share2 } from 'lucide-react'
 import type { RaceData, Roster } from '../../types'
 import { Modal } from './Modal'
 import { RosterExportView, type ExportMode } from './RosterExportView'
@@ -125,7 +125,7 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
         aria-label={t('내보내기', 'Export')}
         title={t('내보내기', 'Export')}
       >
-        <Share size={17} aria-hidden="true" />
+        <Share2 size={17} aria-hidden="true" />
       </button>
 
       {state?.phase === 'choice' && (
