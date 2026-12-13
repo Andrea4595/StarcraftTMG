@@ -12,7 +12,7 @@ import '../changelog.css'
 const SEEN_STORAGE_KEY = 'tmg-changelog-seen'
 const LATEST_DATE = CHANGELOG[0]?.date ?? ''
 
-type AppInfoTab = 'changelog' | 'faq' | 'credit'
+type AppInfoTab = 'faq' | 'changelog' | 'credit'
 
 function formatDate(date: string, lang: 'ko' | 'en'): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -21,7 +21,7 @@ function formatDate(date: string, lang: 'ko' | 'en'): string {
 }
 
 /**
- * 헤더의 '앱 정보' 버튼. 업데이트 소식, FAQ, 크레딧을 탭 세 개로 담은 창을 연다.
+ * 헤더의 '앱 정보' 버튼. FAQ, 업데이트 소식, 크레딧을 탭 세 개로 담은 창을 연다.
  * 마지막으로 본 뒤 새 소식이 있으면 버튼에 점을 띄운다.
  */
 export function AppInfoButton() {
@@ -52,19 +52,20 @@ export function AppInfoButton() {
         <Info size={17} aria-hidden="true" />
         {hasNew && <span className="changelog-btn-dot" aria-hidden="true" />}
       </button>
-      {open && <AppInfoModal seenBefore={seenAtOpen} onClose={() => setOpen(false)} />}
+      {open && <AppInfoModal hasNew={seenAtOpen === null || seenAtOpen < LATEST_DATE} seenBefore={seenAtOpen} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-function AppInfoModal({ seenBefore, onClose }: { seenBefore: string | null; onClose: () => void }) {
+function AppInfoModal({ hasNew, seenBefore, onClose }: { hasNew: boolean; seenBefore: string | null; onClose: () => void }) {
   const t = useT()
-  const [tab, setTab] = useState<AppInfoTab>('changelog')
+  /** 보통은 FAQ로 열지만, 새 업데이트 소식이 있어 점을 보고 눌렀으면 업데이트 소식 탭으로 연다 */
+  const [tab, setTab] = useState<AppInfoTab>(hasNew ? 'changelog' : 'faq')
   /** 탭을 오가도 FAQ 검색어와 펼친 문항이 남도록 상태를 여기에 둔다 */
   const faq = useFaqBrowser()
   const tabs: { id: AppInfoTab; label: string }[] = [
-    { id: 'changelog', label: t('업데이트 소식', "What's new") },
     { id: 'faq', label: 'FAQ' },
+    { id: 'changelog', label: t('업데이트 소식', "What's new") },
     { id: 'credit', label: t('크레딧', 'Credits') },
   ]
 
