@@ -1,0 +1,87 @@
+/* 앱 업데이트 소식 버튼과 창 */
+.btn.changelog-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 마지막으로 본 뒤 새 소식이 있으면 버튼 오른쪽 위에 작은 점 */
+.changelog-btn-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.changelog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: left;
+}
+
+.changelog-entry + .changelog-entry {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.changelog-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.changelog-new {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.changelog-items {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  word-break: keep-all;
+  color: var(--text-h);
+}
+
+.changelog-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+/*
+  확성기 버튼이 더해져 헤더 아이콘이 7개가 되면서 360px 폰에서 줄이 화면 밖으로 넘쳤다.
+  좁은 화면에서는 아이콘 줄을 한 줄 전체로 펴고 버튼을 같은 폭으로 나눈다.
+*/
+@media (max-width: 420px) {
+  .roster-switcher-actions {
+    flex: 1 1 100%;
+    gap: 6px;
+  }
+
+  .roster-switcher-actions .roster-icon-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
