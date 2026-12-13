@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     items: [
+      { ko: '전적: 내 종족을 고르면 내 진영 카드로도 걸러 보기', en: 'Game history: after picking your race, filter by your faction too' },
       { ko: '전적의 게임 기록에서 임무·전장을 누르면 그 카드 내용 보기', en: 'Tap the mission or deployment in a game record to see that card' },
       { ko: '앱 정보 버튼 추가: 업데이트 소식, FAQ, 크레딧을 한곳에서 볼 수 있어요', en: "New About button: What's new, FAQ and credits in one place" },
       { ko: '전투 계산기: 플레이 화면 주사위 창의 계산 탭에서 공격 한 번의 평균 처치 수와 확률 보기', en: 'Combat calculator: a Calculate tab in the play mode dice window shows average kills and odds for one attack' },

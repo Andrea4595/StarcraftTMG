@@ -129,6 +129,29 @@
   font-size: 13px;
 }
 
+.game-history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.game-history-chip {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.game-history-chip-on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .game-history-stats {
   width: 100%;
   border-collapse: collapse;
