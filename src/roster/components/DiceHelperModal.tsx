@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { useT } from '../../LangContext'
 import { Modal } from './Modal'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
+import type { RaceData, Roster } from '../../types'
+import { CombatCalc } from './CombatCalc'
 import './diceHelper.css'
 
 /** 1단계에서 고를 수 있는 공격 주사위 칸 수 (10개씩 4줄) */
@@ -262,8 +264,8 @@ function Die({
   )
 }
 
-type Mode = 'single' | 'rolloff' | 'attack'
-const MODES: Mode[] = ['single', 'rolloff', 'attack']
+type Mode = 'single' | 'rolloff' | 'attack' | 'calc'
+const MODES: Mode[] = ['single', 'rolloff', 'attack', 'calc']
 /** 마지막으로 쓴 모드를 이 기기에 기억해 다음에 열 때 그대로 보여 준다 */
 const MODE_STORAGE_KEY = 'tmg-dice-mode'
 
@@ -362,17 +364,24 @@ function RollOff() {
   )
 }
 
-export function DiceHelperModal({ onClose }: { onClose: () => void }) {
+/**
+ * races·roster를 넘기면 '계산' 탭(전투 계산기)이 생긴다. 그 로스터와 상대 로스터의 유닛을 고를 수 있다
+ */
+export function DiceHelperModal({ onClose, races, roster }: { onClose: () => void; races?: RaceData[]; roster?: Roster }) {
   const t = useT()
-  const [mode, setMode] = useState<Mode>(loadMode)
+  const canCalc = !!races && !!roster
+  const modes = canCalc ? MODES : MODES.filter((m) => m !== 'calc')
+  const [savedMode, setMode] = useState<Mode>(loadMode)
+  const mode = modes.includes(savedMode) ? savedMode : 'attack'
   const selectMode = (m: Mode) => {
     setMode(m)
     writeLocalPref(MODE_STORAGE_KEY, m)
   }
   const modeLabel: Record<Mode, string> = {
-    single: t('주사위 하나', 'Single die'),
+    single: canCalc ? t('하나', 'Single') : t('주사위 하나', 'Single die'),
     rolloff: t('롤오프', 'Roll-off'),
     attack: t('공격', 'Attack'),
+    calc: t('계산', 'Odds'),
   }
   const [state, setState] = useState<DiceState>(INITIAL)
   const [history, setHistory] = useState<DiceState[]>([])
@@ -461,10 +470,10 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
       title={t('주사위', 'Dice')}
       onClose={onClose}
       footer={mode === 'attack' ? footer : undefined}
-      className="modal-panel-narrow dice-modal"
+      className={`modal-panel-narrow dice-modal ${mode === 'calc' ? 'dice-modal-calc' : ''}`}
     >
-      <div className="dice-mode-tabs" role="tablist">
-        {MODES.map((m) => (
+      <div className="dice-mode-tabs" role="tablist" style={{ gridTemplateColumns: `repeat(${modes.length}, 1fr)` }}>
+        {modes.map((m) => (
           <button
             type="button"
             role="tab"
@@ -480,6 +489,7 @@ export function DiceHelperModal({ onClose }: { onClose: () => void }) {
 
       {mode === 'single' && <SingleDie />}
       {mode === 'rolloff' && <RollOff />}
+      {mode === 'calc' && races && roster && <CombatCalc races={races} roster={roster} />}
       {mode === 'attack' && (
       <>
       <div className="dice-stage-head">

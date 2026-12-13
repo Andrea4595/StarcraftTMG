@@ -201,7 +201,7 @@ function GameReferencePane({
         />
       )}
 
-      {diceOpen && <DiceHelperModal onClose={() => setDiceOpen(false)} />}
+      {diceOpen && <DiceHelperModal onClose={() => setDiceOpen(false)} races={races} roster={roster} />}
       {detailContent && (
         <Modal title={detailContent.title} onClose={() => setDetail(null)}>
           {detailContent.node}
