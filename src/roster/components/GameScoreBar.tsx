@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { GameResult, GameScore, RaceData, Roster, RoundPoints, RoundScore } from '../../types'
 import { GameEndModal } from './GameEndModal'
+import { RoundGuideModal } from './RoundGuideModal'
 import { gameScoreTotals, pointsTotal, roundScoreAt, withRoundPoints } from '../gameState'
 import {
   COLOR_LABEL,
@@ -318,6 +319,7 @@ function ScoreModal({
 export function GameScoreBar({ races, race, roster }: { races: RaceData[]; race: RaceData; roster: Roster }) {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
   const [ending, setEnding] = useState<{ score: GameScore; suggested: GameResult } | null>(null)
   const side = missionSideOf(roster)
   const score = scoreForMission(roster, side)
@@ -329,29 +331,42 @@ export function GameScoreBar({ races, race, roster }: { races: RaceData[]; race:
 
   return (
     <>
-      <button type="button" className="game-score-bar" onClick={() => setOpen(true)}>
-        <span className="game-score-bar-item">
-          <span className="game-score-bar-label">{t('라운드', 'Round')}</span>
-          <span className="game-score-bar-value">
-            {score.round}
-            {side && <span className="game-score-bar-of">/{side.length}</span>}
+      <div className="game-score-row">
+        <button type="button" className="game-score-bar" onClick={() => setOpen(true)}>
+          <span className="game-score-bar-item">
+            <span className="game-score-bar-label">{t('라운드', 'Round')}</span>
+            <span className="game-score-bar-value">
+              {score.round}
+              {side && <span className="game-score-bar-of">/{side.length}</span>}
+            </span>
           </span>
-        </span>
-        {limit !== undefined && (
-          <span className={`game-score-bar-item ${over ? 'game-score-bar-over' : ''}`}>
-            <span className="game-score-bar-label">{t('보급품 한도', 'Supply Limit')}</span>
-            <span className="game-score-bar-value">{limit === null ? t('무제한', '∞') : limit}</span>
+          {limit !== undefined && (
+            <span className={`game-score-bar-item ${over ? 'game-score-bar-over' : ''}`}>
+              <span className="game-score-bar-label">{t('보급품 한도', 'Supply Limit')}</span>
+              <span className="game-score-bar-value">{limit === null ? t('무제한', '∞') : limit}</span>
+            </span>
+          )}
+          <span className="game-score-bar-item game-score-bar-vp">
+            <span className="game-score-bar-label">{t('승점', 'VP')}</span>
+            <span className={`game-score-bar-value ${myColor ? `game-score-vp-${myColor}` : ''}`}>{totals.me.total}</span>
+            <span className="game-score-bar-sep">:</span>
+            <span className={`game-score-bar-value ${opponentColor ? `game-score-vp-${opponentColor}` : ''}`}>
+              {totals.opponent.total}
+            </span>
           </span>
-        )}
-        <span className="game-score-bar-item game-score-bar-vp">
-          <span className="game-score-bar-label">{t('승점', 'VP')}</span>
-          <span className={`game-score-bar-value ${myColor ? `game-score-vp-${myColor}` : ''}`}>{totals.me.total}</span>
-          <span className="game-score-bar-sep">:</span>
-          <span className={`game-score-bar-value ${opponentColor ? `game-score-vp-${opponentColor}` : ''}`}>
-            {totals.opponent.total}
-          </span>
-        </span>
-      </button>
+        </button>
+        {/* 라운드의 단계마다 확인할 것을 보여 주는 안내 창 (정보만, 게임 상태는 바꾸지 않는다) */}
+        <button
+          type="button"
+          className="round-guide-btn"
+          onClick={() => setGuideOpen(true)}
+          aria-label={t('라운드 진행 안내', 'Round guide')}
+          title={t('라운드 진행 안내', 'Round guide')}
+        >
+          ?
+        </button>
+      </div>
+      {guideOpen && <RoundGuideModal onClose={() => setGuideOpen(false)} />}
       {open && (
         <ScoreModal
           race={race}
