@@ -1,0 +1,577 @@
+/* 전투 계산기 (주사위 창의 '계산' 탭, CombatCalc) */
+.calc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.calc-empty {
+  margin: 12px 0;
+  font-size: 14px;
+}
+
+.calc-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--code-bg);
+}
+
+.calc-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.calc-card-head-note {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.calc-select {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.calc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.calc-chip {
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.calc-chip.is-on {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.calc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+
+.calc-stat b {
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.calc-kw {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.calc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13.5px;
+  color: var(--text-h);
+}
+
+.calc-row > span:first-child {
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.calc-row small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.calc-row-tight {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.calc-stepper {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.calc-stepper button {
+  width: 34px;
+  min-height: 34px;
+  border: none;
+  background: transparent;
+  color: var(--text-h);
+  font-size: 17px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.calc-stepper button:disabled {
+  color: color-mix(in srgb, var(--text) 40%, transparent);
+  cursor: default;
+}
+
+.calc-stepper-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  color: var(--text-h);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-stepper.is-set .calc-stepper-value {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.calc-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 35%, transparent);
+  cursor: pointer;
+}
+
+.calc-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 120ms;
+}
+
+.calc-switch.is-on {
+  background: var(--accent);
+}
+
+.calc-switch.is-on::after {
+  left: 19px;
+}
+
+.calc-switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.calc-swap-row {
+  display: flex;
+  justify-content: center;
+  margin: -4px 0;
+}
+
+.calc-swap {
+  font-size: 13px;
+  padding: 4px 12px;
+  min-height: 32px;
+}
+
+.calc-notes {
+  margin: 0;
+  padding: 0 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.calc-sub-head {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.calc-effects .calc-sub-head {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.calc-none {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+.calc-effect {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.calc-effect:last-child {
+  border-bottom: none;
+}
+
+.calc-effect .calc-switch {
+  margin-top: 2px;
+}
+
+.calc-effect-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.calc-effect-name {
+  font-size: 13.5px;
+  color: var(--text-h);
+  line-height: 1.5;
+}
+
+.calc-effect-text {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.calc-who {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.6;
+  vertical-align: 1px;
+}
+
+.calc-who.is-attack,
+.calc-side.is-attack {
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.calc-who.is-defend,
+.calc-side.is-defend {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.calc-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text);
+  vertical-align: 1px;
+}
+
+.calc-delta {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.calc-delta.is-up {
+  color: #15803d;
+}
+
+.calc-delta.is-down {
+  color: #dc2626;
+}
+
+.calc-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.calc-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.calc-link:disabled {
+  color: var(--text);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.calc-step-group + .calc-step-group {
+  margin-top: 6px;
+}
+
+.calc-step-title {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.calc-mod-row {
+  margin-top: 6px;
+}
+
+.calc-side {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  line-height: 1.6;
+  vertical-align: 1px;
+}
+
+.calc-src {
+  display: inline-block;
+  margin: 3px 4px 0 0;
+  padding: 1px 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.calc-src.is-defend {
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+}
+
+.calc-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.calc-funnel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.calc-funnel-label {
+  flex: 0 0 74px;
+  white-space: nowrap;
+}
+
+.calc-funnel-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 16px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  overflow: hidden;
+}
+
+.calc-funnel-track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--text) 55%, transparent);
+}
+
+.calc-funnel-track i.is-surge {
+  background: #dc2626;
+}
+
+.calc-funnel-track i.is-final {
+  background: var(--accent);
+}
+
+.calc-funnel-value {
+  flex: 0 0 40px;
+  text-align: right;
+  color: var(--text-h);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-bars {
+  display: flex;
+  gap: 4px;
+  height: 96px;
+  margin-top: 6px;
+}
+
+.calc-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 11px;
+}
+
+.calc-bar em {
+  font-style: normal;
+  color: var(--text-h);
+  white-space: nowrap;
+  margin-bottom: 2px;
+  font-size: 11px;
+}
+
+.calc-bar i {
+  display: block;
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+
+.calc-bar.is-zero i {
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.calc-bar span {
+  margin-top: 3px;
+  white-space: nowrap;
+}
+
+.calc-warn {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px dashed #a16207;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.07);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.calc-warn b {
+  display: block;
+  color: #a16207;
+}
+
+/* 값을 바꾸는 동안 늘 보이는 요약. 모달 본문 아래쪽에 붙는다 */
+.calc-summary {
+  z-index: 1;
+  position: sticky;
+  bottom: calc(-1 * var(--modal-body-pad, 12px));
+  margin: 0 calc(-1 * var(--modal-body-pad, 12px)) calc(-1 * var(--modal-body-pad, 12px));
+  padding: 8px var(--modal-body-pad, 12px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.12);
+}
+
+.calc-summary-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.calc-summary-big {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-summary-label {
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.calc-summary-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.calc-summary-side b {
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-color-scheme: dark) {
+  .calc-who.is-attack,
+  .calc-side.is-attack {
+    background: rgba(96, 165, 250, 0.18);
+    color: #93c5fd;
+  }
+
+  .calc-who.is-defend,
+  .calc-side.is-defend {
+    background: rgba(248, 113, 113, 0.18);
+    color: #fca5a5;
+  }
+
+  .calc-src.is-defend {
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(248, 113, 113, 0.12);
+    color: #fca5a5;
+  }
+
+  .calc-delta.is-up {
+    color: #4ade80;
+  }
+
+  .calc-delta.is-down {
+    color: #f87171;
+  }
+
+  .calc-warn b {
+    color: #facc15;
+  }
+
+  .calc-summary {
+    box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.4);
+  }
+}
