@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-13',
     items: [
       { ko: '앱 정보 버튼 추가: 업데이트 소식, FAQ, 크레딧을 한곳에서 볼 수 있어요', en: "New About button: What's new, FAQ and credits in one place" },
+      { ko: '플레이 화면 라운드·승점 줄 옆 ? 버튼으로 라운드 진행 안내 (단계별 확인할 것, 이번 게임의 라운드 시작·종료 시 효과 모아 보기)', en: 'Round guide from the ? button by the round/VP bar in play mode (what to check each phase, plus this game’s start/end of round effects)' },
       { ko: '로스터 경고를 누르면 해당 유닛·카드로 이동', en: 'Tap a roster warning to jump to its unit or card' },
       { ko: '앱 업데이트로 카드 내용이 바뀌면 로스터에 카드 업데이트 알림 표시', en: 'Rosters flag cards whose data changed in an app update' },
     ],
