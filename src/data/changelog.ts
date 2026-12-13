@@ -2,11 +2,14 @@
  * 앱 업데이트 소식(헤더의 확성기 버튼). 사용자에게 보이는 변화만 날짜별로 짧게 적는다.
  * 새 기능·수정을 main에 병합할 때 맨 위 날짜 묶음에 한 줄씩 더한다 (없으면 새 날짜 묶음을 맨 위에 만든다).
  * 날짜는 병합한 날(YYYY-MM-DD). 가장 위 묶음의 날짜가 바뀌면 헤더 버튼에 '새 소식' 점이 뜬다.
+ * 포인트 패치는 kind: 'points'를 붙인다.
  * 카드 데이터가 바뀐 것은 '카드 업데이트'(cardChanges.ts)가 따로 알려 주므로, 여기서는 '앱' 변화를 다룬다.
  */
 export interface ChangelogItem {
   ko: string
   en: string
+  /** 'points' = 포인트(광물·가스 비용) 업데이트. 글자색을 바꿔 눈에 띄게 한다 */
+  kind?: 'points'
 }
 
 export interface ChangelogEntry {
@@ -102,12 +105,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-10-13',
     items: [
       { ko: 'Wave 3 카드 21종 추가', en: '21 Wave 3 cards added' },
-      { ko: '포인트 패치 반영', en: 'Points update applied' },
+      { ko: '포인트 패치 반영', en: 'Points update applied', kind: 'points' },
     ],
   },
   {
     date: '2026-09-24',
-    items: [{ ko: 'Wave 2 포인트 반영', en: 'Wave 2 points applied' }],
+    items: [{ ko: 'Wave 2 포인트 반영', en: 'Wave 2 points applied', kind: 'points' }],
   },
   {
     date: '2026-09-09',

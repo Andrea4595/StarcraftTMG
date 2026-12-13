@@ -85,3 +85,15 @@
     padding-right: 0;
   }
 }
+
+/* 포인트 업데이트 항목은 글자색으로 강조한다 */
+.changelog-items .changelog-item-points {
+  color: #b45309;
+  font-weight: 700;
+}
+
+@media (prefers-color-scheme: dark) {
+  .changelog-items .changelog-item-points {
+    color: #fbbf24;
+  }
+}

@@ -67,7 +67,9 @@ function ChangelogModal({ seenBefore, onClose }: { seenBefore: string | null; on
             </h3>
             <ul className="changelog-items">
               {entry.items.map((item) => (
-                <li key={item.ko}>{lang === 'en' ? item.en : item.ko}</li>
+                <li key={item.ko} className={item.kind === 'points' ? 'changelog-item-points' : undefined}>
+                  {lang === 'en' ? item.en : item.ko}
+                </li>
               ))}
             </ul>
           </section>
