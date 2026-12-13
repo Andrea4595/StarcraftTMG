@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Info } from 'lucide-react'
+import { Megaphone } from 'lucide-react'
 import { Modal } from './Modal'
 import { CreditContent } from './CreditContent'
 import { FaqBrowserHeader, FaqBrowserList, useFaqBrowser } from '../../components/FaqModal'
@@ -49,7 +49,7 @@ export function AppInfoButton() {
         aria-label={hasNew ? t('앱 정보 (새 업데이트 소식 있음)', 'About (new updates)') : label}
         title={label}
       >
-        <Info size={17} aria-hidden="true" />
+        <Megaphone size={17} aria-hidden="true" />
         {hasNew && <span className="changelog-btn-dot" aria-hidden="true" />}
       </button>
       {open && <AppInfoModal hasNew={seenAtOpen === null || seenAtOpen < LATEST_DATE} seenBefore={seenAtOpen} onClose={() => setOpen(false)} />}
