@@ -366,7 +366,7 @@ export function GameScoreBar({ races, race, roster }: { races: RaceData[]; race:
           ?
         </button>
       </div>
-      {guideOpen && <RoundGuideModal onClose={() => setGuideOpen(false)} />}
+      {guideOpen && <RoundGuideModal race={race} roster={roster} onClose={() => setGuideOpen(false)} />}
       {open && (
         <ScoreModal
           race={race}

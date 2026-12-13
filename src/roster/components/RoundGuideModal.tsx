@@ -1,7 +1,9 @@
-import { useState } from 'react'
-import { useT } from '../../LangContext'
+import { useMemo, useState } from 'react'
+import type { RaceData, Roster } from '../../types'
+import { useLocalize, useT } from '../../LangContext'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { Modal } from './Modal'
+import { roundTimingEffects, type RoundTiming, type RoundTimingEffect } from '../roundTimingEffects'
 import '../roundGuide.css'
 
 /** 안내 한 줄: 제목, 설명, 근거가 되는 기본 규칙서 항목 번호 */
@@ -9,6 +11,8 @@ interface GuideItem {
   title: [ko: string, en: string]
   text: [ko: string, en: string]
   refs: string[]
+  /** 라운드 시작·종료 시 처리 항목이면, 내 로스터에서 그 시점에 처리할 것을 모아 아래에 붙인다 */
+  timing?: RoundTiming
 }
 
 interface GuidePhase {
@@ -35,6 +39,7 @@ const PHASES: GuidePhase[] = [
           'Resolve all “Start of the Round” abilities. If both players have some, the first player resolves theirs first.',
         ],
         refs: ['8.4'],
+        timing: 'start',
       },
       {
         title: ['잔여 보급품 확인', 'Check Available Supply'],
@@ -218,6 +223,7 @@ const PHASES: GuidePhase[] = [
           'Resolve all “End of the Round” abilities. The First Player Marker holder goes first.',
         ],
         refs: ['8.9.4'],
+        timing: 'end',
       },
       {
         title: ['5. 정리 및 갱신', '5. Cleanup & Refresh'],
@@ -247,11 +253,45 @@ const PHASES: GuidePhase[] = [
   },
 ]
 
-/** 라운드·승점 줄 옆 ? 버튼으로 여는 창. 단계마다 탭을 두고 그 단계에 확인할 것을 적어 둔다 */
-export function RoundGuideModal({ onClose }: { onClose: () => void }) {
+/** 라운드 시작·종료 시 항목 아래에 붙는 '내 로스터' 상자. 해당하는 것이 없으면 없다고 적는다 */
+function RosterTimingBox({ effects }: { effects: RoundTimingEffect[] }) {
+  const t = useT()
+  const localize = useLocalize()
+  return (
+    <div className="round-guide-mine">
+      <div className="round-guide-mine-title">{t('내 로스터', 'My roster')}</div>
+      {effects.length === 0 ? (
+        <div className="round-guide-mine-empty">{t('해당하는 능력이 없습니다.', 'No matching abilities.')}</div>
+      ) : (
+        <ul className="round-guide-mine-list">
+          {effects.map((e) => (
+            <li key={e.key}>
+              <div className="round-guide-mine-name">
+                {localize(e.source)}
+                {e.count > 1 && <span className="round-guide-mine-count">×{e.count}</span>}
+                {e.ability && <span className="round-guide-mine-ability">{localize(e.ability)}</span>}
+              </div>
+              <div className="round-guide-mine-text">{localize(e.text)}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
+ * 라운드·승점 줄 옆 ? 버튼으로 여는 창. 단계마다 탭을 두고 그 단계에 확인할 것을 적어 둔다.
+ * 라운드 시작·종료 시 항목에는 내 로스터에서 그때 처리할 능력·임무 규칙을 모아 보여 준다
+ */
+export function RoundGuideModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
   const t = useT()
   const [index, setIndex] = useState(0)
   const phase = PHASES[index]
+  const timingEffects = useMemo(
+    () => ({ start: roundTimingEffects(race, roster, 'start'), end: roundTimingEffects(race, roster, 'end') }),
+    [race, roster],
+  )
 
   return (
     <Modal
@@ -292,6 +332,7 @@ export function RoundGuideModal({ onClose }: { onClose: () => void }) {
                 </RuleRefButton>
               ))}
             </div>
+            {item.timing && <RosterTimingBox effects={timingEffects[item.timing]} />}
           </li>
         ))}
       </ul>
