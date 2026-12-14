@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { collection, doc, onSnapshot, setDoc, type DocumentData } from 'firebase/firestore'
-import type { GameScenario, GameScore, RaceData, Roster } from '../types'
+import type { GameScenario, GameScore, RaceData, Roster, RosterUnitEntry } from '../types'
+import { parseUpgradeCounts } from './upgradeCounts'
 import { makeId } from './makeId'
 import { collectDeleted, duplicateName, duplicateRoster, restoreDeleted, type DeletedRosters } from './rosterManage'
 import { applyGameAction, isGameAction, mapUnitEntry, normalizeGameScore, type GameAction } from './gameState'
@@ -63,6 +64,7 @@ type Action =
       /** 이 업그레이드를 켤 때 함께 꺼야 하는 다른 업그레이드 인덱스들 (같은 무기를 대체하는 상호 배타 업그레이드) */
       exclusiveWith?: number[]
     }
+  | { type: 'setUnitUpgradeCount'; rosterId: string; entryId: string; upgradeIndex: number; count: number }
   | GameAction
   /** 로그인 후 서버에서 받은 첫 스냅샷(컬렉션 전체)으로 로컬 로스터와 클라우드를 맞춘다 */
   | { type: 'reconcileCloud'; uid: string; docs: CloudDoc[] }
@@ -128,6 +130,7 @@ function migrateLegacyRoster(r: Record<string, unknown>): Roster {
       ...(typeof u.summonedBy === 'string' ? { summonedBy: u.summonedBy } : {}),
       ...(typeof u.spawnedTierIndex === 'number' ? { spawnedTierIndex: u.spawnedTierIndex } : {}),
       ...(typeof u.reserveTierIndex === 'number' ? { reserveTierIndex: u.reserveTierIndex } : {}),
+      ...(parseUpgradeCounts(u.upgradeCounts) ? { upgradeCounts: parseUpgradeCounts(u.upgradeCounts) } : {}),
       ...(u.dead === true ? { dead: true } : {}),
     })),
     // 예전 버전의 favoriteAbilities(즐겨찾기, 기능 삭제됨)는 옮기지 않고 버린다
@@ -222,6 +225,16 @@ function pruneOrphanOpponents(state: State, uid: string | null): State {
   return state.rosters
     .filter((r) => r.opponentOnly && !used.has(r.id))
     .reduce((s, r) => removeRoster(s, r.id, uid), state)
+}
+
+/** 이 업그레이드의 모형 수 기록을 지운다. 남는 기록이 없으면 필드 자체를 없앤다 (Firestore는 undefined를 거부) */
+function withoutUpgradeCount(e: RosterUnitEntry, index: number): RosterUnitEntry {
+  if (!e.upgradeCounts || !(String(index) in e.upgradeCounts)) return e
+  const rest = { ...e.upgradeCounts }
+  delete rest[String(index)]
+  const { upgradeCounts: _drop, ...base } = e
+  void _drop
+  return Object.keys(rest).length > 0 ? { ...base, upgradeCounts: rest } : base
 }
 
 /** localStorage에 저장된 이전 상태를 불러온다. 없거나 손상됐으면 빈 상태로 시작한다 */
@@ -394,7 +407,10 @@ function reducer(state: State, action: Action): State {
       return mapRoster(state, action.rosterId, (r) =>
         mapUnitEntry(r, action.entryId, (e) => {
           if (e.upgradeIndexes.includes(action.upgradeIndex)) {
-            return { ...e, upgradeIndexes: e.upgradeIndexes.filter((i) => i !== action.upgradeIndex) }
+            return withoutUpgradeCount(
+              { ...e, upgradeIndexes: e.upgradeIndexes.filter((i) => i !== action.upgradeIndex) },
+              action.upgradeIndex,
+            )
           }
           // 같은 무기를 대체하는 다른 업그레이드가 켜져 있었다면, 이 업그레이드를 켜는 순간 그것들은 꺼진다
           const exclusiveWith = action.exclusiveWith ?? []
@@ -406,6 +422,15 @@ function reducer(state: State, action: Action): State {
               action.upgradeIndex,
             ].sort((a, b) => a - b),
           }
+        }),
+      )
+    case 'setUnitUpgradeCount':
+      return mapRoster(state, action.rosterId, (r) =>
+        mapUnitEntry(r, action.entryId, (e) => {
+          if (!e.upgradeIndexes.includes(action.upgradeIndex)) return e
+          const count = Math.max(1, Math.floor(action.count))
+          if (count === 1) return withoutUpgradeCount(e, action.upgradeIndex)
+          return { ...e, upgradeCounts: { ...e.upgradeCounts, [String(action.upgradeIndex)]: count } }
         }),
       )
     case 'reconcileCloud': {
@@ -543,6 +568,8 @@ interface RosterStore extends State {
   removeUnitEntry: (rosterId: string, entryId: string) => void
   setUnitEntrySquadTier: (rosterId: string, entryId: string, squadTierIndex: number) => void
   toggleUnitUpgrade: (rosterId: string, entryId: string, upgradeIndex: number, exclusiveWith?: number[]) => void
+  /** '원하는 모형만' 업그레이드를 고른 모형 수를 정한다 */
+  setUnitUpgradeCount: (rosterId: string, entryId: string, upgradeIndex: number, count: number) => void
   toggleConsumedCard: (rosterId: string, cardKey: string) => void
   setSpawnedSquad: (rosterId: string, entryId: string, squadTierIndex: number) => void
   deployUnit: (rosterId: string, entryId: string) => void
@@ -701,6 +728,8 @@ export function RosterProvider({ children }: { children: ReactNode }) {
       dispatch({ type: 'setUnitEntrySquadTier', rosterId, entryId, squadTierIndex }),
     toggleUnitUpgrade: (rosterId, entryId, upgradeIndex, exclusiveWith) =>
       dispatch({ type: 'toggleUnitUpgrade', rosterId, entryId, upgradeIndex, exclusiveWith }),
+    setUnitUpgradeCount: (rosterId, entryId, upgradeIndex, count) =>
+      dispatch({ type: 'setUnitUpgradeCount', rosterId, entryId, upgradeIndex, count }),
     toggleConsumedCard: (rosterId, cardKey) => dispatch({ type: 'toggleConsumedCard', rosterId, cardKey }),
     setSpawnedSquad: (rosterId, entryId, squadTierIndex) =>
       dispatch({ type: 'setSpawnedSquad', rosterId, entryId, squadTierIndex }),

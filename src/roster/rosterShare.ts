@@ -1,5 +1,6 @@
 import type { RaceData, Roster, RosterUnitEntry } from '../types'
 import { makeId } from './makeId'
+import { parseUpgradeCounts } from './upgradeCounts'
 import { findBattlefieldCard, findMissionCard } from '../data/scenario'
 
 /**
@@ -14,7 +15,10 @@ const HASH_KEY = 'share='
 const FORMAT_VERSION = 1
 
 /** [unitId, squadTierIndex, upgradeIndexes, summonedBy?] - 링크 길이를 줄이려고 배열로 담는다 */
-type ShareUnit = [string, number, number[]] | [string, number, number[], string]
+type ShareUnit =
+  | [string, number, number[]]
+  | [string, number, number[], string]
+  | [string, number, number[], string | null, Record<string, number>]
 
 interface SharePayload {
   v: number
@@ -63,9 +67,11 @@ export async function buildShareUrl(roster: Roster): Promise<string> {
     m: roster.mineralCap,
     t: roster.tacticalCardIds,
     u: roster.units.map((e) =>
-      e.summonedBy
-        ? [e.unitId, e.squadTierIndex, e.upgradeIndexes, e.summonedBy]
-        : [e.unitId, e.squadTierIndex, e.upgradeIndexes],
+      e.upgradeCounts
+        ? [e.unitId, e.squadTierIndex, e.upgradeIndexes, e.summonedBy ?? null, e.upgradeCounts]
+        : e.summonedBy
+          ? [e.unitId, e.squadTierIndex, e.upgradeIndexes, e.summonedBy]
+          : [e.unitId, e.squadTierIndex, e.upgradeIndexes],
     ),
   }
   const missions = roster.missionCardIds ?? []
@@ -119,7 +125,7 @@ export async function decodeSharedRoster(encoded: string, races: RaceData[]): Pr
   const units: RosterUnitEntry[] = []
   for (const u of p.u) {
     if (!Array.isArray(u)) continue
-    const [unitId, squadTierIndex, upgradeIndexes, summonedBy] = u
+    const [unitId, squadTierIndex, upgradeIndexes, summonedBy, counts] = u
     const unit = race.units.find((x) => x.id === unitId)
     if (!unit || !Number.isInteger(squadTierIndex) || !isNumberArray(upgradeIndexes)) continue
     units.push({
@@ -129,6 +135,7 @@ export async function decodeSharedRoster(encoded: string, races: RaceData[]): Pr
       upgradeIndexes: upgradeIndexes.filter((i) => i < unit.upgrades.length),
       // Firestore가 undefined 값을 거부하므로 값이 없으면 키 자체를 만들지 않는다
       ...(typeof summonedBy === 'string' ? { summonedBy } : {}),
+      ...(parseUpgradeCounts(counts) ? { upgradeCounts: parseUpgradeCounts(counts) } : {}),
     })
   }
 

@@ -7,6 +7,11 @@ export interface RosterUnitEntry {
   /** UnitCard.upgrades 배열의 인덱스들. 여러 개 동시 선택 가능 */
   upgradeIndexes: number[]
   /**
+   * '원하는 모형만'(perModel) 업그레이드를 몇 모형이 골랐는지 (업그레이드 인덱스 → 수). 켜져 있는데 값이
+   * 없으면 1로 본다. 예: 감염된 해병의 야생 변이
+   */
+  upgradeCounts?: Record<string, number>
+  /**
    * 이 유닛이 다른 택티컬 카드/유닛의 능력(summonsUnitId)으로 자동 소환된 것이면, 그 출처 카드/유닛의
    * id. 수동으로 추가한 유닛은 undefined. 값이 있으면 로스터 동기화 로직이 개수를 자동으로 맞추고,
    * 화면에서는 제거 버튼 대신 출처 태그를 보여준다.

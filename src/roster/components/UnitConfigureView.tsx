@@ -2,7 +2,13 @@ import type { Ability, Roster, RosterUnitEntry, UnitCard } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import { useLocalize } from '../../LangContext'
 import { UnitCardView } from '../../components/card/UnitCardView'
-import { abilitySelectionRefFor, catalogSquadTierIndexes, upgradeExclusiveWith } from '../rosterCalc'
+import {
+  abilitySelectionRefFor,
+  catalogSquadTierIndexes,
+  perModelUpgradeMax,
+  unitUpgradeCount,
+  upgradeExclusiveWith,
+} from '../rosterCalc'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 
 export function UnitConfigureView({
@@ -31,6 +37,11 @@ export function UnitConfigureView({
           squadTierIndex: entry.squadTierIndex,
           activeIndexes: entry.upgradeIndexes,
           onToggle: (index) => store.toggleUnitUpgrade(roster.id, entry.id, index, upgradeExclusiveWith(unit, index)),
+          countOf: (index) =>
+            unit.upgrades[index]?.perModel
+              ? { value: unitUpgradeCount(unit, entry, index), max: perModelUpgradeMax(unit, entry) }
+              : undefined,
+          onCount: (index, count) => store.setUnitUpgradeCount(roster.id, entry.id, index, count),
         }}
         squadSelection={{
           activeIndex: entry.squadTierIndex,

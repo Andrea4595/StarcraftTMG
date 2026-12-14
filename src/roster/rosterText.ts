@@ -13,6 +13,7 @@ import {
   sortedUnitEntries,
   unitEntryMineralCost,
   unitEquippedUpgrades,
+  unitUpgradeCount,
 } from './rosterCalc'
 
 /**
@@ -63,8 +64,10 @@ export function buildRosterText(race: RaceData, roster: Roster, lang: Lang): str
         : ''
       lines.push(`- ${loc(unit.name)}${detail} ${unitEntryMineralCost(unit, entry)}`)
       for (const upgrade of unitEquippedUpgrades(unit, entry)) {
-        const cost = resolveScaledCost(upgrade.pts, entry.squadTierIndex)
-        lines.push(`  · ${loc(upgrade.ability.name)}${cost ? ` +${cost}` : ''}`)
+        const count = unitUpgradeCount(unit, entry, unit.upgrades.indexOf(upgrade))
+        const cost = resolveScaledCost(upgrade.pts, entry.squadTierIndex) * count
+        const times = upgrade.perModel ? ` ×${count}` : ''
+        lines.push(`  · ${loc(upgrade.ability.name)}${times}${cost ? ` +${cost}` : ''}`)
       }
     }
   }

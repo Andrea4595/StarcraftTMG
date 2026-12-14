@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { ko: "'하늘에서 쏟아지는 불벼락' 임무: 파괴 공작 행동은 점령 중인 모든 임무 마커에서 가능하도록 수정", en: "Fire from the Sky: the Sabotage action can be used at any Controlled Mission Marker" },
       { ko: '보유 모형: 감염된 부대원은 감염된 해병과 같은 모형으로 셈', en: 'Owned models: Infested Troopers count as Infested Marine models' },
       { ko: '보유 모형: 갑충탄 3종은 같은 모형으로 셈 (파괴자 하나에 하나만 필요)', en: 'Owned models: all three Scarabs share one model (one per Reaver)' },
+      { ko: '감염된 해병의 야생 변이: 전문가 무기를 들지 않은 모형 수만큼 골라 비용을 낼 수 있게 함', en: "Infested Marine's Wild Mutation: pick it for as many models as aren't carrying a Specialist weapon, paying per model" },
       { ko: '라운드 진행 안내: 이동·공세 단계 종료 시 효과 항목 추가 (이번 게임에서 처리할 능력도 함께 표시)', en: 'Round guide: End of the Movement/Assault Phase effects, with the matching abilities in this game' },
     ],
   },

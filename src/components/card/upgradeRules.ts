@@ -1,7 +1,7 @@
 import type { Rule, Upgrade } from '../../types'
 
 /** SPECIALIST 키워드가 붙은 무기 업그레이드인지 (유닛의 모델 하나만 드는 무기) */
-function isSpecialistUpgrade(upgrade: Upgrade): boolean {
+export function isSpecialistUpgrade(upgrade: Upgrade): boolean {
   return upgrade.ability.kind === 'weapon' && upgrade.ability.stat.keyword.some((k) => k.name === 'SPECIALIST')
 }
 

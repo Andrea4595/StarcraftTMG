@@ -16,6 +16,9 @@ export interface UpgradeToggleState {
   /** 켜져 있는 업그레이드들의 unit.upgrades 배열 내 인덱스 */
   activeIndexes: number[]
   onToggle: (index: number) => void
+  /** '원하는 모형만' 업그레이드를 고른 모형 수. 지정하면 켜진 그 업그레이드 옆에 수 조절 버튼이 뜬다 */
+  countOf?: (index: number) => { value: number; max: number } | undefined
+  onCount?: (index: number, count: number) => void
 }
 
 type Entry = { kind: 'ability'; ability: Ability } | { kind: 'upgrade'; upgrade: Upgrade; index: number }
@@ -122,8 +125,18 @@ export function AbilitiesSection({
     upgradeToggle ? String(resolveScaledCost(upgrade.pts, upgradeToggle.squadTierIndex)) : formatScaledCost(upgrade.pts)
   const interactiveFor = (index: number) =>
     upgradeToggle
-      ? { active: upgradeToggle.activeIndexes.includes(index), onToggle: () => upgradeToggle.onToggle(index) }
+      ? {
+          active: upgradeToggle.activeIndexes.includes(index),
+          onToggle: () => upgradeToggle.onToggle(index),
+          count: countFor(index),
+        }
       : undefined
+  const countFor = (index: number) => {
+    if (!upgradeToggle?.countOf || !upgradeToggle.onCount || !upgradeToggle.activeIndexes.includes(index)) return undefined
+    const c = upgradeToggle.countOf(index)
+    const onCount = upgradeToggle.onCount
+    return c ? { ...c, onChange: (n: number) => onCount(index, n) } : undefined
+  }
 
   /**
    * 현재 활성화된 업그레이드가 대체(봉인)하는 기본 무기 id들.
