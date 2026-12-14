@@ -11,6 +11,8 @@ const MODEL_KIND_OVERRIDES: Record<string, string> = {
   'Nova Assault Mode': 'Nova',
   'Nova Stealth Mode': 'Nova',
   'Infested Trooper': 'Infested Marine',
+  'Solarite Scarab': 'Scarab',
+  'Phasing Scarab': 'Scarab',
 }
 
 /** 어떤 카드에도 그 이름 그대로 없는 모형 종류의 이름 */
