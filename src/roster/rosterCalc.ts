@@ -25,7 +25,7 @@ import { TOKENS } from '../data/tokens'
 import { formatScaledCost, resolveScaledCost } from '../components/card/costDisplay'
 import { keywordEntryForName, stripKeywordPlaceholder } from '../components/card/keywordHighlight'
 import { localizeTag, localizeTagWordsInText } from '../components/card/tagLabels'
-import { forLabelWithScope, isPartialWeaponUpgrade, upgradeSealsBaseWeapon } from '../components/card/upgradeRules'
+import { forLabelWithScope, isPartialWeaponUpgrade, isSpecialistUpgrade, upgradeSealsBaseWeapon } from '../components/card/upgradeRules'
 import { makeId } from './makeId'
 import type { AbilitySelectionRef, UpgradeToggleRef, WeaponSummaryEntry, WeaponTone } from './components/AbilityChipsRow'
 
@@ -383,13 +383,34 @@ export function upgradeExclusiveWith(unit: UnitCard, index: number): number[] {
     })
 }
 
+/**
+ * '원하는 모형만'(perModel) 업그레이드를 고를 수 있는 최대 모형 수. 스페셜리스트 무기를 든 모형은 빼고
+ * 나머지 모형마다 하나씩 고를 수 있다 (예: 감염된 해병 6기 + 미사일 발사기 2종 → 야생 변이 최대 4)
+ */
+export function perModelUpgradeMax(unit: UnitCard, entry: RosterUnitEntry): number {
+  const tier = unit.squad[Math.min(Math.max(entry.squadTierIndex, 0), unit.squad.length - 1)]
+  if (!tier) return 1
+  const specialists = entry.upgradeIndexes.filter((i) => {
+    const u = unit.upgrades[i]
+    return u !== undefined && isSpecialistUpgrade(u)
+  }).length
+  return Math.max(1, tier.modelMax - specialists)
+}
+
+/** 켜진 업그레이드를 몇 모형이 골랐는지. perModel이 아닌 업그레이드는 늘 1 */
+export function unitUpgradeCount(unit: UnitCard, entry: RosterUnitEntry, index: number): number {
+  if (!unit.upgrades[index]?.perModel) return 1
+  const stored = entry.upgradeCounts?.[String(index)] ?? 1
+  return Math.min(Math.max(stored, 1), perModelUpgradeMax(unit, entry))
+}
+
 export function unitEntryMineralCost(unit: UnitCard, entry: RosterUnitEntry): number {
   const tier = unit.squad[entry.squadTierIndex]
   if (!tier) return 0
   const upgradesCost = entry.upgradeIndexes.reduce((sum, idx) => {
     const upgrade = unit.upgrades[idx]
     if (!upgrade) return sum
-    return sum + resolveScaledCost(upgrade.pts, entry.squadTierIndex)
+    return sum + resolveScaledCost(upgrade.pts, entry.squadTierIndex) * unitUpgradeCount(unit, entry, idx)
   }, 0)
   return tier.pts + upgradesCost
 }

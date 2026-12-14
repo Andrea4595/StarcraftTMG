@@ -1,6 +1,7 @@
 import type { WeaponProfile } from '../../types'
+import './weaponCount.css'
 import { KeywordList } from './KeywordText'
-import { useLang, useLocalize } from '../../LangContext'
+import { useLang, useLocalize, useT } from '../../LangContext'
 import { localizeTag } from './tagLabels'
 import { WEAPON_HEADERS, forLine } from './gameTerms'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
@@ -12,7 +13,12 @@ export interface WeaponRow {
   /** 업그레이드로 제공되는 무기일 때만 지정 (미네랄 비용 표시) */
   ptsLabel?: string
   /** 지정하면 PTS 셀이 이 업그레이드를 켜고 끄는 버튼이 된다 */
-  interactive?: { active: boolean; onToggle: () => void }
+  interactive?: {
+    active: boolean
+    onToggle: () => void
+    /** '원하는 모형만' 업그레이드가 켜져 있을 때 고른 모형 수 (수 조절 버튼) */
+    count?: { value: number; max: number; onChange: (n: number) => void }
+  }
   /** 다른 활성화된 업그레이드가 이 무기를 대체해 봉인했음을 표시. 선택되지 못한 업그레이드와 같은 스타일로 어둡게 표시한다 */
   sealed?: boolean
   /** 이 무기를 이름으로 언급(강화)하는, 같은 유닛의 다른 어빌리티 */
@@ -30,7 +36,41 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
   const localize = useLocalize()
   const { lang } = useLang()
   const h = (k: keyof typeof WEAPON_HEADERS) => WEAPON_HEADERS[k][lang]
+  const t = useT()
   const showPts = rows.some((r) => r.ptsLabel !== undefined)
+  /** 고른 모형 수 조절 버튼 (이름 아래에 붙는다) */
+  const countStepper = (row: WeaponRow) => {
+    const c = row.interactive?.count
+    if (!c) return null
+    const name = localize(row.weapon.name)
+    return (
+      <div className="card-weapon-count" onClick={(e) => e.stopPropagation()}>
+        <span className="card-weapon-count-label">{t('고른 모형', 'Models')}</span>
+        <button
+          type="button"
+          className="btn card-weapon-count-btn"
+          disabled={c.value <= 1}
+          onClick={() => c.onChange(c.value - 1)}
+          aria-label={t(`${name} 모형 하나 빼기`, `One less model with ${name}`)}
+        >
+          −
+        </button>
+        <span className="card-weapon-count-value">
+          {c.value}
+          <span className="card-weapon-count-max"> / {c.max}</span>
+        </span>
+        <button
+          type="button"
+          className="btn card-weapon-count-btn"
+          disabled={c.value >= c.max}
+          onClick={() => c.onChange(c.value + 1)}
+          aria-label={t(`${name} 모형 하나 더하기`, `One more model with ${name}`)}
+        >
+          +
+        </button>
+      </div>
+    )
+  }
   const columnCount = 9 + (showPts ? 1 : 0)
   return (
     <div className="card-weapon-table-wrap">
@@ -87,6 +127,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
                 <span className="card-weapon-name">{localize(row.weapon.name)}</span>
                 {showFor && <span className="card-weapon-for">{forLine(row.for ?? '', lang)}</span>}
                 {row.ptsLabel !== undefined && <span className="card-weapon-stack-pts">{pts}</span>}
+                {countStepper(row)}
               </td>
             </tr>
           )
@@ -117,6 +158,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               <td className="card-weapon-name-col">
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
                 {showFor && <div className="card-weapon-for">{forLine(row.for ?? '', lang)}</div>}
+                {countStepper(row)}
               </td>
               <td>{row.weapon.stat.rng}</td>
               <td>{localizeTag(row.weapon.stat.tgt, lang)}</td>

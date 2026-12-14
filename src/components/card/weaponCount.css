@@ -1,0 +1,31 @@
+/* '원하는 모형만' 업그레이드(예: 야생 변이)를 고른 모형 수 조절 버튼 */
+.card-weapon-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--gc-text-dim);
+  font-weight: normal;
+}
+
+.card-weapon-count-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.card-weapon-count-value {
+  min-width: 40px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--gc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-weapon-count-max {
+  font-weight: normal;
+  color: var(--gc-text-dim);
+}
