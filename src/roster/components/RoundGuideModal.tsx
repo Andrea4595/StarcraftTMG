@@ -13,7 +13,7 @@ interface GuideItem {
   title: [ko: string, en: string]
   text: [ko: string, en: string]
   refs: string[]
-  /** 라운드 시작·종료 시 처리 항목이면, 이번 게임에서 그 시점에 처리할 것을 모아 아래에 붙인다 */
+  /** 라운드 시작·종료 시(또는 단계 종료 시) 처리 항목이면, 이번 게임에서 그 시점에 처리할 것을 모아 아래에 붙인다 */
   timing?: RoundTiming
 }
 
@@ -91,6 +91,15 @@ const PHASES: GuidePhase[] = [
         ],
         refs: ['8.2.1', '8.4.2'],
       },
+      {
+        title: ['이동 단계 종료 시 효과', 'End of the Movement Phase effects'],
+        text: [
+          '두 플레이어가 모두 패스하면 “각 단계 종료 시” 효과를 처리합니다(사이오닉 폭풍: 비살상 피해). 여러 효과가 동시에 발동하면 선공 마커를 가진 플레이어가 먼저 처리합니다.',
+          'When both players have passed, resolve “End of each Phase” effects (Psionic Storm: non-lethal damage). If several trigger at once, the First Player Marker holder goes first.',
+        ],
+        refs: ['8.9.4'],
+        timing: 'movementEnd',
+      },
     ],
   },
   {
@@ -134,6 +143,15 @@ const PHASES: GuidePhase[] = [
           'The first player to pass takes the First Player Marker for the Combat Phase. Unactivated units also get an Activation Marker (Assault side).',
         ],
         refs: ['8.6.2'],
+      },
+      {
+        title: ['공세 단계 종료 시 효과', 'End of the Assault Phase effects'],
+        text: [
+          '두 플레이어가 모두 패스하면 “공세 단계 종료 시” 효과를 처리합니다(추적 미사일, 부식성 담즙, 독성 정수, 좋은 하루 되시길, 사이오닉 폭풍 등). 여러 효과가 동시에 발동하면 라운드 종료 효과와 같은 순서로 처리합니다. 선공 마커를 가진 플레이어가 먼저 처리하고, 자기 효과끼리는 순서를 직접 정하며, 효과 하나를 끝까지 처리한 뒤 다음으로 넘어갑니다.',
+          'When both players have passed, resolve “End of the Assault Phase” effects (Seeker Missile, Corrosive Bile, Poisonous Essence, Have a Nice Day, Psionic Storm, etc.). If several trigger at once, use the End of the Round order: the First Player Marker holder goes first, each player orders their own effects, and each is fully resolved before the next.',
+        ],
+        refs: ['8.9.4'],
+        timing: 'assaultEnd',
       },
     ],
   },
@@ -300,14 +318,19 @@ function TimingEffectsBox({ effects }: { effects: RoundTimingEffect[] }) {
 
 /**
  * 라운드·승점 줄 옆 ? 버튼으로 여는 창. 단계마다 탭을 두고 그 단계에 확인할 것을 적어 둔다.
- * 라운드 시작·종료 시 항목에는 이번 게임의 임무 규칙과 내 카드·유닛 능력 중 그때 처리할 것을 모아 보여 준다
+ * 라운드 시작·종료 시, 이동·공세 단계 종료 시 항목에는 이번 게임의 임무 규칙과 내 카드·유닛 능력 중 그때 처리할 것을 모아 보여 준다
  */
 export function RoundGuideModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
   const t = useT()
   const [index, setIndex] = useState(0)
   const phase = PHASES[index]
   const timingEffects = useMemo(
-    () => ({ start: roundTimingEffects(race, roster, 'start'), end: roundTimingEffects(race, roster, 'end') }),
+    () => ({
+      start: roundTimingEffects(race, roster, 'start'),
+      end: roundTimingEffects(race, roster, 'end'),
+      movementEnd: roundTimingEffects(race, roster, 'movementEnd'),
+      assaultEnd: roundTimingEffects(race, roster, 'assaultEnd'),
+    }),
     [race, roster],
   )
 
