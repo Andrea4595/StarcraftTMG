@@ -11,7 +11,15 @@ const MODEL_KIND_OVERRIDES: Record<string, string> = {
   'Nova Assault Mode': 'Nova',
   'Nova Stealth Mode': 'Nova',
   'Infested Trooper': 'Infested Marine',
+  'Solarite Scarab': 'Scarab',
+  'Phasing Scarab': 'Scarab',
 }
+
+/**
+ * 소환한 유닛 하나가 한 번에 하나씩만 올려 두는 모형 종류. 파괴자는 업그레이드로 갑충탄 3종을 모두 가져도
+ * 지도 위에는 하나만 올라오므로, 같은 유닛이 소환하는 이 모형은 합치지 않고 가장 많은 쪽 하나로 센다
+ */
+const ONE_PER_SUMMONER_KINDS = new Set(['Scarab'])
 
 /** 어떤 카드에도 그 이름 그대로 없는 모형 종류의 이름 */
 const MODEL_KIND_LABELS: Record<string, Rule> = {
@@ -60,13 +68,21 @@ export function raceModelKinds(race: RaceData): ModelKind[] {
 /** 로스터에 필요한 모형 수 (모형 종류 id → 수). 유닛마다 고른 스쿼드 등급의 최대 모델 수를 더한다 */
 export function rosterModelNeeds(race: RaceData, roster: Roster): Map<string, number> {
   const needs = new Map<string, number>()
+  /** 소환한 유닛별로 한 번에 하나만 올리는 모형 (ONE_PER_SUMMONER_KINDS) */
+  const perSummoner = new Map<string, { kind: string; count: number }>()
   for (const entry of roster.units) {
     const unit = race.units.find((u) => u.id === entry.unitId)
     if (!unit || unit.squad.length === 0) continue
     const tier = unit.squad[Math.min(Math.max(entry.squadTierIndex, 0), unit.squad.length - 1)]
     const kind = modelKindOf(unit.id)
+    if (entry.summonedBy && ONE_PER_SUMMONER_KINDS.has(kind)) {
+      const key = `${entry.summonedBy}::${kind}`
+      perSummoner.set(key, { kind, count: Math.max(perSummoner.get(key)?.count ?? 0, tier.modelMax) })
+      continue
+    }
     needs.set(kind, (needs.get(kind) ?? 0) + tier.modelMax)
   }
+  for (const { kind, count } of perSummoner.values()) needs.set(kind, (needs.get(kind) ?? 0) + count)
   return needs
 }
 
