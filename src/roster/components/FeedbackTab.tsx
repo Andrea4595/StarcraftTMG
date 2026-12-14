@@ -45,14 +45,12 @@ export function FeedbackTab({ threads }: { threads: FeedbackThread[] }) {
   /** null = 자동: 목록이 늦게 도착해도 따라가도록, 고르기 전에는 그때그때 정한다 */
   const [picked, setPicked] = useState<View | null>(null)
   const hasList = !!user && threads.length > 0
-  const view: View =
-    picked ??
-    (() => {
-      // 새 답변이 하나뿐이면 곧장 그 피드백을 연다
-      const unread = threads.filter(hasUnreadReply)
-      if (unread.length === 1) return { kind: 'thread', id: unread[0].id }
-      return hasList ? { kind: 'list' } : { kind: 'new' }
-    })()
+  /** 새 답변이 하나뿐이면 곧장 그 피드백을 연다. 열자마자 읽음 처리되므로 처음 본 값을 붙잡아 둔다 */
+  const [unreadAtOpen] = useState(() => {
+    const unread = threads.filter(hasUnreadReply)
+    return unread.length === 1 ? unread[0].id : null
+  })
+  const view: View = picked ?? (unreadAtOpen ? { kind: 'thread', id: unreadAtOpen } : hasList ? { kind: 'list' } : { kind: 'new' })
   const setView = setPicked
 
   if (view.kind === 'thread') {
@@ -328,6 +326,7 @@ function FeedbackThreadView({ thread, onBack }: { thread: FeedbackThread; onBack
         <Bubble from="user" text={thread.text} images={thread.images} date={formatDateTime(thread.createdAt, lang)} />
         {messages?.map((m) => <Bubble key={m.id} from={m.from} text={m.text} images={m.images} date={formatDateTime(m.createdAt, lang)} />)}
       </ol>
+      {!messages && <p className="feedback-note">{t('답변을 불러오는 중…', 'Loading replies…')}</p>}
       {messages && messages.every((m) => m.from !== 'admin') && (
         <p className="feedback-note">{t('확인 후 이곳에 답변을 드려요. 답변이 오면 앱 정보 버튼에 빨간 점이 떠요.', 'We will reply here. A red dot on the About button means a new reply.')}</p>
       )}
