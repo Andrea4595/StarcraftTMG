@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       { ko: '카드 한국어 문구를 커뮤니티 번역 1.2판에 맞춤 (웨이브 4 카드 공식 번역 반영: 파괴자·갑충탄, 스투코프의 부대 등)', en: 'Korean card text updated to community translation v1.2 (Wave 4 cards now use the official Korean names)' },
       { ko: "'하늘에서 쏟아지는 불벼락' 임무: 파괴 공작 행동은 점령 중인 모든 임무 마커에서 가능하도록 수정", en: "Fire from the Sky: the Sabotage action can be used at any Controlled Mission Marker" },
+      { ko: '보유 모형: 감염된 부대원은 감염된 해병과 같은 모형으로 셈', en: 'Owned models: Infested Troopers count as Infested Marine models' },
     ],
   },
   {
