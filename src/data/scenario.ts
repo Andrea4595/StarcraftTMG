@@ -220,8 +220,8 @@ export const MISSION_CARDS: MissionCard[] = [
       const additional = (vp: number) =>
         joinRules(
           {
-            ko: '공세 단계: 교전 중이 아닌 유닛이 점령 중인 중립 임무 마커 또는 상대 색상의 임무 마커의 3인치 이내에 있다면, 일반 행동 대신 파괴 공작 행동을 수행할 수 있습니다.\n파괴 공작 행동: 해당 임무 마커의 파괴 공작 단계를 1 감소시키거나 증가시킵니다. 최소 1, 최대 3입니다.',
-            en: 'ASSAULT PHASE: A Unit that is not Engaged and is Within 3" of a Controlled Neutral Mission Marker or a Mission Marker of Opponent colour may perform a Sabotage action instead of a normal action.\nSABOTAGE ACTION: Raise or lower that Mission Marker\'s Sabotage Level by 1 (minimum 1, maximum 3).',
+            ko: '공세 단계: 교전 중이 아닌 유닛이 점령 중인 임무 마커의 3인치 이내에 있다면, 일반 행동 대신 파괴 공작 행동을 수행할 수 있습니다.\n파괴 공작 행동: 해당 임무 마커의 파괴 공작 단계를 1 감소시키거나 증가시킵니다. 최소 1, 최대 3입니다.',
+            en: 'ASSAULT PHASE: A Unit that is not Engaged and is Within 3" of a Controlled Mission Marker may perform a Sabotage action instead of a normal action.\nSABOTAGE ACTION: Raise or lower that Mission Marker\'s Sabotage Level by 1 (minimum 1, maximum 3).',
           },
           specialWin(vp),
         )
