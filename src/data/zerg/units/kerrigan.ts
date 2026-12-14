@@ -81,7 +81,7 @@ export const kerrigan: UnitCard = {
       cost: 1,
       rule: {
         en: 'If Unengaged, resolve the PLACE (6) effect.',
-        ko: '이 유닛이 교전 중이 아니라면 배치(6) 효과를 수행합니다.',
+        ko: '이 유닛이 교전 중이 아니라면, 배치(6) 효과를 수행합니다.',
       },
       simulatorFeature: { kind: 'selfMove', range: 6 },
     },

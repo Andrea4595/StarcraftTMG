@@ -37,26 +37,26 @@ export const slayer: UnitCard = {
     {
       kind: 'rule',
       id: 'Seek Bloodshed',
-      name: { en: 'Seek Bloodshed', ko: '피를 찾아서' },
+      name: { en: 'Seek Bloodshed', ko: '유혈 추적' },
       phase: 'Any',
       type: 'Reaction',
       cost: 1,
       rule: {
         en: 'When the Current Supply Value of another Friendly Unit Within 12" of this Unit is reduced, this Unit, if Unengaged, may perform a Move action Directly Towards that Friendly Unit.',
-        ko: '이 유닛의 12인치 이내에 있는 다른 아군 유닛의 현재 인구수가 감소할 때, 이 유닛이 교전 중이 아니라면 해당 아군 유닛을 향해 곧장 가까워지도록 이동 행동을 수행할 수 있습니다.',
+        ko: '이 유닛의 12인치 이내에 들어온 다른 아군 유닛의 현재 인구수가 감소할 때 사용합니다. 이 유닛이 교전 중이 아니라면, 해당 아군 유닛과 가까워지도록 이동 행동을 수행할 수 있습니다.',
       },
     },
     {
       kind: 'rule',
       id: 'Bloodshard Blink',
-      name: { en: 'Bloodshard Blink', ko: '혈정석 점멸' },
+      name: { en: 'Bloodshard Blink', ko: '혈석 점멸' },
       phase: 'Any',
       type: 'Passive',
       cost: 0,
       enhances: ['Blink', 'Particle Disruptors'],
       rule: {
         en: "Immediately before this Unit resolves any PLACE effect, you may target one Enemy Unit. This Unit's weapons gain BUFF ROA (1) against the targeted Unit, but this Unit must perform PLACE Directly Towards the chosen Unit.",
-        ko: '이 유닛이 배치 효과를 해결하기 직전에 적 유닛 1개를 대상으로 지정할 수 있습니다. 이 유닛의 무기는 대상 유닛을 상대로 타수(1) 강화를 얻지만, 이 유닛은 선택한 유닛을 향해 곧장 가까워지도록 배치를 수행해야 합니다.',
+        ko: '이 유닛이 배치 효과를 수행하기 직전, 적 유닛 1개를 대상으로 지정할 수 있습니다. 이 유닛의 무기는 대상 유닛을 상대로 타수(1) 강화를 얻습니다. 단, 이 유닛은 선택한 유닛과 가까워지도록 배치 효과를 수행해야 합니다.',
       },
     },
     {

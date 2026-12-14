@@ -14,13 +14,13 @@ export const hungeringInfestation: TacticalCard = {
     {
       kind: 'rule',
       id: 'Growing Infestation',
-      name: { en: 'Growing Infestation', ko: '번지는 감염' },
+      name: { en: 'Growing Infestation', ko: '퍼져가는 감염' },
       phase: 'Any',
       type: 'Passive',
       cost: 0,
       rule: {
         en: 'While an Enemy Unit has the INFESTATION Status, it is not eligible to use or to be targeted by any Enemy Reaction Special Ability, except Restoration.',
-        ko: '적 유닛이 감염 상태인 동안, 해당 유닛은 회복을 제외한 반응형 특수 능력을 사용할 수 없으며, 그 유닛 측의 반응형 특수 능력의 대상도 될 수 없습니다.',
+        ko: '적 유닛이 감염 상태인 동안, 회복을 제외한 적의 반응형 특수 능력을 사용하거나 해당 능력의 대상으로 지정될 수 없습니다.',
       },
     },
     {

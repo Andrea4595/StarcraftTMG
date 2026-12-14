@@ -29,7 +29,7 @@ export const raven: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Enemy Units are Within 6" of this Unit, they lose the HIDDEN Status.',
-        ko: '이 유닛의 6인치 이내에 들어온 적 유닛은 은신 상태를 잃습니다.',
+        ko: '적 유닛이 이 유닛의 6인치 이내에 있는 동안, 해당 유닛은 은신 상태를 잃습니다.',
       },
     },
     {
@@ -92,7 +92,7 @@ export const raven: UnitCard = {
         cost: 0,
         rule: {
           en: 'This Unit may resolve its first Special Ability with the CP cost reduced by 1 if it targets the closest Enemy Unit.',
-          ko: '이 유닛이 처음 처리하는 특수 능력이 가장 가까운 적 유닛을 대상으로 한다면, 해당 능력의 CP 비용을 1 감소시킬 수 있습니다.',
+          ko: '이 유닛이 처음 수행하는 특수 능력이 가장 가까운 적 유닛을 대상으로 한다면, 해당 능력의 CP 비용을 1 감소시킬 수 있습니다.',
         },
       },
     },
@@ -107,7 +107,7 @@ export const raven: UnitCard = {
         cost: 0,
         rule: {
           en: "When this Unit is nominated to deploy from Reserves, it may Deploy from any table edge that is not a player's Entry Edge. This Unit cannot be set Within 8\" of any Enemy model.",
-          ko: '이 유닛이 예비 병력에서 전개 대상으로 지정되면, 어느 플레이어의 진입 경계도 아닌 테이블 가장자리에서 전개할 수 있습니다. 이 유닛은 어떤 적 모형의 8인치 이내에 들어온 상태로 놓을 수 없습니다.',
+          ko: '이 유닛이 예비 병력에서 전개 대상으로 지정되면, 어느 플레이어의 진입 경계도 아닌 전장 가장자리에서 전개할 수 있습니다. 이 유닛은 어떤 적 모형의 8인치 이내에 들어온 상태로 놓을 수 없습니다.',
         },
       },
     },

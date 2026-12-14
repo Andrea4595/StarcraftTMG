@@ -3,7 +3,7 @@ import type { TacticalCard } from '../../../types'
 export const healingPathogen: TacticalCard = {
   category: 'tactical',
   id: 'Healing Pathogen',
-  name: { en: 'Healing Pathogen', ko: '치유 병원체' },
+  name: { en: 'Healing Pathogen', ko: '치유성 병원균' },
   isUnique: true,
   cardGroup: 'Virus',
   wave: 4,
@@ -14,13 +14,13 @@ export const healingPathogen: TacticalCard = {
     {
       kind: 'rule',
       id: 'Universal Carrier',
-      name: { en: 'Universal Carrier', ko: '범용 보균체' },
+      name: { en: 'Universal Carrier', ko: '돌림병' },
       phase: 'Any',
       type: 'Passive',
       cost: 0,
       rule: {
         en: 'While an Enemy Unit has the INFESTATION Status, immediately after its supply is reduced or it is destroyed, target any Friendly Biological Unit Within 12". This Friendly Unit resolves the HEAL (2) effect.',
-        ko: '적 유닛이 감염 상태인 동안, 해당 유닛의 인구수가 감소하거나 유닛이 파괴된 직후 12인치 이내의 아군 생체 유닛 1개를 대상으로 지정합니다. 해당 아군 유닛은 치유(2) 효과를 수행합니다.',
+        ko: '감염 상태인 적 유닛의 인구수가 감소하거나 해당 유닛이 파괴된 직후, 12인치 이내에 들어온 아군 생체 유닛 1개를 대상으로 지정합니다. 해당 아군 유닛은 치유(2) 효과를 수행합니다.',
       },
     },
     {

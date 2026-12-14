@@ -35,7 +35,7 @@ export const infestedGoliath: UnitCard = {
       enhances: ['Autocannon'],
       rule: {
         en: 'Select one Enemy Unit Within 12". Whenever a Friendly Goliath Unit targets that enemy with an Autocannon, that weapon gains Surge Type: Light, Armoured, and S Dice: D3+1.',
-        ko: '12인치 이내의 적 유닛 1개를 선택합니다. 아군 골리앗 유닛이 해당 적 유닛을 자동포로 대상으로 할 때마다, 그 무기는 상성 유형: 경장갑, 중장갑 및 상성 주사위: D3+1을 얻습니다.',
+        ko: '12인치 이내의 적 유닛 1개를 선택합니다. 아군 골리앗 유닛이 자동포로 해당 적 유닛을 대상으로 지정할 때마다, 그 무기는 상성 유형: 경장갑, 중장갑 및 상성 주사위: D3+1을 얻습니다.',
       },
       simulatorFeature: { kind: 'targetOne', side: 'enemy', range: 12 },
     },
@@ -96,7 +96,7 @@ export const infestedGoliath: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.',
-        ko: '교전 중인 동안, 이 유닛은 교전 중이 아닌 적 유닛을 대상으로 할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 선택될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
+        ko: '이 유닛은 교전 중인 동안에도 교전 중이 아닌 적 유닛을 대상으로 지정할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 지정될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
       },
     },
     {

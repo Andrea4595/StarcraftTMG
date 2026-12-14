@@ -32,7 +32,7 @@ export const marauder: UnitCard = {
       enhances: ['Quad K12', 'Strike'],
       rule: {
         en: 'This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its Quad K12 and all Close Combat Weapons gain PRECISION (2).',
-        ko: '이 유닛은 비살상 피해(2)를 받고, 속도(3) 강화를 얻습니다. 또한 이 유닛의 쿼드 K12 유탄 발사기와 모든 근접전 무기는 정밀(2) 특성을 얻습니다.',
+        ko: '이 유닛은 비살상 피해(2)를 받습니다. 이 유닛은 속도(3) 강화를 얻습니다. 추가로, 이 유닛의 쿼드 K12 유탄 발사기와 모든 근접전 무기는 정밀(2) 특성을 얻습니다.',
       },
     },
     {

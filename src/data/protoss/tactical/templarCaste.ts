@@ -34,7 +34,7 @@ export const templarCaste: TacticalCard = {
       cost: 0,
       rule: {
         en: 'Instead of performing an action, select one other Friendly Biological Unit that has already been Activated this Phase. That Unit immediately performs one action available in the current Phase, then suffers NON-LETHAL DAMAGE (3).',
-        ko: '행동을 수행하는 대신, 이번 단계에 이미 활성화된 다른 아군 생체 유닛 1개를 선택합니다. 해당 유닛은 즉시 현재 단계에 수행할 수 있는 행동 하나를 수행한 뒤 비살상 피해(3)를 받습니다.',
+        ko: '행동을 수행하는 대신, 이번 단계에 이미 활성화된 다른 아군 생체 유닛 1개를 선택합니다. 해당 유닛은 즉시 현재 단계에서 수행할 수 있는 행동 하나를 수행한 뒤 비살상 피해(3)를 받습니다.',
       },
     },
   ],

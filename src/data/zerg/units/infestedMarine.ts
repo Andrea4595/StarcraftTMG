@@ -32,25 +32,25 @@ export const infestedMarine: UnitCard = {
       enhances: ['Infested C-14 Rifle', 'Strike'],
       rule: {
         en: 'When this Unit attacks an Enemy Unit with the INFESTATION Status or a Unit Within 6" of any Source of Creep or Creep Tumor, its Infested C-14 Rifle and all Close Combat Attacks gain PRECISION (2).',
-        ko: '이 유닛이 감염 상태인 적 유닛, 또는 점막 생성원이나 점막 종양의 6인치 이내에 있는 유닛을 공격할 때, 이 유닛의 감염된 C-14 가우스 소총과 모든 근접전 공격은 정밀(2) 특성을 얻습니다.',
+        ko: '이 유닛이 감염 상태인 적 유닛 또는 점막 생성원이나 점막 종양의 6인치 이내에 들어온 유닛을 공격할 때, 이 유닛의 감염된 가우스 소총과 모든 근접전 공격은 정밀(2) 특성을 얻습니다.',
       },
     },
     {
       kind: 'rule',
       id: 'Detonation',
-      name: { en: 'Detonation', ko: '폭발' },
+      name: { en: 'Detonation', ko: '폭파' },
       phase: 'Any',
       type: 'Reaction',
       cost: 1,
       rule: {
         en: 'Immediately before any models in this Unit are Destroyed, Enemy Units Within 2" suffer HITS 1 (1) for each model in this Unit that will be Destroyed.',
-        ko: '이 유닛의 모형이 파괴되기 직전, 2인치 이내의 적 유닛은 파괴될 이 유닛의 모형 하나마다 명중 1(1) 효과를 받습니다.',
+        ko: '이 유닛의 모형이 파괴되기 직전에 사용합니다. 이 유닛에서 파괴될 모형 하나마다, 이 유닛의 2인치 이내에 들어온 모든 적 유닛은 명중 1(1) 효과를 받습니다.',
       },
     },
     {
       kind: 'weapon',
       id: 'Infested C-14 Rifle',
-      name: { en: 'Infested C-14 Rifle', ko: '감염된 C-14 가우스 소총' },
+      name: { en: 'Infested C-14 Rifle', ko: '감염된 가우스 소총' },
       phase: 'Assault',
       stat: {
         rng: 12,
@@ -114,7 +114,7 @@ export const infestedMarine: UnitCard = {
       ability: {
         kind: 'weapon',
         id: 'Infested Missile Launcher - Acid Blast',
-        name: { en: 'Infested Missile Launcher - Acid Blast', ko: '감염된 미사일 발사기 - 산성 폭발' },
+        name: { en: 'Infested Missile Launcher - Acid Blast', ko: '감염된 미사일 발사기 - 산성탄' },
         phase: 'Assault',
         stat: {
           rng: 6,
@@ -165,7 +165,7 @@ export const infestedMarine: UnitCard = {
         enhances: ['Infested C-14 Rifle'],
         rule: {
           en: 'Immediately after an attack with the Infested C-14 Rifle, if the attacked Unit suffered Damage, it also suffers NON-LETHAL Damage (1).',
-          ko: '감염된 C-14 가우스 소총으로 공격한 직후, 공격받은 유닛이 피해를 받았다면 추가로 비살상 피해(1)를 받습니다.',
+          ko: '감염된 가우스 소총으로 공격을 수행한 직후, 공격받은 유닛이 피해를 받았다면 추가로 비살상 피해(1)를 받습니다.',
         },
       },
     },

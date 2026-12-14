@@ -1,10 +1,10 @@
 import type { Rule } from '../types'
 
 /**
- * 시나리오 카드(임무 카드, 전장 카드). 출처: 한국어 P2P 카드 시트 1.1의 '시나리오 카드' 면, 웨이브 4 카드 시트(영문).
+ * 시나리오 카드(임무 카드, 전장 카드). 출처: 한국어 P2P 카드 시트 1.2의 '시나리오 카드' 면, 웨이브 4 카드 시트(영문).
  * 한 장의 카드가 앞뒤로 정규전 면과 국지전 면을 가지므로, 카드 하나에 두 면을 함께 담는다.
  * 영문 이름이 확인되지 않은 카드(룰북 스타터 목록에 없는 카드)는 영문 이름을 직접 옮겼다.
- * 웨이브 4 카드(언론 장악, 아이어를 향한 대장정/피바다)는 공식 한국어판이 없어 KO P2P 문체에 맞춘 비공식 번역이다.
+ * 웨이브 4 카드(언론의 힘, 아이어를 향한 대장정/피 목욕)도 1.2판부터 한국어 시트에 실려 그 표기를 따른다.
  */
 
 /** 교전 규모 (기본 규칙서 9.1.1). 대공세용 시나리오 카드는 아직 없어 대공세 로스터는 정규전 면을 쓴다 */
@@ -195,7 +195,7 @@ export const MISSION_CARDS: MissionCard[] = [
         en: `${DESTROYED_EN}\nEND OF ROUND 5: Gain ${perUnit} VPs for each Friendly Unit that carries a Mission Marker and is wholly within your Zone of Influence.\nGain ${perMarker} VP${perMarker > 1 ? 's' : ''} for each Mission Marker associated with your colour that is not carried by an Enemy Unit.`,
       })
       const additional: Rule = {
-        ko: '득점 단계: 두 번째 라운드 시작부터, 유닛은 중립이거나 상대방 색상과 연관된 점령한 임무 마커의 3인치 범위에 들어온 상태라면, 그 유닛은 해당 마커를 획득할 수 있습니다.\n획득: 임무 마커를 해당 유닛 카드 위에 올려놓습니다.\n임무 마커를 획득한 유닛은 이런 경우 마커를 내립니다.\n• 현재 인구수가 감소한 경우.\n• 배치 효과를 해결하기 전\n• 자신보다 현재 전체 인구수가 더 높은 적과 교전 중인 경우\n• 파괴되거나, 전장에서 제거되거나, 예비 병력으로 복귀하는 경우\n유닛이 임무 마커를 내릴 때, 상대방이 해당 유닛(또는 마지막으로 제거된 모형)의 2인치 범위에 들어온 위치에 임무 마커를 배치합니다.\n유닛은 한 번에 하나의 임무 마커만 획득할 수 있습니다.',
+        ko: '득점 단계: 두 번째 라운드 시작부터, 유닛은 중립이거나 상대방 색상과 연관된 점령한 임무 마커의 3인치 이내에 들어온 상태라면, 그 유닛은 해당 마커를 획득할 수 있습니다.\n획득: 임무 마커를 해당 유닛 카드 위에 올려놓습니다.\n임무 마커를 획득한 유닛은 이런 경우 마커를 내립니다.\n• 현재 인구수가 감소한 경우.\n• 배치 효과를 수행하기 전.\n• 자신보다 현재 전체 인구수가 더 높은 적과 교전 중인 경우.\n• 파괴되거나, 전장에서 제거되거나, 예비 병력으로 복귀하는 경우.\n유닛이 임무 마커를 내릴 때, 상대방이 해당 유닛(또는 마지막으로 제거된 모형)의 2인치 이내에 들어온 위치에 임무 마커를 배치합니다.\n유닛은 한 번에 하나의 임무 마커만 획득할 수 있습니다.',
         en: 'SCORING PHASE: From Round 2, a Unit Within 3" of a Controlled Mission Marker that is Neutral or associated with Opponent colour may pick up that Marker.\nPICK UP: Place the Mission Marker on that Unit\'s card.\nA Unit carrying a Mission Marker drops it when:\n• its Current Supply is reduced.\n• before resolving a Deploy effect.\n• it is Engaged with an Enemy that has a higher Current Supply.\n• it is Destroyed, removed from the battlefield, or returned to Reserves.\nWhen a Unit drops a Mission Marker, the Opponent places it Within 2" of that Unit (or the last model removed).\nA Unit can carry only one Mission Marker at a time.',
       }
       return {
@@ -220,8 +220,8 @@ export const MISSION_CARDS: MissionCard[] = [
       const additional = (vp: number) =>
         joinRules(
           {
-            ko: '공세 단계: 교전 중이 아닌 유닛이 점령 중인 중립 임무 마커 또는 상대 색상의 임무 마커의 3인치 이내에 있다면, 일반 행동 대신 파괴 공작 행동을 수행할 수 있습니다.\n파괴 공작 행동: 해당 임무 마커의 파괴 공작 단계를 1 감소시키거나 증가시킵니다. 최소 1, 최대 3입니다.',
-            en: 'ASSAULT PHASE: A Unit that is not Engaged and is Within 3" of a Controlled Neutral Mission Marker or a Mission Marker of Opponent colour may perform a Sabotage action instead of a normal action.\nSABOTAGE ACTION: Raise or lower that Mission Marker\'s Sabotage Level by 1 (minimum 1, maximum 3).',
+            ko: '공세 단계: 교전 중이 아닌 유닛이 점령 중인 임무 마커의 3인치 이내에 있다면, 일반 행동 대신 파괴 공작 행동을 수행할 수 있습니다.\n파괴 공작 행동: 해당 임무 마커의 파괴 공작 단계를 1 감소시키거나 증가시킵니다. 최소 1, 최대 3입니다.',
+            en: 'ASSAULT PHASE: A Unit that is not Engaged and is Within 3" of a Controlled Mission Marker may perform a Sabotage action instead of a normal action.\nSABOTAGE ACTION: Raise or lower that Mission Marker\'s Sabotage Level by 1 (minimum 1, maximum 3).',
           },
           specialWin(vp),
         )
@@ -233,7 +233,7 @@ export const MISSION_CARDS: MissionCard[] = [
   },
   {
     id: 'media-blitz',
-    name: { ko: '언론 장악', en: 'Media Blitz' },
+    name: { ko: '언론의 힘', en: 'Media Blitz' },
     wave: 4,
     sides: (() => {
       const scoring: Rule = {
@@ -467,7 +467,7 @@ export const BATTLEFIELD_CARDS: BattlefieldCard[] = [
         markers: [[1, 24, 6], [2, 24, 30], [3, 42, 12], [4, 42, 24], [5, 12, 18]],
       },
       skirmish: {
-        name: name('피바다', 'Blood Bath'),
+        name: name('피 목욕', 'Blood Bath'),
         width: 36,
         height: 36,
         zones: [

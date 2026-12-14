@@ -33,7 +33,7 @@ export const firebat: UnitCard = {
       enhances: ['Perdition Flamethrower', 'Flame Strike'],
       rule: {
         en: 'This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3), its Perdition Flamethrower and all Close Combat Weapons gain PRECISION (3).',
-        ko: '이 유닛은 비살상 피해(2)를 받고, 속도(3) 강화를 얻습니다. 또한 이 유닛의 지옥 화염방사기와 모든 근접전 무기는 정밀(3) 특성을 얻습니다.',
+        ko: '이 유닛은 비살상 피해(2)를 받습니다. 이 유닛은 속도(3) 강화를 얻습니다. 추가로, 이 유닛의 지옥 화염방사기와 모든 근접전 무기는 정밀(3) 특성을 얻습니다.',
       },
     },
     {
@@ -55,14 +55,14 @@ export const firebat: UnitCard = {
     {
       kind: 'rule',
       id: 'Fire it Up',
-      name: { en: 'Fire it Up', ko: '불태워라' },
+      name: { en: 'Fire it Up', ko: '불태우자' },
       phase: 'Assault',
       type: 'Passive',
       cost: 0,
       enhances: ['Perdition Flamethrower'],
       rule: {
         en: "When this Unit makes a Ranged Attack with its Perdition Flamethrower, you may choose 1 model in this Unit to attack using a Flamer Template (FT) instead of rolling its regular Rate of Attack (RoA). If this Unit's Current Supply Value is 2, you may choose up to 2 models to attack using Flamer Templates instead.",
-        ko: '이 유닛이 지옥 화염방사기로 원거리 공격을 수행할 때, 이 유닛의 모형 1기를 선택해 일반적인 타수 대신 화염 템플릿(FT)으로 공격하게 할 수 있습니다. 이 유닛의 현재 인구수가 2라면, 대신 최대 2기의 모형을 선택해 화염 템플릿으로 공격하게 할 수 있습니다.',
+        ko: '이 유닛이 지옥 화염방사기로 원거리 공격을 수행할 때, 이 유닛의 모형 1기를 선택하여 일반적인 타격 횟수(타수)에 따른 주사위를 굴리는 대신 화염 템플릿(FT)을 사용하여 공격할 수 있습니다. 이 유닛의 현재 인구수가 2라면, 대신 최대 2기의 모형을 선택하여 화염 템플릿으로 공격할 수 있습니다.',
       },
     },
     {
@@ -88,14 +88,14 @@ export const firebat: UnitCard = {
       ability: {
         kind: 'rule',
         id: 'Incinerator Gauntlets',
-        name: { en: 'Incinerator Gauntlets', ko: '소각 건틀릿' },
+        name: { en: 'Incinerator Gauntlets', ko: '화염 증폭기' },
         phase: 'Movement',
         type: 'Active',
         cost: 1,
         placesTokenId: 'Fire Wall',
         rule: {
           en: "Set a Fire Wall token Within 4\" in an unoccupied space. If a Unit's Leading Model's path of travel passes through this token, or if any model in a Unit ends either a Move, Deploy, Run, Charge, Disengage, or Close Ranks action, or is Set Within 1\" of this token, remove the Fire Wall token from the battlefield before executing that move. If you do, that Unit suffers HITS 5 (1). If that Unit performed a Charge action, it cannot resolve the IMPACT effect.",
-          ko: '4인치 이내의 비어 있는 공간에 화염 벽 토큰 1개를 놓습니다. 어떤 유닛의 대표 모형의 이동 경로가 이 토큰을 통과하거나, 어떤 유닛의 모형이 이동, 전개, 질주, 돌격, 이탈 또는 대열 정비 행동을 이 토큰의 1인치 이내에서 끝내거나 그곳에 놓이면, 해당 이동을 실행하기 전에 화염 벽 토큰을 전장에서 제거합니다. 그렇게 했다면 해당 유닛은 명중 5(1) 효과를 받습니다. 해당 유닛이 돌격 행동을 수행했다면 충격 효과를 처리할 수 없습니다.',
+          ko: '4인치 이내에 들어온 비어 있는 공간에 화염 벽 토큰 1개를 놓습니다. 유닛의 대표 모형의 이동 경로가 해당 토큰을 통과하거나, 해당 유닛의 어느 모형이라도 해당 토큰의 1인치 이내에 들어온 상태로 이동, 전개, 질주, 돌격, 이탈 또는 대열 정비 행동을 종료하거나 놓일 경우, 해당 이동을 수행하기 전에 화염 벽 토큰을 전장에서 제거합니다. 그렇게 했다면, 해당 유닛은 명중 5(1) 효과를 받습니다. 해당 유닛이 돌격 행동을 수행했다면, 충격 효과를 수행할 수 없습니다.',
         },
         simulatorFeature: {
           kind: 'placeToken',
@@ -109,14 +109,14 @@ export const firebat: UnitCard = {
       ability: {
         kind: 'rule',
         id: 'Need A Light?',
-        name: { en: 'Need A Light?', ko: '불 좀 빌려줄까?' },
+        name: { en: 'Need A Light?', ko: '불 필요하신가요?' },
         phase: 'Combat',
         type: 'Passive',
         cost: 0,
         enhances: ['Flame Strike'],
         rule: {
           en: 'When this Unit makes a Close Combat Attack with its Flame Strike, you may choose 1 model in this Unit to attack using a Flamer Template (FT) instead of rolling its regular Rate of Attack (RoA).',
-          ko: '이 유닛이 화염 타격으로 근접전 공격을 수행할 때, 이 유닛의 모형 1기를 선택해 일반적인 타수 대신 화염 템플릿(FT)으로 공격하게 할 수 있습니다.',
+          ko: '이 유닛이 화염 타격으로 근접전 공격을 수행할 때, 이 유닛의 모형 1기를 선택하여 일반적인 타격 횟수(타수)에 따른 주사위를 굴리는 대신 화염 템플릿(FT)을 사용하여 공격할 수 있습니다.',
         },
       },
     },
