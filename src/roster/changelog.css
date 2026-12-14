@@ -76,7 +76,8 @@
 /* 앱 정보 창 위쪽 탭: 업데이트 소식 / FAQ / 크레딧 */
 .app-info-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, auto);
+  justify-content: stretch;
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border);
@@ -100,6 +101,21 @@
   .app-info-tab {
     font-size: 13px;
   }
+}
+
+.app-info-tab {
+  position: relative;
+}
+
+/* 피드백 탭: 새 답변 점 */
+.app-info-tab-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
 }
 
 .app-info-tab.is-active {

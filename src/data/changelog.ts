@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     items: [
+      { ko: '앱 정보 창에 피드백 탭 추가: 버그·제안을 보내고, 이름을 걸고 보낸 피드백에는 답변을 받아요 (익명도 가능, 로그인하면 이미지 첨부)', en: 'New Feedback tab in About: send bugs or ideas and get replies to feedback sent with your name (anonymous also OK; sign in to attach images)' },
       { ko: '카드 한국어 문구를 커뮤니티 번역 1.2판에 맞춤 (웨이브 4 카드 공식 번역 반영: 파괴자·갑충탄, 스투코프의 부대 등)', en: 'Korean card text updated to community translation v1.2 (Wave 4 cards now use the official Korean names)' },
       { ko: "'하늘에서 쏟아지는 불벼락' 임무: 파괴 공작 행동은 점령 중인 모든 임무 마커에서 가능하도록 수정", en: "Fire from the Sky: the Sabotage action can be used at any Controlled Mission Marker" },
       { ko: '보유 모형: 감염된 부대원은 감염된 해병과 같은 모형으로 셈', en: 'Owned models: Infested Troopers count as Infested Marine models' },
