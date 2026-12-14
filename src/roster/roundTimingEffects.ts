@@ -2,15 +2,21 @@ import type { RaceData, Roster, Rule } from '../types'
 import { findMissionCard, scaleForMineralCap } from '../data/scenario'
 import { findUnit, referenceCardSlots, unitEquippedUpgrades } from './rosterCalc'
 
-export type RoundTiming = 'start' | 'end'
+/** 라운드 시작·종료 시, 이동 단계 종료 시, 공세 단계 종료 시 */
+export type RoundTiming = 'start' | 'end' | 'movementEnd' | 'assaultEnd'
 
 /**
  * '라운드 시작 시' / '라운드 종료 시'에 처리하는 문장인지 (기본 규칙서 8.4, 8.9.4).
  * '라운드 종료 시까지'(Until the End of the Round)는 지속 시간이라 정리 및 갱신 때 끝나는 것이므로 뺀다.
+ * 단계 종료: '공세 단계 종료 시'(추적 미사일, 부식성 담즙 등)와 '각 단계 종료 시'(사이오닉 폭풍).
+ * '이 단계가 끝날 때까지'(테란의 끈기), '활성화가 끝날 때'(칼라이)는 단계 종료 효과가 아니라서 맞지 않는다.
+ * 전투 단계 종료 시 효과는 카드에 없다(사이오닉 폭풍도 전투 단계 효과는 정해져 있지 않다).
  */
 const TIMING_PATTERN: Record<RoundTiming, { ko: RegExp; en: RegExp }> = {
   start: { ko: /라운드 시작 ?시(?!까지)/, en: /start of (the |each )?round/i },
   end: { ko: /라운드 종료 ?시(?!까지)/, en: /(?<!until )(?<!until the )end of (the |each )?round/i },
+  movementEnd: { ko: /(이동|각) 단계 종료 ?시(?!까지)/, en: /(?<!until )(?<!until the )end of (the movement|each) phase/i },
+  assaultEnd: { ko: /(공세|각) 단계 종료 ?시(?!까지)/, en: /(?<!until )(?<!until the )end of (the assault|each) phase/i },
 }
 
 function matchesTiming(text: Rule, timing: RoundTiming): boolean {
@@ -24,16 +30,19 @@ export interface TimingSentence {
   hit: boolean
 }
 
-/** 문단을 문장(또는 줄) 단위로 나눈다. 줄바꿈은 문장 끝에 붙여 둬서 화면에서 그대로 줄이 바뀌게 한다 */
+/**
+ * 문단을 문장(또는 줄) 단위로 나눈다. 줄바꿈은 문장 끝에 붙여 둬서 화면에서 그대로 줄이 바뀌게 한다.
+ * 숫자 앞의 마침표('8.9.4 항목')는 문장 끝이 아니다
+ */
 function sentences(text: string, pattern: RegExp): TimingSentence[] {
-  const parts = text.match(/[^.!?\n]+(?:[.!?]+|$)\s*\n?|\n/g) ?? [text]
+  const parts = text.match(/(?:[^.!?\n]|\.(?=\d))+(?:[.!?]+|$)\s*\n?|\n/g) ?? [text]
   return parts.filter((p) => p.trim()).map((p) => ({ text: p, hit: pattern.test(p) }))
 }
 
 /** 어디서 온 효과인지: 임무 카드 규칙 / 진영·전술 카드 능력 / 유닛 능력 */
 export type TimingSourceKind = 'mission' | 'card' | 'unit'
 
-/** 라운드 시작·종료 시에 처리할 것 한 줄 */
+/** 라운드 시작·종료 시(또는 단계 종료 시)에 처리할 것 한 줄 */
 export interface RoundTimingEffect {
   key: string
   kind: TimingSourceKind
@@ -73,7 +82,7 @@ function effectFrom(
 }
 
 /**
- * 이번 게임에서 라운드 시작 시 / 종료 시에 처리하는 능력·임무 규칙을 모은다. 임무 → 카드 → 유닛 순.
+ * 이번 게임에서 라운드 시작 시 / 종료 시(또는 이동·공세 단계 종료 시)에 처리하는 능력·임무 규칙을 모은다. 임무 → 카드 → 유닛 순.
  * 진영·전술 카드, 파괴되지 않은 유닛(장착한 업그레이드 포함), 이번 게임의 임무 카드 규칙을 본다.
  * 같은 유닛의 같은 능력은 한 줄로 묶고 분대 수를 센다.
  */
