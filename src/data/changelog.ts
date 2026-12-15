@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-15',
     items: [
       { ko: '게임 화면 상대 옆 주의 버튼: 상대의 반응형 능력, 라운드·단계 시점 효과, 은신·잠복·공중 유닛을 모아 보기', en: 'Watch button next to your opponent in play mode: their reactions, timed effects and Hidden/Burrowed/Flying units in one list' },
+      { ko: '보유 모형: 감염된 골리앗·공성전차는 테란 골리앗·공성전차 모형으로 셈 (두 종족이 보유 수를 함께 씀)', en: 'Owned models: Infested Goliaths and Siege Tanks count as Terran Goliath and Siege Tank models (shared between both races)' },
     ],
   },
   {
