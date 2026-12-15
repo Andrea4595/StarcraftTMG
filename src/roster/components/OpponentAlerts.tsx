@@ -139,7 +139,7 @@ export function OpponentAlertsModal({
   )
 }
 
-/** 상대 표시 옆 '주의 N' 버튼. 누르면 상대 주의 포인트 창을 연다. 알아 둘 것이 없으면 숨긴다 */
+/** 상대 표시 옆 주의(⚠) 아이콘 버튼. 누르면 상대 주의 포인트 창을 연다. 알아 둘 것이 없으면 숨긴다 */
 export function OpponentAlertsButton({ race, roster }: { race: RaceData; roster: Roster }) {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -152,10 +152,9 @@ export function OpponentAlertsButton({ race, roster }: { race: RaceData; roster:
         className="btn opp-alert-button"
         onClick={() => setOpen(true)}
         title={t('상대 주의 포인트', 'Opponent watch-outs')}
+        aria-label={t('상대 주의 포인트', 'Opponent watch-outs')}
       >
-        <TriangleAlert size={15} strokeWidth={2.2} aria-hidden />
-        <span>{t('주의', 'Watch')}</span>
-        <span className="opp-alert-button-count">{total}</span>
+        <TriangleAlert size={18} strokeWidth={2} aria-hidden />
       </button>
       {open && <OpponentAlertsModal race={race} roster={roster} onClose={() => setOpen(false)} />}
     </>

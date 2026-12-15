@@ -5,23 +5,11 @@
   align-self: center;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  width: 38px;
   min-height: 38px;
-  padding: 6px 10px;
-  font-size: 13px;
-  font-weight: 700;
+  padding: 0;
   color: #f0b429;
-  border-color: color-mix(in srgb, #f0b429 55%, var(--border));
-}
-
-.opp-alert-button-count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: color-mix(in srgb, #f0b429 22%, transparent);
-  font-size: 12px;
-  line-height: 18px;
-  text-align: center;
 }
 
 .opp-alert-desc {
