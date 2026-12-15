@@ -12,11 +12,10 @@ export interface OpponentReaction {
   count: number
 }
 
-/** 은신·잠복을 얻을 수 있거나 공중인 상대 유닛 */
+/** 은신·잠복을 얻을 수 있는 유닛 (공중은 베이스만 봐도 알 수 있어 넣지 않는다) */
 export interface OpponentStealthUnit {
   key: string
   source: Rule
-  flying: boolean
   /** 은신이나 잠복 상태를 얻게 하는 능력 이름들 */
   stealthAbilities: Rule[]
   count: number
@@ -55,7 +54,7 @@ function liveUnits(race: RaceData, roster: Roster) {
  * 상대 로스터에서 내가 알아 둘 것만 모은다.
  * - 반응형 능력: 내 차례에 끼어들 수 있는 것 (진영·전술 카드, 파괴되지 않은 유닛). 단계별로 묶는다
  * - 시점 효과: 라운드 시작·종료 시, 이동·공세 단계 종료 시 상대가 처리하는 것. 임무 규칙은 양쪽이 같이 보므로 뺀다
- * - 은신·잠복·공중: 원거리 공격 대상으로 고르기 어려운 유닛
+ * - 은신·잠복: 원거리 공격 대상으로 고르기 어려운 유닛
  */
 export function opponentAlerts(race: RaceData, roster: Roster): OpponentAlerts {
   const reactions = new Map<string, OpponentReaction>()
@@ -79,14 +78,13 @@ export function opponentAlerts(race: RaceData, roster: Roster): OpponentAlerts {
     for (const a of abilities) {
       if (a.type === 'Reaction') addReaction({ key: `unit:${unit.id}:${a.id}`, kind: 'unit', source: unit.name, ability: a })
     }
-    const flying = unit.tags.some((t) => t.name === 'Flying')
     const stealthAbilities = abilities.filter((a) => STEALTH_PATTERN.test(a.rule.en)).map((a) => a.name)
-    if (flying || stealthAbilities.length > 0) {
+    if (stealthAbilities.length > 0) {
       // 업그레이드가 분대마다 다를 수 있어 능력 목록까지 같은 것끼리만 묶는다
       const key = `${unit.id}:${stealthAbilities.map((n) => n.en).join('|')}`
       const prev = stealth.get(key)
       if (prev) prev.count += 1
-      else stealth.set(key, { key, source: unit.name, flying, stealthAbilities, count: 1 })
+      else stealth.set(key, { key, source: unit.name, stealthAbilities, count: 1 })
     }
   }
 

@@ -49,7 +49,7 @@ function ReactionRow({ item, resource }: { item: OpponentReaction; resource: str
 }
 
 /**
- * 상대 로스터에서 내가 알아 둘 것만 모은 창: 반응형 능력(단계별), 라운드·단계 시점 효과, 은신·잠복·공중 유닛.
+ * 상대 로스터에서 내가 알아 둘 것만 모은 창: 반응형 능력(단계별), 라운드·단계 시점 효과, 은신·잠복 유닛.
  * 파괴된 상대 유닛은 빠진다
  */
 export function OpponentAlertsModal({
@@ -128,7 +128,7 @@ export function OpponentAlertsModal({
       {alerts.stealth.length > 0 && (
         <section className="opp-alert-section">
           <h3 className="opp-alert-heading">
-            {t('은신·잠복·공중', 'Hidden, Burrowed, Flying')}
+            {t('은신·잠복', 'Hidden, Burrowed')}
             <span className="opp-alert-sub">
               {mine ? t('상대 원거리 공격을 피하기 좋아요', 'Harder for ranged attacks to target') : t('원거리 공격 대상이 제한돼요', 'Limits your ranged targets')}
             </span>
@@ -139,7 +139,6 @@ export function OpponentAlertsModal({
                 <div className="round-guide-mine-name">
                   <span className="round-guide-mine-source">{localize(s.source)}</span>
                   {s.count > 1 && <span className="round-guide-mine-count">×{s.count}</span>}
-                  {s.flying && <span className="opp-alert-tag">{t('공중', 'Flying')}</span>}
                   {s.stealthAbilities.map((n) => (
                     <span key={n.en} className="opp-alert-tag">
                       {localize(n)}
