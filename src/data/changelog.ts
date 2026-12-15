@@ -22,7 +22,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-15',
     items: [
       { ko: '키워드 창에 그 키워드가 나오는 유닛·카드를 전 종족에서 모아 보여 줌 (누르면 카드 상세)', en: 'Keyword windows now list every unit and card (all races) where the keyword appears; tap one to see the card' },
-      { ko: '상단 검색에서 능력·무기 이름도 찾고, 그 능력을 가진 유닛·카드를 바로 볼 수 있음', en: 'Top search now finds ability and weapon names and shows the units and cards that have them' },
+      { ko: '상단 검색에서 능력·무기 이름도 찾아, 카드별 설명을 바로 볼 수 있음', en: "Top search now finds ability and weapon names, showing each card's own text" },
+      { ko: '게임 화면 머리줄 ⚠ 버튼: 내 로스터와 상대의 반응형 능력, 라운드·단계 시점 효과, 은신·잠복 유닛을 모아 보기', en: 'New ⚠ button in the play mode header: reactions, timed effects and Hidden/Burrowed units for your roster and your opponent' },
       { ko: '보유 모형: 감염된 골리앗·공성전차는 테란 골리앗·공성전차 모형으로 셈 (두 종족이 보유 수를 함께 씀)', en: 'Owned models: Infested Goliaths and Siege Tanks count as Terran Goliath and Siege Tank models (shared between both races)' },
     ],
   },
