@@ -1,16 +1,29 @@
 import { useState, type ReactNode } from 'react'
 import type { KeywordEntry } from '../../data/keywords'
-import { useLocalize, useT } from '../../LangContext'
+import { useLang, useLocalize, useT } from '../../LangContext'
 import { Modal } from '../../roster/components/Modal'
 import { linkRuleRefs } from '../RuleRefText'
 import { faqForKeyword } from '../../data/faqLinks'
 import { FaqItemList } from '../FaqModal'
+import { cardsForKeyword, joinSources } from './cardIndex'
+import { CardHolderList, type CardListRow } from './KeywordCards'
 
 /** 키워드 하나의 룰(정의)을 보여주는 작은 모달. 상단 키워드 검색 결과 모달과 같은 내용이다 */
 export function KeywordDefinitionModal({ entry, onClose }: { entry: KeywordEntry; onClose: () => void }) {
   const localize = useLocalize()
   const t = useT()
+  const { lang } = useLang()
   const faq = faqForKeyword(entry.id)
+  const cardRows: CardListRow[] = cardsForKeyword(entry.id).map(({ item, sources }) => ({
+    item,
+    detail: joinSources(
+      sources.map((s) =>
+        s.kind === 'tag' ? { label: t('유닛 키워드', 'Unit keyword'), upgrade: false } : { name: s.name, upgrade: s.upgrade },
+      ),
+      lang,
+      localize,
+    ),
+  }))
   return (
     <Modal title={localize(entry.name)} onClose={onClose} className="modal-panel-narrow">
       <p className="keyword-search-definition">{linkRuleRefs(localize(entry.definition))}</p>
@@ -20,6 +33,7 @@ export function KeywordDefinitionModal({ entry, onClose }: { entry: KeywordEntry
           <FaqItemList items={faq} />
         </section>
       )}
+      <CardHolderList title={t('나오는 카드', 'Cards with this keyword')} rows={cardRows} />
     </Modal>
   )
 }

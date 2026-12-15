@@ -193,3 +193,24 @@ function highlightKeywordTerms(text: string): ReactNode {
   if (lastEnd < text.length) nodes.push(text.slice(lastEnd))
   return nodes
 }
+
+/**
+ * 본문에서 언급된 키워드 id들. 본문 강조(highlightKeywordTerms)와 같은 방식으로 찾으므로, 카드
+ * 상세에서 강조돼 보이는 키워드와 결과가 같다 (키워드 창의 '나오는 카드' 목록에 쓴다).
+ */
+export function keywordIdsMentionedIn(text: string): Set<string> {
+  const ids = new Set<string>()
+  if (!COMBINED || !text) return ids
+  const re = new RegExp(COMBINED.source, COMBINED.flags)
+  let match: RegExpExecArray | null
+  while ((match = re.exec(text))) {
+    if (match[0].length === 0) {
+      re.lastIndex += 1
+      continue
+    }
+    const term = match[0]
+    const entry = KEYWORD_ENTRY_PATTERNS.find((p) => p.regex.test(term))?.entry
+    if (entry) ids.add(entry.id)
+  }
+  return ids
+}
