@@ -55,10 +55,13 @@ function ReactionRow({ item, resource }: { item: OpponentReaction; resource: str
 export function OpponentAlertsModal({
   race,
   roster,
+  mine = false,
   onClose,
 }: {
   race: RaceData
   roster: Roster
+  /** 내 로스터의 것을 볼 때. 제목과 설명만 다르다 */
+  mine?: boolean
   onClose: () => void
 }) {
   const t = useT()
@@ -68,12 +71,21 @@ export function OpponentAlertsModal({
   const resource = race.resourceLabel.abbr
 
   return (
-    <Modal title={t(`상대 주의 포인트`, `Opponent watch-outs`)} onClose={onClose} className="modal-panel-narrow">
+    <Modal
+      title={mine ? t('내 주의 포인트', 'My reminders') : t('상대 주의 포인트', 'Opponent watch-outs')}
+      onClose={onClose}
+      className="modal-panel-narrow"
+    >
       <p className="opp-alert-desc">
-        {t(
-          `${roster.name}에서 내 차례에 끼어들거나 라운드 중 따로 일어나는 것만 모았어요. 파괴된 유닛은 빠집니다.`,
-          `What ${roster.name} can do on your turn or at set times in the round. Destroyed units are left out.`,
-        )}
+        {mine
+          ? t(
+              `${roster.name}에서 상대 차례에 쓸 수 있거나 라운드 중 따로 처리할 것만 모았어요. 파괴된 유닛은 빠집니다.`,
+              `What ${roster.name} can use on your opponent's turn or must resolve at set times. Destroyed units are left out.`,
+            )
+          : t(
+              `${roster.name}에서 내 차례에 끼어들거나 라운드 중 따로 일어나는 것만 모았어요. 파괴된 유닛은 빠집니다.`,
+              `What ${roster.name} can do on your turn or at set times in the round. Destroyed units are left out.`,
+            )}
       </p>
       {alerts.total === 0 && <div className="game-ref-empty">{t('따로 알아 둘 것이 없습니다.', 'Nothing to watch out for.')}</div>}
 
@@ -81,7 +93,9 @@ export function OpponentAlertsModal({
         <section className="opp-alert-section">
           <h3 className="opp-alert-heading">
             {t('반응형 능력', 'Reactions')}
-            <span className="opp-alert-sub">{t('내 차례에 끼어들 수 있어요', 'Can interrupt your turn')}</span>
+            <span className="opp-alert-sub">
+              {mine ? t('상대 차례에 쓸 수 있어요', "Usable on your opponent's turn") : t('내 차례에 끼어들 수 있어요', 'Can interrupt your turn')}
+            </span>
           </h3>
           {alerts.reactions.map((g) => (
             <div key={g.phase} className="opp-alert-group">
@@ -115,7 +129,9 @@ export function OpponentAlertsModal({
         <section className="opp-alert-section">
           <h3 className="opp-alert-heading">
             {t('은신·잠복·공중', 'Hidden, Burrowed, Flying')}
-            <span className="opp-alert-sub">{t('원거리 공격 대상이 제한돼요', 'Limits your ranged targets')}</span>
+            <span className="opp-alert-sub">
+              {mine ? t('상대 원거리 공격을 피하기 좋아요', 'Harder for ranged attacks to target') : t('원거리 공격 대상이 제한돼요', 'Limits your ranged targets')}
+            </span>
           </h3>
           <ul className="round-guide-mine-list">
             {alerts.stealth.map((s) => (
@@ -139,24 +155,28 @@ export function OpponentAlertsModal({
   )
 }
 
-/** 상대 표시 옆 주의(⚠) 아이콘 버튼. 누르면 상대 주의 포인트 창을 연다. 알아 둘 것이 없으면 숨긴다 */
-export function OpponentAlertsButton({ race, roster }: { race: RaceData; roster: Roster }) {
+/**
+ * 주의(⚠) 아이콘 버튼. 누르면 주의 포인트 창을 연다. 알아 둘 것이 없으면 숨긴다.
+ * 상대 표시 옆에는 상대 로스터의 것을, 플레이 화면 머리줄(mine)에는 내 로스터의 것을 띄운다
+ */
+export function OpponentAlertsButton({ race, roster, mine = false }: { race: RaceData; roster: Roster; mine?: boolean }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const total = useMemo(() => opponentAlerts(race, roster).total, [race, roster])
   if (total === 0) return null
+  const label = mine ? t('내 주의 포인트', 'My reminders') : t('상대 주의 포인트', 'Opponent watch-outs')
   return (
     <>
       <button
         type="button"
-        className="btn opp-alert-button"
+        className={mine ? 'btn my-alert-button' : 'btn opp-alert-button'}
         onClick={() => setOpen(true)}
-        title={t('상대 주의 포인트', 'Opponent watch-outs')}
-        aria-label={t('상대 주의 포인트', 'Opponent watch-outs')}
+        title={label}
+        aria-label={label}
       >
         <TriangleAlert size={18} strokeWidth={2} aria-hidden />
       </button>
-      {open && <OpponentAlertsModal race={race} roster={roster} onClose={() => setOpen(false)} />}
+      {open && <OpponentAlertsModal race={race} roster={roster} mine={mine} onClose={() => setOpen(false)} />}
     </>
   )
 }

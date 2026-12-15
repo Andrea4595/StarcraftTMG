@@ -12,6 +12,16 @@
   color: #f0b429;
 }
 
+/* 플레이 화면 머리줄의 내 주의 포인트 버튼: 옆의 주사위·메모 아이콘 버튼과 같은 모양 */
+.btn.my-alert-button {
+  display: inline-flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .opp-alert-desc {
   margin: 0 0 12px;
   font-size: 13px;
