@@ -19,6 +19,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-15',
+    items: [
+      { ko: '게임 화면 상대 옆 주의 버튼: 상대의 반응형 능력, 라운드·단계 시점 효과, 은신·잠복·공중 유닛을 모아 보기', en: 'Watch button next to your opponent in play mode: their reactions, timed effects and Hidden/Burrowed/Flying units in one list' },
+    ],
+  },
+  {
     date: '2026-12-14',
     items: [
       { ko: '앱 정보 창에 피드백 탭 추가: 버그·제안을 보내고, 이름을 걸고 보낸 피드백에는 답변을 받아요 (익명도 가능, 로그인하면 이미지 첨부)', en: 'New Feedback tab in About: send bugs or ideas and get replies to feedback sent with your name (anonymous also OK; sign in to attach images)' },

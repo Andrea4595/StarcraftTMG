@@ -1,0 +1,127 @@
+/* ── 상대 주의 포인트 (OpponentAlerts.tsx). 줄 모양은 라운드 안내의 '이번 게임에서 처리할 것'과 같다 ── */
+
+.btn.opp-alert-button {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f0b429;
+  border-color: color-mix(in srgb, #f0b429 55%, var(--border));
+}
+
+.opp-alert-button-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: color-mix(in srgb, #f0b429 22%, transparent);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.opp-alert-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.opp-alert-section + .opp-alert-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.opp-alert-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.opp-alert-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.opp-alert-group {
+  margin-top: 10px;
+}
+
+.opp-alert-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.opp-alert-group > .round-guide-mine-list > .round-guide-mine-item:first-child {
+  margin-top: 6px;
+}
+
+/* 반응형 능력 줄: 누르면 전문이 펼쳐진다 */
+.opp-alert-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.opp-alert-row > .round-guide-mine-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.opp-alert-cost {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.opp-alert-chevron {
+  flex: 0 0 auto;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text);
+  transition: transform 0.15s;
+}
+
+.opp-alert-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.opp-alert-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+@media (prefers-color-scheme: light) {
+  .btn.opp-alert-button {
+    color: #b7791f;
+  }
+}
