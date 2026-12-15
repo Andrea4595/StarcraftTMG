@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { Modal } from '../../roster/components/Modal'
 import { UNIT_TYPE_COLORS } from '../../roster/unitTypeColor'
 import { useLang, useLocalize, useT } from '../../LangContext'
-import { raceNameLabel, unitTypeLabel } from './gameTerms'
+import { phaseLabel, raceNameLabel, unitTypeLabel } from './gameTerms'
+import { PhaseBadge } from './PhaseBadge'
 import { UnitCardView } from './UnitCardView'
 import { TacticalCardView } from './TacticalCardView'
 import { indexedCardKey, type AbilityHit, type IndexedCard } from './cardIndex'
@@ -117,18 +118,42 @@ export function CardHolderList({
   )
 }
 
-/** 상단 검색에서 고른 카드 하나의 능력·무기. 아래 행을 누르면 그 카드 전체를 본다 */
+/**
+ * 상단 검색에서 고른 카드 하나의 능력·무기. 로스터·플레이 화면의 능력 상세 창(AbilityDetailModal)과
+ * 같은 모양으로 그린다 (.game-card 안이라야 키워드 색 등 카드 스타일이 먹는다). 아래 행을 누르면 그 카드 전체를 본다.
+ */
 export function AbilityHitModal({ hit, onClose }: { hit: AbilityHit; onClose: () => void }) {
   const localize = useLocalize()
+  const { lang } = useLang()
   const t = useT()
   const { ability, item, upgrade } = hit
+  const unitType = item.kind === 'unit' ? item.card.type : undefined
   return (
-    <Modal title={localize(ability.name)} onClose={onClose} className="modal-panel-narrow">
-      {ability.kind === 'weapon' ? (
-        <WeaponTable rows={[{ weapon: ability }]} />
-      ) : (
-        <RuleAbilityBlock ability={ability} resourceLabel={item.race.resourceLabel.abbr} />
-      )}
+    <Modal
+      title={
+        <span className="modal-title-row">
+          <span className="modal-source-badge" style={{ color: unitType ? UNIT_TYPE_COLORS[unitType] : '#f0b429' }}>
+            {unitType ? (lang === 'en' ? 'UNIT' : '유닛') : lang === 'en' ? 'TACTICAL' : '전술'}
+          </span>
+          {localize(item.card.name)}
+        </span>
+      }
+      onClose={onClose}
+      className="modal-panel-narrow"
+    >
+      <div className="game-card">
+        <div className="card-phase-header">
+          <PhaseBadge phase={ability.phase} />
+          {phaseLabel(ability.phase, lang)}
+        </div>
+        <div className="card-phase-body card-ability-detail-body">
+          {ability.kind === 'weapon' ? (
+            <WeaponTable rows={[{ weapon: ability }]} />
+          ) : (
+            <RuleAbilityBlock ability={ability} resourceLabel={item.race.resourceLabel.abbr} />
+          )}
+        </div>
+      </div>
       <CardHolderList
         title={t('카드', 'Card')}
         rows={[{ item, detail: upgrade ? t('업그레이드', 'Upgrade') : undefined }]}
