@@ -280,37 +280,45 @@ function SourceIcon({ effect }: { effect: RoundTimingEffect }) {
   return <Icon size={15} strokeWidth={2} aria-hidden />
 }
 
-/** 라운드 시작·종료 시 항목 아래에 붙는 상자: 이번 게임(임무, 내 카드와 유닛)에서 그때 처리할 것 */
-function TimingEffectsBox({ effects }: { effects: RoundTimingEffect[] }) {
+/** 시점 효과 목록: 줄마다 출처(임무·카드·유닛) 색 띠와 이름, 능력 전문(그 시점 문장은 굵게). 상대 주의 포인트 창에서도 쓴다 */
+export function TimingEffectList({ effects }: { effects: RoundTimingEffect[] }) {
   const t = useT()
   const localize = useLocalize()
   const { lang } = useLang()
   const kindLabel = { mission: t('임무', 'Mission'), card: t('전술 카드', 'Tactical card'), unit: t('유닛', 'Unit') }
+  return (
+    <ul className="round-guide-mine-list">
+      {effects.map((e) => (
+        <li key={e.key} className={`round-guide-mine-item round-guide-mine-${e.kind}`}>
+          <div className="round-guide-mine-name">
+            <span className="round-guide-mine-icon" title={kindLabel[e.kind]} aria-label={kindLabel[e.kind]}>
+              <SourceIcon effect={e} />
+            </span>
+            <span className="round-guide-mine-source">{localize(e.source)}</span>
+            {e.count > 1 && <span className="round-guide-mine-count">×{e.count}</span>}
+            {e.ability && <span className="round-guide-mine-ability">{localize(e.ability)}</span>}
+          </div>
+          <div className="round-guide-mine-text">
+            {e.sentences[lang === 'en' ? 'en' : 'ko'].map((s, i) =>
+              s.hit ? <strong key={i}>{s.text}</strong> : <span key={i}>{s.text}</span>,
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** 라운드 시작·종료 시 항목 아래에 붙는 상자: 이번 게임(임무, 내 카드와 유닛)에서 그때 처리할 것 */
+function TimingEffectsBox({ effects }: { effects: RoundTimingEffect[] }) {
+  const t = useT()
   return (
     <div className="round-guide-mine">
       <div className="round-guide-mine-title">{t('이번 게임에서 처리할 것', 'In this game')}</div>
       {effects.length === 0 ? (
         <div className="round-guide-mine-empty">{t('해당하는 능력이 없습니다.', 'No matching abilities.')}</div>
       ) : (
-        <ul className="round-guide-mine-list">
-          {effects.map((e) => (
-            <li key={e.key} className={`round-guide-mine-item round-guide-mine-${e.kind}`}>
-              <div className="round-guide-mine-name">
-                <span className="round-guide-mine-icon" title={kindLabel[e.kind]} aria-label={kindLabel[e.kind]}>
-                  <SourceIcon effect={e} />
-                </span>
-                <span className="round-guide-mine-source">{localize(e.source)}</span>
-                {e.count > 1 && <span className="round-guide-mine-count">×{e.count}</span>}
-                {e.ability && <span className="round-guide-mine-ability">{localize(e.ability)}</span>}
-              </div>
-              <div className="round-guide-mine-text">
-                {e.sentences[lang === 'en' ? 'en' : 'ko'].map((s, i) =>
-                  s.hit ? <strong key={i}>{s.text}</strong> : <span key={i}>{s.text}</span>,
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <TimingEffectList effects={effects} />
       )}
     </div>
   )
