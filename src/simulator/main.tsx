@@ -1,0 +1,16 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import '../index.css'
+import '../roster/roster.css'
+import '../components/card/card.css'
+import './simulator.css'
+import { LangProvider } from '../LangContext'
+import { SimulatorApp } from './SimulatorApp'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <LangProvider>
+      <SimulatorApp />
+    </LangProvider>
+  </StrictMode>,
+)

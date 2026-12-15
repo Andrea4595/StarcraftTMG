@@ -68,7 +68,7 @@ const PIPS: Record<number, number[]> = {
 }
 
 /** 숫자 대신 눈금으로 그린 주사위 면 */
-function DieFace({ value }: { value: number }) {
+export function DieFace({ value }: { value: number }) {
   const on = PIPS[value] ?? []
   return (
     <span className="dice-face" data-value={value} aria-hidden="true">

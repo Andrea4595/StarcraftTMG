@@ -1,0 +1,148 @@
+import type { Base } from './shape'
+/**
+ * 규칙 엔진의 자료형. 화면(React)과 무관하게 카드 데이터만으로 게임 상태를 나타낸다.
+ * 단위는 모두 인치. 좌표는 판 왼쪽 위가 (0,0)이며, A의 진입 경계는 아래쪽(y = 판 높이),
+ * B의 진입 경계는 위쪽(y = 0)이다.
+ */
+import type { Race, Rule, UnitCard, WeaponProfile } from '../types'
+import type { MissionSide } from '../data/scenario'
+
+export type Side = 'A' | 'B'
+export type Phase = 'setup' | 'rolloff' | 'movement' | 'assault' | 'combat' | 'control' | 'vp' | 'gameOver'
+
+/** 0 이상 1 미만의 난수. 테스트에서는 정해진 값을 넣는다 */
+export type Rng = () => number
+
+export interface Model {
+  id: number
+  x: number
+  y: number
+  /** 바라보는 방향(라디안). 타원형 베이스는 긴 쪽이 이 방향 (원형은 그림에만 쓴다) */
+  rot?: number
+}
+
+export interface Unit {
+  /** 게임 안에서 유닛을 가리키는 고유 id (같은 카드가 둘 이상 있어도 다르다) */
+  uid: string
+  side: Side
+  card: UnitCard
+  /** 베이스를 감싸는 원의 반지름 (배치 간격·그림용). 거리는 base로 잰다 */
+  r: number
+  /** 베이스 모양 (원형 a = b, 타원형 a = 긴 쪽 절반) */
+  base: Base
+  /** 첫 모형이 대표 모형이다 */
+  models: Model[]
+  onField: boolean
+  /** 이번 단계 활성화를 마쳤는지 (활성화 마커) */
+  activated: boolean
+  /** 피해 마커 (8.7.4 5단계) */
+  damage: number
+  /** 라운드 시작 시 현재 인구수. '이번 라운드 동안 파괴한 적의 인구수'에 쓴다 */
+  roundStartSupply: number
+  /** 이번 라운드 이동 단계에 이탈했는지 (8.5.4: 이어지는 공세 단계에 원거리 공격·돌격 불가) */
+  disengaged: boolean
+}
+
+export interface MissionMarker {
+  n: number
+  x: number
+  y: number
+}
+
+export interface Player {
+  name: string
+  race: Race
+}
+
+export interface GameConfig {
+  board: { w: number; h: number }
+  markers: MissionMarker[]
+  /** id: 임무 카드 id (승점 자동 계산에 쓴다) */
+  mission: { id?: string; name: Rule; side: MissionSide }
+  players: Record<Side, Player>
+}
+
+export interface LogEntry {
+  round: number
+  phase: Phase
+  side: Side | null
+  ko: string
+  en: string
+}
+
+export interface Game {
+  config: GameConfig
+  phase: Phase
+  round: number
+  units: Unit[]
+  /** 지금 활성화할 차례 */
+  turn: Side
+  /** 지금 단계의 선공 마커 */
+  firstPlayer: Side
+  /** 이번 단계에 패스한 순서 */
+  passed: Side[]
+  /** 임무 마커 번호 → 점령한 쪽 (한 번 점령하면 다시 중립이 되지 않는다, 8.9.1) */
+  markerControl: Record<number, Side | null>
+  /** 이번 라운드 점령 결정 결과 (점령 전 → 후). '이번 라운드에 빼앗은 마커' 계산에 쓴다 */
+  lastControl?: { n: number; before: Side | null; after: Side | null }[]
+  vp: Record<Side, number>
+  log: LogEntry[]
+}
+
+export interface PlacementCheck {
+  ok: boolean
+  ko?: string
+  en?: string
+}
+
+export type AttackKind = 'ranged' | 'melee' | 'impact'
+
+export interface ImpactAbility {
+  name: Rule
+  /** 모형당 주사위 수 */
+  x: number
+  /** 명중 수치 */
+  y: number
+}
+
+/** 공격 한 번의 굴림 결과 전체 (8.7.4). 화면은 이것을 단계별로 보여 주고, applyAttack이 피해를 반영한다 */
+export interface AttackRoll {
+  kind: AttackKind
+  attacker: string
+  target: string
+  weapon: WeaponProfile | null
+  impact?: ImpactAbility
+  models: number
+  /** 모형당 주사위 수 (타수 또는 충격 X) */
+  perModel: number
+  hitTarget: number
+  /** 굴린 순서 그대로 */
+  hitDice: number[]
+  surge: { die: string; value: number; applies: boolean } | null
+  hits: number
+  /** 상성으로 방어 굴림 없이 피해가 된 수 */
+  surged: number
+  armTarget: number
+  defDice: number[]
+  evade: { target: number; dice: number[] } | null
+  evadeReason: Rule
+  damagePer: number
+  pierce: boolean
+  damageDice: number
+  totalDamage: number
+  /** 이전 피해 마커 */
+  priorMarker: number
+  removed: number
+  newMarker: number
+}
+
+export interface ChargeRoll {
+  unit: string
+  target: string
+  die: number
+  distance: number
+  need: number
+  success: boolean
+  /** 성공했을 때 모형 배치 */
+  models: Model[] | null
+}

@@ -1,0 +1,296 @@
+import { useRef, type MouseEvent } from 'react'
+import { CONTROL_RANGE, MARKER_R, alive, facingOf, isRound, type Base, type Game, type Model, type Side, type Unit } from '../engine'
+import { useLocalize, useT } from '../LangContext'
+
+/** 판 밖 예비 병력 칸의 높이(인치) */
+const TRAY = 3
+const PAD = 0.5
+
+export type BoardHighlight =
+  | { kind: 'deploy'; side: Side; depth: number }
+  | { kind: 'move'; unit: Unit; radius: number }
+  | { kind: 'range'; unit: Unit; range: number }
+  | { kind: 'cohesion'; lead: Model; base: Base; dist: number; label: string }
+  | null
+
+export interface BoardPreview {
+  unit: Unit
+  models: Model[]
+  ok: boolean
+  /** 막 거절된 자리 (빨간 유령) */
+  bad?: Model
+}
+
+/** 예비 병력 칸 안에 유닛마다 모형을 줄지어 놓을 자리. 칸이 넘치면 다음 줄로 */
+function trayModels(game: Game, side: Side): Map<string, Model[]> {
+  const out = new Map<string, Model[]>()
+  const { w, h } = game.config.board
+  let x = 0.6
+  let row = 0
+  const rowY = (r: number) => (side === 'B' ? -TRAY / 2 - 0.75 - r * 1.3 : h + TRAY / 2 + 0.85 + r * 1.3)
+  for (const u of game.units) {
+    if (u.side !== side || u.onField || !alive(u)) continue
+    // 타원형은 칸 안에서 눕혀(긴 쪽을 가로로) 놓는다
+    const step = u.base.a * 2 + 0.1
+    const width = u.models.length * step + 3
+    if (x + width > w && x > 0.6) {
+      x = 0.6
+      row = Math.min(row + 1, 1)
+    }
+    out.set(
+      u.uid,
+      u.models.map((m, i) => ({ id: m.id, x: x + u.base.a + i * step, y: rowY(row), rot: isRound(u.base) ? facingOf(side) : 0 })),
+    )
+    x += width
+  }
+  return out
+}
+
+/** 베이스 모양(원·회전한 타원)을 pad만큼 키워 그린다 */
+export function BaseShape({ m, base, pad = 0, ...rest }: { m: Model; base: Base; pad?: number } & React.SVGProps<SVGEllipseElement>) {
+  const deg = ((m.rot ?? 0) * 180) / Math.PI
+  return <ellipse cx={m.x} cy={m.y} rx={base.a + pad} ry={base.b + pad} transform={isRound(base) ? undefined : `rotate(${deg} ${m.x} ${m.y})`} {...rest} />
+}
+
+function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
+  // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b)
+  const r = unit.base.b
+  const color = `var(--sim-${unit.side})`
+  const f = m.rot ?? facingOf(unit.side)
+  const fx = Math.cos(f)
+  const fy = Math.sin(f)
+  // 거절된 자리만 점선 유령으로. 새로 놓은 모형은 실제 모형처럼 그린다
+  if (ghost && !ok)
+    return (
+      <BaseShape m={m} base={unit.base} fill="var(--sim-bad-bg)" stroke="var(--sim-bad)" strokeWidth={0.08} strokeDasharray="0.18 0.12" />
+    )
+  let body
+  const id = unit.card.id
+  if (/Marauder/.test(id)) {
+    body = (
+      <>
+        <rect x={m.x - r * 0.55} y={m.y - r * 0.42} width={r * 1.1} height={r * 0.84} rx={r * 0.22} fill={color} />
+        {[-0.3, 0.3].map((o) => (
+          <line key={o} x1={m.x + o * r} y1={m.y} x2={m.x + o * r + fx * r * 0.92} y2={m.y + fy * r * 0.92} stroke="var(--sim-gun)" strokeWidth={0.1} />
+        ))}
+      </>
+    )
+  } else if (/Zergling|ling$/i.test(id)) {
+    const p = (da: number, s: number) => `${m.x + Math.cos(f + da) * r * s},${m.y + Math.sin(f + da) * r * s}`
+    body = <polygon points={`${p(0, 0.85)} ${p(2.4, 0.7)} ${p(-2.4, 0.7)}`} fill={color} />
+  } else if (/Roach/.test(id)) {
+    body = (
+      <>
+        <ellipse cx={m.x} cy={m.y} rx={r * 0.48} ry={r * 0.62} fill={color} />
+        <circle cx={m.x + fx * r * 0.55} cy={m.y + fy * r * 0.55} r={r * 0.2} fill="var(--sim-gun)" />
+      </>
+    )
+  } else if (/Hydralisk/.test(id)) {
+    // 긴 몸통 + 앞쪽 머리
+    const a = unit.base.a
+    const deg = (f * 180) / Math.PI
+    body = (
+      <g transform={`rotate(${deg} ${m.x} ${m.y})`}>
+        <ellipse cx={m.x - a * 0.12} cy={m.y} rx={a * 0.62} ry={r * 0.42} fill={color} />
+        <circle cx={m.x + a * 0.6} cy={m.y} r={r * 0.36} fill={color} />
+        <line x1={m.x + a * 0.45} y1={m.y - r * 0.5} x2={m.x + a * 0.82} y2={m.y - r * 0.62} stroke="var(--sim-gun)" strokeWidth={0.09} />
+        <line x1={m.x + a * 0.45} y1={m.y + r * 0.5} x2={m.x + a * 0.82} y2={m.y + r * 0.62} stroke="var(--sim-gun)" strokeWidth={0.09} />
+      </g>
+    )
+  } else {
+    // 그 밖의 유닛: 몸통 + 바라보는 방향 표시
+    body = (
+      <>
+        <circle cx={m.x} cy={m.y} r={r * 0.46} fill={color} />
+        <line x1={m.x} y1={m.y} x2={m.x + fx * r * 0.95} y2={m.y + fy * r * 0.95} stroke="var(--sim-gun)" strokeWidth={Math.max(0.08, r * 0.12)} />
+      </>
+    )
+  }
+  return (
+    <g opacity={dim ? 0.35 : 1} pointerEvents={ghost ? 'none' : undefined}>
+      {ghost && <BaseShape m={m} base={unit.base} pad={0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
+      <BaseShape m={m} base={unit.base} fill="var(--sim-base)" stroke={color} strokeWidth={0.09} />
+      {body}
+    </g>
+  )
+}
+
+/**
+ * 판과 판 밖의 예비 병력 칸. 모형 하나하나를 카드의 베이스 크기대로 그린다.
+ * A의 진입 경계는 아래, B는 위. 판을 누르면 그 자리(인치)를, 유닛을 누르면 그 유닛을 알려 준다.
+ */
+export function Board({
+  game,
+  selected,
+  highlight,
+  preview,
+  targetable,
+  showControl,
+  onTapBoard,
+  onTapUnit,
+}: {
+  game: Game
+  selected: string | null
+  highlight: BoardHighlight
+  preview: BoardPreview | null
+  targetable: string[]
+  showControl?: boolean
+  onTapBoard?: (x: number, y: number) => void
+  onTapUnit?: (uid: string) => void
+}) {
+  const t = useT()
+  const localize = useLocalize()
+  const svgRef = useRef<SVGSVGElement>(null)
+  const { w, h } = game.config.board
+  const trays = { A: trayModels(game, 'A'), B: trayModels(game, 'B') }
+  const trayRows = (side: Side) => ([...trays[side].values()].some((ms) => Math.abs(ms[0].y - (side === 'B' ? -TRAY / 2 - 0.75 : h + TRAY / 2 + 0.85)) > 0.5) ? 1.3 : 0)
+  const topExtra = trayRows('B')
+  const botExtra = trayRows('A')
+  const view = { x: -PAD, y: -TRAY - PAD - topExtra, w: w + PAD * 2, h: h + (TRAY + PAD) * 2 + topExtra + botExtra }
+
+  const toBoard = (e: MouseEvent) => {
+    const svg = svgRef.current
+    const ctm = svg?.getScreenCTM()
+    if (!svg || !ctm) return null
+    const pt = svg.createSVGPoint()
+    pt.x = e.clientX
+    pt.y = e.clientY
+    const p = pt.matrixTransform(ctm.inverse())
+    return { x: p.x, y: p.y }
+  }
+
+  const unitModels = (u: Unit): Model[] => (u.onField ? u.models : (trays[u.side].get(u.uid) ?? []))
+  const grid = []
+  for (let i = 2; i < w; i += 2) grid.push(<line key={`v${i}`} x1={i} y1={0} x2={i} y2={h} />)
+  for (let i = 2; i < h; i += 2) grid.push(<line key={`h${i}`} x1={0} y1={i} x2={w} y2={i} />)
+  const dimActivated = game.phase === 'movement' || game.phase === 'assault' || game.phase === 'combat'
+  const name = (s: Side) => game.config.players[s].name
+
+  return (
+    <svg
+      ref={svgRef}
+      className="sim-board"
+      viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+      onClick={(e) => {
+        const p = toBoard(e)
+        if (p && onTapBoard) onTapBoard(p.x, p.y)
+      }}
+      role="img"
+      aria-label={t('전장', 'Battlefield')}
+    >
+      <rect className="sim-tray" x={0} y={-TRAY - 0.2 - topExtra} width={w} height={TRAY - 0.2 + topExtra} rx={0.4} />
+      <text className="sim-tray-label" x={0.4} y={-0.55}>
+        {t(`${name('B')} 예비 병력 (판 밖)`, `${name('B')} Reserves (off the table)`)}
+      </text>
+      <rect className="sim-tray" x={0} y={h + 0.4} width={w} height={TRAY - 0.2 + botExtra} rx={0.4} />
+      <text className="sim-tray-label" x={0.4} y={h + 1.15}>
+        {t(`${name('A')} 예비 병력 (판 밖)`, `${name('A')} Reserves (off the table)`)}
+      </text>
+
+      <rect className="sim-field" x={0} y={0} width={w} height={h} />
+      <g className="sim-grid">{grid}</g>
+
+      {highlight?.kind === 'deploy' && (
+        <g>
+          <rect className="sim-hl-area" x={0} y={highlight.side === 'A' ? h - highlight.depth : 0} width={w} height={highlight.depth} />
+          <line
+            className="sim-hl-line"
+            x1={0}
+            x2={w}
+            y1={highlight.side === 'A' ? h - highlight.depth : highlight.depth}
+            y2={highlight.side === 'A' ? h - highlight.depth : highlight.depth}
+          />
+          <text className="sim-hl-text" x={0.3} y={highlight.side === 'A' ? h - highlight.depth - 0.25 : highlight.depth + 0.7}>
+            {t(`진입 경계에서 ${highlight.depth}″`, `${highlight.depth}″ from the entry edge`)}
+          </text>
+        </g>
+      )}
+      {highlight?.kind === 'move' && <circle className="sim-hl-area sim-hl-ring" cx={highlight.unit.models[0].x} cy={highlight.unit.models[0].y} r={highlight.radius} />}
+      {highlight?.kind === 'cohesion' && (
+        <g pointerEvents="none">
+          {/* 대표 모형 베이스 가장자리에서 3″ (타원형이면 근사) */}
+          <BaseShape className="sim-hl-area sim-hl-ring sim-coh-ring" m={highlight.lead} base={highlight.base} pad={highlight.dist} />
+          <text className="sim-hl-text" x={highlight.lead.x} y={highlight.lead.y - Math.max(highlight.base.a, highlight.base.b) - highlight.dist - 0.2} textAnchor="middle">
+            {highlight.label}
+          </text>
+        </g>
+      )}
+      {highlight?.kind === 'range' &&
+        highlight.unit.models.map((m) => <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />)}
+
+      <line className="sim-edge sim-edge-B" x1={0} y1={0} x2={w} y2={0} />
+      <line className="sim-edge sim-edge-A" x1={0} y1={h} x2={w} y2={h} />
+      <text className="sim-edge-label sim-edge-label-B" x={w - 0.3} y={0.7} textAnchor="end">
+        {t(`${name('B')} 진입 경계`, `${name('B')} entry edge`)}
+      </text>
+      <text className="sim-edge-label sim-edge-label-A" x={w - 0.3} y={h - 0.3} textAnchor="end">
+        {t(`${name('A')} 진입 경계`, `${name('A')} entry edge`)}
+      </text>
+
+      {game.config.markers.map((mk) => {
+        const ctrl = game.markerControl[mk.n]
+        const color = ctrl ? `var(--sim-${ctrl})` : '#ca8a04'
+        return (
+          <g key={mk.n}>
+            <circle
+              cx={mk.x}
+              cy={mk.y}
+              r={MARKER_R + CONTROL_RANGE}
+              fill={showControl && ctrl ? `var(--sim-${ctrl}-bg)` : 'none'}
+              stroke={color}
+              strokeWidth={0.07}
+              strokeDasharray={ctrl ? undefined : '0.3 0.2'}
+            />
+            <circle cx={mk.x} cy={mk.y} r={MARKER_R} fill="#facc15" stroke="#a16207" strokeWidth={0.1} />
+            <text className="sim-marker-label" x={mk.x} y={mk.y + 0.2} textAnchor="middle">
+              {mk.n}
+            </text>
+          </g>
+        )
+      })}
+
+      {game.units.map((u) => {
+        if (!alive(u)) return null
+        const models = unitModels(u)
+        if (!models.length) return null
+        const isSel = selected === u.uid
+        const canTarget = targetable.includes(u.uid)
+        const cx = models.reduce((s, m) => s + m.x, 0) / models.length
+        const below = u.side === 'A'
+        const ly = below ? Math.max(...models.map((m) => m.y)) + u.r + 0.75 : Math.min(...models.map((m) => m.y)) - u.r - 0.3
+        // 이미 새 자리에 놓은 모형만 흐리게: 남은 모형은 원래 자리(또는 예비 병력 칸)에 그대로 보인다
+        const moved = (m: Model) => preview?.unit.uid === u.uid && preview.models.some((p) => p.id === m.id)
+        return (
+          <g
+            key={u.uid}
+            className={`sim-unit ${isSel ? 'is-selected' : ''} ${canTarget ? 'is-targetable' : ''}`}
+            onClick={(e) => {
+              if (!onTapUnit) return
+              e.stopPropagation()
+              onTapUnit(u.uid)
+            }}
+          >
+            {(isSel || canTarget) && models.map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
+            {models.map((m) => (
+              <ModelGlyph key={m.id} unit={u} m={m} dim={moved(m) || (dimActivated && u.activated)} />
+            ))}
+            {u.onField ? (
+              <text className={`sim-unit-label sim-unit-label-${u.side}`} x={cx} y={ly} textAnchor="middle">
+                {localize(u.card.name)} {u.models.length}
+                {u.damage > 0 ? ` · ${t('피해', 'dmg')} ${u.damage}` : ''}
+                {dimActivated && u.activated ? ' ✓' : ''}
+              </text>
+            ) : (
+              <text className={`sim-unit-label sim-unit-label-${u.side}`} x={models[models.length - 1].x + u.r + 0.3} y={models[0].y + 0.25}>
+                {localize(u.card.name)} {u.models.length}
+              </text>
+            )}
+          </g>
+        )
+      })}
+
+      {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
+      {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
+    </svg>
+  )
+}

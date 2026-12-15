@@ -1,0 +1,315 @@
+/** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
+import type { Squad, UnitCard, WeaponProfile } from '../types'
+import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, inCoherency, isEngaged, isFlying, speedOf } from './geometry'
+import { baseOf, maxTravel } from './shape'
+import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit } from './types'
+
+export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
+export const d6 = (rng: Rng) => Math.floor(rng() * 6) + 1
+
+/** 임무 마커 점령 거리 (8.9.1) */
+export const CONTROL_RANGE = 3
+/** 임무 마커 지름 40mm */
+export const MARKER_R = 40 / 25.4 / 2
+/** 임무 마커 (40mm 원형) */
+export const MARKER_BASE = { a: MARKER_R, b: MARKER_R }
+
+export interface UnitSetup {
+  side: Side
+  card: UnitCard
+  models: number
+}
+
+let modelSeq = 1
+
+export function newGame(config: GameConfig, setup: UnitSetup[]): Game {
+  const count: Record<string, number> = {}
+  const units: Unit[] = setup.map(({ side, card, models }) => {
+    const key = `${side}-${card.id}`
+    count[key] = (count[key] ?? 0) + 1
+    const unit: Unit = {
+      uid: count[key] > 1 ? `${key}-${count[key]}` : key,
+      side,
+      card,
+      r: baseRadius(card),
+      base: baseOf(card),
+      models: Array.from({ length: models }, () => ({ id: modelSeq++, x: 0, y: 0, rot: facingOf(side) })),
+      onField: false,
+      activated: false,
+      damage: 0,
+      roundStartSupply: 0,
+      disengaged: false,
+    }
+    unit.roundStartSupply = currentSupply(unit)
+    return unit
+  })
+  return {
+    config,
+    phase: 'rolloff',
+    round: 1,
+    units,
+    turn: 'A',
+    firstPlayer: 'A',
+    passed: [],
+    markerControl: Object.fromEntries(config.markers.map((m) => [m.n, null])),
+    vp: { A: 0, B: 0 },
+    log: [],
+  }
+}
+
+export function getUnit(game: Game, uid: string): Unit {
+  const u = game.units.find((x) => x.uid === uid)
+  if (!u) throw new Error(`unknown unit ${uid}`)
+  return u
+}
+
+export function addLog(game: Game, side: Side | null, ko: string, en: string): Game {
+  const entry: LogEntry = { round: game.round, phase: game.phase, side, ko, en }
+  return { ...game, log: [...game.log, entry] }
+}
+
+export function updateUnit(game: Game, uid: string, patch: Partial<Unit>): Game {
+  return { ...game, units: game.units.map((u) => (u.uid === uid ? { ...u, ...patch } : u)) }
+}
+
+/* ───────── 분대·인구수 (6.2) ───────── */
+
+/** 남은 모형 수가 속한 분대 칸 (없으면 -1) */
+export function squadTierIndex(squad: Squad[], n: number): number {
+  return squad.findIndex((s) => n >= s.modelMin && n <= s.modelMax)
+}
+
+/** 현재 인구수: 남은 모형 수가 속한 분대 칸의 인구수 */
+export function currentSupply(unit: Unit): number {
+  const i = squadTierIndex(unit.card.squad, unit.models.length)
+  return i < 0 ? 0 : unit.card.squad[i].supply
+}
+
+/** 보급품 한도: 임무 카드의 보급품 + 라운드마다 보급품 증가. 마지막 라운드는 무제한 (6.2) */
+export function supplyLimit(game: Game): number {
+  const m = game.config.mission.side
+  if (game.round >= m.length) return Infinity
+  return m.supply + (game.round - 1) * m.escalation
+}
+
+/** 잔여 보급품 = 한도 − 전장에 있는 아군 유닛의 현재 인구수 합 */
+export function availableSupply(game: Game, side: Side): number {
+  const used = game.units.filter((u) => u.side === side && u.onField && alive(u)).reduce((s, u) => s + currentSupply(u), 0)
+  return supplyLimit(game) - used
+}
+
+/* ───────── 활성화 흐름 (8.2) ───────── */
+
+/** 이번 단계에 이 쪽이 활성화할 수 있는 유닛 */
+export function eligibleUnits(game: Game, side: Side): Unit[] {
+  return game.units.filter((u) => {
+    if (u.side !== side || !alive(u) || u.activated) return false
+    if (game.phase === 'movement') return u.onField || currentSupply(u) <= availableSupply(game, side)
+    if (game.phase === 'assault') return u.onField
+    if (game.phase === 'combat') return u.onField && isEngaged(game, u)
+    return false
+  })
+}
+
+function startPhase(game: Game, phase: Phase, first: Side): Game {
+  return { ...game, phase, firstPlayer: first, turn: first, passed: [], units: game.units.map((u) => ({ ...u, activated: false })) }
+}
+
+/** 굴림 대결 승자가 첫 라운드 선공 마커를 가진다 (8.1). goFirst: 이동 단계에 먼저 활성화할 쪽 */
+export function startFirstRound(game: Game, firstPlayer: Side, goFirst: Side = firstPlayer): Game {
+  const g = startPhase(game, 'movement', firstPlayer)
+  return advance({ ...g, turn: goFirst })
+}
+
+/** 패스 (8.4.2, 8.6.2, 8.8). 가장 먼저 패스한 쪽이 다음 단계의 선공 마커를 가져간다 */
+export function pass(game: Game, side: Side): Game {
+  if (game.passed.includes(side)) return game
+  return addLog({ ...game, passed: [...game.passed, side] }, side, '패스', 'Pass')
+}
+
+/** 활성화를 마치고 차례를 넘긴다 */
+export function finishActivation(game: Game, uid: string): Game {
+  const unit = getUnit(game, uid)
+  return advance(updateUnit(game, uid, { activated: true }), unit.side)
+}
+
+/**
+ * 다음 차례를 정한다 (8.2). 활성화할 유닛이 없어도 차례는 돌아오고, 그때는 패스만 할 수 있다.
+ * 상대가 아직 패스하지 않았으면 번갈아 활성화하고, 한쪽이 패스하면 다른 쪽이 남은 유닛을 이어서 활성화한다.
+ * 둘 다 패스하면 다음 단계로 넘어간다.
+ */
+export function advance(game: Game, justActed?: Side): Game {
+  const g = game
+  if (g.passed.length === 2) return nextPhase(g)
+  const want = justActed ? other(justActed) : g.turn
+  return { ...g, turn: g.passed.includes(want) ? other(want) : want }
+}
+
+function nextPhase(game: Game): Game {
+  const first = game.passed[0]
+  if (game.phase === 'movement') return advance(startPhase(game, 'assault', first))
+  if (game.phase === 'assault') return advance(startPhase(game, 'combat', first))
+  return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false })) }
+}
+
+/* ───────── 이동 단계 행동 ───────── */
+
+/** 전개 (8.5.5): 대표 모형이 진입 경계 밖에서 들어와 속도만큼만 이동하고, 나머지는 대형 안에 놓는다 */
+export function checkDeploy(game: Game, unit: Unit, models: Model[]): PlacementCheck {
+  if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
+  if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
+  const speed = speedOf(unit)
+  if (entryDepth(game, unit.side, models[0], unit.base) > speed + 1e-6)
+    return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+  return checkPlacement(game, unit, models)
+}
+
+/** 이동·질주 (8.5.3, 8.7.1): 대표 모형 베이스의 어느 부분도 속도보다 멀리 가지 않는다 */
+export function checkMove(game: Game, unit: Unit, models: Model[]): PlacementCheck {
+  if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
+  if (isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
+  const lead = unit.models[0]
+  if (maxTravel(lead, models[0], unit.base) > speedOf(unit) + 1e-6)
+    return { ok: false, ko: `속도 ${speedOf(unit)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit)}″.` }
+  return checkPlacement(game, unit, models)
+}
+
+export type PlaceKind = 'deploy' | 'move' | 'disengage'
+
+/** 대표 모형만 먼저 놓을 때 (8.5.3 1단계, 8.5.5): 거리 제한과 놓을 자리 검사 */
+export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind): PlacementCheck {
+  const speed = speedOf(unit)
+  if (kind === 'deploy') {
+    if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
+    if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
+    if (entryDepth(game, unit.side, lead, unit.base) > speed + 1e-6)
+      return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+  } else {
+    if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
+    if (kind === 'move' && isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
+    const from = unit.models[0]
+    if (maxTravel(from, lead, unit.base) > speed + 1e-6)
+      return { ok: false, ko: `속도 ${speed}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speed}″.` }
+  }
+  return checkModelSpot(game, unit, [], lead)
+}
+
+export function placeUnit(game: Game, uid: string, models: Model[]): Game {
+  return updateUnit(game, uid, { models, onField: true })
+}
+
+/* ───────── 득점 (8.9) ───────── */
+
+export interface Contest {
+  unit: Unit
+  supply: number
+  tierIndex: number
+}
+
+export interface MarkerResult {
+  n: number
+  totals: Record<Side, number>
+  contest: Contest[]
+  before: Side | null
+  after: Side | null
+}
+
+/** 경합 유닛 (8.9.1): 전장에 있고, 마커 3″ 이내에 모형이 있으며, 대형 유지 상태인 공중이 아닌 유닛. 시야·고도는 지형이 없어 늘 충족 */
+export function resolveMarkers(game: Game): MarkerResult[] {
+  return game.config.markers.map((mk) => {
+    const center = { id: -1, x: mk.x, y: mk.y }
+    const contest = game.units
+      .filter((u) => u.onField && alive(u) && !isFlying(u) && inCoherency(u))
+      .filter((u) => u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
+      .map((u) => ({ unit: u, supply: currentSupply(u), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
+    const totals = { A: 0, B: 0 }
+    for (const c of contest) totals[c.unit.side] += c.supply
+    const sides = new Set(contest.map((c) => c.unit.side))
+    const before = game.markerControl[mk.n] ?? null
+    let after = before
+    if (totals.A > totals.B) after = 'A'
+    else if (totals.B > totals.A) after = 'B'
+    else if (sides.size === 1) after = [...sides][0] // 적이 경합하지 않으면 인구수 0인 유닛도 점령한다
+    return { n: mk.n, totals, contest, before, after }
+  })
+}
+
+export function applyMarkerControl(game: Game, results: MarkerResult[]): Game {
+  const markerControl = { ...game.markerControl }
+  for (const r of results) markerControl[r.n] = r.after
+  return { ...game, markerControl, lastControl: results.map((r) => ({ n: r.n, before: r.before, after: r.after })), phase: 'vp' }
+}
+
+/** 이번 라운드 동안 파괴한 적의 인구수 (5.5, 6.2): 적 유닛마다 라운드 시작 인구수 − 지금 인구수. 분대 칸이 내려간 것도 센다 */
+export function destroyedSupply(game: Game, side: Side): { unit: Unit; from: number; to: number }[] {
+  return game.units
+    .filter((u) => u.side !== side)
+    .map((u) => ({ unit: u, from: u.roundStartSupply, to: currentSupply(u) }))
+    .filter((x) => x.from > x.to)
+}
+
+/** 승점 반영 후 게임 종료 확인 (8.9.3) */
+export function scoreRound(game: Game, gained: Record<Side, number>): Game {
+  const vp = { A: game.vp.A + gained.A, B: game.vp.B + gained.B }
+  let g: Game = { ...game, vp }
+  const wiped = (['A', 'B'] as Side[]).filter((s) => !g.units.some((u) => u.side === s && alive(u)))
+  if (wiped.length === 1) {
+    g = { ...g, vp: { ...g.vp, [other(wiped[0])]: g.vp[other(wiped[0])] + 10 } }
+    g = addLog(g, other(wiped[0]), '상대 병력 전멸: 승점 +10, 게임 종료', 'Opponent wiped out: +10 VPs, game over')
+    return { ...g, phase: 'gameOver' }
+  }
+  if (wiped.length === 2 || g.round >= g.config.mission.side.length) return { ...g, phase: 'gameOver' }
+  return g
+}
+
+/**
+ * 정리 및 갱신 → 주도권 결정 (8.9.5, 8.9.6): 승점이 적은 쪽이 선공 마커. 같으면 굴림 대결.
+ * 다음 라운드 이동 단계를 시작한다.
+ */
+export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: number; B: number } | null } {
+  let first: Side
+  let rolloff: { A: number; B: number } | null = null
+  if (game.vp.A !== game.vp.B) first = game.vp.A < game.vp.B ? 'A' : 'B'
+  else {
+    let a = d6(rng)
+    let b = d6(rng)
+    while (a === b) {
+      a = d6(rng)
+      b = d6(rng)
+    }
+    rolloff = { A: a, B: b }
+    first = a > b ? 'A' : 'B'
+  }
+  const units = game.units.map((u) => ({ ...u, roundStartSupply: currentSupply(u), disengaged: false, activated: false }))
+  const g = startPhase({ ...game, round: game.round + 1, units }, 'movement', first)
+  return { game: advance(g), rolloff }
+}
+
+/* ───────── 무기 ───────── */
+
+export const weaponsFor = (unit: Unit, phase: 'Assault' | 'Combat'): WeaponProfile[] =>
+  unit.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.phase === phase)
+
+/** 무기의 대상 특성 (지상/공중/전체)이 대상과 맞는지 */
+export function weaponCanTarget(weapon: WeaponProfile, target: Unit): boolean {
+  if (weapon.stat.tgt === 'All') return true
+  if (weapon.stat.tgt === 'Ground') return hasTag(target, 'Ground')
+  return isFlying(target)
+}
+
+/**
+ * 이탈 (8.5.4): 교전 중인 유닛이 기본 이동 규칙으로 물러난다. 이 엔진은 모든 모형이 교전 범위를 벗어나는 배치만 받는다.
+ * 이탈 페널티: 이어지는 공세 단계에 원거리 공격·돌격 불가. 이탈을 선언한 유닛의 현재 인구수가 교전 중이던 적 전체보다 크면 무시.
+ */
+export function checkDisengage(game: Game, unit: Unit, models: Model[]): PlacementCheck {
+  if (!isEngaged(game, unit)) return { ok: false, ko: '교전 중이 아니에요.', en: 'Not Engaged.' }
+  const lead = unit.models[0]
+  if (maxTravel(lead, models[0], unit.base) > speedOf(unit) + 1e-6)
+    return { ok: false, ko: `속도 ${speedOf(unit)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit)}″.` }
+  return checkPlacement(game, unit, models)
+}
+
+export function disengagePenaltyApplies(game: Game, unit: Unit): boolean {
+  const foes = game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && e.models.some((n) => unit.models.some((m) => baseDist(m, unit.base, n, e.base) <= 1 + 1e-6)))
+  return currentSupply(unit) <= foes.reduce((s, e) => s + currentSupply(e), 0)
+}
