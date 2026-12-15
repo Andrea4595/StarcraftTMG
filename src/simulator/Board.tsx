@@ -1,5 +1,5 @@
 import { useRef, type MouseEvent } from 'react'
-import { CONTROL_RANGE, MARKER_R, alive, type Game, type Model, type Side, type Unit } from '../engine'
+import { CONTROL_RANGE, MARKER_R, alive, facingOf, isRound, type Base, type Game, type Model, type Side, type Unit } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
@@ -10,7 +10,7 @@ export type BoardHighlight =
   | { kind: 'deploy'; side: Side; depth: number }
   | { kind: 'move'; unit: Unit; radius: number }
   | { kind: 'range'; unit: Unit; range: number }
-  | { kind: 'cohesion'; lead: Model; radius: number; label: string }
+  | { kind: 'cohesion'; lead: Model; base: Base; dist: number; label: string }
   | null
 
 export interface BoardPreview {
@@ -30,7 +30,8 @@ function trayModels(game: Game, side: Side): Map<string, Model[]> {
   const rowY = (r: number) => (side === 'B' ? -TRAY / 2 - 0.75 - r * 1.3 : h + TRAY / 2 + 0.85 + r * 1.3)
   for (const u of game.units) {
     if (u.side !== side || u.onField || !alive(u)) continue
-    const step = u.r * 2 + 0.1
+    // 타원형은 칸 안에서 눕혀(긴 쪽을 가로로) 놓는다
+    const step = u.base.a * 2 + 0.1
     const width = u.models.length * step + 3
     if (x + width > w && x > 0.6) {
       x = 0.6
@@ -38,31 +39,30 @@ function trayModels(game: Game, side: Side): Map<string, Model[]> {
     }
     out.set(
       u.uid,
-      u.models.map((m, i) => ({ id: m.id, x: x + u.r + i * step, y: rowY(row) })),
+      u.models.map((m, i) => ({ id: m.id, x: x + u.base.a + i * step, y: rowY(row), rot: isRound(u.base) ? facingOf(side) : 0 })),
     )
     x += width
   }
   return out
 }
 
+/** 베이스 모양(원·회전한 타원)을 pad만큼 키워 그린다 */
+export function BaseShape({ m, base, pad = 0, ...rest }: { m: Model; base: Base; pad?: number } & React.SVGProps<SVGEllipseElement>) {
+  const deg = ((m.rot ?? 0) * 180) / Math.PI
+  return <ellipse cx={m.x} cy={m.y} rx={base.a + pad} ry={base.b + pad} transform={isRound(base) ? undefined : `rotate(${deg} ${m.x} ${m.y})`} {...rest} />
+}
+
 function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
-  const r = unit.r
+  // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b)
+  const r = unit.base.b
   const color = `var(--sim-${unit.side})`
-  const f = unit.side === 'A' ? -Math.PI / 2 : Math.PI / 2
+  const f = m.rot ?? facingOf(unit.side)
   const fx = Math.cos(f)
   const fy = Math.sin(f)
   // 거절된 자리만 점선 유령으로. 새로 놓은 모형은 실제 모형처럼 그린다
   if (ghost && !ok)
     return (
-      <circle
-        cx={m.x}
-        cy={m.y}
-        r={r}
-        fill={ok ? 'var(--sim-ok-bg)' : 'var(--sim-bad-bg)'}
-        stroke={ok ? 'var(--sim-ok)' : 'var(--sim-bad)'}
-        strokeWidth={0.08}
-        strokeDasharray="0.18 0.12"
-      />
+      <BaseShape m={m} base={unit.base} fill="var(--sim-bad-bg)" stroke="var(--sim-bad)" strokeWidth={0.08} strokeDasharray="0.18 0.12" />
     )
   let body
   const id = unit.card.id
@@ -85,6 +85,18 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
         <circle cx={m.x + fx * r * 0.55} cy={m.y + fy * r * 0.55} r={r * 0.2} fill="var(--sim-gun)" />
       </>
     )
+  } else if (/Hydralisk/.test(id)) {
+    // 긴 몸통 + 앞쪽 머리
+    const a = unit.base.a
+    const deg = (f * 180) / Math.PI
+    body = (
+      <g transform={`rotate(${deg} ${m.x} ${m.y})`}>
+        <ellipse cx={m.x - a * 0.12} cy={m.y} rx={a * 0.62} ry={r * 0.42} fill={color} />
+        <circle cx={m.x + a * 0.6} cy={m.y} r={r * 0.36} fill={color} />
+        <line x1={m.x + a * 0.45} y1={m.y - r * 0.5} x2={m.x + a * 0.82} y2={m.y - r * 0.62} stroke="var(--sim-gun)" strokeWidth={0.09} />
+        <line x1={m.x + a * 0.45} y1={m.y + r * 0.5} x2={m.x + a * 0.82} y2={m.y + r * 0.62} stroke="var(--sim-gun)" strokeWidth={0.09} />
+      </g>
+    )
   } else {
     // 그 밖의 유닛: 몸통 + 바라보는 방향 표시
     body = (
@@ -96,8 +108,8 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
   }
   return (
     <g opacity={dim ? 0.35 : 1} pointerEvents={ghost ? 'none' : undefined}>
-      {ghost && <circle cx={m.x} cy={m.y} r={r + 0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
-      <circle cx={m.x} cy={m.y} r={r} fill="var(--sim-base)" stroke={color} strokeWidth={0.09} />
+      {ghost && <BaseShape m={m} base={unit.base} pad={0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
+      <BaseShape m={m} base={unit.base} fill="var(--sim-base)" stroke={color} strokeWidth={0.09} />
       {body}
     </g>
   )
@@ -196,14 +208,15 @@ export function Board({
       {highlight?.kind === 'move' && <circle className="sim-hl-area sim-hl-ring" cx={highlight.unit.models[0].x} cy={highlight.unit.models[0].y} r={highlight.radius} />}
       {highlight?.kind === 'cohesion' && (
         <g pointerEvents="none">
-          <circle className="sim-hl-area sim-hl-ring sim-coh-ring" cx={highlight.lead.x} cy={highlight.lead.y} r={highlight.radius} />
-          <text className="sim-hl-text" x={highlight.lead.x} y={highlight.lead.y - highlight.radius - 0.2} textAnchor="middle">
+          {/* 대표 모형 베이스 가장자리에서 3″ (타원형이면 근사) */}
+          <BaseShape className="sim-hl-area sim-hl-ring sim-coh-ring" m={highlight.lead} base={highlight.base} pad={highlight.dist} />
+          <text className="sim-hl-text" x={highlight.lead.x} y={highlight.lead.y - Math.max(highlight.base.a, highlight.base.b) - highlight.dist - 0.2} textAnchor="middle">
             {highlight.label}
           </text>
         </g>
       )}
       {highlight?.kind === 'range' &&
-        highlight.unit.models.map((m) => <circle key={m.id} className="sim-range-ring" cx={m.x} cy={m.y} r={highlight.range + highlight.unit.r} />)}
+        highlight.unit.models.map((m) => <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />)}
 
       <line className="sim-edge sim-edge-B" x1={0} y1={0} x2={w} y2={0} />
       <line className="sim-edge sim-edge-A" x1={0} y1={h} x2={w} y2={h} />
@@ -257,7 +270,7 @@ export function Board({
               onTapUnit(u.uid)
             }}
           >
-            {(isSel || canTarget) && models.map((m) => <circle key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} cx={m.x} cy={m.y} r={u.r + 0.22} />)}
+            {(isSel || canTarget) && models.map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
               <ModelGlyph key={m.id} unit={u} m={m} dim={moved(m) || (dimActivated && u.activated)} />
             ))}

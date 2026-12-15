@@ -3,8 +3,14 @@ import { marine } from '../data/terran/units/marine'
 import { marauder } from '../data/terran/units/marauder'
 import { zergling } from '../data/zerg/units/zergling'
 import { roach } from '../data/zerg/units/roach'
+import { hydralisk } from '../data/zerg/units/hydralisk'
 import { MISSION_CARDS } from '../data/scenario'
 import {
+  baseDist,
+  baseOf,
+  farthestFrom,
+  maxTravel,
+  speedOf,
   autoPlaceRest,
   checkLead,
   checkModelSpot,
@@ -287,5 +293,63 @@ describe('자동 상대', () => {
     if (plan.kind !== 'deploy') return
     expect(plan.unit).toBe('B-Zergling')
     expect(checkDeploy(g, getUnit(g, 'B-Zergling'), plan.models).ok).toBe(true)
+  })
+})
+
+describe('타원형 베이스 (2.3, 4.1)', () => {
+  const hb = baseOf(hydralisk) // 40×100mm
+  const mb = baseOf(marine)
+  it('카드의 타원 크기를 긴 쪽·짧은 쪽 절반으로 읽는다', () => {
+    expect(hb.a).toBeCloseTo(100 / 25.4 / 2, 5)
+    expect(hb.b).toBeCloseTo(40 / 25.4 / 2, 5)
+  })
+  it('거리는 방향에 따라 달라진다: 긴 쪽 끝과 옆면', () => {
+    const h = { x: 0, y: 0, rot: 0 } // 긴 쪽이 x축
+    // x축 방향: 중심에서 5″ − 긴 반지름 − 해병 반지름
+    expect(baseDist(h, hb, { x: 5, y: 0 }, mb)).toBeCloseTo(5 - hb.a - mb.a, 3)
+    // y축 방향: 중심에서 5″ − 짧은 반지름 − 해병 반지름
+    expect(baseDist(h, hb, { x: 0, y: 5 }, mb)).toBeCloseTo(5 - hb.b - mb.a, 3)
+    // 90° 돌리면 반대가 된다
+    expect(baseDist({ ...h, rot: Math.PI / 2 }, hb, { x: 5, y: 0 }, mb)).toBeCloseTo(5 - hb.b - mb.a, 3)
+  })
+  it('타원끼리도 나란히 놓으면 옆면 사이를 잰다', () => {
+    const a = { x: 0, y: 0, rot: Math.PI / 2 }
+    const b = { x: 2, y: 0, rot: Math.PI / 2 }
+    expect(baseDist(a, hb, b, hb)).toBeCloseTo(2 - 2 * hb.b, 2)
+    expect(baseDist(a, hb, { x: 1, y: 0, rot: Math.PI / 2 }, hb)).toBeLessThan(0)
+  })
+  it('완전히 들어온: 타원의 가장 먼 끝까지 3″ 안이어야 한다', () => {
+    const lead = { x: 0, y: 0, rot: Math.PI / 2 }
+    // 같은 방향으로 옆에 3″ 떨어진 타원: 가장 먼 점은 옆면에서 3″
+    expect(farthestFrom({ x: 3, y: 0, rot: Math.PI / 2 }, hb, lead, hb)).toBeCloseTo(3, 2)
+    // 직각으로 돌려 놓으면 긴 쪽 끝이 더 멀어진다
+    expect(farthestFrom({ x: 3, y: 0, rot: 0 }, hb, lead, hb)).toBeGreaterThan(3.5)
+  })
+  it('제자리에서 돌려도 베이스 끝이 움직인 거리만큼 이동으로 친다 (8.5.3)', () => {
+    const from = { x: 0, y: 0, rot: 0 }
+    expect(maxTravel(from, { x: 0, y: 0, rot: Math.PI / 2 }, hb)).toBeCloseTo(Math.SQRT2 * hb.a, 1)
+  })
+  it('히드라 2기가 진입 경계로 전개하고 자동으로 대형을 갖춘다', () => {
+    const g = newGame(config, [
+      { side: 'A', card: marine, models: 6 },
+      { side: 'B', card: hydralisk, models: 2 },
+    ])
+    const h = getUnit(g, 'B-Hydralisk')
+    expect(speedOf(h)).toBe(4)
+    const lead = { id: h.models[0].id, x: 12, y: 4 - hb.a, rot: Math.PI / 2 }
+    expect(checkLead(g, h, lead, 'deploy').ok).toBe(true)
+    expect(checkLead(g, h, { ...lead, y: lead.y + 0.3 }, 'deploy').ok).toBe(false)
+    const all = autoPlaceRest(g, h, [lead])
+    expect(all).toHaveLength(2)
+    expect(checkDeploy(g, h, all).ok).toBe(true)
+  })
+})
+
+describe('속도 (5.1)', () => {
+  it('분할된 속도는 모형이 한 기만 남으면 두 번째 수치를 쓴다', () => {
+    const g = setup()
+    const m = getUnit(g, 'A-Marine')
+    expect(speedOf(m)).toBe(4)
+    expect(speedOf({ ...m, models: m.models.slice(0, 1) })).toBe(7)
   })
 })

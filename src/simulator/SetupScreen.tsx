@@ -43,7 +43,7 @@ export const BOARD_PRESETS: BoardPreset[] = [
 ]
 
 /** 이 엔진이 아직 다루는 유닛: 원형 베이스 */
-const supported = (c: UnitCard) => c.baseSize.shape === 'circle' && c.stat.spd !== null
+const supported = (c: UnitCard) => c.baseSize.shape !== 'cross' && c.stat.spd !== null
 
 const modelRange = (c: UnitCard) => ({ min: Math.min(...c.squad.map((s) => s.modelMin)), max: Math.max(...c.squad.map((s) => s.modelMax)) })
 

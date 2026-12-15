@@ -21,7 +21,7 @@ import type { AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } fr
 export function modelsInRange(attacker: Unit, target: Unit, weapon: WeaponProfile): number {
   const rng = weapon.stat.rng
   if (rng === 'E') return 0
-  return attacker.models.filter((m) => target.models.some((n) => baseDist(m, attacker.r, n, target.r) <= rng + 1e-6)).length
+  return attacker.models.filter((m) => target.models.some((n) => baseDist(m, attacker.base, n, target.base) <= rng + 1e-6)).length
 }
 
 /** 원거리 공격 대상이 될 수 없는 이유. 될 수 있으면 null (8.7.3 1단계) */
@@ -183,7 +183,7 @@ function removeCasualties(game: Game, target: Unit, attacker: Unit, n: number): 
   const enemies = engagedWith(game, target)
   const nearest = (m: Model, us: Unit[]) => {
     let d = Infinity
-    for (const e of us) for (const a of e.models) d = Math.min(d, baseDist(m, target.r, a, e.r))
+    for (const e of us) for (const a of e.models) d = Math.min(d, baseDist(m, target.base, a, e.base))
     return d
   }
   const rank = (m: Model) => {

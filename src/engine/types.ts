@@ -1,3 +1,4 @@
+import type { Base } from './shape'
 /**
  * 규칙 엔진의 자료형. 화면(React)과 무관하게 카드 데이터만으로 게임 상태를 나타낸다.
  * 단위는 모두 인치. 좌표는 판 왼쪽 위가 (0,0)이며, A의 진입 경계는 아래쪽(y = 판 높이),
@@ -16,6 +17,8 @@ export interface Model {
   id: number
   x: number
   y: number
+  /** 바라보는 방향(라디안). 타원형 베이스는 긴 쪽이 이 방향 (원형은 그림에만 쓴다) */
+  rot?: number
 }
 
 export interface Unit {
@@ -23,8 +26,10 @@ export interface Unit {
   uid: string
   side: Side
   card: UnitCard
-  /** 베이스 반지름 */
+  /** 베이스를 감싸는 원의 반지름 (배치 간격·그림용). 거리는 base로 잰다 */
   r: number
+  /** 베이스 모양 (원형 a = b, 타원형 a = 긴 쪽 절반) */
+  base: Base
   /** 첫 모형이 대표 모형이다 */
   models: Model[]
   onField: boolean

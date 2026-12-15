@@ -1,6 +1,7 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Squad, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, checkModelSpot, checkPlacement, entryDepth, hasTag, inCoherency, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, inCoherency, isEngaged, isFlying, speedOf } from './geometry'
+import { baseOf, maxTravel } from './shape'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -10,6 +11,8 @@ export const d6 = (rng: Rng) => Math.floor(rng() * 6) + 1
 export const CONTROL_RANGE = 3
 /** 임무 마커 지름 40mm */
 export const MARKER_R = 40 / 25.4 / 2
+/** 임무 마커 (40mm 원형) */
+export const MARKER_BASE = { a: MARKER_R, b: MARKER_R }
 
 export interface UnitSetup {
   side: Side
@@ -29,7 +32,8 @@ export function newGame(config: GameConfig, setup: UnitSetup[]): Game {
       side,
       card,
       r: baseRadius(card),
-      models: Array.from({ length: models }, () => ({ id: modelSeq++, x: 0, y: 0 })),
+      base: baseOf(card),
+      models: Array.from({ length: models }, () => ({ id: modelSeq++, x: 0, y: 0, rot: facingOf(side) })),
       onField: false,
       activated: false,
       damage: 0,
@@ -155,7 +159,7 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[]): PlacementC
   if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
   if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
   const speed = speedOf(unit)
-  if (entryDepth(game, unit.side, models[0], unit.r) > speed + 1e-6)
+  if (entryDepth(game, unit.side, models[0], unit.base) > speed + 1e-6)
     return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
   return checkPlacement(game, unit, models)
 }
@@ -165,7 +169,7 @@ export function checkMove(game: Game, unit: Unit, models: Model[]): PlacementChe
   if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
   if (isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
   const lead = unit.models[0]
-  if (Math.hypot(models[0].x - lead.x, models[0].y - lead.y) > speedOf(unit) + 1e-6)
+  if (maxTravel(lead, models[0], unit.base) > speedOf(unit) + 1e-6)
     return { ok: false, ko: `속도 ${speedOf(unit)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit)}″.` }
   return checkPlacement(game, unit, models)
 }
@@ -178,13 +182,13 @@ export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind):
   if (kind === 'deploy') {
     if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
     if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
-    if (entryDepth(game, unit.side, lead, unit.r) > speed + 1e-6)
+    if (entryDepth(game, unit.side, lead, unit.base) > speed + 1e-6)
       return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
   } else {
     if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
     if (kind === 'move' && isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
     const from = unit.models[0]
-    if (Math.hypot(lead.x - from.x, lead.y - from.y) > speed + 1e-6)
+    if (maxTravel(from, lead, unit.base) > speed + 1e-6)
       return { ok: false, ko: `속도 ${speed}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speed}″.` }
   }
   return checkModelSpot(game, unit, [], lead)
@@ -216,7 +220,7 @@ export function resolveMarkers(game: Game): MarkerResult[] {
     const center = { id: -1, x: mk.x, y: mk.y }
     const contest = game.units
       .filter((u) => u.onField && alive(u) && !isFlying(u) && inCoherency(u))
-      .filter((u) => u.models.some((m) => baseDist(m, u.r, center, MARKER_R) <= CONTROL_RANGE + 1e-6))
+      .filter((u) => u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
       .map((u) => ({ unit: u, supply: currentSupply(u), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
     const totals = { A: 0, B: 0 }
     for (const c of contest) totals[c.unit.side] += c.supply
@@ -299,12 +303,12 @@ export function weaponCanTarget(weapon: WeaponProfile, target: Unit): boolean {
 export function checkDisengage(game: Game, unit: Unit, models: Model[]): PlacementCheck {
   if (!isEngaged(game, unit)) return { ok: false, ko: '교전 중이 아니에요.', en: 'Not Engaged.' }
   const lead = unit.models[0]
-  if (Math.hypot(models[0].x - lead.x, models[0].y - lead.y) > speedOf(unit) + 1e-6)
+  if (maxTravel(lead, models[0], unit.base) > speedOf(unit) + 1e-6)
     return { ok: false, ko: `속도 ${speedOf(unit)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit)}″.` }
   return checkPlacement(game, unit, models)
 }
 
 export function disengagePenaltyApplies(game: Game, unit: Unit): boolean {
-  const foes = game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && e.models.some((n) => unit.models.some((m) => baseDist(m, unit.r, n, e.r) <= 1 + 1e-6)))
+  const foes = game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && e.models.some((n) => unit.models.some((m) => baseDist(m, unit.base, n, e.base) <= 1 + 1e-6)))
   return currentSupply(unit) <= foes.reduce((s, e) => s + currentSupply(e), 0)
 }
