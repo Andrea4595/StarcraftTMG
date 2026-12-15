@@ -13,7 +13,13 @@ const MODEL_KIND_OVERRIDES: Record<string, string> = {
   'Infested Trooper': 'Infested Marine',
   'Solarite Scarab': 'Scarab',
   'Phasing Scarab': 'Scarab',
+  // 저그 감염된 골리앗·공성전차는 테란 골리앗·공성전차 모형을 그대로 쓴다. 모형 종류 id가 같아 두 종족이 보유 수를 함께 쓴다
+  'Infested Goliath': 'Goliath',
+  'Infested Siege Tank': 'Siege Tank',
 }
+
+/** 다른 종족과 함께 쓰는 모형 종류. 한 종족에서 적은 수만으로 다른 종족까지 '보유 모형을 적었다'고 보지 않게 한다 */
+const SHARED_ACROSS_RACES_KINDS = new Set(['Goliath', 'Siege Tank'])
 
 /**
  * 소환한 유닛 하나가 한 번에 하나씩만 올려 두는 모형 종류. 파괴자는 업그레이드로 갑충탄 3종을 모두 가져도
@@ -88,7 +94,10 @@ export function rosterModelNeeds(race: RaceData, roster: Roster): Map<string, nu
 
 /** 이 종족의 보유 모형을 한 번이라도 적었는지. 적기 전에는 부족 여부를 따지지 않는다 */
 export function raceHasOwnedCounts(race: RaceData, counts: OwnedCounts): boolean {
-  return race.units.some((u) => modelKindOf(u.id) in counts)
+  return race.units.some((u) => {
+    const kind = modelKindOf(u.id)
+    return !SHARED_ACROSS_RACES_KINDS.has(kind) && kind in counts
+  })
 }
 
 export interface ModelShortage {

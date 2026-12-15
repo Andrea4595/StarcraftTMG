@@ -112,7 +112,8 @@ function OwnedModelsModal({ race, roster, onClose }: { race: RaceData; roster: R
           const need = needs.get(kind.id) ?? 0
           const short = tracked && need > owned
           const name = localize(kind.name)
-          const variants = kind.units.filter((u) => u.id !== kind.id)
+          // 기본 유닛이 이 종족에 없어 카드 이름을 그대로 쓴 모형(저그의 감염된 골리앗 등)은 그 카드를 다시 적지 않는다
+          const variants = kind.units.filter((u) => u.id !== kind.id && localize(u.name) !== name)
           return (
             <li key={kind.id} className={`owned-models-row ${short ? 'owned-models-row-short' : ''}`}>
               <div className="owned-models-name">
