@@ -1,0 +1,263 @@
+import { describe, expect, it } from 'vitest'
+import { marine } from '../data/terran/units/marine'
+import { marauder } from '../data/terran/units/marauder'
+import { zergling } from '../data/zerg/units/zergling'
+import { roach } from '../data/zerg/units/roach'
+import { MISSION_CARDS } from '../data/scenario'
+import {
+  advance,
+  applyAttack,
+  checkDeploy,
+  checkMove,
+  currentSupply,
+  destroyedSupply,
+  eligibleUnits,
+  finishActivation,
+  formation,
+  getUnit,
+  impactOf,
+  meleeAttackers,
+  newGame,
+  pass,
+  placeUnit,
+  rangedTargetProblem,
+  resolveMarkers,
+  rollAttack,
+  rollCharge,
+  startFirstRound,
+  supplyLimit,
+  translate,
+  weaponsFor,
+  type Game,
+  type GameConfig,
+  type Model,
+  type Rng,
+  aiPlan,
+} from '.'
+
+const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
+const config: GameConfig = {
+  board: { w: 24, h: 16 },
+  markers: [{ n: 5, x: 12, y: 8 }],
+  mission: { name: frontlines.name, side: frontlines.sides.skirmish },
+  players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
+}
+
+/** 정해 둔 주사위 눈을 차례로 돌려주는 난수 */
+function dice(...faces: number[]): Rng {
+  let i = 0
+  return () => {
+    const f = faces[i++ % faces.length]
+    return (f - 1) / 6 + 0.01
+  }
+}
+
+function setup(): Game {
+  return newGame(config, [
+    { side: 'A', card: marine, models: 6 },
+    { side: 'A', card: marauder, models: 2 },
+    { side: 'B', card: zergling, models: 8 },
+    { side: 'B', card: roach, models: 2 },
+  ])
+}
+
+/** 유닛을 (x, y)에 대형으로 놓은 게임 */
+function place(game: Game, uid: string, x: number, y: number): Game {
+  return placeUnit(game, uid, formation(getUnit(game, uid), x, y, game.config.board))
+}
+
+const withModels = (game: Game, uid: string, models: Model[]) => placeUnit(game, uid, models)
+
+describe('인구수와 보급품 (6.2)', () => {
+  it('남은 모형 수가 속한 분대 칸의 인구수를 쓴다', () => {
+    const g = setup()
+    expect(currentSupply(getUnit(g, 'B-Zergling'))).toBe(1)
+    const z = { ...getUnit(g, 'B-Zergling'), models: getUnit(g, 'B-Zergling').models.slice(0, 3) }
+    expect(currentSupply(z)).toBe(0)
+    const m = { ...getUnit(g, 'A-Marine'), models: getUnit(g, 'A-Marine').models.slice(0, 4) }
+    expect(currentSupply(m)).toBe(1)
+  })
+  it('보급품 한도는 임무 카드 보급품 + 라운드마다 증가, 마지막 라운드는 무제한', () => {
+    const g = setup()
+    expect(supplyLimit(g)).toBe(3)
+    expect(supplyLimit({ ...g, round: 3 })).toBe(5)
+    expect(supplyLimit({ ...g, round: 5 })).toBe(Infinity)
+  })
+})
+
+describe('전개 (8.5.5)', () => {
+  it('대표 모형은 진입 경계에서 속도만큼만 들어온다', () => {
+    const g = setup()
+    const m = getUnit(g, 'A-Marine')
+    // 앞쪽 끝이 경계에서 4″ → 허용
+    const ok = formation(m, 6, 16 - 4 + m.r)
+    expect(ok.every((p) => p.y + m.r <= 16 + 1e-6)).toBe(true)
+    expect(checkDeploy(g, m, ok).ok).toBe(true)
+    // 4.5″ 들어오면 거부
+    expect(checkDeploy(g, m, formation(m, 6, 16 - 4.5 + m.r)).ok).toBe(false)
+  })
+  it('잔여 보급품이 모자라면 전개할 수 없다', () => {
+    let g = setup()
+    g = { ...g, config: { ...g.config, mission: { ...g.config.mission, side: { ...g.config.mission.side, supply: 1 } } } }
+    g = place(g, 'A-Marine', 6, 16 - 4 + getUnit(g, 'A-Marine').r)
+    const mar = getUnit(g, 'A-Marauder')
+    expect(checkDeploy(g, mar, formation(mar, 18, 16 - 4 + mar.r)).ok).toBe(false)
+  })
+})
+
+describe('이동 (8.5.3)', () => {
+  it('속도보다 멀리 가거나 적 1″ 안에서 끝날 수 없다', () => {
+    let g = setup()
+    g = place(g, 'A-Marine', 6, 12)
+    g = place(g, 'B-Zergling', 6, 4)
+    const m = getUnit(g, 'A-Marine')
+    expect(checkMove(g, m, translate(m, 0, -3)).ok).toBe(true)
+    expect(checkMove(g, m, translate(m, 0, -4.5)).ok).toBe(false)
+    const near = place(g, 'B-Zergling', 6, 7)
+    expect(checkMove(near, getUnit(near, 'A-Marine'), translate(getUnit(near, 'A-Marine'), 0, -2)).ok).toBe(false)
+  })
+})
+
+describe('원거리 공격 처리 (8.7.4)', () => {
+  it('명중 → 상성 → 방어 → 피해 순서로 계산한다', () => {
+    let g = setup()
+    g = place(g, 'A-Marine', 6, 12)
+    g = place(g, 'B-Zergling', 6, 4)
+    const w = weaponsFor(getUnit(g, 'A-Marine'), 'Assault')[0]
+    // 명중 12개: 6,5,5,4,4,3,3,2,2,1,1,1 → 7 명중. 상성 D3: d6 1 → 1. 방어 6개: 6,6,4,3,2,1 → 2 막음
+    const rng = dice(6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1, 1, 6, 6, 4, 3, 2, 1)
+    const roll = rollAttack(g, 'A-Marine', 'B-Zergling', w, 'ranged', rng)
+    expect(roll.models).toBe(6)
+    expect(roll.hitDice).toHaveLength(12)
+    expect(roll.hits).toBe(7)
+    expect(roll.surge).toEqual({ die: 'D3', value: 1, applies: true })
+    expect(roll.surged).toBe(1)
+    expect(roll.defDice).toEqual([6, 6, 4, 3, 2, 1])
+    expect(roll.evade).toBeNull()
+    expect(roll.damageDice).toBe(5)
+    expect(roll.removed).toBe(5)
+    const after = applyAttack(g, roll)
+    expect(getUnit(after, 'B-Zergling').models).toHaveLength(3)
+    expect(destroyedSupply(after, 'A')).toEqual([{ unit: getUnit(after, 'B-Zergling'), from: 1, to: 0 }])
+  })
+  it('관통: 장갑 대상에게 불곰 유탄은 피해 2, 남은 피해는 피해 마커로', () => {
+    let g = setup()
+    g = place(g, 'A-Marauder', 12, 12)
+    g = place(g, 'B-Roach', 12, 4)
+    const w = weaponsFor(getUnit(g, 'A-Marauder'), 'Assault')[0]
+    // 명중 6개 전부 6, 상성(장갑) D3: d6 2 → 1, 방어 5개: 1,1,1,6,6 → 3 실패 → 피해 (1+3)×2 = 8 → 바퀴(체력 4) 2기
+    const roll = rollAttack(g, 'A-Marauder', 'B-Roach', w, 'ranged', dice(6, 6, 6, 6, 6, 6, 2, 1, 1, 1, 6, 6))
+    expect(roll.pierce).toBe(true)
+    expect(roll.damagePer).toBe(2)
+    expect(roll.totalDamage).toBe(8)
+    expect(roll.removed).toBe(2)
+  })
+  it('남은 피해는 다음 공격에 더해진다', () => {
+    let g = setup()
+    g = place(g, 'A-Marauder', 12, 12)
+    g = place(g, 'B-Roach', 12, 4)
+    g = { ...g, units: g.units.map((u) => (u.uid === 'B-Roach' ? { ...u, damage: 3 } : u)) }
+    const w = weaponsFor(getUnit(g, 'A-Marauder'), 'Assault')[0]
+    // 명중 1개(6), 나머지 실패, 상성 d6 1 → D3 1 → 바로 피해 1 → (1)×2 + 3 = 5 → 1기 제거, 마커 1
+    const roll = rollAttack(g, 'A-Marauder', 'B-Roach', w, 'ranged', dice(6, 1, 1, 1, 1, 1, 1))
+    expect(roll.totalDamage).toBe(2)
+    expect(roll.removed).toBe(1)
+    expect(roll.newMarker).toBe(1)
+  })
+})
+
+describe('공격 대상 (8.7.3)', () => {
+  it('교전 중이 아닌 유닛은 교전 중인 유닛을 노릴 수 없다', () => {
+    let g = setup()
+    const zr = getUnit(g, 'B-Zergling').r
+    g = place(g, 'A-Marine', 6, 12)
+    g = place(g, 'A-Marauder', 18, 12)
+    // 저글링 한 기를 해병 대표 모형에 베이스 접촉
+    const lead = getUnit(g, 'A-Marine').models[0]
+    g = withModels(g, 'B-Zergling', [{ id: 999, x: lead.x, y: lead.y - getUnit(g, 'A-Marine').r - zr }])
+    const w = weaponsFor(getUnit(g, 'A-Marauder'), 'Assault')[0]
+    expect(rangedTargetProblem(g, getUnit(g, 'A-Marauder'), getUnit(g, 'B-Zergling'), w)).not.toBeNull()
+  })
+})
+
+describe('돌격과 근접전 (8.7.7, 8.8.1)', () => {
+  it('속도 + D6이 필요한 거리 이상이면 성공하고 대표 모형이 교전 범위에 들어간다', () => {
+    let g = setup()
+    g = place(g, 'A-Marine', 12, 12)
+    g = place(g, 'B-Zergling', 12, 2.5)
+    const fail = rollCharge(g, 'B-Zergling', 'A-Marine', dice(1))
+    expect(fail.need).toBeGreaterThan(5)
+    expect(fail.success).toBe(false)
+    const ok = rollCharge(g, 'B-Zergling', 'A-Marine', dice(6))
+    expect(ok.success).toBe(true)
+    const after = placeUnit(g, 'B-Zergling', ok.models!)
+    expect(meleeAttackers(after, getUnit(after, 'B-Zergling'))).toBeGreaterThan(1)
+  })
+  it('충격(X) Y는 카드 문장에서 읽는다', () => {
+    const g = setup()
+    expect(impactOf(getUnit(g, 'B-Zergling'))).toMatchObject({ x: 1, y: 5 })
+    expect(impactOf(getUnit(g, 'B-Roach'))).toMatchObject({ x: 2, y: 4 })
+    expect(impactOf(getUnit(g, 'A-Marine'))).toBeNull()
+  })
+})
+
+describe('임무 마커 점령 (8.9.1)', () => {
+  it('모형 수가 아니라 현재 인구수 합계로 정한다', () => {
+    let g = setup()
+    g = place(g, 'A-Marine', 12, 10)
+    g = withModels(g, 'B-Zergling', [
+      { id: 901, x: 10, y: 7 },
+      { id: 902, x: 11.4, y: 6.8 },
+      { id: 903, x: 10.2, y: 5.6 },
+    ])
+    const [r] = resolveMarkers(g)
+    expect(r.totals).toEqual({ A: 1, B: 0 })
+    expect(r.after).toBe('A')
+  })
+  it('적이 경합하지 않으면 인구수 0인 유닛도 점령한다', () => {
+    let g = setup()
+    g = withModels(g, 'B-Zergling', [{ id: 901, x: 11, y: 7 }])
+    expect(resolveMarkers(g)[0].after).toBe('B')
+  })
+  it('합계가 같으면 점령권이 바뀌지 않는다', () => {
+    let g = setup()
+    g = { ...g, markerControl: { 5: 'B' } }
+    g = place(g, 'A-Marauder', 12, 10.5)
+    g = place(g, 'B-Roach', 12, 5.5)
+    const [r] = resolveMarkers(g)
+    expect(r.totals).toEqual({ A: 1, B: 1 })
+    expect(r.after).toBe('B')
+  })
+})
+
+describe('교대 활성화와 패스 (8.2, 8.4.2)', () => {
+  it('먼저 패스한 쪽이 다음 단계 선공 마커를 가져간다', () => {
+    let g = startFirstRound(setup(), 'B')
+    expect(g.phase).toBe('movement')
+    expect(g.turn).toBe('B')
+    g = place(g, 'B-Zergling', 6, 3)
+    g = finishActivation(g, 'B-Zergling')
+    expect(g.turn).toBe('A')
+    g = pass(g, 'A')
+    g = advance(g)
+    expect(g.turn).toBe('B')
+    g = place(g, 'B-Roach', 18, 3)
+    g = finishActivation(g, 'B-Roach')
+    expect(g.phase).toBe('assault')
+    expect(g.firstPlayer).toBe('A')
+    // 테란은 전장에 유닛이 없어 공세 단계에 활성화할 유닛이 없다
+    expect(eligibleUnits(g, 'A')).toHaveLength(0)
+    expect(g.turn).toBe('B')
+  })
+})
+
+describe('자동 상대', () => {
+  it('저글링 8기도 진입 경계 안쪽 4″ 안에 대형을 갖춰 전개한다', () => {
+    const g = startFirstRound(setup(), 'B')
+    const plan = aiPlan(g, 'B')
+    expect(plan.kind).toBe('deploy')
+    if (plan.kind !== 'deploy') return
+    expect(plan.unit).toBe('B-Zergling')
+    expect(checkDeploy(g, getUnit(g, 'B-Zergling'), plan.models).ok).toBe(true)
+  })
+})

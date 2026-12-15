@@ -1,0 +1,947 @@
+/* 규칙 엔진 시뮬레이터 (/engine) */
+.sim-app {
+  --sim-ok: #34d399;
+  --sim-ok-bg: rgba(52, 211, 153, 0.12);
+  --sim-bad: #f87171;
+  --sim-bad-bg: rgba(248, 113, 113, 0.12);
+  --sim-field: #eef0f3;
+  --sim-grid: #dde1e7;
+  --sim-tray: #e5e7eb;
+  --sim-base: #f8fafc;
+  --sim-gun: #334155;
+  --text-dim: var(--text);
+  max-width: 1280px;
+  margin: 0 auto;
+  font-size: 14px;
+  padding-bottom: 24px;
+  color: var(--text);
+}
+
+@media (prefers-color-scheme: dark) {
+  .sim-app {
+    --sim-field: #14161c;
+    --sim-grid: #20232b;
+    --sim-tray: #101116;
+    --sim-base: #0d0e12;
+    --sim-gun: #e5e7eb;
+  }
+}
+
+.sim-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 5;
+}
+
+.sim-back {
+  color: var(--text-h);
+  text-decoration: none;
+  font-size: 18px;
+}
+
+.sim-title {
+  color: var(--text-h);
+  font-weight: 700;
+  font-size: 16px;
+  flex: 1;
+}
+
+.sim-beta {
+  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+
+.sim-phasebar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sim-round {
+  font-weight: 700;
+  color: var(--text-h);
+  font-size: 12px;
+  white-space: nowrap;
+  margin-right: 2px;
+}
+
+.sim-phase {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  padding: 5px 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.sim-phase.is-on {
+  border-color: var(--sim-ok);
+  color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+  font-weight: 700;
+}
+
+.sim-phase.is-done {
+  opacity: 0.45;
+}
+
+.sim-vp {
+  font-size: 13px;
+  white-space: nowrap;
+  margin-left: 4px;
+}
+
+.sim-vp-A {
+  color: var(--sim-A);
+}
+
+.sim-vp-B {
+  color: var(--sim-B);
+}
+
+.sim-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+@media (min-width: 900px) {
+  .sim-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .sim-board-wrap {
+    flex: 0 1 560px;
+    min-width: 0;
+    position: sticky;
+    top: 100px;
+  }
+
+  .sim-panel {
+    flex: 1 1 380px;
+    max-width: 520px;
+  }
+}
+
+.sim-board {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sim-tray {
+  fill: var(--sim-tray);
+  stroke: var(--border);
+  stroke-width: 0.05;
+}
+
+.sim-tray-label,
+.sim-edge-label,
+.sim-hl-text {
+  font-size: 0.7px;
+  fill: var(--text);
+}
+
+.sim-field {
+  fill: var(--sim-field);
+  stroke: var(--border);
+  stroke-width: 0.05;
+}
+
+.sim-grid line {
+  stroke: var(--sim-grid);
+  stroke-width: 0.04;
+}
+
+.sim-edge {
+  stroke-width: 0.18;
+}
+
+.sim-edge-A {
+  stroke: var(--sim-A);
+}
+
+.sim-edge-B {
+  stroke: var(--sim-B);
+}
+
+.sim-edge-label-A {
+  fill: var(--sim-A);
+}
+
+.sim-edge-label-B {
+  fill: var(--sim-B);
+}
+
+.sim-hl-area {
+  fill: var(--sim-ok-bg);
+}
+
+.sim-hl-ring,
+.sim-hl-line {
+  stroke: var(--sim-ok);
+  stroke-width: 0.07;
+  stroke-dasharray: 0.3 0.18;
+}
+
+.sim-hl-text {
+  fill: var(--sim-ok);
+  font-weight: 700;
+}
+
+.sim-range-ring {
+  fill: rgba(248, 113, 113, 0.04);
+  stroke: rgba(248, 113, 113, 0.55);
+  stroke-width: 0.05;
+}
+
+.sim-marker-label {
+  font-size: 0.7px;
+  font-weight: 800;
+  fill: #713f12;
+}
+
+.sim-unit {
+  cursor: pointer;
+}
+
+.sim-sel-ring {
+  fill: none;
+  stroke: var(--sim-ok);
+  stroke-width: 0.12;
+}
+
+.sim-target-ring {
+  fill: none;
+  stroke: var(--sim-bad);
+  stroke-width: 0.12;
+  stroke-dasharray: 0.25 0.15;
+}
+
+.sim-unit-label {
+  font-size: 0.8px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--sim-field);
+  stroke-width: 0.18px;
+}
+
+.sim-unit-label-A {
+  fill: var(--sim-A);
+}
+
+.sim-unit-label-B {
+  fill: var(--sim-B);
+}
+
+.sim-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sim-panel-body h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.sim-help {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.sim-turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-h);
+  border-left: 4px solid var(--sim-A);
+  padding: 4px 8px;
+}
+
+.sim-turn-B {
+  border-left-color: var(--sim-B);
+}
+
+.sim-thinking {
+  font-weight: 400;
+  color: var(--text);
+}
+
+.sim-supply {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.sim-acts,
+.sim-unit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sim-app .btn {
+  font-size: 13.5px;
+  padding: 8px 12px;
+}
+
+.sim-act.is-on {
+  border-color: var(--sim-ok);
+  color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+  font-weight: 700;
+}
+
+.sim-app .btn.sim-primary {
+  background: var(--sim-ok);
+  border-color: var(--sim-ok);
+  color: #04130d;
+  font-weight: 800;
+  justify-content: center;
+}
+
+.sim-app .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sim-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sim-row-end {
+  justify-content: flex-end;
+}
+
+.sim-bad {
+  color: var(--sim-bad);
+  margin: 0;
+  font-size: 13px;
+}
+
+.sim-good {
+  color: var(--sim-ok);
+  margin: 4px 0 0;
+}
+
+.sim-side-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sim-A);
+  margin-right: 6px;
+  flex: none;
+}
+
+.sim-side-dot.sim-side-B {
+  background: var(--sim-B);
+}
+
+.sim-side-name.sim-side-A {
+  color: var(--sim-A);
+  font-weight: 700;
+}
+
+.sim-side-name.sim-side-B {
+  color: var(--sim-B);
+  font-weight: 700;
+}
+
+.sim-unit-card,
+.sim-mini-card {
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.sim-unit-card-head,
+.sim-mini-card-head {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.sim-dmg {
+  color: var(--gc-red);
+  font-weight: 600;
+}
+
+.sim-log {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sim-log-head {
+  font-weight: 700;
+  color: var(--text-h);
+  margin-bottom: 2px;
+}
+
+.sim-log-line {
+  border-left: 3px solid var(--border);
+  padding-left: 7px;
+}
+
+.sim-log-A {
+  border-left-color: var(--sim-A);
+}
+
+.sim-log-B {
+  border-left-color: var(--sim-B);
+}
+
+/* 셋업 */
+.sim-setup {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.sim-setup-intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.sim-setup-sides {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 700px) {
+  .sim-setup-sides {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.sim-setup-side {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sim-setup-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-h);
+}
+
+.sim-setup-side-head select {
+  margin-left: auto;
+}
+
+.sim-app select {
+  font: inherit;
+  font-size: 13.5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.sim-ai-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.sim-setup-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+
+.sim-setup-unit-name {
+  flex: 1;
+  color: var(--text-h);
+}
+
+.sim-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sim-stepper span {
+  min-width: 34px;
+  text-align: center;
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.sim-setup-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sim-setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sim-setup-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  flex: 1 1 180px;
+}
+
+.sim-start {
+  padding: 14px !important;
+  font-size: 15px !important;
+}
+
+/* 롤오프·돌격 */
+.sim-center {
+  max-width: 520px;
+  margin: 20px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  align-items: center;
+}
+
+.sim-center h2 {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 20px;
+}
+
+.sim-center p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.sim-rolloff {
+  display: flex;
+  gap: 40px;
+}
+
+.sim-rolloff-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.sim-rolloff-side.is-winner b {
+  color: var(--sim-ok);
+}
+
+.sim-die-big {
+  width: 76px;
+  height: 76px;
+  border-radius: 18%;
+  border: 2px solid #d4d4d8;
+  background: #fafafa;
+  color: #18181b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.sim-die-big .dice-face {
+  width: 72%;
+  height: 72%;
+}
+
+.sim-die-big.sim-die-A {
+  background: var(--sim-A);
+  border-color: var(--sim-A);
+  color: #fff;
+}
+
+.sim-die-big.sim-die-B {
+  background: var(--sim-B);
+  border-color: var(--sim-B);
+  color: #fff;
+}
+
+.sim-die-big.is-rolling,
+.sim-die.is-rolling {
+  animation: sim-shake 160ms ease-in-out infinite alternate;
+}
+
+@keyframes sim-shake {
+  from {
+    rotate: -14deg;
+    scale: 1.06;
+  }
+  to {
+    rotate: 12deg;
+    scale: 0.96;
+  }
+}
+
+.sim-charge {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+/* 공격 주사위 */
+.sim-dice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sim-dice-title {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  color: var(--text-h);
+  font-size: 14.5px;
+}
+
+.sim-dice-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.sim-dice-cards {
+  display: grid;
+  gap: 8px;
+}
+
+.sim-dice-pool {
+  font-size: 12.5px;
+  color: var(--text-h);
+}
+
+.sim-step {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.sim-step-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--text-h);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.sim-step-head em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text);
+  font-size: 12px;
+  text-align: right;
+}
+
+.sim-step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sim-ok);
+  color: #04130d;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.sim-dice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 26px;
+}
+
+.sim-die {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  border: 1.5px solid #d4d4d8;
+  background: #fafafa;
+  color: #18181b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 200ms;
+}
+
+.sim-die .dice-face {
+  width: 80%;
+  height: 80%;
+}
+
+.sim-die-def {
+  background: #ede9fe;
+  border-color: #a78bfa;
+  color: #3b0764;
+}
+
+.sim-die-surge {
+  background: #dc2626;
+  border-color: #991b1b;
+  color: #fff;
+}
+
+.sim-die.is-miss {
+  opacity: 0.3;
+}
+
+.sim-die.is-blank {
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.sim-die-q {
+  color: #7c3aed;
+}
+
+.sim-die.is-fly {
+  animation: sim-fly 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes sim-fly {
+  from {
+    opacity: 0;
+    translate: 0 -14px;
+    scale: 0.8;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+.sim-surge-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-h);
+}
+
+.sim-bins {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sim-reveal {
+  animation: sim-reveal 300ms ease 750ms both;
+}
+
+@keyframes sim-reveal {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.sim-reveal .sim-die.is-fly {
+  animation-delay: 800ms;
+}
+
+.sim-bin {
+  border: 1.5px dashed var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.sim-bin-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+.sim-bin-head b {
+  color: var(--text-h);
+}
+
+.sim-bin-ok {
+  border-color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+}
+
+.sim-bin-ok .sim-bin-head b {
+  color: var(--sim-ok);
+}
+
+.sim-bin-dmg {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.07);
+}
+
+.sim-bin-dmg .sim-bin-head b {
+  color: #f87171;
+}
+
+.sim-damage-sum {
+  font-size: 13px;
+  color: var(--text-h);
+  line-height: 1.6;
+}
+
+.sim-damage-sum p {
+  margin: 4px 0 0;
+}
+
+.sim-dice-actions {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.sim-dice-actions .sim-primary {
+  flex: 1;
+}
+
+/* 득점 */
+.sim-marker-result {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sim-marker-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-h);
+  font-size: 13.5px;
+  flex-wrap: wrap;
+}
+
+.sim-marker-chip {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #facc15;
+  color: #713f12;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.sim-marker-after {
+  margin-left: auto;
+}
+
+.sim-squad-name {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-h);
+  margin-bottom: 4px;
+}
+
+.sim-squad-name b {
+  margin-left: auto;
+}
+
+.sim-squad-table {
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.sim-mission-card {
+  border: 1px solid #a78bfa;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.sim-mission-card p {
+  margin: 2px 0;
+}
+
+.sim-mission-head {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.sim-vp-facts {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.sim-vp-steppers {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sim-final {
+  font-size: 22px;
+  color: var(--text-h);
+  margin: 0;
+}
+
+/* 루트의 글자 간격(px)이 인치 단위 SVG 안에서는 크게 벌어진다 */
+.sim-board text {
+  letter-spacing: 0;
+}

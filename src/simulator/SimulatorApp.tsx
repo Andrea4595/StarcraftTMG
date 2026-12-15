@@ -1,0 +1,847 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { WeaponProfile } from '../types'
+import {
+  addLog,
+  aiPlan,
+  alive,
+  applyAttack,
+  applyMarkerControl,
+  availableSupply,
+  chargeProblem,
+  checkDeploy,
+  checkDisengage,
+  checkMove,
+  clampMove,
+  currentSupply,
+  d6,
+  destroyedSupply,
+  disengagePenaltyApplies,
+  eligibleUnits,
+  engagedWith,
+  finishActivation,
+  formation,
+  getUnit,
+  impactOf,
+  isEngaged,
+  modelsInRange,
+  newGame,
+  nextRound,
+  other,
+  pass,
+  advance,
+  placeUnit,
+  rangedTargetProblem,
+  resolveMarkers,
+  rollAttack,
+  rollCharge,
+  rollImpact,
+  scoreRound,
+  speedOf,
+  startFirstRound,
+  supplyLimit,
+  translate,
+  updateUnit,
+  weaponsFor,
+  type AttackRoll,
+  type ChargeRoll,
+  type Game,
+  type Model,
+  type Side,
+  type Unit,
+} from '../engine'
+import { useLang, useLocalize, useT } from '../LangContext'
+import { RuleRefButton } from '../components/RuleRefButton'
+import { StatBoxes } from '../components/card/StatBoxes'
+import { WeaponTable } from '../components/card/WeaponTable'
+import { SquadTable } from '../components/card/SquadTable'
+import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
+import { DieFace } from '../roster/components/DiceHelperModal'
+import { Board, type BoardHighlight, type BoardPreview } from './Board'
+import { AttackDice } from './AttackDice'
+import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
+
+type Mode = { kind: 'deploy' | 'move' | 'run' | 'disengage' } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+
+type Pending =
+  | { kind: 'attack'; roll: AttackRoll; activator: string; then?: 'finish' }
+  | { kind: 'charge'; roll: ChargeRoll }
+
+const PHASE_LABEL: Record<string, [string, string, string]> = {
+  movement: ['이동', 'Movement', '8.4'],
+  assault: ['공세', 'Assault', '8.6'],
+  combat: ['전투', 'Combat', '8.8'],
+  control: ['득점·정리', 'Scoring', '8.9'],
+  vp: ['득점·정리', 'Scoring', '8.9'],
+}
+
+const ACTIVE_PHASES = ['movement', 'assault', 'combat']
+
+export function SimulatorApp() {
+  const t = useT()
+  const { lang, setLang } = useLang()
+  const localize = useLocalize()
+  // LangProvider가 로스터 앱 제목을 넣으므로, 그 뒤에 시뮬레이터 제목으로 덮는다
+  useEffect(() => {
+    const id = setTimeout(() => {
+      document.title = lang === 'en' ? 'StarcraftTMG Rules Engine Simulator (Unofficial)' : 'StarcraftTMG 규칙 엔진 시뮬레이터 (비공식)'
+    })
+    return () => clearTimeout(id)
+  }, [lang])
+  const [setup, setSetup] = useState<SetupState>(defaultSetup)
+  const [game, setGame] = useState<Game | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [mode, setMode] = useState<Mode | null>(null)
+  const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string } | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
+  const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
+
+  const raceName = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, id[0].toUpperCase() + id.slice(1))
+  const sideName = (s: Side) => game?.config.players[s].name ?? s
+  const aiSide = setup.aiSide
+
+  const themeVars = useMemo(() => {
+    const color = (race: string) => RACE_THEME_COLORS[race] ?? '#5b9dff'
+    const a = color(setup.races.A)
+    let b = color(setup.races.B)
+    if (b === a) b = '#f87171'
+    return { '--sim-A': a, '--sim-B': b, '--sim-A-bg': `${a}22`, '--sim-B-bg': `${b}22` } as React.CSSProperties
+  }, [setup.races])
+
+  const clearSelection = () => {
+    setSelected(null)
+    setMode(null)
+    setPreview(null)
+  }
+
+  /* ───────── 자동 상대 ───────── */
+  useEffect(() => {
+    if (!game || pending || !aiSide || !ACTIVE_PHASES.includes(game.phase) || game.turn !== aiSide || game.passed.includes(aiSide)) return
+    const timer = window.setTimeout(() => {
+      const plan = aiPlan(game, aiSide)
+      const name = (uid: string) => localize(getUnit(game, uid).card.name)
+      switch (plan.kind) {
+        case 'pass':
+          setGame(advance(pass(game, aiSide)))
+          break
+        case 'deploy':
+          setGame(finishActivation(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개`, `${name(plan.unit)} deploys`), plan.unit))
+          break
+        case 'move': {
+          const label = game.phase === 'assault' ? ['질주', 'runs'] : ['이동', 'moves']
+          setGame(finishActivation(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`), plan.unit))
+          break
+        }
+        case 'hold':
+          setGame(finishActivation(addLog(game, aiSide, `${name(plan.unit)} 위치 사수`, `${name(plan.unit)} holds`), plan.unit))
+          break
+        case 'shoot':
+          setPending({ kind: 'attack', roll: rollAttack(game, plan.unit, plan.target, plan.weapon, 'ranged'), activator: plan.unit, then: 'finish' })
+          break
+        case 'melee':
+          setPending({ kind: 'attack', roll: rollAttack(game, plan.unit, plan.target, plan.weapon, 'melee'), activator: plan.unit, then: 'finish' })
+          break
+        case 'charge':
+          setPending({ kind: 'charge', roll: rollCharge(game, plan.unit, plan.target) })
+          break
+      }
+    }, 650)
+    return () => window.clearTimeout(timer)
+  }, [game, pending, aiSide, localize])
+
+  if (!game) {
+    return (
+      <div className="sim-app" style={themeVars}>
+        <Header lang={lang} setLang={setLang} />
+        <SetupScreen
+          value={setup}
+          onChange={setSetup}
+          onStart={() => {
+            setGame(newGame(buildConfig(setup, raceName), setup.units))
+            setRolloff(null)
+          }}
+        />
+      </div>
+    )
+  }
+
+  const g = game
+  const sel = selected ? getUnit(g, selected) : null
+  const myTurn = ACTIVE_PHASES.includes(g.phase) && g.turn !== aiSide
+  const turnSide = g.turn
+
+  /* ───────── 행동 처리 ───────── */
+  const finish = (next: Game, uid: string) => {
+    setGame(finishActivation(next, uid))
+    clearSelection()
+  }
+
+  const onTapUnit = (uid: string) => {
+    if (pending) return
+    const u = getUnit(g, uid)
+    if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
+      if (mode.kind === 'shoot') {
+        if (rangedTargetProblem(g, sel, u, mode.weapon)) return
+        setPending({ kind: 'attack', roll: rollAttack(g, sel.uid, uid, mode.weapon, 'ranged'), activator: sel.uid, then: 'finish' })
+      } else if (mode.kind === 'charge') {
+        if (chargeProblem(g, sel, u)) return
+        setPending({ kind: 'charge', roll: rollCharge(g, sel.uid, uid) })
+      } else {
+        if (!engagedWith(g, sel).some((e) => e.uid === uid)) return
+        setPending({ kind: 'attack', roll: rollAttack(g, sel.uid, uid, mode.weapon, 'melee'), activator: sel.uid, then: 'finish' })
+      }
+      setMode(null)
+      return
+    }
+    if (!myTurn || u.side !== turnSide || u.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === uid)) {
+      setSelected(uid)
+      setMode(null)
+      setPreview(null)
+      return
+    }
+    setSelected(uid)
+    setMode(null)
+    setPreview(null)
+  }
+
+  const onTapBoard = (x: number, y: number) => {
+    if (!sel || !mode || pending) return
+    const speed = speedOf(sel)
+    const { w, h } = g.config.board
+    if (mode.kind === 'deploy') {
+      const r = sel.r
+      // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
+      const yy = sel.side === 'A' ? Math.min(h - r, Math.max(y, h - speed + r)) : Math.max(r, Math.min(y, speed - r))
+      const xx = Math.min(w - r, Math.max(r, x))
+      const models = formation(sel, xx, yy, g.config.board)
+      const check = checkDeploy(g, sel, models)
+      setPreview({ models, ok: check.ok, reason: check.ok ? undefined : lang === 'en' ? check.en : check.ko })
+    } else if (mode.kind === 'move' || mode.kind === 'run' || mode.kind === 'disengage') {
+      const { dx, dy } = clampMove(sel, x, y, speed)
+      const models = translate(sel, dx, dy)
+      const check = mode.kind === 'disengage' ? checkDisengage(g, sel, models) : checkMove(g, sel, models)
+      setPreview({ models, ok: check.ok, reason: check.ok ? undefined : lang === 'en' ? check.en : check.ko })
+    }
+  }
+
+  const confirmPlacement = () => {
+    if (!sel || !mode || !preview?.ok) return
+    const name = localize(sel.card.name)
+    let next = placeUnit(g, sel.uid, preview.models)
+    if (mode.kind === 'deploy') next = addLog(next, sel.side, `${name} 전개`, `${name} deploys`)
+    if (mode.kind === 'move') next = addLog(next, sel.side, `${name} 이동`, `${name} moves`)
+    if (mode.kind === 'run') next = addLog(next, sel.side, `${name} 질주`, `${name} runs`)
+    if (mode.kind === 'disengage') {
+      const penalty = disengagePenaltyApplies(g, sel)
+      next = updateUnit(next, sel.uid, { disengaged: penalty })
+      next = addLog(next, sel.side, `${name} 이탈${penalty ? ' (이번 공세 단계 사격·돌격 불가)' : ''}`, `${name} disengages${penalty ? ' (no shooting or charging this Assault Phase)' : ''}`)
+    }
+    finish(next, sel.uid)
+  }
+
+  const hold = () => {
+    if (!sel) return
+    const name = localize(sel.card.name)
+    finish(addLog(g, sel.side, `${name} 위치 사수`, `${name} holds`), sel.uid)
+  }
+
+  const onAttackDone = (roll: AttackRoll, activator: string) => {
+    const a = localize(getUnit(g, roll.attacker).card.name)
+    const d = localize(getUnit(g, roll.target).card.name)
+    const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
+    let next = applyAttack(g, roll)
+    next = addLog(
+      next,
+      getUnit(g, roll.attacker).side,
+      `${a} → ${d} ${what[0]}: 피해 ${roll.totalDamage}, ${roll.removed}기 제거`,
+      `${a} ${what[1]} ${d}: ${roll.totalDamage} damage, ${roll.removed} removed`,
+    )
+    setPending(null)
+    finish(next, activator)
+  }
+
+  const onChargeDone = (roll: ChargeRoll) => {
+    const unit = getUnit(g, roll.unit)
+    const name = localize(unit.card.name)
+    const tname = localize(getUnit(g, roll.target).card.name)
+    if (!roll.success || !roll.models) {
+      setPending(null)
+      finish(addLog(g, unit.side, `${name} → ${tname} 돌격 실패`, `${name} fails to charge ${tname}`), unit.uid)
+      return
+    }
+    const next = addLog(placeUnit(g, unit.uid, roll.models), unit.side, `${name} → ${tname} 돌격 성공`, `${name} charges ${tname}`)
+    const impact = impactOf(unit)
+    if (impact) {
+      setGame(next)
+      setPending({ kind: 'attack', roll: rollImpact(next, unit.uid, roll.target, impact), activator: unit.uid, then: 'finish' })
+      return
+    }
+    setPending(null)
+    finish(next, unit.uid)
+  }
+
+  /* ───────── 화면 조각 ───────── */
+  const phaseBar = (
+    <div className="sim-phasebar">
+      <span className="sim-round">
+        {t(`${g.round}/${g.config.mission.side.length}라운드`, `Round ${g.round}/${g.config.mission.side.length}`)}
+      </span>
+      {(['movement', 'assault', 'combat', 'control'] as const).map((p) => {
+        const order = ['rolloff', 'movement', 'assault', 'combat', 'control', 'vp', 'gameOver']
+        const cur = order.indexOf(g.phase === 'vp' ? 'control' : g.phase)
+        const idx = order.indexOf(p)
+        return (
+          <span key={p} className={`sim-phase ${cur === idx ? 'is-on' : cur > idx ? 'is-done' : ''}`}>
+            {t(PHASE_LABEL[p][0], PHASE_LABEL[p][1])}
+          </span>
+        )
+      })}
+      <span className="sim-vp">
+        <b className="sim-vp-A">{g.vp.A}</b> : <b className="sim-vp-B">{g.vp.B}</b>
+      </span>
+    </div>
+  )
+
+  const targetable: string[] =
+    sel && mode
+      ? g.units
+          .filter((u) => u.side !== sel.side && u.onField && alive(u))
+          .filter((u) =>
+            mode.kind === 'shoot'
+              ? !rangedTargetProblem(g, sel, u, mode.weapon)
+              : mode.kind === 'charge'
+                ? !chargeProblem(g, sel, u)
+                : mode.kind === 'melee'
+                  ? engagedWith(g, sel).some((e) => e.uid === u.uid)
+                  : false,
+          )
+          .map((u) => u.uid)
+      : []
+
+  const highlight: BoardHighlight =
+    sel && mode?.kind === 'deploy'
+      ? { kind: 'deploy', side: sel.side, depth: speedOf(sel) }
+      : sel && (mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage')
+        ? { kind: 'move', unit: sel, radius: speedOf(sel) }
+        : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
+          ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
+          : null
+
+  const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: preview.ok } : null
+
+  const actionButtons = () => {
+    if (!sel || !myTurn || sel.side !== turnSide || sel.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === sel.uid)) return null
+    const engaged = isEngaged(g, sel)
+    const btn = (label: string, m: Mode | 'hold', disabled = false, why?: string) => (
+      <button
+        key={label}
+        type="button"
+        className={`btn sim-act ${mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) ? 'is-on' : ''}`}
+        disabled={disabled}
+        title={why}
+        onClick={() => {
+          setPreview(null)
+          if (m === 'hold') hold()
+          else setMode(m)
+        }}
+      >
+        {label}
+      </button>
+    )
+    if (g.phase === 'movement') {
+      if (!sel.onField) return [btn(t('전개', 'Deploy'), { kind: 'deploy' })]
+      return engaged
+        ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }), btn(t('위치 사수', 'Hold'), 'hold')]
+        : [btn(t('이동', 'Move'), { kind: 'move' }), btn(t('위치 사수', 'Hold'), 'hold')]
+    }
+    if (g.phase === 'assault') {
+      const shots = weaponsFor(sel, 'Assault').map((w) => {
+        const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
+        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any)
+      })
+      const canCharge = g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
+      return [
+        ...shots,
+        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge),
+        btn(t('질주', 'Run'), { kind: 'run' }, engaged),
+        btn(t('위치 사수', 'Hold'), 'hold'),
+      ]
+    }
+    if (g.phase === 'combat') return weaponsFor(sel, 'Combat').map((w) => btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w }))
+    return null
+  }
+
+  const modeHelp = (): { ko: string; en: string; ref: string } | null => {
+    if (!sel || !mode) return null
+    switch (mode.kind) {
+      case 'deploy':
+        return {
+          ko: `판 아래 진입 경계 쪽 초록 띠를 눌러 대표 모형 자리를 고르세요. 대표 모형은 판 밖에서 경계에 붙어 있다가 속도 ${speedOf(sel)}″만큼 들어오고, 나머지는 대형 안에 놓여요.`,
+          en: `Tap the green strip by your entry edge. The leading model starts off the table touching the edge and moves in up to Speed ${speedOf(sel)}″; the rest are set in Coherency.`,
+          ref: '8.5.5',
+        }
+      case 'move':
+      case 'run':
+        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel)}″). 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
+      case 'disengage':
+        return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
+      case 'shoot':
+        return { ko: '빨간 고리 안(사거리)에 있는 적 유닛을 누르세요. 사거리 안의 모형만 주사위를 굴려요.', en: 'Tap an enemy unit within the red rings. Only models in range roll.', ref: '8.7.3' }
+      case 'charge':
+        return { ko: `돌격할 적 유닛을 누르세요. 속도 ${speedOf(sel)} + D6 안에 교전 범위(1″)까지 닿으면 성공해요. 시야는 필요 없어요.`, en: `Tap the unit to charge. Speed ${speedOf(sel)} + D6 must reach Engagement Range (1″). No line of sight needed.`, ref: '8.7.7' }
+      case 'melee':
+        return { ko: '교전 중인 적 유닛을 누르세요. 전투열과 지원열 모형이 공격해요.', en: 'Tap the Engaged enemy. Fighting and Supporting Rank models attack.', ref: '8.8.1' }
+    }
+  }
+
+  const phaseHelp = (): { ko: string; en: string; ref: string } => {
+    const first = sideName(g.firstPlayer)
+    if (g.phase === 'movement')
+      return {
+        ko: `이동 단계: 번갈아 유닛 하나씩 전개·이동·위치 사수(교전 중이면 이탈). 잔여 보급품 ${sideName('A')} ${fmt(availableSupply(g, 'A'))}, ${sideName('B')} ${fmt(availableSupply(g, 'B'))}. 먼저 패스한 쪽이 공세 단계 선공 마커를 가져가요.`,
+        en: `Movement: alternate one unit at a time to Deploy, Move or Hold (Disengage if Engaged). Available Supply ${sideName('A')} ${fmt(availableSupply(g, 'A'))}, ${sideName('B')} ${fmt(availableSupply(g, 'B'))}. First to pass takes the First Player Marker for Assault.`,
+        ref: '8.4',
+      }
+    if (g.phase === 'assault')
+      return {
+        ko: `공세 단계 (선공: ${first}): 원거리 공격·돌격·질주·위치 사수 중 하나. 예비 병력은 행동할 수 없어요. 먼저 패스한 쪽이 전투 단계 선공 마커를 가져가요.`,
+        en: `Assault (first: ${first}): Ranged Attack, Charge, Run or Hold. Reserves cannot act. First to pass takes the marker for Combat.`,
+        ref: '8.6',
+      }
+    return {
+      ko: `전투 단계 (선공: ${first}): 교전 중인 유닛은 반드시 근접 공격해요. 교전 중인 유닛이 없는 쪽만 패스해요.`,
+      en: `Combat (first: ${first}): Engaged units must fight. A player passes only when no Engaged units remain.`,
+      ref: '8.8',
+    }
+  }
+
+  const fmt = (n: number) => (n === Infinity ? '∞' : String(n))
+
+  /* ───────── 롤오프 ───────── */
+  if (g.phase === 'rolloff') {
+    const roll = () => {
+      setRolloff({ A: 0, B: 0, rolling: true })
+      window.setTimeout(() => {
+        let a = d6(Math.random)
+        let b = d6(Math.random)
+        while (a === b) {
+          a = d6(Math.random)
+          b = d6(Math.random)
+        }
+        setRolloff({ A: a, B: b, rolling: false })
+      }, 700)
+    }
+    const winner: Side | null = rolloff && !rolloff.rolling ? (rolloff.A > rolloff.B ? 'A' : 'B') : null
+    const begin = (goFirst: Side) => {
+      if (!winner) return
+      let next = addLog(g, winner, `굴림 대결 승리 (${rolloff!.A} : ${rolloff!.B}), ${sideName(goFirst)}부터 활성화`, `Wins the roll-off (${rolloff!.A}:${rolloff!.B}); ${sideName(goFirst)} activates first`)
+      next = startFirstRound(next, winner, goFirst)
+      setGame(next)
+    }
+    return (
+      <div className="sim-app" style={themeVars}>
+        <Header lang={lang} setLang={setLang} />
+        {phaseBar}
+        <div className="sim-center">
+          <h2>{t('선공 마커 정하기', 'First Player Marker')}</h2>
+          <p>
+            {t(
+              '두 플레이어가 주사위를 하나씩 굴려 높은 쪽이 선공 마커를 가져요. 선공 마커를 가진 쪽이 이동 단계에서 누가 먼저 활성화할지 정해요.',
+              'Each player rolls a die; the higher result takes the First Player Marker and decides who activates first in the Movement Phase.',
+            )}{' '}
+            <RuleRefButton num="8.2">8.2</RuleRefButton>
+          </p>
+          <div className="sim-rolloff">
+            {(['A', 'B'] as Side[]).map((s) => (
+              <div key={s} className={`sim-rolloff-side ${winner === s ? 'is-winner' : ''}`}>
+                <span className={`sim-die-big sim-die-${s} ${rolloff?.rolling ? 'is-rolling' : ''}`}>
+                  {rolloff && !rolloff.rolling ? <DieFace value={rolloff[s]} /> : <span>?</span>}
+                </span>
+                <b>{sideName(s)}</b>
+              </div>
+            ))}
+          </div>
+          {!winner ? (
+            <button type="button" className="btn sim-primary" onClick={roll} disabled={rolloff?.rolling}>
+              {t('굴림 대결', 'Roll off')}
+            </button>
+          ) : winner === aiSide ? (
+            <>
+              <p>{t(`${sideName(winner)}이(가) 이겨 먼저 움직이기로 했어요.`, `${sideName(winner)} wins and goes first.`)}</p>
+              <button type="button" className="btn sim-primary" onClick={() => begin(winner)}>
+                {t('이동 단계 시작', 'Start Movement Phase')}
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                {t(
+                  `${sideName(winner)} 승리. 먼저 움직일지, 상대가 먼저 움직이게 할지 고르세요. 나중에 움직이면 상대 배치를 보고 대응할 수 있어요.`,
+                  `${sideName(winner)} wins. Go first, or let the opponent move first and react to it.`,
+                )}
+              </p>
+              <div className="sim-row">
+                <button type="button" className="btn sim-primary" onClick={() => begin(winner)}>
+                  {t(`${sideName(winner)} 먼저`, `${sideName(winner)} first`)}
+                </button>
+                <button type="button" className="btn" onClick={() => begin(other(winner))}>
+                  {t(`${sideName(other(winner))} 먼저`, `${sideName(other(winner))} first`)}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  /* ───────── 득점: 점령 결정 ───────── */
+  const markers = g.phase === 'control' ? resolveMarkers(g) : []
+  const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
+
+  let panel: React.ReactNode
+  if (pending?.kind === 'attack') {
+    panel = <AttackDice key={`${pending.roll.attacker}-${pending.roll.kind}-${g.log.length}`} game={g} roll={pending.roll} onDone={() => onAttackDone(pending.roll, pending.activator)} />
+  } else if (pending?.kind === 'charge') {
+    panel = <ChargeView game={g} roll={pending.roll} onDone={() => onChargeDone(pending.roll)} />
+  } else if (g.phase === 'control') {
+    panel = (
+      <div className="sim-panel-body">
+        <h3>
+          {t('득점 1단계: 임무 마커 점령', 'Scoring 1: Mission Marker control')} <RuleRefButton num="8.9.1">8.9.1</RuleRefButton>
+        </h3>
+        <p className="sim-help">
+          {t(
+            '마커 3″ 안에 모형이 있고 대형을 유지한 유닛이 경합해요. 모형 수가 아니라 현재 인구수 합계를 비교하고, 현재 인구수는 남은 모형 수가 속한 분대 칸으로 정해요. 점령만으로 승점이 생기지는 않아요.',
+            'Units with a model within 3″ and in Coherency contest. Compare total current supply, not model count; current supply comes from the squad tier of the models left. Control alone scores nothing.',
+          )}
+        </p>
+        {markers.map((r) => (
+          <div key={r.n} className="sim-marker-result">
+            <div className="sim-marker-head">
+              <span className="sim-marker-chip">{r.n}</span>
+              {r.contest.length === 0 ? t('경합하는 유닛 없음', 'Not contested') : <>
+                {side('A')} {r.totals.A} : {r.totals.B} {side('B')}
+              </>}
+              <span className="sim-marker-after">
+                → {r.after ? side(r.after) : t('중립', 'Neutral')}
+                {r.after !== r.before && r.after ? t(' 점령', ' controls') : r.before ? t(' 유지', ' keeps') : ''}
+              </span>
+            </div>
+            {r.contest.map((c) => (
+              <div key={c.unit.uid} className="sim-squad-card">
+                <div className="sim-squad-name">
+                  <span className={`sim-side-dot sim-side-${c.unit.side}`} />
+                  {localize(c.unit.card.name)} · {t(`지금 ${c.unit.models.length}기`, `${c.unit.models.length} left`)}
+                  <b>= {t('인구수', 'supply')} {c.supply}</b>
+                </div>
+                <div className="game-card sim-squad-table">
+                  <SquadTable squad={c.unit.card.squad} highlightIndex={c.tierIndex} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn sim-primary"
+          onClick={() => {
+            const next = applyMarkerControl(g, markers)
+            const gain = { A: destroyedSupply(next, 'A').reduce((s, x) => s + x.from - x.to, 0), B: destroyedSupply(next, 'B').reduce((s, x) => s + x.from - x.to, 0) }
+            setVpGain(gain)
+            setGame(next)
+          }}
+        >
+          {t('다음: 승점 획득', 'Next: score VPs')}
+        </button>
+      </div>
+    )
+  } else if (g.phase === 'vp' && vpGain) {
+    const lines = localize(g.config.mission.side.scoring).split('\n')
+    panel = (
+      <div className="sim-panel-body">
+        <h3>
+          {t('득점 2단계: 승점 획득', 'Scoring 2: Victory Points')} <RuleRefButton num="8.9.2">8.9.2</RuleRefButton>
+        </h3>
+        <p className="sim-help">{t('승점은 임무 카드의 득점 조건대로만 얻어요. 조건을 보고 양쪽 승점을 정하세요.', 'VPs come only from the mission card. Read the conditions and set each side’s VPs.')}</p>
+        <div className="sim-mission-card">
+          <div className="sim-mission-head">
+            {t('임무', 'Mission')} · {localize(g.config.mission.name)}
+          </div>
+          {lines.map((l, i) => (
+            <p key={i}>{l}</p>
+          ))}
+        </div>
+        <ul className="sim-vp-facts">
+          {(['A', 'B'] as Side[]).map((s) => {
+            const ds = destroyedSupply(g, s)
+            return (
+              <li key={s}>
+                {side(s)} {t('파괴한 적 인구수', 'enemy supply destroyed')}:{' '}
+                {ds.length ? ds.map((d) => `${localize(d.unit.card.name)} ${d.from}→${d.to}`).join(', ') : t('없음', 'none')}
+              </li>
+            )
+          })}
+          <li>
+            {t('점령 중인 마커', 'Controlled markers')}:{' '}
+            {g.config.markers.map((m) => `${m.n}=${g.markerControl[m.n] ? sideName(g.markerControl[m.n]!) : t('중립', 'neutral')}`).join(', ')}
+          </li>
+        </ul>
+        <div className="sim-vp-steppers">
+          {(['A', 'B'] as Side[]).map((s) => (
+            <div key={s} className="sim-stepper">
+              {side(s)}
+              <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: Math.max(0, vpGain[s] - 1) })}>
+                −
+              </button>
+              <span>+{vpGain[s]}</span>
+              <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: vpGain[s] + 1 })}>
+                +
+              </button>
+            </div>
+          ))}
+        </div>
+        <p className="sim-help">{t('파괴한 인구수만 미리 채웠어요. 마커 점수는 임무 카드를 보고 더하세요.', 'Destroyed supply is pre-filled. Add marker points from the mission card.')}</p>
+        <button
+          type="button"
+          className="btn sim-primary"
+          onClick={() => {
+            let next = addLog(scoreRound(g, vpGain), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
+            if (next.phase !== 'gameOver') {
+              const r = nextRound(next, Math.random)
+              next = addLog(
+                r.game,
+                r.game.firstPlayer,
+                r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
+                r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
+              )
+            }
+            setVpGain(null)
+            setGame(next)
+          }}
+        >
+          {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
+        </button>
+      </div>
+    )
+  } else if (g.phase === 'gameOver') {
+    const winner = g.vp.A === g.vp.B ? null : g.vp.A > g.vp.B ? 'A' : 'B'
+    panel = (
+      <div className="sim-panel-body">
+        <h3>{t('게임 종료', 'Game over')}</h3>
+        <p className="sim-final">
+          {side('A')} <b>{g.vp.A}</b> : <b>{g.vp.B}</b> {side('B')}
+        </p>
+        <p>{winner ? t(`${sideName(winner)} 승리`, `${sideName(winner)} wins`) : t('무승부', 'Draw')}</p>
+        <button type="button" className="btn sim-primary" onClick={() => { setGame(null); clearSelection() }}>
+          {t('새 게임', 'New game')}
+        </button>
+      </div>
+    )
+  } else {
+    const help = modeHelp() ?? phaseHelp()
+    const acts = actionButtons()
+    const eligible = eligibleUnits(g, turnSide)
+    panel = (
+      <div className="sim-panel-body">
+        <div className={`sim-turn sim-turn-${turnSide}`}>
+          {t(`${sideName(turnSide)} 차례`, `${sideName(turnSide)} to act`)}
+          {turnSide === aiSide && <span className="sim-thinking"> · {t('자동으로 고르는 중…', 'thinking…')}</span>}
+          <span className="sim-supply">
+            {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
+          </span>
+        </div>
+        <p className="sim-help">
+          {lang === 'en' ? help.en : help.ko} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
+        </p>
+        {myTurn && !sel && (
+          <div className="sim-unit-chips">
+            {eligible.map((u) => (
+              <button key={u.uid} type="button" className="btn sim-chip" onClick={() => onTapUnit(u.uid)}>
+                {localize(u.card.name)} {u.models.length}
+                {!u.onField ? t(' · 예비', ' · reserve') : ''}
+              </button>
+            ))}
+          </div>
+        )}
+        {sel && <UnitSummary unit={sel} game={g} />}
+        {acts && <div className="sim-acts">{acts}</div>}
+        {preview && (
+          <div className="sim-confirm">
+            {preview.reason && <p className="sim-bad">{preview.reason}</p>}
+            <div className="sim-row">
+              <button type="button" className="btn sim-primary" disabled={!preview.ok} onClick={confirmPlacement}>
+                {t('여기로 확정', 'Confirm here')}
+              </button>
+              <button type="button" className="btn" onClick={() => setPreview(null)}>
+                {t('다시 고르기', 'Pick again')}
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="sim-row sim-row-end">
+          {sel && (
+            <button type="button" className="btn" onClick={clearSelection}>
+              {t('선택 취소', 'Deselect')}
+            </button>
+          )}
+          {myTurn && g.phase !== 'combat' && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setGame(advance(pass(g, turnSide)))
+                clearSelection()
+              }}
+            >
+              {t('패스', 'Pass')}
+            </button>
+          )}
+        </div>
+        <Log game={g} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="sim-app" style={themeVars}>
+      <Header lang={lang} setLang={setLang} />
+      {phaseBar}
+      <div className="sim-layout">
+        <div className="sim-board-wrap">
+          <Board
+            game={g}
+            selected={selected}
+            highlight={pending ? null : highlight}
+            preview={pending ? null : boardPreview}
+            targetable={pending ? [] : targetable}
+            showControl={g.phase === 'control' || g.phase === 'vp'}
+            onTapBoard={onTapBoard}
+            onTapUnit={onTapUnit}
+          />
+        </div>
+        <div className="sim-panel">{panel}</div>
+      </div>
+    </div>
+  )
+}
+
+function Header({ lang, setLang }: { lang: string; setLang: (l: 'ko' | 'en') => void }) {
+  const t = useT()
+  return (
+    <header className="sim-header">
+      <a className="sim-back" href="../">
+        ←
+      </a>
+      <span className="sim-title">{t('규칙 엔진 시뮬레이터', 'Rules engine simulator')}</span>
+      <span className="sim-beta">beta</span>
+      <button type="button" className="btn" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}>
+        {lang === 'ko' ? 'EN' : '한국어'}
+      </button>
+    </header>
+  )
+}
+
+function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
+  const t = useT()
+  const localize = useLocalize()
+  const weapons = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
+  return (
+    <div className="game-card sim-unit-card">
+      <div className="sim-unit-card-head">
+        <span className={`sim-side-dot sim-side-${unit.side}`} />
+        {localize(unit.card.name)} · {t(`${unit.models.length}기, 인구수 ${currentSupply(unit)}`, `${unit.models.length} models, supply ${currentSupply(unit)}`)}
+        {unit.damage > 0 && <span className="sim-dmg"> · {t(`피해 마커 ${unit.damage}`, `damage ${unit.damage}`)}</span>}
+      </div>
+      <StatBoxes unit={unit.card} />
+      {weapons.length > 0 && <WeaponTable rows={weapons.map((w) => ({ weapon: w }))} />}
+      {game.phase === 'assault' &&
+        weapons.map((w) => {
+          const counts = game.units
+            .filter((e) => e.side !== unit.side && e.onField && alive(e))
+            .map((e) => ({ e, n: modelsInRange(unit, e, w) }))
+            .filter((x) => x.n > 0)
+          if (!counts.length) return null
+          return (
+            <p key={w.id} className="sim-help">
+              {localize(w.name)}: {counts.map(({ e, n }) => t(`${localize(e.card.name)}에게 ${n}기 사거리 안`, `${n} in range of ${localize(e.card.name)}`)).join(', ')}
+            </p>
+          )
+        })}
+    </div>
+  )
+}
+
+function ChargeView({ game, roll, onDone }: { game: Game; roll: ChargeRoll; onDone: () => void }) {
+  const t = useT()
+  const localize = useLocalize()
+  const [rolling, setRolling] = useState(true)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const iv = window.setInterval(() => setTick((n) => n + 1), 70)
+    const to = window.setTimeout(() => {
+      setRolling(false)
+      window.clearInterval(iv)
+    }, 750)
+    return () => {
+      window.clearInterval(iv)
+      window.clearTimeout(to)
+    }
+  }, [])
+  const unit = getUnit(game, roll.unit)
+  const target = getUnit(game, roll.target)
+  const speed = speedOf(unit)
+  return (
+    <div className="sim-panel-body">
+      <h3>
+        {localize(unit.card.name)} → {localize(target.card.name)} {t('돌격', 'Charge')} <RuleRefButton num="8.7.7">8.7.7</RuleRefButton>
+      </h3>
+      <p className="sim-help">
+        {t(
+          `대표 모형이 대상의 교전 범위(1″)까지 가려면 ${roll.need.toFixed(1)}″가 필요해요. 돌격 거리는 속도 ${speed} + D6이에요.`,
+          `The leading model needs ${roll.need.toFixed(1)}″ to reach Engagement Range (1″). Charge distance is Speed ${speed} + D6.`,
+        )}
+      </p>
+      <div className="sim-charge">
+        <span className={`sim-die-big ${rolling ? 'is-rolling' : ''}`}>
+          <DieFace value={rolling ? (tick % 6) + 1 : roll.die} />
+        </span>
+        {!rolling && (
+          <div className="sim-reveal">
+            <b>
+              {speed} + {roll.die} = {roll.distance}″
+            </b>{' '}
+            {roll.distance >= roll.need ? '≥' : '<'} {roll.need.toFixed(1)}″
+            <p className={roll.success ? 'sim-good' : 'sim-bad'}>
+              {roll.success
+                ? t('돌격 성공! 대표 모형을 대상 쪽으로 옮기고, 나머지 모형은 베이스 접촉하도록 놓아요.', 'Charge succeeds! The leading model moves in and the rest are set in base contact where possible.')
+                : t('돌격 실패. 유닛은 움직이지 않고 활성화가 끝나요.', 'Charge fails. The unit does not move and its activation ends.')}
+            </p>
+          </div>
+        )}
+      </div>
+      {!rolling && (
+        <button type="button" className="btn sim-primary" onClick={onDone}>
+          {roll.success && impactOf(unit) ? t('충격 굴림 →', 'Impact roll →') : t('확인', 'OK')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Log({ game }: { game: Game }) {
+  const t = useT()
+  const { lang } = useLang()
+  const entries = game.log.slice(-8).reverse()
+  if (!entries.length) return null
+  return (
+    <div className="sim-log">
+      <div className="sim-log-head">{t('기록', 'Log')}</div>
+      {entries.map((e, i) => (
+        <div key={i} className={`sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}>
+          {lang === 'en' ? e.en : e.ko}
+        </div>
+      ))}
+    </div>
+  )
+}

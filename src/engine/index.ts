@@ -1,0 +1,9 @@
+/**
+ * StarcraftTMG 규칙 엔진. 화면 코드(React)를 쓰지 않고 카드 데이터만 읽는다.
+ * 시뮬레이터(/engine)와 튜토리얼이 이것을 가져다 쓴다. 규칙마다 기본 규칙서 번호를 주석으로 단다.
+ */
+export * from './types'
+export * from './geometry'
+export * from './game'
+export * from './attack'
+export * from './ai'

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DieFace } from '../roster/components/DiceHelperModal'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { StatBoxes } from '../components/card/StatBoxes'
 import { localizeTag } from '../components/card/tagLabels'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { useLang, useLocalize, useT } from '../LangContext'
-import { findUnit, type AttackRoll, type Game } from './engine'
+import { getUnit, type AttackRoll, type Game } from '../engine'
 import '../roster/components/diceHelper.css'
 
 const ROLL_MS = 750
@@ -27,11 +27,11 @@ function RollingRow({ values, tone, dimBelow }: { values: number[]; tone?: 'def'
   }, [])
   const shown = rolling ? values.map((_, i) => ((tick * 7 + i * 3) % 6) + 1) : [...values].sort((a, b) => b - a)
   return (
-    <div className="tut-dice-row">
+    <div className="sim-dice-row">
       {shown.map((v, i) => (
         <span
           key={i}
-          className={`tut-die ${tone ? `tut-die-${tone}` : ''} ${rolling ? 'is-rolling' : ''} ${!rolling && dimBelow !== undefined && v < dimBelow ? 'is-miss' : ''}`}
+          className={`sim-die ${tone ? `sim-die-${tone}` : ''} ${rolling ? 'is-rolling' : ''} ${!rolling && dimBelow !== undefined && v < dimBelow ? 'is-miss' : ''}`}
         >
           <DieFace value={v} />
         </span>
@@ -42,14 +42,14 @@ function RollingRow({ values, tone, dimBelow }: { values: number[]; tone?: 'def'
 
 function Dice({ values, tone, blank, fly }: { values: number[]; tone?: 'def' | 'surge'; blank?: boolean; fly?: boolean }) {
   return (
-    <div className="tut-dice-row">
+    <div className="sim-dice-row">
       {values.map((v, i) => (
         <span
           key={i}
-          className={`tut-die ${tone ? `tut-die-${tone}` : ''} ${blank ? 'is-blank' : ''} ${fly ? 'is-fly' : ''}`}
+          className={`sim-die ${tone ? `sim-die-${tone}` : ''} ${blank ? 'is-blank' : ''} ${fly ? 'is-fly' : ''}`}
           style={fly ? { animationDelay: `${i * 45}ms` } : undefined}
         >
-          {blank ? <span className="tut-die-q">?</span> : <DieFace value={v} />}
+          {blank ? <span className="sim-die-q">?</span> : <DieFace value={v} />}
         </span>
       ))}
     </div>
@@ -58,8 +58,8 @@ function Dice({ values, tone, blank, fly }: { values: number[]; tone?: 'def' | '
 
 function Bin({ tone, title, note, children }: { tone: 'miss' | 'ok' | 'dmg' | 'save' | 'next'; title: string; note?: string; children?: React.ReactNode }) {
   return (
-    <div className={`tut-bin tut-bin-${tone}`}>
-      <div className="tut-bin-head">
+    <div className={`sim-bin sim-bin-${tone}`}>
+      <div className="sim-bin-head">
         <b>{title}</b>
         {note && <span>{note}</span>}
       </div>
@@ -74,14 +74,20 @@ type Step = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
  * 공격 한 번을 명중 → 상성 → 방어 → 회피 → 피해 순서로 한 단계씩 보여 준다(8.7.4).
  * 주사위 하나하나가 어느 칸(실패 / 바로 피해 / 방어 굴림으로 / 막음 / 피해)으로 가는지 눈으로 따라갈 수 있게 한다.
  */
-export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackRoll; onDone: () => void }) {
+export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRoll; onDone: () => void }) {
   const t = useT()
   const { lang } = useLang()
   const localize = useLocalize()
-  const attacker = findUnit(game, roll.attacker)
-  const target = findUnit(game, roll.target)
+  const attacker = getUnit(game, roll.attacker)
+  const target = getUnit(game, roll.target)
   const steps: Step[] = ['cards', 'hit', ...(roll.kind === 'impact' ? [] : (['surge'] as Step[])), 'defense', 'evade', 'damage']
   const [stepIndex, setStepIndex] = useState(0)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (stepIndex === 0) return
+    const to = window.setTimeout(() => actionsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), ROLL_MS + 350)
+    return () => window.clearTimeout(to)
+  }, [stepIndex])
   const step = steps[stepIndex]
   const reached = (s: Step) => steps.indexOf(s) <= stepIndex && steps.includes(s)
 
@@ -93,9 +99,9 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
   const unsaved = roll.defDice.filter((v) => v < roll.armTarget).sort((a, b) => b - a)
   const evadeOk = roll.evade ? roll.evade.dice.filter((v) => v >= roll.evade!.target).sort((a, b) => b - a) : []
   const evadeFail = roll.evade ? roll.evade.dice.filter((v) => v < roll.evade!.target).sort((a, b) => b - a) : []
-  const roa = roll.weapon && typeof roll.weapon.stat.roa === 'number' ? roll.weapon.stat.roa : (roll.impactAbility?.x ?? 1)
+  const roa = roll.perModel
   const name = (u: typeof attacker) => localize(u.card.name)
-  const weaponName = roll.weapon ? localize(roll.weapon.name) : roll.impactAbility ? localize(roll.impactAbility.name) : ''
+  const weaponName = roll.weapon ? localize(roll.weapon.name) : roll.impact ? localize(roll.impact.name) : ''
 
   const nextLabel: Record<Step, string> = {
     cards: roll.kind === 'impact' ? t('충격 굴림', 'Impact roll') : t('명중 굴림', 'Hit roll'),
@@ -110,40 +116,40 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
   const killedAll = roll.removed >= target.models.length
 
   return (
-    <div className="tut-dice">
-      <div className="tut-dice-title">
-        <span className={`tut-side-dot tut-side-${attacker.side}`} />
+    <div className="sim-dice">
+      <div className="sim-dice-title">
+        <span className={`sim-side-dot sim-side-${attacker.side}`} />
         {name(attacker)} {weaponName} → {name(target)}
       </div>
-      {roll.kind === 'impact' && roll.impactAbility && (
-        <p className="tut-dice-note">
+      {roll.kind === 'impact' && roll.impact && (
+        <p className="sim-dice-note">
           {t(
-            `돌격에 성공한 직후 '${weaponName}'의 충격(${roll.impactAbility.x}) ${roll.impactAbility.y}+ 효과가 발동해요. 전투열·지원열 모형마다 주사위 ${roll.impactAbility.x}개, ${roll.impactAbility.y} 이상이면 방어 주사위가 돼요. 상성은 없고 피해는 1이에요.`,
-            `Right after a successful Charge, '${weaponName}' triggers IMPACT (${roll.impactAbility.x}) ${roll.impactAbility.y}+. Each model in the Fighting or Supporting Rank rolls ${roll.impactAbility.x} dice; ${roll.impactAbility.y}+ become Armour dice. No Surge, Damage 1.`,
+            `돌격에 성공한 직후 '${weaponName}'의 충격(${roll.impact.x}) ${roll.impact.y}+ 효과가 발동해요. 전투열·지원열 모형마다 주사위 ${roll.impact.x}개, ${roll.impact.y} 이상이면 방어 주사위가 돼요. 상성은 없고 피해는 1이에요.`,
+            `Right after a successful Charge, '${weaponName}' triggers IMPACT (${roll.impact.x}) ${roll.impact.y}+. Each model in the Fighting or Supporting Rank rolls ${roll.impact.x} dice; ${roll.impact.y}+ become Armour dice. No Surge, Damage 1.`,
           )}{' '}
           <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
         </p>
       )}
 
       {/* 무기와 대상 스탯 카드 */}
-      <div className="tut-dice-cards">
+      <div className="sim-dice-cards">
         {roll.weapon && (
-          <div className="game-card tut-mini-card">
-            <div className="tut-mini-card-head">
+          <div className="game-card sim-mini-card">
+            <div className="sim-mini-card-head">
               {name(attacker)} · {t('무기', 'Weapon')}
             </div>
             <WeaponTable rows={[{ weapon: roll.weapon }]} />
           </div>
         )}
-        <div className="game-card tut-mini-card">
-          <div className="tut-mini-card-head">
+        <div className="game-card sim-mini-card">
+          <div className="sim-mini-card-head">
             {name(target)} · {target.card.tags.map((tag) => localizeTag(tag.name, lang)).join(' · ')}
           </div>
           <StatBoxes unit={target.card} />
         </div>
       </div>
 
-      <div className="tut-dice-pool">
+      <div className="sim-dice-pool">
         {t(
           `공격 모형 ${roll.models}기 × ${roll.kind === 'impact' ? '충격' : '타수'} ${roa} = 주사위 ${roll.hitDice.length}개`,
           `${roll.models} attacking models × ${roll.kind === 'impact' ? 'Impact' : 'RoA'} ${roa} = ${roll.hitDice.length} dice`,
@@ -153,27 +159,27 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
       </div>
 
       {reached('hit') && (
-        <section className="tut-step">
-          <div className="tut-step-head">
-            <span className="tut-step-num">1</span>
+        <section className="sim-step">
+          <div className="sim-step-head">
+            <span className="sim-step-num">1</span>
             {roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll')}
             <em>{t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
           </div>
           <RollingRow values={roll.hitDice} dimBelow={roll.hitTarget} />
           {roll.surge && (
-            <div className="tut-surge-line">
-              <span className="tut-die tut-die-surge">
+            <div className="sim-surge-line">
+              <span className="sim-die sim-die-surge">
                 <DieFace value={Math.min(6, roll.surge.value)} />
               </span>
               <span>
                 {t(
-                  `상성 주사위(${roll.surge.faces})도 함께 굴려 ${roll.surge.value}이 나왔어요.`,
-                  `The Surge die (${roll.surge.faces}) rolled with them: ${roll.surge.value}.`,
+                  `상성 주사위(${roll.surge.die})도 함께 굴려 ${roll.surge.value}이 나왔어요.`,
+                  `The Surge die (${roll.surge.die}) rolled with them: ${roll.surge.value}.`,
                 )}
               </span>
             </div>
           )}
-          <div className="tut-bins tut-reveal">
+          <div className="sim-bins sim-reveal">
             <Bin tone="ok" title={t(`명중 ${sortedHits.length}`, `${sortedHits.length} hits`)} note={t('방어 주사위가 돼요', 'become Armour dice')}>
               <Dice values={sortedHits} fly />
             </Bin>
@@ -185,9 +191,9 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
       )}
 
       {reached('surge') && (
-        <section className="tut-step">
-          <div className="tut-step-head">
-            <span className="tut-step-num">2</span>
+        <section className="sim-step">
+          <div className="sim-step-head">
+            <span className="sim-step-num">2</span>
             {t('상성', 'Surge')}
             <em>
               {roll.surge
@@ -198,7 +204,7 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
             </em>
           </div>
           {roll.surge && roll.weapon && (
-            <p className="tut-dice-note">
+            <p className="sim-dice-note">
               {roll.surge.applies
                 ? t(
                     `무기의 상성 유형(${roll.weapon.stat.surge.map((s) => localizeTag(s, lang)).join('·')})이 대상의 분류와 맞아요. 상성 결과 ${roll.surge.value}만큼 명중이 방어 굴림을 건너뛰고 바로 피해가 돼요.`,
@@ -211,7 +217,7 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
               <RuleRefButton num="8.7.4">8.7.4</RuleRefButton>
             </p>
           )}
-          <div className="tut-bins tut-reveal">
+          <div className="sim-bins sim-reveal">
             <Bin tone="dmg" title={t(`바로 피해 ${roll.surged}`, `${roll.surged} straight to damage`)}>
               <Dice values={surgedDice} fly />
             </Bin>
@@ -223,14 +229,14 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
       )}
 
       {reached('defense') && (
-        <section className="tut-step">
-          <div className="tut-step-head">
-            <span className="tut-step-num">{roll.kind === 'impact' ? 2 : 3}</span>
+        <section className="sim-step">
+          <div className="sim-step-head">
+            <span className="sim-step-num">{roll.kind === 'impact' ? 2 : 3}</span>
             {t('방어 굴림', 'Armour roll')}
             <em>{t(`${name(target)} 방어 ${target.card.stat.arm} · 이상이면 막음`, `${name(target)} ARM ${target.card.stat.arm} · that or more saves`)}</em>
           </div>
-          {roll.defDice.length ? <RollingRow values={roll.defDice} tone="def" /> : <p className="tut-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
-          <div className="tut-bins tut-reveal">
+          {roll.defDice.length ? <RollingRow values={roll.defDice} tone="def" /> : <p className="sim-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
+          <div className="sim-bins sim-reveal">
             <Bin tone="save" title={t(`막음 ${saved.length}`, `${saved.length} saved`)}>
               <Dice values={saved} tone="def" fly />
             </Bin>
@@ -242,17 +248,17 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
       )}
 
       {reached('evade') && (
-        <section className="tut-step">
-          <div className="tut-step-head">
-            <span className="tut-step-num">{roll.kind === 'impact' ? 3 : 4}</span>
+        <section className="sim-step">
+          <div className="sim-step-head">
+            <span className="sim-step-num">{roll.kind === 'impact' ? 3 : 4}</span>
             {t('회피 굴림', 'Evade roll')}
             <em>{roll.evade ? t(`회피 ${target.card.stat.eva}`, `EVA ${target.card.stat.eva}`) : t('건너뜀', 'skipped')}</em>
           </div>
-          <p className="tut-dice-note">{lang === 'en' ? roll.evadeReason.en : roll.evadeReason.ko}</p>
+          <p className="sim-dice-note">{lang === 'en' ? roll.evadeReason.en : roll.evadeReason.ko}</p>
           {roll.evade && roll.evade.dice.length > 0 && (
             <>
               <RollingRow values={roll.evade.dice} tone="def" />
-              <div className="tut-bins tut-reveal">
+              <div className="sim-bins sim-reveal">
                 <Bin tone="save" title={t(`회피 ${evadeOk.length}`, `${evadeOk.length} evaded`)}>
                   <Dice values={evadeOk} tone="def" fly />
                 </Bin>
@@ -266,24 +272,24 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
       )}
 
       {reached('damage') && (
-        <section className="tut-step">
-          <div className="tut-step-head">
-            <span className="tut-step-num">{roll.kind === 'impact' ? 4 : 5}</span>
+        <section className="sim-step">
+          <div className="sim-step-head">
+            <span className="sim-step-num">{roll.kind === 'impact' ? 4 : 5}</span>
             {t('피해', 'Damage')}
             <em>
               {t(`피해 주사위 × 피해 ${roll.damagePer}`, `damage dice × Damage ${roll.damagePer}`)}
               {roll.pierce ? t(' (관통)', ' (PIERCE)') : ''}
             </em>
           </div>
-          <div className="tut-damage-sum tut-reveal">
+          <div className="sim-damage-sum sim-reveal">
             <b>
               {t(
                 `피해 주사위 ${roll.damageDice}개 × ${roll.damagePer} = 피해 ${roll.totalDamage}`,
                 `${roll.damageDice} damage dice × ${roll.damagePer} = ${roll.totalDamage} damage`,
               )}
             </b>
-            {target.damage > 0 && (
-              <span>{t(` + 이전 피해 마커 ${target.damage}`, ` + earlier damage marker ${target.damage}`)}</span>
+            {roll.priorMarker > 0 && (
+              <span>{t(` + 이전 피해 마커 ${roll.priorMarker}`, ` + earlier damage marker ${roll.priorMarker}`)}</span>
             )}
             <p>
               {killedAll
@@ -294,7 +300,7 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
                   )}
             </p>
             {roll.pierce && roll.weapon && (
-              <p className="tut-dice-note">
+              <p className="sim-dice-note">
                 {t(
                   `관통: 대상이 ${localizeTag('Armoured', lang)}이라 이 무기의 피해를 ${roll.damagePer}로 취급해요.`,
                   `PIERCE: the target is Armoured, so this weapon's Damage counts as ${roll.damagePer}.`,
@@ -302,10 +308,10 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
               </p>
             )}
             {roll.removed > 0 && (
-              <p className="tut-dice-note">
+              <p className="sim-dice-note">
                 {t(
-                  '어떤 모형을 뺄지는 방어자가 정해요. 튜토리얼에서는 규칙(8.7.5)에 맞춰 자동으로 골라요.',
-                  'The defender picks which models to remove. The tutorial picks them for you, following 8.7.5.',
+                  '어떤 모형을 뺄지는 방어자가 정해요. 여기서는 규칙(8.7.5)에 맞춰 자동으로 골라요.',
+                  'The defender picks which models to remove. Here they are picked for you, following 8.7.5.',
                 )}
               </p>
             )}
@@ -313,10 +319,10 @@ export function TutorialDice({ game, roll, onDone }: { game: Game; roll: AttackR
         </section>
       )}
 
-      <div className="tut-dice-actions">
+      <div className="sim-dice-actions" ref={actionsRef}>
         <button
           type="button"
-          className="btn tut-primary"
+          className="btn sim-primary"
           onClick={() => (stepIndex === steps.length - 1 ? onDone() : setStepIndex(stepIndex + 1))}
         >
           {nextLabel[step]}
