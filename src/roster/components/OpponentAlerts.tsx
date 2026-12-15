@@ -5,6 +5,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { phaseLabel } from '../../components/card/gameTerms'
 import { Modal } from './Modal'
+import { useOpponent } from '../opponent'
 import { TimingEffectList } from './RoundGuideModal'
 import { opponentAlerts, type OpponentReaction } from '../opponentAlerts'
 import type { RoundTiming } from '../roundTimingEffects'
@@ -52,18 +53,7 @@ function ReactionRow({ item, resource }: { item: OpponentReaction; resource: str
  * 상대 로스터에서 내가 알아 둘 것만 모은 창: 반응형 능력(단계별), 라운드·단계 시점 효과, 은신·잠복 유닛.
  * 파괴된 상대 유닛은 빠진다
  */
-export function OpponentAlertsModal({
-  race,
-  roster,
-  mine = false,
-  onClose,
-}: {
-  race: RaceData
-  roster: Roster
-  /** 내 로스터의 것을 볼 때. 제목과 설명만 다르다 */
-  mine?: boolean
-  onClose: () => void
-}) {
+function AlertsContent({ race, roster, mine }: { race: RaceData; roster: Roster; mine: boolean }) {
   const t = useT()
   const localize = useLocalize()
   const { lang } = useLang()
@@ -71,11 +61,7 @@ export function OpponentAlertsModal({
   const resource = race.resourceLabel.abbr
 
   return (
-    <Modal
-      title={mine ? t('내 주의 포인트', 'My reminders') : t('상대 주의 포인트', 'Opponent watch-outs')}
-      onClose={onClose}
-      className="modal-panel-narrow"
-    >
+    <>
       <p className="opp-alert-desc">
         {mine
           ? t(
@@ -150,32 +136,69 @@ export function OpponentAlertsModal({
           </ul>
         </section>
       )}
-    </Modal>
+    </>
   )
 }
 
+type AlertsTab = 'mine' | 'opponent'
+
 /**
- * 주의(⚠) 아이콘 버튼. 누르면 주의 포인트 창을 연다. 알아 둘 것이 없으면 숨긴다.
- * 상대 표시 옆에는 상대 로스터의 것을, 플레이 화면 머리줄(mine)에는 내 로스터의 것을 띄운다
+ * 플레이 화면 머리줄(주사위·메모 옆)의 주의(⚠) 아이콘 버튼. 누르면 주의 포인트 창을 연다.
+ * 상대를 정했으면 창 위에 '내 로스터 / 상대' 탭을 두고 상대 탭부터 연다. 둘 다 알아 둘 것이 없으면 숨긴다
  */
-export function OpponentAlertsButton({ race, roster, mine = false }: { race: RaceData; roster: Roster; mine?: boolean }) {
+export function AlertsButton({ races, race, roster }: { races: RaceData[]; race: RaceData; roster: Roster }) {
   const t = useT()
-  const [open, setOpen] = useState(false)
-  const total = useMemo(() => opponentAlerts(race, roster).total, [race, roster])
-  if (total === 0) return null
-  const label = mine ? t('내 주의 포인트', 'My reminders') : t('상대 주의 포인트', 'Opponent watch-outs')
+  const opponent = useOpponent(races, roster)
+  const [tab, setTab] = useState<AlertsTab | null>(null)
+  const mineTotal = useMemo(() => opponentAlerts(race, roster).total, [race, roster])
+  const oppTotal = useMemo(() => (opponent ? opponentAlerts(opponent.race, opponent.roster).total : 0), [opponent])
+  if (mineTotal === 0 && oppTotal === 0) return null
+  const label = t('주의 포인트', 'Reminders')
+  const tabs: { id: AlertsTab; label: string }[] = opponent
+    ? [
+        { id: 'mine', label: t('내 로스터', 'Mine') },
+        { id: 'opponent', label: t('상대', 'Opponent') },
+      ]
+    : []
+  const shown = tab === 'opponent' && opponent ? opponent : { race, roster }
   return (
     <>
       <button
         type="button"
-        className={mine ? 'btn my-alert-button' : 'btn opp-alert-button'}
-        onClick={() => setOpen(true)}
+        className="btn alerts-open-btn"
+        onClick={() => setTab(opponent && oppTotal > 0 ? 'opponent' : 'mine')}
         title={label}
         aria-label={label}
       >
         <TriangleAlert size={18} strokeWidth={2} aria-hidden />
       </button>
-      {open && <OpponentAlertsModal race={race} roster={roster} mine={mine} onClose={() => setOpen(false)} />}
+      {tab && (
+        <Modal
+          title={label}
+          onClose={() => setTab(null)}
+          className="modal-panel-narrow"
+          subHeader={
+            tabs.length > 0 && (
+              <div className="round-guide-tabs alerts-tabs" role="tablist">
+                {tabs.map((x) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    key={x.id}
+                    aria-selected={x.id === tab}
+                    className={`round-guide-tab ${x.id === tab ? 'is-active' : ''}`}
+                    onClick={() => setTab(x.id)}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            )
+          }
+        >
+          <AlertsContent key={tab} race={shown.race} roster={shown.roster} mine={tab === 'mine'} />
+        </Modal>
+      )}
     </>
   )
 }

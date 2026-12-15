@@ -6,7 +6,6 @@ import { useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { useOpponent } from '../opponent'
-import { OpponentAlertsButton } from './OpponentAlerts'
 import '../opponent.css'
 
 /** 로스터 목록 한 줄 (종족 색 띠 + 이름 + 종족). 상대 고르기, 공유 링크로 받은 뒤 내 로스터 고르기에 쓴다 */
@@ -127,7 +126,6 @@ export function OpponentBar({
           {t('+ 상대', '+ Opponent')}
         </button>
       )}
-      {opponent && <OpponentAlertsButton race={opponent.race} roster={opponent.roster} />}
       {pickerOpen && <OpponentPickerModal races={races} roster={roster} onClose={() => setPickerOpen(false)} />}
     </>
   )
@@ -144,12 +142,10 @@ export function OpponentViewBar({
   onBack: () => void
 }) {
   const t = useT()
-  const opponent = useOpponent(races, me)
   const [pickerOpen, setPickerOpen] = useState(false)
   return (
     <div className="opponent-view-bar">
       <span className="opponent-view-label">{t('상대 로스터', 'Opponent roster')}</span>
-      {opponent && <OpponentAlertsButton race={opponent.race} roster={opponent.roster} />}
       <button type="button" className="btn opponent-view-change" onClick={() => setPickerOpen(true)}>
         {t('바꾸기', 'Change')}
       </button>

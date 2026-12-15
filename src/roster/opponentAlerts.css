@@ -1,25 +1,22 @@
 /* ── 상대 주의 포인트 (OpponentAlerts.tsx). 줄 모양은 라운드 안내의 '이번 게임에서 처리할 것'과 같다 ── */
 
-.btn.opp-alert-button {
-  flex: 0 0 auto;
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  min-height: 38px;
-  padding: 0;
-  color: #f0b429;
-}
-
-/* 플레이 화면 머리줄의 내 주의 포인트 버튼: 옆의 주사위·메모 아이콘 버튼과 같은 모양 */
-.btn.my-alert-button {
+/* 플레이 화면 머리줄의 주의 포인트 버튼: 옆의 주사위·메모 아이콘 버튼과 같은 모양 */
+.btn.alerts-open-btn {
   display: inline-flex;
   align-self: stretch;
   align-items: center;
   justify-content: center;
   padding-top: 0;
   padding-bottom: 0;
+}
+
+/* 내 로스터 / 상대 탭: 라운드 안내 탭과 같은 모양, 두 칸 */
+.round-guide-tabs.alerts-tabs {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.alerts-tabs .round-guide-tab {
+  justify-content: center;
 }
 
 .opp-alert-desc {
@@ -118,8 +115,3 @@
   color: var(--text-h);
 }
 
-@media (prefers-color-scheme: light) {
-  .btn.opp-alert-button {
-    color: #b7791f;
-  }
-}

@@ -18,7 +18,7 @@ import { ScenarioBar } from './ScenarioBar'
 import { GameScoreBar } from './GameScoreBar'
 import { OpponentBar, OpponentViewBar } from './OpponentBar'
 import { useOpponent } from '../opponent'
-import { OpponentAlertsButton } from './OpponentAlerts'
+import { AlertsButton } from './OpponentAlerts'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
 import { useMediaQuery } from '../useMediaQuery'
 import '../gameReference.css'
@@ -140,8 +140,8 @@ function GameReferencePane({
             </button>
             {/* 상대 전용 로스터(공유 링크로 받은 것)에는 내 메모가 없다 */}
             {!roster.opponentOnly && <RosterMemoButton roster={roster} />}
-            {/* 이 로스터의 반응형 능력·시점 효과 모아 보기 (상대 것은 상대 표시 옆 버튼으로 본다) */}
-            {!roster.opponentOnly && <OpponentAlertsButton race={race} roster={roster} mine />}
+            {/* 반응형 능력·시점 효과·은신 유닛 모아 보기 (상대를 정했으면 상대 것도 탭으로) */}
+            {!roster.opponentOnly && <AlertsButton races={races} race={race} roster={roster} />}
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
             <button
               type="button"
