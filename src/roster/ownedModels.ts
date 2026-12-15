@@ -30,8 +30,6 @@ const ONE_PER_SUMMONER_KINDS = new Set(['Scarab'])
 /** 어떤 카드에도 그 이름 그대로 없는 모형 종류의 이름 */
 const MODEL_KIND_LABELS: Record<string, Rule> = {
   Nova: { ko: '노바', en: 'Nova' },
-  Goliath: { ko: '골리앗', en: 'Goliath' },
-  'Siege Tank': { ko: '공성전차', en: 'Siege Tank' },
 }
 
 /** 이 유닛 카드가 쓰는 모형 종류 id */
