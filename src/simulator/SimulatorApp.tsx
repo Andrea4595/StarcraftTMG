@@ -99,6 +99,8 @@ export function SimulatorApp() {
   const [mode, setMode] = useState<Mode | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
+  /** 다음에 놓을 모형의 방향 (타원형 베이스: 돌린 뒤 놓는다). null이면 기본 방향 */
+  const [nextRot, setNextRot] = useState<number | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
@@ -119,6 +121,7 @@ export function SimulatorApp() {
     setSelected(null)
     setMode(null)
     setPreview(null)
+    setNextRot(null)
   }
 
   /* ───────── 자동 상대 ───────── */
@@ -204,11 +207,13 @@ export function SimulatorApp() {
       setSelected(uid)
       setMode(null)
       setPreview(null)
+      setNextRot(null)
       return
     }
     setSelected(uid)
     setMode(null)
     setPreview(null)
+    setNextRot(null)
   }
 
   const placeKind: PlaceKind | null =
@@ -242,13 +247,13 @@ export function SimulatorApp() {
       let lead: Model
       if (placeKind === 'deploy') {
         // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
-        const rot = facingOf(sel.side)
+        const rot = nextRot ?? facingOf(sel.side)
         const { ex, ey } = extent({ x, y, rot }, sel.base)
         const yy = sel.side === 'A' ? Math.min(h - ey, Math.max(y, h - speed + ey)) : Math.max(ey, Math.min(y, speed - ey))
         lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, x)), y: yy, rot }
       } else {
         const { dx, dy } = clampMove(sel, x, y, speed)
-        lead = inBoard({ ...sel.models[0], x: sel.models[0].x + dx, y: sel.models[0].y + dy })
+        lead = inBoard({ ...sel.models[0], x: sel.models[0].x + dx, y: sel.models[0].y + dy, rot: nextRot ?? sel.models[0].rot })
       }
       const check = checkLead(g, sel, lead, placeKind)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
@@ -260,7 +265,7 @@ export function SimulatorApp() {
     const reach = cohesionOf(sel) + (isRound(sel.base) ? 0 : sel.base.a)
     const d = Math.hypot(x - lead.x, y - lead.y)
     const k = d > reach ? reach / d : 1
-    const rot = placed[placed.length - 1].rot
+    const rot = nextRot ?? placed[placed.length - 1].rot
     const m = inBoard({ id: sel.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
     const check = checkModelSpot(g, sel, placed, m, lead)
     if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
@@ -283,6 +288,16 @@ export function SimulatorApp() {
     if (!check.ok) return setPreview({ ...preview, reason: msg(check), bad: m })
     setPlaced([...placed.slice(0, -1), m])
   }
+
+  /** 다음에 놓을 모형의 방향 (지금 기준: 정한 방향 → 마지막 모형 → 기본 방향) */
+  const currentRot = (): number => {
+    if (nextRot !== null) return nextRot
+    const placed = preview?.models ?? []
+    if (placed.length) return placed[placed.length - 1].rot ?? 0
+    if (!sel) return 0
+    return placeKind === 'deploy' ? facingOf(sel.side) : (sel.models[0].rot ?? facingOf(sel.side))
+  }
+  const rotateNext = (delta: number) => setNextRot(currentRot() + delta)
 
   const undoPlace = () => {
     const placed = preview?.models ?? []
@@ -409,6 +424,7 @@ export function SimulatorApp() {
         title={why}
         onClick={() => {
           setPreview(null)
+          setNextRot(null)
           if (m === 'hold') hold()
           else setMode(m)
         }}
@@ -762,6 +778,8 @@ export function SimulatorApp() {
             onAuto={autoRest}
             onUndo={undoPlace}
             onRotate={isRound(sel.base) ? undefined : rotateLast}
+            onRotateNext={isRound(sel.base) ? undefined : rotateNext}
+            nextRot={currentRot()}
             onReset={() => setPreview(null)}
             onConfirm={confirmPlacement}
           />
@@ -829,6 +847,23 @@ function Header({ lang, setLang }: { lang: string; setLang: (l: 'ko' | 'en') => 
   )
 }
 
+/** 위쪽을 0°로, 시계 방향 각도 */
+const facingDeg = (rot: number) => ((Math.round((rot * 180) / Math.PI + 90) % 360) + 360) % 360
+
+/** 방향을 보여 주는 작은 타원 */
+function FacingIcon({ base, rot, side }: { base: { a: number; b: number }; rot: number; side: Side }) {
+  const k = 10 / Math.max(base.a, base.b)
+  const deg = (rot * 180) / Math.PI
+  return (
+    <svg className="sim-facing-icon" style={{ color: `var(--sim-${side})` }} viewBox="-12 -12 24 24" width={28} height={28} aria-hidden>
+      <g transform={`rotate(${deg})`}>
+        <ellipse rx={base.a * k} ry={base.b * k} fill="var(--sim-base)" stroke="currentColor" strokeWidth={1.2} />
+        <circle cx={base.a * k * 0.6} r={2} fill="currentColor" />
+      </g>
+    </svg>
+  )
+}
+
 /** 모형 놓기 단계 안내: 대표 모형 먼저, 나머지는 대형 거리 안에 하나씩 (8.5.3, 8.5.5, 4.4) */
 function PlacementSteps(props: {
   unit: Unit
@@ -839,6 +874,8 @@ function PlacementSteps(props: {
   onAuto: () => void
   onUndo: () => void
   onRotate?: (delta: number) => void
+  onRotateNext?: (delta: number) => void
+  nextRot: number
   onReset: () => void
   onConfirm: () => void
 }) {
@@ -872,13 +909,40 @@ function PlacementSteps(props: {
           </li>
         )}
       </ol>
-      {props.onRotate && !step1 && (
-        <p className="sim-note">
-          {t(
-            '타원형 베이스예요. ↺ ↻로 방금 놓은 모형을 돌려요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.',
-            'Oval base: ↺ ↻ rotate the model you just placed. Turning the leading model while moving counts the distance its base edge travels against Speed.',
+      {props.onRotateNext && (
+        <div className="sim-facing">
+          {!complete && (
+            <div className="sim-facing-row">
+              <FacingIcon base={unit.base} rot={props.nextRot} side={unit.side} />
+              <span>
+                {step1 ? t('대표 모형 방향', 'Leading model facing') : t('다음 모형 방향', 'Next model facing')} {facingDeg(props.nextRot)}°
+              </span>
+              <button type="button" className="btn" onClick={() => props.onRotateNext?.(-Math.PI / 12)} aria-label={t('왼쪽으로 15° 돌리기', 'Rotate 15° left')}>
+                ↺
+              </button>
+              <button type="button" className="btn" onClick={() => props.onRotateNext?.(Math.PI / 12)} aria-label={t('오른쪽으로 15° 돌리기', 'Rotate 15° right')}>
+                ↻
+              </button>
+            </div>
           )}
-        </p>
+          {!step1 && props.onRotate && (
+            <div className="sim-facing-row">
+              <span className="sim-facing-label">{t('방금 놓은 모형 돌리기', 'Turn the model just placed')}</span>
+              <button type="button" className="btn" onClick={() => props.onRotate?.(-Math.PI / 12)} aria-label={t('방금 놓은 모형 왼쪽으로 15°', 'Turn last model 15° left')}>
+                ↺
+              </button>
+              <button type="button" className="btn" onClick={() => props.onRotate?.(Math.PI / 12)} aria-label={t('방금 놓은 모형 오른쪽으로 15°', 'Turn last model 15° right')}>
+                ↻
+              </button>
+            </div>
+          )}
+          <p className="sim-note">
+            {t(
+              '타원형 베이스예요. 방향을 먼저 정하고 누르면 그 방향으로 놓여요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.',
+              'Oval base: set the facing first, then tap to place it that way. Turning the leading model while moving counts the distance its base edge travels against Speed.',
+            )}
+          </p>
+        </div>
       )}
       {reason && <p className="sim-bad">{reason}</p>}
       {complete && ok && !reason && <p className="sim-good">{t('모든 모형이 대형을 유지해요.', 'All models are in coherency.')}</p>}
@@ -893,16 +957,6 @@ function PlacementSteps(props: {
               {t('나머지 자동으로 놓기', 'Place the rest for me')}
             </button>
           )
-        )}
-        {!step1 && props.onRotate && (
-          <>
-            <button type="button" className="btn" onClick={() => props.onRotate?.(-Math.PI / 12)} aria-label={t('왼쪽으로 15° 돌리기', 'Rotate 15° left')}>
-              ↺ 15°
-            </button>
-            <button type="button" className="btn" onClick={() => props.onRotate?.(Math.PI / 12)} aria-label={t('오른쪽으로 15° 돌리기', 'Rotate 15° right')}>
-              ↻ 15°
-            </button>
-          </>
         )}
         {!step1 && (
           <button type="button" className="btn" onClick={props.onUndo}>

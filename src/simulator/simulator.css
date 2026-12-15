@@ -1061,3 +1061,29 @@
   background: var(--sim-ok-bg);
   font-size: 13px;
 }
+
+.sim-facing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.sim-facing-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sim-facing-row span {
+  flex: 1;
+}
+
+.sim-facing-row .btn {
+  min-width: 44px;
+}
+
+.sim-facing-icon {
+  flex: none;
+}

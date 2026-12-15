@@ -411,3 +411,18 @@ describe('승점 획득 (8.9.2, 최전선)', () => {
     expect(s.manual).toBe(false)
   })
 })
+
+describe('돌격 뒤 나머지 모형 (8.7.7 4단계, 8.8.1)', () => {
+  it('교전 범위에 못 드는 모형은 전투열 아군에 붙여 지원열을 만든다', () => {
+    let g = newGame(config, [
+      { side: 'A', card: marine, models: 6 },
+      { side: 'B', card: zergling, models: 12 },
+    ])
+    g = place(g, 'A-Marine', 12, 11)
+    g = place(g, 'B-Zergling', 12, 4)
+    const ms = chargePlacement(g, getUnit(g, 'B-Zergling'), getUnit(g, 'A-Marine'), 10)
+    expect(ms).not.toBeNull()
+    const g2 = placeUnit(g, 'B-Zergling', ms!)
+    expect(meleeAttackers(g2, getUnit(g2, 'B-Zergling'), getUnit(g2, 'A-Marine'))).toBe(12)
+  })
+})
