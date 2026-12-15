@@ -6,6 +6,7 @@ import { roach } from '../data/zerg/units/roach'
 import { hydralisk } from '../data/zerg/units/hydralisk'
 import { MISSION_CARDS } from '../data/scenario'
 import {
+  cohesionOf,
   baseDist,
   baseOf,
   farthestFrom,
@@ -342,6 +343,15 @@ describe('타원형 베이스 (2.3, 4.1)', () => {
     const all = autoPlaceRest(g, h, [lead])
     expect(all).toHaveLength(2)
     expect(checkDeploy(g, h, all).ok).toBe(true)
+  })
+})
+
+describe('대형 거리 (4.4, 분대)', () => {
+  it('분대 능력이 있는 저글링은 수평 대형이 4″', () => {
+    const g = setup()
+    const z = getUnit(g, 'B-Zergling')
+    expect(cohesionOf(z)).toBe(4)
+    expect(cohesionOf(getUnit(g, 'A-Marine'))).toBe(3)
   })
 })
 

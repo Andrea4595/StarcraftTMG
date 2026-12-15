@@ -31,19 +31,17 @@ export function unitDist(a: Unit, b: Unit): number {
 export const alive = (u: Unit) => u.models.length > 0
 export const hasTag = (u: Unit, tag: string) => u.card.tags.some((t) => t.name === tag)
 export const isFlying = (u: Unit) => hasTag(u, 'Flying')
-/** 대형 거리 (4.4): 대표 모형의 3″ */
-export const COHERENCY = 3
-
 /**
  * 속도 (5.1): 분할된 수치(예: 4″/7″)는 모형이 한 기만 남았거나 처음부터 단일 모형이면 두 번째 수치를 쓴다.
- * 카드 데이터의 spd.cohesion은 이름과 달리 두 번째 수치와 첫 번째 수치의 차이다 (화면 표기 move/move+cohesion).
+ * 카드 데이터는 spd.move와 대형 거리 spd.cohesion을 갖고, 두 번째 수치는 move + cohesion으로 적혀 있다 (분대 능력이면 4/8).
  */
 export const speedOf = (u: Unit) => {
   const s = u.card.stat.spd
   if (!s) return 0
   return u.models.length === 1 ? s.move + s.cohesion : s.move
 }
-export const cohesionOf = (_u: Unit) => COHERENCY
+/** 수평 대형 거리 (4.4): 기본 3″, 분대(Squadron) 능력이 있으면 4″ */
+export const cohesionOf = (u: Unit) => u.card.stat.spd?.cohesion ?? 3
 
 /** 교전 중인 적 유닛. 공중 유닛은 교전 중이 될 수 없다 (8.8) */
 export function engagedWith(game: Game, unit: Unit): Unit[] {
