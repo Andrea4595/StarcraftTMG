@@ -19,6 +19,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-15',
+    items: [
+      { ko: '보유 모형: 감염된 골리앗·공성전차는 테란 골리앗·공성전차 모형으로 셈 (두 종족이 보유 수를 함께 씀)', en: 'Owned models: Infested Goliaths and Siege Tanks count as Terran Goliath and Siege Tank models (shared between both races)' },
+    ],
+  },
+  {
     date: '2026-12-14',
     items: [
       { ko: '앱 정보 창에 피드백 탭 추가: 버그·제안을 보내고, 이름을 걸고 보낸 피드백에는 답변을 받아요 (익명도 가능, 로그인하면 이미지 첨부)', en: 'New Feedback tab in About: send bugs or ideas and get replies to feedback sent with your name (anonymous also OK; sign in to attach images)' },
