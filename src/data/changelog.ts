@@ -19,6 +19,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-15',
+    items: [
+      { ko: '키워드 창에 그 키워드가 나오는 유닛·카드를 전 종족에서 모아 보여 줌 (누르면 카드 상세)', en: 'Keyword windows now list every unit and card (all races) where the keyword appears; tap one to see the card' },
+      { ko: '상단 검색에서 능력·무기 이름도 찾고, 그 능력을 가진 유닛·카드를 바로 볼 수 있음', en: 'Top search now finds ability and weapon names and shows the units and cards that have them' },
+    ],
+  },
+  {
     date: '2026-12-14',
     items: [
       { ko: '앱 정보 창에 피드백 탭 추가: 버그·제안을 보내고, 이름을 걸고 보낸 피드백에는 답변을 받아요 (익명도 가능, 로그인하면 이미지 첨부)', en: 'New Feedback tab in About: send bugs or ideas and get replies to feedback sent with your name (anonymous also OK; sign in to attach images)' },
