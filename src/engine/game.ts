@@ -1,6 +1,6 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Squad, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, checkPlacement, entryDepth, hasTag, inCoherency, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, checkModelSpot, checkPlacement, entryDepth, hasTag, inCoherency, isEngaged, isFlying, speedOf } from './geometry'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -168,6 +168,26 @@ export function checkMove(game: Game, unit: Unit, models: Model[]): PlacementChe
   if (Math.hypot(models[0].x - lead.x, models[0].y - lead.y) > speedOf(unit) + 1e-6)
     return { ok: false, ko: `속도 ${speedOf(unit)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit)}″.` }
   return checkPlacement(game, unit, models)
+}
+
+export type PlaceKind = 'deploy' | 'move' | 'disengage'
+
+/** 대표 모형만 먼저 놓을 때 (8.5.3 1단계, 8.5.5): 거리 제한과 놓을 자리 검사 */
+export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind): PlacementCheck {
+  const speed = speedOf(unit)
+  if (kind === 'deploy') {
+    if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
+    if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
+    if (entryDepth(game, unit.side, lead, unit.r) > speed + 1e-6)
+      return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+  } else {
+    if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
+    if (kind === 'move' && isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
+    const from = unit.models[0]
+    if (Math.hypot(lead.x - from.x, lead.y - from.y) > speed + 1e-6)
+      return { ok: false, ko: `속도 ${speed}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speed}″.` }
+  }
+  return checkModelSpot(game, unit, [], lead)
 }
 
 export function placeUnit(game: Game, uid: string, models: Model[]): Game {

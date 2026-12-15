@@ -10,12 +10,15 @@ export type BoardHighlight =
   | { kind: 'deploy'; side: Side; depth: number }
   | { kind: 'move'; unit: Unit; radius: number }
   | { kind: 'range'; unit: Unit; range: number }
+  | { kind: 'cohesion'; lead: Model; radius: number; label: string }
   | null
 
 export interface BoardPreview {
   unit: Unit
   models: Model[]
   ok: boolean
+  /** 막 거절된 자리 (빨간 유령) */
+  bad?: Model
 }
 
 /** 예비 병력 칸 안에 유닛마다 모형을 줄지어 놓을 자리. 칸이 넘치면 다음 줄로 */
@@ -42,13 +45,14 @@ function trayModels(game: Game, side: Side): Map<string, Model[]> {
   return out
 }
 
-function ModelGlyph({ unit, m, ghost, ok, dim }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean }) {
+function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
   const r = unit.r
   const color = `var(--sim-${unit.side})`
   const f = unit.side === 'A' ? -Math.PI / 2 : Math.PI / 2
   const fx = Math.cos(f)
   const fy = Math.sin(f)
-  if (ghost)
+  // 거절된 자리만 점선 유령으로. 새로 놓은 모형은 실제 모형처럼 그린다
+  if (ghost && !ok)
     return (
       <circle
         cx={m.x}
@@ -91,7 +95,8 @@ function ModelGlyph({ unit, m, ghost, ok, dim }: { unit: Unit; m: Model; ghost?:
     )
   }
   return (
-    <g opacity={dim ? 0.5 : 1}>
+    <g opacity={dim ? 0.35 : 1} pointerEvents={ghost ? 'none' : undefined}>
+      {ghost && <circle cx={m.x} cy={m.y} r={r + 0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
       <circle cx={m.x} cy={m.y} r={r} fill="var(--sim-base)" stroke={color} strokeWidth={0.09} />
       {body}
     </g>
@@ -189,6 +194,14 @@ export function Board({
         </g>
       )}
       {highlight?.kind === 'move' && <circle className="sim-hl-area sim-hl-ring" cx={highlight.unit.models[0].x} cy={highlight.unit.models[0].y} r={highlight.radius} />}
+      {highlight?.kind === 'cohesion' && (
+        <g pointerEvents="none">
+          <circle className="sim-hl-area sim-hl-ring sim-coh-ring" cx={highlight.lead.x} cy={highlight.lead.y} r={highlight.radius} />
+          <text className="sim-hl-text" x={highlight.lead.x} y={highlight.lead.y - highlight.radius - 0.2} textAnchor="middle">
+            {highlight.label}
+          </text>
+        </g>
+      )}
       {highlight?.kind === 'range' &&
         highlight.unit.models.map((m) => <circle key={m.id} className="sim-range-ring" cx={m.x} cy={m.y} r={highlight.range + highlight.unit.r} />)}
 
@@ -232,7 +245,8 @@ export function Board({
         const cx = models.reduce((s, m) => s + m.x, 0) / models.length
         const below = u.side === 'A'
         const ly = below ? Math.max(...models.map((m) => m.y)) + u.r + 0.75 : Math.min(...models.map((m) => m.y)) - u.r - 0.3
-        const hidden = preview?.unit.uid === u.uid
+        // 이미 새 자리에 놓은 모형만 흐리게: 남은 모형은 원래 자리(또는 예비 병력 칸)에 그대로 보인다
+        const moved = (m: Model) => preview?.unit.uid === u.uid && preview.models.some((p) => p.id === m.id)
         return (
           <g
             key={u.uid}
@@ -245,7 +259,7 @@ export function Board({
           >
             {(isSel || canTarget) && models.map((m) => <circle key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} cx={m.x} cy={m.y} r={u.r + 0.22} />)}
             {models.map((m) => (
-              <ModelGlyph key={m.id} unit={u} m={m} dim={hidden || (dimActivated && u.activated)} />
+              <ModelGlyph key={m.id} unit={u} m={m} dim={moved(m) || (dimActivated && u.activated)} />
             ))}
             {u.onField ? (
               <text className={`sim-unit-label sim-unit-label-${u.side}`} x={cx} y={ly} textAnchor="middle">
@@ -262,7 +276,8 @@ export function Board({
         )
       })}
 
-      {preview && preview.models.map((m) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} />)}
+      {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
+      {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
     </svg>
   )
 }

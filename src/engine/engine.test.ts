@@ -5,6 +5,10 @@ import { zergling } from '../data/zerg/units/zergling'
 import { roach } from '../data/zerg/units/roach'
 import { MISSION_CARDS } from '../data/scenario'
 import {
+  autoPlaceRest,
+  checkLead,
+  checkModelSpot,
+  inCoherency,
   advance,
   applyAttack,
   checkDeploy,
@@ -102,6 +106,30 @@ describe('전개 (8.5.5)', () => {
     g = place(g, 'A-Marine', 6, 16 - 4 + getUnit(g, 'A-Marine').r)
     const mar = getUnit(g, 'A-Marauder')
     expect(checkDeploy(g, mar, formation(mar, 18, 16 - 4 + mar.r)).ok).toBe(false)
+  })
+})
+
+describe('대형 (4.4)', () => {
+  it('베이스 가장자리끼리 재서 대표 모형의 3″ 안에 완전히 들어와야 한다', () => {
+    const g = setup()
+    const m = getUnit(g, 'A-Marine')
+    const lead = { id: m.models[0].id, x: 12, y: 12 }
+    // 중심 거리 3″ = 가장자리 사이 3″ − 반지름: 베이스 전체가 3″ 안
+    expect(checkModelSpot(g, m, [lead], { id: 1, x: 15, y: 12 }, lead).ok).toBe(true)
+    expect(checkModelSpot(g, m, [lead], { id: 1, x: 15.2, y: 12 }, lead).ok).toBe(false)
+    // 같은 유닛 모형끼리 겹치면 안 된다
+    expect(checkModelSpot(g, m, [lead], { id: 1, x: 12.3, y: 12 }, lead).ok).toBe(false)
+  })
+  it('대표 모형을 먼저 놓고, 남은 모형은 대형을 지키며 하나씩 채운다', () => {
+    const g = setup()
+    const m = getUnit(g, 'A-Marine')
+    const lead = { id: m.models[0].id, x: 12, y: 16 - 4 + m.r }
+    expect(checkLead(g, m, lead, 'deploy').ok).toBe(true)
+    expect(checkLead(g, m, { ...lead, y: lead.y - 0.6 }, 'deploy').ok).toBe(false)
+    const all = autoPlaceRest(g, m, [lead])
+    expect(all).toHaveLength(6)
+    expect(inCoherency(m, all)).toBe(true)
+    expect(checkDeploy(g, m, all).ok).toBe(true)
   })
 })
 

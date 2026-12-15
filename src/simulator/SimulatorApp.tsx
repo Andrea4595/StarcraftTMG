@@ -8,7 +8,11 @@ import {
   applyMarkerControl,
   availableSupply,
   chargeProblem,
+  autoPlaceRest,
   checkDeploy,
+  checkLead,
+  checkModelSpot,
+  cohesionOf,
   checkDisengage,
   checkMove,
   clampMove,
@@ -19,7 +23,6 @@ import {
   eligibleUnits,
   engagedWith,
   finishActivation,
-  formation,
   getUnit,
   impactOf,
   isEngaged,
@@ -39,13 +42,13 @@ import {
   speedOf,
   startFirstRound,
   supplyLimit,
-  translate,
   updateUnit,
   weaponsFor,
   type AttackRoll,
   type ChargeRoll,
   type Game,
   type Model,
+  type PlaceKind,
   type Side,
   type Unit,
 } from '../engine'
@@ -91,7 +94,8 @@ export function SimulatorApp() {
   const [game, setGame] = useState<Game | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
-  const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string } | null>(null)
+  /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
+  const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
@@ -204,28 +208,65 @@ export function SimulatorApp() {
     setPreview(null)
   }
 
+  const placeKind: PlaceKind | null =
+    mode?.kind === 'deploy' ? 'deploy' : mode?.kind === 'disengage' ? 'disengage' : mode?.kind === 'move' || mode?.kind === 'run' ? 'move' : null
+  const msg = (c: { ko?: string; en?: string }) => (lang === 'en' ? c.en : c.ko)
+
+  /** 놓은 모형이 다 차면 유닛 전체를 다시 검사한다 */
+  const setPlaced = (models: Model[], reason?: string) => {
+    if (!sel || !placeKind) return
+    if (models.length < sel.models.length) return setPreview({ models, ok: false, reason })
+    const check = placeKind === 'deploy' ? checkDeploy(g, sel, models) : placeKind === 'disengage' ? checkDisengage(g, sel, models) : checkMove(g, sel, models)
+    setPreview({ models, ok: check.ok, reason: check.ok ? undefined : msg(check) })
+  }
+
   const onTapBoard = (x: number, y: number) => {
-    if (!sel || !mode || pending) return
-    const speed = speedOf(sel)
-    const { w, h } = g.config.board
-    if (mode.kind === 'deploy') {
+    if (!sel || !placeKind || pending) return
+    const placed = preview?.models ?? []
+    if (placed.length >= sel.models.length) return
+    if (placed.length === 0) {
+      // 1단계: 대표 모형 (8.5.3 / 8.5.5)
+      const speed = speedOf(sel)
+      const { w, h } = g.config.board
       const r = sel.r
-      // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
-      const yy = sel.side === 'A' ? Math.min(h - r, Math.max(y, h - speed + r)) : Math.max(r, Math.min(y, speed - r))
-      const xx = Math.min(w - r, Math.max(r, x))
-      const models = formation(sel, xx, yy, g.config.board)
-      const check = checkDeploy(g, sel, models)
-      setPreview({ models, ok: check.ok, reason: check.ok ? undefined : lang === 'en' ? check.en : check.ko })
-    } else if (mode.kind === 'move' || mode.kind === 'run' || mode.kind === 'disengage') {
-      const { dx, dy } = clampMove(sel, x, y, speed)
-      const models = translate(sel, dx, dy)
-      const check = mode.kind === 'disengage' ? checkDisengage(g, sel, models) : checkMove(g, sel, models)
-      setPreview({ models, ok: check.ok, reason: check.ok ? undefined : lang === 'en' ? check.en : check.ko })
+      let lead: Model
+      if (placeKind === 'deploy') {
+        // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
+        const yy = sel.side === 'A' ? Math.min(h - r, Math.max(y, h - speed + r)) : Math.max(r, Math.min(y, speed - r))
+        lead = { id: sel.models[0].id, x: Math.min(w - r, Math.max(r, x)), y: yy }
+      } else {
+        const { dx, dy } = clampMove(sel, x, y, speed)
+        lead = { id: sel.models[0].id, x: sel.models[0].x + dx, y: sel.models[0].y + dy }
+      }
+      const check = checkLead(g, sel, lead, placeKind)
+      if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
+      return setPlaced([lead])
     }
+    // 2단계: 나머지 모형을 대표 모형의 대형 거리 안에 하나씩 (4.4)
+    const lead = placed[0]
+    const coh = cohesionOf(sel)
+    const d = Math.hypot(x - lead.x, y - lead.y)
+    const k = d > coh ? coh / d : 1
+    const m = { id: sel.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k }
+    const check = checkModelSpot(g, sel, placed, m, lead)
+    if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+    setPlaced([...placed, m])
+  }
+
+  const autoRest = () => {
+    if (!sel || !preview?.models.length) return
+    const all = autoPlaceRest(g, sel, preview.models)
+    setPlaced(all, all.length < sel.models.length ? t('남은 모형을 놓을 자리가 없어요. 대표 모형을 다른 곳에 놓아 보세요.', 'No room for the remaining models. Try another spot for the leading model.') : undefined)
+  }
+
+  const undoPlace = () => {
+    const placed = preview?.models ?? []
+    if (placed.length <= 1) return setPreview(null)
+    setPlaced(placed.slice(0, -1))
   }
 
   const confirmPlacement = () => {
-    if (!sel || !mode || !preview?.ok) return
+    if (!sel || !mode || !preview?.ok || preview.models.length < sel.models.length) return
     const name = localize(sel.card.name)
     let next = placeUnit(g, sel.uid, preview.models)
     if (mode.kind === 'deploy') next = addLog(next, sel.side, `${name} 전개`, `${name} deploys`)
@@ -319,7 +360,9 @@ export function SimulatorApp() {
       : []
 
   const highlight: BoardHighlight =
-    sel && mode?.kind === 'deploy'
+    sel && placeKind && preview?.models.length
+      ? { kind: 'cohesion', lead: preview.models[0], radius: cohesionOf(sel) + sel.r, label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
+      : sel && mode?.kind === 'deploy'
       ? { kind: 'deploy', side: sel.side, depth: speedOf(sel) }
       : sel && (mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage')
         ? { kind: 'move', unit: sel, radius: speedOf(sel) }
@@ -327,7 +370,7 @@ export function SimulatorApp() {
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
           : null
 
-  const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: preview.ok } : null
+  const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: true, bad: preview.bad } : null
 
   const actionButtons = () => {
     if (!sel || !myTurn || sel.side !== turnSide || sel.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === sel.uid)) return null
@@ -666,18 +709,18 @@ export function SimulatorApp() {
         )}
         {sel && <UnitSummary unit={sel} game={g} />}
         {acts && <div className="sim-acts">{acts}</div>}
-        {preview && (
-          <div className="sim-confirm">
-            {preview.reason && <p className="sim-bad">{preview.reason}</p>}
-            <div className="sim-row">
-              <button type="button" className="btn sim-primary" disabled={!preview.ok} onClick={confirmPlacement}>
-                {t('여기로 확정', 'Confirm here')}
-              </button>
-              <button type="button" className="btn" onClick={() => setPreview(null)}>
-                {t('다시 고르기', 'Pick again')}
-              </button>
-            </div>
-          </div>
+        {sel && placeKind && !pending && (
+          <PlacementSteps
+            unit={sel}
+            kind={placeKind}
+            placed={preview?.models ?? []}
+            ok={!!preview?.ok}
+            reason={preview?.reason}
+            onAuto={autoRest}
+            onUndo={undoPlace}
+            onReset={() => setPreview(null)}
+            onConfirm={confirmPlacement}
+          />
         )}
         <div className="sim-row sim-row-end">
           {sel && (
@@ -739,6 +782,77 @@ function Header({ lang, setLang }: { lang: string; setLang: (l: 'ko' | 'en') => 
         {lang === 'ko' ? 'EN' : '한국어'}
       </button>
     </header>
+  )
+}
+
+/** 모형 놓기 단계 안내: 대표 모형 먼저, 나머지는 대형 거리 안에 하나씩 (8.5.3, 8.5.5, 4.4) */
+function PlacementSteps(props: {
+  unit: Unit
+  kind: PlaceKind
+  placed: Model[]
+  ok: boolean
+  reason?: string
+  onAuto: () => void
+  onUndo: () => void
+  onReset: () => void
+  onConfirm: () => void
+}) {
+  const t = useT()
+  const { unit, kind, placed, ok, reason } = props
+  const n = unit.models.length
+  const speed = speedOf(unit)
+  const coh = cohesionOf(unit)
+  const complete = placed.length >= n
+  const step1 = placed.length === 0
+  return (
+    <div className="sim-confirm sim-place">
+      <ol className="sim-place-steps">
+        <li className={step1 ? 'is-on' : 'is-done'}>
+          <b>{t('1단계 · 대표 모형', 'Step 1 · Leading model')}</b>{' '}
+          {kind === 'deploy'
+            ? t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
+            : t(`속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″.`)}{' '}
+          <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
+        </li>
+        {n > 1 && (
+          <li className={step1 ? '' : complete ? 'is-done' : 'is-on'}>
+            <b>
+              {t('2단계 · 나머지 모형', 'Step 2 · Other models')} {Math.max(0, placed.length - 1)}/{n - 1}
+            </b>{' '}
+            {t(
+              `대표 모형의 ${coh}″ 안(점선 원)에 베이스 전체가 들어오게 하나씩 놓아요. 겹치거나 적 1″ 안이면 안 돼요.`,
+              `Place them one by one wholly within ${coh}″ of the leading model (dashed ring), not overlapping and not within 1″ of an enemy.`,
+            )}{' '}
+            <RuleRefButton num="4.4">4.4</RuleRefButton>
+          </li>
+        )}
+      </ol>
+      {reason && <p className="sim-bad">{reason}</p>}
+      {complete && ok && <p className="sim-good">{t('모든 모형이 대형을 유지해요.', 'All models are in coherency.')}</p>}
+      <div className="sim-row">
+        {complete ? (
+          <button type="button" className="btn sim-primary" disabled={!ok} onClick={props.onConfirm}>
+            {t('확정', 'Confirm')}
+          </button>
+        ) : (
+          !step1 && (
+            <button type="button" className="btn sim-primary" onClick={props.onAuto}>
+              {t('나머지 자동으로 놓기', 'Place the rest for me')}
+            </button>
+          )
+        )}
+        {!step1 && (
+          <button type="button" className="btn" onClick={props.onUndo}>
+            {t('하나 되돌리기', 'Undo one')}
+          </button>
+        )}
+        {!step1 && (
+          <button type="button" className="btn" onClick={props.onReset}>
+            {t('처음부터', 'Start over')}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 

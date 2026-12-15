@@ -41,10 +41,18 @@ export function engagedWith(game: Game, unit: Unit): Unit[] {
 export const isEngaged = (game: Game, unit: Unit) => engagedWith(game, unit).length > 0
 
 /** 대형 (4.4): 모든 모형이 대표 모형의 대형 거리 안에 완전히 들어와 있다 */
+/**
+ * 대형 거리 (4.4): 모형 베이스 전체가 대표 모형의 3″ 이내에 완전히 들어와야 한다.
+ * 거리는 베이스 가장자리끼리 재므로(4.1) 같은 크기 베이스라면 중심 사이 거리 ≤ 대형 거리와 같다.
+ */
+export function withinCohesion(unit: Unit, lead: Model, m: Model): boolean {
+  return centerDist(m, lead) <= cohesionOf(unit) + EPS
+}
+
 export function inCoherency(unit: Unit, models: Model[] = unit.models): boolean {
   const lead = models[0]
   if (!lead) return false
-  return models.every((m) => centerDist(m, lead) + unit.r <= cohesionOf(unit) + EPS)
+  return models.every((m) => withinCohesion(unit, lead, m))
 }
 
 /** 진입 경계: A는 아래(y = h), B는 위(y = 0) */
@@ -64,7 +72,7 @@ export function entryDepth(game: Game, side: Side, m: Model, r: number): number 
 export function formation(unit: Unit, x: number, y: number, bounds?: { w: number; h: number }): Model[] {
   const n = unit.models.length
   const r = unit.r
-  const reach = cohesionOf(unit) - r
+  const reach = cohesionOf(unit)
   const fits = (px: number, py: number) => !bounds || (px - r >= 0 && px + r <= bounds.w && py - r >= 0 && py + r <= bounds.h)
   let spots: { dx: number; dy: number }[] = []
   for (const gap of [2 * r + 0.15, 2 * r + 0.02]) {
@@ -99,6 +107,9 @@ function onBoard(game: Game, m: Model, r: number) {
 export function checkPlacement(game: Game, unit: Unit, models: Model[], allowEngage: Unit[] = []): PlacementCheck {
   for (const m of models) if (!onBoard(game, m, unit.r)) return { ok: false, ko: '모형이 판 밖으로 나가요.', en: 'A model would be off the table.' }
   if (!inCoherency(unit, models)) return { ok: false, ko: '대형을 유지할 수 없어요.', en: 'Coherency would break.' }
+  for (let i = 0; i < models.length; i++)
+    for (let j = i + 1; j < models.length; j++)
+      if (baseDist(models[i], unit.r, models[j], unit.r) < -CONTACT) return { ok: false, ko: '같은 유닛 모형끼리 베이스가 겹쳐요.', en: 'Bases of the same unit would overlap.' }
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o)) continue
     for (const n of o.models) {
@@ -159,7 +170,7 @@ export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: 
     onBoard(game, m, unit.r) &&
     placed.every((p) => baseDist(p, unit.r, m, unit.r) >= -CONTACT) &&
     others.every((o) => o.models.every((n) => baseDist(m, unit.r, n, o.r) >= -CONTACT)) &&
-    centerDist(m, newLead) + unit.r <= coh + EPS &&
+    centerDist(m, newLead) <= coh + EPS &&
     others.every((o) => o.side === unit.side || o.uid === target.uid || o.models.every((n) => baseDist(m, unit.r, n, o.r) >= ENGAGE))
   if (!free(newLead) && others.some((o) => o.models.some((n) => baseDist(newLead, unit.r, n, o.r) < -CONTACT))) return null
   const candidates: Model[] = []
@@ -198,4 +209,52 @@ export function meleeAttackers(game: Game, unit: Unit, target?: Unit): number {
   const fighting = unit.models.filter((m) => enemies.some((e) => e.models.some((n) => baseDist(m, unit.r, n, e.r) <= ENGAGE + EPS)))
   const support = unit.models.filter((m) => !fighting.includes(m) && fighting.some((f) => baseDist(m, unit.r, f, unit.r) <= CONTACT))
   return fighting.length + support.length
+}
+
+/**
+ * 한 모형을 놓을 자리 검사 (8.5.3 2단계): 판 위, 이미 놓은 같은 유닛 모형·다른 모형과 겹치지 않음,
+ * 적 지상 모형의 교전 범위(1″) 밖. lead를 주면 대표 모형의 대형 거리 안이어야 한다(4.4).
+ */
+export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model, lead?: Model): PlacementCheck {
+  if (!onBoard(game, m, unit.r)) return { ok: false, ko: '베이스 전체가 판 위에 있어야 해요.', en: 'The whole base must be on the table.' }
+  if (lead && !withinCohesion(unit, lead, m))
+    return { ok: false, ko: `대표 모형의 ${cohesionOf(unit)}″ 안에 완전히 들어와야 해요.`, en: `Must be wholly within ${cohesionOf(unit)}″ of the leading model.` }
+  if (placed.some((p) => baseDist(p, unit.r, m, unit.r) < -CONTACT)) return { ok: false, ko: '같은 유닛 모형과 베이스가 겹쳐요.', en: 'Overlaps a model of the same unit.' }
+  for (const o of game.units) {
+    if (o.uid === unit.uid || !o.onField || !alive(o)) continue
+    for (const n of o.models) {
+      const d = baseDist(m, unit.r, n, o.r)
+      if (d < -CONTACT) return { ok: false, ko: '다른 모형과 베이스가 겹쳐요.', en: 'Overlaps another model.' }
+      if (o.side !== unit.side && !isFlying(o) && !isFlying(unit) && d < ENGAGE)
+        return { ok: false, ko: '적 모형의 교전 범위(1″) 안에는 놓을 수 없어요.', en: 'Cannot be placed within 1″ of an enemy model.' }
+    }
+  }
+  return { ok: true }
+}
+
+/** 남은 모형을 대표 모형 가까운 적법한 자리부터 채운다. 자리가 모자라면 놓은 만큼만 돌려준다 */
+export function autoPlaceRest(game: Game, unit: Unit, placed: Model[]): Model[] {
+  const lead = placed[0]
+  if (!lead) return placed
+  const out = [...placed]
+  const r = unit.r
+  const reach = cohesionOf(unit)
+  for (const gap of [2 * r + 0.15, 2 * r + 0.02]) {
+    const rows = Math.ceil(reach / (gap * 0.866)) + 1
+    const spots: Model[] = []
+    for (let row = -rows; row <= rows; row++)
+      for (let col = -rows - 1; col <= rows + 1; col++) {
+        const dx = (col + (row % 2 ? 0.5 : 0)) * gap
+        const dy = row * gap * 0.866
+        if ((dx || dy) && Math.hypot(dx, dy) <= reach + EPS) spots.push({ id: 0, x: lead.x + dx, y: lead.y + dy })
+      }
+    spots.sort((a, b) => centerDist(a, lead) - centerDist(b, lead) || a.y - b.y || a.x - b.x)
+    for (const s of spots) {
+      if (out.length >= unit.models.length) break
+      const m = { id: unit.models[out.length].id, x: s.x, y: s.y }
+      if (checkModelSpot(game, unit, out, m, lead).ok) out.push(m)
+    }
+    if (out.length >= unit.models.length) break
+  }
+  return out
 }

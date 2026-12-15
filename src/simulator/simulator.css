@@ -945,3 +945,42 @@
 .sim-board text {
   letter-spacing: 0;
 }
+
+/* 모형 놓기 단계 (8.5.3 / 4.4) */
+.sim-coh-ring {
+  fill: rgba(52, 211, 153, 0.06);
+}
+
+.sim-place-steps {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sim-place-steps li {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--text-sub, inherit);
+  opacity: 0.6;
+}
+
+.sim-place-steps li.is-on {
+  opacity: 1;
+  border-color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+}
+
+.sim-place-steps li.is-done {
+  opacity: 0.85;
+}
+
+.sim-place-steps li.is-done b::before {
+  content: '✓ ';
+  color: var(--sim-ok);
+}
