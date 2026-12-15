@@ -187,6 +187,52 @@
   gap: 12px;
 }
 
+.roster-list-search {
+  font-size: 14px;
+  padding: 8px 14px;
+}
+
+.roster-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.roster-list-races {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.roster-list-race-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+
+.roster-list-race-btn-on {
+  border-color: var(--roster-tab-color, var(--accent));
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.roster-list-empty {
+  margin: 4px 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--text);
+}
+
 .roster-list-sort {
   display: flex;
   border: 1px solid var(--border);

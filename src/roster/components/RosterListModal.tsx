@@ -34,6 +34,12 @@ function sortRosters(rosters: Roster[], mode: SortMode, lang: 'ko' | 'en'): Rost
   return indexed.map(({ r }) => r)
 }
 
+/** 이름·메모·진영 카드 이름에 검색어가 들어 있는지. 대소문자와 공백 차이는 무시한다 */
+function matchesQuery(text: string, query: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
+  return norm(text).includes(norm(query))
+}
+
 /**
  * 로스터 목록 창. 상단의 현재 로스터 버튼을 누르면 뜬다. 고르기, 고정, 이름 변경, 복제, 삭제, 새로 만들기를
  * 모두 여기서 한다. 삭제는 확인 창 없이 지우고, 화면 아래 되돌리기 안내(RosterUndoToast)를 띄운다.
@@ -44,13 +50,33 @@ export function RosterListModal({ races, onClose }: { races: RaceData[]; onClose
   const loc = useLocalize()
   const { lang } = useLang()
   const [sort, setSort] = useState<SortMode>(readSort)
+  // 종족·검색 필터는 창을 닫으면 풀린다 (다시 열었을 때 로스터가 '사라진' 것처럼 보이지 않게)
+  const [raceFilter, setRaceFilter] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
 
   const changeSort = (mode: SortMode) => {
     setSort(mode)
     writeLocalPref(SORT_PREF_KEY, mode === 'recent' ? null : mode)
   }
 
-  const rosters = sortRosters(listedRosters(store.rosters), sort, lang)
+  const allRosters = listedRosters(store.rosters)
+  // 로스터가 있는 종족만 칩으로 보여 준다. 고른 종족의 로스터가 모두 지워지면 필터도 풀린다
+  const raceOptions = races.filter((race) => allRosters.some((r) => r.raceId === race.id))
+  const activeRace = raceOptions.some((r) => r.id === raceFilter) ? raceFilter : null
+  const q = query.trim()
+  const rosters = sortRosters(
+    allRosters.filter((r) => {
+      if (activeRace && r.raceId !== activeRace) return false
+      if (!q) return true
+      const race = races.find((x) => x.id === r.raceId)
+      const faction = race ? findFactionCard(race, r) : undefined
+      const fields = [r.name, r.memo ?? '', faction ? `${faction.name.ko ?? ''} ${faction.name.en ?? ''}` : '']
+      return fields.some((f) => matchesQuery(f, q))
+    }),
+    sort,
+    lang,
+  )
+  const filtering = !!activeRace || !!q
 
   const sortOptions: { mode: SortMode; label: string }[] = [
     { mode: 'recent', label: t('최근 수정', 'Recent') },
@@ -74,20 +100,58 @@ export function RosterListModal({ races, onClose }: { races: RaceData[]; onClose
   return (
     <Modal title={t('로스터 목록', 'Rosters')} onClose={onClose} className="modal-panel-narrow">
       <div className="roster-list">
-        <div className="roster-list-sort" role="radiogroup" aria-label={t('정렬', 'Sort')}>
-          {sortOptions.map((o) => (
-            <button
-              key={o.mode}
-              type="button"
-              role="radio"
-              aria-checked={sort === o.mode}
-              className={`roster-list-sort-btn ${sort === o.mode ? 'roster-list-sort-btn-on' : ''}`}
-              onClick={() => changeSort(o.mode)}
-            >
-              {o.label}
-            </button>
-          ))}
+        <input
+          type="search"
+          className="keyword-search-input roster-list-search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('이름·메모로 찾기', 'Search name or memo')}
+          aria-label={t('로스터 검색', 'Search rosters')}
+        />
+
+        <div className="roster-list-controls">
+          {raceOptions.length > 1 && (
+            <div className="roster-list-races" role="radiogroup" aria-label={t('종족', 'Race')}>
+              {[null, ...raceOptions.map((r) => r.id)].map((id) => {
+                const race = id ? races.find((x) => x.id === id) : undefined
+                const color = id ? RACE_THEME_COLORS[id] : undefined
+                const on = activeRace === id
+                return (
+                  <button
+                    key={id ?? 'all'}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    className={`roster-list-race-btn ${on ? 'roster-list-race-btn-on' : ''}`}
+                    style={color ? ({ '--roster-tab-color': color } as CSSProperties) : undefined}
+                    onClick={() => setRaceFilter(id)}
+                  >
+                    {color && <span className="roster-current-dot" aria-hidden="true" />}
+                    {race ? t(raceNameLabel(race.name, 'ko'), race.name) : t('전체', 'All')}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <div className="roster-list-sort" role="radiogroup" aria-label={t('정렬', 'Sort')}>
+            {sortOptions.map((o) => (
+              <button
+                key={o.mode}
+                type="button"
+                role="radio"
+                aria-checked={sort === o.mode}
+                className={`roster-list-sort-btn ${sort === o.mode ? 'roster-list-sort-btn-on' : ''}`}
+                onClick={() => changeSort(o.mode)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {filtering && rosters.length === 0 && (
+          <p className="roster-list-empty">{t('조건에 맞는 로스터가 없어요', 'No rosters match')}</p>
+        )}
 
         <ul className="roster-list-items">
           {rosters.map((r) => {
@@ -164,7 +228,7 @@ export function RosterListModal({ races, onClose }: { races: RaceData[]; onClose
           type="button"
           className="btn btn-block"
           onClick={() => {
-            store.createRoster(t(`로스터 ${rosters.length + 1}`, `Roster ${rosters.length + 1}`))
+            store.createRoster(t(`로스터 ${allRosters.length + 1}`, `Roster ${allRosters.length + 1}`))
             onClose()
           }}
         >
