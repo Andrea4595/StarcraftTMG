@@ -31,19 +31,11 @@ export interface KeywordHit {
   sources: KeywordSource[]
 }
 
-/** 같은 이름의 능력을 가진 카드들 (전투 자극제처럼 여러 유닛이 같은 능력을 쓴다) */
-export interface AbilityGroup {
+/** 카드 하나의 능력·무기 하나. 같은 이름이어도 카드마다 설명이 달라서 카드별로 따로 다룬다 */
+export interface AbilityHit {
   ability: Ability
-  holders: { item: IndexedCard; upgrade: boolean }[]
-  /**
-   * 설명(본문·비용 또는 무기 스탯)이 같은 것끼리 묶은 갈래. 같은 이름이어도 카드마다 다르다
-   * (예: 전투 자극제는 유닛마다 강화하는 무기와 정밀 수치가 다르다). 하나면 모두 같은 설명이다.
-   */
-  variants: { ability: Ability; holders: { item: IndexedCard; upgrade: boolean }[] }[]
-}
-
-function variantKey(a: Ability): string {
-  return a.kind === 'weapon' ? JSON.stringify(a.stat) : `${a.cost}|${a.type}|${a.phase}|${a.rule.ko}|${a.rule.en}`
+  item: IndexedCard
+  upgrade: boolean
 }
 
 function cardKey(item: IndexedCard): string {
@@ -119,52 +111,28 @@ export function cardsForKeyword(keywordId: string): KeywordHit[] {
   return keywordIndex.get(keywordId) ?? []
 }
 
-let abilityGroups: AbilityGroup[] | null = null
-
-function buildAbilityGroups(): AbilityGroup[] {
-  const byId = new Map<string, AbilityGroup>()
-  for (const item of ALL_CARDS) {
-    for (const { ability, upgrade } of abilitiesOf(item)) {
-      // id 표기가 조금씩 다른 같은 능력('C-14 Rifle'/'C-14 rifle', 'Warp-In'/'Warp In')을 한 묶음으로
-      const key = `${ability.kind}:${ability.name.en.toLowerCase().replace(/[^a-z0-9]/g, '')}`
-      let group = byId.get(key)
-      if (!group) {
-        group = { ability, holders: [], variants: [] }
-        byId.set(key, group)
-      }
-      if (group.holders.some((h) => h.item === item)) continue
-      group.holders.push({ item, upgrade })
-      const vk = variantKey(ability)
-      let variant = group.variants.find((v) => variantKey(v.ability) === vk)
-      if (!variant) {
-        variant = { ability, holders: [] }
-        group.variants.push(variant)
-      }
-      variant.holders.push({ item, upgrade })
-    }
-  }
-  return [...byId.values()]
-}
+let abilityHits: AbilityHit[] | null = null
 
 function normalize(s: string): string {
   return s.toLowerCase().replace(/\s+/g, '')
 }
 
-/** 이름으로 능력·무기를 찾는다. 이름이 검색어로 시작하는 것을 앞에 둔다 */
-export function searchAbilities(query: string, limit: number): AbilityGroup[] {
+/** 이름으로 능력·무기를 찾는다. 카드마다 한 줄씩, 이름이 검색어로 시작하는 것을 앞에 둔다 */
+export function searchAbilities(query: string, limit: number): AbilityHit[] {
   const q = normalize(query)
   if (!q) return []
-  abilityGroups ??= buildAbilityGroups()
-  const scored: { group: AbilityGroup; score: number }[] = []
-  for (const group of abilityGroups) {
-    const names = [normalize(group.ability.name.ko), normalize(group.ability.name.en)]
-    if (names.some((n) => n.startsWith(q))) scored.push({ group, score: 0 })
-    else if (names.some((n) => n.includes(q))) scored.push({ group, score: 1 })
+  abilityHits ??= ALL_CARDS.flatMap((item) => abilitiesOf(item).map(({ ability, upgrade }) => ({ ability, item, upgrade })))
+  const scored: { hit: AbilityHit; score: number }[] = []
+  for (const hit of abilityHits) {
+    const names = [normalize(hit.ability.name.ko), normalize(hit.ability.name.en)]
+    if (names.some((n) => n.startsWith(q))) scored.push({ hit, score: 0 })
+    else if (names.some((n) => n.includes(q))) scored.push({ hit, score: 1 })
   }
   return scored
-    .sort((a, b) => a.score - b.score)
+    // 같은 이름끼리 붙어 있게: 점수 → 이름 순 (같은 이름 안에서는 종족·카드 순서 유지)
+    .sort((a, b) => a.score - b.score || a.hit.ability.name.ko.localeCompare(b.hit.ability.name.ko, 'ko'))
     .slice(0, limit)
-    .map((s) => s.group)
+    .map((s) => s.hit)
 }
 
 /** '전투 자극제 · 무기: C-14 소총(업그레이드)'처럼 나오는 자리들을 한 줄로 */

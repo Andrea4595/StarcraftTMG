@@ -5,8 +5,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { raceNameLabel, unitTypeLabel } from './gameTerms'
 import { UnitCardView } from './UnitCardView'
 import { TacticalCardView } from './TacticalCardView'
-import type { Ability } from '../../types'
-import { indexedCardKey, type AbilityGroup, type IndexedCard } from './cardIndex'
+import { indexedCardKey, type AbilityHit, type IndexedCard } from './cardIndex'
 import { WeaponTable } from './WeaponTable'
 import { RuleAbilityBlock } from './RuleAbilityBlock'
 import './keywordCards.css'
@@ -44,7 +43,16 @@ function cardKindLabel(item: IndexedCard, lang: 'ko' | 'en'): { text: string; co
  * 종족별로 묶은 카드 목록. 행을 누르면 그 카드 상세가 위에 뜬다.
  * 키워드 창의 '나오는 카드'와 능력 창의 '가진 카드'가 함께 쓴다.
  */
-export function CardHolderList({ title, rows }: { title: string; rows: CardListRow[] }) {
+export function CardHolderList({
+  title,
+  rows,
+  hideCount = false,
+}: {
+  title: string
+  rows: CardListRow[]
+  /** 한 장뿐인 목록처럼 개수가 의미 없을 때 */
+  hideCount?: boolean
+}) {
   const { lang } = useLang()
   const localize = useLocalize()
   const t = useT()
@@ -70,7 +78,7 @@ export function CardHolderList({ title, rows }: { title: string; rows: CardListR
   return (
     <section className="card-holders">
       <h3 className="faq-linked-title card-holders-title">
-        {title} <span className="card-holders-count">{rows.length}</span>
+        {title} {!hideCount && <span className="card-holders-count">{rows.length}</span>}
       </h3>
       {!expanded ? (
         <button type="button" className="btn card-holders-expand" onClick={() => setExpanded(true)}>
@@ -109,41 +117,23 @@ export function CardHolderList({ title, rows }: { title: string; rows: CardListR
   )
 }
 
-/** 상단 검색에서 고른 능력·무기 하나와, 그걸 가진 유닛·카드 목록. 설명이 카드마다 다르면 설명별로 나눈다 */
-export function AbilityHoldersModal({ group, onClose }: { group: AbilityGroup; onClose: () => void }) {
+/** 상단 검색에서 고른 카드 하나의 능력·무기. 아래 행을 누르면 그 카드 전체를 본다 */
+export function AbilityHitModal({ hit, onClose }: { hit: AbilityHit; onClose: () => void }) {
   const localize = useLocalize()
   const t = useT()
-  const { ability, variants } = group
-  const isWeapon = ability.kind === 'weapon'
-  const toRows = (holders: AbilityGroup['holders']): CardListRow[] =>
-    holders.map(({ item, upgrade }) => ({ item, detail: upgrade ? t('업그레이드', 'Upgrade') : undefined }))
-  const body = (a: Ability, resource: string) =>
-    a.kind === 'weapon' ? <WeaponTable rows={[{ weapon: a }]} /> : <RuleAbilityBlock ability={a} resourceLabel={resource} />
+  const { ability, item, upgrade } = hit
   return (
     <Modal title={localize(ability.name)} onClose={onClose} className="modal-panel-narrow">
-      {variants.length > 1 && (
-        <p className="card-holders-note card-holders-variants-note">
-          {t(
-            `카드마다 설명이 달라 ${variants.length}가지로 나눠 보여 줘요.`,
-            `The text differs between cards, so it's shown in ${variants.length} versions.`,
-          )}
-        </p>
+      {ability.kind === 'weapon' ? (
+        <WeaponTable rows={[{ weapon: ability }]} />
+      ) : (
+        <RuleAbilityBlock ability={ability} resourceLabel={item.race.resourceLabel.abbr} />
       )}
-      {variants.map((v, i) => (
-        <section key={i} className={variants.length > 1 ? 'card-holders-variant' : undefined}>
-          {body(v.ability, v.holders[0]?.item.race.resourceLabel.abbr ?? '')}
-          <CardHolderList
-            title={
-              variants.length > 1
-                ? t('이 설명을 쓰는 카드', 'Cards with this version')
-                : isWeapon
-                  ? t('이 무기를 가진 카드', 'Cards with this weapon')
-                  : t('이 능력을 가진 카드', 'Cards with this ability')
-            }
-            rows={toRows(v.holders)}
-          />
-        </section>
-      ))}
+      <CardHolderList
+        title={t('카드', 'Card')}
+        rows={[{ item, detail: upgrade ? t('업그레이드', 'Upgrade') : undefined }]}
+        hideCount
+      />
     </Modal>
   )
 }

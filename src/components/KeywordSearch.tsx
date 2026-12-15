@@ -6,21 +6,21 @@ import { FaqModal } from './FaqModal'
 import { loadRulebook, searchRulebook, sectionLabel, type RulebookMatch } from '../data/rulebook'
 import { RulebookModal } from './RulebookModal'
 import { KeywordDefinitionModal } from './card/KeywordButton'
-import { searchAbilities, type AbilityGroup } from './card/cardIndex'
-import { AbilityHoldersModal } from './card/KeywordCards'
+import { searchAbilities, type AbilityHit } from './card/cardIndex'
+import { AbilityHitModal } from './card/KeywordCards'
 
 /** 키워드 결과 아래에 붙는 FAQ 결과 최대 개수. 키워드 결과를 밀어내지 않도록 적게 둔다 */
 const MAX_FAQ_RESULTS = 6
 /** 룰북 결과 최대 개수. "8.9"처럼 번호로 찾으면 하위 항목이 많아 조금 넉넉히 둔다 */
 const MAX_RULEBOOK_RESULTS = 8
-/** 능력·무기 이름 결과 최대 개수 */
-const MAX_ABILITY_RESULTS = 6
+/** 능력·무기 이름 결과 최대 개수. 카드마다 한 줄이라 조금 넉넉히 둔다 */
+const MAX_ABILITY_RESULTS = 8
 
 export function KeywordSearch() {
   const { lang } = useLang()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<KeywordEntry | null>(null)
-  const [abilityGroup, setAbilityGroup] = useState<AbilityGroup | null>(null)
+  const [abilityHit, setAbilityHit] = useState<AbilityHit | null>(null)
   const [faqItemId, setFaqItemId] = useState<string | null>(null)
   const [rulebook, setRulebook] = useState<{ key: string; query: string } | null>(null)
   const [rulebookMatches, setRulebookMatches] = useState<RulebookMatch[]>([])
@@ -74,28 +74,22 @@ export function KeywordSearch() {
               {localize(k.name, lang)}
             </button>
           ))}
-          {abilityMatches.map((group) => (
+          {abilityMatches.map((hit) => (
             <button
               type="button"
-              key={`${group.ability.kind}:${group.ability.name.en}`}
+              key={`${hit.item.race.id}/${hit.item.card.id}/${hit.ability.kind}/${hit.ability.id}`}
               className="keyword-search-result keyword-search-result-faq keyword-search-result-ability"
               onClick={() => {
-                setAbilityGroup(group)
+                setAbilityHit(hit)
                 setQuery('')
               }}
             >
               <span className="keyword-search-faq-tag">
-                {group.ability.kind === 'weapon' ? (lang === 'en' ? 'WEAPON' : '무기') : lang === 'en' ? 'ABILITY' : '능력'}
+                {hit.ability.kind === 'weapon' ? (lang === 'en' ? 'WEAPON' : '무기') : lang === 'en' ? 'ABILITY' : '능력'}
               </span>
               <span className="keyword-search-rule-text">
-                <span className="keyword-search-faq-q">{localize(group.ability.name, lang)}</span>
-                <span className="keyword-search-rule-snippet">
-                  {group.holders
-                    .slice(0, 3)
-                    .map((h) => localize(h.item.card.name, lang))
-                    .join(', ')}
-                  {group.holders.length > 3 && (lang === 'en' ? ` +${group.holders.length - 3}` : ` 외 ${group.holders.length - 3}`)}
-                </span>
+                <span className="keyword-search-faq-q">{localize(hit.ability.name, lang)}</span>
+                <span className="keyword-search-rule-snippet">{localize(hit.item.card.name, lang)}</span>
               </span>
             </button>
           ))}
@@ -135,7 +129,7 @@ export function KeywordSearch() {
       {selected && (
         <KeywordDefinitionModal entry={selected} onClose={() => setSelected(null)} />
       )}
-      {abilityGroup && <AbilityHoldersModal group={abilityGroup} onClose={() => setAbilityGroup(null)} />}
+      {abilityHit && <AbilityHitModal hit={abilityHit} onClose={() => setAbilityHit(null)} />}
       {rulebook && (
         <RulebookModal sectionKey={rulebook.key} highlight={rulebook.query} onClose={() => setRulebook(null)} />
       )}
