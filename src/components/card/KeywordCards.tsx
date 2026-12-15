@@ -5,6 +5,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { raceNameLabel, unitTypeLabel } from './gameTerms'
 import { UnitCardView } from './UnitCardView'
 import { TacticalCardView } from './TacticalCardView'
+import type { Ability } from '../../types'
 import { indexedCardKey, type AbilityGroup, type IndexedCard } from './cardIndex'
 import { WeaponTable } from './WeaponTable'
 import { RuleAbilityBlock } from './RuleAbilityBlock'
@@ -108,35 +109,41 @@ export function CardHolderList({ title, rows }: { title: string; rows: CardListR
   )
 }
 
-/** 상단 검색에서 고른 능력·무기 하나와, 그걸 가진 유닛·카드 목록 */
+/** 상단 검색에서 고른 능력·무기 하나와, 그걸 가진 유닛·카드 목록. 설명이 카드마다 다르면 설명별로 나눈다 */
 export function AbilityHoldersModal({ group, onClose }: { group: AbilityGroup; onClose: () => void }) {
   const localize = useLocalize()
   const t = useT()
-  const { ability, holders } = group
-  const resource = holders[0]?.item.race.resourceLabel.abbr ?? ''
-  const rows: CardListRow[] = holders.map(({ item, upgrade }) => ({
-    item,
-    detail: upgrade ? t('업그레이드', 'Upgrade') : undefined,
-  }))
+  const { ability, variants } = group
+  const isWeapon = ability.kind === 'weapon'
+  const toRows = (holders: AbilityGroup['holders']): CardListRow[] =>
+    holders.map(({ item, upgrade }) => ({ item, detail: upgrade ? t('업그레이드', 'Upgrade') : undefined }))
+  const body = (a: Ability, resource: string) =>
+    a.kind === 'weapon' ? <WeaponTable rows={[{ weapon: a }]} /> : <RuleAbilityBlock ability={a} resourceLabel={resource} />
   return (
     <Modal title={localize(ability.name)} onClose={onClose} className="modal-panel-narrow">
-      {ability.kind === 'weapon' ? (
-        <WeaponTable rows={[{ weapon: ability }]} />
-      ) : (
-        <RuleAbilityBlock ability={ability} resourceLabel={resource} />
-      )}
-      <CardHolderList
-        title={ability.kind === 'weapon' ? t('이 무기를 가진 카드', 'Cards with this weapon') : t('이 능력을 가진 카드', 'Cards with this ability')}
-        rows={rows}
-      />
-      {holders.length > 1 && (
-        <p className="card-holders-note">
+      {variants.length > 1 && (
+        <p className="card-holders-note card-holders-variants-note">
           {t(
-            '카드마다 비용이나 수치가 조금 다를 수 있어요. 카드를 눌러 확인하세요.',
-            'Cost or values can differ between cards. Tap a card to check.',
+            `카드마다 설명이 달라 ${variants.length}가지로 나눠 보여 줘요.`,
+            `The text differs between cards, so it's shown in ${variants.length} versions.`,
           )}
         </p>
       )}
+      {variants.map((v, i) => (
+        <section key={i} className={variants.length > 1 ? 'card-holders-variant' : undefined}>
+          {body(v.ability, v.holders[0]?.item.race.resourceLabel.abbr ?? '')}
+          <CardHolderList
+            title={
+              variants.length > 1
+                ? t('이 설명을 쓰는 카드', 'Cards with this version')
+                : isWeapon
+                  ? t('이 무기를 가진 카드', 'Cards with this weapon')
+                  : t('이 능력을 가진 카드', 'Cards with this ability')
+            }
+            rows={toRows(v.holders)}
+          />
+        </section>
+      ))}
     </Modal>
   )
 }

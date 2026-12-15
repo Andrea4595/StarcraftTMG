@@ -35,6 +35,15 @@ export interface KeywordHit {
 export interface AbilityGroup {
   ability: Ability
   holders: { item: IndexedCard; upgrade: boolean }[]
+  /**
+   * 설명(본문·비용 또는 무기 스탯)이 같은 것끼리 묶은 갈래. 같은 이름이어도 카드마다 다르다
+   * (예: 전투 자극제는 유닛마다 강화하는 무기와 정밀 수치가 다르다). 하나면 모두 같은 설명이다.
+   */
+  variants: { ability: Ability; holders: { item: IndexedCard; upgrade: boolean }[] }[]
+}
+
+function variantKey(a: Ability): string {
+  return a.kind === 'weapon' ? JSON.stringify(a.stat) : `${a.cost}|${a.type}|${a.phase}|${a.rule.ko}|${a.rule.en}`
 }
 
 function cardKey(item: IndexedCard): string {
@@ -120,10 +129,18 @@ function buildAbilityGroups(): AbilityGroup[] {
       const key = `${ability.kind}:${ability.name.en.toLowerCase().replace(/[^a-z0-9]/g, '')}`
       let group = byId.get(key)
       if (!group) {
-        group = { ability, holders: [] }
+        group = { ability, holders: [], variants: [] }
         byId.set(key, group)
       }
-      if (!group.holders.some((h) => h.item === item)) group.holders.push({ item, upgrade })
+      if (group.holders.some((h) => h.item === item)) continue
+      group.holders.push({ item, upgrade })
+      const vk = variantKey(ability)
+      let variant = group.variants.find((v) => variantKey(v.ability) === vk)
+      if (!variant) {
+        variant = { ability, holders: [] }
+        group.variants.push(variant)
+      }
+      variant.holders.push({ item, upgrade })
     }
   }
   return [...byId.values()]
