@@ -69,8 +69,8 @@ export function aiPlan(game: Game, side: Side): AiPlan {
       const targets = enemies.filter((e) => !rangedTargetProblem(game, unit, e, weapon)).sort((a, b) => modelsInRange(unit, b, weapon) - modelsInRange(unit, a, weapon))
       if (targets.length) return { kind: 'shoot', unit: unit.uid, target: targets[0].uid, weapon }
     }
-    const chargeable = enemies.filter((e) => !chargeProblem(game, unit, e)).sort((a, b) => chargeNeed(unit, a) - chargeNeed(unit, b))
-    if (chargeable.length && chargeNeed(unit, chargeable[0]) <= speedOf(unit) + 4) return { kind: 'charge', unit: unit.uid, target: chargeable[0].uid }
+    const chargeable = enemies.filter((e) => !chargeProblem(game, unit, e)).sort((a, b) => chargeNeed(game, unit, a, speedOf(unit) + 6) - chargeNeed(game, unit, b, speedOf(unit) + 6))
+    if (chargeable.length && chargeNeed(game, unit, chargeable[0], speedOf(unit) + 6) <= speedOf(unit) + 4) return { kind: 'charge', unit: unit.uid, target: chargeable[0].uid }
     if (isEngaged(game, unit) || !enemies.length) return { kind: 'hold', unit: unit.uid }
     const nearest = [...enemies].sort((a, b) => unitDist(unit, a) - unitDist(unit, b))[0]
     const models = towards(game, unit, nearest.models[0], speedOf(unit))

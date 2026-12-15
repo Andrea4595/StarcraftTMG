@@ -134,12 +134,12 @@ export function finishActivation(game: Game, uid: string): Game {
 }
 
 /**
- * 다음 차례를 정한다. 활성화할 유닛이 없는 쪽은 패스한 것으로 친다(전투 단계는 그때만 패스할 수 있다).
- * 상대가 아직 패스하지 않았으면 번갈아 활성화하고, 둘 다 패스하면 다음 단계로 넘어간다.
+ * 다음 차례를 정한다 (8.2). 활성화할 유닛이 없어도 차례는 돌아오고, 그때는 패스만 할 수 있다.
+ * 상대가 아직 패스하지 않았으면 번갈아 활성화하고, 한쪽이 패스하면 다른 쪽이 남은 유닛을 이어서 활성화한다.
+ * 둘 다 패스하면 다음 단계로 넘어간다.
  */
 export function advance(game: Game, justActed?: Side): Game {
-  let g = game
-  for (const s of ['A', 'B'] as Side[]) if (!g.passed.includes(s) && eligibleUnits(g, s).length === 0) g = pass(g, s)
+  const g = game
   if (g.passed.length === 2) return nextPhase(g)
   const want = justActed ? other(justActed) : g.turn
   return { ...g, turn: g.passed.includes(want) ? other(want) : want }
@@ -237,7 +237,7 @@ export function resolveMarkers(game: Game): MarkerResult[] {
 export function applyMarkerControl(game: Game, results: MarkerResult[]): Game {
   const markerControl = { ...game.markerControl }
   for (const r of results) markerControl[r.n] = r.after
-  return { ...game, markerControl, phase: 'vp' }
+  return { ...game, markerControl, lastControl: results.map((r) => ({ n: r.n, before: r.before, after: r.after })), phase: 'vp' }
 }
 
 /** 이번 라운드 동안 파괴한 적의 인구수 (5.5, 6.2): 적 유닛마다 라운드 시작 인구수 − 지금 인구수. 분대 칸이 내려간 것도 센다 */
@@ -255,6 +255,7 @@ export function scoreRound(game: Game, gained: Record<Side, number>): Game {
   const wiped = (['A', 'B'] as Side[]).filter((s) => !g.units.some((u) => u.side === s && alive(u)))
   if (wiped.length === 1) {
     g = { ...g, vp: { ...g.vp, [other(wiped[0])]: g.vp[other(wiped[0])] + 10 } }
+    g = addLog(g, other(wiped[0]), '상대 병력 전멸: 승점 +10, 게임 종료', 'Opponent wiped out: +10 VPs, game over')
     return { ...g, phase: 'gameOver' }
   }
   if (wiped.length === 2 || g.round >= g.config.mission.side.length) return { ...g, phase: 'gameOver' }

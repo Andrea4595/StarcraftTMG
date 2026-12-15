@@ -2,6 +2,7 @@
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, type Base } from './shape'
+import { chargeLead } from './charge'
 export { baseDist } from './shape'
 
 /** 교전 범위 (11장) */
@@ -188,36 +189,16 @@ export function clampMove(unit: Unit, tx: number, ty: number, maxDist: number): 
   return { dx, dy }
 }
 
-/** 대표 모형이 대상 유닛의 교전 범위에 들어가려면 움직여야 하는 거리 (8.7.7) */
-export function chargeNeed(unit: Unit, target: Unit): number {
-  const lead = unit.models[0]
-  let best = Infinity
-  for (const n of target.models) best = Math.min(best, baseDist(lead, unit.base, n, target.base))
-  return Math.max(0, best - ENGAGE)
-}
+export { chargeNeed } from './charge'
 
 /**
- * 돌격 이동 (8.7.7 4단계): 대표 모형을 가장 가까운 대상 모형 쪽으로 돌격 거리만큼(가능하면 베이스 접촉까지) 옮기고,
+ * 돌격 이동 (8.7.7 4단계): 대표 모형을 경로를 따라 (적·다른 유닛 모형은 돌아서) 가능하면 베이스 접촉 자리에 놓고,
  * 나머지 모형은 대형 안에서 베이스 접촉 → 교전 범위 → 대형 순으로 가능한 한 가까이 놓는다. 불가능하면 null.
  */
 export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: number): Model[] | null {
-  const lead = unit.models[0]
-  let nearest = target.models[0]
-  for (const n of target.models) if (centerDist(lead, n) < centerDist(lead, nearest)) nearest = n
-  const cd = centerDist(lead, nearest)
-  // 베이스 접촉 직전까지 다가가는 거리를 찾는다 (타원형도 맞게, 이분 탐색)
-  const at = (step: number): Model => ({ ...lead, x: lead.x + ((nearest.x - lead.x) / cd) * step, y: lead.y + ((nearest.y - lead.y) / cd) * step })
-  let lo = 0
-  let hi = Math.min(distance, cd)
-  if (baseDist(at(hi), unit.base, nearest, target.base) >= 0.01) lo = hi
-  else
-    for (let i = 0; i < 30; i++) {
-      const mid = (lo + hi) / 2
-      if (baseDist(at(mid), unit.base, nearest, target.base) >= 0.01) lo = mid
-      else hi = mid
-    }
-  const newLead = at(lo)
-  if (baseDist(newLead, unit.base, nearest, target.base) > ENGAGE + EPS) return null
+  const pose = chargeLead(game, unit, target, distance)
+  if (!pose) return null
+  const newLead = pose.lead
   const placed: Model[] = [newLead]
   const others = game.units.filter((o) => o.uid !== unit.uid && o.onField && alive(o))
   const free = (m: Model) =>
@@ -226,7 +207,6 @@ export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: 
     others.every((o) => o.models.every((n) => baseDist(m, unit.base, n, o.base) >= -CONTACT)) &&
     withinCohesion(unit, newLead, m) &&
     others.every((o) => o.side === unit.side || o.uid === target.uid || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE))
-  if (!free(newLead) && others.some((o) => o.models.some((n) => baseDist(newLead, unit.base, n, o.base) < -CONTACT))) return null
   const candidates: Model[] = []
   for (const n of target.models) {
     for (let k = 0; k < 36; k++) {

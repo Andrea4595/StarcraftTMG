@@ -991,3 +991,73 @@
   line-height: 1.5;
   opacity: 0.8;
 }
+
+.sim-only-pass {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sim-vp-breakdown {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.sim-vp-col {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 13px;
+}
+
+.sim-vp-col-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.sim-vp-col-head span {
+  font-weight: 400;
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.sim-vp-col-head b {
+  margin-left: auto;
+  color: var(--sim-ok);
+}
+
+.sim-vp-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sim-vp-col li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.sim-vp-col li.is-zero {
+  opacity: 0.6;
+}
+
+.sim-dice-end {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--sim-ok-bg);
+  font-size: 13px;
+}

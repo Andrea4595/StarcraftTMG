@@ -6,6 +6,10 @@ import { roach } from '../data/zerg/units/roach'
 import { hydralisk } from '../data/zerg/units/hydralisk'
 import { MISSION_CARDS } from '../data/scenario'
 import {
+  roundScore,
+  applyMarkerControl,
+  chargeNeed,
+  chargePlacement,
   cohesionOf,
   baseDist,
   baseOf,
@@ -50,7 +54,7 @@ const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const config: GameConfig = {
   board: { w: 24, h: 16 },
   markers: [{ n: 5, x: 12, y: 8 }],
-  mission: { name: frontlines.name, side: frontlines.sides.skirmish },
+  mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
   players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
 }
 
@@ -278,11 +282,15 @@ describe('교대 활성화와 패스 (8.2, 8.4.2)', () => {
     expect(g.turn).toBe('B')
     g = place(g, 'B-Roach', 18, 3)
     g = finishActivation(g, 'B-Roach')
+    // 남은 유닛이 없어도 저그에게 차례가 와서 직접 패스한다
+    expect(g.phase).toBe('movement')
+    expect(g.turn).toBe('B')
+    g = advance(pass(g, 'B'))
     expect(g.phase).toBe('assault')
     expect(g.firstPlayer).toBe('A')
-    // 테란은 전장에 유닛이 없어 공세 단계에 활성화할 유닛이 없다
+    // 테란은 전장에 유닛이 없어 활성화할 유닛이 없지만 차례는 받는다 (패스만 가능)
     expect(eligibleUnits(g, 'A')).toHaveLength(0)
-    expect(g.turn).toBe('B')
+    expect(g.turn).toBe('A')
   })
 })
 
@@ -361,5 +369,45 @@ describe('속도 (5.1)', () => {
     const m = getUnit(g, 'A-Marine')
     expect(speedOf(m)).toBe(4)
     expect(speedOf({ ...m, models: m.models.slice(0, 1) })).toBe(7)
+  })
+})
+
+describe('돌격 경로 (8.7.7, 8.5.3)', () => {
+  it('대표 모형은 적 모형을 넘어가지 못하고 돌아가며, 실제 경로 길이를 잰다', () => {
+    let g = setup()
+    const mar = getUnit(g, 'A-Marine')
+    // 테란 해병 6기를 가로로 빈틈없이 세워 벽을 만든다 (y = 7)
+    g = withModels(g, 'A-Marine', mar.models.map((m, i) => ({ ...m, x: 9.5 + i * 1.0, y: 7 })))
+    // 불곰 1기는 벽 바로 뒤 (y = 4)
+    const mrd = getUnit(g, 'A-Marauder')
+    g = withModels(g, 'A-Marauder', [{ ...mrd.models[0], x: 12, y: 4 }])
+    // 저글링 1기는 벽 앞 (y = 10)
+    const z = getUnit(g, 'B-Zergling')
+    g = withModels(g, 'B-Zergling', [{ ...z.models[0], x: 12, y: 10 }])
+    const zl = getUnit(g, 'B-Zergling')
+    const target = getUnit(g, 'A-Marauder')
+    const straight = Math.hypot(0, 6) - zl.r - target.r - 1
+    const need = chargeNeed(g, zl, target, 14)
+    expect(need).toBeGreaterThan(straight + 1)
+    const placed = chargePlacement(g, zl, target, 14)
+    expect(placed).not.toBeNull()
+    // 해병 벽의 교전 범위(1″) 안에서 끝나지 않는다
+    const wall = getUnit(g, 'A-Marine')
+    for (const m of placed!) for (const n of wall.models) expect(Math.hypot(m.x - n.x, m.y - n.y) - zl.r - wall.r).toBeGreaterThanOrEqual(1 - 1e-6)
+  })
+})
+
+describe('승점 획득 (8.9.2, 최전선)', () => {
+  it('1라운드는 파괴한 인구수만, 2라운드부터 점령 마커 1점 + 이번 라운드에 빼앗으면 2점 더', () => {
+    let g = setup()
+    g = { ...g, round: 1, markerControl: { 5: 'A' } }
+    expect(roundScore(g).total).toEqual({ A: 0, B: 0 })
+    g = { ...g, round: 2 }
+    expect(roundScore(g).total.A).toBe(1)
+    // B가 이번 라운드에 A에게서 빼앗음
+    g = applyMarkerControl({ ...g, markerControl: { 5: 'A' } }, [{ n: 5, totals: { A: 0, B: 1 }, contest: [], before: 'A', after: 'B' }])
+    const s = roundScore(g)
+    expect(s.total).toEqual({ A: 0, B: 3 })
+    expect(s.manual).toBe(false)
   })
 })

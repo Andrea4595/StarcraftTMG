@@ -80,7 +80,13 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
   const localize = useLocalize()
   const attacker = getUnit(game, roll.attacker)
   const target = getUnit(game, roll.target)
-  const steps: Step[] = ['cards', 'hit', ...(roll.kind === 'impact' ? [] : (['surge'] as Step[])), 'defense', 'evade', 'damage']
+  // 필요한 단계만 보여 준다: 남은 주사위가 없으면 거기서 공격이 끝난다
+  const steps: Step[] = ['cards', 'hit']
+  if (roll.hits > 0 && roll.kind !== 'impact' && roll.surge) steps.push('surge')
+  if (roll.defDice.length > 0) steps.push('defense')
+  if (roll.evade && roll.evade.dice.length > 0) steps.push('evade')
+  if (roll.damageDice > 0) steps.push('damage')
+  const num = (s: Step) => steps.indexOf(s)
   const [stepIndex, setStepIndex] = useState(0)
   const actionsRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -88,7 +94,6 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
     const to = window.setTimeout(() => actionsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), ROLL_MS + 350)
     return () => window.clearTimeout(to)
   }, [stepIndex])
-  const step = steps[stepIndex]
   const reached = (s: Step) => steps.indexOf(s) <= stepIndex && steps.includes(s)
 
   const sortedHits = roll.hitDice.filter((v) => v >= roll.hitTarget).sort((a, b) => b - a)
@@ -103,14 +108,25 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
   const name = (u: typeof attacker) => localize(u.card.name)
   const weaponName = roll.weapon ? localize(roll.weapon.name) : roll.impact ? localize(roll.impact.name) : ''
 
-  const nextLabel: Record<Step, string> = {
-    cards: roll.kind === 'impact' ? t('충격 굴림', 'Impact roll') : t('명중 굴림', 'Hit roll'),
-    hit: roll.kind === 'impact' ? t('방어 굴림 →', 'Armour roll →') : t('상성 →', 'Surge →'),
-    surge: t('방어 굴림 →', 'Armour roll →'),
-    defense: t('회피 →', 'Evade →'),
-    evade: t('피해 →', 'Damage →'),
-    damage: t('피해 적용', 'Apply damage'),
+  const stepLabel: Record<Step, string> = {
+    cards: '',
+    hit: roll.kind === 'impact' ? t('충격 굴림', 'Impact roll') : t('명중 굴림', 'Hit roll'),
+    surge: t('상성 →', 'Surge →'),
+    defense: t('방어 굴림 →', 'Armour roll →'),
+    evade: t('회피 굴림 →', 'Evade roll →'),
+    damage: t('피해 →', 'Damage →'),
   }
+  const last = stepIndex === steps.length - 1
+  const nextText = last ? (roll.totalDamage > 0 ? t('피해 적용', 'Apply damage') : t('공격 끝내기', 'End attack')) : stepLabel[steps[stepIndex + 1]]
+  /** 끝난 이유 (피해 단계까지 가지 않을 때) */
+  const endNote =
+    roll.damageDice > 0
+      ? null
+      : roll.hits === 0
+        ? t('명중한 주사위가 없어 공격이 여기서 끝나요.', 'No hits, so the attack ends here.')
+        : roll.evade && roll.evade.dice.length > 0
+          ? t('모든 피해 주사위를 회피해서 공격이 여기서 끝나요.', 'Every damage die was evaded, so the attack ends here.')
+          : t('모든 방어 주사위로 막아서 공격이 여기서 끝나요.', 'Every die was saved, so the attack ends here.')
 
   const hpText = target.card.stat.hp
   const killedAll = roll.removed >= target.models.length
@@ -161,7 +177,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
       {reached('hit') && (
         <section className="sim-step">
           <div className="sim-step-head">
-            <span className="sim-step-num">1</span>
+            <span className="sim-step-num">{num('hit')}</span>
             {roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll')}
             <em>{t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
           </div>
@@ -193,7 +209,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
       {reached('surge') && (
         <section className="sim-step">
           <div className="sim-step-head">
-            <span className="sim-step-num">2</span>
+            <span className="sim-step-num">{num('surge')}</span>
             {t('상성', 'Surge')}
             <em>
               {roll.surge
@@ -231,7 +247,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
       {reached('defense') && (
         <section className="sim-step">
           <div className="sim-step-head">
-            <span className="sim-step-num">{roll.kind === 'impact' ? 2 : 3}</span>
+            <span className="sim-step-num">{num('defense')}</span>
             {t('방어 굴림', 'Armour roll')}
             <em>{t(`${name(target)} 방어 ${target.card.stat.arm} · 이상이면 막음`, `${name(target)} ARM ${target.card.stat.arm} · that or more saves`)}</em>
           </div>
@@ -250,7 +266,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
       {reached('evade') && (
         <section className="sim-step">
           <div className="sim-step-head">
-            <span className="sim-step-num">{roll.kind === 'impact' ? 3 : 4}</span>
+            <span className="sim-step-num">{num('evade')}</span>
             {t('회피 굴림', 'Evade roll')}
             <em>{roll.evade ? t(`회피 ${target.card.stat.eva}`, `EVA ${target.card.stat.eva}`) : t('건너뜀', 'skipped')}</em>
           </div>
@@ -274,7 +290,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
       {reached('damage') && (
         <section className="sim-step">
           <div className="sim-step-head">
-            <span className="sim-step-num">{roll.kind === 'impact' ? 4 : 5}</span>
+            <span className="sim-step-num">{num('damage')}</span>
             {t('피해', 'Damage')}
             <em>
               {t(`피해 주사위 × 피해 ${roll.damagePer}`, `damage dice × Damage ${roll.damagePer}`)}
@@ -319,15 +335,16 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
+      {last && endNote && <p className="sim-dice-end sim-reveal">{endNote}</p>}
       <div className="sim-dice-actions" ref={actionsRef}>
         <button
           type="button"
           className="btn sim-primary"
-          onClick={() => (stepIndex === steps.length - 1 ? onDone() : setStepIndex(stepIndex + 1))}
+          onClick={() => (last ? onDone() : setStepIndex(stepIndex + 1))}
         >
-          {nextLabel[step]}
+          {nextText}
         </button>
-        {step !== 'damage' && (
+        {!last && (
           <button type="button" className="btn" onClick={() => setStepIndex(steps.length - 1)}>
             {t('결과까지', 'Skip to result')}
           </button>

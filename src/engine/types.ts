@@ -57,7 +57,8 @@ export interface Player {
 export interface GameConfig {
   board: { w: number; h: number }
   markers: MissionMarker[]
-  mission: { name: Rule; side: MissionSide }
+  /** id: 임무 카드 id (승점 자동 계산에 쓴다) */
+  mission: { id?: string; name: Rule; side: MissionSide }
   players: Record<Side, Player>
 }
 
@@ -82,6 +83,8 @@ export interface Game {
   passed: Side[]
   /** 임무 마커 번호 → 점령한 쪽 (한 번 점령하면 다시 중립이 되지 않는다, 8.9.1) */
   markerControl: Record<number, Side | null>
+  /** 이번 라운드 점령 결정 결과 (점령 전 → 후). '이번 라운드에 빼앗은 마커' 계산에 쓴다 */
+  lastControl?: { n: number; before: Side | null; after: Side | null }[]
   vp: Record<Side, number>
   log: LogEntry[]
 }

@@ -81,7 +81,7 @@ export function buildConfig(s: SetupState, raceName: (id: string) => string): Ga
   return {
     board: preset.board,
     markers: preset.markers,
-    mission: { name: mission.name, side: mission.sides[s.scale] },
+    mission: { id: mission.id, name: mission.name, side: mission.sides[s.scale] },
     players: { A: { name: raceName(s.races.A), race: race(s.races.A) }, B: { name: raceName(s.races.B), race: race(s.races.B) } },
   }
 }

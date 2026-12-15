@@ -21,7 +21,6 @@ import {
   clampMove,
   currentSupply,
   d6,
-  destroyedSupply,
   disengagePenaltyApplies,
   eligibleUnits,
   engagedWith,
@@ -42,6 +41,7 @@ import {
   rollCharge,
   rollImpact,
   scoreRound,
+  roundScore,
   speedOf,
   startFirstRound,
   supplyLimit,
@@ -615,8 +615,7 @@ export function SimulatorApp() {
           className="btn sim-primary"
           onClick={() => {
             const next = applyMarkerControl(g, markers)
-            const gain = { A: destroyedSupply(next, 'A').reduce((s, x) => s + x.from - x.to, 0), B: destroyedSupply(next, 'B').reduce((s, x) => s + x.from - x.to, 0) }
-            setVpGain(gain)
+            setVpGain(roundScore(next).total)
             setGame(next)
           }}
         >
@@ -626,6 +625,7 @@ export function SimulatorApp() {
     )
   } else if (g.phase === 'vp' && vpGain) {
     const lines = localize(g.config.mission.side.scoring).split('\n')
+    const score = roundScore(g)
     panel = (
       <div className="sim-panel-body">
         <h3>
@@ -640,21 +640,27 @@ export function SimulatorApp() {
             <p key={i}>{l}</p>
           ))}
         </div>
-        <ul className="sim-vp-facts">
+        <div className="sim-vp-breakdown">
           {(['A', 'B'] as Side[]).map((s) => {
-            const ds = destroyedSupply(g, s)
+            const mine = score.lines.filter((l) => l.side === s)
             return (
-              <li key={s}>
-                {side(s)} {t('파괴한 적 인구수', 'enemy supply destroyed')}:{' '}
-                {ds.length ? ds.map((d) => `${localize(d.unit.card.name)} ${d.from}→${d.to}`).join(', ') : t('없음', 'none')}
-              </li>
+              <div key={s} className="sim-vp-col">
+                <div className="sim-vp-col-head">
+                  {side(s)} <span>{t(s === 'A' ? '청색' : '적색', s === 'A' ? 'Blue' : 'Red')}</span>
+                  <b>+{score.total[s]}</b>
+                </div>
+                <ul>
+                  {mine.map((l, i) => (
+                    <li key={i} className={l.vp ? '' : 'is-zero'}>
+                      <span>{lang === 'en' ? l.en : l.ko}</span>
+                      <b>+{l.vp}</b>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )
           })}
-          <li>
-            {t('점령 중인 마커', 'Controlled markers')}:{' '}
-            {g.config.markers.map((m) => `${m.n}=${g.markerControl[m.n] ? sideName(g.markerControl[m.n]!) : t('중립', 'neutral')}`).join(', ')}
-          </li>
-        </ul>
+        </div>
         <div className="sim-vp-steppers">
           {(['A', 'B'] as Side[]).map((s) => (
             <div key={s} className="sim-stepper">
@@ -669,7 +675,11 @@ export function SimulatorApp() {
             </div>
           ))}
         </div>
-        <p className="sim-help">{t('파괴한 인구수만 미리 채웠어요. 마커 점수는 임무 카드를 보고 더하세요.', 'Destroyed supply is pre-filled. Add marker points from the mission card.')}</p>
+        <p className="sim-help">
+          {score.manual
+            ? t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 임무 카드를 보고 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself from the mission card.')
+            : t('임무 카드대로 계산해 채웠어요. 다른 효과가 있으면 직접 고치세요. 마커 색: 1·3 적색, 2·4 청색, 5 중립.', 'Filled in from the mission card. Adjust if other effects apply. Marker colours: 1·3 red, 2·4 blue, 5 neutral.')}
+        </p>
         <button
           type="button"
           className="btn sim-primary"
@@ -722,7 +732,15 @@ export function SimulatorApp() {
         <p className="sim-help">
           {lang === 'en' ? help.en : help.ko} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
         </p>
-        {myTurn && !sel && (
+        {myTurn && eligible.length === 0 && (
+          <p className="sim-only-pass">
+            {t(
+              '이번 단계에 활성화할 유닛이 남지 않았어요. 차례는 돌아오지만 패스만 할 수 있어요. 패스하면 상대가 남은 유닛을 이어서 활성화해요.',
+              'You have no units left to activate this phase. You still get your turn, but can only pass. After you pass, your opponent activates their remaining units in a row.',
+            )}
+          </p>
+        )}
+        {myTurn && !sel && eligible.length > 0 && (
           <div className="sim-unit-chips">
             {eligible.map((u) => (
               <button key={u.uid} type="button" className="btn sim-chip" onClick={() => onTapUnit(u.uid)}>
@@ -754,10 +772,10 @@ export function SimulatorApp() {
               {t('선택 취소', 'Deselect')}
             </button>
           )}
-          {myTurn && g.phase !== 'combat' && (
+          {myTurn && (g.phase !== 'combat' || eligible.length === 0) && (
             <button
               type="button"
-              className="btn"
+              className={`btn ${eligible.length === 0 ? 'sim-primary' : ''}`}
               onClick={() => {
                 setGame(advance(pass(g, turnSide)))
                 clearSelection()

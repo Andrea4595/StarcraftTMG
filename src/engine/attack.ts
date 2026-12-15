@@ -44,7 +44,7 @@ export function chargeProblem(game: Game, unit: Unit, target: Unit): { ko: strin
   if (isEngaged(game, unit)) return { ko: '교전 중인 유닛은 돌격할 수 없어요.', en: 'An Engaged unit cannot Charge.' }
   if (!hasTag(unit, 'Ground') || !hasTag(target, 'Ground')) return { ko: '돌격은 지상 유닛끼리만 해요.', en: 'Only Ground units charge Ground units.' }
   if (!target.onField || !alive(target)) return { ko: '전장에 없어요.', en: 'Not on the battlefield.' }
-  if (chargeNeed(unit, target) > speedOf(unit) + 6) return { ko: '속도 + 6보다 멀어 닿을 수 없어요.', en: 'Farther than Speed + 6.' }
+  if (chargeNeed(game, unit, target, speedOf(unit) + 6) > speedOf(unit) + 6) return { ko: "속도 + 6 안에 닿는 길이 없어요 (모형은 돌아가야 해요).", en: "No path within Speed + 6 (models must go around)." }
   return null
 }
 
@@ -92,7 +92,10 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng): AttackRoll 
     const dice = Array.from({ length: damageDice }, () => d6(rng))
     evade = { target: t, dice }
     damageDice -= dice.filter((v) => v >= t).length
-    evadeReason = { ko: '대상이 교전 중이라 원거리 공격 피해에 회피 굴림을 해요.', en: 'The target is Engaged, so it may Evade Ranged damage.' }
+    evadeReason = {
+      ko: `왜 회피할 수 있나요? 대상이 교전 중인 상태에서 원거리 공격으로 피해를 입으려 하면 회피 굴림을 해요 (8.7.4 4단계). 남은 피해 주사위마다 굴려 ${target.card.stat.eva} 이상이면 그 피해를 피해요.`,
+      en: `Why Evade? A target that is Engaged and about to take damage from a Ranged Attack makes an Evade Roll (8.7.4 step 4). Roll each damage die; ${target.card.stat.eva} or more avoids it.`,
+    }
   } else if (head.kind === 'ranged') {
     evadeReason = { ko: '대상이 교전 중이 아니고 회피를 주는 능력도 없어 회피 굴림을 하지 않아요.', en: 'Not Engaged and no ability grants Evade, so no Evade Roll.' }
   } else {
@@ -211,7 +214,7 @@ export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rn
   const target = getUnit(game, targetId)
   const die = d6(rng)
   const distance = speedOf(unit) + die
-  const need = chargeNeed(unit, target)
+  const need = chargeNeed(game, unit, target, speedOf(unit) + 6)
   const models = distance + 1e-6 >= need ? chargePlacement(game, unit, target, distance) : null
   return { unit: unitId, target: targetId, die, distance, need, success: !!models, models }
 }
