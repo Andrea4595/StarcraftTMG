@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-15',
     items: [
+      { ko: '로스터 목록 창에서 종족별로 골라 보고, 이름·메모로 찾을 수 있음', en: 'The roster list window can now filter by race and search by name or memo' },
       { ko: '키워드 창에 그 키워드가 나오는 유닛·카드를 전 종족에서 모아 보여 줌 (누르면 카드 상세)', en: 'Keyword windows now list every unit and card (all races) where the keyword appears; tap one to see the card' },
       { ko: '상단 검색에서 능력·무기 이름도 찾아, 카드별 설명을 바로 볼 수 있음', en: "Top search now finds ability and weapon names, showing each card's own text" },
       { ko: '게임 화면 머리줄 ⚠ 버튼: 내 로스터와 상대의 반응형 능력, 라운드·단계 시점 효과, 은신·잠복 유닛을 모아 보기', en: 'New ⚠ button in the play mode header: reactions, timed effects and Hidden/Burrowed units for your roster and your opponent' },
