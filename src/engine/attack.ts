@@ -114,8 +114,9 @@ export function rollAttack(game: Game, attackerId: string, targetId: string, wea
   const hitTarget = parseTarget(weapon.stat.hit) ?? 4
   const hitDice = Array.from({ length: models * perModel }, () => d6(rng))
   const hits = hitDice.filter((v) => v >= hitTarget).length
-  const s = rollSurge(weapon.stat.sDie, rng)
-  const applies = !!s && weapon.stat.surge.some((tag) => hasTag(target, tag))
+  // 상성 유형이 대상 분류와 맞을 때만 상성 주사위를 굴린다
+  const applies = weapon.stat.surge.some((tag) => hasTag(target, tag))
+  const s = applies ? rollSurge(weapon.stat.sDie, rng) : null
   const pierce = pierceDamage(weapon, target)
   return finish(
     game,

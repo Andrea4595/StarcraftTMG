@@ -1355,3 +1355,47 @@
   font-weight: 700;
   pointer-events: none;
 }
+
+/* 주사위 단계마다 지금 보는 무기·스탯 값 강조 */
+.sim-hl-roa .card-weapon-thead th:nth-child(4),
+.sim-hl-roa .card-weapon-main-row > td:nth-child(4),
+.sim-hl-roa .card-weapon-stack-label-row > td:nth-child(4),
+.sim-hl-hit .card-weapon-thead th:nth-child(5),
+.sim-hl-hit .card-weapon-main-row > td:nth-child(5),
+.sim-hl-hit .card-weapon-stack-label-row > td:nth-child(5),
+.sim-hl-surge .card-weapon-thead th:nth-child(6),
+.sim-hl-surge .card-weapon-main-row > td:nth-child(6),
+.sim-hl-surge .card-weapon-stack-label-row > td:nth-child(6),
+.sim-hl-sdie .card-weapon-thead th:nth-child(7),
+.sim-hl-sdie .card-weapon-main-row > td:nth-child(7),
+.sim-hl-sdie .card-weapon-stack-label-row > td:nth-child(7),
+.sim-hl-dmg .card-weapon-thead th:nth-child(8),
+.sim-hl-dmg .card-weapon-main-row > td:nth-child(8),
+.sim-hl-dmg .card-weapon-stack-label-row > td:nth-child(8),
+.sim-hl-kw .card-weapon-thead th:nth-child(9),
+.sim-hl-kw .card-weapon-main-row > td:nth-child(9),
+.sim-hl-kw .card-weapon-stack-label-row > td:nth-child(9) {
+  background: color-mix(in srgb, #facc15 28%, transparent);
+  color: var(--text);
+  font-weight: 800;
+}
+
+.sim-hl-shld .card-statboxes > .card-statbox:nth-child(1),
+.sim-hl-eva .card-statboxes > .card-statbox:nth-child(3),
+.sim-hl-arm .card-statboxes > .card-statbox:nth-child(4),
+.sim-hl-hp .card-statboxes > .card-statbox:nth-child(5) {
+  outline: 2px solid #facc15;
+  outline-offset: -2px;
+  background: color-mix(in srgb, #facc15 18%, transparent);
+}
+
+.sim-hl-tags .sim-mini-card-tags {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, #facc15 28%, transparent);
+  font-weight: 800;
+}
+
+.sim-hl-kw .card-weapon-stack-keyword-row td {
+  background: color-mix(in srgb, #facc15 28%, transparent);
+}
