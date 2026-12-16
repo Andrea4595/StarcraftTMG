@@ -39,8 +39,11 @@ export const isFlying = (u: Unit) => hasTag(u, 'Flying')
 export const speedOf = (u: Unit) => {
   const s = u.card.stat.spd
   if (!s) return 0
-  return u.models.length === 1 ? s.move + s.cohesion : s.move
+  const base = u.models.length === 1 ? s.move + s.cohesion : s.move
+  return Math.max(0, base + modOf(u, 'spd'))
 }
+/** 강화·약화 합계. 값 특성(속도)은 강화 +, 약화 -. 목표 수치(명중·방어)는 호출하는 쪽에서 부호를 바꾼다 */
+export const modOf = (u: Unit, stat: 'spd' | 'hit' | 'arm') => (u.mods ?? []).filter((m) => m.stat === stat).reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
 /** 수평 대형 거리 (4.4): 기본 3″, 분대(Squadron) 능력이 있으면 4″ */
 export const cohesionOf = (u: Unit) => u.card.stat.spd?.cohesion ?? 3
 

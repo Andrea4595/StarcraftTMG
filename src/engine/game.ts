@@ -1,5 +1,5 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
-import type { Ability, Squad, UnitCard, WeaponProfile } from '../types'
+import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
 import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
@@ -40,7 +40,7 @@ function withUpgrades(card: UnitCard, upgrades: UnitSetup['upgrades'] = []): { c
 
 let modelSeq = 1
 
-export function newGame(config: GameConfig, setup: UnitSetup[]): Game {
+export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<Record<Side, TacticalCard[]>>): Game {
   const count: Record<string, number> = {}
   const units: Unit[] = setup.map(({ side, card: baseCard, models, upgrades }) => {
     const { card, weaponModels } = withUpgrades(baseCard, upgrades)
@@ -75,6 +75,12 @@ export function newGame(config: GameConfig, setup: UnitSetup[]): Game {
     markerControl: Object.fromEntries(config.markers.map((m) => [m.n, null])),
     vp: { A: 0, B: 0 },
     log: [],
+    cards: {
+      A: (cards?.A ?? []).map((card, i) => ({ key: `A-${card.id}-${i}`, card, ready: true })),
+      B: (cards?.B ?? []).map((card, i) => ({ key: `B-${card.id}-${i}`, card, ready: true })),
+    },
+    actSeq: 0,
+    reactedAt: {},
   }
 }
 
@@ -163,7 +169,7 @@ export function advance(game: Game, justActed?: Side): Game {
   const g = game
   if (g.passed.length === 2) return nextPhase(g)
   const want = justActed ? other(justActed) : g.turn
-  return { ...g, turn: g.passed.includes(want) ? other(want) : want }
+  return { ...g, turn: g.passed.includes(want) ? other(want) : want, actSeq: (g.actSeq ?? 0) + 1 }
 }
 
 function nextPhase(game: Game): Game {
@@ -326,8 +332,10 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
     rolloff = { A: a, B: b }
     first = a > b ? 'A' : 'B'
   }
-  const units = game.units.map((u) => ({ ...u, roundStartSupply: currentSupply(u), disengaged: false, activated: false }))
-  const g = startPhase({ ...game, round: game.round + 1, units }, 'movement', first)
+  // 정리 및 갱신 (8.9.5): 라운드 종료까지인 효과를 지우고, 소모한 카드를 다시 준비 상태로
+  const units = game.units.map((u) => ({ ...u, roundStartSupply: currentSupply(u), disengaged: false, activated: false, mods: undefined, reactionsUsed: undefined }))
+  const cards = game.cards && { A: game.cards.A.map((c) => ({ ...c, ready: true })), B: game.cards.B.map((c) => ({ ...c, ready: true })) }
+  const g = startPhase({ ...game, round: game.round + 1, units, cards }, 'movement', first)
   return { game: advance(g), rolloff }
 }
 

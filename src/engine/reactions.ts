@@ -1,0 +1,583 @@
+/**
+ * 반응형 능력 (기본 규칙서 2.7.3, 10.4, 10.5). 정해진 순간(트리거)이 오면 그때 쓸 수 있는 반응을 모두 모은다.
+ * - 이름별로 유닛당 라운드에 한 번 (REPEATABLE 제외), 플레이어당 활성화마다 한 번
+ * - 비용은 준비된 카드를 소모해 낸다 (10.5.1). 카드에 적힌 반응은 그 카드를 소모한다 (10.5.2)
+ * - 같은 순간에 둘 다 쓰려 하면 활성 플레이어가 먼저 (10.4)
+ * - 반응 불가(INSTANT) 무기 공격에는 적이 반응할 수 없다 (11장)
+ * 사람 쪽은 화면이 쓸지 묻고, 자동 상대는 weight(전술적 이득)로 무작위로 고른다.
+ */
+import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
+import { applyDirectDamage, hasKeyword, rangedTargetProblem } from './attack'
+import { expectedDamage } from './ai'
+import { addLog, getUnit, other, updateUnit } from './game'
+import { alive, baseDist, hasTag, speedOf, unitDist } from './geometry'
+import { parseTarget } from '../roster/combatCalc'
+import type { AttackMods, AttackRoll, CardState, ChargeRoll, Game, ImpactAbility, Rng, Side, Unit, UnitMod } from './types'
+import { chargeNeed } from './charge'
+
+export type Trigger =
+  /** 공격 선언·대상 지정 (원거리: 사격 선언, 근접: 근접 공격 선언) */
+  | { kind: 'targeted'; attack: 'ranged' | 'melee'; attacker: string; target: string; weapon: WeaponProfile }
+  /** 방어 굴림 직전 */
+  | { kind: 'beforeArmour'; roll: AttackRoll }
+  /** 회피 굴림 직전 */
+  | { kind: 'beforeEvade'; roll: AttackRoll }
+  /** 피해를 받을 때 (배분 전) */
+  | { kind: 'damage'; roll: AttackRoll }
+  /** 공격을 모두 처리한 직후 */
+  | { kind: 'attackDone'; roll: AttackRoll; removed: number }
+  /** 유닛의 현재 인구수가 줄었을 때 */
+  | { kind: 'supplyReduced'; unit: string }
+  /** 돌격 선언 */
+  | { kind: 'chargeDeclared'; unit: string; target: string }
+  /** 돌격 거리 주사위를 굴린 뒤 */
+  | { kind: 'chargeRolled'; roll: ChargeRoll }
+  /** 돌격 성공 직후 */
+  | { kind: 'chargeDone'; unit: string; target: string }
+  /** 약화 효과를 받을 때 */
+  | { kind: 'debuffed'; unit: string }
+
+export interface ReactionEffect {
+  /** 공격 계산에 더할 것 */
+  mods?: AttackMods
+  /** 공격 대상을 바꾼다 (영웅의 결의) */
+  redirect?: string
+  /** 돌격 거리 */
+  charge?: { bonus?: number; extraDie?: true }
+  /** 유닛에 강화·약화를 붙인다 */
+  addMod?: { unit: string; mod: UnitMod }
+  /** 약화를 모두 지운다 */
+  cleanse?: string
+  /** 충격 굴림을 한 번 더 */
+  impact?: { unit: string; target: string; impact: ImpactAbility }
+  /** 다른 유닛이 바로 피해를 받는다 (희생) */
+  directDamage?: { unit: string; amount: number }
+  /** 소모한 비고유 카드 한 장을 준비 상태로 */
+  readyCard?: true
+  /** 이 유닛을 활성화한 것으로 친다 (광신의 일격) */
+  activate?: string
+}
+
+export interface ReactionOption {
+  /** 같은 목록 안에서 고유 */
+  id: string
+  side: Side
+  ability: RuleAbility
+  /** 능력이 적힌 유닛(uid) 또는 카드(key) */
+  unit?: string
+  card?: string
+  sourceName: Rule
+  /** 자원 비용 (카드 능력은 그 카드를 소모) */
+  cost: number
+  /** 효과를 받는 유닛 (화면 안내) */
+  about?: string
+  /** 한 줄 설명 */
+  summary: Rule
+  effect: ReactionEffect
+  /** 자동 상대의 가중치 (전술적 이득) */
+  weight: number
+}
+
+const pAtLeast = (t: number) => (t >= 7 ? 0 : t <= 1 ? 1 : (7 - t) / 6)
+const repeatable = (a: RuleAbility) => /REPEATABLE/.test(a.rule.en)
+
+/** 트리거가 공격이면 공격하는 쪽 */
+function attackerSide(game: Game, trig: Trigger): Side | null {
+  switch (trig.kind) {
+    case 'targeted':
+      return getUnit(game, trig.attacker).side
+    case 'beforeArmour':
+    case 'beforeEvade':
+    case 'damage':
+    case 'attackDone':
+      return getUnit(game, trig.roll.attacker).side
+    default:
+      return null
+  }
+}
+
+function weaponOf(trig: Trigger): WeaponProfile | null {
+  if (trig.kind === 'targeted') return trig.weapon
+  if (trig.kind === 'beforeArmour' || trig.kind === 'beforeEvade' || trig.kind === 'damage') return trig.roll.weapon
+  return null
+}
+
+/** 준비된 카드의 자원 합 (카드 능력을 쓰는 그 카드는 뺀다) */
+export function resourcesReady(game: Game, side: Side, except?: string): number {
+  return (game.cards?.[side] ?? []).filter((c) => c.ready && c.key !== except).reduce((n, c) => n + c.card.resource, 0)
+}
+
+/**
+ * 비용을 낼 카드를 고른다 (10.5.1): 남는 자원이 가장 적게. 같으면 반응·능력이 적힌 카드를 아낀다.
+ * 낼 수 없으면 null
+ */
+export function chooseCards(game: Game, side: Side, cost: number, except?: string): CardState[] | null {
+  if (cost <= 0) return []
+  const ready = (game.cards?.[side] ?? []).filter((c) => c.ready && c.key !== except && c.card.resource > 0)
+  let best: { set: CardState[]; waste: number; keep: number } | null = null
+  const n = Math.min(ready.length, 12)
+  for (let mask = 1; mask < 1 << n; mask++) {
+    const set = ready.filter((_, i) => mask & (1 << i))
+    const sum = set.reduce((a, c) => a + c.card.resource, 0)
+    if (sum < cost) continue
+    const waste = sum - cost
+    const keep = set.filter((c) => c.card.cardAbilities.length > 0).length
+    if (!best || waste < best.waste || (waste === best.waste && (set.length < best.set.length || (set.length === best.set.length && keep < best.keep))))
+      best = { set, waste, keep }
+  }
+  return best?.set ?? null
+}
+
+/** 카드 상태를 바꾼다 */
+function setCards(game: Game, side: Side, keys: string[], ready: boolean): Game {
+  if (!game.cards) return game
+  return { ...game, cards: { ...game.cards, [side]: game.cards[side].map((c) => (keys.includes(c.key) ? { ...c, ready } : c)) } }
+}
+
+const friendlies = (game: Game, side: Side) => game.units.filter((u) => u.side === side && u.onField && alive(u))
+
+/** 유닛의 반응형 능력 (사용 가능 여부는 따로 본다) */
+function unitReactions(unit: Unit): RuleAbility[] {
+  return unit.card.abilities.filter((a): a is RuleAbility => a.kind === 'rule' && a.type === 'Reaction')
+}
+function cardReactions(card: TacticalCard): RuleAbility[] {
+  return card.cardAbilities.filter((a) => a.type === 'Reaction')
+}
+
+const PHASE_OF: Record<string, string> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
+
+/** 능력 하나가 이 트리거에 쓸 수 있는 선택지 (조건이 맞지 않으면 빈 목록) */
+type Handler = (ctx: { game: Game; side: Side; trig: Trigger; unit?: Unit; card?: CardState; ability: RuleAbility }) => Omit<ReactionOption, 'id' | 'side' | 'ability' | 'unit' | 'card' | 'sourceName' | 'cost'>[]
+
+const nm = (u: Unit) => u.card.name
+
+/** 원거리·근접 공격의 기대 피해 (가중치용) */
+function attackExpect(game: Game, trig: Extract<Trigger, { kind: 'targeted' }>): number {
+  return expectedDamage(game, getUnit(game, trig.attacker), getUnit(game, trig.target), trig.weapon, trig.attack)
+}
+
+/** 방어 굴림 앞 반응: 강인함·경감 카드 */
+function armourCard(test: (u: Unit) => boolean, tough: number, dodge: number, needShield = false): Handler {
+  return ({ game, side, trig }) => {
+    if (trig.kind !== 'beforeArmour') return []
+    const target = getUnit(game, trig.roll.target)
+    if (target.side !== side || !test(target) || (needShield && !target.shielded)) return []
+    const toArmour = trig.roll.hits - trig.roll.surged
+    const useful = (tough > 0 && toArmour > 0) || (dodge > 0 && trig.roll.surged > 0)
+    if (!useful) return []
+    const pFail = 1 - pAtLeast(trig.roll.armTarget)
+    const saved = Math.min(tough, toArmour * pFail) + Math.min(dodge, trig.roll.surged) * (1 - pFail)
+    const parts: string[] = []
+    const partsEn: string[] = []
+    if (tough) {
+      parts.push(`강인함(${tough})`)
+      partsEn.push(`TOUGH (${tough})`)
+    }
+    if (dodge) {
+      parts.push(`경감(${dodge})`)
+      partsEn.push(`DODGE (${dodge})`)
+    }
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}: 이번 방어 굴림에 ${parts.join('·')}`, en: `${target.card.name.en}: ${partsEn.join(' and ')} for this Armour Roll` },
+        effect: { mods: { tough: tough || undefined, dodge: dodge || undefined } },
+        weight: saved * trig.roll.damagePer,
+      },
+    ]
+  }
+}
+
+/** 피해 감소 반응 */
+function damageReduce(roll: AttackRoll, reduce: number): number {
+  return Math.min(reduce, roll.totalDamage)
+}
+
+const HANDLERS: Record<string, Handler> = {
+  /* ── 공격 대상이 될 때 ── */
+  'Improved Barrier': ({ game, trig, unit }) => {
+    if (trig.kind !== 'targeted' || !unit || trig.target !== unit.uid || !unit.shielded || trig.weapon.stat.dmg <= 1) return []
+    const exp = attackExpect(game, trig)
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: `이번 공격의 무기 피해를 최대 1로`, en: 'Attacking weapon Damage counts as at most 1' },
+        effect: { mods: { damageCap: 1 } },
+        weight: exp * (1 - 1 / trig.weapon.stat.dmg),
+      },
+    ]
+  },
+  'Prophetic Vision': ({ game, trig, unit }) => {
+    if (trig.kind !== 'targeted' || !unit || trig.target !== unit.uid) return []
+    // 회피 굴림을 할 때만 의미가 있다 (교전 중인 대상에 원거리 공격)
+    if (!(trig.attack === 'ranged' && engagedNow(game, unit))) return []
+    const base = parseTarget(unit.card.stat.eva) ?? 7
+    if (base <= 4) return []
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: '이번 공격에 회피 4+ (보정 없음)', en: 'Evade 4+ against this attack (unmodified)' },
+        effect: { mods: { evade: { fixed: 4 } } },
+        weight: attackExpect(game, trig) * (pAtLeast(4) - pAtLeast(base)),
+      },
+    ]
+  },
+  Hallucination: ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'targeted' || !unit || trig.attack !== 'ranged') return []
+    const target = getUnit(game, trig.target)
+    if (target.side !== side || unitDist(unit, target) > 4 + 1e-6 || engagedNow(game, target)) return []
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}: 이번 공격에 회피 굴림`, en: `${target.card.name.en} may Evade this attack` },
+        effect: { mods: { evade: { allowed: true } } },
+        weight: attackExpect(game, trig) * pAtLeast(parseTarget(target.card.stat.eva) ?? 7),
+      },
+    ]
+  },
+  "Hierarch's Stand": ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'targeted' || !unit || trig.attack !== 'ranged') return []
+    const target = getUnit(game, trig.target)
+    if (target.side !== side || target.uid === unit.uid || unitDist(unit, target) > 8 + 1e-6) return []
+    const attacker = getUnit(game, trig.attacker)
+    if (rangedTargetProblem(game, attacker, unit, trig.weapon)) return []
+    const before = attackExpect(game, trig)
+    const after = expectedDamage(game, attacker, unit, trig.weapon, 'ranged') * (1 - pAtLeast(parseTarget(unit.card.stat.eva) ?? 7))
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `공격을 ${unit.card.name.ko}에게 돌리고 회피 굴림`, en: `Redirect to ${unit.card.name.en}, who may Evade` },
+        effect: { redirect: unit.uid, mods: { evade: { allowed: true } } },
+        weight: Math.max(0, before / Math.max(1, target.card.stat.hp) - after / Math.max(1, unit.card.stat.hp)),
+      },
+    ]
+  },
+  'Debilitating Saliva': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'targeted' || !unit || trig.attack !== 'ranged') return []
+    const attacker = getUnit(game, trig.attacker)
+    if (attacker.side === side || unitDist(unit, attacker) > 8 + 1e-6) return []
+    return [
+      {
+        about: attacker.uid,
+        summary: { ko: `${attacker.card.name.ko}의 원거리 무기에 명중(1) 약화`, en: `DEBUFF Hit (1) on ${attacker.card.name.en}'s Ranged Weapons` },
+        effect: { addMod: { unit: attacker.uid, mod: { stat: 'hit', x: 1, debuff: true, name: { ko: '쇠약 타액', en: 'Debilitating Saliva' } } } },
+        weight: attackExpect(game, trig) * 0.3 + 0.5,
+      },
+    ]
+  },
+  'Instinctive Reaction': ({ game, side, trig }) => {
+    if (trig.kind !== 'targeted' || trig.attack !== 'melee') return []
+    const target = getUnit(game, trig.target)
+    if (target.side !== side) return []
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}: 이번 근접 공격에 회피 굴림`, en: `${target.card.name.en} may Evade this Close Combat Attack` },
+        effect: { mods: { evade: { allowed: true } } },
+        weight: attackExpect(game, trig) * pAtLeast(parseTarget(target.card.stat.eva) ?? 7),
+      },
+    ]
+  },
+
+  /* ── 방어 굴림 직전 ── */
+  'Infantry Armor': armourCard((u) => hasTag(u, 'Biological'), 1, 0),
+  'Vehicle Plating': armourCard((u) => hasTag(u, 'Mechanical'), 1, 0),
+  Carapace: armourCard(() => true, 1, 0),
+  'Ground Armor': armourCard((u) => hasTag(u, 'Ground'), 1, 0),
+  'Crystalline Alloy': armourCard((u) => hasTag(u, 'Mechanical'), 0, 2),
+  'Guardian Shell': armourCard((u) => hasTag(u, 'Ground'), 0, 2),
+  'Plasma Shields': armourCard((u) => hasTag(u, 'Mechanical') && hasTag(u, 'Ground'), 1, 1, true),
+  'Shield Overcharge': ({ game, trig, unit }) => {
+    if (trig.kind !== 'beforeArmour' || !unit || trig.roll.target !== unit.uid || !unit.shielded) return []
+    return armourCard(() => true, 2, 0)({ game, side: unit.side, trig, unit, ability: undefined as never })
+  },
+
+  /* ── 회피 굴림 직전 ── */
+  'Brood Instinct': ({ game, side, trig }) => {
+    if (trig.kind !== 'beforeEvade' || !trig.roll.evade || trig.roll.evade.target >= 7 || trig.roll.evade.target <= 2) return []
+    const target = getUnit(game, trig.roll.target)
+    if (target.side !== side || trig.roll.mods?.evade?.fixed !== undefined) return []
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}: 회피 굴림 +1`, en: `${target.card.name.en}: +1 to the Evade Roll` },
+        effect: { mods: { evade: { mod: 1 } } },
+        weight: (trig.roll.evade.dice.length * trig.roll.damagePer) / 6,
+      },
+    ]
+  },
+
+  /* ── 피해를 받을 때 (배분 전) ── */
+  'Life Support': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'damage' || !unit || trig.roll.totalDamage <= 0) return []
+    const target = getUnit(game, trig.roll.target)
+    if (target.side !== side || target.uid === unit.uid || !hasTag(target, 'Biological')) return []
+    const near = unit.models.filter((m) => target.models.some((n) => baseDist(m, unit.base, n, target.base) <= 4 + 1e-6)).length
+    if (!near) return []
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}의 최종 피해 -${near}`, en: `Reduce ${target.card.name.en}'s Total Damage by ${near}` },
+        effect: { mods: { reduce: near } },
+        weight: damageReduce(trig.roll, near),
+      },
+    ]
+  },
+  Transfusion: ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'damage' || !unit || trig.roll.totalDamage <= 0) return []
+    const target = getUnit(game, trig.roll.target)
+    if (target.side !== side || target.uid === unit.uid || !(hasTag(target, 'Biological') || hasTag(target, 'Structure'))) return []
+    if (unitDist(unit, target) > 4 + 1e-6) return []
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}의 최종 피해 -2`, en: `Reduce ${target.card.name.en}'s Total Damage by 2` },
+        effect: { mods: { reduce: 2 } },
+        weight: damageReduce(trig.roll, 2),
+      },
+    ]
+  },
+  'Zealous Round': ({ trig, unit }) => {
+    if (trig.kind !== 'damage' || !unit || trig.roll.target !== unit.uid || unit.activated || trig.roll.totalDamage <= 0) return []
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: '이번 단계에 활성화한 것으로 치고 최종 피해 -2', en: 'Count as Activated this Phase; reduce Total Damage by 2' },
+        effect: { mods: { reduce: 2 }, activate: unit.uid },
+        weight: Math.max(0, damageReduce(trig.roll, 2) - 0.8),
+      },
+    ]
+  },
+  Sacrifice: ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'damage' || !unit || trig.roll.target !== unit.uid || trig.roll.totalDamage <= 0) return []
+    return friendlies(game, side)
+      .filter((o) => o.uid !== unit.uid && hasTag(o, 'Biological') && unitDist(unit, o) <= 8 + 1e-6)
+      .map((o) => ({
+        about: o.uid,
+        summary: { ko: `${o.card.name.ko}가 피해 2를 받고, 받는 피해 -2`, en: `${o.card.name.en} suffers 2 Damage; reduce Damage received by 2` },
+        effect: { mods: { reduce: 2 }, directDamage: { unit: o.uid, amount: 2 } },
+        weight: Math.max(0, damageReduce(trig.roll, 2) * 1.5 - 2 / Math.max(1, o.card.stat.hp)),
+      }))
+  },
+
+  /* ── 공격을 마친 직후 ── */
+  'Corrode Armor': ({ game, trig, unit }) => {
+    if (trig.kind !== 'attackDone' || !unit || trig.roll.attacker !== unit.uid || trig.roll.kind !== 'ranged') return []
+    const target = getUnit(game, trig.roll.target)
+    if (!target.onField || !alive(target)) return []
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}에 방어(1) 약화`, en: `DEBUFF Armour (1) on ${target.card.name.en}` },
+        effect: { addMod: { unit: target.uid, mod: { stat: 'arm', x: 1, debuff: true, name: { ko: '방어구 부식', en: 'Corrode Armor' } } } },
+        weight: 1,
+      },
+    ]
+  },
+
+  /* ── 인구수가 줄었을 때 ── */
+  'Bound by the Khala': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'supplyReduced' || !unit) return []
+    const hit = getUnit(game, trig.unit)
+    if (hit.side !== side || hit.uid === unit.uid || unitDist(unit, hit) > 8 + 1e-6) return []
+    if (!(game.cards?.[side] ?? []).some((c) => !c.ready && !c.card.isUnique)) return []
+    return [
+      {
+        about: hit.uid,
+        summary: { ko: '소모한 비고유 전술 카드 한 장을 준비 상태로', en: 'Return one Non-Unique Exhausted Tactical Card to Ready' },
+        effect: { readyCard: true },
+        weight: 2,
+      },
+    ]
+  },
+
+  /* ── 돌격 ── */
+  'Concussive Shells': chargeSlow(2),
+  'Suppression Shells': chargeSlow(3),
+  'Gravitic Boosters': ({ game, side, trig }) => {
+    if (trig.kind !== 'chargeRolled' || trig.roll.success) return []
+    const unit = getUnit(game, trig.roll.unit)
+    if (unit.side !== side) return []
+    const enough = trig.roll.distance + 1 + 1e-6 >= trig.roll.need
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: '돌격 거리 +1', en: '+1 Charge Distance' },
+        effect: { charge: { bonus: 1 } },
+        weight: enough ? 4 : 0,
+      },
+    ]
+  },
+  'Pneumatized Carapace': ({ game, side, trig }) => {
+    if (trig.kind !== 'chargeRolled' || trig.roll.success || trig.roll.extraDie !== undefined) return []
+    const unit = getUnit(game, trig.roll.unit)
+    if (unit.side !== side) return []
+    const gap = trig.roll.need - (trig.roll.distance - trig.roll.die)
+    const p = gap > 6 ? 0 : pAtLeast(Math.ceil(gap - 1e-6))
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: 'D6을 하나 더 굴려 높은 값으로', en: 'Roll another D6 and use the higher' },
+        effect: { charge: { extraDie: true } },
+        weight: p * 4,
+      },
+    ]
+  },
+  'Terran Charge': ({ game, side, trig }) => {
+    if (trig.kind !== 'chargeDone') return []
+    const unit = getUnit(game, trig.unit)
+    if (unit.side !== side || !hasTag(unit, 'Biological')) return []
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: '충격(1) 4+', en: 'IMPACT (1) 4+' },
+        effect: { impact: { unit: unit.uid, target: trig.target, impact: { name: { ko: '테란 돌격', en: 'Terran Charge' }, x: 1, y: 4 } } },
+        weight: unit.models.length * 0.25,
+      },
+    ]
+  },
+
+  /* ── 약화를 받을 때 ── */
+  Restoration: ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'debuffed' || !unit) return []
+    const hit = getUnit(game, trig.unit)
+    if (hit.side !== side || unitDist(unit, hit) > 4 + 1e-6 || !(hit.mods ?? []).some((m) => m.debuff)) return []
+    return [
+      {
+        about: hit.uid,
+        summary: { ko: `${hit.card.name.ko}의 약화 효과를 모두 제거`, en: `Remove all DEBUFFs from ${hit.card.name.en}` },
+        effect: { cleanse: hit.uid },
+        weight: (hit.mods ?? []).filter((m) => m.debuff).length * 1.2,
+      },
+    ]
+  },
+}
+
+function chargeSlow(x: number): Handler {
+  return ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'chargeDeclared' || !unit) return []
+    const charger = getUnit(game, trig.unit)
+    const target = getUnit(game, trig.target)
+    if (charger.side === side || target.side !== side || unitDist(unit, target) > 8 + 1e-6) return []
+    // 속도가 줄면 돌격이 닿을 확률이 준다
+    const need = chargeNeed(game, charger, target, speedOf(charger) + 6)
+    const pNow = pAtLeast(Math.ceil(need - speedOf(charger) - 1e-6))
+    const pAfter = pAtLeast(Math.ceil(need - Math.max(0, speedOf(charger) - x) - 1e-6))
+    return [
+      {
+        about: charger.uid,
+        summary: { ko: `${charger.card.name.ko}에 속도(${x}) 약화`, en: `DEBUFF Speed (${x}) on ${charger.card.name.en}` },
+        effect: { addMod: { unit: charger.uid, mod: { stat: 'spd', x, debuff: true, name: unit.card.abilities.find((a) => a.id === (x === 2 ? 'Concussive Shells' : 'Suppression Shells'))?.name ?? nm(unit) } } },
+        weight: (pNow - pAfter) * 5 + 0.3,
+      },
+    ]
+  }
+}
+
+function engagedNow(game: Game, unit: Unit): boolean {
+  return game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && unitDist(unit, e) <= 1 + 1e-6 && !hasTag(e, 'Flying') && !hasTag(unit, 'Flying'))
+}
+
+/** 이 반응을 이 트리거에 처리할 수 있는지 (코드로 옮긴 능력 id) */
+export const SUPPORTED_REACTIONS = Object.keys(HANDLERS)
+
+/** side가 이 트리거에 쓸 수 있는 반응 */
+export function reactionOptions(game: Game, side: Side, trig: Trigger): ReactionOption[] {
+  if ((game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)) return []
+  // 반응 불가: 공격받는 쪽은 반응할 수 없다
+  const atk = attackerSide(game, trig)
+  const weapon = weaponOf(trig)
+  if (atk && atk !== side && weapon && hasKeyword(weapon, 'INSTANT')) return []
+  const phase = PHASE_OF[game.phase]
+  const phaseOk = (a: RuleAbility) => a.phase === 'Any' || a.phase === phase
+  const out: ReactionOption[] = []
+  const budget = resourcesReady(game, side)
+  for (const unit of friendlies(game, side)) {
+    for (const ability of unitReactions(unit)) {
+      const h = HANDLERS[ability.id]
+      if (!h || !phaseOk(ability)) continue
+      if (!repeatable(ability) && unit.reactionsUsed?.includes(ability.id)) continue
+      const cost = typeof ability.cost === 'number' ? ability.cost : 0
+      if (cost > budget) continue
+      for (const o of h({ game, side, trig, unit, ability }))
+        out.push({ ...o, id: `${unit.uid}:${ability.id}:${o.about ?? ''}`, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
+    }
+  }
+  for (const card of game.cards?.[side] ?? []) {
+    if (!card.ready) continue
+    for (const ability of cardReactions(card.card)) {
+      const h = HANDLERS[ability.id]
+      if (!h || !phaseOk(ability)) continue
+      const cost = typeof ability.cost === 'number' ? ability.cost : 0
+      if (cost > resourcesReady(game, side, card.key)) continue
+      for (const o of h({ game, side, trig, card, ability }))
+        out.push({ ...o, id: `${card.key}:${ability.id}:${o.about ?? ''}`, side, ability, card: card.key, sourceName: card.card.name, cost })
+    }
+  }
+  return out
+}
+
+/** 반응을 쓴다: 비용을 내고, 사용 기록을 남기고, 게임 상태에 바로 반영되는 효과를 적용한다 */
+export function applyReaction(game: Game, opt: ReactionOption): Game {
+  let g = game
+  if (opt.card) g = setCards(g, opt.side, [opt.card], false)
+  const pay = chooseCards(g, opt.side, opt.cost)
+  if (pay === null) return game
+  g = setCards(g, opt.side, pay.map((c) => c.key), false)
+  if (opt.unit) {
+    const u = getUnit(g, opt.unit)
+    g = updateUnit(g, u.uid, { reactionsUsed: [...(u.reactionsUsed ?? []), opt.ability.id] })
+  }
+  g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
+  const e = opt.effect
+  if (e.addMod) {
+    const u = getUnit(g, e.addMod.unit)
+    g = updateUnit(g, u.uid, { mods: [...(u.mods ?? []).filter((m) => m.name.en !== e.addMod!.mod.name.en), e.addMod.mod] })
+  }
+  if (e.cleanse) g = updateUnit(g, e.cleanse, { mods: (getUnit(g, e.cleanse).mods ?? []).filter((m) => !m.debuff) })
+  if (e.activate) g = updateUnit(g, e.activate, { activated: true })
+  if (e.directDamage) g = applyDirectDamage(g, e.directDamage.unit, e.directDamage.amount).game
+  if (e.readyCard) {
+    const c = (g.cards?.[opt.side] ?? []).find((x) => !x.ready && !x.card.isUnique && x.key !== opt.card)
+    if (c) g = setCards(g, opt.side, [c.key], true)
+  }
+  const paid = pay.length ? ` (${pay.map((c) => c.card.name.ko).join(', ')} 소모)` : opt.card ? ' (카드 소모)' : ''
+  const paidEn = pay.length ? ` (exhausts ${pay.map((c) => c.card.name.en).join(', ')})` : opt.card ? ' (card exhausted)' : ''
+  return addLog(g, opt.side, `반응: ${opt.sourceName.ko} · ${opt.ability.name.ko} — ${opt.summary.ko}${paid}`, `Reaction: ${opt.sourceName.en} · ${opt.ability.name.en} — ${opt.summary.en}${paidEn}`)
+}
+
+/** 공격 계산에 반응 효과를 더한다 */
+export function mergeMods(a: AttackMods | undefined, b: AttackMods | undefined, used?: NonNullable<AttackMods['used']>[number]): AttackMods {
+  const m: AttackMods = { ...(a ?? {}) }
+  if (b?.evade) m.evade = { ...(m.evade ?? {}), ...b.evade, mod: (m.evade?.mod ?? 0) + (b.evade.mod ?? 0) || undefined }
+  if (b?.damageCap !== undefined) m.damageCap = Math.min(m.damageCap ?? Infinity, b.damageCap)
+  if (b?.tough) m.tough = (m.tough ?? 0) + b.tough
+  if (b?.dodge) m.dodge = (m.dodge ?? 0) + b.dodge
+  if (b?.reduce) m.reduce = (m.reduce ?? 0) + b.reduce
+  if (used) m.used = [...(m.used ?? []), used]
+  return m
+}
+
+/** 트리거가 공격의 어느 단계인지 (주사위 화면 안내) */
+export function stepOf(trig: Trigger): 'target' | 'defense' | 'evade' | 'damage' {
+  return trig.kind === 'beforeArmour' ? 'defense' : trig.kind === 'beforeEvade' ? 'evade' : trig.kind === 'damage' ? 'damage' : 'target'
+}
+
+/** 자동 상대: 가중치대로 무작위 (쓰지 않기 = 자원을 아끼는 값). 이득이 0이면 고르지 않는다 */
+export function aiReaction(options: ReactionOption[], rng: Rng = Math.random): ReactionOption | null {
+  const useful = options.filter((o) => o.weight > 0)
+  if (!useful.length) return null
+  const skip = 0.6 + 0.6 * Math.max(...useful.map((o) => o.cost))
+  const total = useful.reduce((n, o) => n + o.weight, 0) + skip
+  let r = rng() * total
+  for (const o of useful) {
+    r -= o.weight
+    if (r < 0) return o
+  }
+  return null
+}
+
+/** 반응을 물을 순서: 활성 플레이어 먼저 (10.4) */
+export function reactionOrder(game: Game): Side[] {
+  return [game.turn, other(game.turn)]
+}

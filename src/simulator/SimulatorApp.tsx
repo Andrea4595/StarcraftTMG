@@ -54,6 +54,18 @@ import {
   supplyLimit,
   updateUnit,
   weaponsFor,
+  adjustCharge,
+  aiReaction,
+  mergeMods,
+  reactionOptions,
+  reactionOrder,
+  rerollWith,
+  resourcesReady,
+  applyReaction,
+  type AttackMods,
+  type ImpactAbility,
+  type ReactionOption,
+  type Trigger,
   type AttackRoll,
   type ChargeRoll,
   type Game,
@@ -72,13 +84,28 @@ import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
 import { DieFace } from '../roster/components/DiceHelperModal'
 import { Board, type BoardHighlight, type BoardPreview } from './Board'
 import { AttackDice } from './AttackDice'
+import { ReactionPrompt } from './ReactionPrompt'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
+import { RACE_DATA } from './races'
 
 type Mode = { kind: 'deploy' | 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
-  | { kind: 'attack'; roll: AttackRoll; activator: string; then?: 'finish' }
-  | { kind: 'charge'; roll: ChargeRoll }
+  | { kind: 'attack'; id: number; roll: AttackRoll; activator: string; then?: 'finish'; queue?: ImpactAbility[] }
+  | { kind: 'charge'; id: number; roll: ChargeRoll; asked?: boolean }
+
+/** 반응 묻기 창 */
+interface Prompt {
+  side: Side
+  trig: Trigger
+  options: ReactionOption[]
+  resolve: (o: ReactionOption | null) => void
+}
+
+let pendingSeq = 1
+
+/** 시험용: ?askReact=A 면 자동으로 두는 쪽이라도 반응은 사람에게 묻는다 */
+const ASK_REACT: string[] = (new URLSearchParams(window.location.search).get('askReact') ?? '').split(',')
 
 const PHASE_LABEL: Record<string, [string, string, string]> = {
   movement: ['이동', 'Movement', '8.4'],
@@ -120,11 +147,98 @@ export function SimulatorApp() {
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
   /** 승점 획득을 나눠 보여 주는 단계: 0 파괴한 인구수, 1 마커 점수, 2 합계 */
   const [vpStep, setVpStep] = useState(0)
+  /** 반응형 능력을 쓸지 묻는 중 */
+  const [prompt, setPrompt] = useState<Prompt | null>(null)
+  /** 반응을 처리하는 동안 (자동 상대가 끼어들지 않게) */
+  const [gating, setGating] = useState(false)
+  /** 반응 처리 중에는 화면이 다시 그려지기 전에 다음 판단을 하므로 최신 게임을 따로 들고 있는다 */
+  const gameRef = useRef<Game | null>(null)
+  gameRef.current = game
+  const commit = (g: Game) => {
+    gameRef.current = g
+    setGame(g)
+  }
 
   const raceName = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, id[0].toUpperCase() + id.slice(1))
   const sideName = (s: Side) => game?.config.players[s].name ?? s
   const isAi = (s: Side) => setup.ai[s]
   const spectate = setup.ai.A && setup.ai.B
+
+  /* ───────── 반응형 능력 (10.4): 트리거마다 활성 플레이어부터 묻는다 ───────── */
+  const askSide = (side: Side, trig: Trigger, options: ReactionOption[]) =>
+    new Promise<ReactionOption | null>((resolve) => setPrompt({ side, trig, options, resolve }))
+
+  async function gate(g0: Game, trig: Trigger): Promise<{ game: Game; used: ReactionOption[] }> {
+    let g = g0
+    const used: ReactionOption[] = []
+    for (const side of reactionOrder(g)) {
+      const options = reactionOptions(g, side, trig)
+      if (!options.length) continue
+      const pick = isAi(side) && !ASK_REACT.includes(side) ? aiReaction(options) : await askSide(side, trig, options)
+      setPrompt(null)
+      if (!pick) continue
+      g = applyReaction(g, pick)
+      used.push(pick)
+      commit(g)
+      // 약화 효과를 받으면 그 유닛 쪽이 회복 등으로 반응할 수 있다
+      const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : null
+      if (debuffed) {
+        const r = await gate(g, { kind: 'debuffed', unit: debuffed })
+        g = r.game
+        used.push(...r.used)
+      }
+    }
+    return { game: g, used }
+  }
+
+  const usedNote = (o: ReactionOption, step: NonNullable<AttackMods['used']>[number]['step']) => ({
+    step,
+    name: o.ability.name,
+    source: o.sourceName,
+    ko: o.summary.ko,
+    en: o.summary.en,
+  })
+
+  /** 공격 선언 → (반응) → 굴림 */
+  async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
+    setGating(true)
+    const r = await gate(g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
+    let mods: AttackMods = {}
+    let tgt = target
+    for (const o of r.used) {
+      mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
+      if (o.effect.redirect) tgt = o.effect.redirect
+    }
+    commit(r.game)
+    setGating(false)
+    setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(r.game, attacker, tgt, weapon, kind, Math.random, mods), activator: attacker, then: 'finish' })
+  }
+
+  /** 돌격 선언 → (반응) → 돌격 굴림 */
+  async function startCharge(g0: Game, unit: string, target: string) {
+    setGating(true)
+    const r = await gate(g0, { kind: 'chargeDeclared', unit, target })
+    commit(r.game)
+    setGating(false)
+    setPending({ kind: 'charge', id: pendingSeq++, roll: rollCharge(r.game, unit, target) })
+  }
+
+  /** 주사위 창이 다음 단계로 넘어가기 직전 (방어·회피 굴림 직전, 피해를 받을 때) */
+  async function attackStepGate(step: 'defense' | 'evade' | 'damage', roll: AttackRoll): Promise<AttackRoll | null> {
+    const g0 = gameRef.current
+    if (!g0) return null
+    const trig: Trigger = step === 'defense' ? { kind: 'beforeArmour', roll } : step === 'evade' ? { kind: 'beforeEvade', roll } : { kind: 'damage', roll }
+    setGating(true)
+    const r = await gate(g0, trig)
+    setGating(false)
+    if (!r.used.length) return null
+    let mods = roll.mods ?? {}
+    for (const o of r.used) mods = mergeMods(mods, o.effect.mods, usedNote(o, step))
+    const next = rerollWith(r.game, roll, mods)
+    commit(r.game)
+    setPending((p) => (p?.kind === 'attack' ? { ...p, roll: next } : p))
+    return next
+  }
 
   const themeVars = useMemo(() => {
     const color = (race: string) => RACE_THEME_COLORS[race] ?? '#5b9dff'
@@ -144,7 +258,7 @@ export function SimulatorApp() {
 
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
-    if (!game || pending || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    if (!game || pending || gating || prompt || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     const aiSide = game.turn
     const timer = window.setTimeout(() => {
       const plan = aiPlan(game, aiSide)
@@ -165,18 +279,20 @@ export function SimulatorApp() {
           setGame(finishActivation(addLog(game, aiSide, `${name(plan.unit)} 위치 사수`, `${name(plan.unit)} holds`), plan.unit))
           break
         case 'shoot':
-          setPending({ kind: 'attack', roll: rollAttack(game, plan.unit, plan.target, plan.weapon, 'ranged'), activator: plan.unit, then: 'finish' })
+          void startAttack(game, plan.unit, plan.target, plan.weapon, 'ranged')
           break
         case 'melee':
-          setPending({ kind: 'attack', roll: rollAttack(game, plan.unit, plan.target, plan.weapon, 'melee'), activator: plan.unit, then: 'finish' })
+          void startAttack(game, plan.unit, plan.target, plan.weapon, 'melee')
           break
         case 'charge':
-          setPending({ kind: 'charge', roll: rollCharge(game, plan.unit, plan.target) })
+          void startCharge(game, plan.unit, plan.target)
           break
       }
     }, 650)
     return () => window.clearTimeout(timer)
-  }, [game, pending, setup.ai, localize])
+    // startAttack·startCharge는 매번 새로 만들어지지만 게임 상태만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, pending, gating, prompt, setup.ai, localize])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
@@ -196,7 +312,7 @@ export function SimulatorApp() {
           value={setup}
           onChange={setSetup}
           onStart={() => {
-            setGame(newGame(buildConfig(setup, raceName), setup.units))
+            setGame(newGame(buildConfig(setup, raceName), setup.units, { A: setup.rosters?.A?.cards, B: setup.rosters?.B?.cards }))
             setRolloff(null)
           }}
         />
@@ -223,7 +339,7 @@ export function SimulatorApp() {
   }
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
-    if (pending) return
+    if (pending || gating || prompt) return
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
     if (sidearm && !mode && uid !== sidearm.uid) return
     const u = getUnit(g, uid)
@@ -244,13 +360,13 @@ export function SimulatorApp() {
     if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
       if (mode.kind === 'shoot') {
         if (rangedTargetProblem(g, sel, u, mode.weapon)) return
-        setPending({ kind: 'attack', roll: rollAttack(g, sel.uid, uid, mode.weapon, 'ranged'), activator: sel.uid, then: 'finish' })
+        void startAttack(g, sel.uid, uid, mode.weapon, 'ranged')
       } else if (mode.kind === 'charge') {
         if (chargeProblem(g, sel, u)) return
-        setPending({ kind: 'charge', roll: rollCharge(g, sel.uid, uid) })
+        void startCharge(g, sel.uid, uid)
       } else {
         if (!engagedWith(g, sel).some((e) => e.uid === uid)) return
-        setPending({ kind: 'attack', roll: rollAttack(g, sel.uid, uid, mode.weapon, 'melee'), activator: sel.uid, then: 'finish' })
+        void startAttack(g, sel.uid, uid, mode.weapon, 'melee')
       }
       setMode(null)
       return
@@ -415,10 +531,11 @@ export function SimulatorApp() {
     finish(addLog(g, sel.side, `${name} 위치 사수`, `${name} holds`), sel.uid)
   }
 
-  const onAttackDone = (roll: AttackRoll, activator: string) => {
+  const onAttackDone = async (roll: AttackRoll, activator: string, queue: ImpactAbility[] = []) => {
     const a = localize(getUnit(g, roll.attacker).card.name)
     const d = localize(getUnit(g, roll.target).card.name)
     const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
+    const supplyBefore = currentSupply(getUnit(g, roll.target))
     let next = applyAttack(g, roll)
     next = addLog(
       next,
@@ -427,11 +544,24 @@ export function SimulatorApp() {
       `${a} ${what[1]} ${d}: ${roll.totalDamage} damage, ${roll.removed} removed`,
     )
     setPending(null)
+    // 공격을 모두 처리한 직후, 인구수가 줄었을 때의 반응
+    setGating(true)
+    commit(next)
+    next = (await gate(next, { kind: 'attackDone', roll, removed: roll.removed })).game
+    if (currentSupply(getUnit(next, roll.target)) < supplyBefore) next = (await gate(next, { kind: 'supplyReduced', unit: roll.target })).game
+    setGating(false)
+    // 돌격 뒤 충격 굴림이 더 남았으면 이어서
+    if (queue.length) {
+      const [first, ...rest] = queue
+      commit(next)
+      setPending({ kind: 'attack', id: pendingSeq++, roll: rollImpact(next, roll.attacker, roll.target, first), activator, then: 'finish', queue: rest })
+      return
+    }
     // 보조 무기 (11장 SIDEARM): 다른 무기와 별개로 더 쓸 수 있다. 쓸 무기가 남았으면 활성화를 이어 간다
     const used = [...(sidearm?.uid === activator ? sidearm.used : []), ...(roll.weapon ? [roll.weapon.id] : [])]
     const me = getUnit(next, activator)
     if (roll.kind !== 'impact' && !isAi(me.side) && me.onField && remainingWeapons(next, me, used).length) {
-      setGame(next)
+      commit(next)
       setSidearm({ uid: activator, used })
       setSelected(activator)
       setMode(null)
@@ -441,23 +571,55 @@ export function SimulatorApp() {
     finish(next, activator)
   }
 
-  const onChargeDone = (roll: ChargeRoll) => {
+  const onChargeDone = async (roll: ChargeRoll, asked?: boolean) => {
     const unit = getUnit(g, roll.unit)
     const name = localize(unit.card.name)
     const tname = localize(getUnit(g, roll.target).card.name)
+    // 돌격 거리 주사위를 굴린 뒤의 반응 (거리 +1, 주사위 하나 더)
+    if (!asked) {
+      setGating(true)
+      const r = await gate(g, { kind: 'chargeRolled', roll })
+      setGating(false)
+      if (r.used.length) {
+        let nr = roll
+        for (const o of r.used) {
+          if (!o.effect.charge) continue
+          const extra = o.effect.charge.extraDie ? d6(Math.random) : undefined
+          nr = adjustCharge(r.game, nr, {
+            bonus: o.effect.charge.bonus,
+            extraDie: extra,
+            note: {
+              ko: `${o.sourceName.ko} · ${o.ability.name.ko}: ${extra ? `주사위 하나 더 → ${extra}` : `돌격 거리 +${o.effect.charge.bonus}`}`,
+              en: `${o.sourceName.en} · ${o.ability.name.en}: ${extra ? `extra die → ${extra}` : `+${o.effect.charge.bonus} Charge Distance`}`,
+            },
+          })
+        }
+        commit(r.game)
+        setPending({ kind: 'charge', id: pendingSeq++, roll: nr, asked: true })
+        return
+      }
+    }
+    const g1 = gameRef.current ?? g
     if (!roll.success || !roll.models) {
       setPending(null)
-      finish(addLog(g, unit.side, `${name} → ${tname} 돌격 실패`, `${name} fails to charge ${tname}`), unit.uid)
+      finish(addLog(g1, unit.side, `${name} → ${tname} 돌격 실패`, `${name} fails to charge ${tname}`), unit.uid)
       return
     }
-    const next = addLog(placeUnit(g, unit.uid, roll.models), unit.side, `${name} → ${tname} 돌격 성공`, `${name} charges ${tname}`)
-    const impact = impactOf(unit)
-    if (impact) {
-      setGame(next)
-      setPending({ kind: 'attack', roll: rollImpact(next, unit.uid, roll.target, impact), activator: unit.uid, then: 'finish' })
-      return
-    }
+    let next = addLog(placeUnit(g1, unit.uid, roll.models), unit.side, `${name} → ${tname} 돌격 성공`, `${name} charges ${tname}`)
+    // 돌격 성공 직후의 반응 (테란 돌격: 충격(1) 4+)
     setPending(null)
+    setGating(true)
+    commit(next)
+    const r = await gate(next, { kind: 'chargeDone', unit: unit.uid, target: roll.target })
+    next = r.game
+    setGating(false)
+    const impacts = [impactOf(unit), ...r.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
+    if (impacts.length) {
+      const [first, ...rest] = impacts
+      commit(next)
+      setPending({ kind: 'attack', id: pendingSeq++, roll: rollImpact(next, unit.uid, roll.target, first), activator: unit.uid, then: 'finish', queue: rest })
+      return
+    }
     finish(next, unit.uid)
   }
 
@@ -482,6 +644,21 @@ export function SimulatorApp() {
       </span>
     </div>
   )
+  /** 준비된 카드 자원 (10.5) */
+  const resAbbr = (s: Side) => RACE_DATA.find((r) => r.race === g.config.players[s].race)?.resourceLabel.abbr ?? 'CP'
+  const cardBar =
+    g.cards && (g.cards.A.length > 0 || g.cards.B.length > 0) ? (
+      <div className="sim-cardbar">
+        <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>
+        {(['A', 'B'] as const).map((s) =>
+          g.cards![s].length ? (
+            <span key={s} className={`sim-cardbar-side sim-side-${s}`} title={g.cards![s].map((c) => `${localize(c.card.name)}${c.ready ? '' : ' ✕'}`).join(', ')}>
+              {sideName(s)} <b>{resourcesReady(g, s)}</b>/{g.cards![s].reduce((n, c) => n + c.card.resource, 0)} {resAbbr(s)}
+            </span>
+          ) : null,
+        )}
+      </div>
+    ) : null
 
   const targetable: string[] =
     sel && mode
@@ -741,9 +918,18 @@ export function SimulatorApp() {
 
   let panel: React.ReactNode
   if (pending?.kind === 'attack') {
-    panel = <AttackDice key={`${pending.roll.attacker}-${pending.roll.kind}-${g.log.length}`} game={g} roll={pending.roll} onDone={() => onAttackDone(pending.roll, pending.activator)} />
+    panel = (
+      <AttackDice
+        key={pending.id}
+        game={g}
+        roll={pending.roll}
+        beforeStep={attackStepGate}
+        busy={gating || !!prompt}
+        onDone={() => void onAttackDone(pending.roll, pending.activator, pending.queue)}
+      />
+    )
   } else if (pending?.kind === 'charge') {
-    panel = <ChargeView game={g} roll={pending.roll} onDone={() => onChargeDone(pending.roll)} />
+    panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} onDone={() => void onChargeDone(pending.roll, pending.asked)} />
   } else if (g.phase === 'control') {
     panel = (
       <div className="sim-panel-body">
@@ -1138,6 +1324,7 @@ export function SimulatorApp() {
     <div className="sim-app" style={themeVars}>
       <Header lang={lang} setLang={setLang} />
       {phaseBar}
+      {cardBar}
       <div className="sim-layout">
         <div className="sim-board-wrap">
           <Board
@@ -1160,6 +1347,21 @@ export function SimulatorApp() {
         </div>
         <div className="sim-panel">{panel}</div>
       </div>
+      {prompt && (
+        <ReactionPrompt
+          game={gameRef.current ?? g}
+          side={prompt.side}
+          sideName={sideName(prompt.side)}
+          sideColor={(themeVars as Record<string, string>)[`--sim-${prompt.side}`]}
+          trig={prompt.trig}
+          options={prompt.options}
+          onPick={(o) => {
+            const r = prompt.resolve
+            setPrompt(null)
+            r(o)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -1359,12 +1561,13 @@ function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
   )
 }
 
-function ChargeView({ game, roll, onDone }: { game: Game; roll: ChargeRoll; onDone: () => void }) {
+function ChargeView({ game, roll, onDone, still, busy }: { game: Game; roll: ChargeRoll; onDone: () => void; still?: boolean; busy?: boolean }) {
   const t = useT()
   const localize = useLocalize()
-  const [rolling, setRolling] = useState(true)
+  const [rolling, setRolling] = useState(!still)
   const [tick, setTick] = useState(0)
   useEffect(() => {
+    if (still) return
     const iv = window.setInterval(() => setTick((n) => n + 1), 70)
     const to = window.setTimeout(() => {
       setRolling(false)
@@ -1374,10 +1577,11 @@ function ChargeView({ game, roll, onDone }: { game: Game; roll: ChargeRoll; onDo
       window.clearInterval(iv)
       window.clearTimeout(to)
     }
-  }, [])
+  }, [still])
   const unit = getUnit(game, roll.unit)
   const target = getUnit(game, roll.target)
-  const speed = speedOf(unit)
+  const speed = roll.distance - Math.max(roll.die, roll.extraDie ?? 0) - (roll.bonus ?? 0)
+  const usedDie = Math.max(roll.die, roll.extraDie ?? 0)
   return (
     <div className="sim-panel-body">
       <h3>
@@ -1388,15 +1592,27 @@ function ChargeView({ game, roll, onDone }: { game: Game; roll: ChargeRoll; onDo
           `대표 모형이 대상의 교전 범위(1″)까지 가려면 ${roll.need.toFixed(1)}″가 필요해요. 돌격 거리는 속도 ${speed} + D6이에요.`,
           `The leading model needs ${roll.need.toFixed(1)}″ to reach Engagement Range (1″). Charge distance is Speed ${speed} + D6.`,
         )}
+        {(unit.mods ?? []).filter((m) => m.stat === 'spd').map((m, i) => (
+          <span key={i}>
+            {' '}
+            {t(`(${localize(m.name)}: 속도 ${m.debuff ? '-' : '+'}${m.x})`, `(${localize(m.name)}: Speed ${m.debuff ? '-' : '+'}${m.x})`)}
+          </span>
+        ))}
       </p>
       <div className="sim-charge">
         <span className={`sim-die-big ${rolling ? 'is-rolling' : ''}`}>
           <DieFace value={rolling ? (tick % 6) + 1 : roll.die} />
         </span>
+        {roll.extraDie !== undefined && (
+          <span className="sim-die-big">
+            <DieFace value={roll.extraDie} />
+          </span>
+        )}
         {!rolling && (
           <div className="sim-reveal">
             <b>
-              {speed} + {roll.die} = {roll.distance}″
+              {speed} + {usedDie}
+              {roll.bonus ? ` + ${roll.bonus}` : ''} = {roll.distance}″
             </b>{' '}
             {roll.distance >= roll.need ? '≥' : '<'} {roll.need.toFixed(1)}″
             <p className={roll.success ? 'sim-good' : 'sim-bad'}>
@@ -1407,8 +1623,13 @@ function ChargeView({ game, roll, onDone }: { game: Game; roll: ChargeRoll; onDo
           </div>
         )}
       </div>
+      {!rolling && roll.notes?.map((n, i) => (
+        <p key={i} className="sim-react-note">
+          {t(n.ko, n.en)}
+        </p>
+      ))}
       {!rolling && (
-        <button type="button" className="btn sim-primary" onClick={onDone}>
+        <button type="button" className="btn sim-primary" disabled={busy} onClick={onDone}>
           {roll.success && impactOf(unit) ? t('충격 굴림 →', 'Impact roll →') : t('확인', 'OK')}
         </button>
       )}
