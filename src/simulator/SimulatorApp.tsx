@@ -923,8 +923,8 @@ function PlacementSteps(props: {
           <li className="is-on">
             <b>{t('대표 모형 고르기', 'Choose the leading model')}</b>{' '}
             {t(
-              '이 유닛의 모형 하나를 누르세요. 보통 가려는 쪽에서 가장 먼 모형을 골라요. 나머지 모형은 대표 모형 둘레에 다시 놓이니까요.',
-              'Tap one of this unit’s models. Usually pick the one farthest from where you are heading, since the others are placed around it.',
+              '이 유닛의 모형 하나를 누르세요. 보통 가려는 쪽으로 가장 앞에 나가 있는 모형을 골라요. 대표 모형이 속도만큼 간 뒤 나머지가 그 둘레에 놓이니까, 맨 앞 모형이 가장 멀리 갈 수 있어요.',
+              'Tap one of this unit’s models. Usually pick the one farthest forward in the direction you are heading: it moves up to Speed and the rest are set around it, so the front model reaches farthest.',
             )}{' '}
             <RuleRefButton num="8.5.3">8.5.3</RuleRefButton>
           </li>

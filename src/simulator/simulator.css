@@ -1118,3 +1118,48 @@
   display: block;
   margin-top: 6px;
 }
+
+/* 로스터 불러오기 */
+.sim-roster-row,
+.sim-roster-link,
+.sim-roster-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sim-roster-row select,
+.sim-roster-link input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sim-roster-link input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+}
+
+.sim-roster-link .sim-bad {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.sim-roster-badge {
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.sim-roster-badge b {
+  color: var(--text-h);
+}
+
+.sim-tier.is-fixed {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
