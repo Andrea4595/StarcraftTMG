@@ -1356,48 +1356,60 @@
   pointer-events: none;
 }
 
-/* 주사위 단계마다 지금 보는 무기·스탯 값 강조 */
+/* 주사위 단계마다 지금 보는 무기·스탯 값 강조: 열 제목과 값을 하나의 둥근 기둥으로 */
+.sim-dice-cards .card-weapon-table {
+  border-collapse: separate;
+  border-spacing: 3px 0;
+}
+
 .sim-hl-roa .card-weapon-thead th:nth-child(4),
-.sim-hl-roa .card-weapon-main-row > td:nth-child(4),
-.sim-hl-roa .card-weapon-stack-label-row > td:nth-child(4),
 .sim-hl-hit .card-weapon-thead th:nth-child(5),
-.sim-hl-hit .card-weapon-main-row > td:nth-child(5),
-.sim-hl-hit .card-weapon-stack-label-row > td:nth-child(5),
 .sim-hl-surge .card-weapon-thead th:nth-child(6),
-.sim-hl-surge .card-weapon-main-row > td:nth-child(6),
-.sim-hl-surge .card-weapon-stack-label-row > td:nth-child(6),
 .sim-hl-sdie .card-weapon-thead th:nth-child(7),
-.sim-hl-sdie .card-weapon-main-row > td:nth-child(7),
-.sim-hl-sdie .card-weapon-stack-label-row > td:nth-child(7),
 .sim-hl-dmg .card-weapon-thead th:nth-child(8),
-.sim-hl-dmg .card-weapon-main-row > td:nth-child(8),
-.sim-hl-dmg .card-weapon-stack-label-row > td:nth-child(8),
-.sim-hl-kw .card-weapon-thead th:nth-child(9),
-.sim-hl-kw .card-weapon-main-row > td:nth-child(9),
-.sim-hl-kw .card-weapon-stack-label-row > td:nth-child(9) {
-  background: color-mix(in srgb, #facc15 28%, transparent);
-  color: var(--text);
+.sim-hl-roa .card-weapon-stack-label-row > td:nth-child(4),
+.sim-hl-hit .card-weapon-stack-label-row > td:nth-child(5),
+.sim-hl-surge .card-weapon-stack-label-row > td:nth-child(6),
+.sim-hl-sdie .card-weapon-stack-label-row > td:nth-child(7),
+.sim-hl-dmg .card-weapon-stack-label-row > td:nth-child(8) {
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, #facc15 16%, transparent);
+  color: #eab308;
   font-weight: 800;
+}
+
+.sim-hl-roa .card-weapon-main-row > td:nth-child(4),
+.sim-hl-hit .card-weapon-main-row > td:nth-child(5),
+.sim-hl-surge .card-weapon-main-row > td:nth-child(6),
+.sim-hl-sdie .card-weapon-main-row > td:nth-child(7),
+.sim-hl-dmg .card-weapon-main-row > td:nth-child(8) {
+  border-radius: 0 0 8px 8px;
+  background: color-mix(in srgb, #facc15 16%, transparent);
+  font-weight: 800;
+  font-size: 1.15em;
 }
 
 .sim-hl-shld .card-statboxes > .card-statbox:nth-child(1),
 .sim-hl-eva .card-statboxes > .card-statbox:nth-child(3),
 .sim-hl-arm .card-statboxes > .card-statbox:nth-child(4),
 .sim-hl-hp .card-statboxes > .card-statbox:nth-child(5) {
-  outline: 2px solid #facc15;
-  outline-offset: -2px;
-  background: color-mix(in srgb, #facc15 18%, transparent);
+  border-color: #eab308;
+  box-shadow: 0 0 0 1px #eab308;
+  background: color-mix(in srgb, #facc15 12%, transparent);
 }
 
 .sim-hl-tags .sim-mini-card-tags {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, #facc15 28%, transparent);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #facc15 16%, transparent);
+  color: #eab308;
   font-weight: 800;
 }
 
-.sim-hl-kw .card-weapon-stack-keyword-row td {
-  background: color-mix(in srgb, #facc15 28%, transparent);
+.sim-hl-kw .card-weapon-stack-keyword-row td,
+.sim-hl-kw .card-weapon-main-row > td:nth-child(9) {
+  border-radius: 8px;
+  background: color-mix(in srgb, #facc15 16%, transparent);
 }
 
 /* 할 일이 없을 때 자동 패스 게이지 */
@@ -1415,10 +1427,21 @@
   background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.sim-auto-pass-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-auto-pass-text b {
+  color: #34d399;
 }
 
 .sim-auto-pass-fill {
@@ -1430,15 +1453,10 @@
   animation: sim-auto-pass linear both;
 }
 
-.sim-auto-pass-text,
-.sim-auto-pass-hint {
+.sim-auto-pass-text {
   position: relative;
 }
 
-.sim-auto-pass-hint {
-  font-size: 11px;
-  opacity: 0.7;
-}
 
 @keyframes sim-auto-pass {
   from {
