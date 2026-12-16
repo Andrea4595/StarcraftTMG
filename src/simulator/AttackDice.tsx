@@ -5,6 +5,7 @@ import { StatBoxes } from '../components/card/StatBoxes'
 import { localizeTag } from '../components/card/tagLabels'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { useLang, useLocalize, useT } from '../LangContext'
+import { josa } from '../korean'
 import { getUnit, type AttackRoll, type Game } from '../engine'
 import '../roster/components/diceHelper.css'
 
@@ -238,7 +239,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
               </span>
               <span>
                 {t(
-                  `상성 주사위(${roll.surge.die})도 함께 굴려 ${roll.surge.value}이 나왔어요.`,
+                  `상성 주사위(${roll.surge.die})도 함께 굴려 ${josa(String(roll.surge.value), '이/가')} 나왔어요.`,
                   `The Surge die (${roll.surge.die}) rolled with them: ${roll.surge.value}.`,
                 )}
               </span>
@@ -286,7 +287,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
             <Bin tone="dmg" title={t(`바로 피해 ${roll.surged}`, `${roll.surged} straight to damage`)}>
               <Dice values={surgedDice} fly />
             </Bin>
-            <Bin tone="next" title={t(`방어 굴림으로 ${toDefense.length}`, `${toDefense.length} to Armour Roll`)} note={t(`${name(target)}이(가) 새로 굴려요`, `${name(target)} rolls them`)}>
+            <Bin tone="next" title={t(`방어 굴림으로 ${toDefense.length}`, `${toDefense.length} to Armour Roll`)} note={t(`${josa(name(target), '이/가')} 새로 굴려요`, `${name(target)} rolls them`)}>
               <Dice values={toDefense} tone="def" blank fly />
             </Bin>
           </div>
@@ -360,14 +361,14 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
               {killedAll
                 ? t(`${name(target)} 체력 ${hpText} → 모형 ${roll.removed}기를 모두 제거, 유닛이 파괴돼요.`, `${name(target)} HP ${hpText} → all ${roll.removed} models removed; the unit is destroyed.`)
                 : t(
-                    `${name(target)} 체력 ${hpText} → 모형 ${roll.removed}기 제거, ${target.models.length}기 → ${target.models.length - roll.removed}기${roll.newMarker ? `, 남은 피해 ${roll.newMarker}은 피해 마커로` : ''}.`,
+                    `${name(target)} 체력 ${hpText} → 모형 ${roll.removed}기 제거, ${target.models.length}기 → ${target.models.length - roll.removed}기${roll.newMarker ? `, 남은 피해 ${josa(String(roll.newMarker), '은/는')} 피해 마커로` : ''}.`,
                     `${name(target)} HP ${hpText} → ${roll.removed} models removed, ${target.models.length} → ${target.models.length - roll.removed}${roll.newMarker ? `; ${roll.newMarker} left over becomes a damage marker` : ''}.`,
                   )}
             </p>
             {roll.pierce && roll.weapon && (
               <p className="sim-dice-note">
                 {t(
-                  `관통: 대상이 ${localizeTag('Armoured', lang)}이라 이 무기의 피해를 ${roll.damagePer}로 취급해요.`,
+                  `관통: 대상이 ${josa(localizeTag('Armoured', lang), '이라/라')} 이 무기의 피해를 ${josa(String(roll.damagePer), '으로/로')} 취급해요.`,
                   `PIERCE: the target is Armoured, so this weapon's Damage counts as ${roll.damagePer}.`,
                 )}
               </p>

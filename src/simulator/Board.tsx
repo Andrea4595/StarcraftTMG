@@ -1,5 +1,5 @@
 import { useRef, type MouseEvent } from 'react'
-import { CONTROL_RANGE, MARKER_R, alive, facingOf, isRound, type Base, type Game, type Model, type Side, type Unit } from '../engine'
+import { CONTROL_RANGE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type Unit } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
@@ -245,8 +245,9 @@ export function Board({
               strokeWidth={0.07}
               strokeDasharray={ctrl ? undefined : '0.3 0.2'}
             />
-            <circle cx={mk.x} cy={mk.y} r={MARKER_R} fill="#facc15" stroke="#a16207" strokeWidth={0.1} />
-            <text className="sim-marker-label" x={mk.x} y={mk.y + 0.2} textAnchor="middle">
+            {/* 마커 친화도 (9.2.1): 1·3 적색, 2·4 청색, 5 중립 */}
+            <circle className={`sim-marker sim-marker-${markerColor(mk.n)}`} cx={mk.x} cy={mk.y} r={MARKER_R} strokeWidth={0.1} />
+            <text className={`sim-marker-label sim-marker-label-${markerColor(mk.n)}`} x={mk.x} y={mk.y + 0.2} textAnchor="middle">
               {mk.n}
             </text>
           </g>
