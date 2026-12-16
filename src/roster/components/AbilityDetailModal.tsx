@@ -1,5 +1,12 @@
 import type { Ability, RaceData, Roster } from '../../types'
-import { abilityActiveState, abilitySelectionRefFor, findUnit, resolveScaledCost } from '../rosterCalc'
+import {
+  abilityActiveState,
+  abilitySelectionRefFor,
+  findUnit,
+  perModelUpgradeMax,
+  resolveScaledCost,
+  unitUpgradeCount,
+} from '../rosterCalc'
 import { useRosterStore } from '../RosterContext'
 import { useLang, useLocalize } from '../../LangContext'
 import { phaseLabel } from '../../components/card/gameTerms'
@@ -96,6 +103,24 @@ export function AbilityDetailModal({
       })
       .filter((t) => !readOnly || t.active)
 
+  /**
+   * '원하는 모형만' 업그레이드(예: 감염된 해병의 야생 변이)가 켜져 있으면, 유닛 설정 화면과 같은 고른 모형 수
+   * 조절 버튼을 무기 이름 아래에 보여준다.
+   */
+  const toggleUnit = toggleEntry ? findUnit(race, toggleEntry.unitId) : undefined
+  const upgradeCount =
+    upgradeToggle &&
+    toggleEntry &&
+    toggleUnit?.upgrades[upgradeToggle.upgradeIndex]?.perModel &&
+    toggleEntry.upgradeIndexes.includes(upgradeToggle.upgradeIndex)
+      ? {
+          value: unitUpgradeCount(toggleUnit, toggleEntry, upgradeToggle.upgradeIndex),
+          max: perModelUpgradeMax(toggleUnit, toggleEntry),
+          onChange: (n: number) =>
+            store.setUnitUpgradeCount(roster.id, toggleEntry.id, upgradeToggle.upgradeIndex, n),
+        }
+      : undefined
+
   return (
     <Modal
       title={
@@ -151,6 +176,9 @@ export function AbilityDetailModal({
                     weapon: detail.ability,
                     for: detail.forLabel,
                     referencedBy: relatedTargets(abilityEnhancedBy(allAbilities, detail.ability)),
+                    interactive: upgradeCount
+                      ? { active: true, onToggle: () => {}, count: upgradeCount }
+                      : undefined,
                   },
                 ]}
               />

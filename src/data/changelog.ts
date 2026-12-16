@@ -19,6 +19,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-16',
+    items: [
+      { ko: '야생 변이처럼 모형마다 고르는 업그레이드: 능력·사격 창에서도 고른 모형 수를 바꿀 수 있음', en: 'Per-model upgrades like Wild Mutation: change the model count from the ability and weapon windows too' },
+    ],
+  },
+  {
     date: '2026-12-15',
     items: [
       { ko: '로스터 목록 창에서 종족별로 골라 보고, 이름·메모로 찾을 수 있음', en: 'The roster list window can now filter by race and search by name or memo' },
