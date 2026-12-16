@@ -123,7 +123,8 @@ export function SimulatorApp() {
 
   const raceName = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, id[0].toUpperCase() + id.slice(1))
   const sideName = (s: Side) => game?.config.players[s].name ?? s
-  const aiSide = setup.aiSide
+  const isAi = (s: Side) => setup.ai[s]
+  const spectate = setup.ai.A && setup.ai.B
 
   const themeVars = useMemo(() => {
     const color = (race: string) => RACE_THEME_COLORS[race] ?? '#5b9dff'
@@ -143,7 +144,8 @@ export function SimulatorApp() {
 
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
-    if (!game || pending || !aiSide || !ACTIVE_PHASES.includes(game.phase) || game.turn !== aiSide || game.passed.includes(aiSide)) return
+    if (!game || pending || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    const aiSide = game.turn
     const timer = window.setTimeout(() => {
       const plan = aiPlan(game, aiSide)
       const name = (uid: string) => localize(getUnit(game, uid).card.name)
@@ -174,7 +176,17 @@ export function SimulatorApp() {
       }
     }, 650)
     return () => window.clearTimeout(timer)
-  }, [game, pending, aiSide, localize])
+  }, [game, pending, setup.ai, localize])
+
+  /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
+  const phase = game?.phase
+  useEffect(() => {
+    if (!spectate || !phase || phase === 'gameOver') return
+    const iv = window.setInterval(() => {
+      document.querySelector<HTMLButtonElement>('.sim-dice-actions .sim-primary:not([disabled]), .sim-panel .sim-primary:not([disabled]), .sim-center .sim-primary:not([disabled])')?.click()
+    }, 1600)
+    return () => window.clearInterval(iv)
+  }, [spectate, phase])
 
   if (!game) {
     return (
@@ -200,7 +212,7 @@ export function SimulatorApp() {
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
-  const myTurn = ACTIVE_PHASES.includes(g.phase) && g.turn !== aiSide
+  const myTurn = ACTIVE_PHASES.includes(g.phase) && !isAi(g.turn)
   const turnSide = g.turn
 
   /* ───────── 행동 처리 ───────── */
@@ -418,7 +430,7 @@ export function SimulatorApp() {
     // 보조 무기 (11장 SIDEARM): 다른 무기와 별개로 더 쓸 수 있다. 쓸 무기가 남았으면 활성화를 이어 간다
     const used = [...(sidearm?.uid === activator ? sidearm.used : []), ...(roll.weapon ? [roll.weapon.id] : [])]
     const me = getUnit(next, activator)
-    if (roll.kind !== 'impact' && me.side !== aiSide && me.onField && remainingWeapons(next, me, used).length) {
+    if (roll.kind !== 'impact' && !isAi(me.side) && me.onField && remainingWeapons(next, me, used).length) {
       setGame(next)
       setSidearm({ uid: activator, used })
       setSelected(activator)
@@ -693,7 +705,7 @@ export function SimulatorApp() {
             <button type="button" className="btn sim-primary" onClick={roll} disabled={rolloff?.rolling}>
               {t('굴림 대결', 'Roll off')}
             </button>
-          ) : winner === aiSide ? (
+          ) : isAi(winner) ? (
             <>
               <p>{t(`${josa(sideName(winner), '이/가')} 이겨 먼저 움직이기로 했어요.`, `${sideName(winner)} wins and goes first.`)}</p>
               <button type="button" className="btn sim-primary" onClick={() => begin(winner)}>
@@ -1022,7 +1034,7 @@ export function SimulatorApp() {
       <div className="sim-panel-body">
         <div className={`sim-turn sim-turn-${turnSide}`}>
           {t(`${sideName(turnSide)} 차례`, `${sideName(turnSide)} to act`)}
-          {turnSide === aiSide && <span className="sim-thinking"> · {t('자동으로 고르는 중…', 'thinking…')}</span>}
+          {isAi(turnSide) && <span className="sim-thinking"> · {t('자동으로 고르는 중…', 'thinking…')}</span>}
           <span className="sim-supply">
             {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
           </span>

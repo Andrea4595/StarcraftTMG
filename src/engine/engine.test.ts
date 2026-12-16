@@ -55,6 +55,7 @@ import {
   type Rng,
   aiPlan,
   allocateDamage,
+  aiOptions,
 } from '.'
 import type { WeaponProfile } from '../types'
 
@@ -319,16 +320,25 @@ describe('자동 상대', () => {
     const plan = aiPlan(g, 'B')
     expect(plan.kind).toBe('deploy')
     if (plan.kind !== 'deploy') return
-    expect(plan.unit).toBe('B-Zergling')
-    expect(checkDeploy(g, getUnit(g, 'B-Zergling'), plan.models).ok).toBe(true)
+    expect(checkDeploy(g, getUnit(g, plan.unit), plan.models).ok).toBe(true)
+    expect(aiOptions(g, 'B').some((o) => o.plan.kind === 'deploy' && o.plan.unit === 'B-Zergling')).toBe(true)
   })
   it('할 만한 행동이 없으면 위치 사수 대신 패스해서 선공 마커를 노린다 (8.2.1)', () => {
     let g = setup()
-    g = place(g, 'B-Zergling', 6, 3)
-    g = place(g, 'B-Roach', 16, 3)
-    // 공세 단계, 전장에 적이 없어 쏘거나 돌격할 대상이 없다
+    g = place(g, 'B-Zergling', 12, 6.5)
+    g = place(g, 'B-Roach', 12, 10)
+    // 공세 단계, 이미 마커 위에 있고 전장에 적이 없어 쏘거나 돌격할 대상도, 더 나은 자리도 없다
     g = { ...g, phase: 'assault', turn: 'B', passed: [] }
     expect(aiPlan(g, 'B').kind).toBe('pass')
+  })
+  it('행동마다 가중치를 주고, 이득이 큰 사격이 더 자주 뽑힌다', () => {
+    let g = setup()
+    g = place(g, 'A-Marine', 12, 12)
+    g = place(g, 'B-Roach', 12, 6)
+    g = { ...g, phase: 'assault', turn: 'A', passed: [] }
+    const opts = aiOptions(g, 'A')
+    expect(opts.some((o) => o.plan.kind === 'shoot' && o.weight > 0)).toBe(true)
+    expect(opts.every((o) => o.weight > 0)).toBe(true)
   })
 })
 
