@@ -271,8 +271,8 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
     <div className="sim-setup">
       <p className="sim-setup-intro">
         {t(
-          '카드 데이터로 규칙을 그대로 굴려 보는 시뮬레이터예요. 양쪽 다 로스터를 불러오면 분대가 로스터 그대로 들어와요. 지형·시야·전술 카드·능력 문장은 아직 처리하지 않고, 십자형 베이스 유닛은 빠져요.',
-          'A simulator that plays the rules straight from the card data. Load a roster for each side and its squads come in as built. Terrain, line of sight, tactical cards and ability text are not handled yet, and cross-base units are left out.',
+          '카드 데이터로 규칙을 그대로 굴려 보는 시뮬레이터예요. 양쪽 다 로스터를 불러오면 분대가 로스터 그대로 들어와요. 업그레이드와 무기 키워드는 반영해요. 지형·시야·전술 카드·능력 문장은 아직 처리하지 않아요.',
+          'A simulator that plays the rules straight from the card data. Load a roster for each side and its squads come in as built. Upgrades and weapon keywords apply. Terrain, line of sight, tactical cards and ability text are not handled yet.',
         )}
       </p>
       <div className="sim-setup-sides">

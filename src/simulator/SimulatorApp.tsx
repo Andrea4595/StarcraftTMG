@@ -113,6 +113,8 @@ export function SimulatorApp() {
   const [leadId, setLeadId] = useState<number | null>(null)
   /** 이번 활성화에 대열 정비를 마친 유닛 (8.8.1 1단계는 한 번만) */
   const [pileDone, setPileDone] = useState<string | null>(null)
+  /** 보조 무기(SIDEARM)를 더 쓸 수 있어 활성화를 이어 가는 유닛과 이미 쓴 무기 */
+  const [sidearm, setSidearm] = useState<{ uid: string; used: string[] } | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
@@ -210,6 +212,8 @@ export function SimulatorApp() {
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
     if (pending) return
+    // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
+    if (sidearm && !mode && uid !== sidearm.uid) return
     const u = getUnit(g, uid)
     if (sel && pickLead && uid === sel.uid) {
       // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
@@ -411,6 +415,17 @@ export function SimulatorApp() {
       `${a} ${what[1]} ${d}: ${roll.totalDamage} damage, ${roll.removed} removed`,
     )
     setPending(null)
+    // 보조 무기 (11장 SIDEARM): 다른 무기와 별개로 더 쓸 수 있다. 쓸 무기가 남았으면 활성화를 이어 간다
+    const used = [...(sidearm?.uid === activator ? sidearm.used : []), ...(roll.weapon ? [roll.weapon.id] : [])]
+    const me = getUnit(next, activator)
+    if (roll.kind !== 'impact' && me.side !== aiSide && me.onField && remainingWeapons(next, me, used).length) {
+      setGame(next)
+      setSidearm({ uid: activator, used })
+      setSelected(activator)
+      setMode(null)
+      return
+    }
+    setSidearm(null)
     finish(next, activator)
   }
 
@@ -512,6 +527,30 @@ export function SimulatorApp() {
         ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }), btn(t('위치 사수', 'Hold'), 'hold')]
         : [btn(t('이동', 'Move'), { kind: 'move' }), btn(t('위치 사수', 'Hold'), 'hold')]
     }
+    if (sidearm?.uid === sel.uid) {
+      const rest = remainingWeapons(g, sel, sidearm.used)
+      return [
+        ...rest.map((w) => {
+          const any = g.phase === 'combat' ? engagedWith(g, sel).length > 0 : g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
+          return btn(
+            g.phase === 'combat' ? t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`) : t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`),
+            g.phase === 'combat' ? { kind: 'melee', weapon: w } : { kind: 'shoot', weapon: w },
+            !any,
+          )
+        }),
+        <button
+          key="end"
+          type="button"
+          className="btn sim-act"
+          onClick={() => {
+            setSidearm(null)
+            finish(g, sel.uid)
+          }}
+        >
+          {t('활성화 끝내기', 'End activation')}
+        </button>,
+      ]
+    }
     if (g.phase === 'assault') {
       const shots = weaponsFor(sel, 'Assault').map((w) => {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
@@ -541,6 +580,12 @@ export function SimulatorApp() {
   }
 
   const modeHelp = (): { ko: string; en: string; ref: string } | null => {
+    if (sel && sidearm?.uid === sel.uid && !mode)
+      return {
+        ko: '보조 무기는 다른 무기와 따로 한 번 더 쓸 수 있어요. 쏠 무기를 고르거나 활성화를 끝내세요.',
+        en: 'A SIDEARM can be used on top of the other weapon. Pick it or end the activation.',
+        ref: '11',
+      }
     if (!sel || !mode) return null
     switch (mode.kind) {
       case 'deploy':
@@ -1054,12 +1099,12 @@ export function SimulatorApp() {
           />
         )}
         <div className="sim-row sim-row-end">
-          {sel && (
+          {sel && !sidearm && (
             <button type="button" className="btn" onClick={clearSelection}>
               {t('선택 취소', 'Deselect')}
             </button>
           )}
-          {myTurn && eligible.length > 0 && g.phase !== 'combat' && (
+          {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && (
             <button
               type="button"
               className="btn"
@@ -1420,4 +1465,13 @@ function AutoPass({ text, onPass }: { text: { ko: string; en: string }; onPass: 
       </span>
     </button>
   )
+}
+
+/** 이번 활성화에 아직 쓸 수 있는 무기: 보조 무기(SIDEARM)는 따로, 나머지 무기는 하나만 (8.7.3, 11장) */
+function remainingWeapons(g: Game, unit: Unit, used: string[]): WeaponProfile[] {
+  const phase = g.phase === 'combat' ? 'Combat' : 'Assault'
+  const all = weaponsFor(unit, phase)
+  const isSide = (w: WeaponProfile) => w.stat.keyword.some((k) => k.name === 'SIDEARM')
+  const mainUsed = all.some((w) => used.includes(w.id) && !isSide(w))
+  return all.filter((w) => !used.includes(w.id) && (isSide(w) || !mainUsed))
 }

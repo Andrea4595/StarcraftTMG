@@ -41,6 +41,10 @@ export interface Unit {
   roundStartSupply: number
   /** 이번 라운드 이동 단계에 이탈했는지 (8.5.4: 이어지는 공세 단계에 원거리 공격·돌격 불가) */
   disengaged: boolean
+  /** 보호막 상태 (11장 SHIELDED): 보호막 수치를 첫 모형의 체력에 더한다. 첫 모형이 빠지면 끝 */
+  shielded?: boolean
+  /** '원하는 모형만' 업그레이드 무기: 무기 id → 그 무기를 든 모형 수 */
+  weaponModels?: Record<string, number>
 }
 
 export interface MissionMarker {
@@ -128,10 +132,22 @@ export interface AttackRoll {
   hitTarget: number
   /** 굴린 순서 그대로 */
   hitDice: number[]
+  /** 주사위마다 명중 수치가 다를 때 (장거리 사격 -1). 없으면 모두 hitTarget */
+  hitTargets?: number[]
+  /** 장거리 사격(LONG RANGE)으로 굴린 주사위 수 */
+  longRange?: number
+  /** 집중 포화(BURST FIRE)으로 더한 주사위 수 */
+  burst?: number
   surge: { die: string; value: number; applies: boolean } | null
   hits: number
-  /** 상성으로 방어 굴림 없이 피해가 된 수 */
+  /** 상성(과 치명타)으로 방어 굴림 없이 피해가 된 수 */
   surged: number
+  /** 그중 치명타(CRITICAL HIT)로 옮긴 수 */
+  critical?: number
+  /** 방어자 보호막 (첫 모형 체력에 더함) */
+  shieldBonus?: number
+  /** 점사(CONCENTRATED FIRE)으로 제거 수 상한 */
+  concentrated?: number
   armTarget: number
   defDice: number[]
   evade: { target: number; dice: number[] } | null
