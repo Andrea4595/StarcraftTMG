@@ -48,7 +48,8 @@ export interface SetupState {
   presetId: string
   missionId: string
   scale: EngagementScale
-  aiSide: Side | null
+  /** 자동(AI)이 맡는 쪽. 둘 다 켜면 AI 대 AI 관전 */
+  ai: Record<Side, boolean>
   /** 로스터에서 불러온 쪽이면 그 로스터 (분대는 로스터 그대로라 바꾸지 않는다) */
   rosters?: Partial<Record<Side, ImportedRoster>>
 }
@@ -67,7 +68,7 @@ export function defaultSetup(): SetupState {
     presetId: 'small',
     missionId: 'frontlines',
     scale: 'skirmish',
-    aiSide: 'B',
+    ai: { A: false, B: true },
   }
 }
 
@@ -140,7 +141,7 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
             ))}
           </select>
           <label className="sim-ai-toggle">
-            <input type="checkbox" checked={value.aiSide === s} onChange={(e) => onChange({ ...value, aiSide: e.target.checked ? s : value.aiSide === s ? null : value.aiSide })} />
+            <input type="checkbox" checked={value.ai[s]} onChange={(e) => onChange({ ...value, ai: { ...value.ai, [s]: e.target.checked } })} />
             {t('자동', 'AI')}
           </label>
         </div>

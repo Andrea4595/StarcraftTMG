@@ -1,12 +1,29 @@
 /**
- * 아주 단순한 자동 상대. 튜토리얼과 시뮬레이터에서 한쪽을 맡긴다.
- * 근접 유닛은 들이받고, 원거리 유닛은 쏜다. 규칙을 보여 주는 용도라 전술은 신경 쓰지 않는다.
+ * 자동 상대. 매 순간 할 수 있는 행동을 모두 모아 전술적 이득만큼 가중치를 주고, 그 비율대로 무작위로 고른다.
+ * 이득이 전혀 없는 행동은 가중치 0이라 고르지 않는다. 고를 행동이 없으면 이동·공세 단계는 바로 패스해서
+ * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import type { WeaponProfile } from '../types'
-import { alive, chargeNeed, checkPlacement, clampMove, entryEdgeY, formation, isEngaged, engagedWith, speedOf, translate, unitDist } from './geometry'
-import { checkDeploy, eligibleUnits, weaponsFor } from './game'
-import { chargeProblem, modelsInRange, rangedTargetProblem } from './attack'
-import type { Game, Model, Side, Unit } from './types'
+import { parseTarget } from '../roster/combatCalc'
+import { CONTROL_RANGE, MARKER_BASE } from './game'
+import {
+  alive,
+  baseDist,
+  chargeNeed,
+  checkPlacement,
+  clampMove,
+  engagedWith,
+  entryEdgeY,
+  formation,
+  isEngaged,
+  isFlying,
+  speedOf,
+  translate,
+  unitDist,
+} from './geometry'
+import { checkDeploy, currentSupply, eligibleUnits, weaponsFor } from './game'
+import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
   | { kind: 'deploy'; unit: string; models: Model[] }
@@ -17,7 +34,81 @@ export type AiPlan =
   | { kind: 'melee'; unit: string; target: string; weapon: WeaponProfile }
   | { kind: 'pass' }
 
+export interface AiOption {
+  plan: AiPlan
+  weight: number
+}
+
 const enemiesOf = (game: Game, side: Side) => game.units.filter((e) => e.side !== side && e.onField && alive(e))
+
+/** 확률: d6에서 t 이상 */
+const pAtLeast = (t: number) => (t >= 7 ? 0 : t <= 1 ? 1 : (7 - t) / 6)
+const avgDie = (sDie: string) => {
+  const m = /^D(\d)(?:\+(\d))?$/.exec(sDie.trim())
+  if (!m) return 0
+  return (Number(m[1]) === 3 ? 2 : 3.5) + (m[2] ? Number(m[2]) : 0)
+}
+
+/** 이 공격으로 기대되는 피해(체력 단위, 대상 남은 체력을 넘지 않음). 가중치의 바탕 */
+export function expectedDamage(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee'): number {
+  const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1
+  const models = kind === 'ranged' ? modelsInRange(attacker, target, weapon) : engagedWith(game, attacker).some((e) => e.uid === target.uid) ? attacker.models.length : 0
+  if (!models) return 0
+  const hits = models * roa * pAtLeast(parseTarget(weapon.stat.hit) ?? 4)
+  const surge = weapon.stat.surge.some((t) => target.card.tags.some((x) => x.name === t)) ? Math.min(hits, avgDie(weapon.stat.sDie)) : 0
+  const crit = Math.min(hits - surge, keywordNums(weapon, 'CRITICAL HIT')?.[0] ?? 0)
+  const toArmour = hits - surge - crit
+  const dmgDice = surge + crit + toArmour * (1 - pAtLeast(parseTarget(target.card.stat.arm) ?? 7))
+  const evade = kind === 'ranged' && isEngaged(game, target) ? pAtLeast(Math.min(6, (parseTarget(target.card.stat.eva) ?? 7) + (keywordNums(weapon, 'ANTI-EVADE')?.[0] ?? 0))) : 0
+  const per = pierceDamage(weapon, target) ?? weapon.stat.dmg
+  const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
+  return Math.min(hpLeft, dmgDice * (1 - evade) * per)
+}
+
+/** 피해의 가치: 빼앗을 인구수 비율을 더해 준다 (작은 유닛을 끝내는 것도 이득) */
+function damageValue(target: Unit, dmg: number): number {
+  const hp = target.card.stat.hp
+  const kills = Math.min(target.models.length, dmg / hp)
+  const supply = Math.max(1, currentSupply(target))
+  return kills * (1 + supply / Math.max(1, target.models.length)) + (kills >= target.models.length - 1e-6 ? 2 : 0)
+}
+
+/** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
+function markerScore(game: Game, unit: Unit, models: Model[]): number {
+  if (isFlying(unit)) return 0
+  let s = 0
+  for (const mk of game.config.markers) {
+    const center = { id: -1, x: mk.x, y: mk.y }
+    const near = models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
+    if (!near) continue
+    const held = game.markerControl[mk.n]
+    s += held === unit.side ? 2 : 4
+  }
+  return s
+}
+
+const nearestMarker = (game: Game, m: Model): MissionMarker | undefined =>
+  [...game.config.markers].sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0]
+
+/** 위치 평가: 마커 + 사격 가능한 적 + 근접 유닛은 적과 가까울수록 */
+function positionScore(game: Game, unit: Unit, models: Model[]): number {
+  const moved = { ...unit, models, onField: true }
+  const enemies = enemiesOf(game, unit.side)
+  let s = markerScore(game, unit, models)
+  const ranged = weaponsFor(unit, 'Assault')
+  if (ranged.length) {
+    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w) > 0 ? 3 : 0)))))
+    s += best
+  }
+  if (weaponsFor(unit, 'Combat').length && enemies.length) {
+    const d = Math.min(...enemies.map((e) => unitDist(moved, e)))
+    s += Math.max(0, 3 - d / 4)
+  }
+  // 아직 점령하지 못한 가장 가까운 마커 쪽으로 조금씩
+  const mk = nearestMarker(game, models[0])
+  if (mk && game.markerControl[mk.n] !== unit.side) s += Math.max(0, 2 - Math.hypot(mk.x - models[0].x, mk.y - models[0].y) / 8)
+  return s
+}
 
 function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   const lead = unit.models[0]
@@ -31,71 +122,118 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
   return null
 }
 
-/**
- * 이번 차례에 할 일. 할 만한 행동이 있는 유닛부터 고르고, 이동·공세 단계에서 어느 유닛도
- * 할 일이 없으면(위치 사수뿐이면) 하나씩 위치 사수하지 않고 바로 패스해서 다음 단계 선공 마커를 가져간다 (8.2.1).
- * 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
- */
-export function aiPlan(game: Game, side: Side): AiPlan {
-  const units = eligibleUnits(game, side)
-  if (units.length === 0) return { kind: 'pass' }
-  // 근접 유닛(원거리 무기가 없는 유닛)을 먼저 움직인다
-  const ordered = [...units].sort((a, b) => weaponsFor(a, 'Assault').length - weaponsFor(b, 'Assault').length)
-  for (const unit of ordered) {
-    const plan = unitPlan(game, side, unit)
-    if (plan.kind !== 'hold') return plan
+/** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
+function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = game.config.markers.map((m) => ({ x: m.x, y: m.y }))
+  const enemies = enemiesOf(game, unit.side)
+  const lead = unit.models[0]
+  for (const e of enemies) {
+    const c = e.models[0]
+    out.push({ x: c.x, y: c.y })
+    const w = weaponsFor(unit, 'Assault')[0]
+    if (w && w.stat.rng !== 'E') {
+      const d = Math.hypot(c.x - lead.x, c.y - lead.y)
+      const r = Math.max(0, d - maxRange(w) + 1)
+      if (d > 0.01) out.push({ x: lead.x + ((c.x - lead.x) / d) * r, y: lead.y + ((c.y - lead.y) / d) * r })
+    }
   }
-  if (game.phase === 'combat') return { kind: 'hold', unit: ordered[0].uid }
-  return { kind: 'pass' }
+  return out
 }
 
-function unitPlan(game: Game, side: Side, unit: Unit): AiPlan {
-  const enemies = enemiesOf(game, side)
+function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
+  const now = positionScore(game, unit, unit.models)
+  const out: AiOption[] = []
+  for (const dest of destinations(game, unit)) {
+    const models = towards(game, unit, dest, speedOf(unit))
+    if (!models) continue
+    const gain = positionScore(game, unit, models) - now
+    if (gain > 0.05) out.push({ plan: { kind, unit: unit.uid, models }, weight: gain })
+  }
+  return out
+}
 
-  if (game.phase === 'movement') {
-    if (!unit.onField) {
-      const { w, h } = game.config.board
-      const xs = enemies.length ? enemies.flatMap((u) => u.models.map((m) => m.x)) : game.config.markers.map((m) => m.x)
-      const cx = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : w / 2
-      const edge = entryEdgeY(game, side)
-      const dir = side === 'A' ? -1 : 1
-      for (const dx of [0, 1.5, -1.5, 3, -3, 5, -5, 7, -7, 9, -9]) {
-        for (const depth of [speedOf(unit), speedOf(unit) - 0.5, speedOf(unit) - 1, speedOf(unit) - 1.5]) {
-          const y = edge + dir * (depth - unit.r)
-          const x = Math.min(w - 2, Math.max(2, cx + dx))
-          const models = formation(unit, x, y, game.config.board)
-          if (y < 0 || y > h) continue
-          if (checkDeploy(game, unit, models).ok) return { kind: 'deploy', unit: unit.uid, models }
-        }
+function deployOptions(game: Game, unit: Unit): AiOption[] {
+  const { w, h } = game.config.board
+  const enemies = enemiesOf(game, unit.side)
+  const edge = entryEdgeY(game, unit.side)
+  const dir = unit.side === 'A' ? -1 : 1
+  const xs = [...game.config.markers.map((m) => m.x), ...enemies.map((e) => e.models[0].x), w / 2]
+  const out: AiOption[] = []
+  for (const cx of xs) {
+    found: for (const dx of [0, 1.5, -1.5, 3, -3, 5, -5]) {
+      for (const depth of [speedOf(unit), speedOf(unit) - 0.5, speedOf(unit) - 1, speedOf(unit) - 1.5]) {
+        const y = edge + dir * (depth - unit.r)
+        const x = Math.min(w - 2, Math.max(2, cx + dx))
+        if (y < 0 || y > h) continue
+        const models = formation(unit, x, y, game.config.board)
+        if (!checkDeploy(game, unit, models).ok) continue
+        out.push({ plan: { kind: 'deploy', unit: unit.uid, models }, weight: 2 + currentSupply(unit) + positionScore(game, unit, models) })
+        break found
       }
-      return { kind: 'hold', unit: unit.uid }
     }
-    if (isEngaged(game, unit)) return { kind: 'hold', unit: unit.uid }
-    const target = enemies.sort((a, b) => unitDist(unit, a) - unitDist(unit, b))[0] ?? game.config.markers[0]
-    const goal = 'models' in target ? target.models[0] : target
-    const models = towards(game, unit, goal, speedOf(unit))
-    return models ? { kind: 'move', unit: unit.uid, models } : { kind: 'hold', unit: unit.uid }
   }
+  return out
+}
 
-  if (game.phase === 'assault') {
-    const weapon = weaponsFor(unit, 'Assault')[0]
-    if (weapon) {
-      const targets = enemies.filter((e) => !rangedTargetProblem(game, unit, e, weapon)).sort((a, b) => modelsInRange(unit, b, weapon) - modelsInRange(unit, a, weapon))
-      if (targets.length) return { kind: 'shoot', unit: unit.uid, target: targets[0].uid, weapon }
+/** 지금 이 쪽이 할 수 있는 행동과 가중치 */
+export function aiOptions(game: Game, side: Side): AiOption[] {
+  const units = eligibleUnits(game, side)
+  const enemies = enemiesOf(game, side)
+  const out: AiOption[] = []
+  for (const unit of units) {
+    if (game.phase === 'movement') {
+      if (!unit.onField) out.push(...deployOptions(game, unit))
+      else if (!isEngaged(game, unit)) out.push(...moveOptions(game, unit, 'move'))
+    } else if (game.phase === 'assault') {
+      for (const weapon of weaponsFor(unit, 'Assault'))
+        for (const e of enemies) {
+          if (rangedTargetProblem(game, unit, e, weapon)) continue
+          const v = damageValue(e, expectedDamage(game, unit, e, weapon, 'ranged'))
+          if (v > 0) out.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
+        }
+      const melee = weaponsFor(unit, 'Combat')[0]
+      if (melee)
+        for (const e of enemies) {
+          if (chargeProblem(game, unit, e)) continue
+          const need = chargeNeed(game, unit, e, speedOf(unit) + 6)
+          const p = pAtLeast(Math.ceil(need - speedOf(unit) - 1e-6))
+          // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
+          const dmg = expectedMeleeIfEngaged(unit, e, melee)
+          const v = p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3
+          if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v })
+        }
+      if (!isEngaged(game, unit)) out.push(...moveOptions(game, unit, 'move'))
+    } else if (game.phase === 'combat') {
+      const foes = engagedWith(game, unit)
+      const weapons = weaponsFor(unit, 'Combat')
+      const opts: AiOption[] = []
+      for (const w of weapons) for (const e of foes) opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w }, weight: Math.max(0.1, damageValue(e, expectedDamage(game, unit, e, w, 'melee'))) })
+      out.push(...(opts.length ? opts : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
-    const chargeable = enemies.filter((e) => !chargeProblem(game, unit, e)).sort((a, b) => chargeNeed(game, unit, a, speedOf(unit) + 6) - chargeNeed(game, unit, b, speedOf(unit) + 6))
-    if (chargeable.length && chargeNeed(game, unit, chargeable[0], speedOf(unit) + 6) <= speedOf(unit) + 4) return { kind: 'charge', unit: unit.uid, target: chargeable[0].uid }
-    if (isEngaged(game, unit) || !enemies.length) return { kind: 'hold', unit: unit.uid }
-    const nearest = [...enemies].sort((a, b) => unitDist(unit, a) - unitDist(unit, b))[0]
-    const models = towards(game, unit, nearest.models[0], speedOf(unit))
-    return models ? { kind: 'move', unit: unit.uid, models } : { kind: 'hold', unit: unit.uid }
   }
+  return out
+}
 
-  if (game.phase === 'combat') {
-    const foe = engagedWith(game, unit)[0]
-    const weapon = weaponsFor(unit, 'Combat')[0]
-    if (foe && weapon) return { kind: 'melee', unit: unit.uid, target: foe.uid, weapon }
-    return { kind: 'hold', unit: unit.uid }
+function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): number {
+  const roa = typeof w.stat.roa === 'number' ? w.stat.roa : 1
+  const hits = unit.models.length * roa * pAtLeast(parseTarget(w.stat.hit) ?? 4)
+  const dmg = hits * (1 - pAtLeast(parseTarget(target.card.stat.arm) ?? 7)) * (pierceDamage(w, target) ?? w.stat.dmg)
+  return Math.min(target.models.length * target.card.stat.hp, dmg)
+}
+
+/** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수) */
+export function aiPlan(game: Game, side: Side, rng: Rng = Math.random): AiPlan {
+  const options = aiOptions(game, side).filter((o) => o.weight > 0)
+  if (!options.length) {
+    const left = eligibleUnits(game, side)
+    if (game.phase === 'combat' && left.length) return { kind: 'hold', unit: left[0].uid }
+    return { kind: 'pass' }
   }
-  return { kind: 'pass' }
+  const total = options.reduce((s, o) => s + o.weight, 0)
+  let r = rng() * total
+  for (const o of options) {
+    r -= o.weight
+    if (r <= 0) return o.plan
+  }
+  return options[options.length - 1].plan
 }
