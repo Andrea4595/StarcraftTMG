@@ -1,5 +1,5 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
-import type { Squad, UnitCard, WeaponProfile } from '../types'
+import type { Ability, Squad, UnitCard, WeaponProfile } from '../types'
 import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
@@ -18,13 +18,32 @@ export interface UnitSetup {
   side: Side
   card: UnitCard
   models: number
+  /** 로스터에서 고른 업그레이드. FOR 무기·능력은 바꿔 끼우고, 원하는 모형만(perModel)이면 그 수만큼만 든다 */
+  upgrades?: { ability: Ability; forId?: string; perModel?: boolean; count?: number }[]
+}
+
+/** 업그레이드를 반영한 카드: FOR 대상은 바꿔 끼우고 나머지는 덧붙인다 */
+function withUpgrades(card: UnitCard, upgrades: UnitSetup['upgrades'] = []): { card: UnitCard; weaponModels?: Record<string, number> } {
+  if (!upgrades.length) return { card }
+  let abilities = [...card.abilities]
+  const weaponModels: Record<string, number> = {}
+  for (const u of upgrades) {
+    if (u.perModel) {
+      abilities.push(u.ability)
+      weaponModels[u.ability.id] = u.count ?? 1
+    } else if (u.forId && abilities.some((a) => a.id === u.forId)) {
+      abilities = abilities.map((a) => (a.id === u.forId ? u.ability : a))
+    } else abilities.push(u.ability)
+  }
+  return { card: { ...card, abilities }, weaponModels: Object.keys(weaponModels).length ? weaponModels : undefined }
 }
 
 let modelSeq = 1
 
 export function newGame(config: GameConfig, setup: UnitSetup[]): Game {
   const count: Record<string, number> = {}
-  const units: Unit[] = setup.map(({ side, card, models }) => {
+  const units: Unit[] = setup.map(({ side, card: baseCard, models, upgrades }) => {
+    const { card, weaponModels } = withUpgrades(baseCard, upgrades)
     const key = `${side}-${card.id}`
     count[key] = (count[key] ?? 0) + 1
     const unit: Unit = {
@@ -39,6 +58,8 @@ export function newGame(config: GameConfig, setup: UnitSetup[]): Game {
       damage: 0,
       roundStartSupply: 0,
       disengaged: false,
+      shielded: card.stat.shld !== null && card.stat.shld > 0,
+      weaponModels,
     }
     unit.roundStartSupply = currentSupply(unit)
     return unit

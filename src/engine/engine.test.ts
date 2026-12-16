@@ -54,7 +54,9 @@ import {
   type Model,
   type Rng,
   aiPlan,
+  allocateDamage,
 } from '.'
+import type { WeaponProfile } from '../types'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const config: GameConfig = {
@@ -521,5 +523,61 @@ describe('대표 모형 경로 (8.5.3 1단계)', () => {
     const other = m.models[m.models.length - 1]
     const past = { ...lead, x: other.x + (other.x - lead.x), y: other.y + (other.y - lead.y) }
     expect(pathBlocker(g, m, lead, past)).toBeNull()
+  })
+})
+
+describe('무기 키워드·보호막·업그레이드 (11장)', () => {
+  const kwWeapon = (keyword: { name: string; suffix?: string }[], over: Partial<WeaponProfile['stat']> = {}): WeaponProfile => ({
+    kind: 'weapon',
+    id: 'test-gun',
+    name: { en: 'Test', ko: '테스트' },
+    phase: 'Assault',
+    stat: { rng: 8, tgt: 'Ground', roa: 1, hit: '4+', surge: [], sDie: '-', dmg: 1, keyword, ...over },
+  })
+  it('장거리 사격: 기본 사거리 밖 모형은 명중 -1로 따로 굴린다', () => {
+    let g = setup()
+    g = withModels(g, 'A-Marine', [{ id: 701, x: 2, y: 2 }, { id: 702, x: 2, y: 15 }])
+    g = withModels(g, 'B-Roach', [{ id: 703, x: 2, y: 4 }])
+    const w = kwWeapon([{ name: 'LONG RANGE', suffix: '(18")' }])
+    const r = rollAttack(g, 'A-Marine', 'B-Roach', w, 'ranged', () => 0.5)
+    expect(r.models).toBe(2)
+    expect(r.longRange).toBe(1)
+    expect(r.hitTargets).toEqual([4, 5])
+  })
+  it('치명타: 방어 주사위 풀에서 X개를 바로 피해로', () => {
+    let g = setup()
+    g = withModels(g, 'A-Marine', [{ id: 711, x: 2, y: 2 }])
+    g = withModels(g, 'B-Roach', [{ id: 712, x: 2, y: 4 }])
+    const r = rollAttack(g, 'A-Marine', 'B-Roach', kwWeapon([{ name: 'CRITICAL HIT', suffix: '(2)' }], { roa: 3 }), 'ranged', () => 0.99)
+    expect(r.hits).toBe(3)
+    expect(r.critical).toBe(2)
+    expect(r.surged).toBe(2)
+    expect(r.defDice).toHaveLength(1)
+  })
+  it('점사: 제거 수 상한을 넘는 피해는 버린다', () => {
+    const z = getUnit(setup(), 'B-Zergling')
+    expect(allocateDamage(z, 5, 2)).toEqual({ removed: 2, marker: 0 })
+  })
+  it('보호막: 첫 모형 체력에 더한다', () => {
+    const z = { ...getUnit(setup(), 'B-Zergling'), shielded: true, card: { ...getUnit(setup(), 'B-Zergling').card, stat: { ...getUnit(setup(), 'B-Zergling').card.stat, shld: 2 } } }
+    expect(allocateDamage(z, 2)).toEqual({ removed: 0, marker: 2 })
+    expect(allocateDamage(z, 3)).toEqual({ removed: 1, marker: 0 })
+  })
+  it('중화기는 교전 중에 쏠 수 없고, 저격은 교전 중인 적을 노릴 수 있다', () => {
+    let g = setup()
+    g = withModels(g, 'A-Marine', [{ id: 721, x: 5, y: 5 }])
+    g = withModels(g, 'B-Zergling', [{ id: 722, x: 5, y: 6.5 }])
+    g = withModels(g, 'A-Marauder', [{ id: 723, x: 12, y: 6 }])
+    expect(rangedTargetProblem(g, getUnit(g, 'A-Marine'), getUnit(g, 'B-Zergling'), kwWeapon([{ name: 'BULKY' }]))).not.toBeNull()
+    expect(rangedTargetProblem(g, getUnit(g, 'A-Marauder'), getUnit(g, 'B-Zergling'), kwWeapon([]))).not.toBeNull()
+    expect(rangedTargetProblem(g, getUnit(g, 'A-Marauder'), getUnit(g, 'B-Zergling'), kwWeapon([{ name: 'PINPOINT' }]))).toBeNull()
+  })
+  it('로스터 업그레이드: FOR 무기를 바꿔 끼운다', () => {
+    const up = marine.upgrades.find((u) => u.forId && u.ability.kind === 'weapon')
+    if (!up) return
+    const g = newGame(config, [{ side: 'A', card: marine, models: 4, upgrades: [{ ability: up.ability, forId: up.forId }] }])
+    const ids = getUnit(g, 'A-Marine').card.abilities.map((a) => a.id)
+    expect(ids).toContain(up.ability.id)
+    expect(ids).not.toContain(up.forId)
   })
 })

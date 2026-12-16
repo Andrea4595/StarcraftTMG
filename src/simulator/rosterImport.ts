@@ -22,7 +22,7 @@ export interface ImportedRoster {
   name: string
   raceId: string
   units: UnitSetup[]
-  /** 시뮬레이터가 아직 다루지 못해 빠진 유닛 (십자형 베이스, 속도 없음) */
+  /** 시뮬레이터가 아직 다루지 못해 빠진 유닛 (속도 없는 소환물: 포탑·수정탑 등) */
   skipped: UnitCard[]
 }
 
@@ -37,7 +37,16 @@ export function importRoster(roster: Roster, side: Side): ImportedRoster | null 
     const tier = card?.squad[e.squadTierIndex]
     if (!card || !tier) continue
     if (!supported(card)) skipped.push(card)
-    else units.push({ side, card, models: tier.modelMax })
+    else
+      units.push({
+        side,
+        card,
+        models: tier.modelMax,
+        upgrades: e.upgradeIndexes
+          .map((i) => card.upgrades[i])
+          .filter(Boolean)
+          .map((u, j) => ({ ability: u.ability, forId: u.forId, perModel: u.perModel, count: e.upgradeCounts?.[String(e.upgradeIndexes[j])] ?? 1 })),
+      })
   }
   return { name: roster.name, raceId: race.id, units, skipped }
 }

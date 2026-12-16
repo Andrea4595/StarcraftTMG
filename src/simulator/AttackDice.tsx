@@ -25,7 +25,7 @@ interface Slot {
 interface TrayRoll {
   values: number[]
   tone?: 'def'
-  dim: (v: number) => boolean
+  dim: (v: number, i: number) => boolean
   /** 같은 줄에서 함께 굴리는 상성 주사위 (명중 굴림) */
   surge?: number
 }
@@ -92,15 +92,20 @@ function Tray({ slots, label, rollLabel, still, roll }: { slots: Slot[]; label: 
   const down = phase !== 'carry'
   const rolled = phase === 'rolling' || phase === 'done'
   // 굴린 값은 큰 눈부터, 남은 자리(stay·down)에 차례로 채운다
-  const sorted = roll ? [...roll.values].sort((a, b) => b - a) : []
+  // 성공한 주사위 먼저, 그 안에서 큰 눈부터 (주사위마다 명중 수치가 다를 수 있다: 장거리 사격)
+  const sorted = roll
+    ? roll.values
+        .map((v, i) => ({ v, miss: roll.dim(v, i) }))
+        .sort((a, b) => Number(a.miss) - Number(b.miss) || b.v - a.v)
+    : []
   let k = 0
   const lastDrop = base.reduce((m, d, i) => (d.fate === 'drop' ? i : m), -1)
   const face = (d: Slot, i: number) => {
     if (d.fate === 'drop') return { ...d, cls: '' }
     if (roll && rolled && (d.fate === 'stay' || d.fate === 'down')) {
       const j = k++
-      const v = phase === 'rolling' ? ((tick * 7 + i * 3) % 6) + 1 : sorted[j]
-      return { v, tone: roll.tone, dim: phase === 'done' && roll.dim(v), cls: phase === 'rolling' ? 'is-rolling' : '', fate: d.fate }
+      const v = phase === 'rolling' ? ((tick * 7 + i * 3) % 6) + 1 : sorted[j].v
+      return { v, tone: roll.tone, dim: phase === 'done' && sorted[j].miss, cls: phase === 'rolling' ? 'is-rolling' : '', fate: d.fate }
     }
     if (first && d.tone === 'surge' && roll?.surge !== undefined) return { ...d, v: phase === 'rolling' ? ((tick * 5) % 3) + 1 : roll.surge, dim: false, cls: phase === 'rolling' ? 'is-rolling' : '' }
     const cls = d.fate === 'up' ? (still ? 'sim-carry-held' : down ? 'sim-carry-up' : '') : d.fate === 'held' ? (first ? '' : 'sim-carry-held') : d.fate === 'down' ? (still ? 'sim-carry-set' : down ? 'sim-carry-down' : 'sim-carry-held') : ''
@@ -148,7 +153,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
   const target = getUnit(game, roll.target)
   // 필요한 단계만 보여 준다: 남은 주사위가 없으면 거기서 공격이 끝난다
   const steps: Step[] = ['cards', 'hit']
-  if (roll.hits > 0 && roll.kind !== 'impact' && roll.surge) steps.push('surge')
+  if (roll.hits > 0 && roll.kind !== 'impact' && (roll.surge || roll.critical)) steps.push('surge')
   if (roll.defDice.length > 0) steps.push('defense')
   if (roll.evade && roll.evade.dice.length > 0) steps.push('evade')
   if (roll.damageDice > 0) steps.push('damage')
@@ -167,8 +172,9 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
     return () => window.clearTimeout(to)
   }, [stepIndex])
 
-  const sortedHits = roll.hitDice.filter((v) => v >= roll.hitTarget).sort((a, b) => b - a)
-  const misses = roll.hitDice.filter((v) => v < roll.hitTarget).sort((a, b) => b - a)
+  const hitOk = (v: number, i: number) => v >= (roll.hitTargets?.[i] ?? roll.hitTarget)
+  const sortedHits = roll.hitDice.filter((v, i) => hitOk(v, i)).sort((a, b) => b - a)
+  const misses = roll.hitDice.filter((v, i) => !hitOk(v, i)).sort((a, b) => b - a)
   const surgedDice = sortedHits.slice(sortedHits.length - roll.surged)
   const toDefense = sortedHits.slice(0, sortedHits.length - roll.surged)
   const saved = roll.defDice.filter((v) => v >= roll.armTarget).sort((a, b) => b - a)
@@ -208,7 +214,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
     damage: t('막거나 회피한 주사위는 버리고, 피해 주사위만 남겨요', 'Saved or evaded dice discarded; only damage dice remain'),
   }
   const trayRoll: Partial<Record<Step, { roll: TrayRoll; label: string }>> = {
-    hit: { roll: { values: roll.hitDice, dim: (v) => v < roll.hitTarget, surge: roll.surge ? surgeFace : undefined }, label: t('어둡게 된 주사위는 실패예요', 'Dimmed dice missed') },
+    hit: { roll: { values: roll.hitDice, dim: (v, i) => !hitOk(v, i), surge: roll.surge ? surgeFace : undefined }, label: t('어둡게 된 주사위는 실패예요', 'Dimmed dice missed') },
     defense: roll.defDice.length
       ? {
           roll: { values: roll.defDice, tone: 'def', dim: (v) => v >= roll.armTarget },
@@ -239,7 +245,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
   const tabLabel: Record<Step, string> = {
     cards: t('준비', 'Setup'),
     hit: roll.kind === 'impact' ? t('충격', 'Impact') : t('명중', 'Hit'),
-    surge: t('상성', 'Surge'),
+    surge: roll.surge || !roll.critical ? t('상성', 'Surge') : t('치명타', 'Crit'),
     defense: t('방어', 'Armour'),
     evade: t('회피', 'Evade'),
     damage: t('피해', 'Damage'),
@@ -295,11 +301,11 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
   )
   const stepHl: Record<Step, string[]> = {
     cards: [],
-    hit: ['roa', 'hit', ...(!roll.surge && roll.weapon && roll.weapon.stat.surge.length ? ['surge', 'tags'] : [])],
-    surge: ['surge', 'sdie', 'tags'],
+    hit: ['roa', 'hit', ...(roll.longRange || roll.burst ? ['kw'] : []), ...(!roll.surge && roll.weapon && roll.weapon.stat.surge.length ? ['surge', 'tags'] : [])],
+    surge: [...(roll.surge ? ['surge', 'sdie', 'tags'] : []), ...(roll.critical ? ['kw'] : [])],
     defense: ['arm'],
-    evade: ['eva'],
-    damage: ['dmg', 'hp', ...(roll.pierce ? ['kw'] : []), ...(target.card.stat.shld !== null ? ['shld'] : [])],
+    evade: ['eva', ...(roll.weapon?.stat.keyword.some((k) => k.name === 'ANTI-EVADE') ? ['kw'] : [])],
+    damage: ['dmg', 'hp', ...(roll.pierce || roll.concentrated !== undefined ? ['kw'] : []), ...(target.card.stat.shld !== null ? ['shld'] : [])],
   }
   const hpText = target.card.stat.hp
   const killedAll = roll.removed >= target.models.length
@@ -382,6 +388,18 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
               )}
             </p>
           )}
+          {(roll.longRange || roll.burst) && (
+            <p className="sim-dice-note">
+              {roll.burst ? t(`집중 포화: 대상이 가까워 주사위 ${roll.burst}개를 더 굴려요. `, `BURST FIRE: ${roll.burst} extra dice at close range. `) : ''}
+              {roll.longRange
+                ? t(
+                    `장거리 사격: 기본 사거리 밖 모형이 굴린 마지막 ${roll.longRange}개는 명중 -1(${Math.min(6, roll.hitTarget + 1)} 이상)이에요.`,
+                    `LONG RANGE: the last ${roll.longRange} dice come from models beyond normal range, -1 to hit (${Math.min(6, roll.hitTarget + 1)}+).`,
+                  )
+                : ''}{' '}
+              <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
+            </p>
+          )}
           <p className={`sim-dice-sum ${still ? '' : 'sim-reveal'}`}>
             {t(`명중 ${sortedHits.length} · 실패 ${misses.length}`, `${sortedHits.length} hits · ${misses.length} misses`)}
           </p>
@@ -417,6 +435,15 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
               <RuleRefButton num="8.7.4">8.7.4</RuleRefButton>
             </p>
           )}
+          {roll.critical ? (
+            <p className="sim-dice-note">
+              {t(
+                `치명타(${roll.critical}): 방어 굴림으로 갈 명중 ${roll.critical}개를 더 따로 빼 두고 바로 피해로 보내요.`,
+                `CRITICAL HIT (${roll.critical}): ${roll.critical} more hits are set aside and go straight to damage.`,
+              )}{' '}
+              <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
+            </p>
+          ) : null}
           <p className={`sim-dice-sum ${still ? '' : 'sim-reveal'}`}>
             {t(`바로 피해 ${roll.surged} · 방어 굴림으로 ${toDefense.length}`, `${roll.surged} straight to damage · ${toDefense.length} to Armour Roll`)}
           </p>
@@ -446,7 +473,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
           <div className="sim-step-head">
             <span className="sim-step-num">{num('evade')}</span>
             {t('회피 굴림', 'Evade roll')}
-            <em>{roll.evade ? t(`회피 ${target.card.stat.eva}`, `EVA ${target.card.stat.eva}`) : t('건너뜀', 'skipped')}</em>
+            <em>{roll.evade ? (roll.evade.target >= 7 ? t('회피 불가', 'no Evade') : t(`${roll.evade.target} 이상이면 회피${`${roll.evade.target}+` !== target.card.stat.eva ? ' (회피 억제)' : ''}`, `${roll.evade.target}+ evades${`${roll.evade.target}+` !== target.card.stat.eva ? ' (ANTI-EVADE)' : ''}`)) : t('건너뜀', 'skipped')}</em>
           </div>
           <p className="sim-dice-note">{lang === 'en' ? roll.evadeReason.en : roll.evadeReason.ko}</p>
           {tray('evade')}
@@ -493,6 +520,19 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
                 {t(
                   `관통: 대상이 ${josa(localizeTag('Armoured', lang), '이라/라')} 이 무기의 피해를 ${josa(String(roll.damagePer), '으로/로')} 취급해요.`,
                   `PIERCE: the target is Armoured, so this weapon's Damage counts as ${roll.damagePer}.`,
+                )}
+              </p>
+            )}
+            {roll.shieldBonus ? (
+              <p className="sim-dice-note">
+                {t(`보호막 ${roll.shieldBonus}: 첫 모형의 체력에 더해요.`, `Shield ${roll.shieldBonus}: added to the first model's HP.`)}
+              </p>
+            ) : null}
+            {roll.concentrated !== undefined && (
+              <p className="sim-dice-note">
+                {t(
+                  `점사(${roll.concentrated}): 이 공격으로는 모형을 ${roll.concentrated}기까지만 빼고, 남은 피해는 버려요.`,
+                  `CONCENTRATED FIRE (${roll.concentrated}): at most ${roll.concentrated} models removed; leftover damage is discarded.`,
                 )}
               </p>
             )}

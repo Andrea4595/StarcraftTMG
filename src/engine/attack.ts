@@ -17,11 +17,39 @@ import {
 import { d6, getUnit, updateUnit, weaponCanTarget } from './game'
 import type { AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
+/** 무기 키워드 (11장). 접미사에서 숫자를 읽는다. 예: LONG RANGE (18″) → [18], BURST FIRE 6″ (2) → [6, 2] */
+export function keywordNums(weapon: WeaponProfile, name: string): number[] | null {
+  const k = weapon.stat.keyword.find((x) => x.name === name)
+  if (!k) return null
+  return (k.suffix ?? '').match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []
+}
+export const hasKeyword = (weapon: WeaponProfile, name: string) => weapon.stat.keyword.some((x) => x.name === name)
+
+/** 장거리 사격 (LONG RANGE X): 최대 사거리 */
+export function maxRange(weapon: WeaponProfile): number {
+  if (weapon.stat.rng === 'E') return 0
+  const lr = keywordNums(weapon, 'LONG RANGE')
+  return lr && lr[0] ? Math.max(weapon.stat.rng, lr[0]) : weapon.stat.rng
+}
+
+/** 모형에서 대상 유닛까지 가장 가까운 거리 */
+function nearestTo(m: Model, attacker: Unit, target: Unit): number {
+  let d = Infinity
+  for (const n of target.models) d = Math.min(d, baseDist(m, attacker.base, n, target.base))
+  return d
+}
+
+/** 이 무기를 쓸 수 있는 모형 ('원하는 모형만' 업그레이드 무기는 그 수만큼) */
+function armedModels(attacker: Unit, weapon: WeaponProfile, models: Model[]): Model[] {
+  const limit = attacker.weaponModels?.[weapon.id]
+  return limit === undefined ? models : models.slice(0, limit)
+}
+
 /** 사거리 안에 대상 모형이 하나라도 있는 공격 모형 수 (8.7.3 1단계) */
 export function modelsInRange(attacker: Unit, target: Unit, weapon: WeaponProfile): number {
-  const rng = weapon.stat.rng
-  if (rng === 'E') return 0
-  return attacker.models.filter((m) => target.models.some((n) => baseDist(m, attacker.base, n, target.base) <= rng + 1e-6)).length
+  if (weapon.stat.rng === 'E') return 0
+  const rng = maxRange(weapon)
+  return armedModels(attacker, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= rng + 1e-6)).length
 }
 
 /** 원거리 공격 대상이 될 수 없는 이유. 될 수 있으면 null (8.7.3 1단계) */
@@ -30,9 +58,10 @@ export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, we
   if (attacker.disengaged) return { ko: '이번 라운드에 이탈해서 원거리 공격을 할 수 없어요.', en: 'Disengaged this round: no Ranged Attack.' }
   if (!weaponCanTarget(weapon, target)) return { ko: '무기의 대상 특성과 맞지 않아요.', en: "Doesn't match the weapon's Target." }
   const engagedEnemies = engagedWith(game, attacker)
+  if (engagedEnemies.length > 0 && hasKeyword(weapon, 'BULKY')) return { ko: '중화기 무기는 교전 중에 쏠 수 없어요.', en: 'BULKY: cannot fire while Engaged.' }
   if (engagedEnemies.length > 0 && !engagedEnemies.some((e) => e.uid === target.uid))
     return { ko: '교전 중인 유닛은 자신과 교전 중인 유닛만 노릴 수 있어요.', en: 'An Engaged unit can only target units it is Engaged with.' }
-  if (engagedEnemies.length === 0 && isEngaged(game, target))
+  if (engagedEnemies.length === 0 && isEngaged(game, target) && !hasKeyword(weapon, 'PINPOINT'))
     return { ko: '교전 중이 아닌 유닛은 교전 중인 유닛을 노릴 수 없어요.', en: 'An unengaged unit cannot target an Engaged unit.' }
   if (modelsInRange(attacker, target, weapon) === 0) return { ko: '사거리 밖이에요.', en: 'Out of range.' }
   return null
@@ -68,13 +97,18 @@ export function pierceDamage(weapon: WeaponProfile, target: Unit): number | null
 }
 
 /** 피해를 모형에 나눠 준다 (8.7.4 5단계) */
-export function allocateDamage(target: Unit, total: number): { removed: number; marker: number } {
+export function allocateDamage(target: Unit, total: number, cap = Infinity): { removed: number; marker: number } {
   let left = total + target.damage
   let removed = 0
-  while (removed < target.models.length && left >= target.card.stat.hp) {
-    left -= target.card.stat.hp
+  // 보호막: 첫 모형 체력에 더한다 (11장 SHIELDED)
+  const bonus = target.shielded ? (target.card.stat.shld ?? 0) : 0
+  const hpOf = (i: number) => target.card.stat.hp + (i === 0 ? bonus : 0)
+  while (removed < target.models.length && left >= hpOf(removed)) {
+    if (removed >= cap) return { removed, marker: 0 } // 점사: 남은 피해는 버린다
+    left -= hpOf(removed)
     removed++
   }
+  if (removed >= cap && left > 0 && removed < target.models.length) return { removed, marker: 0 }
   return { removed, marker: removed >= target.models.length ? 0 : left }
 }
 
@@ -82,13 +116,18 @@ type RollHead = Omit<AttackRoll, 'armTarget' | 'defDice' | 'evade' | 'evadeReaso
 
 function finish(game: Game, head: RollHead, target: Unit, rng: Rng): AttackRoll {
   const armTarget = parseTarget(target.card.stat.arm) ?? 7
+  // 치명타 (CRITICAL HIT X): 방어 주사위 풀에서 X개를 바로 피해로
+  const crit = head.weapon ? Math.min(head.hits - head.surged, keywordNums(head.weapon, 'CRITICAL HIT')?.[0] ?? 0) : 0
+  if (crit) head = { ...head, surged: head.surged + crit, critical: crit }
   const defDice = Array.from({ length: head.hits - head.surged }, () => d6(rng))
   let damageDice = head.surged + defDice.filter((v) => v < armTarget).length
   let evade: AttackRoll['evade'] = null
   let evadeReason: AttackRoll['evadeReason']
   // 회피 (8.7.4 4단계): 원거리 공격에서 대상이 교전 중일 때. 근접전은 능력·키워드가 허용할 때만
   if (head.kind === 'ranged' && isEngaged(game, target)) {
-    const t = parseTarget(target.card.stat.eva) ?? 7
+    const anti = head.weapon ? (keywordNums(head.weapon, 'ANTI-EVADE')?.[0] ?? 0) : 0
+    const base = parseTarget(target.card.stat.eva) ?? 7
+    const t = base >= 7 ? 7 : Math.min(6, base + anti)
     const dice = Array.from({ length: damageDice }, () => d6(rng))
     evade = { target: t, dice }
     damageDice -= dice.filter((v) => v >= t).length
@@ -102,18 +141,36 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng): AttackRoll 
     evadeReason = { ko: '근접전 공격과 충격은 능력이나 키워드가 허용할 때만 회피해요.', en: 'Close Combat and Impact allow Evade only through an ability or keyword.' }
   }
   const totalDamage = damageDice * head.damagePer
-  const { removed, marker } = allocateDamage(target, totalDamage)
-  return { ...head, armTarget, defDice, evade, evadeReason, damageDice, totalDamage, priorMarker: target.damage, removed, newMarker: marker }
+  const cap = head.weapon ? keywordNums(head.weapon, 'CONCENTRATED FIRE')?.[0] : undefined
+  const { removed, marker } = allocateDamage(target, totalDamage, cap ?? Infinity)
+  const shieldBonus = target.shielded ? (target.card.stat.shld ?? 0) : 0
+  return { ...head, shieldBonus: shieldBonus || undefined, concentrated: cap, armTarget, defDice, evade, evadeReason, damageDice, totalDamage, priorMarker: target.damage, removed, newMarker: marker }
 }
 
 export function rollAttack(game: Game, attackerId: string, targetId: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', rng: Rng = Math.random): AttackRoll {
   const attacker = getUnit(game, attackerId)
   const target = getUnit(game, targetId)
-  const models = kind === 'ranged' ? modelsInRange(attacker, target, weapon) : meleeAttackers(game, attacker, target)
   const perModel = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1
   const hitTarget = parseTarget(weapon.stat.hit) ?? 4
-  const hitDice = Array.from({ length: models * perModel }, () => d6(rng))
-  const hits = hitDice.filter((v) => v >= hitTarget).length
+  let models: number
+  let longRange = 0
+  let burst = 0
+  if (kind === 'ranged' && weapon.stat.rng !== 'E') {
+    const normal = weapon.stat.rng
+    const max = maxRange(weapon)
+    const shooters = armedModels(attacker, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6))
+    models = shooters.length
+    longRange = shooters.filter((m) => nearestTo(m, attacker, target) > normal + 1e-6).length * perModel
+    // 집중 포화 (BURST FIRE Y″ (X)): 대상이 Y″ 안이면 그 모형의 타수 +X
+    const bf = keywordNums(weapon, 'BURST FIRE')
+    if (bf && bf.length >= 2) burst = shooters.filter((m) => nearestTo(m, attacker, target) <= bf[0] + 1e-6).length * bf[1]
+  } else models = meleeAttackers(game, attacker, target)
+  const normalDice = models * perModel - longRange + burst
+  const hitDice = Array.from({ length: normalDice + longRange }, () => d6(rng))
+  // 장거리 사격은 명중 -1 (명중 수치 +1)
+  const longTarget = Math.min(6, hitTarget + 1)
+  const hitTargets = longRange ? hitDice.map((_, i) => (i < normalDice ? hitTarget : longTarget)) : undefined
+  const hits = hitDice.filter((v, i) => v >= (hitTargets?.[i] ?? hitTarget)).length
   // 상성 유형이 대상 분류와 맞을 때만 상성 주사위를 굴린다
   const applies = weapon.stat.surge.some((tag) => hasTag(target, tag))
   const s = applies ? rollSurge(weapon.stat.sDie, rng) : null
@@ -129,6 +186,9 @@ export function rollAttack(game: Game, attackerId: string, targetId: string, wea
       perModel,
       hitTarget,
       hitDice,
+      hitTargets,
+      longRange: longRange || undefined,
+      burst: burst || undefined,
       surge: s ? { ...s, applies } : null,
       hits,
       surged: applies && s ? Math.min(hits, s.value) : 0,
@@ -206,7 +266,9 @@ export function applyAttack(game: Game, roll: AttackRoll): Game {
   const target = getUnit(game, roll.target)
   const attacker = getUnit(game, roll.attacker)
   const models = removeCasualties(game, target, attacker, roll.removed)
-  return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0 })
+  // 보호막은 첫 모형이 빠지거나 받은 피해가 보호막 수치를 넘으면 끝난다
+  const shielded = target.shielded && roll.removed === 0 && roll.totalDamage + roll.priorMarker <= (target.card.stat.shld ?? 0)
+  return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded })
 }
 
 /** 돌격 굴림 (8.7.7 2~3단계): 속도 + D6. 성공하면 배치까지 계산해 둔다 */
