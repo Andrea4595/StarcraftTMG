@@ -259,6 +259,17 @@ describe('임무 마커 점령 (8.9.1)', () => {
     expect(r.totals).toEqual({ A: 1, B: 0 })
     expect(r.after).toBe('A')
   })
+  it('사상자 때문에 대표 모형과 멀어져도 대형 붕괴가 되지 않는다 (4.4)', () => {
+    let g = setup()
+    // 처음 대표 모형이 빠져 남은 첫 모형과 마커 쪽 모형 사이가 3″를 넘는다
+    g = withModels(g, 'A-Marine', [
+      { id: 801, x: 5, y: 10 },
+      { id: 802, x: 7.4, y: 10 },
+      { id: 803, x: 9.8, y: 10 },
+    ])
+    const [r] = resolveMarkers(g)
+    expect(r.contest.map((c) => c.unit.uid)).toContain('A-Marine')
+  })
   it('적이 경합하지 않으면 인구수 0인 유닛도 점령한다', () => {
     let g = setup()
     g = withModels(g, 'B-Zergling', [{ id: 901, x: 11, y: 7 }])
