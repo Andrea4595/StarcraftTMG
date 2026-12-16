@@ -6,6 +6,7 @@ import { protoss } from '../data/protoss'
 import { MISSION_CARDS, SCALE_LABEL, type EngagementScale } from '../data/scenario'
 import type { GameConfig, Side, UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
+import { catalogSquadTierIndexes } from '../roster/rosterCalc'
 
 export const RACE_DATA: RaceData[] = [terran, zerg, protoss]
 
@@ -45,7 +46,6 @@ export const BOARD_PRESETS: BoardPreset[] = [
 /** 이 엔진이 아직 다루는 유닛: 원형 베이스 */
 const supported = (c: UnitCard) => c.baseSize.shape !== 'cross' && c.stat.spd !== null
 
-const modelRange = (c: UnitCard) => ({ min: Math.min(...c.squad.map((s) => s.modelMin)), max: Math.max(...c.squad.map((s) => s.modelMax)) })
 
 export interface SetupState {
   races: Record<Side, string>
@@ -64,8 +64,8 @@ export function defaultSetup(): SetupState {
     units: [
       { side: 'A', card: byId('terran', 'Marine'), models: 6 },
       { side: 'A', card: byId('terran', 'Marauder'), models: 2 },
-      { side: 'B', card: byId('zerg', 'Zergling'), models: 8 },
-      { side: 'B', card: byId('zerg', 'Roach'), models: 2 },
+      { side: 'B', card: byId('zerg', 'Zergling'), models: 12 },
+      { side: 'B', card: byId('zerg', 'Roach'), models: 3 },
     ],
     presetId: 'small',
     missionId: 'frontlines',
@@ -118,21 +118,28 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
           </label>
         </div>
         {list.map(({ u, i }) => {
-          const { min, max } = modelRange(u.card)
           return (
             <div key={i} className="sim-setup-unit">
               <span className="sim-setup-unit-name">{localize(u.card.name)}</span>
-              <div className="sim-stepper">
-                <button type="button" className="btn" disabled={u.models <= min} onClick={() => onChange({ ...value, units: value.units.map((x, j) => (j === i ? { ...x, models: x.models - 1 } : x)) })}>
-                  −
-                </button>
-                <span>
-                  {u.models}
-                  {t('기', '')}
-                </span>
-                <button type="button" className="btn" disabled={u.models >= max} onClick={() => onChange({ ...value, units: value.units.map((x, j) => (j === i ? { ...x, models: x.models + 1 } : x)) })}>
-                  +
-                </button>
+              <div className="sim-tiers" role="group" aria-label={t('분대 규모', 'Squad size')}>
+                {catalogSquadTierIndexes(u.card).map((ti) => {
+                  const tier = u.card.squad[ti]
+                  const on = u.models === tier.modelMax
+                  return (
+                    <button
+                      key={ti}
+                      type="button"
+                      className={`btn sim-tier${on ? ' is-on' : ''}`}
+                      aria-pressed={on}
+                      onClick={() => onChange({ ...value, units: value.units.map((x, j) => (j === i ? { ...x, models: tier.modelMax } : x)) })}
+                    >
+                      <b>{t(`${tier.modelMax}기`, `${tier.modelMax}`)}</b>
+                      <small>
+                        {t('인구수', 'Supply')} {tier.supply} · {tier.pts}
+                      </small>
+                    </button>
+                  )
+                })}
               </div>
               <button type="button" className="btn sim-remove" onClick={() => onChange({ ...value, units: value.units.filter((_, j) => j !== i) })} aria-label={t('빼기', 'Remove')}>
                 ✕
@@ -148,7 +155,7 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
                 type="button"
                 className="btn"
                 onClick={() => {
-                  onChange({ ...value, units: [...value.units, { side: s, card: c, models: c.squad[0].modelMax }] })
+                  onChange({ ...value, units: [...value.units, { side: s, card: c, models: c.squad[catalogSquadTierIndexes(c)[0]].modelMax }] })
                   setAdding(null)
                 }}
               >

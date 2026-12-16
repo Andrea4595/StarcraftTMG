@@ -101,6 +101,8 @@ export function SimulatorApp() {
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
   /** 다음에 놓을 모형의 방향 (타원형 베이스: 돌린 뒤 놓는다). null이면 기본 방향 */
   const [nextRot, setNextRot] = useState<number | null>(null)
+  /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
+  const [leadId, setLeadId] = useState<number | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
@@ -122,6 +124,7 @@ export function SimulatorApp() {
     setMode(null)
     setPreview(null)
     setNextRot(null)
+    setLeadId(null)
   }
 
   /* ───────── 자동 상대 ───────── */
@@ -176,7 +179,13 @@ export function SimulatorApp() {
   }
 
   const g = game
-  const sel = selected ? getUnit(g, selected) : null
+  const rawSel = selected ? getUnit(g, selected) : null
+  /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
+  const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage'
+  const leadModel = rawSel && pickLead && leadId !== null ? rawSel.models.find((m) => m.id === leadId) : undefined
+  // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
+  const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
+  const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
   const myTurn = ACTIVE_PHASES.includes(g.phase) && g.turn !== aiSide
   const turnSide = g.turn
 
@@ -186,9 +195,18 @@ export function SimulatorApp() {
     clearSelection()
   }
 
-  const onTapUnit = (uid: string) => {
+  const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
     if (pending) return
     const u = getUnit(g, uid)
+    if (sel && pickLead && uid === sel.uid) {
+      // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
+      if (needLead) {
+        if (mid !== undefined) setLeadId(mid)
+        return
+      }
+      if (x !== undefined && y !== undefined) onTapBoard(x, y)
+      return
+    }
     if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
       if (mode.kind === 'shoot') {
         if (rangedTargetProblem(g, sel, u, mode.weapon)) return
@@ -208,12 +226,14 @@ export function SimulatorApp() {
       setMode(null)
       setPreview(null)
       setNextRot(null)
+      setLeadId(null)
       return
     }
     setSelected(uid)
     setMode(null)
     setPreview(null)
     setNextRot(null)
+    setLeadId(null)
   }
 
   const placeKind: PlaceKind | null =
@@ -236,8 +256,8 @@ export function SimulatorApp() {
     return { ...m, x: Math.min(w - ex, Math.max(ex, m.x)), y: Math.min(h - ey, Math.max(ey, m.y)) }
   }
 
-  const onTapBoard = (x: number, y: number) => {
-    if (!sel || !placeKind || pending) return
+  function onTapBoard(x: number, y: number) {
+    if (!sel || !placeKind || pending || needLead) return
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return
     if (placed.length === 0) {
@@ -404,7 +424,7 @@ export function SimulatorApp() {
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'deploy'
       ? { kind: 'deploy', side: sel.side, depth: speedOf(sel) }
-      : sel && (mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage')
+      : sel && pickLead && !needLead
         ? { kind: 'move', unit: sel, radius: speedOf(sel) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
@@ -425,6 +445,7 @@ export function SimulatorApp() {
         onClick={() => {
           setPreview(null)
           setNextRot(null)
+          setLeadId(null)
           if (m === 'hold') hold()
           else setMode(m)
         }}
@@ -466,8 +487,10 @@ export function SimulatorApp() {
         }
       case 'move':
       case 'run':
+        if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
         return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel)}″). 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
+        if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
       case 'shoot':
         return { ko: '빨간 고리 안(사거리)에 있는 적 유닛을 누르세요. 사거리 안의 모형만 주사위를 굴려요.', en: 'Tap an enemy unit within the red rings. Only models in range roll.', ref: '8.7.3' }
@@ -772,6 +795,9 @@ export function SimulatorApp() {
           <PlacementSteps
             unit={sel}
             kind={placeKind}
+            needLead={needLead}
+            canRepick={pickLead && !needLead && sel.models.length > 1 && !preview?.models.length}
+            onRepick={() => setLeadId(null)}
             placed={preview?.models ?? []}
             ok={!!preview?.ok}
             reason={preview?.reason}
@@ -822,6 +848,7 @@ export function SimulatorApp() {
             targetable={pending ? [] : targetable}
             showControl={g.phase === 'control' || g.phase === 'vp'}
             onTapBoard={onTapBoard}
+            lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
             onTapUnit={onTapUnit}
           />
         </div>
@@ -868,6 +895,9 @@ function FacingIcon({ base, rot, side }: { base: { a: number; b: number }; rot: 
 function PlacementSteps(props: {
   unit: Unit
   kind: PlaceKind
+  needLead: boolean
+  canRepick: boolean
+  onRepick: () => void
   placed: Model[]
   ok: boolean
   reason?: string
@@ -886,6 +916,21 @@ function PlacementSteps(props: {
   const coh = cohesionOf(unit)
   const complete = placed.length >= n
   const step1 = placed.length === 0
+  if (props.needLead)
+    return (
+      <div className="sim-confirm sim-place">
+        <ol className="sim-place-steps">
+          <li className="is-on">
+            <b>{t('대표 모형 고르기', 'Choose the leading model')}</b>{' '}
+            {t(
+              '이 유닛의 모형 하나를 누르세요. 보통 가려는 쪽에서 가장 먼 모형을 골라요. 나머지 모형은 대표 모형 둘레에 다시 놓이니까요.',
+              'Tap one of this unit’s models. Usually pick the one farthest from where you are heading, since the others are placed around it.',
+            )}{' '}
+            <RuleRefButton num="8.5.3">8.5.3</RuleRefButton>
+          </li>
+        </ol>
+      </div>
+    )
   return (
     <div className="sim-confirm sim-place">
       <ol className="sim-place-steps">
@@ -893,8 +938,13 @@ function PlacementSteps(props: {
           <b>{t('1단계 · 대표 모형', 'Step 1 · Leading model')}</b>{' '}
           {kind === 'deploy'
             ? t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
-            : t(`속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″.`)}{' '}
+            : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
+          {props.canRepick && (
+            <button type="button" className="btn sim-repick" onClick={props.onRepick}>
+              {t('대표 모형 다시 고르기', 'Choose another leading model')}
+            </button>
+          )}
         </li>
         {n > 1 && (
           <li className={step1 ? '' : complete ? 'is-done' : 'is-on'}>

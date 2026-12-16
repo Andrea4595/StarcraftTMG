@@ -126,6 +126,7 @@ export function Board({
   preview,
   targetable,
   showControl,
+  lead,
   onTapBoard,
   onTapUnit,
 }: {
@@ -136,7 +137,10 @@ export function Board({
   targetable: string[]
   showControl?: boolean
   onTapBoard?: (x: number, y: number) => void
-  onTapUnit?: (uid: string) => void
+  /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
+  lead?: { uid: string; id: number } | null
+  /** 누른 모형과 그 자리(인치)도 함께 알려 준다 */
+  onTapUnit?: (uid: string, modelId?: number, x?: number, y?: number) => void
 }) {
   const t = useT()
   const localize = useLocalize()
@@ -267,13 +271,19 @@ export function Board({
             onClick={(e) => {
               if (!onTapUnit) return
               e.stopPropagation()
-              onTapUnit(u.uid)
+              const p = toBoard(e)
+              const hit = p && u.onField ? u.models.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)) : undefined
+              onTapUnit(u.uid, hit?.id, p?.x, p?.y)
             }}
           >
             {(isSel || canTarget) && models.map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
               <ModelGlyph key={m.id} unit={u} m={m} dim={moved(m) || (dimActivated && u.activated)} />
             ))}
+            {lead?.uid === u.uid &&
+              models
+                .filter((m) => m.id === lead.id)
+                .map((m) => <BaseShape key={`l${m.id}`} className="sim-lead-ring" m={m} base={u.base} pad={0.35} />)}
             {u.onField ? (
               <text className={`sim-unit-label sim-unit-label-${u.side}`} x={cx} y={ly} textAnchor="middle">
                 {localize(u.card.name)} {u.models.length}
