@@ -1265,8 +1265,38 @@
   min-height: 26px;
 }
 
-.sim-carry-left {
-  animation: sim-carry-left 450ms ease-in both;
+.sim-carry-discard {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.sim-carry-discard-label {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+  color: var(--text);
+}
+
+.sim-carry-discard .sim-die {
+  opacity: 0.5;
+}
+
+.sim-carry-discard-note {
+  font-size: 11px;
+  color: var(--text-muted, var(--text));
+  opacity: 0.8;
+  animation: sim-fade-in 200ms ease-out 650ms both;
+}
+
+.sim-carry-drop {
+  animation: sim-carry-drop 450ms ease-in both;
 }
 
 .sim-carry-up {
@@ -1284,17 +1314,23 @@
   outline: 2px solid #ef4444;
 }
 
-@keyframes sim-carry-left {
+@keyframes sim-carry-drop {
   from {
-    translate: 0 0;
+    translate: 0 -38px;
     opacity: 1;
   }
   to {
-    translate: -60px 0;
+    translate: 0 0;
+    opacity: 0.5;
+  }
+}
+
+@keyframes sim-fade-in {
+  from {
     opacity: 0;
-    width: 0;
-    margin-left: -4px;
-    border-width: 0;
+  }
+  to {
+    opacity: 0.8;
   }
 }
 
@@ -1325,9 +1361,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sim-carry-left,
+  .sim-carry-drop,
+  .sim-carry-discard-note,
   .sim-carry-up,
   .sim-carry-down {
     animation-duration: 1ms;
   }
+}
+
+.sim-carry-row > .sim-dice-row {
+  display: contents;
+}
+
+.sim-control-label {
+  font-size: 0.6px;
+  font-weight: 700;
+  pointer-events: none;
 }

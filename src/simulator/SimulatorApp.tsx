@@ -552,7 +552,7 @@ export function SimulatorApp() {
       case 'move':
       case 'run':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
-        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel)}″). 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
+        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel)}″). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
@@ -570,8 +570,8 @@ export function SimulatorApp() {
             ref: '8.8.1',
           }
         return {
-          ko: `원 안(${PILE_IN}″)에서 교전 중인 적에게 지금보다 가까운 자리를 누르세요. 새 적 유닛과 교전할 수는 없어요. 나머지 모형은 적과 베이스 접촉 → 교전 범위 안 아군과 베이스 접촉 순으로 자동으로 다가붙고, 이미 베이스가 닿은 모형은 그대로예요.`,
-          en: `Tap a spot within ${PILE_IN}″ that is closer to the enemy you are engaged with. You cannot engage a new enemy unit. The rest move in automatically (base contact with the enemy, else with a friendly model in Engagement Range); models already in base contact stay put.`,
+          ko: `흐리게 보이는 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 원 안(${PILE_IN}″)에서 교전 중인 적에게 지금보다 가까운 자리를 누르세요. 새 적 유닛과 교전할 수는 없어요. 나머지 모형은 적과 베이스 접촉 → 교전 범위 안 아군과 베이스 접촉 순으로 자동으로 다가붙고, 이미 베이스가 닿은 모형은 그대로예요.`,
+          en: `Dimmed models will be set again, so ignore where they stand. Tap a spot within ${PILE_IN}″ that is closer to the enemy you are engaged with. You cannot engage a new enemy unit. The rest move in automatically (base contact with the enemy, else with a friendly model in Engagement Range); models already in base contact stay put.`,
           ref: '8.8.1',
         }
     }
@@ -1073,9 +1073,15 @@ export function SimulatorApp() {
             highlight={pending ? null : highlight}
             preview={pending ? null : boardPreview}
             targetable={pending ? [] : targetable}
-            showControl={g.phase === 'control' || g.phase === 'vp'}
+            showControl
             onTapBoard={onTapBoard}
             lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
+            targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            loose={
+              leadModel && sel
+                ? { uid: sel.uid, ids: sel.models.filter((m) => m.id !== leadModel.id && !(mode?.kind === 'pilein' && !pileInMovable(g, sel, m))).map((m) => m.id) }
+                : null
+            }
             onTapUnit={onTapUnit}
           />
         </div>
