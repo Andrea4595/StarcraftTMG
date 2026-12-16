@@ -4,7 +4,7 @@ import type { Base } from './shape'
  * 단위는 모두 인치. 좌표는 판 왼쪽 위가 (0,0)이며, A의 진입 경계는 아래쪽(y = 판 높이),
  * B의 진입 경계는 위쪽(y = 0)이다.
  */
-import type { Race, Rule, UnitCard, WeaponProfile } from '../types'
+import type { Race, Rule, TacticalCard, UnitCard, WeaponProfile } from '../types'
 import type { MissionSide } from '../data/scenario'
 
 export type Side = 'A' | 'B'
@@ -45,6 +45,41 @@ export interface Unit {
   shielded?: boolean
   /** '원하는 모형만' 업그레이드 무기: 무기 id → 그 무기를 든 모형 수 */
   weaponModels?: Record<string, number>
+  /** 라운드 종료 시까지 붙는 강화·약화 (11장 BUFF/DEBUFF). 정리 단계에 지운다 */
+  mods?: UnitMod[]
+  /** 이번 라운드에 쓴 반응형 능력 id (이름별 라운드당 1회, 10.4) */
+  reactionsUsed?: string[]
+}
+
+export interface UnitMod {
+  /** spd: 속도, hit: 원거리 무기 명중, arm: 방어 */
+  stat: 'spd' | 'hit' | 'arm'
+  x: number
+  debuff: boolean
+  name: Rule
+}
+
+/** 팩션·전술 카드 한 장의 상태 (10.5.2): 준비(앞면) 또는 소모(뒷면) */
+export interface CardState {
+  key: string
+  card: TacticalCard
+  ready: boolean
+}
+
+/** 반응형 능력이 공격에 준 변화. 같은 주사위 흐름으로 다시 계산한다 */
+export interface AttackMods {
+  /** 회피 굴림 허용 / 회피 수치 고정 / 회피 굴림 보정(+면 쉬워짐) */
+  evade?: { allowed?: boolean; fixed?: number; mod?: number }
+  /** 무기 피해 특성 상한 */
+  damageCap?: number
+  /** 강인함(X): 방어 굴림 실패 X개를 성공으로 */
+  tough?: number
+  /** 경감(X): 상성·치명타로 옮긴 주사위 X개를 방어 굴림으로 되돌림 */
+  dodge?: number
+  /** 배분 전 최종 피해 감소 */
+  reduce?: number
+  /** 쓴 반응형 능력 (단계별 안내) */
+  used?: { step: 'target' | 'defense' | 'evade' | 'damage'; name: Rule; source: Rule; ko: string; en: string }[]
 }
 
 export interface MissionMarker {
@@ -93,6 +128,12 @@ export interface Game {
   /** 승점을 어디서 몇 점 얻었는지 (라운드별, 0점 줄은 빼고) */
   vpLog?: VpLogEntry[]
   log: LogEntry[]
+  /** 팩션·전술 카드 (자원) */
+  cards?: Record<Side, CardState[]>
+  /** 활성화 번호 (차례가 넘어갈 때마다 1 증가). 플레이어당 활성화마다 반응 1번 (10.4) */
+  actSeq?: number
+  /** 각 쪽이 마지막으로 반응한 활성화 번호 */
+  reactedAt?: Partial<Record<Side, number>>
 }
 
 export interface VpLogEntry {
@@ -160,6 +201,16 @@ export interface AttackRoll {
   priorMarker: number
   removed: number
   newMarker: number
+  /** 반응형 능력으로 바뀐 것 */
+  mods?: AttackMods
+  /** 이 공격에 쓴 난수 흐름 (반응 뒤 다시 계산할 때 같은 주사위를 쓴다) */
+  stream?: number[]
+  /** 경감으로 방어 굴림에 되돌린 수 */
+  dodged?: number
+  /** 강인함으로 성공이 된 방어 주사위 위치 */
+  toughIdx?: number[]
+  /** 반응으로 줄인 피해 */
+  reduced?: number
 }
 
 export interface ChargeRoll {
@@ -171,4 +222,8 @@ export interface ChargeRoll {
   success: boolean
   /** 성공했을 때 모형 배치 */
   models: Model[] | null
+  /** 반응으로 더한 거리 / 더 굴린 주사위 */
+  bonus?: number
+  extraDie?: number
+  notes?: { ko: string; en: string }[]
 }

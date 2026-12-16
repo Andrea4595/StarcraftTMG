@@ -189,6 +189,14 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
             </button>
           </div>
         )}
+        {fromRoster && (
+          <p className="sim-note">
+            {t('카드', 'Cards')}:{' '}
+            {fromRoster.cards.length
+              ? fromRoster.cards.map((c) => `${localize(c.name)}${c.resource ? ` (${c.resource} ${race.resourceLabel.abbr})` : ''}`).join(', ')
+              : t('없음 (자원 0)', 'none (no resources)')}
+          </p>
+        )}
         {fromRoster && fromRoster.skipped.length > 0 && (
           <p className="sim-note">
             {t('시뮬레이터가 아직 다루지 못해 뺀 유닛', 'Left out (not supported yet)')}: {fromRoster.skipped.map((c) => localize(c.name)).join(', ')}

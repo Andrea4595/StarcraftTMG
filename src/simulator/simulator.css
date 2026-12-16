@@ -1491,3 +1491,93 @@
 .sim-vp-log-what {
   flex: 1;
 }
+
+/* 반응형 능력 묻기 */
+.sim-react-modal {
+  max-width: 520px;
+}
+.sim-react-what {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+.sim-react-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.sim-react-opt {
+  border: 1px solid var(--border, #444);
+  border-left: 4px solid #eab308;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sim-react-opt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+.sim-react-src {
+  opacity: 0.75;
+  font-size: 13px;
+}
+.sim-react-cost {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eab30833;
+  color: #eab308;
+}
+.sim-react-sum {
+  margin: 0;
+}
+.sim-react-rule {
+  font-size: 13px;
+  opacity: 0.85;
+}
+.sim-react-rule summary {
+  cursor: pointer;
+  opacity: 0.8;
+}
+.sim-react-opt .btn.sim-primary {
+  align-self: flex-end;
+  background: #34d399;
+  border-color: #34d399;
+  color: #04130d;
+  font-weight: 800;
+  min-width: 88px;
+  justify-content: center;
+}
+.sim-react-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+.sim-react-note {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid #eab308;
+  background: #eab30814;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.sim-cardbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 2px 12px 6px;
+  font-size: 12px;
+}
+.sim-cardbar-label {
+  opacity: 0.7;
+}
+.sim-cardbar-side b {
+  font-size: 14px;
+}

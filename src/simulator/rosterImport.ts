@@ -1,4 +1,4 @@
-import type { Roster, UnitCard } from '../types'
+import type { Roster, TacticalCard, UnitCard } from '../types'
 import type { Side, UnitSetup } from '../engine'
 import { decodeSharedRoster } from '../roster/rosterShare'
 import { RACE_DATA, supported } from './races'
@@ -24,6 +24,8 @@ export interface ImportedRoster {
   units: UnitSetup[]
   /** 시뮬레이터가 아직 다루지 못해 빠진 유닛 (속도 없는 소환물: 포탑·수정탑 등) */
   skipped: UnitCard[]
+  /** 팩션 카드 + 전술 카드 (자원·반응형 능력) */
+  cards: TacticalCard[]
 }
 
 /** 로스터의 분대 단계 그대로: 모형 수 = 그 단계의 최대 모형 수 */
@@ -48,7 +50,9 @@ export function importRoster(roster: Roster, side: Side): ImportedRoster | null 
           .map((u, j) => ({ ability: u.ability, forId: u.forId, perModel: u.perModel, count: e.upgradeCounts?.[String(e.upgradeIndexes[j])] ?? 1 })),
       })
   }
-  return { name: roster.name, raceId: race.id, units, skipped }
+  const faction = race.factionCards.find((c) => c.id === roster.factionCardId)
+  const tactical = roster.tacticalCardIds.map((id) => race.tacticalCards.find((c) => c.id === id)).filter((c): c is TacticalCard => !!c)
+  return { name: roster.name, raceId: race.id, units, skipped, cards: [...(faction ? [faction] : []), ...tactical] }
 }
 
 /** 붙여 넣은 공유 링크(또는 링크 뒤쪽 값)를 로스터로 */

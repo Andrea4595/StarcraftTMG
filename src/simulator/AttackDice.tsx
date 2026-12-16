@@ -145,18 +145,41 @@ type Step = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
  * 공격 한 번을 명중 → 상성 → 방어 → 회피 → 피해 순서로 한 단계씩 보여 준다(8.7.4).
  * 주사위 하나하나가 어느 칸(실패 / 바로 피해 / 방어 굴림으로 / 막음 / 피해)으로 가는지 눈으로 따라갈 수 있게 한다.
  */
-export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRoll; onDone: () => void }) {
+/** 필요한 단계만 보여 준다: 남은 주사위가 없으면 거기서 공격이 끝난다 */
+function stepsOf(roll: AttackRoll): Step[] {
+  const steps: Step[] = ['cards', 'hit']
+  if (roll.hits > 0 && roll.kind !== 'impact' && (roll.surge || roll.critical || roll.dodged)) steps.push('surge')
+  if (roll.defDice.length > 0) steps.push('defense')
+  if (roll.evade && roll.evade.dice.length > 0) steps.push('evade')
+  if (roll.damageDice > 0) steps.push('damage')
+  return steps
+}
+
+type GateStep = 'defense' | 'evade' | 'damage'
+
+export function AttackDice({
+  game,
+  roll,
+  onDone,
+  beforeStep,
+  busy,
+}: {
+  game: Game
+  roll: AttackRoll
+  onDone: () => void
+  /** 다음 단계로 가기 직전에 반응을 묻는다. 반응으로 굴림이 바뀌면 새 굴림을 돌려준다 */
+  beforeStep?: (step: GateStep, roll: AttackRoll) => Promise<AttackRoll | null>
+  busy?: boolean
+}) {
   const t = useT()
   const { lang } = useLang()
   const localize = useLocalize()
   const attacker = getUnit(game, roll.attacker)
   const target = getUnit(game, roll.target)
-  // 필요한 단계만 보여 준다: 남은 주사위가 없으면 거기서 공격이 끝난다
-  const steps: Step[] = ['cards', 'hit']
-  if (roll.hits > 0 && roll.kind !== 'impact' && (roll.surge || roll.critical)) steps.push('surge')
-  if (roll.defDice.length > 0) steps.push('defense')
-  if (roll.evade && roll.evade.dice.length > 0) steps.push('evade')
-  if (roll.damageDice > 0) steps.push('damage')
+  const steps = stepsOf(roll)
+  /** 이미 물어본 반응 시점 (같은 시점을 두 번 묻지 않는다) */
+  const askedRef = useRef<Set<GateStep>>(new Set())
+  const [asking, setAsking] = useState(false)
   const num = (s: Step) => steps.indexOf(s)
   const [stepIndex, setStepIndex] = useState(0)
   /** 지금 보고 있는 탭. 이미 지나온 단계는 다시 눌러 볼 수 있고, 그때는 주사위를 다시 굴리지 않는다 */
@@ -177,8 +200,9 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
   const misses = roll.hitDice.filter((v, i) => !hitOk(v, i)).sort((a, b) => b - a)
   const surgedDice = sortedHits.slice(sortedHits.length - roll.surged)
   const toDefense = sortedHits.slice(0, sortedHits.length - roll.surged)
-  const saved = roll.defDice.filter((v) => v >= roll.armTarget).sort((a, b) => b - a)
-  const unsaved = roll.defDice.filter((v) => v < roll.armTarget).sort((a, b) => b - a)
+  const isSaved = (v: number, i: number) => v >= roll.armTarget || !!roll.toughIdx?.includes(i)
+  const saved = roll.defDice.filter((v, i) => isSaved(v, i)).sort((a, b) => b - a)
+  const unsaved = roll.defDice.filter((v, i) => !isSaved(v, i)).sort((a, b) => b - a)
   const evadeOk = roll.evade ? roll.evade.dice.filter((v) => v >= roll.evade!.target).sort((a, b) => b - a) : []
   const evadeFail = roll.evade ? roll.evade.dice.filter((v) => v < roll.evade!.target).sort((a, b) => b - a) : []
   const roa = roll.perModel
@@ -217,7 +241,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
     hit: { roll: { values: roll.hitDice, dim: (v, i) => !hitOk(v, i), surge: roll.surge ? surgeFace : undefined }, label: t('어둡게 된 주사위는 실패예요', 'Dimmed dice missed') },
     defense: roll.defDice.length
       ? {
-          roll: { values: roll.defDice, tone: 'def', dim: (v) => v >= roll.armTarget },
+          roll: { values: roll.defDice, tone: 'def', dim: (v, i) => isSaved(v, i) },
           label: surgedDice.length
             ? t('따로 빼 둔 주사위는 그대로 두고, 나머지를 방어 주사위로 굴려요. 어둡게 된 주사위는 막은 거예요', 'Set-aside dice stay; the rest are rolled as Armour dice. Dimmed dice are saved')
             : t('방어 주사위로 굴려요. 어둡게 된 주사위는 막은 거예요', 'Rolled as Armour dice. Dimmed dice are saved'),
@@ -259,6 +283,62 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
     evade: roll.evade ? `${evadeOk.length}/${roll.evade.dice.length}` : undefined,
     damage: `${roll.totalDamage}`,
   }
+  /**
+   * 다음 단계로 (toEnd면 결과까지). 그 사이에 반응 시점(방어 굴림 직전 → 회피 굴림 직전 → 피해를 받을 때)이
+   * 있으면 먼저 묻는다. 반응으로 굴림이 바뀌면 단계 목록도 바뀌므로 단계 이름으로 다시 찾는다.
+   */
+  async function goNext(toEnd: boolean) {
+    const asked = askedRef.current
+    const go = (i: number) => {
+      setFresh(i)
+      setStepIndex(i)
+      setView(i)
+    }
+    let r = roll
+    let c = steps[stepIndex]
+    for (;;) {
+      const ns = stepsOf(r)
+      const at = ns.indexOf(c)
+      const next = ns[at + 1]
+      const gate: GateStep | null =
+        ((c === 'hit' && next !== 'surge') || c === 'surge') && r.hits > 0 && !asked.has('defense')
+          ? 'defense'
+          : next === 'evade' && !asked.has('evade')
+            ? 'evade'
+            : next === 'damage' && !asked.has('damage')
+              ? 'damage'
+              : null
+      if (gate) {
+        asked.add(gate)
+        if (beforeStep) {
+          setAsking(true)
+          r = (await beforeStep(gate, r)) ?? r
+          setAsking(false)
+        }
+        continue
+      }
+      if (next === undefined) {
+        if (!toEnd) return onDone()
+        return go(at)
+      }
+      if (!toEnd) return go(at + 1)
+      c = next
+    }
+  }
+
+  /** 이 단계에서 쓴 반응형 능력 */
+  const reactNotes = (st: 'target' | 'defense' | 'evade' | 'damage') =>
+    (roll.mods?.used ?? [])
+      .filter((u) => u.step === st)
+      .map((u, i) => (
+        <p key={`${st}${i}`} className="sim-react-note">
+          <b>
+            {t('반응', 'Reaction')} · {localize(u.source)} · {localize(u.name)}
+          </b>{' '}
+          {lang === 'en' ? u.en : u.ko}
+        </p>
+      ))
+
   const last = stepIndex === steps.length - 1
   const atFront = view === stepIndex
   const nextText = last ? (roll.totalDamage > 0 ? t('피해 적용', 'Apply damage') : t('공격 끝내기', 'End attack')) : stepLabel[steps[stepIndex + 1]]
@@ -371,6 +451,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
             <em>{t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
           </div>
           {tray('hit')}
+          {reactNotes('target')}
           {!roll.surge && roll.weapon && roll.weapon.stat.surge.length > 0 && (
             <p className="sim-dice-note">
               {t(
@@ -459,6 +540,17 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
             <em>{t(`${name(target)} 방어 ${target.card.stat.arm} · 이상이면 막음`, `${name(target)} ARM ${target.card.stat.arm} · that or more saves`)}</em>
           </div>
           {tray('defense')}
+          {reactNotes('defense')}
+          {roll.dodged ? (
+            <p className="sim-dice-note">
+              {t(`경감(${roll.dodged}): 따로 빼 둔 주사위 ${roll.dodged}개를 방어 굴림으로 되돌렸어요.`, `DODGE (${roll.dodged}): ${roll.dodged} set-aside dice go back to the Armour Roll.`)}
+            </p>
+          ) : null}
+          {roll.toughIdx?.length ? (
+            <p className="sim-dice-note">
+              {t(`강인함(${roll.toughIdx.length}): 실패한 방어 주사위 ${roll.toughIdx.length}개를 성공으로 쳐요.`, `TOUGH (${roll.toughIdx.length}): ${roll.toughIdx.length} failed Armour dice count as saves.`)}
+            </p>
+          ) : null}
           {!roll.defDice.length && <p className="sim-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
           <p className={`sim-dice-sum ${still ? '' : 'sim-reveal'}`}>
             {t(`막음 ${saved.length} · 못 막음 ${unsaved.length}`, `${saved.length} saved · ${unsaved.length} failed`)}
@@ -477,6 +569,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
           </div>
           <p className="sim-dice-note">{lang === 'en' ? roll.evadeReason.en : roll.evadeReason.ko}</p>
           {tray('evade')}
+          {reactNotes('evade')}
           {roll.evade && roll.evade.dice.length > 0 && (
             <p className={`sim-dice-sum ${still ? '' : 'sim-reveal'}`}>
               {t(`회피 ${evadeOk.length} · 피해 ${evadeFail.length}`, `${evadeOk.length} evaded · ${evadeFail.length} damage`)}
@@ -497,12 +590,18 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
             </em>
           </div>
           {tray('damage')}
+          {reactNotes('damage')}
           <div className={`sim-damage-sum ${still ? '' : 'sim-reveal'}`}>
             <b>
-              {t(
-                `피해 주사위 ${roll.damageDice}개 × ${roll.damagePer} = 피해 ${roll.totalDamage}`,
-                `${roll.damageDice} damage dice × ${roll.damagePer} = ${roll.totalDamage} damage`,
-              )}
+              {roll.reduced
+                ? t(
+                    `피해 주사위 ${roll.damageDice}개 × ${roll.damagePer} − ${roll.reduced} = 피해 ${roll.totalDamage}`,
+                    `${roll.damageDice} damage dice × ${roll.damagePer} − ${roll.reduced} = ${roll.totalDamage} damage`,
+                  )
+                : t(
+                    `피해 주사위 ${roll.damageDice}개 × ${roll.damagePer} = 피해 ${roll.totalDamage}`,
+                    `${roll.damageDice} damage dice × ${roll.damagePer} = ${roll.totalDamage} damage`,
+                  )}
             </b>
             {roll.priorMarker > 0 && (
               <span>{t(` + 이전 피해 마커 ${roll.priorMarker}`, ` + earlier damage marker ${roll.priorMarker}`)}</span>
@@ -553,29 +652,19 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         <button
           type="button"
           className="btn sim-primary"
+          disabled={busy || asking}
           onClick={() => {
             if (!atFront) {
               setFresh(-1)
               return setView(stepIndex)
             }
-            if (last) return onDone()
-            setFresh(stepIndex + 1)
-            setStepIndex(stepIndex + 1)
-            setView(stepIndex + 1)
+            void goNext(false)
           }}
         >
           {atFront ? nextText : t('지금 단계로', 'Back to current step')}
         </button>
         {!last && atFront && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setFresh(steps.length - 1)
-              setStepIndex(steps.length - 1)
-              setView(steps.length - 1)
-            }}
-          >
+          <button type="button" className="btn" disabled={busy || asking} onClick={() => void goNext(true)}>
             {t('결과까지', 'Skip to result')}
           </button>
         )}
