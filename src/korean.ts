@@ -24,3 +24,8 @@ export function josa(word: string, pair: Josa): string {
   if (pair === '으로/로') return word + (f === 0 || f === 8 ? without : withFinal)
   return word + (f === 0 ? without : withFinal)
 }
+
+/** 조사만 돌려준다. 예: particle('중장갑', '이/가') → '이' (괄호 뒤에 붙일 때) */
+export function particle(word: string, pair: Josa): string {
+  return josa(word, pair).slice(word.length)
+}

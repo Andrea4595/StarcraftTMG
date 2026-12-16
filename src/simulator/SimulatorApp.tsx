@@ -37,6 +37,7 @@ import {
   placeUnit,
   rangedTargetProblem,
   resolveMarkers,
+  specialWinLead,
   markerColor,
   checkPileInLead,
   pileInMovable,
@@ -891,6 +892,20 @@ export function SimulatorApp() {
               ))}
             </div>
             <p className="sim-help">{t('다른 효과로 승점이 바뀌면 여기서 고치세요.', 'Adjust here if other effects change the VPs.')}</p>
+            {(() => {
+              const lead = specialWinLead(g)
+              const a = g.vp.A + vpGain.A
+              const b = g.vp.B + vpGain.B
+              return (
+                <p className="sim-help">
+                  {t(`반영하면 누적 승점 ${a} : ${b}`, `After this: ${a} : ${b}`)}
+                  {lead !== null &&
+                    (Math.abs(a - b) >= lead
+                      ? t(` · 승점 ${lead}점 이상 차이라 임무 카드의 특수 승리 조건으로 게임이 끝나요.`, ` · a ${lead}+ VP lead ends the game (mission special winning condition).`)
+                      : t(` · 승점 ${lead}점 이상 앞서면 게임이 바로 끝나요.`, ` · a ${lead}+ VP lead ends the game at once.`))}
+                </p>
+              )
+            })()}
             <button
               type="button"
               className="btn sim-primary"
@@ -925,6 +940,16 @@ export function SimulatorApp() {
           {side('A')} <b>{g.vp.A}</b> : <b>{g.vp.B}</b> {side('B')}
         </p>
         <p>{winner ? t(`${sideName(winner)} 승리`, `${sideName(winner)} wins`) : t('무승부', 'Draw')}</p>
+        <p className="sim-help">
+          {(() => {
+            const lead = specialWinLead(g)
+            const wiped = (['A', 'B'] as Side[]).find((s) => !g.units.some((u) => u.side === s && u.models.length > 0))
+            if (wiped) return t(`${josa(sideName(wiped), '은/는')} 전장과 예비 병력에 남은 유닛이 없어 게임이 끝났어요. 남은 쪽이 승점 +10을 받아요.`, `${sideName(wiped)} has no units left, so the game ends; the survivor scores +10.`)
+            if (lead !== null && Math.abs(g.vp.A - g.vp.B) >= lead) return t(`임무 카드의 특수 승리 조건: 승점 ${lead}점 이상 앞서 게임이 바로 끝났어요.`, `Mission special winning condition: a ${lead}+ VP lead ends the game.`)
+            return t(`마지막 ${g.config.mission.side.length}라운드가 끝났어요.`, `The final round ${g.config.mission.side.length} is over.`)
+          })()}{' '}
+          <RuleRefButton num="8.9.3">8.9.3</RuleRefButton>
+        </p>
         <button type="button" className="btn sim-primary" onClick={() => { setGame(null); clearSelection() }}>
           {t('새 게임', 'New game')}
         </button>

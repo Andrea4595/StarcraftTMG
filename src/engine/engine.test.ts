@@ -32,6 +32,8 @@ import {
   getUnit,
   impactOf,
   meleeAttackers,
+  scoreRound,
+  specialWinLead,
   checkPileInLead,
   pileInPlacement,
   unitDist,
@@ -455,5 +457,14 @@ describe('대열 정비 (8.8.1 1단계)', () => {
     const g2 = placeUnit(g, 'B-Zergling', out!)
     expect(meleeAttackers(g2, getUnit(g2, 'B-Zergling'))).toBeGreaterThanOrEqual(before)
     expect(checkPileInLead(g, z, { ...lead, y: lead.y + 4 }).ok).toBe(false)
+  })
+})
+
+describe('게임 종료 확인 (8.9.3)', () => {
+  it('임무 카드의 특수 승리 조건: 승점 차이가 기준 이상이면 즉시 끝난다', () => {
+    const g = setup()
+    expect(specialWinLead(g)).toBe(8)
+    expect(scoreRound(g, { A: 7, B: 0 }).phase).not.toBe('gameOver')
+    expect(scoreRound(g, { A: 8, B: 0 }).phase).toBe('gameOver')
   })
 })
