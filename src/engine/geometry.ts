@@ -295,6 +295,8 @@ export function checkPileInLead(game: Game, unit: Unit, to: Model): PlacementChe
   if (!pileInMovable(game, unit, from)) return { ok: false, ko: '적과 베이스가 닿아 있는 모형은 그 자리에 고정돼 움직일 수 없어요.', en: 'A model in base contact with an enemy is locked in place.' }
   if (maxTravel(from, to, unit.base) > PILE_IN + EPS) return { ok: false, ko: `대열 정비는 최대 ${PILE_IN}″까지예요.`, en: `Pile-in is at most ${PILE_IN}″.` }
   const gap = (m: Model) => Math.min(...engaged.flatMap((e) => e.models.map((n) => baseDist(m, unit.base, n, e.base))))
+  const blocker = pathBlocker(game, unit, from, to)
+  if (blocker) return blocker
   if (gap(to) >= gap(from) - EPS) return { ok: false, ko: '대표 모형은 교전 중인 적에게 전보다 가까워져야 해요.', en: 'The leading model must end closer to the enemy it is engaged with.' }
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o)) continue
@@ -312,6 +314,29 @@ export function checkPileInLead(game: Game, unit: Unit, to: Model): PlacementChe
   if (unit.models.slice(1).some((m) => inBaseContact(game, unit, m) && !withinCohesion(unit, to, m)))
     return { ok: false, ko: `적과 붙어 고정된 모형이 대표 모형의 ${cohesionOf(unit)}″ 밖으로 벗어나요.`, en: `A model locked in base contact would be outside ${cohesionOf(unit)}″ of the leading model.` }
   return { ok: true }
+}
+
+/**
+ * 대표 모형이 곧은 길로 가는 동안 적 모형이나 다른 유닛 모형을 통과하는지 (8.5.3 1단계).
+ * 같은 유닛 모형은 통과할 수 있다. 지상과 공중은 서로 베이스가 없는 것처럼 지나간다. 통과하면 이유를 돌려준다.
+ */
+export function pathBlocker(game: Game, unit: Unit, from: Model, to: Model): PlacementCheck | null {
+  const len = Math.hypot(to.x - from.x, to.y - from.y)
+  const steps = Math.max(1, Math.ceil(len / 0.1))
+  const r0 = from.rot ?? 0
+  const r1 = to.rot ?? r0
+  for (let i = 1; i < steps; i++) {
+    const k = i / steps
+    const m: Model = { ...from, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, rot: r0 + (r1 - r0) * k }
+    for (const o of game.units) {
+      if (o.uid === unit.uid || !o.onField || !alive(o) || isFlying(o) !== isFlying(unit)) continue
+      if (o.models.some((n) => baseDist(m, unit.base, n, o.base) < -CONTACT))
+        return o.side === unit.side
+          ? { ok: false, ko: '대표 모형은 다른 유닛의 아군 모형을 통과할 수 없어요.', en: 'The leading model cannot pass through models of another friendly unit.' }
+          : { ok: false, ko: '대표 모형은 적 모형을 통과할 수 없어요.', en: 'The leading model cannot pass through enemy models.' }
+    }
+  }
+  return null
 }
 
 /** 대열 정비 뒤 유닛 전체 자리 (unit.models[0]이 고른 대표 모형). 나머지는 자동으로 다가붙는다 */

@@ -34,6 +34,7 @@ import {
   meleeAttackers,
   scoreRound,
   specialWinLead,
+  pathBlocker,
   checkPileInLead,
   pileInPlacement,
   unitDist,
@@ -466,5 +467,27 @@ describe('게임 종료 확인 (8.9.3)', () => {
     expect(specialWinLead(g)).toBe(8)
     expect(scoreRound(g, { A: 7, B: 0 }).phase).not.toBe('gameOver')
     expect(scoreRound(g, { A: 8, B: 0 }).phase).toBe('gameOver')
+  })
+})
+
+describe('대표 모형 경로 (8.5.3 1단계)', () => {
+  it('적 모형은 통과할 수 없고, 같은 유닛 모형은 통과할 수 있다', () => {
+    let g = newGame(config, [
+      { side: 'A', card: marine, models: 6 },
+      { side: 'B', card: zergling, models: 12 },
+    ])
+    g = place(g, 'A-Marine', 12, 11)
+    g = place(g, 'B-Zergling', 12, 4)
+    const m = getUnit(g, 'A-Marine')
+    const z = getUnit(g, 'B-Zergling')
+    const lead = m.models[0]
+    const zl = z.models[0]
+    // 저글링 너머로 곧게 가면 막힌다
+    const beyond = { ...lead, x: zl.x + (zl.x - lead.x) * 0.3, y: zl.y + (zl.y - lead.y) * 0.3 }
+    expect(pathBlocker(g, m, lead, beyond)).not.toBeNull()
+    // 같은 유닛 모형 위로 지나가는 건 된다
+    const other = m.models[m.models.length - 1]
+    const past = { ...lead, x: other.x + (other.x - lead.x), y: other.y + (other.y - lead.y) }
+    expect(pathBlocker(g, m, lead, past)).toBeNull()
   })
 })
