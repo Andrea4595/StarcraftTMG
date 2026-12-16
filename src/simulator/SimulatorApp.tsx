@@ -37,6 +37,11 @@ import {
   placeUnit,
   rangedTargetProblem,
   resolveMarkers,
+  checkPileInLead,
+  pileInMovable,
+  pileInPlacement,
+  PILE_IN,
+  destroyedSupply,
   rollAttack,
   rollCharge,
   rollImpact,
@@ -66,7 +71,7 @@ import { Board, type BoardHighlight, type BoardPreview } from './Board'
 import { AttackDice } from './AttackDice'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 
-type Mode = { kind: 'deploy' | 'move' | 'run' | 'disengage' } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy' | 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; roll: AttackRoll; activator: string; then?: 'finish' }
@@ -103,9 +108,13 @@ export function SimulatorApp() {
   const [nextRot, setNextRot] = useState<number | null>(null)
   /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
   const [leadId, setLeadId] = useState<number | null>(null)
+  /** 이번 활성화에 대열 정비를 마친 유닛 (8.8.1 1단계는 한 번만) */
+  const [pileDone, setPileDone] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
+  /** 승점 획득을 나눠 보여 주는 단계: 0 파괴한 인구수, 1 마커 점수, 2 합계 */
+  const [vpStep, setVpStep] = useState(0)
 
   const raceName = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, id[0].toUpperCase() + id.slice(1))
   const sideName = (s: Side) => game?.config.players[s].name ?? s
@@ -181,7 +190,7 @@ export function SimulatorApp() {
   const g = game
   const rawSel = selected ? getUnit(g, selected) : null
   /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
-  const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage'
+  const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'pilein'
   const leadModel = rawSel && pickLead && leadId !== null ? rawSel.models.find((m) => m.id === leadId) : undefined
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
@@ -191,6 +200,7 @@ export function SimulatorApp() {
 
   /* ───────── 행동 처리 ───────── */
   const finish = (next: Game, uid: string) => {
+    setPileDone(null)
     setGame(finishActivation(next, uid))
     clearSelection()
   }
@@ -201,7 +211,12 @@ export function SimulatorApp() {
     if (sel && pickLead && uid === sel.uid) {
       // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
       if (needLead) {
-        if (mid !== undefined) setLeadId(mid)
+        if (mid === undefined) return
+        const m = sel.models.find((x) => x.id === mid)
+        if (mode?.kind === 'pilein' && m && !pileInMovable(g, sel, m))
+          return setPreview({ models: [], ok: false, reason: t('적과 베이스가 닿아 있는 모형은 그 자리에 고정돼요. 다른 모형을 고르세요.', 'A model in base contact is locked in place. Pick another.') })
+        setPreview(null)
+        setLeadId(mid)
         return
       }
       if (x !== undefined && y !== undefined) onTapBoard(x, y)
@@ -257,6 +272,7 @@ export function SimulatorApp() {
   }
 
   function onTapBoard(x: number, y: number) {
+    if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (!sel || !placeKind || pending || needLead) return
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return
@@ -290,6 +306,40 @@ export function SimulatorApp() {
     const check = checkModelSpot(g, sel, placed, m, lead)
     if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
     setPlaced([...placed, m])
+  }
+
+  /** 대열 정비 (8.8.1 1단계): 대표 모형 자리를 누르면 나머지는 자동으로 다가붙는다 */
+  const pileInTap = (x: number, y: number) => {
+    if (!sel) return
+    const from = sel.models[0]
+    const { dx, dy } = clampMove(sel, x, y, PILE_IN)
+    const at = (k: number) => inBoard({ ...from, x: from.x + dx * k, y: from.y + dy * k, rot: nextRot ?? from.rot })
+    let to = at(1)
+    let check = checkPileInLead(g, sel, to)
+    // 누른 자리가 다른 베이스와 겹치면 같은 방향으로 겹치지 않는 데까지만 간다 (보통 적과 베이스 접촉 자리)
+    if (!check.ok) {
+      for (let k = 0.98; k > 0; k -= 0.02) {
+        const c = checkPileInLead(g, sel, at(k))
+        if (c.ok) {
+          to = at(k)
+          check = c
+          break
+        }
+      }
+    }
+    if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: to })
+    const out = pileInPlacement(g, sel, to)
+    if (!out) return setPreview({ models: [], ok: false, reason: t('나머지 모형을 대형 안에 놓을 자리가 없어요. 다른 자리를 눌러 보세요.', 'No room to set the other models in Coherency. Try another spot.'), bad: to })
+    setPreview({ models: out, ok: true })
+  }
+  const confirmPileIn = () => {
+    if (!sel || !preview?.ok) return
+    const name = localize(sel.card.name)
+    setGame(addLog(placeUnit(g, sel.uid, preview.models), sel.side, `${name} 대열 정비`, `${name} piles in`))
+    setPileDone(sel.uid)
+    setMode(null)
+    setPreview(null)
+    setLeadId(null)
   }
 
   const autoRest = () => {
@@ -425,7 +475,7 @@ export function SimulatorApp() {
       : sel && mode?.kind === 'deploy'
       ? { kind: 'deploy', side: sel.side, depth: speedOf(sel) }
       : sel && pickLead && !needLead
-        ? { kind: 'move', unit: sel, radius: speedOf(sel) }
+        ? { kind: 'move', unit: sel, radius: mode?.kind === 'pilein' ? PILE_IN : speedOf(sel) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
           : null
@@ -472,7 +522,18 @@ export function SimulatorApp() {
         btn(t('위치 사수', 'Hold'), 'hold'),
       ]
     }
-    if (g.phase === 'combat') return weaponsFor(sel, 'Combat').map((w) => btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w }))
+    if (g.phase === 'combat') {
+      const canPile = pileDone !== sel.uid && sel.models.some((m) => pileInMovable(g, sel, m))
+      return [
+        btn(
+          pileDone === sel.uid ? t('대열 정비 끝', 'Piled in') : t('대열 정비 (선택)', 'Pile in (optional)'),
+          { kind: 'pilein' },
+          !canPile,
+          pileDone === sel.uid ? undefined : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
+        ),
+        ...weaponsFor(sel, 'Combat').map((w) => btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w })),
+      ]
+    }
     return null
   }
 
@@ -498,6 +559,18 @@ export function SimulatorApp() {
         return { ko: `돌격할 적 유닛을 누르세요. 속도 ${speedOf(sel)} + D6 안에 교전 범위(1″)까지 닿으면 성공해요. 시야는 필요 없어요.`, en: `Tap the unit to charge. Speed ${speedOf(sel)} + D6 must reach Engagement Range (1″). No line of sight needed.`, ref: '8.7.7' }
       case 'melee':
         return { ko: '교전 중인 적 유닛을 누르세요. 전투열과 지원열 모형이 공격해요.', en: 'Tap the Engaged enemy. Fighting and Supporting Rank models attack.', ref: '8.8.1' }
+      case 'pilein':
+        if (needLead)
+          return {
+            ko: '대열 정비: 주사위를 굴리기 전에 전투로 더 파고들 수 있어요. 먼저 움직일 대표 모형을 누르세요. 적과 베이스가 닿아 있는 모형은 그 자리에 고정돼서 고를 수 없어요.',
+            en: 'Pile-in: before rolling, the unit may push deeper into the fight. Tap the leading model first. Models in base contact are locked in place.',
+            ref: '8.8.1',
+          }
+        return {
+          ko: `원 안(${PILE_IN}″)에서 교전 중인 적에게 지금보다 가까운 자리를 누르세요. 새 적 유닛과 교전할 수는 없어요. 나머지 모형은 적과 베이스 접촉 → 교전 범위 안 아군과 베이스 접촉 순으로 자동으로 다가붙고, 이미 베이스가 닿은 모형은 그대로예요.`,
+          en: `Tap a spot within ${PILE_IN}″ that is closer to the enemy you are engaged with. You cannot engage a new enemy unit. The rest move in automatically (base contact with the enemy, else with a friendly model in Engagement Range); models already in base contact stay put.`,
+          ref: '8.8.1',
+        }
     }
   }
 
@@ -655,6 +728,7 @@ export function SimulatorApp() {
           onClick={() => {
             const next = applyMarkerControl(g, markers)
             setVpGain(roundScore(next).total)
+            setVpStep(0)
             setGame(next)
           }}
         >
@@ -663,82 +737,181 @@ export function SimulatorApp() {
       </div>
     )
   } else if (g.phase === 'vp' && vpGain) {
-    const lines = localize(g.config.mission.side.scoring).split('\n')
+    const cardLines = localize(g.config.mission.side.scoring).split('\n')
+    const killText = cardLines[0]
+    const markerText = cardLines.slice(1)
     const score = roundScore(g)
+    const sum = (s: Side, kind: 'kill' | 'marker') => score.lines.filter((l) => l.side === s && l.kind === kind).reduce((n, l) => n + l.vp, 0)
+    const vpTabs = [
+      { label: t('파괴한 인구수', 'Supply destroyed'), count: `${sum('A', 'kill')} : ${sum('B', 'kill')}` },
+      { label: t('마커 점수', 'Markers'), count: `${sum('A', 'marker')} : ${sum('B', 'marker')}` },
+      { label: t('합계', 'Total'), count: `${vpGain.A} : ${vpGain.B}` },
+    ]
+    const sideHead = (s: Side, n: number) => (
+      <div className="sim-vp-col-head">
+        {side(s)} <span>{t(s === 'A' ? '청색' : '적색', s === 'A' ? 'Blue' : 'Red')}</span>
+        <b>+{n}</b>
+      </div>
+    )
     panel = (
       <div className="sim-panel-body">
         <h3>
           {t('득점 2단계: 승점 획득', 'Scoring 2: Victory Points')} <RuleRefButton num="8.9.2">8.9.2</RuleRefButton>
         </h3>
-        <p className="sim-help">{t('승점은 임무 카드의 득점 조건대로만 얻어요. 조건을 보고 양쪽 승점을 정하세요.', 'VPs come only from the mission card. Read the conditions and set each side’s VPs.')}</p>
-        <div className="sim-mission-card">
-          <div className="sim-mission-head">
-            {t('임무', 'Mission')} · {localize(g.config.mission.name)}
-          </div>
-          {lines.map((l, i) => (
-            <p key={i}>{l}</p>
+        <div className="sim-dice-tabs" role="tablist">
+          {vpTabs.map((tab, i) => (
+            <button key={i} type="button" role="tab" aria-selected={vpStep === i} className={`sim-dice-tab ${vpStep === i ? 'is-on' : ''}`} onClick={() => setVpStep(i)}>
+              {tab.label}
+              <small>{tab.count}</small>
+            </button>
           ))}
         </div>
-        <div className="sim-vp-breakdown">
-          {(['A', 'B'] as Side[]).map((s) => {
-            const mine = score.lines.filter((l) => l.side === s)
-            return (
-              <div key={s} className="sim-vp-col">
-                <div className="sim-vp-col-head">
-                  {side(s)} <span>{t(s === 'A' ? '청색' : '적색', s === 'A' ? 'Blue' : 'Red')}</span>
-                  <b>+{score.total[s]}</b>
-                </div>
-                <ul>
-                  {mine.map((l, i) => (
-                    <li key={i} className={l.vp ? '' : 'is-zero'}>
-                      <span>{lang === 'en' ? l.en : l.ko}</span>
-                      <b>+{l.vp}</b>
-                    </li>
-                  ))}
-                </ul>
+
+        {vpStep === 0 && (
+          <>
+            <div className="sim-mission-card">
+              <div className="sim-mission-head">
+                {t('임무', 'Mission')} · {localize(g.config.mission.name)}
               </div>
-            )
-          })}
-        </div>
-        <div className="sim-vp-steppers">
-          {(['A', 'B'] as Side[]).map((s) => (
-            <div key={s} className="sim-stepper">
-              {side(s)}
-              <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: Math.max(0, vpGain[s] - 1) })}>
-                −
-              </button>
-              <span>+{vpGain[s]}</span>
-              <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: vpGain[s] + 1 })}>
-                +
-              </button>
+              <p>{killText}</p>
             </div>
-          ))}
-        </div>
-        <p className="sim-help">
-          {score.manual
-            ? t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 임무 카드를 보고 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself from the mission card.')
-            : t('임무 카드대로 계산해 채웠어요. 다른 효과가 있으면 직접 고치세요. 마커 색: 1·3 적색, 2·4 청색, 5 중립.', 'Filled in from the mission card. Adjust if other effects apply. Marker colours: 1·3 red, 2·4 blue, 5 neutral.')}
-        </p>
-        <button
-          type="button"
-          className="btn sim-primary"
-          onClick={() => {
-            let next = addLog(scoreRound(g, vpGain), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
-            if (next.phase !== 'gameOver') {
-              const r = nextRound(next, Math.random)
-              next = addLog(
-                r.game,
-                r.game.firstPlayer,
-                r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
-                r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
-              )
-            }
-            setVpGain(null)
-            setGame(next)
-          }}
-        >
-          {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
-        </button>
+            <p className="sim-help">
+              {t(
+                '이번 라운드에 상대 유닛의 현재 인구수가 줄어든 만큼 승점이에요. 유닛이 파괴되지 않아도 남은 모형 수가 아래 분대 칸으로 내려가면 인구수가 줄어요.',
+                'Score the enemy current supply lost this round. A unit need not be destroyed: dropping to a lower squad tier lowers its supply.',
+              )}
+            </p>
+            <div className="sim-vp-breakdown">
+              {(['A', 'B'] as Side[]).map((s) => {
+                const lost = destroyedSupply(g, s)
+                return (
+                  <div key={s} className="sim-vp-col">
+                    {sideHead(s, sum(s, 'kill'))}
+                    {lost.length === 0 ? (
+                      <p className="sim-note">{t('줄어든 적 인구수가 없어요.', 'No enemy supply lost.')}</p>
+                    ) : (
+                      <ul>
+                        {lost.map((x) => (
+                          <li key={x.unit.uid}>
+                            <span>
+                              {localize(x.unit.card.name)} {t('인구수', 'supply')} {x.from} → {x.to}
+                              {x.unit.models.length === 0 ? t(' (파괴)', ' (destroyed)') : t(` (지금 ${x.unit.models.length}기)`, ` (${x.unit.models.length} left)`)}
+                            </span>
+                            <b>+{x.from - x.to}</b>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            <button type="button" className="btn sim-primary" onClick={() => setVpStep(1)}>
+              {t('다음: 마커 점수', 'Next: marker points')}
+            </button>
+          </>
+        )}
+
+        {vpStep === 1 && (
+          <>
+            <div className="sim-mission-card">
+              <div className="sim-mission-head">
+                {t('임무', 'Mission')} · {localize(g.config.mission.name)}
+              </div>
+              {markerText.map((l, i) => (
+                <p key={i}>{l}</p>
+              ))}
+            </div>
+            <p className="sim-help">
+              {score.manual
+                ? t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 합계에서 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself in Total.')
+                : t('방금 정한 점령 결과에 임무 카드 조건을 적용해요. 마커 색: 1·3 적색, 2·4 청색, 5 중립.', 'The mission card is applied to the control just decided. Marker colours: 1·3 red, 2·4 blue, 5 neutral.')}
+            </p>
+            <div className="sim-vp-breakdown">
+              {(['A', 'B'] as Side[]).map((s) => {
+                const mine = score.lines.filter((l) => l.side === s && l.kind === 'marker')
+                return (
+                  <div key={s} className="sim-vp-col">
+                    {sideHead(s, sum(s, 'marker'))}
+                    {mine.length === 0 ? (
+                      <p className="sim-note">{t('점수가 나는 마커가 없어요.', 'No scoring markers.')}</p>
+                    ) : (
+                      <ul>
+                        {mine.map((l, i) => (
+                          <li key={i} className={l.vp ? '' : 'is-zero'}>
+                            <span>{lang === 'en' ? l.en : l.ko}</span>
+                            <b>+{l.vp}</b>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            <button type="button" className="btn sim-primary" onClick={() => setVpStep(2)}>
+              {t('다음: 합계', 'Next: total')}
+            </button>
+          </>
+        )}
+
+        {vpStep === 2 && (
+          <>
+            <div className="sim-vp-breakdown">
+              {(['A', 'B'] as Side[]).map((s) => (
+                <div key={s} className="sim-vp-col">
+                  {sideHead(s, vpGain[s])}
+                  <ul>
+                    <li>
+                      <span>{t('파괴한 인구수', 'Supply destroyed')}</span>
+                      <b>+{sum(s, 'kill')}</b>
+                    </li>
+                    <li>
+                      <span>{t('마커 점수', 'Markers')}</span>
+                      <b>+{sum(s, 'marker')}</b>
+                    </li>
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <div className="sim-vp-steppers">
+              {(['A', 'B'] as Side[]).map((s) => (
+                <div key={s} className="sim-stepper">
+                  {side(s)}
+                  <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: Math.max(0, vpGain[s] - 1) })}>
+                    −
+                  </button>
+                  <span>+{vpGain[s]}</span>
+                  <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: vpGain[s] + 1 })}>
+                    +
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="sim-help">{t('다른 효과로 승점이 바뀌면 여기서 고치세요.', 'Adjust here if other effects change the VPs.')}</p>
+            <button
+              type="button"
+              className="btn sim-primary"
+              onClick={() => {
+                let next = addLog(scoreRound(g, vpGain), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
+                if (next.phase !== 'gameOver') {
+                  const r = nextRound(next, Math.random)
+                  next = addLog(
+                    r.game,
+                    r.game.firstPlayer,
+                    r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
+                    r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
+                  )
+                }
+                setVpGain(null)
+                setVpStep(0)
+                setGame(next)
+              }}
+            >
+              {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
+            </button>
+          </>
+        )}
       </div>
     )
   } else if (g.phase === 'gameOver') {
@@ -791,6 +964,33 @@ export function SimulatorApp() {
         )}
         {sel && <UnitSummary unit={sel} game={g} />}
         {acts && <div className="sim-acts">{acts}</div>}
+        {sel && mode?.kind === 'pilein' && !pending && (
+          <div className="sim-confirm sim-place">
+            <ol className="sim-place-steps">
+              <li className={needLead ? 'is-on' : 'is-done'}>
+                <b>{t('1 · 대표 모형 고르기', '1 · Leading model')}</b> {t('적과 베이스가 닿지 않은 모형 하나', 'one model not in base contact')}
+              </li>
+              <li className={needLead ? '' : preview?.ok ? 'is-done' : 'is-on'}>
+                <b>{t(`2 · ${PILE_IN}″ 안에서 적에게 더 가까이`, `2 · Within ${PILE_IN}″, closer to the enemy`)}</b> {t('나머지는 자동으로 다가붙어요', 'the rest move in automatically')}{' '}
+                <RuleRefButton num="8.8.1">8.8.1</RuleRefButton>
+              </li>
+            </ol>
+            {preview?.reason && <p className="sim-bad">{preview.reason}</p>}
+            <div className="sim-row">
+              <button type="button" className="btn sim-primary" disabled={!preview?.ok} onClick={confirmPileIn}>
+                {t('대열 정비 확정', 'Confirm pile-in')}
+              </button>
+              {!needLead && (
+                <button type="button" className="btn" onClick={() => { setPreview(null); setLeadId(null) }}>
+                  {t('대표 모형 다시 고르기', 'Choose another leading model')}
+                </button>
+              )}
+              <button type="button" className="btn" onClick={() => { setMode(null); setPreview(null); setLeadId(null) }}>
+                {t('건너뛰기', 'Skip')}
+              </button>
+            </div>
+          </div>
+        )}
         {sel && placeKind && !pending && (
           <PlacementSteps
             unit={sel}

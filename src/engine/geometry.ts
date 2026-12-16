@@ -1,7 +1,7 @@
 /** 거리·대형·배치 규칙 (기본 규칙서 4.4, 8.5.3, 8.5.5, 8.7.7) */
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
-import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, type Base } from './shape'
+import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, type Base } from './shape'
 import { chargeLead } from './charge'
 export { baseDist } from './shape'
 
@@ -198,39 +198,24 @@ export { chargeNeed } from './charge'
 export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: number): Model[] | null {
   const pose = chargeLead(game, unit, target, distance)
   if (!pose) return null
-  const newLead = pose.lead
-  const placed: Model[] = [newLead]
+  return closeIn(game, unit, pose.lead, [target], [], 'charge')
+}
+
+/**
+ * 적에게 다가붙는 나머지 모형 배치 (돌격 8.7.7 4단계, 대열 정비 8.8.1 1단계).
+ * 대형 안에서 적과 베이스 접촉 자리를 먼저, 그다음 (돌격) 교전 범위 → 전투열 아군과 베이스 접촉(지원열),
+ * (대열 정비) 교전 범위 안 아군과 베이스 접촉 → 교전 범위 순으로 고른다. fixed는 그 자리에 고정된 모형.
+ */
+function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed: Model[], kind: 'charge' | 'pilein'): Model[] | null {
+  const placed: Model[] = [newLead, ...fixed]
   const others = game.units.filter((o) => o.uid !== unit.uid && o.onField && alive(o))
+  const isTarget = (o: Unit) => targets.some((t) => t.uid === o.uid)
   const free = (m: Model) =>
     onBoard(game, m, unit.base) &&
     placed.every((p) => baseDist(p, unit.base, m, unit.base) >= -CONTACT) &&
     others.every((o) => o.models.every((n) => baseDist(m, unit.base, n, o.base) >= -CONTACT)) &&
     withinCohesion(unit, newLead, m) &&
-    others.every((o) => o.side === unit.side || o.uid === target.uid || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE))
-  const candidates: Model[] = []
-  for (const n of target.models) {
-    for (let k = 0; k < 36; k++) {
-      const a = (k / 36) * Math.PI * 2
-      const ux = Math.cos(a)
-      const uy = Math.sin(a)
-      // 이 방향으로 대상 모형과 베이스가 닿는 자리
-      let lo = 0
-      let hi = unit.r + target.r + 0.5
-      for (let i = 0; i < 20; i++) {
-        const mid = (lo + hi) / 2
-        if (baseDist({ ...newLead, x: n.x + ux * mid, y: n.y + uy * mid }, unit.base, n, target.base) < 0.01) lo = mid
-        else hi = mid
-      }
-      candidates.push({ id: 0, x: n.x + ux * hi, y: n.y + uy * hi, rot: newLead.rot })
-    }
-  }
-  for (let ring = 1; ring <= 8; ring++) {
-    for (let k = 0; k < 20; k++) {
-      const a = (k / 20) * Math.PI * 2
-      const rr = (unit.r + 0.05) * ring
-      candidates.push({ id: 0, x: newLead.x + Math.cos(a) * rr, y: newLead.y + Math.sin(a) * rr, rot: newLead.rot })
-    }
-  }
+    others.every((o) => o.side === unit.side || isTarget(o) || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE))
   /** 베이스가 닿는 자리를 방향마다 찾는다 (원형·타원형 모두) */
   const contactSpots = (n: Model, nb: Base, steps: number): Model[] => {
     const out: Model[] = []
@@ -249,21 +234,30 @@ export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: 
     }
     return out
   }
-  const targetGap = (m: Model) => Math.min(...target.models.map((n) => baseDist(m, unit.base, n, target.base)))
+  const candidates: Model[] = targets.flatMap((t) => t.models.flatMap((n) => contactSpots(n, t.base, 36)))
+  for (let ring = 1; ring <= 8; ring++) {
+    for (let k = 0; k < 20; k++) {
+      const a = (k / 20) * Math.PI * 2
+      const rr = (unit.r + 0.05) * ring
+      candidates.push({ id: 0, x: newLead.x + Math.cos(a) * rr, y: newLead.y + Math.sin(a) * rr, rot: newLead.rot })
+    }
+  }
+  const targetGap = (m: Model) => Math.min(...targets.flatMap((t) => t.models.map((n) => baseDist(m, unit.base, n, t.base))))
   const fighting = (m: Model) => targetGap(m) <= ENGAGE + EPS
-  /**
-   * 우선순위 (8.7.7 4단계): A 대상과 베이스 접촉 → B 대상의 교전 범위 → C 대표 모형 가까이.
-   * C 안에서는 전투열 아군과 베이스가 닿는 자리(지원열, 8.8.1)를 먼저 고른다.
-   */
   const score = (m: Model) => {
     const e = targetGap(m)
     const support = placed.some((p) => fighting(p) && baseDist(p, unit.base, m, unit.base) <= CONTACT)
-    const rank = e <= CONTACT ? 0 : e <= ENGAGE ? 1 : support ? 2 : 3
+    const rank =
+      kind === 'charge' ? (e <= CONTACT ? 0 : e <= ENGAGE ? 1 : support ? 2 : 3) : e <= CONTACT ? 0 : support ? 1 : e <= ENGAGE ? 2 : 3
     return rank * 1000 + Math.max(0, e) * 10 + centerDist(m, newLead)
   }
+  const fixedIds = new Set(fixed.map((m) => m.id))
   for (const m of unit.models.slice(1)) {
+    if (fixedIds.has(m.id)) continue
     // 이미 놓은 모형에 붙는 자리도 후보에 넣는다 (지원열을 만들 수 있게)
     const all = [...candidates, ...placed.flatMap((p) => contactSpots(p, unit.base, 24))]
+    // 대열 정비는 지금 자리에 그대로 두는 것도 (대형 안이면) 고를 수 있다
+    if (kind === 'pilein') all.push({ ...m, id: 0 })
     let best: Model | null = null
     let bestScore = Infinity
     for (const c of all) {
@@ -278,6 +272,55 @@ export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: 
     placed.push({ id: m.id, x: best.x, y: best.y, rot: newLead.rot })
   }
   return placed
+}
+
+/** 대열 정비 (8.8.1 1단계) 거리 */
+export const PILE_IN = 3
+
+const inBaseContact = (game: Game, unit: Unit, m: Model) =>
+  engagedWith(game, unit).some((e) => e.models.some((n) => baseDist(m, unit.base, n, e.base) <= CONTACT))
+
+/** 대열 정비에 쓸 수 있는 대표 모형: 적과 베이스 접촉 중인 모형은 그 자리에 고정돼 움직일 수 없다 */
+export function pileInMovable(game: Game, unit: Unit, m: Model): boolean {
+  return !inBaseContact(game, unit, m)
+}
+
+/**
+ * 대열 정비 대표 모형 검사 (8.8.1 1단계): 최대 3″, 끝났을 때 교전 중인 유닛에 이전보다 가까이,
+ * 새 적 유닛과 교전 금지, 겹침 금지. unit.models[0]이 고른 대표 모형(옮기기 전).
+ */
+export function checkPileInLead(game: Game, unit: Unit, to: Model): PlacementCheck {
+  const from = unit.models[0]
+  const engaged = engagedWith(game, unit)
+  if (!pileInMovable(game, unit, from)) return { ok: false, ko: '적과 베이스가 닿아 있는 모형은 그 자리에 고정돼 움직일 수 없어요.', en: 'A model in base contact with an enemy is locked in place.' }
+  if (maxTravel(from, to, unit.base) > PILE_IN + EPS) return { ok: false, ko: `대열 정비는 최대 ${PILE_IN}″까지예요.`, en: `Pile-in is at most ${PILE_IN}″.` }
+  const gap = (m: Model) => Math.min(...engaged.flatMap((e) => e.models.map((n) => baseDist(m, unit.base, n, e.base))))
+  if (gap(to) >= gap(from) - EPS) return { ok: false, ko: '대표 모형은 교전 중인 적에게 전보다 가까워져야 해요.', en: 'The leading model must end closer to the enemy it is engaged with.' }
+  for (const o of game.units) {
+    if (o.uid === unit.uid || !o.onField || !alive(o)) continue
+    for (const n of o.models) {
+      const d = baseDist(to, unit.base, n, o.base)
+      if (d < -CONTACT) return { ok: false, ko: '다른 모형과 베이스가 겹쳐요.', en: 'Overlaps another model.' }
+      if (o.side !== unit.side && !isFlying(o) && !engaged.some((e) => e.uid === o.uid) && d < ENGAGE)
+        return { ok: false, ko: '대열 정비로 새 적 유닛과 교전할 수는 없어요.', en: 'Pile-in cannot engage a new enemy unit.' }
+    }
+  }
+  if (!onBoard(game, to, unit.base)) return { ok: false, ko: '베이스 전체가 판 위에 있어야 해요.', en: 'The whole base must be on the table.' }
+  if (unit.models.slice(1).some((m) => inBaseContact(game, unit, m) && baseDist(to, unit.base, m, unit.base) < -CONTACT))
+    return { ok: false, ko: '그 자리에 고정된 같은 유닛 모형과 베이스가 겹쳐요.', en: 'Overlaps a model of the same unit that is locked in place.' }
+  // 적과 붙어 고정된 모형도 새 대표 모형의 대형 거리 안이어야 한다 (4.4)
+  if (unit.models.slice(1).some((m) => inBaseContact(game, unit, m) && !withinCohesion(unit, to, m)))
+    return { ok: false, ko: `적과 붙어 고정된 모형이 대표 모형의 ${cohesionOf(unit)}″ 밖으로 벗어나요.`, en: `A model locked in base contact would be outside ${cohesionOf(unit)}″ of the leading model.` }
+  return { ok: true }
+}
+
+/** 대열 정비 뒤 유닛 전체 자리 (unit.models[0]이 고른 대표 모형). 나머지는 자동으로 다가붙는다 */
+export function pileInPlacement(game: Game, unit: Unit, to: Model): Model[] | null {
+  const engaged = engagedWith(game, unit)
+  const fixed = unit.models.slice(1).filter((m) => inBaseContact(game, unit, m))
+  const out = closeIn(game, unit, { ...to, id: unit.models[0].id }, engaged, fixed, 'pilein')
+  if (!out) return null
+  return checkPlacement(game, unit, out, engaged).ok ? out : null
 }
 
 /** 근접전 공격 모형 (8.8.1 2단계): 전투열(적 1″ 이내) + 지원열(전투열 아군과 베이스 접촉) */
