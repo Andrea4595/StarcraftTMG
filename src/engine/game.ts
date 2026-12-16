@@ -1,6 +1,6 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Squad, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, inCoherency, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit } from './types'
 
@@ -214,12 +214,16 @@ export interface MarkerResult {
   after: Side | null
 }
 
-/** 경합 유닛 (8.9.1): 전장에 있고, 마커 3″ 이내에 모형이 있으며, 대형 유지 상태인 공중이 아닌 유닛. 시야·고도는 지형이 없어 늘 충족 */
+/**
+ * 경합 유닛 (8.9.1): 전장에 있고, 마커 3″ 이내에 모형이 있으며, 대형 유지 상태인 공중이 아닌 유닛. 시야·고도는 지형이 없어 늘 충족.
+ * 대형 유지 상태는 위치를 다시 잡을 때만 정해지고, 사상자 때문에 대형 붕괴가 되지는 않는다(4.4).
+ * 이 엔진은 대형을 유지할 때만 모형을 놓게 하므로 전장의 유닛은 늘 대형 유지 상태다.
+ */
 export function resolveMarkers(game: Game): MarkerResult[] {
   return game.config.markers.map((mk) => {
     const center = { id: -1, x: mk.x, y: mk.y }
     const contest = game.units
-      .filter((u) => u.onField && alive(u) && !isFlying(u) && inCoherency(u))
+      .filter((u) => u.onField && alive(u) && !isFlying(u))
       .filter((u) => u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
       .map((u) => ({ unit: u, supply: currentSupply(u), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
     const totals = { A: 0, B: 0 }
