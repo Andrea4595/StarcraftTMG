@@ -1399,3 +1399,77 @@
 .sim-hl-kw .card-weapon-stack-keyword-row td {
   background: color-mix(in srgb, #facc15 28%, transparent);
 }
+
+/* 할 일이 없을 때 자동 패스 게이지 */
+.sim-auto-pass {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sim-auto-pass-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  transform-origin: left center;
+  background: color-mix(in srgb, #34d399 22%, transparent);
+  animation: sim-auto-pass linear both;
+}
+
+.sim-auto-pass-text,
+.sim-auto-pass-hint {
+  position: relative;
+}
+
+.sim-auto-pass-hint {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+@keyframes sim-auto-pass {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* 게임 종료: 승점을 어디서 얻었는지 */
+.sim-vp-log {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  opacity: 0.9;
+}
+
+.sim-vp-log li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sim-vp-log-round {
+  min-width: 2.2em;
+  opacity: 0.7;
+}
+
+.sim-vp-log-what {
+  flex: 1;
+}

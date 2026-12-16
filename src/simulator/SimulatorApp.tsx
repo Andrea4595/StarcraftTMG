@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { WeaponProfile } from '../types'
 import {
   addLog,
@@ -910,7 +910,7 @@ export function SimulatorApp() {
               type="button"
               className="btn sim-primary"
               onClick={() => {
-                let next = addLog(scoreRound(g, vpGain), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
+                let next = addLog(scoreRound(g, vpGain, score.lines), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
                 if (next.phase !== 'gameOver') {
                   const r = nextRound(next, Math.random)
                   next = addLog(
@@ -940,6 +940,20 @@ export function SimulatorApp() {
           {side('A')} <b>{g.vp.A}</b> : <b>{g.vp.B}</b> {side('B')}
         </p>
         <p>{winner ? t(`${sideName(winner)} 승리`, `${sideName(winner)} wins`) : t('무승부', 'Draw')}</p>
+        {(g.vpLog?.length ?? 0) > 0 && (
+          <ul className="sim-vp-log">
+            {g.vpLog!.map((e, i) => (
+              <li key={i}>
+                <span className="sim-vp-log-round">{t(`${e.round}R`, `R${e.round}`)}</span>
+                <span className={`sim-side-dot sim-side-${e.side}`} />
+                <span className="sim-vp-log-what">
+                  {sideName(e.side)} · {lang === 'en' ? e.en : e.ko}
+                </span>
+                <b>+{e.vp}</b>
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="sim-help">
           {(() => {
             const lead = specialWinLead(g)
@@ -972,12 +986,14 @@ export function SimulatorApp() {
           {lang === 'en' ? help.en : help.ko} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
         </p>
         {myTurn && eligible.length === 0 && (
-          <p className="sim-only-pass">
-            {t(
-              '이번 단계에 활성화할 유닛이 남지 않았어요. 차례는 돌아오지만 패스만 할 수 있어요. 패스하면 상대가 남은 유닛을 이어서 활성화해요.',
-              'You have no units left to activate this phase. You still get your turn, but can only pass. After you pass, your opponent activates their remaining units in a row.',
-            )}
-          </p>
+          <AutoPass
+            key={`${g.round}-${g.phase}-${g.log.length}`}
+            text={onlyPassReason(g, turnSide)}
+            onPass={() => {
+              setGame(advance(pass(g, turnSide)))
+              clearSelection()
+            }}
+          />
         )}
         {myTurn && !sel && eligible.length > 0 && (
           <div className="sim-unit-chips">
@@ -1043,10 +1059,10 @@ export function SimulatorApp() {
               {t('선택 취소', 'Deselect')}
             </button>
           )}
-          {myTurn && (g.phase !== 'combat' || eligible.length === 0) && (
+          {myTurn && eligible.length > 0 && g.phase !== 'combat' && (
             <button
               type="button"
-              className={`btn ${eligible.length === 0 ? 'sim-primary' : ''}`}
+              className="btn"
               onClick={() => {
                 setGame(advance(pass(g, turnSide)))
                 clearSelection()
@@ -1357,5 +1373,72 @@ function Log({ game }: { game: Game }) {
         </div>
       ))}
     </div>
+  )
+}
+
+/** 패스만 할 수 있을 때, 왜 그런지 (8.2.1: 활성화할 유닛이 없으면 반드시 패스) */
+function onlyPassReason(g: Game, side: Side): { ko: string; en: string } {
+  const mine = g.units.filter((u) => u.side === side && alive(u))
+  const field = mine.filter((u) => u.onField)
+  let why: { ko: string; en: string }
+  if (g.phase === 'combat') {
+    why = field.some((u) => isEngaged(g, u))
+      ? { ko: '교전 중인 유닛이 모두 근접 공격을 마쳤어요.', en: 'All your engaged units have fought.' }
+      : { ko: '교전 중인 유닛이 없어요.', en: 'None of your units is engaged.' }
+  } else if (g.phase === 'assault') {
+    why = field.length
+      ? { ko: '전장의 유닛이 모두 활성화를 마쳤어요. 예비 병력은 공세 단계에 행동할 수 없어요.', en: 'Every unit on the battlefield has activated. Reserves cannot act in the Assault phase.' }
+      : { ko: '전장에 유닛이 없어요. 예비 병력은 공세 단계에 행동할 수 없어요.', en: 'You have no units on the battlefield. Reserves cannot act in the Assault phase.' }
+  } else {
+    const reserve = mine.filter((u) => !u.onField && !u.activated)
+    const parts: { ko: string; en: string }[] = []
+    if (field.length) parts.push({ ko: '전장의 유닛은 모두 활성화를 마쳤어요.', en: 'Every unit on the battlefield has activated.' })
+    if (reserve.length)
+      parts.push({
+        ko: `남은 예비 병력은 잔여 보급품(${availableSupply(g, side)})이 모자라 전개할 수 없어요.`,
+        en: `Your remaining reserves need more than your Available Supply (${availableSupply(g, side)}).`,
+      })
+    if (!parts.length) parts.push({ ko: '활성화할 유닛이 없어요.', en: 'You have no units to activate.' })
+    why = { ko: parts.map((x) => x.ko).join(' '), en: parts.map((x) => x.en).join(' ') }
+  }
+  const then = g.passed.length
+    ? { ko: '상대도 이미 패스해서 다음 단계로 넘어가요.', en: 'Your opponent has passed too, so the phase ends.' }
+    : { ko: '자동으로 패스하고, 상대가 남은 유닛을 이어서 활성화해요.', en: 'Passing automatically; your opponent then activates their remaining units.' }
+  return { ko: `${why.ko} ${then.ko}`, en: `${why.en} ${then.en}` }
+}
+
+const AUTO_PASS_MS = 2600
+
+/** 할 일이 없어 패스해야 할 때: 상황 설명과 함께 가로 게이지가 차면 자동으로 패스한다. 누르면 바로 패스 */
+function AutoPass({ text, onPass }: { text: { ko: string; en: string }; onPass: () => void }) {
+  const t = useT()
+  const { lang } = useLang()
+  const done = useRef(false)
+  const fire = useRef(onPass)
+  fire.current = onPass
+  useEffect(() => {
+    const to = window.setTimeout(() => {
+      if (done.current) return
+      done.current = true
+      fire.current()
+    }, AUTO_PASS_MS)
+    return () => window.clearTimeout(to)
+  }, [])
+  return (
+    <button
+      type="button"
+      className="sim-auto-pass"
+      onClick={() => {
+        if (done.current) return
+        done.current = true
+        onPass()
+      }}
+    >
+      <span className="sim-auto-pass-fill" style={{ animationDuration: `${AUTO_PASS_MS}ms` }} aria-hidden="true" />
+      <span className="sim-auto-pass-text">
+        <b>{t('패스', 'Pass')}</b> {lang === 'en' ? text.en : text.ko}
+      </span>
+      <span className="sim-auto-pass-hint">{t('누르면 바로 넘어가요', 'Tap to pass now')}</span>
+    </button>
   )
 }
