@@ -279,7 +279,15 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
       )}
       <div className="game-card sim-mini-card">
         <div className="sim-mini-card-head">
-          {name(target)} · <span className="sim-mini-card-tags">{target.card.tags.map((tag) => localizeTag(tag.name, lang)).join(' · ')}</span>
+          {name(target)}{'\u00a0·\u00a0'}
+          <span className="sim-mini-card-tags">
+            {target.card.tags.map((tag, i) => (
+              <span key={tag.name}>
+                {i > 0 && ' · '}
+                <span className={roll.weapon?.stat.surge.some((s) => s === tag.name) ? 'sim-tag-match' : undefined}>{localizeTag(tag.name, lang)}</span>
+              </span>
+            ))}
+          </span>
         </div>
         <StatBoxes unit={target.card} />
       </div>

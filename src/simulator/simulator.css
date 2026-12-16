@@ -1398,7 +1398,7 @@
   background: color-mix(in srgb, #facc15 12%, transparent);
 }
 
-.sim-hl-tags .sim-mini-card-tags {
+.sim-hl-tags .sim-tag-match {
   padding: 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, #facc15 16%, transparent);
