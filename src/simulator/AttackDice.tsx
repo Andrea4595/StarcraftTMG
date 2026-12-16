@@ -11,10 +11,11 @@ import '../roster/components/diceHelper.css'
 const ROLL_MS = 750
 
 /** 굴리는 동안 눈이 계속 바뀌다가 멈추는 주사위 한 줄. 멈추면 큰 눈부터 정렬한다 */
-function RollingRow({ values, tone, dimBelow }: { values: number[]; tone?: 'def' | 'surge'; dimBelow?: number }) {
-  const [rolling, setRolling] = useState(true)
+function RollingRow({ values, tone, dimBelow, still }: { values: number[]; tone?: 'def' | 'surge'; dimBelow?: number; still?: boolean }) {
+  const [rolling, setRolling] = useState(!still)
   const [tick, setTick] = useState(0)
   useEffect(() => {
+    if (still) return
     const iv = window.setInterval(() => setTick((n) => n + 1), 70)
     const to = window.setTimeout(() => {
       setRolling(false)
@@ -24,7 +25,7 @@ function RollingRow({ values, tone, dimBelow }: { values: number[]; tone?: 'def'
       window.clearInterval(iv)
       window.clearTimeout(to)
     }
-  }, [])
+  }, [still])
   const shown = rolling ? values.map((_, i) => ((tick * 7 + i * 3) % 6) + 1) : [...values].sort((a, b) => b - a)
   return (
     <div className="sim-dice-row">
@@ -88,13 +89,18 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
   if (roll.damageDice > 0) steps.push('damage')
   const num = (s: Step) => steps.indexOf(s)
   const [stepIndex, setStepIndex] = useState(0)
+  /** 지금 보고 있는 탭. 이미 지나온 단계는 다시 눌러 볼 수 있고, 그때는 주사위를 다시 굴리지 않는다 */
+  const [view, setView] = useState(0)
+  /** 방금 넘어온 단계만 주사위를 굴리는 모습을 보여 준다 */
+  const [fresh, setFresh] = useState(0)
+  const still = view !== fresh
+  const show = (s: Step) => steps[view] === s
   const actionsRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (stepIndex === 0) return
     const to = window.setTimeout(() => actionsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), ROLL_MS + 350)
     return () => window.clearTimeout(to)
   }, [stepIndex])
-  const reached = (s: Step) => steps.indexOf(s) <= stepIndex && steps.includes(s)
 
   const sortedHits = roll.hitDice.filter((v) => v >= roll.hitTarget).sort((a, b) => b - a)
   const misses = roll.hitDice.filter((v) => v < roll.hitTarget).sort((a, b) => b - a)
@@ -116,7 +122,25 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
     evade: t('회피 굴림 →', 'Evade roll →'),
     damage: t('피해 →', 'Damage →'),
   }
+  const tabLabel: Record<Step, string> = {
+    cards: t('준비', 'Setup'),
+    hit: roll.kind === 'impact' ? t('충격', 'Impact') : t('명중', 'Hit'),
+    surge: t('상성', 'Surge'),
+    defense: t('방어', 'Armour'),
+    evade: t('회피', 'Evade'),
+    damage: t('피해', 'Damage'),
+  }
+  /** 탭에 붙는 그 단계의 결과 */
+  const tabCount: Partial<Record<Step, string>> = {
+    cards: `${roll.hitDice.length}${t('개', '')}`,
+    hit: `${sortedHits.length}/${roll.hitDice.length}`,
+    surge: `${roll.surged}`,
+    defense: `${saved.length}/${roll.defDice.length}`,
+    evade: roll.evade ? `${evadeOk.length}/${roll.evade.dice.length}` : undefined,
+    damage: `${roll.totalDamage}`,
+  }
   const last = stepIndex === steps.length - 1
+  const atFront = view === stepIndex
   const nextText = last ? (roll.totalDamage > 0 ? t('피해 적용', 'Apply damage') : t('공격 끝내기', 'End attack')) : stepLabel[steps[stepIndex + 1]]
   /** 끝난 이유 (피해 단계까지 가지 않을 때) */
   const endNote =
@@ -147,6 +171,29 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </p>
       )}
 
+      {/* 단계 탭: 지금 단계만 보여 주고, 지나온 단계는 눌러서 다시 본다 */}
+      <div className="sim-dice-tabs" role="tablist">
+        {steps.map((st, i) => (
+          <button
+            key={st}
+            type="button"
+            role="tab"
+            aria-selected={view === i}
+            className={`sim-dice-tab ${view === i ? 'is-on' : ''} ${i <= stepIndex ? '' : 'is-later'}`}
+            disabled={i > stepIndex}
+            onClick={() => {
+              setView(i)
+              setFresh(-1)
+            }}
+          >
+            {tabLabel[st]}
+            {i <= stepIndex && tabCount[st] !== undefined && <small>{tabCount[st]}</small>}
+          </button>
+        ))}
+      </div>
+
+      {show('cards') && (
+      <>
       {/* 무기와 대상 스탯 카드 */}
       <div className="sim-dice-cards">
         {roll.weapon && (
@@ -173,15 +220,17 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         {roll.kind === 'ranged' && <> · {t('사거리 안에 있는 모형만 굴려요', 'only models in range roll')}</>}
         {roll.kind === 'melee' && <> · {t('전투열과 지원열 모형만 굴려요', 'only Fighting and Supporting Rank models roll')}</>}
       </div>
+      </>
+      )}
 
-      {reached('hit') && (
+      {show('hit') && (
         <section className="sim-step">
           <div className="sim-step-head">
             <span className="sim-step-num">{num('hit')}</span>
             {roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll')}
             <em>{t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
           </div>
-          <RollingRow values={roll.hitDice} dimBelow={roll.hitTarget} />
+          <RollingRow key={`h${still}`} values={roll.hitDice} dimBelow={roll.hitTarget} still={still} />
           {roll.surge && (
             <div className="sim-surge-line">
               <span className="sim-die sim-die-surge">
@@ -195,7 +244,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
               </span>
             </div>
           )}
-          <div className="sim-bins sim-reveal">
+          <div className={`sim-bins ${still ? '' : 'sim-reveal'}`}>
             <Bin tone="ok" title={t(`명중 ${sortedHits.length}`, `${sortedHits.length} hits`)} note={t('방어 주사위가 돼요', 'become Armour dice')}>
               <Dice values={sortedHits} fly />
             </Bin>
@@ -206,7 +255,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
-      {reached('surge') && (
+      {show('surge') && (
         <section className="sim-step">
           <div className="sim-step-head">
             <span className="sim-step-num">{num('surge')}</span>
@@ -233,7 +282,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
               <RuleRefButton num="8.7.4">8.7.4</RuleRefButton>
             </p>
           )}
-          <div className="sim-bins sim-reveal">
+          <div className={`sim-bins ${still ? '' : 'sim-reveal'}`}>
             <Bin tone="dmg" title={t(`바로 피해 ${roll.surged}`, `${roll.surged} straight to damage`)}>
               <Dice values={surgedDice} fly />
             </Bin>
@@ -244,15 +293,15 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
-      {reached('defense') && (
+      {show('defense') && (
         <section className="sim-step">
           <div className="sim-step-head">
             <span className="sim-step-num">{num('defense')}</span>
             {t('방어 굴림', 'Armour roll')}
             <em>{t(`${name(target)} 방어 ${target.card.stat.arm} · 이상이면 막음`, `${name(target)} ARM ${target.card.stat.arm} · that or more saves`)}</em>
           </div>
-          {roll.defDice.length ? <RollingRow values={roll.defDice} tone="def" /> : <p className="sim-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
-          <div className="sim-bins sim-reveal">
+          {roll.defDice.length ? <RollingRow key={`d${still}`} values={roll.defDice} tone="def" still={still} /> : <p className="sim-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
+          <div className={`sim-bins ${still ? '' : 'sim-reveal'}`}>
             <Bin tone="save" title={t(`막음 ${saved.length}`, `${saved.length} saved`)}>
               <Dice values={saved} tone="def" fly />
             </Bin>
@@ -263,7 +312,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
-      {reached('evade') && (
+      {show('evade') && (
         <section className="sim-step">
           <div className="sim-step-head">
             <span className="sim-step-num">{num('evade')}</span>
@@ -273,8 +322,8 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
           <p className="sim-dice-note">{lang === 'en' ? roll.evadeReason.en : roll.evadeReason.ko}</p>
           {roll.evade && roll.evade.dice.length > 0 && (
             <>
-              <RollingRow values={roll.evade.dice} tone="def" />
-              <div className="sim-bins sim-reveal">
+              <RollingRow key={`e${still}`} values={roll.evade.dice} tone="def" still={still} />
+              <div className={`sim-bins ${still ? '' : 'sim-reveal'}`}>
                 <Bin tone="save" title={t(`회피 ${evadeOk.length}`, `${evadeOk.length} evaded`)}>
                   <Dice values={evadeOk} tone="def" fly />
                 </Bin>
@@ -287,7 +336,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
-      {reached('damage') && (
+      {show('damage') && (
         <section className="sim-step">
           <div className="sim-step-head">
             <span className="sim-step-num">{num('damage')}</span>
@@ -297,7 +346,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
               {roll.pierce ? t(' (관통)', ' (PIERCE)') : ''}
             </em>
           </div>
-          <div className="sim-damage-sum sim-reveal">
+          <div className={`sim-damage-sum ${still ? '' : 'sim-reveal'}`}>
             <b>
               {t(
                 `피해 주사위 ${roll.damageDice}개 × ${roll.damagePer} = 피해 ${roll.totalDamage}`,
@@ -335,17 +384,34 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
-      {last && endNote && <p className="sim-dice-end sim-reveal">{endNote}</p>}
+      {last && view === stepIndex && endNote && <p className="sim-dice-end sim-reveal">{endNote}</p>}
       <div className="sim-dice-actions" ref={actionsRef}>
         <button
           type="button"
           className="btn sim-primary"
-          onClick={() => (last ? onDone() : setStepIndex(stepIndex + 1))}
+          onClick={() => {
+            if (!atFront) {
+              setFresh(-1)
+              return setView(stepIndex)
+            }
+            if (last) return onDone()
+            setFresh(stepIndex + 1)
+            setStepIndex(stepIndex + 1)
+            setView(stepIndex + 1)
+          }}
         >
-          {nextText}
+          {atFront ? nextText : t('지금 단계로', 'Back to current step')}
         </button>
-        {!last && (
-          <button type="button" className="btn" onClick={() => setStepIndex(steps.length - 1)}>
+        {!last && atFront && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setFresh(steps.length - 1)
+              setStepIndex(steps.length - 1)
+              setView(steps.length - 1)
+            }}
+          >
             {t('결과까지', 'Skip to result')}
           </button>
         )}

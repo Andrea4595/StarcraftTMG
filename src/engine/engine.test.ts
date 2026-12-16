@@ -32,6 +32,9 @@ import {
   getUnit,
   impactOf,
   meleeAttackers,
+  checkPileInLead,
+  pileInPlacement,
+  unitDist,
   newGame,
   pass,
   placeUnit,
@@ -424,5 +427,33 @@ describe('돌격 뒤 나머지 모형 (8.7.7 4단계, 8.8.1)', () => {
     expect(ms).not.toBeNull()
     const g2 = placeUnit(g, 'B-Zergling', ms!)
     expect(meleeAttackers(g2, getUnit(g2, 'B-Zergling'), getUnit(g2, 'A-Marine'))).toBe(12)
+  })
+})
+
+describe('대열 정비 (8.8.1 1단계)', () => {
+  it('대표 모형은 3″ 안에서 적에게 더 가까워져야 하고, 나머지는 다가붙는다', () => {
+    let g = newGame(config, [
+      { side: 'A', card: marine, models: 6 },
+      { side: 'B', card: zergling, models: 12 },
+    ])
+    g = place(g, 'A-Marine', 12, 11)
+    // 교전 중(1″ 안)이지만 베이스 접촉은 없는 자리
+    let y = 4
+    for (; y < 11; y += 0.05) {
+      const t = place(g, 'B-Zergling', 12, y)
+      if (unitDist(getUnit(t, 'B-Zergling'), getUnit(t, 'A-Marine')) <= 0.6) break
+    }
+    g = place(g, 'B-Zergling', 12, y)
+    const z = getUnit(g, 'B-Zergling')
+    const before = meleeAttackers(g, z)
+    const lead = z.models[0]
+    expect(checkPileInLead(g, z, { ...lead, y: lead.y - 1 }).ok).toBe(false)
+    const to = { ...lead, y: lead.y + 0.55 }
+    expect(checkPileInLead(g, z, to).ok).toBe(true)
+    const out = pileInPlacement(g, z, to)
+    expect(out).not.toBeNull()
+    const g2 = placeUnit(g, 'B-Zergling', out!)
+    expect(meleeAttackers(g2, getUnit(g2, 'B-Zergling'))).toBeGreaterThanOrEqual(before)
+    expect(checkPileInLead(g, z, { ...lead, y: lead.y + 4 }).ok).toBe(false)
   })
 })

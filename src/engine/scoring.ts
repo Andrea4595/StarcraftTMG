@@ -12,6 +12,8 @@ export const markerColor = (n: number): PlayerColor | 'neutral' => (n === 1 || n
 
 export interface ScoreLine {
   side: Side
+  /** kill: 파괴한 적 인구수, marker: 임무 마커 점수 */
+  kind: 'kill' | 'marker'
   ko: string
   en: string
   vp: number
@@ -33,7 +35,7 @@ export function roundScore(game: Game): RoundScore {
   for (const side of ['A', 'B'] as Side[]) {
     const ds = destroyedSupply(game, side)
     const sum = ds.reduce((s, x) => s + x.from - x.to, 0)
-    lines.push({ side, ko: `파괴한 적 인구수 ${sum}`, en: `Enemy supply destroyed: ${sum}`, vp: sum })
+    lines.push({ side, kind: 'kill', ko: `파괴한 적 인구수 ${sum}`, en: `Enemy supply destroyed: ${sum}`, vp: sum })
 
     const held = game.config.markers.filter((m) => game.markerControl[m.n] === side).map((m) => m.n)
     const kind = (n: number) => {
@@ -46,17 +48,17 @@ export function roundScore(game: Game): RoundScore {
     }
     const add = (n: number, vp: number, ko = '', en = '') => {
       const l = label(n)
-      lines.push({ side, ko: `${l.ko}${ko}`, en: `${l.en}${en}`, vp })
+      lines.push({ side, kind: 'marker', ko: `${l.ko}${ko}`, en: `${l.en}${en}`, vp })
     }
     if (!AUTO.has(id)) continue
     if (id === 'media-blitz') {
       if (round === 2 || round === 3) for (const n of held) add(n, { own: 1, opp: 2, neutral: 3 }[kind(n)])
       else if (round >= 4) for (const n of held) add(n, { own: 0, opp: 1, neutral: 2 }[kind(n)])
-      else if (held.length) lines.push({ side, ko: '마커 점수는 2라운드 종료부터', en: 'Marker points from the end of round 2', vp: 0 })
+      else if (held.length) lines.push({ side, kind: 'marker', ko: '마커 점수는 2라운드 종료부터', en: 'Marker points from the end of round 2', vp: 0 })
       continue
     }
     if (round < 2) {
-      if (held.length) lines.push({ side, ko: `마커 ${held.join(', ')} 점령 중 · 마커 점수는 2라운드부터`, en: `Holding ${held.join(', ')} · marker points from round 2`, vp: 0 })
+      if (held.length) lines.push({ side, kind: 'marker', ko: `마커 ${held.join(', ')} 점령 중 · 마커 점수는 2라운드부터`, en: `Holding ${held.join(', ')} · marker points from round 2`, vp: 0 })
       continue
     }
     for (const n of held) {
