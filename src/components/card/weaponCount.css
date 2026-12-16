@@ -29,3 +29,16 @@
   font-weight: normal;
   color: var(--gc-text-dim);
 }
+
+/* 무기 스탯(과 키워드 줄) 바로 아래에 붙는 줄. 위 줄과 경계선 없이 한 무기로 묶어 보인다 */
+.card-weapon-table tr:has(+ .card-weapon-count-row) td {
+  border-bottom: none;
+}
+
+.card-weapon-table .card-weapon-count-row td {
+  padding-top: 0;
+}
+
+.card-weapon-count-row .card-weapon-count {
+  margin-top: 0;
+}

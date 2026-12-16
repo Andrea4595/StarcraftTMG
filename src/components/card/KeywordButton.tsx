@@ -33,7 +33,7 @@ export function KeywordDefinitionModal({ entry, onClose }: { entry: KeywordEntry
           <FaqItemList items={faq} />
         </section>
       )}
-      <CardHolderList title={t('나오는 카드', 'Cards with this keyword')} rows={cardRows} />
+      <CardHolderList title={t('나오는 카드', 'Cards with this keyword')} rows={cardRows} collapsed />
     </Modal>
   )
 }

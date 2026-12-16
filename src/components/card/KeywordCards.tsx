@@ -48,16 +48,20 @@ export function CardHolderList({
   title,
   rows,
   hideCount = false,
+  collapsed = false,
 }: {
   title: string
   rows: CardListRow[]
   /** 한 장뿐인 목록처럼 개수가 의미 없을 때 */
   hideCount?: boolean
+  /** 장수와 상관없이 처음엔 접어 둔다 (제목 앞 ▶ 를 눌러 펼친다) */
+  collapsed?: boolean
 }) {
   const { lang } = useLang()
   const localize = useLocalize()
-  const t = useT()
-  const [expanded, setExpanded] = useState(rows.length <= COLLAPSE_OVER)
+  /** 접어 두는 목록이면 제목 자체가 ▶/▼ 펼치기 버튼이 된다 */
+  const collapsible = collapsed || rows.length > COLLAPSE_OVER
+  const [expanded, setExpanded] = useState(!collapsible)
   const [open, setOpen] = useState<IndexedCard | null>(null)
 
   const byRace = useMemo(() => {
@@ -78,14 +82,26 @@ export function CardHolderList({
 
   return (
     <section className="card-holders">
-      <h3 className="faq-linked-title card-holders-title">
-        {title} {!hideCount && <span className="card-holders-count">{rows.length}</span>}
-      </h3>
-      {!expanded ? (
-        <button type="button" className="btn card-holders-expand" onClick={() => setExpanded(true)}>
-          {t(`카드 ${rows.length}장 보기`, `Show ${rows.length} cards`)}
-        </button>
+      {collapsible ? (
+        <h3 className="faq-linked-title card-holders-title">
+          <button
+            type="button"
+            className="card-holders-toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            <span className="card-holders-arrow" aria-hidden>
+              {expanded ? '▼' : '▶'}
+            </span>
+            {title} {!hideCount && <span className="card-holders-count">{rows.length}</span>}
+          </button>
+        </h3>
       ) : (
+        <h3 className="faq-linked-title card-holders-title">
+          {title} {!hideCount && <span className="card-holders-count">{rows.length}</span>}
+        </h3>
+      )}
+      {!expanded ? null : (
         byRace.map((group) => (
           <div key={group.raceName} className="card-holders-race">
             <div className="card-holders-race-name">{raceNameLabel(group.raceName, lang)}</div>

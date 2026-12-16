@@ -127,7 +127,6 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
                 <span className="card-weapon-name">{localize(row.weapon.name)}</span>
                 {showFor && <span className="card-weapon-for">{forLine(row.for ?? '', lang)}</span>}
                 {row.ptsLabel !== undefined && <span className="card-weapon-stack-pts">{pts}</span>}
-                {countStepper(row)}
               </td>
             </tr>
           )
@@ -158,7 +157,6 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               <td className="card-weapon-name-col">
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
                 {showFor && <div className="card-weapon-for">{forLine(row.for ?? '', lang)}</div>}
-                {countStepper(row)}
               </td>
               <td>{row.weapon.stat.rng}</td>
               <td>{localizeTag(row.weapon.stat.tgt, lang)}</td>
@@ -189,7 +187,13 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               </td>
             </tr>
           )
-          const weaponRows = [nameRow, labelRow, mainRow, ...(keywordRow ? [keywordRow] : [])]
+          /* 고른 모형 수 조절 줄: 무기 스탯 아래에 붙는다 (넓은 폭·좁은 폭 모두) */
+          const countRow = row.interactive?.count && (
+            <tr key={`row-${i}-count`} className={rowClass(['card-weapon-count-row', hasRelated ? 'card-weapon-row-has-related' : ''])}>
+              <td colSpan={columnCount}>{countStepper(row)}</td>
+            </tr>
+          )
+          const weaponRows = [nameRow, labelRow, mainRow, ...(keywordRow ? [keywordRow] : []), ...(countRow ? [countRow] : [])]
           if (!hasRelated) return weaponRows
           return [
             ...weaponRows,
