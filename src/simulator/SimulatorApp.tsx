@@ -1376,35 +1376,15 @@ function Log({ game }: { game: Game }) {
   )
 }
 
-/** 패스만 할 수 있을 때, 왜 그런지 (8.2.1: 활성화할 유닛이 없으면 반드시 패스) */
+/** 패스만 할 수 있을 때, 왜 그런지 한마디로 (8.2.1: 활성화할 유닛이 없으면 반드시 패스) */
 function onlyPassReason(g: Game, side: Side): { ko: string; en: string } {
   const mine = g.units.filter((u) => u.side === side && alive(u))
   const field = mine.filter((u) => u.onField)
-  let why: { ko: string; en: string }
-  if (g.phase === 'combat') {
-    why = field.some((u) => isEngaged(g, u))
-      ? { ko: '교전 중인 유닛이 모두 근접 공격을 마쳤어요.', en: 'All your engaged units have fought.' }
-      : { ko: '교전 중인 유닛이 없어요.', en: 'None of your units is engaged.' }
-  } else if (g.phase === 'assault') {
-    why = field.length
-      ? { ko: '전장의 유닛이 모두 활성화를 마쳤어요. 예비 병력은 공세 단계에 행동할 수 없어요.', en: 'Every unit on the battlefield has activated. Reserves cannot act in the Assault phase.' }
-      : { ko: '전장에 유닛이 없어요. 예비 병력은 공세 단계에 행동할 수 없어요.', en: 'You have no units on the battlefield. Reserves cannot act in the Assault phase.' }
-  } else {
-    const reserve = mine.filter((u) => !u.onField && !u.activated)
-    const parts: { ko: string; en: string }[] = []
-    if (field.length) parts.push({ ko: '전장의 유닛은 모두 활성화를 마쳤어요.', en: 'Every unit on the battlefield has activated.' })
-    if (reserve.length)
-      parts.push({
-        ko: `남은 예비 병력은 잔여 보급품(${availableSupply(g, side)})이 모자라 전개할 수 없어요.`,
-        en: `Your remaining reserves need more than your Available Supply (${availableSupply(g, side)}).`,
-      })
-    if (!parts.length) parts.push({ ko: '활성화할 유닛이 없어요.', en: 'You have no units to activate.' })
-    why = { ko: parts.map((x) => x.ko).join(' '), en: parts.map((x) => x.en).join(' ') }
-  }
-  const then = g.passed.length
-    ? { ko: '상대도 이미 패스해서 다음 단계로 넘어가요.', en: 'Your opponent has passed too, so the phase ends.' }
-    : { ko: '자동으로 패스하고, 상대가 남은 유닛을 이어서 활성화해요.', en: 'Passing automatically; your opponent then activates their remaining units.' }
-  return { ko: `${why.ko} ${then.ko}`, en: `${why.en} ${then.en}` }
+  if (g.phase === 'combat')
+    return field.some((u) => isEngaged(g, u)) ? { ko: '근접 공격을 모두 마쳤어요', en: 'All engaged units have fought' } : { ko: '교전 중인 유닛이 없어요', en: 'No engaged units' }
+  if (g.phase === 'assault') return field.length ? { ko: '모든 유닛이 행동했어요', en: 'All units have acted' } : { ko: '전장에 유닛이 없어요', en: 'No units on the battlefield' }
+  if (mine.some((u) => !u.onField && !u.activated)) return { ko: '보급품이 모자라 전개할 수 없어요', en: 'Not enough supply to deploy' }
+  return { ko: '모든 유닛이 행동했어요', en: 'All units have acted' }
 }
 
 const AUTO_PASS_MS = 2600
@@ -1436,9 +1416,8 @@ function AutoPass({ text, onPass }: { text: { ko: string; en: string }; onPass: 
     >
       <span className="sim-auto-pass-fill" style={{ animationDuration: `${AUTO_PASS_MS}ms` }} aria-hidden="true" />
       <span className="sim-auto-pass-text">
-        <b>{t('패스', 'Pass')}</b> {lang === 'en' ? text.en : text.ko}
+        {lang === 'en' ? text.en : text.ko} → <b>{t('패스', 'Pass')}</b>
       </span>
-      <span className="sim-auto-pass-hint">{t('누르면 바로 넘어가요', 'Tap to pass now')}</span>
     </button>
   )
 }
