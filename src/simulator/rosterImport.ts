@@ -1,0 +1,55 @@
+import type { Roster, UnitCard } from '../types'
+import type { Side, UnitSetup } from '../engine'
+import { decodeSharedRoster } from '../roster/rosterShare'
+import { RACE_DATA, supported } from './races'
+
+/** 로스터 앱이 이 기기에 저장해 둔 로스터 (로그인했으면 동기화된 것도 여기 함께 있다) */
+const STORAGE_KEY = 'tmg-roster-builder-state'
+
+export function savedRosters(): Roster[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
+    const list: Roster[] = Array.isArray(parsed?.rosters) ? parsed.rosters : []
+    return list
+      .filter((r) => r && typeof r.raceId === 'string' && Array.isArray(r.units) && r.units.length > 0)
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+  } catch {
+    return []
+  }
+}
+
+export interface ImportedRoster {
+  name: string
+  raceId: string
+  units: UnitSetup[]
+  /** 시뮬레이터가 아직 다루지 못해 빠진 유닛 (십자형 베이스, 속도 없음) */
+  skipped: UnitCard[]
+}
+
+/** 로스터의 분대 단계 그대로: 모형 수 = 그 단계의 최대 모형 수 */
+export function importRoster(roster: Roster, side: Side): ImportedRoster | null {
+  const race = RACE_DATA.find((r) => r.id === roster.raceId)
+  if (!race) return null
+  const units: UnitSetup[] = []
+  const skipped: UnitCard[] = []
+  for (const e of roster.units) {
+    const card = race.units.find((u) => u.id === e.unitId)
+    const tier = card?.squad[e.squadTierIndex]
+    if (!card || !tier) continue
+    if (!supported(card)) skipped.push(card)
+    else units.push({ side, card, models: tier.modelMax })
+  }
+  return { name: roster.name, raceId: race.id, units, skipped }
+}
+
+/** 붙여 넣은 공유 링크(또는 링크 뒤쪽 값)를 로스터로 */
+export async function rosterFromShareText(text: string): Promise<Roster | null> {
+  const m = text.trim().match(/share=([A-Za-z0-9_-]+)/)
+  const encoded = m ? m[1] : /^[A-Za-z0-9_-]{8,}$/.test(text.trim()) ? text.trim() : null
+  if (!encoded) return null
+  try {
+    return await decodeSharedRoster(encoded, RACE_DATA)
+  } catch {
+    return null
+  }
+}

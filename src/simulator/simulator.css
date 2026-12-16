@@ -484,6 +484,7 @@
 
 .sim-setup-unit {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   border-top: 1px solid var(--border);
@@ -495,17 +496,34 @@
   color: var(--text-h);
 }
 
-.sim-stepper {
+.sim-tiers {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
-.sim-stepper span {
-  min-width: 34px;
-  text-align: center;
-  color: var(--text-h);
-  font-weight: 700;
+.sim-tier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 62px;
+  padding: 4px 6px;
+  line-height: 1.2;
+}
+
+.sim-tier small {
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.sim-tier.is-on {
+  border-color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+  color: var(--sim-ok);
+}
+
+.sim-tier.is-on small {
+  color: inherit;
 }
 
 .sim-setup-picker {
@@ -1060,4 +1078,88 @@
   border-radius: 8px;
   background: var(--sim-ok-bg);
   font-size: 13px;
+}
+
+.sim-facing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.sim-facing-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sim-facing-row span {
+  flex: 1;
+}
+
+.sim-facing-row .btn {
+  min-width: 44px;
+}
+
+.sim-facing-icon {
+  flex: none;
+}
+
+/* 이동 때 고른 대표 모형 */
+.sim-lead-ring {
+  fill: none;
+  stroke: var(--text-h);
+  stroke-width: 0.16;
+  pointer-events: none;
+}
+
+.sim-repick {
+  display: block;
+  margin-top: 6px;
+}
+
+/* 로스터 불러오기 */
+.sim-roster-row,
+.sim-roster-link,
+.sim-roster-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sim-roster-row select,
+.sim-roster-link input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sim-roster-link input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+}
+
+.sim-roster-link .sim-bad {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.sim-roster-badge {
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.sim-roster-badge b {
+  color: var(--text-h);
+}
+
+.sim-tier.is-fixed {
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }

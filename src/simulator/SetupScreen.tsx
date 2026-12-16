@@ -1,13 +1,12 @@
-import { useState } from 'react'
-import type { RaceData, UnitCard } from '../types'
-import { terran } from '../data/terran'
-import { zerg } from '../data/zerg'
-import { protoss } from '../data/protoss'
+import { useMemo, useState } from 'react'
 import { MISSION_CARDS, SCALE_LABEL, type EngagementScale } from '../data/scenario'
 import type { GameConfig, Side, UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
+import { catalogSquadTierIndexes } from '../roster/rosterCalc'
+import { RACE_DATA, supported } from './races'
+import { importRoster, rosterFromShareText, savedRosters, type ImportedRoster } from './rosterImport'
 
-export const RACE_DATA: RaceData[] = [terran, zerg, protoss]
+export { RACE_DATA }
 
 export interface BoardPreset {
   id: string
@@ -42,10 +41,6 @@ export const BOARD_PRESETS: BoardPreset[] = [
   },
 ]
 
-/** 이 엔진이 아직 다루는 유닛: 원형 베이스 */
-const supported = (c: UnitCard) => c.baseSize.shape !== 'cross' && c.stat.spd !== null
-
-const modelRange = (c: UnitCard) => ({ min: Math.min(...c.squad.map((s) => s.modelMin)), max: Math.max(...c.squad.map((s) => s.modelMax)) })
 
 export interface SetupState {
   races: Record<Side, string>
@@ -54,6 +49,8 @@ export interface SetupState {
   missionId: string
   scale: EngagementScale
   aiSide: Side | null
+  /** 로스터에서 불러온 쪽이면 그 로스터 (분대는 로스터 그대로라 바꾸지 않는다) */
+  rosters?: Partial<Record<Side, ImportedRoster>>
 }
 
 const byId = (race: string, id: string) => RACE_DATA.find((r) => r.id === race)!.units.find((u) => u.id === id)!
@@ -64,8 +61,8 @@ export function defaultSetup(): SetupState {
     units: [
       { side: 'A', card: byId('terran', 'Marine'), models: 6 },
       { side: 'A', card: byId('terran', 'Marauder'), models: 2 },
-      { side: 'B', card: byId('zerg', 'Zergling'), models: 8 },
-      { side: 'B', card: byId('zerg', 'Roach'), models: 2 },
+      { side: 'B', card: byId('zerg', 'Zergling'), models: 12 },
+      { side: 'B', card: byId('zerg', 'Roach'), models: 3 },
     ],
     presetId: 'small',
     missionId: 'frontlines',
@@ -90,17 +87,47 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const t = useT()
   const localize = useLocalize()
   const [adding, setAdding] = useState<Side | null>(null)
+  const [linkFor, setLinkFor] = useState<Side | null>(null)
+  const [linkText, setLinkText] = useState('')
+  const [linkError, setLinkError] = useState(false)
+  const saved = useMemo(() => savedRosters(), [])
+
+  const applyRoster = (s: Side, r: ImportedRoster | null) => {
+    if (!r) return
+    onChange({
+      ...value,
+      races: { ...value.races, [s]: r.raceId },
+      units: [...value.units.filter((u) => u.side !== s), ...r.units],
+      rosters: { ...value.rosters, [s]: r },
+    })
+  }
+  const clearRoster = (s: Side) => {
+    const rest = { ...value.rosters }
+    delete rest[s]
+    onChange({ ...value, units: value.units.filter((u) => u.side !== s), rosters: rest })
+  }
+  const loadLink = async (s: Side) => {
+    const roster = await rosterFromShareText(linkText)
+    const r = roster && importRoster(roster, s)
+    if (!r) return setLinkError(true)
+    applyRoster(s, r)
+    setLinkFor(null)
+    setLinkText('')
+    setLinkError(false)
+  }
   const raceLabel = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, RACE_DATA.find((r) => r.id === id)?.name ?? id)
 
   const side = (s: Side) => {
     const race = RACE_DATA.find((r) => r.id === value.races[s])!
     const list = value.units.map((u, i) => ({ u, i })).filter(({ u }) => u.side === s)
+    const fromRoster = value.rosters?.[s]
     return (
       <section className={`sim-setup-side sim-setup-side-${s}`}>
         <div className="sim-setup-side-head">
           <span className={`sim-side-dot sim-side-${s}`} />
-          <b>{s === 'A' ? t('아래쪽 (A)', 'Bottom (A)') : t('위쪽 (B)', 'Top (B)')}</b>
+          <b>{s === 'A' ? t('청색 플레이어 (아래)', 'Blue player (bottom)') : t('적색 플레이어 (위)', 'Red player (top)')}</b>
           <select
+            disabled={!!fromRoster}
             value={value.races[s]}
             onChange={(e) =>
               onChange({ ...value, races: { ...value.races, [s]: e.target.value }, units: value.units.filter((u) => u.side !== s) })
@@ -117,22 +144,93 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
             {t('자동', 'AI')}
           </label>
         </div>
+        <div className="sim-roster-row">
+          <select
+            aria-label={t('로스터 불러오기', 'Load a roster')}
+            value=""
+            onChange={(e) => {
+              const r = saved.find((x) => x.id === e.target.value)
+              if (r) applyRoster(s, importRoster(r, s))
+            }}
+          >
+            <option value="">{fromRoster ? t('다른 로스터 불러오기', 'Load another roster') : t('로스터 불러오기', 'Load a roster')}</option>
+            {saved.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} · {raceLabel(r.raceId ?? '')}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn" onClick={() => { setLinkFor(linkFor === s ? null : s); setLinkError(false) }}>
+            {t('공유 링크', 'Share link')}
+          </button>
+        </div>
+        {linkFor === s && (
+          <div className="sim-roster-link">
+            <input
+              type="url"
+              value={linkText}
+              placeholder={t('상대가 보낸 로스터 공유 링크를 붙여 넣으세요', 'Paste a roster share link')}
+              onChange={(e) => { setLinkText(e.target.value); setLinkError(false) }}
+            />
+            <button type="button" className="btn sim-primary" disabled={!linkText.trim()} onClick={() => void loadLink(s)}>
+              {t('불러오기', 'Load')}
+            </button>
+            {linkError && <p className="sim-bad">{t('링크를 읽지 못했어요.', 'Could not read that link.')}</p>}
+          </div>
+        )}
+        {fromRoster && (
+          <div className="sim-roster-badge">
+            <span>
+              {t('로스터', 'Roster')} <b>{fromRoster.name}</b> · {t('분대는 로스터 그대로예요', 'Squads as in the roster')}
+            </span>
+            <button type="button" className="btn" onClick={() => clearRoster(s)}>
+              {t('직접 고르기', 'Pick by hand')}
+            </button>
+          </div>
+        )}
+        {fromRoster && fromRoster.skipped.length > 0 && (
+          <p className="sim-note">
+            {t('시뮬레이터가 아직 다루지 못해 뺀 유닛', 'Left out (not supported yet)')}: {fromRoster.skipped.map((c) => localize(c.name)).join(', ')}
+          </p>
+        )}
         {list.map(({ u, i }) => {
-          const { min, max } = modelRange(u.card)
+          if (fromRoster) {
+            const ti = u.card.squad.findIndex((q) => u.models >= q.modelMin && u.models <= q.modelMax)
+            const tier = u.card.squad[ti]
+            return (
+              <div key={i} className="sim-setup-unit">
+                <span className="sim-setup-unit-name">{localize(u.card.name)}</span>
+                <span className="sim-tier is-fixed">
+                  <b>{t(`${u.models}기`, `${u.models}`)}</b>
+                  <small>
+                    {t('인구수', 'Supply')} {tier?.supply ?? 0}
+                  </small>
+                </span>
+              </div>
+            )
+          }
           return (
             <div key={i} className="sim-setup-unit">
               <span className="sim-setup-unit-name">{localize(u.card.name)}</span>
-              <div className="sim-stepper">
-                <button type="button" className="btn" disabled={u.models <= min} onClick={() => onChange({ ...value, units: value.units.map((x, j) => (j === i ? { ...x, models: x.models - 1 } : x)) })}>
-                  −
-                </button>
-                <span>
-                  {u.models}
-                  {t('기', '')}
-                </span>
-                <button type="button" className="btn" disabled={u.models >= max} onClick={() => onChange({ ...value, units: value.units.map((x, j) => (j === i ? { ...x, models: x.models + 1 } : x)) })}>
-                  +
-                </button>
+              <div className="sim-tiers" role="group" aria-label={t('분대 규모', 'Squad size')}>
+                {catalogSquadTierIndexes(u.card).map((ti) => {
+                  const tier = u.card.squad[ti]
+                  const on = u.models === tier.modelMax
+                  return (
+                    <button
+                      key={ti}
+                      type="button"
+                      className={`btn sim-tier${on ? ' is-on' : ''}`}
+                      aria-pressed={on}
+                      onClick={() => onChange({ ...value, units: value.units.map((x, j) => (j === i ? { ...x, models: tier.modelMax } : x)) })}
+                    >
+                      <b>{t(`${tier.modelMax}기`, `${tier.modelMax}`)}</b>
+                      <small>
+                        {t('인구수', 'Supply')} {tier.supply} · {tier.pts}
+                      </small>
+                    </button>
+                  )
+                })}
               </div>
               <button type="button" className="btn sim-remove" onClick={() => onChange({ ...value, units: value.units.filter((_, j) => j !== i) })} aria-label={t('빼기', 'Remove')}>
                 ✕
@@ -140,7 +238,7 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
             </div>
           )
         })}
-        {adding === s ? (
+        {fromRoster ? null : adding === s ? (
           <div className="sim-setup-picker">
             {race.units.filter(supported).map((c) => (
               <button
@@ -148,7 +246,7 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
                 type="button"
                 className="btn"
                 onClick={() => {
-                  onChange({ ...value, units: [...value.units, { side: s, card: c, models: c.squad[0].modelMax }] })
+                  onChange({ ...value, units: [...value.units, { side: s, card: c, models: c.squad[catalogSquadTierIndexes(c)[0]].modelMax }] })
                   setAdding(null)
                 }}
               >
@@ -173,8 +271,8 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
     <div className="sim-setup">
       <p className="sim-setup-intro">
         {t(
-          '카드 데이터로 규칙을 그대로 굴려 보는 시뮬레이터예요. 지형·시야·전술 카드·능력 문장은 아직 처리하지 않고, 원형 베이스 유닛만 고를 수 있어요.',
-          'A simulator that plays the rules straight from the card data. Terrain, line of sight, tactical cards and ability text are not handled yet; only round-base units are available.',
+          '카드 데이터로 규칙을 그대로 굴려 보는 시뮬레이터예요. 양쪽 다 로스터를 불러오면 분대가 로스터 그대로 들어와요. 지형·시야·전술 카드·능력 문장은 아직 처리하지 않고, 십자형 베이스 유닛은 빠져요.',
+          'A simulator that plays the rules straight from the card data. Load a roster for each side and its squads come in as built. Terrain, line of sight, tactical cards and ability text are not handled yet, and cross-base units are left out.',
         )}
       </p>
       <div className="sim-setup-sides">

@@ -99,6 +99,10 @@ export function SimulatorApp() {
   const [mode, setMode] = useState<Mode | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
+  /** 다음에 놓을 모형의 방향 (타원형 베이스: 돌린 뒤 놓는다). null이면 기본 방향 */
+  const [nextRot, setNextRot] = useState<number | null>(null)
+  /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
+  const [leadId, setLeadId] = useState<number | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
@@ -119,6 +123,8 @@ export function SimulatorApp() {
     setSelected(null)
     setMode(null)
     setPreview(null)
+    setNextRot(null)
+    setLeadId(null)
   }
 
   /* ───────── 자동 상대 ───────── */
@@ -173,7 +179,13 @@ export function SimulatorApp() {
   }
 
   const g = game
-  const sel = selected ? getUnit(g, selected) : null
+  const rawSel = selected ? getUnit(g, selected) : null
+  /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
+  const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage'
+  const leadModel = rawSel && pickLead && leadId !== null ? rawSel.models.find((m) => m.id === leadId) : undefined
+  // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
+  const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
+  const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
   const myTurn = ACTIVE_PHASES.includes(g.phase) && g.turn !== aiSide
   const turnSide = g.turn
 
@@ -183,9 +195,18 @@ export function SimulatorApp() {
     clearSelection()
   }
 
-  const onTapUnit = (uid: string) => {
+  const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
     if (pending) return
     const u = getUnit(g, uid)
+    if (sel && pickLead && uid === sel.uid) {
+      // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
+      if (needLead) {
+        if (mid !== undefined) setLeadId(mid)
+        return
+      }
+      if (x !== undefined && y !== undefined) onTapBoard(x, y)
+      return
+    }
     if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
       if (mode.kind === 'shoot') {
         if (rangedTargetProblem(g, sel, u, mode.weapon)) return
@@ -204,11 +225,15 @@ export function SimulatorApp() {
       setSelected(uid)
       setMode(null)
       setPreview(null)
+      setNextRot(null)
+      setLeadId(null)
       return
     }
     setSelected(uid)
     setMode(null)
     setPreview(null)
+    setNextRot(null)
+    setLeadId(null)
   }
 
   const placeKind: PlaceKind | null =
@@ -231,8 +256,8 @@ export function SimulatorApp() {
     return { ...m, x: Math.min(w - ex, Math.max(ex, m.x)), y: Math.min(h - ey, Math.max(ey, m.y)) }
   }
 
-  const onTapBoard = (x: number, y: number) => {
-    if (!sel || !placeKind || pending) return
+  function onTapBoard(x: number, y: number) {
+    if (!sel || !placeKind || pending || needLead) return
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return
     if (placed.length === 0) {
@@ -242,13 +267,13 @@ export function SimulatorApp() {
       let lead: Model
       if (placeKind === 'deploy') {
         // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
-        const rot = facingOf(sel.side)
+        const rot = nextRot ?? facingOf(sel.side)
         const { ex, ey } = extent({ x, y, rot }, sel.base)
         const yy = sel.side === 'A' ? Math.min(h - ey, Math.max(y, h - speed + ey)) : Math.max(ey, Math.min(y, speed - ey))
         lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, x)), y: yy, rot }
       } else {
         const { dx, dy } = clampMove(sel, x, y, speed)
-        lead = inBoard({ ...sel.models[0], x: sel.models[0].x + dx, y: sel.models[0].y + dy })
+        lead = inBoard({ ...sel.models[0], x: sel.models[0].x + dx, y: sel.models[0].y + dy, rot: nextRot ?? sel.models[0].rot })
       }
       const check = checkLead(g, sel, lead, placeKind)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
@@ -260,7 +285,7 @@ export function SimulatorApp() {
     const reach = cohesionOf(sel) + (isRound(sel.base) ? 0 : sel.base.a)
     const d = Math.hypot(x - lead.x, y - lead.y)
     const k = d > reach ? reach / d : 1
-    const rot = placed[placed.length - 1].rot
+    const rot = nextRot ?? placed[placed.length - 1].rot
     const m = inBoard({ id: sel.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
     const check = checkModelSpot(g, sel, placed, m, lead)
     if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
@@ -283,6 +308,16 @@ export function SimulatorApp() {
     if (!check.ok) return setPreview({ ...preview, reason: msg(check), bad: m })
     setPlaced([...placed.slice(0, -1), m])
   }
+
+  /** 다음에 놓을 모형의 방향 (지금 기준: 정한 방향 → 마지막 모형 → 기본 방향) */
+  const currentRot = (): number => {
+    if (nextRot !== null) return nextRot
+    const placed = preview?.models ?? []
+    if (placed.length) return placed[placed.length - 1].rot ?? 0
+    if (!sel) return 0
+    return placeKind === 'deploy' ? facingOf(sel.side) : (sel.models[0].rot ?? facingOf(sel.side))
+  }
+  const rotateNext = (delta: number) => setNextRot(currentRot() + delta)
 
   const undoPlace = () => {
     const placed = preview?.models ?? []
@@ -389,7 +424,7 @@ export function SimulatorApp() {
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'deploy'
       ? { kind: 'deploy', side: sel.side, depth: speedOf(sel) }
-      : sel && (mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage')
+      : sel && pickLead && !needLead
         ? { kind: 'move', unit: sel, radius: speedOf(sel) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
@@ -409,6 +444,8 @@ export function SimulatorApp() {
         title={why}
         onClick={() => {
           setPreview(null)
+          setNextRot(null)
+          setLeadId(null)
           if (m === 'hold') hold()
           else setMode(m)
         }}
@@ -450,8 +487,10 @@ export function SimulatorApp() {
         }
       case 'move':
       case 'run':
+        if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
         return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel)}″). 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
+        if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
       case 'shoot':
         return { ko: '빨간 고리 안(사거리)에 있는 적 유닛을 누르세요. 사거리 안의 모형만 주사위를 굴려요.', en: 'Tap an enemy unit within the red rings. Only models in range roll.', ref: '8.7.3' }
@@ -756,12 +795,17 @@ export function SimulatorApp() {
           <PlacementSteps
             unit={sel}
             kind={placeKind}
+            needLead={needLead}
+            canRepick={pickLead && !needLead && sel.models.length > 1 && !preview?.models.length}
+            onRepick={() => setLeadId(null)}
             placed={preview?.models ?? []}
             ok={!!preview?.ok}
             reason={preview?.reason}
             onAuto={autoRest}
             onUndo={undoPlace}
             onRotate={isRound(sel.base) ? undefined : rotateLast}
+            onRotateNext={isRound(sel.base) ? undefined : rotateNext}
+            nextRot={currentRot()}
             onReset={() => setPreview(null)}
             onConfirm={confirmPlacement}
           />
@@ -804,6 +848,7 @@ export function SimulatorApp() {
             targetable={pending ? [] : targetable}
             showControl={g.phase === 'control' || g.phase === 'vp'}
             onTapBoard={onTapBoard}
+            lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
             onTapUnit={onTapUnit}
           />
         </div>
@@ -829,16 +874,38 @@ function Header({ lang, setLang }: { lang: string; setLang: (l: 'ko' | 'en') => 
   )
 }
 
+/** 위쪽을 0°로, 시계 방향 각도 */
+const facingDeg = (rot: number) => ((Math.round((rot * 180) / Math.PI + 90) % 360) + 360) % 360
+
+/** 방향을 보여 주는 작은 타원 */
+function FacingIcon({ base, rot, side }: { base: { a: number; b: number }; rot: number; side: Side }) {
+  const k = 10 / Math.max(base.a, base.b)
+  const deg = (rot * 180) / Math.PI
+  return (
+    <svg className="sim-facing-icon" style={{ color: `var(--sim-${side})` }} viewBox="-12 -12 24 24" width={28} height={28} aria-hidden>
+      <g transform={`rotate(${deg})`}>
+        <ellipse rx={base.a * k} ry={base.b * k} fill="var(--sim-base)" stroke="currentColor" strokeWidth={1.2} />
+        <circle cx={base.a * k * 0.6} r={2} fill="currentColor" />
+      </g>
+    </svg>
+  )
+}
+
 /** 모형 놓기 단계 안내: 대표 모형 먼저, 나머지는 대형 거리 안에 하나씩 (8.5.3, 8.5.5, 4.4) */
 function PlacementSteps(props: {
   unit: Unit
   kind: PlaceKind
+  needLead: boolean
+  canRepick: boolean
+  onRepick: () => void
   placed: Model[]
   ok: boolean
   reason?: string
   onAuto: () => void
   onUndo: () => void
   onRotate?: (delta: number) => void
+  onRotateNext?: (delta: number) => void
+  nextRot: number
   onReset: () => void
   onConfirm: () => void
 }) {
@@ -849,6 +916,21 @@ function PlacementSteps(props: {
   const coh = cohesionOf(unit)
   const complete = placed.length >= n
   const step1 = placed.length === 0
+  if (props.needLead)
+    return (
+      <div className="sim-confirm sim-place">
+        <ol className="sim-place-steps">
+          <li className="is-on">
+            <b>{t('대표 모형 고르기', 'Choose the leading model')}</b>{' '}
+            {t(
+              '이 유닛의 모형 하나를 누르세요. 보통 가려는 쪽으로 가장 앞에 나가 있는 모형을 골라요. 대표 모형이 속도만큼 간 뒤 나머지가 그 둘레에 놓이니까, 맨 앞 모형이 가장 멀리 갈 수 있어요.',
+              'Tap one of this unit’s models. Usually pick the one farthest forward in the direction you are heading: it moves up to Speed and the rest are set around it, so the front model reaches farthest.',
+            )}{' '}
+            <RuleRefButton num="8.5.3">8.5.3</RuleRefButton>
+          </li>
+        </ol>
+      </div>
+    )
   return (
     <div className="sim-confirm sim-place">
       <ol className="sim-place-steps">
@@ -856,8 +938,13 @@ function PlacementSteps(props: {
           <b>{t('1단계 · 대표 모형', 'Step 1 · Leading model')}</b>{' '}
           {kind === 'deploy'
             ? t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
-            : t(`속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″.`)}{' '}
+            : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
+          {props.canRepick && (
+            <button type="button" className="btn sim-repick" onClick={props.onRepick}>
+              {t('대표 모형 다시 고르기', 'Choose another leading model')}
+            </button>
+          )}
         </li>
         {n > 1 && (
           <li className={step1 ? '' : complete ? 'is-done' : 'is-on'}>
@@ -872,13 +959,40 @@ function PlacementSteps(props: {
           </li>
         )}
       </ol>
-      {props.onRotate && !step1 && (
-        <p className="sim-note">
-          {t(
-            '타원형 베이스예요. ↺ ↻로 방금 놓은 모형을 돌려요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.',
-            'Oval base: ↺ ↻ rotate the model you just placed. Turning the leading model while moving counts the distance its base edge travels against Speed.',
+      {props.onRotateNext && (
+        <div className="sim-facing">
+          {!complete && (
+            <div className="sim-facing-row">
+              <FacingIcon base={unit.base} rot={props.nextRot} side={unit.side} />
+              <span>
+                {step1 ? t('대표 모형 방향', 'Leading model facing') : t('다음 모형 방향', 'Next model facing')} {facingDeg(props.nextRot)}°
+              </span>
+              <button type="button" className="btn" onClick={() => props.onRotateNext?.(-Math.PI / 12)} aria-label={t('왼쪽으로 15° 돌리기', 'Rotate 15° left')}>
+                ↺
+              </button>
+              <button type="button" className="btn" onClick={() => props.onRotateNext?.(Math.PI / 12)} aria-label={t('오른쪽으로 15° 돌리기', 'Rotate 15° right')}>
+                ↻
+              </button>
+            </div>
           )}
-        </p>
+          {!step1 && props.onRotate && (
+            <div className="sim-facing-row">
+              <span className="sim-facing-label">{t('방금 놓은 모형 돌리기', 'Turn the model just placed')}</span>
+              <button type="button" className="btn" onClick={() => props.onRotate?.(-Math.PI / 12)} aria-label={t('방금 놓은 모형 왼쪽으로 15°', 'Turn last model 15° left')}>
+                ↺
+              </button>
+              <button type="button" className="btn" onClick={() => props.onRotate?.(Math.PI / 12)} aria-label={t('방금 놓은 모형 오른쪽으로 15°', 'Turn last model 15° right')}>
+                ↻
+              </button>
+            </div>
+          )}
+          <p className="sim-note">
+            {t(
+              '타원형 베이스예요. 방향을 먼저 정하고 누르면 그 방향으로 놓여요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.',
+              'Oval base: set the facing first, then tap to place it that way. Turning the leading model while moving counts the distance its base edge travels against Speed.',
+            )}
+          </p>
+        </div>
       )}
       {reason && <p className="sim-bad">{reason}</p>}
       {complete && ok && !reason && <p className="sim-good">{t('모든 모형이 대형을 유지해요.', 'All models are in coherency.')}</p>}
@@ -893,16 +1007,6 @@ function PlacementSteps(props: {
               {t('나머지 자동으로 놓기', 'Place the rest for me')}
             </button>
           )
-        )}
-        {!step1 && props.onRotate && (
-          <>
-            <button type="button" className="btn" onClick={() => props.onRotate?.(-Math.PI / 12)} aria-label={t('왼쪽으로 15° 돌리기', 'Rotate 15° left')}>
-              ↺ 15°
-            </button>
-            <button type="button" className="btn" onClick={() => props.onRotate?.(Math.PI / 12)} aria-label={t('오른쪽으로 15° 돌리기', 'Rotate 15° right')}>
-              ↻ 15°
-            </button>
-          </>
         )}
         {!step1 && (
           <button type="button" className="btn" onClick={props.onUndo}>

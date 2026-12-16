@@ -231,17 +231,51 @@ export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: 
       candidates.push({ id: 0, x: newLead.x + Math.cos(a) * rr, y: newLead.y + Math.sin(a) * rr, rot: newLead.rot })
     }
   }
-  const score = (m: Model) => {
-    let e = Infinity
-    for (const n of target.models) e = Math.min(e, baseDist(m, unit.base, n, target.base))
-    const rank = e <= CONTACT ? 0 : e <= ENGAGE ? 1 : 2
-    return rank * 1000 + e * 10 + centerDist(m, newLead)
+  /** 베이스가 닿는 자리를 방향마다 찾는다 (원형·타원형 모두) */
+  const contactSpots = (n: Model, nb: Base, steps: number): Model[] => {
+    const out: Model[] = []
+    for (let k = 0; k < steps; k++) {
+      const a = (k / steps) * Math.PI * 2
+      const ux = Math.cos(a)
+      const uy = Math.sin(a)
+      let lo = 0
+      let hi = unit.r + Math.max(nb.a, nb.b) + 0.5
+      for (let i = 0; i < 16; i++) {
+        const mid = (lo + hi) / 2
+        if (baseDist({ ...newLead, x: n.x + ux * mid, y: n.y + uy * mid }, unit.base, n, nb) < 0.01) lo = mid
+        else hi = mid
+      }
+      out.push({ id: 0, x: n.x + ux * hi, y: n.y + uy * hi, rot: newLead.rot })
+    }
+    return out
   }
-  candidates.sort((a, b) => score(a) - score(b))
+  const targetGap = (m: Model) => Math.min(...target.models.map((n) => baseDist(m, unit.base, n, target.base)))
+  const fighting = (m: Model) => targetGap(m) <= ENGAGE + EPS
+  /**
+   * 우선순위 (8.7.7 4단계): A 대상과 베이스 접촉 → B 대상의 교전 범위 → C 대표 모형 가까이.
+   * C 안에서는 전투열 아군과 베이스가 닿는 자리(지원열, 8.8.1)를 먼저 고른다.
+   */
+  const score = (m: Model) => {
+    const e = targetGap(m)
+    const support = placed.some((p) => fighting(p) && baseDist(p, unit.base, m, unit.base) <= CONTACT)
+    const rank = e <= CONTACT ? 0 : e <= ENGAGE ? 1 : support ? 2 : 3
+    return rank * 1000 + Math.max(0, e) * 10 + centerDist(m, newLead)
+  }
   for (const m of unit.models.slice(1)) {
-    const spot = candidates.find(free)
-    if (!spot) return null
-    placed.push({ id: m.id, x: spot.x, y: spot.y, rot: newLead.rot })
+    // 이미 놓은 모형에 붙는 자리도 후보에 넣는다 (지원열을 만들 수 있게)
+    const all = [...candidates, ...placed.flatMap((p) => contactSpots(p, unit.base, 24))]
+    let best: Model | null = null
+    let bestScore = Infinity
+    for (const c of all) {
+      if (!free(c)) continue
+      const sc = score(c)
+      if (sc < bestScore) {
+        bestScore = sc
+        best = c
+      }
+    }
+    if (!best) return null
+    placed.push({ id: m.id, x: best.x, y: best.y, rot: newLead.rot })
   }
   return placed
 }
