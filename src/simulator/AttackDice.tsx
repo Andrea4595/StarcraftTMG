@@ -266,6 +266,33 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
           ? t('모든 피해 주사위를 회피해서 공격이 여기서 끝나요.', 'Every damage die was evaded, so the attack ends here.')
           : t('모든 방어 주사위로 막아서 공격이 여기서 끝나요.', 'Every die was saved, so the attack ends here.')
 
+  /** 무기 프로필과 방어자 스탯. hl: 이번 단계에서 보는 값 (CSS로 해당 칸을 강조) */
+  const statCards = (hl: string[]) => (
+    <div className={`sim-dice-cards ${hl.map((h) => `sim-hl-${h}`).join(' ')}`}>
+      {roll.weapon && (
+        <div className="game-card sim-mini-card">
+          <div className="sim-mini-card-head">
+            {name(attacker)} · {t('무기', 'Weapon')}
+          </div>
+          <WeaponTable rows={[{ weapon: roll.weapon }]} />
+        </div>
+      )}
+      <div className="game-card sim-mini-card">
+        <div className="sim-mini-card-head">
+          {name(target)} · <span className="sim-mini-card-tags">{target.card.tags.map((tag) => localizeTag(tag.name, lang)).join(' · ')}</span>
+        </div>
+        <StatBoxes unit={target.card} />
+      </div>
+    </div>
+  )
+  const stepHl: Record<Step, string[]> = {
+    cards: [],
+    hit: ['roa', 'hit', ...(!roll.surge && roll.weapon && roll.weapon.stat.surge.length ? ['surge', 'tags'] : [])],
+    surge: ['surge', 'sdie', 'tags'],
+    defense: ['arm'],
+    evade: ['eva'],
+    damage: ['dmg', 'hp', ...(roll.pierce ? ['kw'] : []), ...(target.card.stat.shld !== null ? ['shld'] : [])],
+  }
   const hpText = target.card.stat.hp
   const killedAll = roll.removed >= target.models.length
 
@@ -308,23 +335,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
 
       {show('cards') && (
       <>
-      {/* 무기와 대상 스탯 카드 */}
-      <div className="sim-dice-cards">
-        {roll.weapon && (
-          <div className="game-card sim-mini-card">
-            <div className="sim-mini-card-head">
-              {name(attacker)} · {t('무기', 'Weapon')}
-            </div>
-            <WeaponTable rows={[{ weapon: roll.weapon }]} />
-          </div>
-        )}
-        <div className="game-card sim-mini-card">
-          <div className="sim-mini-card-head">
-            {name(target)} · {target.card.tags.map((tag) => localizeTag(tag.name, lang)).join(' · ')}
-          </div>
-          <StatBoxes unit={target.card} />
-        </div>
-      </div>
+      {statCards([])}
 
       <div className="sim-dice-pool">
         {t(
@@ -337,6 +348,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
       </>
       )}
 
+      {show('hit') && statCards(stepHl.hit)}
       {show('hit') && (
         <section className="sim-step">
           <div className="sim-step-head">
@@ -345,6 +357,15 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
             <em>{t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
           </div>
           {tray('hit')}
+          {!roll.surge && roll.weapon && roll.weapon.stat.surge.length > 0 && (
+            <p className="sim-dice-note">
+              {t(
+                `무기의 상성 유형(${roll.weapon.stat.surge.map((s) => localizeTag(s, lang)).join('·')})${particle(roll.weapon.stat.surge.map((s) => localizeTag(s, lang)).join('·'), '이/가')} 대상 분류에 없어서 상성 주사위는 굴리지 않아요.`,
+                `The target lacks the weapon's Surge type (${roll.weapon.stat.surge.join('/')}), so no Surge die is rolled.`,
+              )}{' '}
+              <RuleRefButton num="8.7.4">8.7.4</RuleRefButton>
+            </p>
+          )}
           {roll.surge && (
             <p className="sim-dice-note">
               {t(
@@ -359,6 +380,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
+      {show('surge') && statCards(stepHl.surge)}
       {show('surge') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -393,6 +415,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
+      {show('defense') && statCards(stepHl.defense)}
       {show('defense') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -409,6 +432,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
+      {show('evade') && statCards(stepHl.evade)}
       {show('evade') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -426,6 +450,7 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
         </section>
       )}
 
+      {show('damage') && statCards(stepHl.damage)}
       {show('damage') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
