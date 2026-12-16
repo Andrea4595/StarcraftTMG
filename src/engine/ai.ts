@@ -31,11 +31,25 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
   return null
 }
 
+/**
+ * 이번 차례에 할 일. 할 만한 행동이 있는 유닛부터 고르고, 이동·공세 단계에서 어느 유닛도
+ * 할 일이 없으면(위치 사수뿐이면) 하나씩 위치 사수하지 않고 바로 패스해서 다음 단계 선공 마커를 가져간다 (8.2.1).
+ * 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
+ */
 export function aiPlan(game: Game, side: Side): AiPlan {
   const units = eligibleUnits(game, side)
   if (units.length === 0) return { kind: 'pass' }
   // 근접 유닛(원거리 무기가 없는 유닛)을 먼저 움직인다
-  const unit = [...units].sort((a, b) => weaponsFor(a, 'Assault').length - weaponsFor(b, 'Assault').length)[0]
+  const ordered = [...units].sort((a, b) => weaponsFor(a, 'Assault').length - weaponsFor(b, 'Assault').length)
+  for (const unit of ordered) {
+    const plan = unitPlan(game, side, unit)
+    if (plan.kind !== 'hold') return plan
+  }
+  if (game.phase === 'combat') return { kind: 'hold', unit: ordered[0].uid }
+  return { kind: 'pass' }
+}
+
+function unitPlan(game: Game, side: Side, unit: Unit): AiPlan {
   const enemies = enemiesOf(game, side)
 
   if (game.phase === 'movement') {

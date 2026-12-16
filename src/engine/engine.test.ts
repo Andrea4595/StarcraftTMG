@@ -320,6 +320,14 @@ describe('자동 상대', () => {
     expect(plan.unit).toBe('B-Zergling')
     expect(checkDeploy(g, getUnit(g, 'B-Zergling'), plan.models).ok).toBe(true)
   })
+  it('할 만한 행동이 없으면 위치 사수 대신 패스해서 선공 마커를 노린다 (8.2.1)', () => {
+    let g = setup()
+    g = place(g, 'B-Zergling', 6, 3)
+    g = place(g, 'B-Roach', 16, 3)
+    // 공세 단계, 전장에 적이 없어 쏘거나 돌격할 대상이 없다
+    g = { ...g, phase: 'assault', turn: 'B', passed: [] }
+    expect(aiPlan(g, 'B').kind).toBe('pass')
+  })
 })
 
 describe('타원형 베이스 (2.3, 4.1)', () => {
