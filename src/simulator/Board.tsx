@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent } from 'react'
 import { CONTROL_RANGE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type Unit } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 
@@ -113,6 +113,28 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
       {body}
     </g>
   )
+}
+
+/**
+ * 모형 자리가 바뀌면 순간이동하지 않고 앞 자리에서 새 자리로 미끄러져 가게 한다.
+ * 이동·질주·돌격·대열 정비·전개(예비 병력 칸 → 판)·이탈 모두 같은 방식.
+ */
+function Moving({ x, y, children }: { x: number; y: number; children: React.ReactNode }) {
+  const ref = useRef<SVGGElement>(null)
+  const prev = useRef({ x, y })
+  useLayoutEffect(() => {
+    const { x: px, y: py } = prev.current
+    prev.current = { x, y }
+    const dx = px - x
+    const dy = py - y
+    const d = Math.hypot(dx, dy)
+    if (d < 0.01 || !ref.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    ref.current.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0px, 0px)' }], {
+      duration: Math.min(900, 250 + d * 60),
+      easing: 'ease-in-out',
+    })
+  }, [x, y])
+  return <g ref={ref}>{children}</g>
 }
 
 /**
@@ -290,7 +312,9 @@ export function Board({
           >
             {(isSel || canTarget) && models.map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
-              <ModelGlyph key={m.id} unit={u} m={m} dim={targeting ? !canTarget && !isSel : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
+              <Moving key={m.id} x={m.x} y={m.y}>
+                <ModelGlyph unit={u} m={m} dim={targeting ? !canTarget && !isSel : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
+              </Moving>
             ))}
             {lead?.uid === u.uid &&
               models

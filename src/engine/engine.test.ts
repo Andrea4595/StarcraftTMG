@@ -487,6 +487,19 @@ describe('게임 종료 확인 (8.9.3)', () => {
     expect(scoreRound(g, { A: 7, B: 0 }).phase).not.toBe('gameOver')
     expect(scoreRound(g, { A: 8, B: 0 }).phase).toBe('gameOver')
   })
+  it('승점을 어디서 몇 점 얻었는지 라운드별로 남긴다', () => {
+    const g = { ...setup(), round: 2 }
+    const next = scoreRound(g, { A: 3, B: 1 }, [
+      { side: 'A', ko: '파괴한 적 인구수 2', en: 'x', vp: 2 },
+      { side: 'A', ko: '마커 5 점령', en: 'y', vp: 1 },
+      { side: 'B', ko: '파괴한 적 인구수 0', en: 'z', vp: 0 },
+    ])
+    expect(next.vpLog).toEqual([
+      { round: 2, side: 'A', ko: '파괴한 적 인구수 2', en: 'x', vp: 2 },
+      { round: 2, side: 'A', ko: '마커 5 점령', en: 'y', vp: 1 },
+      { round: 2, side: 'B', ko: '직접 입력', en: 'Entered by hand', vp: 1 },
+    ])
+  })
 })
 
 describe('대표 모형 경로 (8.5.3 1단계)', () => {

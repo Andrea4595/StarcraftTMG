@@ -2,7 +2,7 @@
 import type { Squad, UnitCard, WeaponProfile } from '../types'
 import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
-import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit } from './types'
+import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
 export const d6 = (rng: Rng) => Math.floor(rng() * 6) + 1
@@ -253,12 +253,19 @@ export function destroyedSupply(game: Game, side: Side): { unit: Unit; from: num
 }
 
 /** 승점 반영 후 게임 종료 확인 (8.9.3) */
-export function scoreRound(game: Game, gained: Record<Side, number>): Game {
+export function scoreRound(game: Game, gained: Record<Side, number>, lines: { side: Side; ko: string; en: string; vp: number }[] = []): Game {
   const vp = { A: game.vp.A + gained.A, B: game.vp.B + gained.B }
-  let g: Game = { ...game, vp }
+  const round = game.round
+  const entries: VpLogEntry[] = lines.filter((l) => l.vp !== 0).map((l) => ({ round, side: l.side, ko: l.ko, en: l.en, vp: l.vp }))
+  for (const s of ['A', 'B'] as Side[]) {
+    // 직접 고친 점수는 차이만큼 따로 적는다
+    const diff = gained[s] - lines.filter((l) => l.side === s).reduce((n, l) => n + l.vp, 0)
+    if (diff !== 0) entries.push({ round, side: s, ko: '직접 입력', en: 'Entered by hand', vp: diff })
+  }
+  let g: Game = { ...game, vp, vpLog: [...(game.vpLog ?? []), ...entries] }
   const wiped = (['A', 'B'] as Side[]).filter((s) => !g.units.some((u) => u.side === s && alive(u)))
   if (wiped.length === 1) {
-    g = { ...g, vp: { ...g.vp, [other(wiped[0])]: g.vp[other(wiped[0])] + 10 } }
+    g = { ...g, vp: { ...g.vp, [other(wiped[0])]: g.vp[other(wiped[0])] + 10 }, vpLog: [...(g.vpLog ?? []), { round, side: other(wiped[0]), ko: '상대 병력 전멸', en: 'Opponent wiped out', vp: 10 }] }
     g = addLog(g, other(wiped[0]), '상대 병력 전멸: 승점 +10, 게임 종료', 'Opponent wiped out: +10 VPs, game over')
     return { ...g, phase: 'gameOver' }
   }

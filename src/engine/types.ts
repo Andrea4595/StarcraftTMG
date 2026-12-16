@@ -86,7 +86,17 @@ export interface Game {
   /** 이번 라운드 점령 결정 결과 (점령 전 → 후). '이번 라운드에 빼앗은 마커' 계산에 쓴다 */
   lastControl?: { n: number; before: Side | null; after: Side | null }[]
   vp: Record<Side, number>
+  /** 승점을 어디서 몇 점 얻었는지 (라운드별, 0점 줄은 빼고) */
+  vpLog?: VpLogEntry[]
   log: LogEntry[]
+}
+
+export interface VpLogEntry {
+  round: number
+  side: Side
+  ko: string
+  en: string
+  vp: number
 }
 
 export interface PlacementCheck {
