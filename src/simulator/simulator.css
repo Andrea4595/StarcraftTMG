@@ -218,6 +218,27 @@
   fill: #713f12;
 }
 
+/* 마커 친화도 색 (9.2.1) */
+.sim-marker-neutral {
+  fill: #facc15;
+  stroke: #a16207;
+}
+
+.sim-marker-red {
+  fill: #ef4444;
+  stroke: #991b1b;
+}
+
+.sim-marker-blue {
+  fill: #3b82f6;
+  stroke: #1e40af;
+}
+
+.sim-marker-label-red,
+.sim-marker-label-blue {
+  fill: #fff;
+}
+
 .sim-unit {
   cursor: pointer;
 }
@@ -900,6 +921,16 @@
   align-items: center;
   justify-content: center;
   font-size: 12px;
+}
+
+.sim-marker-chip-red {
+  background: #ef4444;
+  color: #fff;
+}
+
+.sim-marker-chip-blue {
+  background: #3b82f6;
+  color: #fff;
 }
 
 .sim-marker-after {

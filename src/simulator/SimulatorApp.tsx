@@ -37,6 +37,7 @@ import {
   placeUnit,
   rangedTargetProblem,
   resolveMarkers,
+  markerColor,
   checkPileInLead,
   pileInMovable,
   pileInPlacement,
@@ -61,6 +62,7 @@ import {
   type Unit,
 } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
+import { josa } from '../korean'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { StatBoxes } from '../components/card/StatBoxes'
 import { WeaponTable } from '../components/card/WeaponTable'
@@ -647,7 +649,7 @@ export function SimulatorApp() {
             </button>
           ) : winner === aiSide ? (
             <>
-              <p>{t(`${sideName(winner)}이(가) 이겨 먼저 움직이기로 했어요.`, `${sideName(winner)} wins and goes first.`)}</p>
+              <p>{t(`${josa(sideName(winner), '이/가')} 이겨 먼저 움직이기로 했어요.`, `${sideName(winner)} wins and goes first.`)}</p>
               <button type="button" className="btn sim-primary" onClick={() => begin(winner)}>
                 {t('이동 단계 시작', 'Start Movement Phase')}
               </button>
@@ -699,7 +701,7 @@ export function SimulatorApp() {
         {markers.map((r) => (
           <div key={r.n} className="sim-marker-result">
             <div className="sim-marker-head">
-              <span className="sim-marker-chip">{r.n}</span>
+              <span className={`sim-marker-chip sim-marker-chip-${markerColor(r.n)}`}>{r.n}</span>
               {r.contest.length === 0 ? t('경합하는 유닛 없음', 'Not contested') : <>
                 {side('A')} {r.totals.A} : {r.totals.B} {side('B')}
               </>}
@@ -777,7 +779,7 @@ export function SimulatorApp() {
             </div>
             <p className="sim-help">
               {t(
-                '이번 라운드에 상대 유닛의 현재 인구수가 줄어든 만큼 승점이에요. 유닛이 파괴되지 않아도 남은 모형 수가 아래 분대 칸으로 내려가면 인구수가 줄어요.',
+                '이번 라운드에 상대 유닛의 현재 인구수가 줄어든 만큼 승점이에요. 유닛이 완전히 파괴되지 않아도 남은 모형 수가 아래 분대 칸으로 내려가면 인구수가 줄어요.',
                 'Score the enemy current supply lost this round. A unit need not be destroyed: dropping to a lower squad tier lowers its supply.',
               )}
             </p>
@@ -825,7 +827,7 @@ export function SimulatorApp() {
             <p className="sim-help">
               {score.manual
                 ? t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 합계에서 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself in Total.')
-                : t('방금 정한 점령 결과에 임무 카드 조건을 적용해요. 마커 색: 1·3 적색, 2·4 청색, 5 중립.', 'The mission card is applied to the control just decided. Marker colours: 1·3 red, 2·4 blue, 5 neutral.')}
+                : t('방금 정한 점령 결과에 임무 카드 조건을 적용해요.', 'The mission card is applied to the control just decided.')}
             </p>
             <div className="sim-vp-breakdown">
               {(['A', 'B'] as Side[]).map((s) => {
