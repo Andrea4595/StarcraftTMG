@@ -48,16 +48,19 @@ export function CardHolderList({
   title,
   rows,
   hideCount = false,
+  collapsed = false,
 }: {
   title: string
   rows: CardListRow[]
   /** 한 장뿐인 목록처럼 개수가 의미 없을 때 */
   hideCount?: boolean
+  /** 장수와 상관없이 처음엔 접어 두고 '카드 N장 보기' 버튼만 보인다 */
+  collapsed?: boolean
 }) {
   const { lang } = useLang()
   const localize = useLocalize()
   const t = useT()
-  const [expanded, setExpanded] = useState(rows.length <= COLLAPSE_OVER)
+  const [expanded, setExpanded] = useState(!collapsed && rows.length <= COLLAPSE_OVER)
   const [open, setOpen] = useState<IndexedCard | null>(null)
 
   const byRace = useMemo(() => {
