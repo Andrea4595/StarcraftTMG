@@ -1243,3 +1243,91 @@
   opacity: 0.4;
   cursor: default;
 }
+
+/* 단계 사이 주사위 옮기기 */
+.sim-carry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 6px 8px 4px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.sim-carry-label {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.sim-carry-row {
+  padding-top: 12px;
+  min-height: 26px;
+}
+
+.sim-carry-left {
+  animation: sim-carry-left 450ms ease-in both;
+}
+
+.sim-carry-up {
+  animation: sim-carry-up 400ms ease-out both;
+  outline: 2px solid #ef4444;
+}
+
+.sim-carry-held {
+  translate: 0 -10px;
+  outline: 2px solid #ef4444;
+}
+
+.sim-carry-down {
+  animation: sim-carry-down 400ms ease-in both;
+  outline: 2px solid #ef4444;
+}
+
+@keyframes sim-carry-left {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+  to {
+    translate: -60px 0;
+    opacity: 0;
+    width: 0;
+    margin-left: -4px;
+    border-width: 0;
+  }
+}
+
+@keyframes sim-carry-up {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -10px;
+  }
+}
+
+@keyframes sim-carry-down {
+  from {
+    translate: 0 -10px;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+.has-carry .sim-reveal {
+  animation-delay: 1500ms;
+}
+
+.has-carry .sim-reveal .sim-die.is-fly {
+  animation-delay: 1550ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-carry-left,
+  .sim-carry-up,
+  .sim-carry-down {
+    animation-duration: 1ms;
+  }
+}

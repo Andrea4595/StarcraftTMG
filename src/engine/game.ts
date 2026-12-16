@@ -258,8 +258,22 @@ export function scoreRound(game: Game, gained: Record<Side, number>): Game {
     g = addLog(g, other(wiped[0]), '상대 병력 전멸: 승점 +10, 게임 종료', 'Opponent wiped out: +10 VPs, game over')
     return { ...g, phase: 'gameOver' }
   }
-  if (wiped.length === 2 || g.round >= g.config.mission.side.length) return { ...g, phase: 'gameOver' }
+  if (wiped.length === 2) return { ...g, phase: 'gameOver' }
+  // 임무 카드의 특수 승리 조건: 승점 차이가 N점 이상이면 즉시 종료 (8.9.3)
+  const lead = specialWinLead(g)
+  if (lead !== null && Math.abs(g.vp.A - g.vp.B) >= lead) {
+    const leader: Side = g.vp.A > g.vp.B ? 'A' : 'B'
+    g = addLog(g, leader, `특수 승리 조건: 승점 ${lead}점 이상 앞서 게임 종료`, `Special winning condition: leads by ${lead}+ VPs, game over`)
+    return { ...g, phase: 'gameOver' }
+  }
+  if (g.round >= g.config.mission.side.length) return { ...g, phase: 'gameOver' }
   return g
+}
+
+/** 임무 카드 추가 조건의 '승점 N점 이상 차이로 앞서면 즉시 종료'에서 N. 없으면 null */
+export function specialWinLead(game: Game): number | null {
+  const m = game.config.mission.side.additional?.en.match(/leads by (\d+)\+ VPs/i)
+  return m ? Number(m[1]) : null
 }
 
 /**
