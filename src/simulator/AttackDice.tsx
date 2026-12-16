@@ -89,7 +89,7 @@ function Bin({ tone, title, note, children }: { tone: 'miss' | 'ok' | 'dmg' | 's
   )
 }
 
-type Fate = 'stay' | 'left' | 'up' | 'held' | 'down'
+type Fate = 'stay' | 'drop' | 'up' | 'held' | 'down'
 interface CarryDie {
   v: number
   tone?: 'def' | 'surge'
@@ -98,21 +98,72 @@ interface CarryDie {
 
 /**
  * 단계를 넘어갈 때 앞 단계 주사위가 어디로 가는지 짧게 보여 준다.
- * 버리는 주사위는 왼쪽으로 치우고(left), 방어를 건너뛰는 주사위는 위로 밀어 두고(up, held),
+ * 버리는 주사위는 아래 '버림' 칸으로 내리고(drop), 방어를 건너뛰는 주사위는 위로 밀어 두고(up, held),
  * 피해가 되는 주사위는 한 줄로 모은다(down).
  */
-function Carry({ dice, label }: { dice: CarryDie[]; label: string }) {
-  if (!dice.length) return null
+function Carry({
+  dice,
+  label,
+  still,
+  roll,
+}: {
+  dice: CarryDie[]
+  label: string
+  still: boolean
+  /** 옮긴 뒤 이 칸에서 바로 굴릴 주사위. keep은 굴리지 않고 옆에 남겨 두는 주사위(따로 빼 둔 상성 피해) */
+  roll?: { values: number[]; tone?: 'def' | 'surge'; keep: CarryDie[]; label: string }
+}) {
+  const t = useT()
+  const hasRoll = !!roll
+  const [rolling, setRolling] = useState(still && hasRoll)
+  useEffect(() => {
+    if (still || !hasRoll) return
+    const to = window.setTimeout(() => setRolling(true), CARRY_MS)
+    return () => window.clearTimeout(to)
+  }, [still, hasRoll])
+  if (!dice.length && !roll) return null
+  if (still && !roll) return null
+  const kept = dice.filter((d) => d.fate !== 'drop')
+  const dropped = dice.filter((d) => d.fate === 'drop')
+  const discard = dropped.length > 0 && (
+    <div className="sim-carry-discard">
+      <span className="sim-carry-discard-label">{t('버림', 'Discard')}</span>
+      <div className="sim-dice-row">
+        {dropped.map((d, i) => (
+          <span key={i} className={`sim-die ${d.tone ? `sim-die-${d.tone}` : ''} ${still ? 'is-dropped' : 'sim-carry-drop'}`} style={still ? undefined : { animationDelay: `${150 + Math.min(i, 8) * 20}ms` }}>
+            <DieFace value={d.v} />
+          </span>
+        ))}
+      </div>
+      <span className="sim-carry-discard-note">{t(`${dropped.length}개를 버려요`, `${dropped.length} discarded`)}</span>
+    </div>
+  )
+  if (roll && (still || rolling))
+    return (
+      <div className="sim-carry">
+        <span className="sim-carry-label">{roll.label}</span>
+        <div className="sim-dice-row sim-carry-row">
+          {roll.keep.map((d, i) => (
+            <span key={`k${i}`} className={`sim-die ${d.tone ? `sim-die-${d.tone}` : ''} sim-carry-held`}>
+              <DieFace value={d.v} />
+            </span>
+          ))}
+          <RollingRow values={roll.values} tone={roll.tone} still={still} />
+        </div>
+        {discard}
+      </div>
+    )
   return (
     <div className="sim-carry">
       <span className="sim-carry-label">{label}</span>
       <div className="sim-dice-row sim-carry-row">
-        {dice.map((d, i) => (
+        {kept.map((d, i) => (
           <span key={i} className={`sim-die ${d.tone ? `sim-die-${d.tone}` : ''} sim-carry-${d.fate}`} style={{ animationDelay: `${150 + Math.min(i, 8) * 20}ms` }}>
             <DieFace value={d.v} />
           </span>
         ))}
       </div>
+      {discard}
     </div>
   )
 }
@@ -164,22 +215,36 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
     const prev = steps[steps.indexOf(s) - 1]
     const d = (vs: number[], fate: Fate, tone?: 'def' | 'surge'): CarryDie[] => vs.map((v) => ({ v, fate, tone }))
     if (prev === 'hit') {
-      // 실패는 왼쪽으로, 상성으로 바로 피해가 되는 명중은 위로
-      if (s === 'surge') return [...d(toDefense, 'stay'), ...d(surgedDice, 'up'), ...d(misses, 'left')]
-      return [...d(sortedHits, 'stay'), ...d(misses, 'left')]
+      // 실패는 아래 버림 칸으로, 상성으로 바로 피해가 되는 명중은 위로
+      if (s === 'surge') return [...d(toDefense, 'stay'), ...d(surgedDice, 'up'), ...d(misses, 'drop')]
+      return [...d(sortedHits, 'stay'), ...d(misses, 'drop')]
     }
-    if (prev === 'surge') return [...d(surgedDice, 'held'), ...d(toDefense, 'stay')]
-    if (prev === 'defense') return [...d(surgedDice, 'down'), ...d(unsaved, 'stay', 'def'), ...d(saved, 'left', 'def')]
-    if (prev === 'evade') return [...d(evadeFail, 'stay', 'def'), ...d(evadeOk, 'left', 'def')]
+    // 다 쓴 상성 주사위도 버림 칸으로
+    if (prev === 'surge') return [...d(surgedDice, 'held'), ...d(toDefense, 'stay'), ...(roll.surge ? d([Math.min(6, roll.surge.value)], 'drop', 'surge') : [])]
+    if (prev === 'defense') return [...d(surgedDice, 'down'), ...d(unsaved, 'stay', 'def'), ...d(saved, 'drop', 'def')]
+    if (prev === 'evade') return [...d(evadeFail, 'stay', 'def'), ...d(evadeOk, 'drop', 'def')]
     return []
   }
   const carryLabel: Partial<Record<Step, string>> = {
-    surge: t('명중한 주사위: 실패는 치우고, 상성만큼 위로', 'Hits: misses cleared, Surge hits pushed up'),
-    defense: t('위로 뺀 주사위는 방어 없이 피해, 나머지가 방어 굴림으로', 'Pushed-up dice skip Armour; the rest go to the Armour Roll'),
-    evade: t('막은 주사위는 치우고, 피해 주사위를 모아요', 'Saved dice cleared; damage dice gathered'),
+    surge: t('실패한 주사위는 버리고, 상성만큼 명중을 따로 빼 둬요', 'Misses discarded; Surge hits set aside'),
+    defense: t('따로 빼 둔 주사위는 방어 없이 피해, 나머지가 방어 굴림으로', 'Set-aside dice skip Armour; the rest go to the Armour Roll'),
+    evade: t('막은 주사위는 버리고, 피해 주사위를 모아요', 'Saved dice discarded; damage dice gathered'),
     damage: t('피해 주사위만 남겨요', 'Only damage dice remain'),
   }
-  const carryRow = (s: Step) => (still ? null : <Carry dice={carry(s)} label={carryLabel[s] ?? ''} />)
+  const rollIn: Partial<Record<Step, { values: number[]; tone?: 'def' | 'surge'; keep: CarryDie[]; label: string }>> = {
+    defense: roll.defDice.length
+      ? {
+          values: roll.defDice,
+          tone: 'def',
+          keep: surgedDice.map((v) => ({ v, fate: 'held' })),
+          label: surgedDice.length
+            ? t('따로 빼 둔 주사위는 그대로 두고, 나머지를 방어 주사위로 굴려요', 'Set-aside dice stay; the rest are rolled as Armour dice')
+            : t('방어 주사위로 굴려요', 'Rolled as Armour dice'),
+        }
+      : undefined,
+    evade: roll.evade && roll.evade.dice.length ? { values: roll.evade.dice, tone: 'def', keep: [], label: t('피해 주사위마다 회피 주사위를 굴려요', 'Roll an Evade die for each damage die') } : undefined,
+  }
+  const carryRow = (s: Step) => <Carry key={`${s}${still}`} dice={carry(s)} label={carryLabel[s] ?? ''} still={still} roll={rollIn[s]} />
   const name = (u: typeof attacker) => localize(u.card.name)
   const weaponName = roll.weapon ? localize(roll.weapon.name) : roll.impact ? localize(roll.impact.name) : ''
 
@@ -378,13 +443,13 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
 
       {show('defense') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
-          {carryRow('defense')}
           <div className="sim-step-head">
             <span className="sim-step-num">{num('defense')}</span>
             {t('방어 굴림', 'Armour roll')}
             <em>{t(`${name(target)} 방어 ${target.card.stat.arm} · 이상이면 막음`, `${name(target)} ARM ${target.card.stat.arm} · that or more saves`)}</em>
           </div>
-          {roll.defDice.length ? <RollingRow key={`d${still}`} values={roll.defDice} tone="def" still={still} delay={CARRY_MS} /> : <p className="sim-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
+          {carryRow('defense')}
+          {!roll.defDice.length && <p className="sim-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
           <div className={`sim-bins ${still ? '' : 'sim-reveal'}`}>
             <Bin tone="save" title={t(`막음 ${saved.length}`, `${saved.length} saved`)}>
               <Dice values={saved} tone="def" fly />
@@ -398,16 +463,15 @@ export function AttackDice({ game, roll, onDone }: { game: Game; roll: AttackRol
 
       {show('evade') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
-          {carryRow('evade')}
           <div className="sim-step-head">
             <span className="sim-step-num">{num('evade')}</span>
             {t('회피 굴림', 'Evade roll')}
             <em>{roll.evade ? t(`회피 ${target.card.stat.eva}`, `EVA ${target.card.stat.eva}`) : t('건너뜀', 'skipped')}</em>
           </div>
           <p className="sim-dice-note">{lang === 'en' ? roll.evadeReason.en : roll.evadeReason.ko}</p>
+          {carryRow('evade')}
           {roll.evade && roll.evade.dice.length > 0 && (
             <>
-              <RollingRow key={`e${still}`} values={roll.evade.dice} tone="def" still={still} delay={CARRY_MS} />
               <div className={`sim-bins ${still ? '' : 'sim-reveal'}`}>
                 <Bin tone="save" title={t(`회피 ${evadeOk.length}`, `${evadeOk.length} evaded`)}>
                   <Dice values={evadeOk} tone="def" fly />

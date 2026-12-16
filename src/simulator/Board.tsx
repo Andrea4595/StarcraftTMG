@@ -127,6 +127,8 @@ export function Board({
   targetable,
   showControl,
   lead,
+  loose,
+  targeting,
   onTapBoard,
   onTapUnit,
 }: {
@@ -139,6 +141,10 @@ export function Board({
   onTapBoard?: (x: number, y: number) => void
   /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
   lead?: { uid: string; id: number } | null
+  /** 대상을 고르는 중이면 true: 대상이 될 수 있는 유닛과 고른 유닛만 밝게 두고 나머지는 어둡게 */
+  targeting?: boolean
+  /** 다시 놓일 모형 (지금 자리는 무시해도 되는 모형): 어둡게 그린다 */
+  loose?: { uid: string; ids: number[] } | null
   /** 누른 모형과 그 자리(인치)도 함께 알려 준다 */
   onTapUnit?: (uid: string, modelId?: number, x?: number, y?: number) => void
 }) {
@@ -250,6 +256,11 @@ export function Board({
             <text className={`sim-marker-label sim-marker-label-${markerColor(mk.n)}`} x={mk.x} y={mk.y + 0.2} textAnchor="middle">
               {mk.n}
             </text>
+            {ctrl && (
+              <text className={`sim-unit-label sim-control-label sim-unit-label-${ctrl}`} x={mk.x} y={mk.y + MARKER_R + CONTROL_RANGE - 0.25} textAnchor="middle">
+                {t(`${name(ctrl)} 점령`, `${name(ctrl)} controls`)}
+              </text>
+            )}
           </g>
         )
       })}
@@ -279,7 +290,7 @@ export function Board({
           >
             {(isSel || canTarget) && models.map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
-              <ModelGlyph key={m.id} unit={u} m={m} dim={moved(m) || (dimActivated && u.activated)} />
+              <ModelGlyph key={m.id} unit={u} m={m} dim={targeting ? !canTarget && !isSel : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
             ))}
             {lead?.uid === u.uid &&
               models
