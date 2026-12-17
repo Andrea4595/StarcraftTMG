@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     items: [
-      { ko: '로스터 목록 창에서 광물 한도(500/1000/2000)로도 골라 볼 수 있음', en: 'The roster list window can now filter by mineral limit (500/1000/2000)' },
+      { ko: '로스터 목록 창에서 광물 한도(500/1000/2000)로도 골라 볼 수 있음. 정렬 버튼은 빼고 늘 최근 수정 순', en: 'The roster list window can now filter by mineral limit (500/1000/2000); the sort buttons are gone and it always lists recently edited first' },
       { ko: '알림을 화면 위쪽 한 가지 모양으로 통일: 마우스를 올리면 멈추고 ×로 닫음 (로스터 삭제 되돌리기도 위쪽으로)', en: 'Notices now share one style at the top: hover to pause, × to close (roster delete Undo moved up too)' },
       { ko: '카드 업데이트 안내는 로스터 위 상자 대신 열 때 한 번 알림으로 (카드의 \'업데이트\' 표시는 그대로)', en: "Card update notes now show once as a notice when you open the roster, instead of a box (the 'Updated' marks stay)" },
       { ko: '유닛·전술 카드 선택 창에서 회색 +를 누르면 왜 못 넣는지 알려 줌', en: "Tapping a greyed-out + in the unit or tactical card picker now tells you why" },

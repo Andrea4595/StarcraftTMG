@@ -109,32 +109,32 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  justify-content: space-between;
 }
 
-.roster-list-races {
+.roster-list-seg {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.roster-list-race-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   border: 1px solid var(--border);
   border-radius: 999px;
+  overflow: hidden;
+  align-self: flex-start;
+}
+
+.roster-list-seg-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
   line-height: 1.4;
-  padding: 2px 10px;
+  padding: 2px 11px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.roster-list-race-btn-on {
-  border-color: var(--roster-tab-color, var(--accent));
+.roster-list-seg-btn-on {
   background: var(--accent-bg);
   color: var(--text-h);
   font-weight: 700;
@@ -145,31 +145,6 @@
   font-size: 13px;
   text-align: center;
   color: var(--text);
-}
-
-.roster-list-sort {
-  display: flex;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  overflow: hidden;
-  align-self: flex-start;
-}
-
-.roster-list-sort-btn {
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
-  padding: 2px 11px;
-  cursor: pointer;
-}
-
-.roster-list-sort-btn-on {
-  background: var(--accent-bg);
-  color: var(--text-h);
-  font-weight: 700;
 }
 
 .roster-list-items {
