@@ -20,6 +20,7 @@ import { zealot } from '../data/protoss/units/zealot'
 import { stalker } from '../data/protoss/units/stalker'
 import { twilightCouncil } from '../data/protoss/tactical/twilightCouncil'
 import { nerazim } from '../data/protoss/tactical/nerazim'
+import { terranArmedForces } from '../data/terran/tactical/terranArmedForces'
 import { MISSION_CARDS } from '../data/scenario'
 import type { UnitCard } from '../types'
 import {
@@ -269,5 +270,18 @@ describe('프로토스 미뤄 둔 능력', () => {
     expect(o).toBeTruthy()
     const g2 = applyReaction(g, o!)
     expect(getUnit(g2, 'A-Zealot').boosts?.some((b) => b.keyword?.name === 'CRITICAL HIT')).toBe(true)
+  })
+
+  it('테란의 끈기: 라운드 시작에 묻고, 쓰면 선공 마커를 가져오며 게임당 1회', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ], [], { A: [terranArmedForces] })
+    g = { ...g, phase: 'movement', passed: [] }
+    const o = reactionOptions(g, 'A', { kind: 'roundStart' }).find((x) => x.ability.id === 'Terran Tenacity')
+    expect(o).toBeTruthy()
+    const g2 = applyReaction(g, o!)
+    expect(g2.firstClaim).toBe('A')
+    expect(reactionOptions({ ...g2, cards: g.cards }, 'A', { kind: 'roundStart' }).some((x) => x.ability.id === 'Terran Tenacity')).toBe(false)
   })
 })
