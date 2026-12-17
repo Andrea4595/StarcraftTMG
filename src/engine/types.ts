@@ -48,6 +48,10 @@ export interface Unit {
   shielded?: boolean
   /** '원하는 모형만' 업그레이드 무기: 무기 id → 그 무기를 든 모형 수 */
   weaponModels?: Record<string, number>
+  /** 전문가 무기 (9.1.7): 무기 id → 그 무기를 든 모형 id. 그 모형만 쓰고, 파괴되면 없어진다 */
+  specialists?: Record<string, number>
+  /** 전문가 무기로 바꿔 든 모형 (FOR): 원래 무기 id → 그 무기를 쓰지 않는 모형 id들 */
+  swappedOut?: Record<string, number[]>
   /** 라운드 종료 시까지 붙는 강화·약화 (11장 BUFF/DEBUFF). 정리 단계에 지운다 */
   mods?: UnitMod[]
   /** 이번 라운드에 쓴 반응형 능력 id (이름별 라운드당 1회, 10.4) */

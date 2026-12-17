@@ -66,9 +66,14 @@ function nearestTo(m: Model, attacker: Unit, target: Unit): number {
 }
 
 /** 이 무기를 쓸 수 있는 모형 ('원하는 모형만' 업그레이드 무기는 그 수만큼) */
-function armedModels(attacker: Unit, weapon: WeaponProfile, models: Model[]): Model[] {
+export function armedModels(attacker: Unit, weapon: WeaponProfile, models: Model[]): Model[] {
+  // 전문가 무기 (9.1.7): 맡은 모형만. 그 모형이 바꿔 든 원래 무기는 그 모형만 빼고
+  const carrier = attacker.specialists?.[weapon.id]
+  if (carrier !== undefined) return models.filter((m) => m.id === carrier)
+  const out = attacker.swappedOut?.[weapon.id]
+  const left = out ? models.filter((m) => !out.includes(m.id)) : models
   const limit = attacker.weaponModels?.[weapon.id]
-  return limit === undefined ? models : models.slice(0, limit)
+  return limit === undefined ? left : left.slice(0, limit)
 }
 
 /** 사거리 안에 대상 모형이 하나라도 있는 공격 모형 수 (8.7.3 1단계) */
@@ -429,7 +434,7 @@ export function rollImpact(
 
 /**
  * 사상자 제거. 교전 중이면 8.7.5 우선순위(교전 범위 밖 → 범위 안 → 베이스 접촉).
- * 교전 중이 아니면 방어자가 고르는데, 엔진은 공격자에게서 먼 모형부터 뺀다.
+ * 교전 중이 아니면 방어자가 고르는데, 엔진은 공격자에게서 먼 모형부터 뺀다. 전문가 무기를 든 모형은 나중에.
  */
 function removeCasualties(game: Game, target: Unit, attacker: Unit, n: number): Model[] {
   const enemies = engagedWith(game, target)
@@ -445,7 +450,10 @@ function removeCasualties(game: Game, target: Unit, attacker: Unit, n: number): 
     if (d > CONTACT) return 1
     return 2
   }
-  const order = [...target.models].sort((a, b) => rank(a) - rank(b))
+  // 전문가 무기를 든 모형은 같은 순위 안에서 맨 나중에 뺀다 (방어자가 고르는 몫)
+  const carriers = new Set(Object.values(target.specialists ?? {}))
+  const keep = (m: Model) => (carriers.has(m.id) ? (enemies.length ? 0.5 : 1000) : 0)
+  const order = [...target.models].sort((a, b) => rank(a) + keep(a) - rank(b) - keep(b))
   const gone = new Set(order.slice(0, n).map((m) => m.id))
   return target.models.filter((m) => !gone.has(m.id))
 }

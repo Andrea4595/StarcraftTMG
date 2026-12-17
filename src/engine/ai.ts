@@ -36,7 +36,7 @@ import { roleOf } from './roles'
 import { cardPressure } from './reactions'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
-import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { armedModels, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
@@ -94,7 +94,7 @@ function firepower(unit: Unit, phase: 'Assault' | 'Combat'): number {
   for (const w of weaponsFor(unit, phase)) {
     if (phase === 'Assault' && w.stat.rng === 'E') continue
     const roa = typeof w.stat.roa === 'number' ? w.stat.roa : 3
-    const n = unit.weaponModels?.[w.id] ?? unit.models.length
+    const n = armedModels(unit, w, unit.models).length
     best = Math.max(best, n * roa * pAtLeast(parseTarget(w.stat.hit) ?? 4) * w.stat.dmg)
   }
   return best
