@@ -337,6 +337,8 @@ function roleScore(game: Game, unit: Unit, moved: Unit): number {
     return s
   }
   if (role === 'tank') return allies.length && mine <= Math.min(...allies.map(nearFoe)) + 1 ? 0.6 : 0
+  // 물렁한 사격형: 사거리 안에 적이 있으면 좋고, 이 자리에서 받을 기대 손실만큼 깎는다 (거리 조절)
+  if (role === 'skirmisher') return (mine <= range ? 0.6 : 0) - Math.min(3, exposure(game, unit, moved.models))
   // 포격형
   return mine <= range && mine > 6 ? 0.6 : mine <= 6 ? -0.4 : 0
 }
