@@ -233,11 +233,26 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
               : t('없음 (자원 0)', 'none (no resources)')}
           </p>
         )}
-        {fromRoster && fromRoster.skipped.length > 0 && (
-          <p className="sim-note">
-            {t('시뮬레이터가 아직 다루지 못해 뺀 유닛', 'Left out (not supported yet)')}: {fromRoster.skipped.map((c) => localize(c.name)).join(', ')}
-          </p>
-        )}
+        {fromRoster && fromRoster.skipped.length > 0 && (() => {
+          // 구조물(포탑·수정탑)은 전개하지 않고 전술 카드 능력으로 판에 놓는다
+          const isStruct = (c: (typeof fromRoster.skipped)[number]) => c.abilities.some((a) => a.kind === 'rule' && a.id === 'Structure')
+          const byCard = fromRoster.skipped.filter(isStruct)
+          const left = fromRoster.skipped.filter((c) => !isStruct(c))
+          return (
+            <>
+              {byCard.length > 0 && (
+                <p className="sim-note">
+                  {t('카드 능력으로 놓는 구조물 (예비 병력에서 전개하지 않아요)', 'Structures set by card abilities (not deployed from Reserves)')}: {byCard.map((c) => localize(c.name)).join(', ')}
+                </p>
+              )}
+              {left.length > 0 && (
+                <p className="sim-note">
+                  {t('시뮬레이터가 아직 다루지 못해 뺀 유닛', 'Left out (not supported yet)')}: {left.map((c) => localize(c.name)).join(', ')}
+                </p>
+              )}
+            </>
+          )
+        })()}
         {list.map(({ u, i }) => {
           if (fromRoster) {
             const ti = u.card.squad.findIndex((q) => u.models >= q.modelMin && u.models <= q.modelMax)

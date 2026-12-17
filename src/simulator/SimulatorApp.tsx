@@ -90,6 +90,7 @@ import {
   type AttackRoll,
   type ChargeRoll,
   type Game,
+  type LogEntry,
   type Model,
   type PlaceKind,
   type DeployRoute,
@@ -1769,9 +1770,6 @@ export function SimulatorApp() {
           />
         )}
         {sel && <UnitSummary unit={sel} game={g} />}
-        <div className="sim-uses-inpanel">
-          <Uses game={g} />
-        </div>
         <Log game={g} rec={recStatus} />
       </div>
     )
@@ -1780,12 +1778,10 @@ export function SimulatorApp() {
   return (
     <div className="sim-app" style={themeVars}>
       <Header lang={lang} setLang={setLang} />
+      <UseToasts game={g} show={(side) => (setup.ai.A || setup.ai.B ? !!side && isAi(side) : true)} />
       {phaseBar}
       {cardBar}
       <div className="sim-layout">
-        <aside className="sim-uses-col">
-          <Uses game={g} column />
-        </aside>
         <div className="sim-board-wrap">
           <Board
             game={g}
@@ -2215,43 +2211,69 @@ function Log({ game, rec }: { game: Game; rec: Recorder['status'] }) {
 
 const USE_LABEL = { card: ['카드', 'Card'], ability: ['능력', 'Ability'], reaction: ['반응', 'Reaction'] } as const
 
-/** 능력·전술 카드·반응을 쓴 기록만 따로: 구경할 때 누가 무엇을 썼는지 (최근 몇 줄만, 나머지는 펼쳐서) */
-function Uses({ game, column }: { game: Game; column?: boolean }) {
+/** 상대가 능력·카드·반응을 쓰면 화면 한쪽에 잠깐 알림: 기다리면 사라지고, 마우스를 올리면 멈추고, ×로 바로 닫는다 */
+const TOAST_MS = 6000
+interface UseToast {
+  id: number
+  e: LogEntry
+  left: number
+}
+function UseToasts({ game, show }: { game: Game; show: (side: Side | null) => boolean }) {
   const t = useT()
   const { lang } = useLang()
-  const [all, setAll] = useState(false)
-  const uses = game.log.filter((e) => e.use).reverse()
-  if (!uses.length)
-    return column ? <div className="sim-uses-empty">{t('아직 쓴 능력·카드가 없어요', 'No abilities or cards used yet')}</div> : null
-  // 넓은 화면 옆 칸은 전부 (따로 스크롤), 패널 안은 최근 5개만
-  const shown = all || column ? uses : uses.slice(0, 5)
+  const [toasts, setToasts] = useState<UseToast[]>([])
+  const [paused, setPaused] = useState<number | null>(null)
+  const seen = useRef<number | null>(null)
+  const seq = useRef(1)
+  // 새로 붙은 기록 줄 중 '사용' 줄만 알림으로
+  useEffect(() => {
+    const n = game.log.length
+    if (seen.current === null || n < seen.current) {
+      seen.current = n
+      return
+    }
+    const fresh = game.log.slice(seen.current).filter((e) => e.use && show(e.side))
+    seen.current = n
+    if (fresh.length) setToasts((x) => [...x, ...fresh.map((e) => ({ id: seq.current++, e, left: TOAST_MS }))].slice(-4))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.log.length])
+  // 시간 흐름: 마우스를 올린 알림은 멈춘다
+  useEffect(() => {
+    if (!toasts.length) return
+    const step = 200
+    const h = window.setInterval(() => {
+      setToasts((x) => x.map((o) => (o.id === paused ? o : { ...o, left: o.left - step })).filter((o) => o.left > 0))
+    }, step)
+    return () => window.clearInterval(h)
+  }, [toasts.length, paused])
+  if (!toasts.length) return null
   return (
-    <section className="sim-uses">
-      <div className="sim-uses-head">{t(`능력·카드 사용 (${uses.length})`, `Abilities & cards used (${uses.length})`)}</div>
-      {shown.map((e, i) => {
+    <div className="sim-toasts" aria-live="polite">
+      {toasts.map(({ id, e, left }) => {
         // '카드: 출처 · 능력 (유닛) — 효과' → 머리말을 떼고 이름과 효과를 나눠 보인다
         const text = (lang === 'en' ? e.en : e.ko).replace(/^[^:]{1,10}:\s*/, '')
         const cut = text.indexOf(' — ')
         const label = USE_LABEL[e.use!]
         return (
-          <div key={i} className={`sim-use sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}>
+          <div
+            key={id}
+            className={`sim-toast sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}
+            onMouseEnter={() => setPaused(id)}
+            onMouseLeave={() => setPaused((p) => (p === id ? null : p))}
+          >
             <div className="sim-use-top">
               <span className={`sim-use-chip sim-use-${e.use}`}>{t(label[0], label[1])}</span>
               <span className="sim-use-name">{cut < 0 ? text : text.slice(0, cut)}</span>
-              <span className="sim-use-when">
-                {t(`${e.round}R ${PHASE_LABEL[e.phase]?.[0] ?? ''}`, `R${e.round} ${PHASE_LABEL[e.phase]?.[1] ?? ''}`)}
-              </span>
+              <button type="button" className="sim-toast-x" aria-label={t('닫기', 'Close')} onClick={() => setToasts((x) => x.filter((o) => o.id !== id))}>
+                ×
+              </button>
             </div>
             {cut >= 0 && <div className="sim-use-what">{text.slice(cut + 3)}</div>}
+            <div className="sim-toast-bar" style={{ width: `${(left / TOAST_MS) * 100}%` }} />
           </div>
         )
       })}
-      {!column && uses.length > 5 && (
-        <button type="button" className="sim-more-btn" onClick={() => setAll(!all)}>
-          {all ? t('최근 5개만', 'Latest 5 only') : t(`모두 보기 (${uses.length})`, `Show all (${uses.length})`)}
-        </button>
-      )}
-    </section>
+    </div>
   )
 }
 
