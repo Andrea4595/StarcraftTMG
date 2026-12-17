@@ -17,6 +17,8 @@ export interface MissionState {
   sabotage?: Record<number, number>
   /** 유물 사냥: 마커를 나르는 유닛과 집어 들 때의 인구수 */
   carried?: Record<number, { uid: string; supply: number }>
+  /** 유물 사냥: 떨어뜨린 마커를 상대(by)가 아직 옮길 수 있다. near = 그 유닛(마지막 모형) 자리, r = 베이스 반지름 */
+  dropped?: { n: number; by: Side; near: { x: number; y: number }; r: number }[]
   /** 라운드 중에 얻은 승점 (수확) */
   bonus?: { side: Side; ko: string; en: string; vp: number }[]
 }
@@ -189,8 +191,31 @@ const subj = (w: string) => {
   return c >= 0 && c < 11172 && c % 28 ? '이' : '가'
 }
 
+/** 유물 사냥에서 집을 유닛 고르기: 마커 번호 → 유닛 uid, null이면 들지 않음. 없는 마커는 자동 */
+export type RelicPicks = Record<number, string | null>
+
+/**
+ * 유물 사냥: 지금 집어 들 수 있는 마커와 그 3″ 안 유닛 (2라운드부터, 점령한 중립·상대 색 마커, 아직 아무도 안 든 것).
+ * 유닛은 인구수 큰 순서 (자동으로 고를 때 맨 앞). 이미 다른 마커를 든 유닛은 뺀다
+ */
+export function relicPickups(g: Game): { n: number; side: Side; units: Unit[] }[] {
+  if (idOf(g) !== 'relic-hunt' || g.round < 2) return []
+  const carried = g.mission?.carried ?? {}
+  const busy = new Set(Object.values(carried).map((c) => c.uid))
+  const out: { n: number; side: Side; units: Unit[] }[] = []
+  for (const m of g.config.markers) {
+    const ctrl = g.markerControl[m.n]
+    if (!ctrl || carried[m.n] || kindFor(m.n, ctrl) === 'own') continue
+    const units = g.units
+      .filter((v) => v.side === ctrl && v.onField && alive(v) && !busy.has(v.uid) && near(v, m))
+      .sort((a, b) => currentSupply(b) - currentSupply(a))
+    if (units.length) out.push({ n: m.n, side: ctrl, units })
+  }
+  return out
+}
+
 /** 승점을 얻은 뒤: 보급품 투하 마커 제거, 유물 집어 들기, 라운드 승점 비우기 */
-export function afterMissionScore(g: Game): Game {
+export function afterMissionScore(g: Game, picks?: RelicPicks): Game {
   const id = idOf(g)
   let x: Game = { ...g, mission: g.mission ? { ...g.mission, bonus: undefined } : g.mission }
   if (id === 'supply-drop' && g.round >= (isStandard(g) ? 1 : 2)) {
@@ -202,16 +227,16 @@ export function afterMissionScore(g: Game): Game {
   }
   if (id === 'relic-hunt' && g.round >= 2) {
     const carried = { ...(x.mission?.carried ?? {}) }
-    for (const m of x.config.markers) {
-      const ctrl = x.markerControl[m.n]
-      if (!ctrl || carried[m.n] || kindFor(m.n, ctrl) === 'own') continue
+    for (const pk of relicPickups(x)) {
       const busy = new Set(Object.values(carried).map((c) => c.uid))
-      const u = x.units.find((v) => v.side === ctrl && v.onField && alive(v) && !busy.has(v.uid) && near(v, m))
+      const want = picks?.[pk.n]
+      if (want === null) continue
+      const u = want ? pk.units.find((v) => v.uid === want && !busy.has(v.uid)) : pk.units.find((v) => !busy.has(v.uid))
       if (!u) continue
-      carried[m.n] = { uid: u.uid, supply: currentSupply(u) }
-      x = addLog(x, ctrl, `${u.card.name.ko}${subj(u.card.name.ko)} 마커 ${m.n}을 집어 듦`, `${u.card.name.en} picks up Marker ${m.n}`)
+      carried[pk.n] = { uid: u.uid, supply: currentSupply(u) }
+      x = addLog(x, pk.side, `${u.card.name.ko}${subj(u.card.name.ko)} 마커 ${pk.n}을 집어 듦`, `${u.card.name.en} picks up Marker ${pk.n}`)
     }
-    x = { ...x, mission: { ...x.mission, carried } }
+    x = { ...x, mission: { ...x.mission, carried, dropped: undefined } }
   }
   return x
 }
@@ -235,6 +260,7 @@ function dropSpot(g: Game, lead: { x: number; y: number }, side: Side): { x: num
 export function relicUpkeep(g: Game): Game {
   if (idOf(g) !== 'relic-hunt' || !g.mission?.carried) return g
   const carried = { ...g.mission.carried }
+  let dropped = [...(g.mission.dropped ?? [])]
   let markers = g.config.markers
   let x = g
   for (const [ns, c] of Object.entries(carried)) {
@@ -250,9 +276,29 @@ export function relicUpkeep(g: Game): Game {
       const at = lead ? dropSpot(x, lead, u!.side) : mk
       markers = markers.map((m) => (m.n === n ? { ...m, x: at.x, y: at.y } : m))
       x = addLog(x, u ? other(u.side) : null, `마커 ${n}을 떨어뜨림`, `Marker ${n} dropped`)
+      if (u && lead) {
+        dropped = dropped.filter((d) => d.n !== n)
+        dropped.push({ n, by: other(u.side), near: { x: lead.x, y: lead.y }, r: u.r })
+      }
     } else if (lead) markers = markers.map((m) => (m.n === n ? { ...m, x: lead.x, y: lead.y } : m))
   }
-  return { ...x, config: { ...x.config, markers }, mission: { ...x.mission, carried } }
+  return { ...x, config: { ...x.config, markers }, mission: { ...x.mission, carried, dropped: dropped.length ? dropped : undefined } }
+}
+
+/** 떨어뜨린 마커를 옮길 자리 검사: 그 유닛(마지막 모형) 2″ 안, 판 안, 막힌 지형 밖. 문제가 없으면 null */
+export function relicDropProblem(g: Game, d: NonNullable<MissionState['dropped']>[number], p: { x: number; y: number }): Rule | null {
+  const { w, h } = g.config.board
+  if (Math.hypot(p.x - d.near.x, p.y - d.near.y) - d.r > 2 + 1e-6) return { ko: '유닛에서 2″ 안에 놓아야 해요.', en: 'Must be within 2″ of the unit.' }
+  if (p.x < 0.5 || p.x > w - 0.5 || p.y < 0.5 || p.y > h - 0.5) return { ko: '판 안에 놓아야 해요.', en: 'Must be on the battlefield.' }
+  if (terrainOf(g).some((t) => blocksMove(t) && pointInPoly(p, t.poly))) return { ko: '지형 안에는 놓을 수 없어요.', en: "Can't go inside terrain." }
+  return null
+}
+
+/** 떨어뜨린 마커 옮기기 (at이 없으면 자동 자리 그대로 확정) */
+export function placeDroppedRelic(g: Game, n: number, at?: { x: number; y: number }): Game {
+  const dropped = (g.mission?.dropped ?? []).filter((d) => d.n !== n)
+  const markers = at ? g.config.markers.map((m) => (m.n === n ? { ...m, x: at.x, y: at.y } : m)) : g.config.markers
+  return { ...g, config: { ...g.config, markers }, mission: { ...g.mission, dropped: dropped.length ? dropped : undefined } }
 }
 
 /** 이 임무를 자동으로 계산하는지 */

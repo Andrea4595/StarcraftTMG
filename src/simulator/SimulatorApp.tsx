@@ -103,6 +103,10 @@ import {
   dropChoices,
   type Side,
   type Unit,
+  placeDroppedRelic,
+  relicDropProblem,
+  relicPickups,
+  type RelicPicks,
 } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
@@ -211,6 +215,8 @@ export function SimulatorApp() {
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: [number, number]; B: [number, number]; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
+  /** 유물 사냥: 사람이 고른 집을 유닛 (마커 번호 → uid, null = 들지 않음) */
+  const [relicPicks, setRelicPicks] = useState<RelicPicks>({})
   /** 승점 획득을 나눠 보여 주는 단계: 0 파괴한 인구수, 1 마커 점수, 2 합계 */
   const [vpStep, setVpStep] = useState(0)
   /** 라운드 종료 시 표지 옆 전개를 사람에게 묻는 중 (드롭십·대군주·차원 분광기) */
@@ -375,6 +381,8 @@ export function SimulatorApp() {
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
     if (!game || running || pending || gating || prompt || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
+    if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
     const aiSide = game.turn
     const timer = window.setTimeout(() => {
       setActing(null)
@@ -418,6 +426,8 @@ export function SimulatorApp() {
   }
 
   const g = game
+  /** 유물 사냥: 사람이 놓을 차례인, 떨어진 마커 */
+  const relicDrop = g.mission?.dropped?.find((d) => !setup.ai[d.by]) ?? null
   const rawSel = selected ? getUnit(g, selected) : null
   /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
   const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'pilein'
@@ -686,6 +696,12 @@ export function SimulatorApp() {
 
   function onTapBoard(x: number, y: number) {
     if (running && !pending) return
+    if (relicDrop && !pending) {
+      const bad = relicDropProblem(g, relicDrop, { x, y })
+      if (bad) return setPreview({ models: [], ok: false, reason: localize(bad) })
+      setPreview(null)
+      return commit(placeDroppedRelic(g, relicDrop.n, { x, y }))
+    }
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'summon' && !pending) {
       const bad = pickProblem(g, sel.side, mode.pick, { x, y })
@@ -930,8 +946,9 @@ export function SimulatorApp() {
           .map((u) => u.uid)
       : []
 
-  const highlight: BoardHighlight =
-    sel && placeKind && preview?.models.length
+  const highlight: BoardHighlight = relicDrop
+    ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
+    : sel && placeKind && preview?.models.length
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'deploy'
       ? gateUnit
@@ -1316,6 +1333,28 @@ export function SimulatorApp() {
     )
   } else if (pending?.kind === 'charge') {
     panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} onDone={() => pending.done()} />
+  } else if (relicDrop && !running) {
+    panel = (
+      <div className="sim-panel-body">
+        <DecisionCard
+          side={relicDrop.by}
+          focus
+          who={sideName(relicDrop.by)}
+          title={t(`떨어진 마커 ${relicDrop.n}을 놓으세요`, `Place dropped Marker ${relicDrop.n}`)}
+          hint={
+            <>
+              {t(
+                '상대 유닛이 마커를 떨어뜨렸어요. 그 유닛(또는 마지막으로 제거된 모형)에서 2″ 안, 원 안을 누르면 그 자리에 놓여요. 지금은 자동으로 고른 자리에 있어요.',
+                'The enemy unit dropped the marker. Tap inside the ring, within 2″ of that unit (or the last model removed). For now it sits on an auto-picked spot.',
+              )}
+              {preview?.reason && !preview.ok && <span className="sim-bad"> {preview.reason}</span>}
+            </>
+          }
+        >
+          <Choice label={t('이 자리에 둔다', 'Keep it here')} sub={t('자동으로 고른 자리 그대로', 'Keep the auto-picked spot')} onClick={() => { setPreview(null); commit(placeDroppedRelic(g, relicDrop.n)) }} />
+        </DecisionCard>
+      </div>
+    )
   } else if (dropStage && humanDrop(g)) {
     const d = humanDrop(g)!
     const placing = mode?.kind === 'deploy' && mode.route?.kind === 'drop'
@@ -1609,6 +1648,33 @@ export function SimulatorApp() {
               ))}
             </div>
             <p className="sim-help">{t('다른 효과로 승점이 바뀌면 여기서 고치세요.', 'Adjust here if other effects change the VPs.')}</p>
+            {relicPickups(g)
+              .filter((pk) => !isAi(pk.side))
+              .map((pk) => {
+                const taken = new Set(Object.entries(relicPicks).filter(([n, uid]) => Number(n) !== pk.n && uid).map(([, uid]) => uid))
+                const cur = pk.n in relicPicks ? relicPicks[pk.n] : pk.units.find((u) => !taken.has(u.uid))?.uid ?? null
+                return (
+                  <DecisionCard
+                    key={`relic${pk.n}`}
+                    side={pk.side}
+                    who={sideName(pk.side)}
+                    title={t(`마커 ${pk.n}을 집어 들까요?`, `Pick up Marker ${pk.n}?`)}
+                    hint={t('3″ 안의 유닛 하나가 들 수 있어요 (유닛마다 하나만). 들지 않아도 돼요.', 'One unit within 3″ may pick it up (one marker per unit). You may also leave it.')}
+                  >
+                    {pk.units.map((u) => (
+                      <Choice
+                        key={u.uid}
+                        on={cur === u.uid}
+                        disabled={taken.has(u.uid)}
+                        label={localize(u.card.name)}
+                        sub={t(`인구수 ${currentSupply(u)} · 인구수가 줄면 떨어뜨려요`, `Supply ${currentSupply(u)} · drops it if supply goes down`)}
+                        onClick={() => setRelicPicks({ ...relicPicks, [pk.n]: u.uid })}
+                      />
+                    ))}
+                    <Choice key="none" on={cur === null} label={t('들지 않음', 'Leave it')} onClick={() => setRelicPicks({ ...relicPicks, [pk.n]: null })} />
+                  </DecisionCard>
+                )
+              })}
             {(() => {
               const lead = specialWinLead(g)
               const a = g.vp.A + vpGain.A + (wipedBonus === 'A' ? 10 : 0)
@@ -1627,9 +1693,10 @@ export function SimulatorApp() {
               type="button"
               className="btn sim-primary"
               onClick={() => {
-                const next = addLog(scoreRound(g, vpGain, score.lines), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
+                const next = addLog(scoreRound(g, vpGain, score.lines, relicPicks), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
                 setVpGain(null)
                 setVpStep(0)
+                setRelicPicks({})
                 closeRound(next)
               }}
             >
