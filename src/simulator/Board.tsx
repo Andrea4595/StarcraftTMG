@@ -25,6 +25,12 @@ export interface BoardPreview {
   bad?: Model
 }
 
+/** 예비 병력 칸에서는 큰 베이스를 줄여 그린다 (칸이 넘치거나 이름을 가리지 않게) */
+export function trayBase(b: Base): Base {
+  const k = Math.min(1, 0.55 / b.b, 0.8 / b.a)
+  return k >= 1 ? b : { ...b, a: b.a * k, b: b.b * k }
+}
+
 /** 예비 병력 칸 안에 유닛마다 모형을 줄지어 놓을 자리. 칸이 넘치면 다음 줄로 */
 function trayModels(game: Game, side: Side): Map<string, Model[]> {
   const out = new Map<string, Model[]>()
@@ -35,7 +41,8 @@ function trayModels(game: Game, side: Side): Map<string, Model[]> {
   for (const u of game.units) {
     if (u.side !== side || u.onField || !alive(u)) continue
     // 타원형은 칸 안에서 눕혀(긴 쪽을 가로로) 놓는다
-    const step = u.base.a * 2 + 0.1
+    const base = trayBase(u.base)
+    const step = base.a * 2 + 0.1
     const width = u.models.length * step + 3
     if (x + width > w && x > 0.6) {
       x = 0.6
@@ -43,7 +50,7 @@ function trayModels(game: Game, side: Side): Map<string, Model[]> {
     }
     out.set(
       u.uid,
-      u.models.map((m, i) => ({ id: m.id, x: x + u.base.a + i * step, y: rowY(row), rot: isRound(u.base) ? facingOf(side) : 0 })),
+      u.models.map((m, i) => ({ id: m.id, x: x + base.a + i * step, y: rowY(row), rot: isRound(u.base) ? facingOf(side) : 0 })),
     )
     x += width
   }
@@ -272,9 +279,12 @@ export function Board({
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.kind}`}>
             <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
-            <text x={cx} y={cy + 0.3} textAnchor="middle">
-              {tr.kind === 'grass' ? t('부쉬', 'Bush') : tr.size}
-            </text>
+            {/* 크기는 시야·이동을 따질 때(대상 고르기, 자리 놓기)만 보인다 */}
+            {(tr.kind === 'grass' || targeting || preview || highlight) && (
+              <text x={cx} y={cy + 0.3} textAnchor="middle">
+                {tr.kind === 'grass' ? t('부쉬', 'Bush') : tr.size}
+              </text>
+            )}
           </g>
         )
       })}
@@ -339,9 +349,11 @@ export function Board({
 
       {recent && <RecentTrail game={game} recent={recent} />}
 
-      {game.units.map((u) => {
-        if (!alive(u)) return null
-        const models = unitModels(u)
+      {game.units.map((u0) => {
+        if (!alive(u0)) return null
+        // 예비 병력은 줄인 베이스로 그린다
+        const u = u0.onField ? u0 : { ...u0, base: trayBase(u0.base), r: Math.max(trayBase(u0.base).a, trayBase(u0.base).b) }
+        const models = unitModels(u0)
         if (!models.length) return null
         const isSel = selected === u.uid
         const canTarget = targetable.includes(u.uid)

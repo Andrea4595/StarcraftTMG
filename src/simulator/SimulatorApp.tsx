@@ -1285,7 +1285,7 @@ export function SimulatorApp() {
           }
           hint={
             <>
-              {lang === 'en' ? help.en : help.ko} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
+              <ShortHelp key={help.ref + help.ko.slice(0, 12)} text={lang === 'en' ? help.en : help.ko} more={t('더 보기', 'More')} /> <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
               <span className="sim-supply">
                 {' · '}
                 {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
@@ -1762,20 +1762,35 @@ const REC_LABEL: Record<Recorder['status'], [string, string]> = {
 function Log({ game, rec }: { game: Game; rec: Recorder['status'] }) {
   const t = useT()
   const { lang } = useLang()
-  const entries = game.log.slice(-12).reverse()
+  const entries = game.log.slice(-40).reverse()
   if (!entries.length) return null
   return (
-    <div className="sim-log">
-      <div className="sim-log-head">
-        {t('기록', 'Log')}
+    <details className="sim-log">
+      <summary className="sim-log-head">
+        {t(`전체 기록 (${game.log.length})`, `Full log (${game.log.length})`)}
         {rec !== 'idle' && <span className={`sim-rec sim-rec-${rec}`}>{t(...REC_LABEL[rec])}</span>}
-      </div>
+      </summary>
       {entries.map((e, i) => (
         <div key={i} className={`sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}>
           {lang === 'en' ? e.en : e.ko}
         </div>
       ))}
-    </div>
+    </details>
+  )
+}
+
+/** 첫 문장만 보이고 나머지는 '더 보기'로 (필요한 정보만) */
+function ShortHelp({ text, more }: { text: string; more: string }) {
+  const [open, setOpen] = useState(false)
+  const cut = text.indexOf('. ')
+  if (cut < 0 || open) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, cut + 1)}{' '}
+      <button type="button" className="sim-more-btn" onClick={() => setOpen(true)}>
+        {more}
+      </button>
+    </>
   )
 }
 
