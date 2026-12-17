@@ -276,6 +276,21 @@
   fill: #fff;
 }
 
+.sim-status rect {
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.06px;
+}
+.sim-status text {
+  font-size: 0.62px;
+  font-weight: 800;
+  fill: #fff;
+}
+.sim-status-burrow rect { fill: #8b5a2b; }
+.sim-status-hidden rect { fill: #6d5bd0; }
+.sim-status-siege rect { fill: #4b6584; }
+.sim-status-infest rect { fill: #3f8f3a; }
+.sim-status.is-off { opacity: 0.45; }
+
 .sim-unit-label-A {
   fill: var(--sim-A);
 }

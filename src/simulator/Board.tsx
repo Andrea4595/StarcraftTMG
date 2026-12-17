@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -43,6 +43,38 @@ function DamageDie({ x, y, n }: { x: number; y: number; n: number }) {
         {n}
       </text>
     </g>
+  )
+}
+
+/** 판 위에서 알아야 하는 상태 (정지 상태는 라운드마다 거의 모두 얻어 빼 둔다) */
+type StatusBadge = { key: string; glyph: [string, string]; name: [string, string]; off?: boolean }
+function statusBadges(game: Game, u: Unit): StatusBadge[] {
+  const out: StatusBadge[] = []
+  const has = (s: string) => hasStatus(u, s)
+  if (has('BURROWED')) out.push({ key: 'burrow', glyph: ['잠', 'B'], name: ['잠복 (은신 포함, 크기 0, 마커 점령 불가)', 'BURROWED (HIDDEN, Size 0, no marker control)'] })
+  if (has('HIDDEN') && !has('BURROWED')) out.push({ key: 'hidden', glyph: ['은', 'H'], name: ['은신 (4″ 밖에서는 노릴 수 없고 모든 공격에 회피)', 'HIDDEN (targetable only within 4″, Evades every attack)'] })
+  // 은신이지만 탐지 중이면 흐리게
+  if (has('HIDDEN') && !isHidden(game, u)) out.forEach((b) => (b.off = true))
+  if (has('SIEGE MODE')) out.push({ key: 'siege', glyph: ['공', 'S'], name: ['공성 모드 (이동·질주·이탈·돌격 불가)', 'SIEGE MODE (no Move/Run/Disengage/Charge)'] })
+  if (has('INFESTATION')) out.push({ key: 'infest', glyph: ['감', 'I'], name: ['감염', 'INFESTATION'] })
+  return out
+}
+
+/** 상태 아이콘: 이름 옆 작은 둥근 칸 하나에 한 글자 (마우스를 올리면 이름) */
+function StatusIcons({ x, y, badges }: { x: number; y: number; badges: StatusBadge[] }) {
+  const t = useT()
+  return (
+    <>
+      {badges.map((b, i) => (
+        <g key={b.key} className={`sim-status sim-status-${b.key} ${b.off ? 'is-off' : ''}`}>
+          <title>{t(b.name[0] + (b.off ? ' — 탐지됨' : ''), b.name[1] + (b.off ? ' (detected)' : ''))}</title>
+          <rect x={x + i * 1.1} y={y - 0.78} width={1} height={1} rx={0.5} />
+          <text x={x + i * 1.1 + 0.5} y={y - 0.04} textAnchor="middle">
+            {t(b.glyph[0], b.glyph[1])}
+          </text>
+        </g>
+      ))}
+    </>
   )
 }
 
@@ -430,6 +462,12 @@ export function Board({
                     n={u.damage}
                   />
                 )}
+                {/* 상태 아이콘: 피해 주사위 다음 */}
+                <StatusIcons
+                  x={cx + labelWidth(`${localize(u.card.name)} ${u.models.length}${dimActivated && u.activated ? ' ✓' : ''}`) / 2 + 0.2 + (u.damage > 0 ? 1.15 : 0)}
+                  y={ly}
+                  badges={statusBadges(game, u)}
+                />
               </>
             ) : (
               <text className={`sim-unit-label sim-unit-label-${u.side}`} x={models[models.length - 1].x + u.r + 0.3} y={models[0].y + 0.25}>
