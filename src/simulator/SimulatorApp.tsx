@@ -149,6 +149,8 @@ export function SimulatorApp() {
   const [setup, setSetup] = useState<SetupState>(defaultSetup)
   const [game, setGame] = useState<Game | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  /** 행동을 마친 뒤 능력을 고르는 중인 유닛 (2.7.1) */
+  const [afterAct, setAfterAct] = useState<string | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [cardsOpen, setCardsOpen] = useState<Side | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
@@ -360,8 +362,9 @@ export function SimulatorApp() {
   const turnSide = g.turn
 
   /* ───────── 행동 처리 ───────── */
-  const finish = (next0: Game, uid: string) => {
+  const finish = (next0: Game, uid: string, skipAfter = false) => {
     setPileDone(null)
+    setAfterAct(null)
     // 번개 질주: 활성화를 끝내지 않고 다른 적에게 두 번째 돌격
     const dash = dashTargets(next0, uid)
     if (dash.targets.length) {
@@ -369,6 +372,16 @@ export function SimulatorApp() {
       setActing(uid)
       setSelected(uid)
       setMode({ kind: 'charge' })
+      return
+    }
+    // 행동을 마친 뒤에도 활성 능력을 쓸 수 있다 (2.7.1): 쓸 수 있는 능력이 있으면 활성화를 끝내기 전에 고르게 한다
+    const me = dash.game.units.find((u) => u.uid === uid)
+    if (!skipAfter && afterAct !== uid && me && me.onField && alive(me) && !isAi(me.side) && ACTIVE_PHASES.includes(dash.game.phase) && activeOptions(dash.game, uid).some((o) => o.weight > 0)) {
+      commit(dash.game)
+      setAfterAct(uid)
+      setActing(uid)
+      setSelected(uid)
+      setMode(null)
       return
     }
     setActing(null)
@@ -386,7 +399,9 @@ export function SimulatorApp() {
       setMode({ kind: 'place', range: o.place!.range })
     }
     // 쓰면 활성화가 끝나는 능력 (셔틀 등)
-    if (o.ends) finish(r.game, o.unit)
+    if (o.ends) finish(r.game, o.unit, true)
+    // 행동 뒤 능력: 더 쓸 능력이 없고 배치도 없으면 활성화를 마친다
+    else if (afterAct === o.unit && !r.needsPlace && !activeOptions(r.game, o.unit).length) finish(r.game, o.unit, true)
   }
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
@@ -801,6 +816,12 @@ export function SimulatorApp() {
           ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
           : [btn(t('이동', 'Move'), { kind: 'move' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')],
       )
+    }
+    if (afterAct === sel.uid) {
+      return [
+        ...abilityBtns,
+        <Choice key="end" label={t('활성화 끝내기', 'End activation')} sub={t('행동 뒤 능력은 쓰지 않음', 'No ability after the action')} disabled={gating} onClick={() => finish(g, sel.uid, true)} />,
+      ]
     }
     if (sidearm?.uid === sel.uid) {
       const rest = remainingWeapons(g, sel, sidearm.used)
