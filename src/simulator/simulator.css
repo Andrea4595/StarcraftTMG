@@ -1838,6 +1838,16 @@
   stroke: rgba(0, 0, 0, 0.6);
   stroke-width: 0.05;
 }
+.sim-terrain-rock polygon {
+  fill: #5f5a52;
+  stroke: #8f877a;
+  stroke-linejoin: round;
+}
+.sim-terrain-barricade polygon {
+  fill: rgba(140, 147, 163, 0.45);
+  stroke: #8c93a3;
+  stroke-dasharray: 0.3 0.2;
+}
 .sim-terrain-crates polygon {
   fill: rgba(176, 132, 74, 0.55);
   stroke: #b0844a;
@@ -2581,6 +2591,13 @@
 }
 .sim-preview-t-crates polygon {
   fill: #a16207;
+}
+.sim-preview-t-rock polygon {
+  fill: #6f675b;
+}
+.sim-preview-t-barricade polygon {
+  fill: #9ca3af;
+  opacity: 0.6;
 }
 .sim-preview-t-grass polygon {
   fill: #22c55e;

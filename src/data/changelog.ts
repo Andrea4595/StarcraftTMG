@@ -21,7 +21,6 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     items: [
-      { ko: '게임 준비 드래프트: 전장 카드는 작은 배치도, 임무 카드는 보급품·라운드·게임 길이를 이름 옆에 바로 보여 줌', en: 'Game prep draft: deployment cards show a small map and mission cards show supply, escalation and length right next to the name' },
       { ko: '로스터에서 고를 수 없는 모형 수 칸(예: 저글링 6기)을 누르면 이유와 규칙서 링크가 위쪽에 잠깐 뜸', en: "Tapping a squad size you can't field (e.g. 6 Zerglings) briefly shows why, with rulebook links" },
     ],
   },
