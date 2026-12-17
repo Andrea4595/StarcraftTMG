@@ -9,14 +9,14 @@ import type { Keyword, Rule, RuleAbility, UnitCard, WeaponProfile } from '../typ
 import { terran } from '../data/terran'
 import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
-import { baseOf } from './shape'
+import { baseOf, sdPoint, type Base } from './shape'
 import { highGroundCover, modelSees, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
-import type { Game, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
+import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, infestedBy, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
@@ -922,6 +922,48 @@ export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game 
 
 export const TOKEN_R = 0.6
 
+/** 화염 벽 토큰 실측 40×100mm (인치): 짧은 변 w, 긴 변 l */
+export const FIRE_WALL = { w: 40 / 25.4, l: 100 / 25.4 }
+
+/** 화염 벽 토큰의 네 꼭짓점 (긴 축이 rot 방향) */
+export function fireWallCorners(t: { x: number; y: number; rot?: number }): { x: number; y: number }[] {
+  const r = t.rot ?? 0
+  const ux = Math.cos(r)
+  const uy = Math.sin(r)
+  const hl = FIRE_WALL.l / 2
+  const hw = FIRE_WALL.w / 2
+  return [
+    [hl, hw],
+    [-hl, hw],
+    [-hl, -hw],
+    [hl, -hw],
+  ].map(([a, b]) => ({ x: t.x + ux * a - uy * b, y: t.y + uy * a + ux * b }))
+}
+
+/** 점이 화염 벽 토큰 안인지 */
+function inFireWall(t: { x: number; y: number; rot?: number }, p: { x: number; y: number }): boolean {
+  const r = t.rot ?? 0
+  const dx = p.x - t.x
+  const dy = p.y - t.y
+  const a = dx * Math.cos(r) + dy * Math.sin(r)
+  const b = -dx * Math.sin(r) + dy * Math.cos(r)
+  return Math.abs(a) <= FIRE_WALL.l / 2 && Math.abs(b) <= FIRE_WALL.w / 2
+}
+
+/** 모형 베이스 가장자리에서 화염 벽 토큰까지 거리 (겹치면 0 이하). 토큰 둘레를 촘촘히 재서 근사 */
+export function fireWallDist(m: Model, base: Base, t: { x: number; y: number; rot?: number }): number {
+  if (inFireWall(t, m)) return -1
+  const c = fireWallCorners(t)
+  let d = Infinity
+  for (let i = 0; i < 4; i++) {
+    const p = c[i]
+    const q = c[(i + 1) % 4]
+    const n = Math.max(2, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.1))
+    for (let k = 0; k <= n; k++) d = Math.min(d, sdPoint(p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n, m, base))
+  }
+  return d
+}
+
 /** 위치 변환(DISPLACEMENT)을 가진 토큰: 어둠의 떼, 담즙 폭탄, 궤멸충 땅굴, (카드가 주면) 점막 종양 */
 function displaceable(g: Game, t: Token): boolean {
   if (t.kind === 'darkSwarm' || t.kind === 'bileBomb' || t.kind === 'ravagerBurrow') return true
@@ -972,20 +1014,28 @@ export function displaceTokens(g: Game, uid: string): Game {
 }
 
 function placeToken(game: Game, kind: 'fireWall', u: Unit, within: number): Game {
+  // 4″ 안(토큰 어느 부분이든)의 빈 곳. 가장 가까운 적 쪽에, 긴 변이 그 적을 가로막게 놓는다
   const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
   const lead = u.models[0]
-  let best: { x: number; y: number; d: number } | null = null
-  for (let r = 1; r <= within + 1e-6; r += 0.5)
+  const { w: W, h: H } = game.config.board
+  let best: { x: number; y: number; rot: number; d: number } | null = null
+  for (let r = 1; r <= within + FIRE_WALL.l / 2 + 1e-6; r += 0.5)
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2
       const p = { x: lead.x + Math.cos(a) * r, y: lead.y + Math.sin(a) * r }
-      if (p.x < 0.5 || p.y < 0.5 || p.x > game.config.board.w - 0.5 || p.y > game.config.board.h - 0.5) continue
-      if (game.units.some((o) => o.onField && o.models.some((m) => baseDist(m, o.base, p, { a: TOKEN_R, b: TOKEN_R }) < 0))) continue
-      const d = foes.length ? Math.min(...foes.flatMap((e) => e.models.map((m) => Math.hypot(m.x - p.x, m.y - p.y)))) : 0
-      if (!best || d < best.d) best = { ...p, d }
+      const near = foes.flatMap((e) => e.models).sort((m, n) => Math.hypot(m.x - p.x, m.y - p.y) - Math.hypot(n.x - p.x, n.y - p.y))[0]
+      // 적을 향한 방향에 직각으로 (적이 없으면 유닛에서 바깥 방향에 직각)
+      const toward = near ? Math.atan2(near.y - p.y, near.x - p.x) : a
+      const tk = { x: p.x, y: p.y, rot: toward + Math.PI / 2 }
+      const corners = fireWallCorners(tk)
+      if (corners.some((c) => c.x < 0 || c.y < 0 || c.x > W || c.y > H)) continue
+      if (fireWallDist(lead, u.base, tk) > within + 1e-6) continue
+      if (game.units.some((o) => o.onField && o.models.some((m) => fireWallDist(m, o.base, tk) < 0))) continue
+      const d = near ? Math.hypot(near.x - p.x, near.y - p.y) : 0
+      if (!best || d < best.d) best = { ...tk, d }
     }
   if (!best) return game
-  return { ...game, tokens: [...(game.tokens ?? []), { kind, side: u.side, x: best.x, y: best.y }] }
+  return { ...game, tokens: [...(game.tokens ?? []), { kind, side: u.side, x: best.x, y: best.y, rot: best.rot, owner: u.uid }] }
 }
 
 /**
@@ -999,16 +1049,17 @@ export function triggerTokens(game: Game, uid: string, before: { x: number; y: n
   let noImpact = false
   for (const tk of game.tokens ?? []) {
     if (tk.kind !== 'fireWall') continue
-    const near = u.models.some((m) => baseDist(m, u.base, tk, { a: TOKEN_R, b: TOKEN_R }) <= 1 + 1e-6)
+    const near = u.models.some((m) => fireWallDist(m, u.base, tk) <= 1 + 1e-6)
     const from = before[0]
     const to = u.models[0]
     let crossed = false
     if (from && to) {
-      const dx = to.x - from.x
-      const dy = to.y - from.y
-      const L = dx * dx + dy * dy
-      const t = L ? Math.max(0, Math.min(1, ((tk.x - from.x) * dx + (tk.y - from.y) * dy) / L)) : 0
-      crossed = Math.hypot(from.x + dx * t - tk.x, from.y + dy * t - tk.y) <= u.base.a + TOKEN_R
+      // 대표 모형 경로를 따라 베이스가 토큰에 닿는지 (0.2″ 간격)
+      const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 0.2))
+      for (let k = 0; k <= n && !crossed; k++) {
+        const m = { ...to, x: from.x + ((to.x - from.x) * k) / n, y: from.y + ((to.y - from.y) * k) / n }
+        crossed = fireWallDist(m, u.base, tk) <= 0
+      }
     }
     if (!near && !crossed) continue
     g = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== tk) }

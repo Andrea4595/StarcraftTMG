@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { fireWallCorners, hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -555,7 +555,12 @@ export function Board({
           {tk.kind === 'psionicStorm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2.5} />}
           {tk.kind === 'voidPrison' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2 + 0.6} />}
           {tk.kind === 'corrosiveBile' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={(tk.aoe ?? 1) + 0.6} />}
-          <circle cx={tk.x} cy={tk.y} r={0.6} />
+          {tk.kind === 'fireWall' ? (
+            // 화염 벽: 40×100mm 직사각형
+            <polygon points={fireWallCorners(tk).map((c) => `${c.x},${c.y}`).join(' ')} />
+          ) : (
+            <circle cx={tk.x} cy={tk.y} r={0.6} />
+          )}
           <text x={tk.x} y={tk.y + 0.25} textAnchor="middle">
             {TOKEN_ICON[tk.kind]}
           </text>
