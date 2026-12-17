@@ -289,7 +289,7 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
  * 탱커: 아군 중 적에게 가장 가까운 자리. 포격형: 적이 사거리 안이되 6″ 넘게 떨어진 자리.
  */
 function roleScore(game: Game, unit: Unit, moved: Unit): number {
-  const { role, range } = roleOf(unit.card)
+  const { role, range, tag } = roleOf(unit.card)
   if (role === 'line') return 0
   const foes = enemiesOf(game, unit.side)
   if (!foes.length) return 0
@@ -297,12 +297,20 @@ function roleScore(game: Game, unit: Unit, moved: Unit): number {
   const mine = nearFoe(moved)
   const allies = game.units.filter((f) => f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f) && roleOf(f.card).role !== 'support')
   if (role === 'support') {
-    if (!allies.length) return mine < 8 ? -1 : 0
-    const ward = [...allies].sort((a, b) => unitDist(moved, a) - unitDist(moved, b))[0]
-    let s = unitDist(moved, ward) <= range ? 1.2 : -0.5
+    // 지킬 아군: 지원 능력이 닿는 종류(의무관은 생체)만. 없으면 마커라도 (사용자 2026-12-17: 그런 특수한 때가 아니면 늘 생체 아군 곁)
+    const wards = allies.filter((f) => !tag || f.card.tags.some((t) => t.name === tag))
+    if (!wards.length) return mine < 8 ? -1 : 0
+    const ward = [...wards].sort((a, b) => unitDist(moved, a) - unitDist(moved, b))[0]
+    const near = unitDist(moved, ward) <= range
+    // 곁에 없으면 크게 깎고, 혼자 마커를 잡으러 가지 않게 마커 점수도 거의 지운다
+    let s = near ? 1.5 : -2.5 - 0.8 * markerScore(game, unit, moved.models)
     // 보호할 아군보다 적에게 가까우면 깎고, 뒤에 있으면 조금 더 쳐준다
     const lead = nearFoe(ward) - mine
     s += lead > 0 ? -Math.min(2, lead * 0.5) : Math.min(0.6, -lead * 0.2)
+    // 위험: 이 자리에서 받을 기대 손실. 지킬 아군이 내 몸값보다 귀할수록 위험을 더 감수한다
+    const worth = (u: Unit) => damageValue(u, u.models.length * u.card.stat.hp)
+    const ratio = Math.min(1.5, Math.max(0.3, worth(unit) / Math.max(0.1, worth(ward))))
+    s -= Math.min(3, exposure(game, unit, moved.models) * ratio)
     return s
   }
   if (role === 'tank') return allies.length && mine <= Math.min(...allies.map(nearFoe)) + 1 ? 0.6 : 0
@@ -411,6 +419,17 @@ function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
       if (d > 0.01) out.push({ x: lead.x + ((c.x - lead.x) / d) * r, y: lead.y + ((c.y - lead.y) / d) * r })
     }
   }
+  // 지원형: 지킬 아군 곁과 그 뒤(적 반대쪽 2″)도 목적지로
+  const { role, tag } = roleOf(unit.card)
+  if (role === 'support' && enemies.length)
+    for (const f of game.units) {
+      if (f.side !== unit.side || f.uid === unit.uid || !f.onField || !alive(f) || roleOf(f.card).role === 'support') continue
+      if (tag && !f.card.tags.some((t) => t.name === tag)) continue
+      const c = f.models[0]
+      const foe = enemies.reduce((a, b) => (unitDist(f, b) < unitDist(f, a) ? b : a))
+      const d = Math.max(0.01, Math.hypot(foe.models[0].x - c.x, foe.models[0].y - c.y))
+      out.push({ x: c.x, y: c.y }, { x: c.x - ((foe.models[0].x - c.x) / d) * 2, y: c.y - ((foe.models[0].y - c.y) / d) * 2 })
+    }
   return out
 }
 

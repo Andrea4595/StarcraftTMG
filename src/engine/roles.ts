@@ -12,20 +12,21 @@ export type Role = 'support' | 'tank' | 'artillery' | 'line'
 
 const SUPPORT = /(HEAL|Reduce the Total Damage|Remove all DEBUFF)/i
 
-const cache = new WeakMap<UnitCard, { role: Role; range: number }>()
+const cache = new WeakMap<UnitCard, { role: Role; range: number; tag?: string }>()
 
 /** 역할과 (지원형이면) 지원 사거리 */
-export function roleOf(card: UnitCard): { role: Role; range: number } {
+/** 역할, (지원형이면) 지원 사거리와 지원 대상 태그 (예: 의무관은 Biological) */
+export function roleOf(card: UnitCard): { role: Role; range: number; tag?: string } {
   const hit = cache.get(card)
   if (hit) return hit
-  let out: { role: Role; range: number } = { role: 'line', range: 0 }
+  let out: { role: Role; range: number; tag?: string } = { role: 'line', range: 0 }
   const weapons = card.abilities.filter((a) => a.kind === 'weapon')
-  const support = card.abilities
-    .filter((a) => a.kind === 'rule' && SUPPORT.test(a.rule.en) && /Friendly/.test(a.rule.en))
-    .map((a) => (a.kind === 'rule' ? Number(/Within (\d+)"/.exec(a.rule.en)?.[1] ?? 4) : 4))
+  const rules = card.abilities.filter((a) => a.kind === 'rule' && SUPPORT.test(a.rule.en) && /Friendly/.test(a.rule.en))
+  const support = rules.map((a) => (a.kind === 'rule' ? Number(/Within (\d+)"/.exec(a.rule.en)?.[1] ?? 4) : 4))
+  const tag = rules.map((a) => (a.kind === 'rule' ? /Friendly (Biological|Mechanical|Ground|Light|Armoured|Armored) Unit/i.exec(a.rule.en)?.[1] : undefined)).find(Boolean)
   const longest = Math.max(0, ...weapons.map((w) => (w.kind === 'weapon' && typeof w.stat.rng === 'number' ? w.stat.rng : 0)))
   const arm = parseTarget(card.stat.arm) ?? 7
-  if (support.length && weapons.every((w) => w.kind !== 'weapon' || w.stat.rng === 'E' || (typeof w.stat.roa === 'number' && w.stat.roa <= 2))) out = { role: 'support', range: Math.min(...support) }
+  if (support.length && weapons.every((w) => w.kind !== 'weapon' || w.stat.rng === 'E' || (typeof w.stat.roa === 'number' && w.stat.roa <= 2))) out = { role: 'support', range: Math.min(...support), tag }
   else if (longest >= 18) out = { role: 'artillery', range: longest }
   else if (card.stat.hp >= 4 && arm <= 4) out = { role: 'tank', range: 0 }
   cache.set(card, out)
