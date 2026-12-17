@@ -84,28 +84,49 @@ export const terrainOf = (g: Game): Terrain[] => g.config.terrain ?? []
 /** 지나갈 수 없는 지형: 크기 2 이상 (풀숲 제외) */
 export const blocksMove = (t: Terrain) => t.size >= 2 && t.kind !== 'grass'
 const flying = (u: Unit) => u.card.tags.some((t) => t.name === 'Flying')
+const hasRule = (u: Unit, id: string) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id)
+/** 랩터 변종: 크기 4 이하의 지나갈 수 없는 지형을 지나가고 올라설 수 있다 */
+const raptor = (u: Unit) => hasRule(u, 'Raptor Strain')
+/** 이 유닛에게 지나갈 수 없는 지형인지 */
+export const blocksUnit = (t: Terrain, u: Unit) => blocksMove(t) && !(raptor(u) && t.size <= 4)
+/** 대형 (LARGE): 대표 모형은 폭 3″보다 좁은 틈을 지나갈 수 없다 */
+export const LARGE_GAP = 3
 
 /** 모형 베이스가 지나갈 수 없는 지형과 겹치는지 (공중 유닛도 겹쳐서 끝날 수는 없다) */
 export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
   const r = boundR(m, unit.base)
-  return terrainOf(g).find((t) => blocksMove(t) && polyDist(m, t.poly) < r - 0.02) ?? null
+  return terrainOf(g).find((t) => blocksUnit(t, unit) && polyDist(m, t.poly) < r - 0.02) ?? null
+}
+
+/**
+ * 지형마다 대표 모형 중심이 떨어져야 하는 거리. 보통은 베이스 반지름.
+ * 대형은 틈 폭 3″의 절반(1.5″)까지 떨어져야 한다. 다만 이미 그보다 가까이 있던(또는 그만큼 가까이 끝나는) 지형은 그 거리까지만
+ */
+function clearances(g: Game, unit: Unit, from: Pt, to: Pt): Map<Terrain, number> {
+  const r = Math.min(unit.base.a, unit.base.b)
+  const large = hasRule(unit, 'Large')
+  const out = new Map<Terrain, number>()
+  for (const t of terrainOf(g)) {
+    if (!blocksUnit(t, unit)) continue
+    out.set(t, large ? Math.max(r, Math.min(LARGE_GAP / 2, polyDist(from, t.poly), polyDist(to, t.poly))) : r)
+  }
+  return out
 }
 
 /** 대표 모형이 곧장 지나갈 수 있는지 (공중은 지형을 무시, 4.6) */
-export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt): boolean {
+export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt, cl: Map<Terrain, number> = clearances(g, unit, from, to)): boolean {
   if (flying(unit)) return true
-  const r = Math.min(unit.base.a, unit.base.b)
-  return terrainOf(g).every((t) => !blocksMove(t) || segPolyDist(from, to, t.poly) >= r - 0.02)
+  for (const [t, r] of cl) if (segPolyDist(from, to, t.poly) < r - 0.02) return false
+  return true
 }
 
 /** 지형을 돌아가는 가장 짧은 경로 길이 (대표 모형 중심). max보다 길면 Infinity */
 export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): number {
   const straight = Math.hypot(to.x - from.x, to.y - from.y)
-  if (pathClear(g, unit, from, to)) return straight
+  const cl = clearances(g, unit, from, to)
+  if (pathClear(g, unit, from, to, cl)) return straight
   if (straight > max + EPS) return Infinity
   const STEP = 0.25
-  const r = Math.min(unit.base.a, unit.base.b)
-  const blocks = terrainOf(g).filter(blocksMove)
   const R = Math.ceil(max / STEP) + 1
   const size = 2 * R + 1
   const idx = (i: number, j: number) => (i + R) * size + (j + R)
@@ -114,7 +135,7 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
   const at = (i: number, j: number) => ({ x: from.x + i * STEP, y: from.y + j * STEP })
   const isFree = (i: number, j: number) => {
     const k = idx(i, j)
-    if (!free[k]) free[k] = blocks.every((t) => polyDist(at(i, j), t.poly) >= r - 0.02) ? 1 : -1
+    if (!free[k]) free[k] = [...cl].every(([t, c]) => polyDist(at(i, j), t.poly) >= c - 0.02) ? 1 : -1
     return free[k] === 1
   }
   const queue: [number, number, number][] = [[0, 0, 0]]
@@ -132,7 +153,7 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
     if (d > dist[idx(i, j)] + EPS || d >= best) continue
     const p = at(i, j)
     // 여기서 목적지까지 곧장 갈 수 있으면 끝
-    if (pathClear(g, unit, p, to)) {
+    if (pathClear(g, unit, p, to, cl)) {
       best = Math.min(best, d + Math.hypot(to.x - p.x, to.y - p.y))
       continue
     }

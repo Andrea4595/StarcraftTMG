@@ -5,7 +5,7 @@
  */
 import type { WeaponProfile } from '../types'
 import { aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
-import { addFlag, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, hasAbility, hasFlag, triggerTokens, type ActiveOption } from './abilities'
+import { addFlag, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
 import {
   addLog,
@@ -220,7 +220,9 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   // 공격을 모두 처리한 직후, 인구수가 줄었을 때의 반응
   for (const uid of za.debuffed) next = (await gate(h, next, { kind: 'debuffed', unit: uid })).game
   next = (await gate(h, next, { kind: 'attackDone', roll, removed: roll.removed })).game
-  if (currentSupply(getUnit(next, roll.target)) < supplyBefore) next = (await gate(h, next, { kind: 'supplyReduced', unit: roll.target })).game
+  const reduced = currentSupply(getUnit(next, roll.target)) < supplyBefore
+  if (reduced) next = (await gate(h, next, { kind: 'supplyReduced', unit: roll.target })).game
+  if (roll.kind === 'ranged') next = operationalEfficiency(next, roll.attacker, roll.baseWeapon?.id, reduced)
   h.onGame?.(next)
   return next
 }

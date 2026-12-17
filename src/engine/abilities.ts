@@ -88,10 +88,14 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     note(`${b.name.ko}: ${kws.length ? kws.map((k) => `${KO[k.name] ?? k.name}${k.suffix ?? ''}`).join(', ') : b.roa ? `타수 +${b.roa}` : '강화'}`, `${b.name.en}: ${kws.length ? kws.map((k) => `${k.name} ${k.suffix ?? ''}`.trim()).join(', ') : b.roa ? `RoA +${b.roa}` : 'boost'}`)
   }
   const ab = (id: string) => hasAbility(att, id)
-  if (w.id === 'C-14 Rifle' && near(8)) {
+  if (w.id.toLowerCase() === 'c-14 rifle' && near(8)) {
     if (ab('Slugthrower')) {
       stat.keyword = addKeyword(stat.keyword, { name: 'ANTI-EVADE', suffix: '(1)' })
       note('슬러그 탄: 8″ 안이라 회피 억제(1)', 'Slugthrower: ANTI-EVADE (1) within 8″')
+    }
+    if (ab('Rapid Reinforcements')) {
+      stat.keyword = addKeyword(stat.keyword, { name: 'ANTI-EVADE', suffix: '(1)' })
+      note('신속 증원: 8″ 안이라 회피 억제(1)', 'Rapid Reinforcements: ANTI-EVADE (1) within 8″')
     }
     if (ab('Grenades - Frag')) {
       stat.sDie = 'D6'
@@ -107,6 +111,16 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
   if (ab('Aftershock Rounds') && hasStatus(att, 'SIEGE MODE') && isSiegeWeapon(w) && tgt) {
     stat.dmg = Math.max(1, sizeOf(tgt))
     note(`여진탄: 피해 = 대상 크기 ${stat.dmg}`, `Aftershock Rounds: Damage = target Size ${stat.dmg}`)
+  }
+  // 폭발 유산탄: 이 밤까마귀가 놓은 자동 포탑의 가우스 포
+  if (w.id === 'Gauss Cannon') {
+    const parent = (att.flags ?? []).find((f) => f.startsWith('parent:'))?.slice(7)
+    const raven = parent ? _game.units.find((x) => x.uid === parent) : undefined
+    if (raven && hasAbility(raven, 'Explosive Shrapnel Shells')) {
+      stat.surge = [...new Set([...stat.surge, 'Light'] as const)]
+      stat.sDie = 'D3+1'
+      note('폭발 유산탄: 상성 경장갑, D3+1', 'Explosive Shrapnel Shells: Surge Light, D3+1')
+    }
   }
   if (ab('Head Shot') && w.id === 'C-20A Canister Rifle' && hasFlag(att, 'Head Shot')) {
     stat.dmg = 3
@@ -516,6 +530,9 @@ const ACTIVES: Record<string, ActiveHandler> = {
         ],
 }
 
+const CORVID = { label: { ko: '코비드 반응로', en: 'Corvid Reactor' }, apply: (g: Game) => g }
+const RAIDERS = { label: { ko: '레이너 특공대 출격', en: 'Raiders Roll!' }, apply: (g: Game) => g }
+
 /** 이 유닛이 지금 쓸 수 있는 활성 능력 (활성화 중, 행동하기 전) */
 export function activeOptions(game: Game, uid: string): ActiveOption[] {
   const u = getUnit(game, uid)
@@ -528,11 +545,16 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
   const link = psionicLinkReady(game, u)
   const discount = protossDiscount(game, u) ?? cardDiscount(game, u)
   const fodder = consumeFodder(game, u)
+  const corvidOk = hasAbility(u, 'Corvid Reactor') && !u.gameUsed?.includes('Corvid Reactor')
+  const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+  const closest = corvidOk && foes.length ? foes.reduce((a, b) => (unitDist(u, b) < unitDist(u, a) ? b : a)).uid : undefined
   for (const a of u.card.abilities) {
     if (a.kind !== 'rule') continue
     const h = a.type === 'Active' ? (ACTIVES[a.id] ?? ZERG_ACTIVES[a.id] ?? PROTOSS_ACTIVES[a.id]) : a.type === 'Reaction' ? DECLARE_REACTIONS[a.id] : undefined
     if (!h || !(a.phase === 'Any' || a.phase === phase)) continue
-    if (fromReserves && a.id !== 'Shuttle') continue
+    // 레이너 특공대 출격: 예비 병력에서 전개 대상이 되면 흥분제를 CP 1 싸게
+    const raiders = fromReserves && a.id === 'Stimpack' && hasAbility(u, 'Raiders Roll!')
+    if (fromReserves && a.id !== 'Shuttle' && !raiders) continue
     // 이번 라운드에 놓인 구조물은 특수 능력을 못 쓴다
     if (hasFlag(u, 'justSet')) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
@@ -540,7 +562,9 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
       const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
       // 사이오닉 연결: 비용 -1 (라운드에 한 번)
       const linked = link && printed > 0
-      const disc = !linked && discount && printed > 0 ? discount : null
+      // 코비드 반응로: 처음 쓰는 특수 능력이 가장 가까운 적을 노리면 CP -1
+      const corvid = !linked && printed > 0 && corvidOk && !!o.target && o.target === closest ? CORVID : null
+      const disc = !linked && printed > 0 ? (raiders ? RAIDERS : (corvid ?? discount)) : null
       const cost = linked || disc ? printed - 1 : printed
       const base = { ...o, id: `${u.uid}:${a.id}:${o.target ?? ''}:${o.summary.en}`, unit: u.uid, ability: a, cost }
       const withLink = (x: ActiveOption): ActiveOption =>
@@ -610,6 +634,8 @@ function applyActive0(game: Game, o: ActiveOption): Game {
   }
   const u = getUnit(g, o.unit)
   if (!o.card) g = o.ability.type === 'Reaction' ? updateUnit(g, o.unit, { reactionsUsed: [...(u.reactionsUsed ?? []), o.ability.id] }) : updateUnit(g, o.unit, { activesUsed: [...(u.activesUsed ?? []), o.ability.id] })
+  // 코비드 반응로는 처음 쓰는 특수 능력에만
+  if (!o.card && hasAbility(u, 'Corvid Reactor') && !u.gameUsed?.includes('Corvid Reactor')) g = updateUnit(g, o.unit, { gameUsed: [...(getUnit(g, o.unit).gameUsed ?? []), 'Corvid Reactor'] })
   g = o.apply(g)
   // '__melee'를 이 유닛의 근접 무기 id로 바꾼다
   g = {
@@ -632,6 +658,18 @@ function applyActive0(game: Game, o: ActiveOption): Game {
   if (o.card && o.sourceName)
     return addLog(g, u.side, `카드: ${o.sourceName.ko} · ${o.ability.name.ko} (${u.card.name.ko}) — ${o.summary.ko} (카드 소모${paid ? `, ${paid.slice(2, -4)} 소모` : ''})`, `Card: ${o.sourceName.en} · ${o.ability.name.en} (${u.card.name.en}) — ${o.summary.en}${paidEn}`)
   return feedbackAfter(addLog(g, u.side, `능력: ${u.card.name.ko} · ${o.ability.name.ko} — ${o.summary.ko}${paid}`, `Ability: ${u.card.name.en} · ${o.ability.name.en} — ${o.summary.en}${paidEn}`), o.unit)
+}
+
+/** 운영 효율 (노바 은폐 모드): C-20A 소총 공격으로 대상이 파괴되거나 인구수가 줄면 소모한 비고유 전술 카드 한 장을 준비 상태로 */
+export function operationalEfficiency(game: Game, uid: string, weaponId: string | undefined, reduced: boolean): Game {
+  const u = getUnit(game, uid)
+  if (!reduced || weaponId !== 'C-20A Canister Rifle' || !hasAbility(u, 'Operational Efficiency') || !game.cards) return game
+  const spent = game.cards[u.side].filter((c) => !c.ready && !c.card.isUnique)
+  if (!spent.length) return game
+  // 자원이 가장 큰 카드를 되살린다
+  const c = spent.reduce((a, b) => (b.card.resource > a.card.resource ? b : a))
+  const g = { ...game, cards: { ...game.cards, [u.side]: game.cards[u.side].map((x) => (x.key === c.key ? { ...x, ready: true } : x)) } }
+  return addLog(g, u.side, `운영 효율: ${c.card.name.ko} 준비 상태로`, `Operational Efficiency: ${c.card.name.en} readied`)
 }
 
 /** 공격을 마친 뒤: 한 번만 쓰는 강화를 지우고, 게임당 한 번 기록 */
@@ -661,11 +699,48 @@ export function afterAction(game: Game, uid: string): Game {
 
 export type { Side }
 
+/** 좋은 하루 되세요 (사보타주 드론): 공세 단계 종료 시 3″ 안의 모든 유닛 명중 5(1), 구조물은 한 번 더 */
+function haveANiceDay(game: Game): Game {
+  let g = game
+  for (const d of game.units.filter((u) => u.onField && alive(u) && hasAbility(u, 'Have a Nice Day'))) {
+    for (const t of g.units.filter((x) => x.uid !== d.uid && x.onField && alive(x) && unitDist(d, x) <= 3 + 1e-6)) {
+      for (let k = 0; k < (isStructure(t) ? 2 : 1); k++) {
+        const r = resolveHits(g, t.uid, 5, 1, false)
+        if (r.text.ko) g = addLog(r.game, d.side, `좋은 하루 되세요: ${r.text.ko}`, `Have a Nice Day: ${r.text.en}`)
+      }
+    }
+  }
+  return g
+}
+
+/** 깜짝이야! (홀로 미끼): 라운드 종료 시 아군 노바를 미끼 옆(대형 거리 안)에 놓는다. 예비 병력이거나 교전 중일 때만 */
+function holoSurprise(game: Game): Game {
+  let g = game
+  for (const d of game.units.filter((u) => u.onField && alive(u) && hasAbility(u, 'Surprise!'))) {
+    const nova = g.units.find((u) => u.side === d.side && alive(u) && (u.card.id === 'Nova Stealth Mode' || u.card.id === 'Nova Assault Mode') && (!u.onField || isEngaged(g, u)))
+    if (!nova) continue
+    const at = d.models[0]
+    const r = d.r + nova.r + 0.4
+    let spot: Game['units'][number]['models'][number] | null = null
+    for (let k = 0; k < 16 && !spot; k++) {
+      const a = (k / 16) * Math.PI * 2
+      const m = { ...nova.models[0], x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r, rot: facingOf(nova.side) }
+      const test = { ...nova, onField: true, models: [m] }
+      if (checkPlacement({ ...g, units: g.units.map((u) => (u.uid === nova.uid ? test : u)) }, test, [m]).ok && !isEngaged({ ...g, units: g.units.map((u) => (u.uid === nova.uid ? test : u)) }, test)) spot = m
+    }
+    if (!spot) continue
+    g = updateUnit(g, nova.uid, { models: [spot], onField: true, statuses: withStatus(nova, 'STATIONARY', false) })
+    g = addLog(g, d.side, `깜짝이야!: ${nova.card.name.ko}를 홀로 미끼 옆에 놓음`, `Surprise!: ${nova.card.name.en} set next to the Holo Decoy`)
+  }
+  return g
+}
+
 /** 나중에 터지는 효과를 처리한다 (추적 미사일: 공세 단계 종료 시) */
 export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game {
   let g: Game = { ...game, delayed: (game.delayed ?? []).filter((d) => d.at !== at) }
   if (at === 'assaultEnd') g = resolvePoison(resolveBile(g))
-  if (at === 'roundEnd') g = resolveDropPoints(resolveShuttles(resolveTunnels(g)))
+  if (at === 'assaultEnd') g = haveANiceDay(g)
+  if (at === 'roundEnd') g = holoSurprise(resolveDropPoints(resolveShuttles(resolveTunnels(g))))
   for (const d of (game.delayed ?? []).filter((x) => x.at === at)) {
     if (d.kind !== 'seekerMissile') continue
     const src = g.units.find((u) => u.uid === d.source)
