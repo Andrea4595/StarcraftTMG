@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { MISSION_CARDS, SCALE_LABEL, type EngagementScale } from '../data/scenario'
+import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, type EngagementScale } from '../data/scenario'
 import { defaultTerrain, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { catalogSquadTierIndexes } from '../roster/rosterCalc'
@@ -75,14 +75,32 @@ export function defaultSetup(): SetupState {
   }
 }
 
+/** 전개 카드 (5.6): 교전 규모에 맞는 면의 판 크기·마커·영향권. 적색 = B, 청색 = A */
+export function deploymentPresets(scale: EngagementScale): (BoardPreset & { zones: NonNullable<GameConfig['zones']>; name: { ko: string; en: string } })[] {
+  return BATTLEFIELD_CARDS.map((c) => {
+    const side = c.sides[scale]
+    return {
+      id: `deploy:${c.id}`,
+      label: { ko: `전개 카드: ${side.name.ko} ${side.width}″×${side.height}″`, en: `Deployment: ${side.name.en} ${side.width}″×${side.height}″` },
+      name: side.name,
+      board: { w: side.width, h: side.height },
+      markers: side.markers.map(([n, x, y]) => ({ n, x, y })),
+      zones: side.zones.map((z) => ({ side: z.color === 'red' ? ('B' as const) : ('A' as const), poly: z.points })),
+    }
+  })
+}
+
 export function buildConfig(s: SetupState, raceName: (id: string) => string): GameConfig {
-  const preset = BOARD_PRESETS.find((p) => p.id === s.presetId)!
+  const dep = deploymentPresets(s.scale).find((p) => p.id === s.presetId)
+  const preset = dep ?? BOARD_PRESETS.find((p) => p.id === s.presetId) ?? BOARD_PRESETS[0]
   const mission = MISSION_CARDS.find((m) => m.id === s.missionId)!
   const race = (id: string) => RACE_DATA.find((r) => r.id === id)!.race
   return {
     board: preset.board,
     markers: preset.markers,
     terrain: s.terrain === false ? undefined : defaultTerrain(preset.board, preset.markers),
+    zones: dep?.zones,
+    deployment: dep ? { id: dep.id, name: dep.name } : undefined,
     mission: { id: mission.id, name: mission.name, side: mission.sides[s.scale] },
     players: { A: { name: raceName(s.races.A), race: race(s.races.A) }, B: { name: raceName(s.races.B), race: race(s.races.B) } },
   }
@@ -284,8 +302,8 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
     <div className="sim-setup">
       <p className="sim-setup-intro">
         {t(
-          '카드 데이터로 규칙을 그대로 굴려 보는 시뮬레이터예요. 양쪽 다 로스터를 불러오면 분대가 로스터 그대로 들어와요. 업그레이드와 무기 키워드는 반영해요. 지형·시야·전술 카드·능력 문장은 아직 처리하지 않아요.',
-          'A simulator that plays the rules straight from the card data. Load a roster for each side and its squads come in as built. Upgrades and weapon keywords apply. Terrain, line of sight, tactical cards and ability text are not handled yet.',
+          '카드 데이터로 규칙을 그대로 굴려 보는 시뮬레이터예요. 양쪽 다 로스터를 불러오면 분대가 로스터 그대로 들어와요. 업그레이드, 무기 키워드, 능력, 전술 카드, 지형·시야, 전개 카드와 임무 규칙을 반영해요.',
+          'A simulator that plays the rules straight from the card data. Load a roster for each side and its squads come in as built. Upgrades, weapon keywords, abilities, tactical cards, terrain and line of sight, deployment cards and mission rules apply.',
         )}
       </p>
       <div className="sim-setup-sides">
@@ -296,7 +314,7 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
         <label>
           {t('판', 'Table')}
           <select value={value.presetId} onChange={(e) => onChange({ ...value, presetId: e.target.value })}>
-            {BOARD_PRESETS.map((p) => (
+            {[...BOARD_PRESETS, ...deploymentPresets(value.scale)].map((p) => (
               <option key={p.id} value={p.id}>
                 {t(p.label.ko, p.label.en)}
               </option>

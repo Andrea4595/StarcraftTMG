@@ -1688,3 +1688,23 @@
   align-items: center;
   gap: 6px;
 }
+
+/* 영향권 (전개 카드, 5.6): 상대 유닛은 여기서 전개를 끝낼 수 없다 */
+.sim-zone {
+  stroke-width: 0.06;
+  stroke-dasharray: 0.4 0.3;
+}
+.sim-zone {
+  fill-opacity: 0.1;
+  stroke-opacity: 0.6;
+}
+.sim-zone-A {
+  fill: var(--sim-A);
+  stroke: var(--sim-A);
+}
+.sim-zone-B {
+  fill: var(--sim-B);
+  stroke: var(--sim-B);
+}
+.sim-marker-off { opacity: 0.4; }
+.sim-marker-note { font-size: 0.55px; fill: #ca8a04; }

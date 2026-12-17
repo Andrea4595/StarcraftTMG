@@ -4,6 +4,8 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { isBurrowed } from './zerg'
+import { markerLive, missionActions } from './missions'
+const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
 import { CONTROL_RANGE, MARKER_BASE } from './game'
@@ -14,7 +16,8 @@ import {
   checkPlacement,
   clampMove,
   engagedWith,
-  entryEdgeY,
+  entryEdges,
+  nearestOnSeg,
   formation,
   isEngaged,
   isFlying,
@@ -35,6 +38,7 @@ export type AiPlan =
   | { kind: 'charge'; unit: string; target: string }
   | { kind: 'melee'; unit: string; target: string; weapon: WeaponProfile }
   | { kind: 'ability'; option: ActiveOption }
+  | { kind: 'mission'; unit: string; action: string }
   | { kind: 'pass' }
 
 export interface AiOption {
@@ -86,7 +90,7 @@ function damageValue(target: Unit, dmg: number): number {
 function markerScore(game: Game, unit: Unit, models: Model[]): number {
   if (isFlying(unit)) return 0
   let s = 0
-  for (const mk of game.config.markers) {
+  for (const mk of liveMarkers(game)) {
     const center = { id: -1, x: mk.x, y: mk.y }
     const near = models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
     if (!near) continue
@@ -97,7 +101,7 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
 }
 
 const nearestMarker = (game: Game, m: Model): MissionMarker | undefined =>
-  [...game.config.markers].sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0]
+  [...liveMarkers(game)].sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0]
 
 /** 위치 평가: 마커 + 사격 가능한 적 + 근접 유닛은 적과 가까울수록 */
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
@@ -133,7 +137,7 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
 
 /** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
 function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = game.config.markers.map((m) => ({ x: m.x, y: m.y }))
+  const out: { x: number; y: number }[] = liveMarkers(game).map((m) => ({ x: m.x, y: m.y }))
   const enemies = enemiesOf(game, unit.side)
   const lead = unit.models[0]
   for (const e of enemies) {
@@ -164,20 +168,24 @@ function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
 function deployOptions(game: Game, unit: Unit): AiOption[] {
   const { w, h } = game.config.board
   const enemies = enemiesOf(game, unit.side)
-  const edge = entryEdgeY(game, unit.side)
-  const dir = unit.side === 'A' ? -1 : 1
-  const xs = [...game.config.markers.map((m) => m.x), ...enemies.map((e) => e.models[0].x), w / 2]
+  const targets = [...liveMarkers(game), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: game.config.board.h / 2 }]
   const out: AiOption[] = []
-  for (const cx of xs) {
-    found: for (const dx of [0, 1.5, -1.5, 3, -3, 5, -5]) {
-      for (const depth of [speedOf(unit, game), speedOf(unit, game) - 0.5, speedOf(unit, game) - 1, speedOf(unit, game) - 1.5]) {
-        const y = edge + dir * (depth - unit.r)
-        const x = Math.min(w - 2, Math.max(2, cx + dx))
-        if (y < 0 || y > h) continue
-        const models = formation(unit, x, y, game.config.board)
-        if (!checkDeploy(game, unit, models).ok) continue
-        out.push({ plan: { kind: 'deploy', unit: unit.uid, models }, weight: 2 + currentSupply(unit) + positionScore(game, unit, models) })
-        break found
+  // 진입 경계 선분마다, 마커·적에 가장 가까운 점에서 안쪽으로 속도만큼
+  for (const seg of entryEdges(game, unit.side)) {
+    for (const tp of targets) {
+      const base = nearestOnSeg(tp, seg)
+      const along = { x: seg.b.x - seg.a.x, y: seg.b.y - seg.a.y }
+      const L = Math.hypot(along.x, along.y) || 1
+      found: for (const off of [0, 1.5, -1.5, 3, -3, 5, -5]) {
+        for (const depth of [speedOf(unit, game), speedOf(unit, game) - 0.5, speedOf(unit, game) - 1, speedOf(unit, game) - 1.5]) {
+          const p = { x: base.x + (along.x / L) * off, y: base.y + (along.y / L) * off }
+          const x = p.x + seg.n.x * (depth - unit.r)
+          const y = p.y + seg.n.y * (depth - unit.r)
+          const models = formation(unit, x, y, game.config.board)
+          if (!checkDeploy(game, unit, models).ok) continue
+          out.push({ plan: { kind: 'deploy', unit: unit.uid, models }, weight: 2 + currentSupply(unit) + positionScore(game, unit, models) })
+          break found
+        }
       }
     }
   }
@@ -186,12 +194,12 @@ function deployOptions(game: Game, unit: Unit): AiOption[] {
     if (route.kind === 'edge') continue
     const spots: { x: number; y: number }[] = []
     if (route.kind === 'ambush') {
-      for (const mk of game.config.markers)
+      for (const mk of liveMarkers(game))
         for (const dy of [0, 2, -2, 4, -4]) for (const dx of [0, 2, -2, 4, -4]) spots.push({ x: mk.x + dx, y: mk.y + dy })
     } else if (route.kind === 'flank') {
       // 옆 경계: 속도만큼 들어온 줄에서 마커·적 높이 쪽
       const x = route.edge === 'L' ? speedOf(unit, game) - unit.r - 0.2 : game.config.board.w - speedOf(unit, game) + unit.r + 0.2
-      for (const yy of [...game.config.markers.map((m) => m.y), ...enemies.map((e) => e.models[0].y), h / 2]) for (const dy of [0, 2, -2, 4, -4, 6, -6]) spots.push({ x, y: yy + dy })
+      for (const yy of [...liveMarkers(game).map((m) => m.y), ...enemies.map((e) => e.models[0].y), h / 2]) for (const dy of [0, 2, -2, 4, -4, 6, -6]) spots.push({ x, y: yy + dy })
     } else {
       const src = game.units.find((u) => u.uid === route.via)!
       const c = src.models[0]
@@ -248,6 +256,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v })
         }
       if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
+      for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)

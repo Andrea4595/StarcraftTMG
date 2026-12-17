@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { marine } from '../data/terran/units/marine'
+import { zergling } from '../data/zerg/units/zergling'
+import { MISSION_CARDS } from '../data/scenario'
+import { afterMissionScore, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, relicUpkeep, type Game, type GameConfig } from '.'
+
+const markers = [[1, 18, 6], [2, 36, 6], [3, 36, 30], [4, 18, 30], [5, 27, 18]].map(([n, x, y]) => ({ n, x, y }))
+function make(id: string): Game {
+  const card = MISSION_CARDS.find((m) => m.id === id)!
+  const config: GameConfig = {
+    board: { w: 54, h: 36 },
+    markers,
+    mission: { id, name: card.name, side: card.sides.standard },
+    players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
+  }
+  return newGame(config, [{ side: 'A', card: marine, models: 5 }, { side: 'B', card: zergling, models: 6 }])
+}
+/** 유닛을 (x, y)부터 가로로 늘어놓는다 */
+function place(g: Game, uid: string, x: number, y: number): Game {
+  return { ...g, units: g.units.map((u) => (u.uid === uid ? { ...u, onField: true, models: u.models.map((m, i) => ({ ...m, x: x + i * 1.1, y })) } : u)) }
+}
+
+describe('임무 규칙', () => {
+  it('보급품 투하: 라운드 시작에 마커를 활성화하고, 점령하면 활성화 라운드만큼 득점 후 제거', () => {
+    let g = make('supply-drop')
+    expect(markerLive(g, 1)).toBe(false)
+    g = missionRoundStart({ ...g, round: 1 }, () => 0)
+    expect(g.mission?.activated).toEqual({ 1: 1 })
+    expect(markerLive(g, 1)).toBe(true)
+    g = { ...place(g, 'A-Marine', 17, 7), markerControl: { 1: 'A' } }
+    expect(missionScore(g, 'A')!.reduce((n, l) => n + l.vp, 0)).toBe(1)
+    g = afterMissionScore(g)
+    expect(g.config.markers.some((m) => m.n === 1)).toBe(false)
+    // 마커가 빠져도 표준 교전은 2–4라운드에 계속 활성화
+    g = missionRoundStart({ ...g, round: 2 }, () => 0)
+    expect(g.mission?.activated?.[2]).toBe(2)
+  })
+
+  it('하늘에서 내리는 불: 파괴 공작으로 중립 마커 수준을 올리면 그만큼 득점', () => {
+    let g = make('fire-from-the-sky')
+    g = { ...place(g, 'A-Marine', 26, 19), markerControl: { 5: 'A' }, phase: 'assault', round: 2 }
+    const up = missionActions(g, getUnit(g, 'A-Marine')).find((a) => a.id === 'sab+:5')!
+    g = up.apply(g)
+    expect(g.mission?.sabotage?.[5]).toBe(2)
+    expect(missionScore(g, 'A')!.find((l) => l.ko.includes('마커 5'))!.vp).toBe(2)
+  })
+
+  it('자원 채취: 수확 행동은 그 라운드 승점 1', () => {
+    let g = make('gather-resources')
+    g = { ...place(g, 'A-Marine', 26, 19), markerControl: { 5: 'A' }, phase: 'assault', round: 1 }
+    const h = missionActions(g, getUnit(g, 'A-Marine')).find((a) => a.id === 'harvest:5')!
+    g = h.apply(g)
+    expect(missionScore(g, 'A')!.reduce((n, l) => n + l.vp, 0)).toBe(1)
+    expect(afterMissionScore(g).mission?.bonus).toBeUndefined()
+  })
+
+  it('분할 정복: 4분면마다 인구수가 많으면 1점', () => {
+    let g = make('divide-and-conquer')
+    g = place(g, 'A-Marine', 3, 3)
+    g = place(g, 'B-Zergling', 40, 30)
+    const a = missionScore(g, 'A')!
+    expect(a).toHaveLength(1)
+    expect(a[0].vp).toBe(1)
+  })
+
+  it('유물 사냥: 상대 색 마커를 집어 들고 따라 옮기다가 유닛이 사라지면 떨어뜨림', () => {
+    let g = make('relic-hunt')
+    // 마커 1은 적색(B) 마커라 청색(A)에게는 상대 색
+    g = { ...place(g, 'A-Marine', 17, 7), markerControl: { 1: 'A' }, round: 2 }
+    g = afterMissionScore(g)
+    expect(g.mission?.carried?.[1]?.uid).toBe('A-Marine')
+    expect(markerLive(g, 1)).toBe(false)
+    g = relicUpkeep(place(g, 'A-Marine', 10, 10))
+    expect(g.config.markers.find((m) => m.n === 1)).toMatchObject({ x: 10, y: 10 })
+    g = relicUpkeep({ ...g, units: g.units.map((u) => (u.uid === 'A-Marine' ? { ...u, models: [] } : u)) })
+    expect(g.mission?.carried?.[1]).toBeUndefined()
+  })
+})

@@ -1,12 +1,13 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, inZone, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
 import { pathClear, pathLength, removeTerrain, trampledGrass } from './terrain'
+import { afterMissionScore, initMission, markerLive, missionRoundStart, relicUpkeep } from './missions'
 
 /** 대표 모형이 실제로 움직이는 거리: 지나갈 수 없는 지형이 가로막으면 돌아가는 길 (4.6) */
 export function travel(game: Game, unit: Unit, from: Model, to: Model): number {
@@ -79,7 +80,7 @@ export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<
     // 정지 상태는 라운드 시작 시 모든 유닛이 얻는다
     return { ...bakePassives(unit), statuses: ['STATIONARY'] }
   })
-  return {
+  const g0: Game = {
     config,
     phase: 'rolloff',
     round: 1,
@@ -97,6 +98,7 @@ export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<
     actSeq: 0,
     reactedAt: {},
   }
+  return initMission(g0)
 }
 
 export function getUnit(game: Game, uid: string): Unit {
@@ -160,7 +162,7 @@ function startPhase(game: Game, phase: Phase, first: Side): Game {
 
 /** 굴림 대결 승자가 첫 라운드 선공 마커를 가진다 (8.1). goFirst: 이동 단계에 먼저 활성화할 쪽 */
 export function startFirstRound(game: Game, firstPlayer: Side, goFirst: Side = firstPlayer): Game {
-  const g = startPhase(game, 'movement', firstPlayer)
+  const g = missionRoundStart(startPhase(game, 'movement', firstPlayer))
   return advance({ ...g, turn: goFirst })
 }
 
@@ -173,7 +175,7 @@ export function pass(game: Game, side: Side): Game {
 /** 활성화를 마치고 차례를 넘긴다 */
 export function finishActivation(game: Game, uid: string): Game {
   const unit = getUnit(game, uid)
-  let g = updateUnit(game, uid, { activated: true })
+  let g = relicUpkeep(updateUnit(game, uid, { activated: true }))
   // 집행자의 의지: 공세 단계에 표지가 붙은 적이 활성화를 마치면 표지를 붙인 쪽이 아군 둘을 잇달아 활성화. 적이 활성화를 마치면 표지는 모두 치운다
   if (g.phase === 'assault') {
     const by = other(unit.side)
@@ -282,6 +284,8 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
   if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
   const r = routeLead(game, unit, models[0], route)
   if (!r.ok) return r
+  // 상대 영향권 안에서는 전개를 끝낼 수 없다 (8.3.3)
+  if (models.some((m) => inZone(game, other(unit.side), m, unit.base))) return { ok: false, ko: '상대 영향권 안에서는 전개를 끝낼 수 없어요 (8.3.3).', en: "Cannot end a Deploy inside the opponent's Zone of Influence (8.3.3)." }
   if ((route.kind === 'ambush' || route.kind === 'flank') && models.some((m) => nearEnemy(game, unit, m, AMBUSH_CLEAR)))
     return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }
   return checkPlacement(game, unit, models)
@@ -382,7 +386,8 @@ export interface MarkerResult {
  * 이 엔진은 대형을 유지할 때만 모형을 놓게 하므로 전장의 유닛은 늘 대형 유지 상태다.
  */
 export function resolveMarkers(game: Game): MarkerResult[] {
-  return game.config.markers.map((mk) => {
+  // 비활성·운반 중인 마커는 점령 판정을 하지 않는다 (임무 카드)
+  return game.config.markers.filter((mk) => markerLive(game, mk.n)).map((mk) => {
     const center = { id: -1, x: mk.x, y: mk.y }
     const contest = game.units
       .filter((u) => u.onField && alive(u) && !isFlying(u) && !isStructure(u) && !neverEngaged(u) && !isBurrowed(u))
@@ -424,7 +429,7 @@ export function scoreRound(game: Game, gained: Record<Side, number>, lines: { si
     const diff = gained[s] - lines.filter((l) => l.side === s).reduce((n, l) => n + l.vp, 0)
     if (diff !== 0) entries.push({ round, side: s, ko: '직접 입력', en: 'Entered by hand', vp: diff })
   }
-  let g: Game = { ...game, vp, vpLog: [...(game.vpLog ?? []), ...entries] }
+  let g: Game = afterMissionScore({ ...game, vp, vpLog: [...(game.vpLog ?? []), ...entries] })
   const wiped = (['A', 'B'] as Side[]).filter((s) => !g.units.some((u) => u.side === s && alive(u)))
   if (wiped.length === 1) {
     g = { ...g, vp: { ...g.vp, [other(wiped[0])]: g.vp[other(wiped[0])] + 10 }, vpLog: [...(g.vpLog ?? []), { round, side: other(wiped[0]), ko: '상대 병력 전멸', en: 'Opponent wiped out', vp: 10 }] }
@@ -487,7 +492,7 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
   // 점막 종양이 남는 카드 (살아 있는 조직 덩어리 등)
   const kept = (game.tokens ?? []).filter((t) => t.kind === 'creepTumor' && tumorsStay(game, t.side))
   const g = startPhase({ ...game, round: game.round + 1, units, cards, tokens: kept.length ? kept : undefined, comsat: undefined }, 'movement', first)
-  return { game: advance(g), rolloff }
+  return { game: advance(missionRoundStart(g, rng)), rolloff }
 }
 
 /* ───────── 무기 ───────── */
