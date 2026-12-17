@@ -53,6 +53,7 @@ for (const [i, j] of combos)
       missionId: pick(rng, MISSION_CARDS).id,
       deploymentId: pick(rng, BATTLEFIELD_CARDS).id,
       scale,
+      terrainSeed: Math.floor(rng() * 2 ** 31),
     }
     m.rosters.A.name = `${races[i].id}#${k + 1}a`
     m.rosters.B.name = `${races[j].id}#${k + 1}b`
