@@ -3174,3 +3174,22 @@ a.sim-settings-item:hover {
     align-self: start;
   }
 }
+
+/* 알림 속 능력 이름: 로스터 화면 키워드처럼 청록 글씨 + 밑줄, 누르면 카드 글 (알림은 body로 포털돼 .sim-app 밖) */
+.sim-term-link {
+  font: inherit;
+  line-height: inherit;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #2dd4bf;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (prefers-color-scheme: light) {
+  .sim-term-link {
+    color: #0d9488;
+  }
+}

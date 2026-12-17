@@ -93,7 +93,6 @@ import {
   type AttackRoll,
   type ChargeRoll,
   type Game,
-  type LogEntry,
   type Model,
   type PlaceKind,
   type DeployRoute,
@@ -132,6 +131,7 @@ import { useMediaQuery } from '../roster/useMediaQuery'
 import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
+import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
@@ -219,6 +219,7 @@ export function SimulatorApp() {
   /** 활성 능력을 써서 활성화가 시작된 유닛 (그 유닛이 행동을 마칠 때까지 다른 유닛은 못 고른다) */
   const [acting, setActing] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
+  const [termOpen, setTermOpen] = useState<TermHit | null>(null)
   /** 새 라운드 선공 굴림 대결 창 (승점이 같을 때) */
   const [roundRoll, setRoundRoll] = useState<{ A: [number, number]; B: [number, number]; first: Side; round: number } | null>(null)
   const [rolloff, setRolloff] = useState<{ A: [number, number]; B: [number, number]; rolling: boolean } | null>(null)
@@ -366,9 +367,12 @@ export function SimulatorApp() {
         // 방금 한 행동은 위쪽 알림으로 (AI 쪽 행동만. 둘 다 사람이면 양쪽 다)
         const aiGame = setup.ai.A || setup.ai.B
         if (r.lines.length && (!aiGame || (r.side && setup.ai[r.side]))) {
-          const txt = (l: { ko: string; en: string }) => (lang === 'en' ? l.en : l.ko)
+          // 능력 이름은 초록 밑줄: 누르면 그 능력의 카드 글
+          const terms = termIndex(game, lang)
+          const txt = (l: { ko: string; en: string }) => linkTerms(lang === 'en' ? l.en : l.ko, terms, setTermOpen)
           const lines = r.lines.slice(-4)
           showTopToast({
+            ms: 12000,
             lines: [
               <>
                 {r.side && <b style={{ color: (themeVars as Record<string, string>)[`--sim-${r.side}`] }}>{sideName(r.side)} · </b>}
@@ -2038,7 +2042,7 @@ export function SimulatorApp() {
           )
         }
       />
-      <UseToasts game={g} show={(side) => (setup.ai.A || setup.ai.B ? !!side && isAi(side) : true)} />
+      {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
       {cardBar}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} pick={rosterPick?.side === 'B' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'B' ? rosterPick.footer : undefined} />}
@@ -2461,7 +2465,7 @@ const REC_LABEL: Record<Recorder['status'], [string, string]> = {
   idle: ['', ''],
   saving: ['서버에 저장 중', 'Saving to server'],
   saved: ['서버에 저장됨', 'Saved to server'],
-  signedOut: ['로그인하면 서버에 저장돼요', 'Sign in to save to server'],
+  signedOut: ['', ''],
   error: ['서버 저장 실패 (다시 시도함)', 'Save failed (will retry)'],
 }
 
@@ -2474,7 +2478,7 @@ function Log({ game, rec }: { game: Game; rec: Recorder['status'] }) {
     <details className="sim-log">
       <summary className="sim-log-head">
         {t(`전체 기록 (${game.log.length})`, `Full log (${game.log.length})`)}
-        {rec !== 'idle' && <span className={`sim-rec sim-rec-${rec}`}>{t(...REC_LABEL[rec])}</span>}
+        {rec !== 'idle' && rec !== 'signedOut' && <span className={`sim-rec sim-rec-${rec}`}>{t(...REC_LABEL[rec])}</span>}
       </summary>
       {entries.map((e, i) => (
         <div key={i} className={`sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}>
@@ -2482,106 +2486,6 @@ function Log({ game, rec }: { game: Game; rec: Recorder['status'] }) {
         </div>
       ))}
     </details>
-  )
-}
-
-const USE_LABEL = { card: ['카드', 'Card'], ability: ['능력', 'Ability'], reaction: ['반응', 'Reaction'] } as const
-
-/** 기록 줄의 능력 이름으로 카드의 규칙 글을 찾는다 (자세히 볼 때) */
-function ruleTextOf(g: Game, name: string, lang: string): string | null {
-  const want = name.trim()
-  const pools = [...g.units.flatMap((u) => u.card.abilities), ...(['A', 'B'] as const).flatMap((sd) => (g.cards?.[sd] ?? []).flatMap((c) => c.card.cardAbilities))]
-  for (const a of pools) if (a.kind === 'rule' && (a.name.ko === want || a.name.en === want)) return lang === 'en' ? a.rule.en : a.rule.ko
-  return null
-}
-
-/**
- * 상대가 능력·카드·반응을 쓰면 화면 한쪽에 잠깐 알림: '유닛 · 능력' 이름만 보이고, 누르면 효과와 규칙 글이 펼쳐진다.
- * 기다리면 사라지고, 마우스를 올리거나 펼친 동안은 멈추고, ×로 바로 닫는다
- */
-const TOAST_MS = 12000
-interface UseToast {
-  id: number
-  e: LogEntry
-  left: number
-}
-function UseToasts({ game, show }: { game: Game; show: (side: Side | null) => boolean }) {
-  const t = useT()
-  const { lang } = useLang()
-  const [toasts, setToasts] = useState<UseToast[]>([])
-  const [paused, setPaused] = useState<number | null>(null)
-  const [open, setOpen] = useState<number | null>(null)
-  const seen = useRef<number | null>(null)
-  const seq = useRef(1)
-  // 새로 붙은 기록 줄 중 '사용' 줄만 알림으로
-  useEffect(() => {
-    const n = game.log.length
-    if (seen.current === null || n < seen.current) {
-      seen.current = n
-      return
-    }
-    const fresh = game.log.slice(seen.current).filter((e) => e.use && show(e.side))
-    seen.current = n
-    if (fresh.length) setToasts((x) => [...x, ...fresh.map((e) => ({ id: seq.current++, e, left: TOAST_MS }))].slice(-4))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.log.length])
-  // 시간 흐름: 마우스를 올린 알림은 멈춘다
-  useEffect(() => {
-    if (!toasts.length) return
-    const step = 200
-    const h = window.setInterval(() => {
-      setToasts((x) => x.map((o) => (o.id === paused || o.id === open ? o : { ...o, left: o.left - step })).filter((o) => o.left > 0))
-    }, step)
-    return () => window.clearInterval(h)
-  }, [toasts.length, paused, open])
-  if (!toasts.length) return null
-  return (
-    <div className="sim-toasts" aria-live="polite">
-      {toasts.map(({ id, e, left }) => {
-        // '카드: 출처 · 능력 (유닛) — 효과' → 머리말을 떼고 이름과 효과를 나눠 보인다
-        const text = (lang === 'en' ? e.en : e.ko).replace(/^[^:]{1,10}:\s*/, '')
-        const cut = text.indexOf(' — ')
-        const label = USE_LABEL[e.use!]
-        const name = cut < 0 ? text : text.slice(0, cut)
-        const isOpen = open === id
-        // '출처 · 능력 (유닛)' 또는 '유닛 · 능력': 가운뎃점 뒤가 능력 이름 (카드 줄은 끝의 유닛 괄호를 뗀다)
-        const abilityName = (name.split(' · ')[1] ?? name).replace(e.use === 'card' ? /\s*\([^()]*\)\s*$/ : /$^/, '')
-        const rule = isOpen ? ruleTextOf(game, abilityName, lang) : null
-        return (
-          <div
-            key={id}
-            className={`sim-toast sim-log-line ${e.side ? `sim-log-${e.side}` : ''} ${isOpen ? 'is-open' : ''}`}
-            role="button"
-            tabIndex={0}
-            aria-expanded={isOpen}
-            title={t('눌러서 자세히', 'Tap for details')}
-            onClick={(ev) => {
-              if ((ev.target as HTMLElement).closest('.sim-toast-x')) return
-              setOpen((o) => (o === id ? null : id))
-            }}
-            onKeyDown={(ev) => {
-              if (ev.key === 'Enter' || ev.key === ' ') {
-                ev.preventDefault()
-                setOpen((o) => (o === id ? null : id))
-              }
-            }}
-            onMouseEnter={() => setPaused(id)}
-            onMouseLeave={() => setPaused((p) => (p === id ? null : p))}
-          >
-            <div className="sim-use-top">
-              <span className={`sim-use-chip sim-use-${e.use}`}>{t(label[0], label[1])}</span>
-              <span className="sim-use-name">{name}</span>
-              <button type="button" className="sim-toast-x" aria-label={t('닫기', 'Close')} onClick={() => setToasts((x) => x.filter((o) => o.id !== id))}>
-                ×
-              </button>
-            </div>
-            {isOpen && cut >= 0 && <div className="sim-use-what">{text.slice(cut + 3)}</div>}
-            {isOpen && rule && <div className="sim-use-rule">{rule}</div>}
-            <div className="sim-toast-bar" style={{ width: `${(left / TOAST_MS) * 100}%` }} />
-          </div>
-        )
-      })}
-    </div>
   )
 }
 
