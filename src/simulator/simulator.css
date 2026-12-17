@@ -2668,6 +2668,8 @@
 .sim-board.sim-theme-koprulu {
   --sim-field: #efe6dc;
   --sim-grid: #e3d6c7;
+  /* 도로: 점선·투명도 없이 바탕과 비슷한 색 (사용자 2026-12-18) */
+  --sim-road: #e4d9cc;
 }
 .sim-board.sim-theme-aiur {
   --sim-field: #e7efe2;
@@ -2681,6 +2683,7 @@
   .sim-board.sim-theme-koprulu {
     --sim-field: #1d1814;
     --sim-grid: #2a221b;
+    --sim-road: #2a241f;
   }
   .sim-board.sim-theme-aiur {
     --sim-field: #121a14;
@@ -2692,10 +2695,8 @@
   }
 }
 .sim-road {
-  fill: rgba(120, 110, 100, 0.16);
-  stroke: rgba(150, 135, 120, 0.35);
-  stroke-width: 0.08;
-  stroke-dasharray: 0.6 0.4;
+  fill: var(--sim-road, #e4e6ea);
+  stroke: none;
 }
 .sim-terrain-ruin polygon {
   fill: #6e5a48;
@@ -2713,7 +2714,7 @@
   fill: #b08968;
 }
 .sim-preview-road {
-  fill: rgba(160, 140, 120, 0.22);
+  fill: #2a332a;
 }
 .sim-setup-theme {
   display: flex;
@@ -2723,6 +2724,23 @@
 .sim-setup-theme small {
   color: var(--text);
   font-size: 12px;
+}
+/* 잔해 부수기 대상 강조 */
+.sim-hl-terrain {
+  fill: rgba(250, 204, 21, 0.35);
+  stroke: #facc15;
+  stroke-width: 0.25;
+  stroke-linejoin: round;
+  pointer-events: none;
+  animation: sim-hl-terrain-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes sim-hl-terrain-pulse {
+  from {
+    stroke-opacity: 1;
+  }
+  to {
+    stroke-opacity: 0.4;
+  }
 }
 
 /* 새로 뜬 결정 카드: 한 번 반짝인다 */

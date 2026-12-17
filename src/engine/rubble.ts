@@ -97,8 +97,8 @@ export function rubbleLabel(u: Unit, shot: RubbleShot): Rule {
   const d = Math.max(0, Math.min(...u.models.map((m) => polyDist(m, shot.terrain.poly) - u.r)))
   const p = 1 - ((shot.hit - 1) / 6) ** shot.dice
   return {
-    ko: `잔해 부수기 (${d.toFixed(1)}″, ${shot.weapon.name.ko} ${shot.dice}개 ${shot.hit}+, ${Math.round(p * 100)}%)`,
-    en: `Smash rubble (${d.toFixed(1)}″, ${shot.weapon.name.en} ${shot.dice} dice ${shot.hit}+, ${Math.round(p * 100)}%)`,
+    ko: `${d.toFixed(1)}″ 거리 · ${shot.weapon.name.ko} ${shot.dice}개 ${shot.hit}+ · 부술 확률 ${Math.round(p * 100)}%`,
+    en: `${d.toFixed(1)}″ away · ${shot.weapon.name.en} ${shot.dice} dice ${shot.hit}+ · ${Math.round(p * 100)}% to destroy`,
   }
 }
 
