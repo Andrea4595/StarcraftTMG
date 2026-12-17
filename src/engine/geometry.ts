@@ -2,7 +2,7 @@
 import { creepSpeedBonus } from './zerg'
 import { voidPrisonSlow } from './protoss'
 import { cardSpeedBonus } from './cards'
-import { overlapsTerrain } from './terrain'
+import { overlapsTerrain, pathClear } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, type Base } from './shape'
@@ -74,6 +74,46 @@ export function withinCohesion(unit: Unit, lead: Model, m: Model): boolean {
   if (c + R - r <= cohesionOf(unit) + EPS) return true
   if (c + r - R > cohesionOf(unit) + EPS) return false
   return farthestFrom(m, unit.base, lead, unit.base) <= cohesionOf(unit) + EPS
+}
+
+const segDist = (a: Model, b: Model, p: Model) => {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const L = dx * dx + dy * dy
+  const t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0
+  return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y)
+}
+
+/**
+ * 대형 연결선 (4.4): 두 모형 사이 선이 지형(대표 모형이 못 지나는 곳)과 다른 유닛의 모형을 지나지 않는지.
+ * 교전 중인 적 모형은 지나도 된다. 공중 유닛은 모두 무시한다
+ */
+export function linkClear(game: Game, unit: Unit, a: Model, b: Model): boolean {
+  if (isFlying(unit)) return true
+  if (!pathClear(game, unit, a, b)) return false
+  const engaged = new Set(engagedWith(game, unit).map((e) => e.uid))
+  for (const o of game.units) {
+    if (o.uid === unit.uid || !o.onField || !alive(o) || engaged.has(o.uid)) continue
+    for (const n of o.models) if (n !== a && n !== b && segDist(a, b, n) < Math.min(o.base.a, o.base.b) - 0.02) return false
+  }
+  return true
+}
+
+/** 모든 모형이 같은 유닛 모형을 거쳐 대표 모형(models[0])까지 연결선을 그을 수 있는지 */
+export function coherencyLinked(game: Game, unit: Unit, models: Model[]): boolean {
+  if (models.length < 2 || isFlying(unit)) return true
+  const reached = [models[0]]
+  const left = models.slice(1)
+  for (let grew = true; grew && left.length; ) {
+    grew = false
+    for (let i = left.length - 1; i >= 0; i--)
+      if (reached.some((r) => linkClear(game, unit, r, left[i]))) {
+        reached.push(left[i])
+        left.splice(i, 1)
+        grew = true
+      }
+  }
+  return left.length === 0
 }
 
 export function inCoherency(unit: Unit, models: Model[] = unit.models): boolean {
@@ -242,6 +282,7 @@ export function checkPlacement(game: Game, unit: Unit, models: Model[], allowEng
   for (const m of models) if (!onBoard(game, m, unit.base)) return { ok: false, ko: '모형이 판 밖으로 나가요.', en: 'A model would be off the table.' }
   if (!inCoherency(unit, models)) return { ok: false, ko: '대형을 유지할 수 없어요.', en: 'Coherency would break.' }
   if (models.some((m) => overlapsTerrain(game, unit, m))) return { ok: false, ko: '지나갈 수 없는 지형(크기 2 이상) 위에는 놓을 수 없어요.', en: 'Cannot be set on impassable terrain (Size 2+).' }
+  if (!coherencyLinked(game, unit, models)) return { ok: false, ko: '대형 연결선이 지형이나 다른 유닛 모형에 막혀요 (4.4).', en: 'A Coherency Link would pass through terrain or another unit (4.4).' }
   for (let i = 0; i < models.length; i++)
     for (let j = i + 1; j < models.length; j++)
       if (baseDist(models[i], unit.base, models[j], unit.base) < -CONTACT) return { ok: false, ko: '같은 유닛 모형끼리 베이스가 겹쳐요.', en: 'Bases of the same unit would overlap.' }
@@ -456,6 +497,8 @@ export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model
   const far = (n: Model, nb: Base, d: number) => Math.hypot(m.x - n.x, m.y - n.y) - R - boundR(nb) >= d
   if (placed.some((p) => !far(p, unit.base, 0) && baseDist(p, unit.base, m, unit.base) < -CONTACT)) return { ok: false, ko: '같은 유닛 모형과 베이스가 겹쳐요.', en: 'Overlaps a model of the same unit.' }
   if (overlapsTerrain(game, unit, m)) return { ok: false, ko: '지나갈 수 없는 지형(크기 2 이상) 위에는 놓을 수 없어요.', en: 'Cannot be set on impassable terrain (Size 2+).' }
+  if (placed.length && !placed.some((p) => linkClear(game, unit, p, m)))
+    return { ok: false, ko: '대형 연결선이 지형이나 다른 유닛 모형에 막혀요 (4.4).', en: 'Coherency Link blocked by terrain or another unit (4.4).' }
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o)) continue
     for (const n of o.models) {
@@ -513,7 +556,7 @@ export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: 
       if (out.length >= unit.models.length) break
       const m = { id: unit.models[out.length].id, x: sp.x, y: sp.y, rot: lead.rot }
       if (out.some((o) => sameBaseOverlap(unit.base, o, m))) continue
-      if (checkModelSpot(game, unit, [], m).ok) out.push(m)
+      if (checkModelSpot(game, unit, [], m).ok && out.some((p) => linkClear(game, unit, p, m))) out.push(m)
     }
     if (out.length >= unit.models.length) return out
   }
