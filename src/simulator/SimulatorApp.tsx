@@ -123,6 +123,7 @@ import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
 import { Choice, DecisionCard } from './Decision'
 import { AiSpeedControl } from './recentAction'
+import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
 import { showTopToast } from '../components/TopToast'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
@@ -200,6 +201,8 @@ export function SimulatorApp() {
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [cardsOpen, setCardsOpen] = useState<Side | null>(null)
   const [rosterOpen, setRosterOpen] = useState(false)
+  /** 게임 중 임무·전장 카드 보기 */
+  const [scenarioOpen, setScenarioOpen] = useState<ScenarioDetail | null>(null)
   /** 사람이 비용을 낼 카드를 고르는 중: 능력(o) 또는 반응(react) */
   const [paying, setPaying] = useState<{ side: Side; cost: number; except?: string; what: string; go: (keys: string[]) => void; cancel?: () => void } | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
@@ -906,6 +909,16 @@ export function SimulatorApp() {
               {t('로스터 보기', 'Rosters')}
             </button>
           )}
+          {g.config.mission.id && (
+            <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}>
+              {t('임무', 'Mission')} · {localize(g.config.mission.name)}
+            </button>
+          )}
+          {g.config.deployment && (
+            <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}>
+              {t('전장', 'Deployment')} · {localize(g.config.deployment.name)}
+            </button>
+          )}
           {hasCards && <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>}
           {(['A', 'B'] as const).map((s) =>
             g.cards?.[s].length ? (
@@ -939,6 +952,14 @@ export function SimulatorApp() {
                 </li>
               ))}
           </ul>
+        )}
+        {scenarioOpen && (
+          <ScenarioDetailModal
+            detail={scenarioOpen}
+            scale={setup.scale}
+            myColor={setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined}
+            onClose={() => setScenarioOpen(null)}
+          />
         )}
         {rosterOpen && !sideRosters && (
           <RosterViewModal
