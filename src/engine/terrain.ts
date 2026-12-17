@@ -167,7 +167,7 @@ const hasRule = (u: Unit, id: string) => u.card.abilities.some((a) => a.kind ===
 const raptor = (u: Unit) => hasRule(u, 'Raptor Strain')
 /** 이 유닛에게 지나갈 수 없는 지형인지 */
 export const blocksUnit = (t: Terrain, u: Unit) => blocksMove(t) && !(raptor(u) && t.size <= 4)
-/** 대형 (LARGE): 대표 모형은 폭 3″보다 좁은 틈을 지나갈 수 없다 */
+/** 거대 (LARGE): 대표 모형은 폭 3″보다 좁은 틈을 지나갈 수 없다 */
 export const LARGE_GAP = 3
 
 /** 모형 베이스가 지나갈 수 없는 지형과 겹치는지 (공중 유닛도 겹쳐서 끝날 수는 없다) */
@@ -187,11 +187,11 @@ export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
 
 /**
  * 지형마다 대표 모형 중심이 떨어져야 하는 거리. 보통은 베이스 반지름.
- * 대형은 틈 폭 3″의 절반(1.5″)까지 떨어져야 한다. 다만 이미 그보다 가까이 있던(또는 그만큼 가까이 끝나는) 지형은 그 거리까지만
+ * 거대는 틈 폭 3″의 절반(1.5″)까지 떨어져야 한다. 다만 이미 그보다 가까이 있던(또는 그만큼 가까이 끝나는) 지형은 그 거리까지만
  */
 function clearances(g: Game, unit: Unit, from: Pt, to: Pt): Map<Terrain, number> {
   const r = Math.min(unit.base.a, unit.base.b)
-  // 틈 통과 (4.6): 크기 3 이상(또는 대형)은 3″, 나머지는 1″ 넘는 틈만
+  // 틈 통과 (4.6): 크기 3 이상(또는 거대)은 3″, 나머지는 1″ 넘는 틈만
   const gap = hasRule(unit, 'Large') || (unit.card.stat.siz ?? 1) >= 3 ? LARGE_GAP : 1
   const out = new Map<Terrain, number>()
   const on = standOn(g, from)
