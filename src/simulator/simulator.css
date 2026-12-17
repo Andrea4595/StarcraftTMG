@@ -2724,3 +2724,15 @@
   color: var(--text);
   font-size: 12px;
 }
+
+/* 새로 뜬 결정 카드: 한 번 반짝인다 */
+.sim-decision.sim-flash {
+  animation: sim-flash 0.9s ease-out;
+}
+@keyframes sim-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sim-ok) 70%, transparent); background: color-mix(in srgb, var(--sim-ok) 18%, var(--bg, transparent)); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-decision.sim-flash { animation: none; }
+}
