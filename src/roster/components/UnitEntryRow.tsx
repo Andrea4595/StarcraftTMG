@@ -124,7 +124,7 @@ export function UnitEntryRow({
                 aria-label={t('유닛 상세', 'Unit details')}
                 title={t('유닛 상세', 'Unit details')}
               >
-                <Search size={15} strokeWidth={2.4} aria-hidden="true" />
+                <Search size={13} strokeWidth={2.4} aria-hidden="true" />
               </button>
               <button type="button" className="roster-entry-name roster-entry-name-btn" onClick={onShowDetail}>
                 {localize(unit.name)}

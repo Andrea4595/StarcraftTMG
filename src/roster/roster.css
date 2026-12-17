@@ -944,7 +944,7 @@ button.roster-slot-pill:hover {
   margin-right: -2px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: 7px;
   background: var(--bg);
   color: var(--accent);
   cursor: pointer;
