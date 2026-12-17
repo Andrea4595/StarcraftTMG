@@ -33,7 +33,7 @@ import {
   within,
   type ActiveHandler,
 } from './abilities'
-import type { AttackRoll, Game, Model, Token, Unit } from './types'
+import type { AttackRoll, Game, Model, Side, Token, Unit } from './types'
 
 type Pt = { x: number; y: number }
 const TB = { a: TOKEN_R, b: TOKEN_R }
@@ -48,6 +48,47 @@ export function onCreep(game: Game, u: Unit): boolean {
   if (!u.onField || !alive(u) || isFlying(u) || !isZerg(u)) return false
   if ((game.tokens ?? []).some((t) => t.kind === 'creepTumor' && u.models.some((m) => baseDist(m, u.base, t, TB) <= 6 + 1e-6))) return true
   return game.units.some((s) => s.onField && alive(s) && hasAbility(s, 'Source of Creep') && unitDist(s, u) <= 6 + 1e-6)
+}
+
+/** 점막 위인 점 (점막 종양 6″ 안, 토큰 반지름 포함) */
+export function creepAt(game: Game, p: Pt, side?: Side): boolean {
+  if ((game.tokens ?? []).some((t) => t.kind === 'creepTumor' && (!side || t.side === side) && Math.hypot(p.x - t.x, p.y - t.y) <= 6 + TOKEN_R)) return true
+  return game.units.some((s) => (!side || s.side === side) && s.onField && alive(s) && hasAbility(s, 'Source of Creep') && s.models.some((m) => Math.hypot(p.x - m.x, p.y - m.y) <= 6 + s.r))
+}
+
+/** 전장 중 점막이 덮은 비율 (1″ 격자) */
+export function creepCoverage(game: Game, side?: Side): number {
+  const { w, h } = game.config.board
+  let n = 0
+  let k = 0
+  for (let x = 0.5; x < w; x += 1)
+    for (let y = 0.5; y < h; y += 1) {
+      n++
+      if (creepAt(game, { x, y }, side)) k++
+    }
+  return n ? k / n : 0
+}
+
+/**
+ * 이 자리에 점막 종양을 놓으면 새로 덮이는 넓이 (제곱인치, 2″ 격자로 어림)와 그중 앞쪽(마커·적 쪽) 가치.
+ * 점막은 넓게, 그리고 싸울 곳(마커·적)으로 퍼뜨리는 게 좋다 (사용자 2026-12-17)
+ */
+export function creepGain(game: Game, side: Side, p: Pt): number {
+  const { w, h } = game.config.board
+  const marks = game.config.markers
+  const foes = game.units.filter((u) => u.side !== side && u.onField && alive(u))
+  let gain = 0
+  for (let dx = -6; dx <= 6; dx += 2)
+    for (let dy = -6; dy <= 6; dy += 2) {
+      const q = { x: p.x + dx, y: p.y + dy }
+      if (q.x < 0 || q.y < 0 || q.x > w || q.y > h || Math.hypot(dx, dy) > 6) continue
+      if (creepAt(game, q)) continue
+      // 마커·적에 가까운 칸일수록 더 쳐준다
+      const dm = Math.min(99, ...marks.map((m) => Math.hypot(m.x - q.x, m.y - q.y)))
+      const de = Math.min(99, ...foes.map((u) => Math.hypot(u.models[0].x - q.x, u.models[0].y - q.y)))
+      gain += 4 * (1 + (dm < 6 ? 1 : 0) + (de < 12 ? 0.5 : 0))
+    }
+  return gain
 }
 
 /** 점막 근처 (살아남은 군단을 위해!: 점막 생성원이나 점막 종양 6″ 안) — 저그가 아닌 유닛에도 잰다 */
@@ -518,12 +559,20 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
   'Leaping Strike': (g, u) =>
     isEngaged(g, u) ? [] : [{ summary: { ko: '배치(6)', en: 'PLACE (6)' }, weight: threatNear(g, u, 12) ? 1.1 : 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 6 } }],
   'Spawn Creep Tumor': (g, u) => {
-    const spot = contactSpot(g, u)
-    if (!spot) return []
+    // 베이스 접촉 자리 중 새로 덮는 점막이 가장 넓은 쪽 (기존 점막과 겹치면 거의 안 쓴다)
+    const m = u.models[0]
+    const spots = [0, 1, 2, 3, 4, 5, 6, 7]
+      .map((k) => contactSpot(g, u, { x: m.x + Math.cos((k * Math.PI) / 4) * 3, y: m.y + Math.sin((k * Math.PI) / 4) * 3 }))
+      .filter((p): p is Pt => !!p)
+    if (!spots.length) return []
+    const best = spots.map((p) => ({ p, gain: creepGain(g, u.side, p) })).sort((a, b) => b.gain - a.gain)[0]
+    const spot = best.p
+    // 반지름 6″ 원 넓이 약 113: 절반 넘게 새로 덮으면 1 안팎
+    const weight = best.gain < 20 ? 0.03 : Math.min(2.2, 0.2 + best.gain / 60)
     return [
       {
         summary: { ko: '베이스에 닿게 점막 종양 토큰', en: 'Set a Creep Tumor token in base contact' },
-        weight: onCreep(g, u) ? 0.15 : 0.7,
+        weight,
         apply: (g0: Game) => addToken(g0, { kind: 'creepTumor', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
       },
     ]

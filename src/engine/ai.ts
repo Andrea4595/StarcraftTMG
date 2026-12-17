@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { engineRng } from './rng'
-import { isBurrowed } from './zerg'
+import { creepAt, creepGain, isBurrowed, isZerg } from './zerg'
 import { markerLive, missionActions } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -178,10 +178,22 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
   return s
 }
 
+/**
+ * 점막 (사용자 2026-12-17: 점막은 최대한 넓게 퍼뜨리고 그 이점을 최대한 얻는다).
+ * 점막 종양을 놓을 수 있는 유닛(여왕)은 새로 덮을 넓이가 큰 자리(점막 끝, 싸울 곳 쪽)로, 다른 저그 지상 유닛은 점막 위로.
+ */
+function creepScore(game: Game, unit: Unit, models: Model[]): number {
+  if (!isZerg(unit) || isFlying(unit)) return 0
+  let s = models.some((m) => creepAt(game, m)) ? 0.4 : 0
+  const spreads = unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Spawn Creep Tumor') && !unit.activesUsed?.includes('Spawn Creep Tumor')
+  if (spreads) s += Math.min(1.5, creepGain(game, unit.side, models[0]) / 80)
+  return s
+}
+
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
-  let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models)
+  let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
     const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 : 0)))))

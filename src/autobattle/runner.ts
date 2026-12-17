@@ -4,11 +4,11 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { defaultTerrain, newGame, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { alive, creepCoverage, defaultTerrain, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
-import type { BattleTrace, TraceBlock, TraceCardRound, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
+import type { BattleTrace, TraceBlock, TraceCardRound, TraceCreepRound, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
 import { findBlocks } from './blocking'
 import { traceUnit } from './fromRecord'
 
@@ -90,6 +90,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     const markers: TraceMarkerRound[] = []
     const blocks: TraceBlock[] = []
     const cardRounds: TraceCardRound[] = []
+    const creepRounds: TraceCreepRound[] = []
     let prevGame: Game | null = null
     // 라운드가 끝날 때(다음 라운드로 넘어가기 직전 상태) 남은 자원
     const cardsAtEnd = (g: Game) => {
@@ -98,6 +99,15 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         const cs = g.cards?.[side] ?? []
         const total = cs.reduce((n, c) => n + c.card.resource, 0)
         if (total > 0) cardRounds.push({ round: g.round, side, total, unused: resourcesReady(g, side) })
+        const zergs = g.units.filter((u) => u.side === side && isZerg(u) && u.onField && alive(u) && !isFlying(u))
+        if (zergs.length)
+          creepRounds.push({
+            round: g.round,
+            side,
+            coverage: creepCoverage(g),
+            onCreep: zergs.filter((u) => onCreep(g, u)).length / zergs.length,
+            tumors: (g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === side).length,
+          })
       }
     }
     const blockSeen = new Set<string>()
@@ -235,6 +245,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       markers,
       blocks,
       cardRounds,
+      creepRounds,
       vp,
       vpLog: end.vpLog?.map((v) => ({ round: v.round, side: v.side, vp: v.vp, en: v.en })),
       winner: vp.A === vp.B ? null : vp.A > vp.B ? 'A' : 'B',

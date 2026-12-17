@@ -115,6 +115,15 @@ export interface TraceCardRound {
   unused: number
 }
 
+/** 라운드 끝 점막 (저그 쪽만): 전장 중 덮은 비율, 전장의 저그 지상 유닛 중 점막 위 비율 */
+export interface TraceCreepRound {
+  round: number
+  side: Side
+  coverage: number
+  onCreep: number
+  tumors: number
+}
+
 export interface BattleTrace {
   id: string
   /** 같은 판을 다시 돌릴 때 쓰는 시드 (자동 대전만) */
@@ -132,6 +141,7 @@ export interface BattleTrace {
   markers?: TraceMarkerRound[]
   blocks?: TraceBlock[]
   cardRounds?: TraceCardRound[]
+  creepRounds?: TraceCreepRound[]
   /** 공격 기록으로 설명되지 않는 모형 손실 수 (폭풍·직접 피해 등, 지표에 안 잡힘) */
   lostOther?: number
   vp: Record<Side, number>

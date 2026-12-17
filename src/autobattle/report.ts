@@ -134,6 +134,11 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
     const all = cards.reduce((n, c) => ({ total: n.total + c.total, unused: n.unused + c.unused, rounds: n.rounds + c.rounds, spentAll: n.spentAll + c.spentAll }), { total: 0, unused: 0, rounds: 0, spentAll: 0 })
     lines.push(`전술 카드 활용: 라운드 끝에 남긴 자원 ${pct(all.unused / Math.max(1, all.total))} (다 쓴 라운드 ${pct(all.spentAll / Math.max(1, all.rounds))}). ${cards.map((c) => `${c.race} ${pct(c.unused / Math.max(1, c.total))}`).join(' · ')}`, '')
   }
+  const creep = traces.flatMap((t) => t.creepRounds ?? [])
+  if (creep.length) {
+    const avg = (f: (c: (typeof creep)[number]) => number) => creep.reduce((n, c) => n + f(c), 0) / creep.length
+    lines.push(`점막 (저그, 라운드 끝 평균): 전장 ${pct(avg((c) => c.coverage))} 덮음, 점막 종양 ${avg((c) => c.tumors).toFixed(1)}개, 지상 저그 유닛 ${pct(avg((c) => c.onCreep))}가 점막 위.`, '')
+  }
   lines.push('## 특이사항', '')
   top.forEach((x, i) => {
     const tag = x.kind === 'ai' ? '[AI 운용]' : '[유닛]'
