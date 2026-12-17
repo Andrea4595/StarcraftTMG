@@ -82,7 +82,7 @@ async function listFeedback(all) {
     if (!all && (f.status === 'done' || f.status === 'declined')) continue
     const who = f.anonymous ? '익명' : f.authorName || f.uid
     const unanswered = !f.anonymous && (!f.lastAdminAt || f.lastActivityAt > f.lastAdminAt) ? ' *답변 필요' : ''
-    console.log(`${f.id}  [${f.category}/${f.status}] ${fmt(f.createdAt)}  ${who}${unanswered}`)
+    console.log(`${f.id}  [${f.source ?? 'app'} ${f.category}/${f.status}] ${fmt(f.createdAt)}  ${who}${unanswered}${f.context ? '  (게임 상황 첨부)' : ''}`)
     console.log(`  ${f.text.replace(/\s+/g, ' ').slice(0, 120)}${f.images?.length ? `  (이미지 ${f.images.length})` : ''}`)
   }
 }
@@ -91,6 +91,14 @@ async function show(id) {
   const f = docToObj(await api(`/feedback/${id}`))
   console.log(`[${f.category}/${f.status}] ${f.anonymous ? '익명' : `${f.authorName} (${f.uid})`}  ${fmt(f.createdAt)}`)
   console.log(`UA: ${f.ua}`)
+  console.log(`보낸 곳: ${f.source ?? 'app'}`)
+  if (f.context) {
+    // 시뮬레이터 제보: 보낸 순간의 게임 상황 (JSON). 길어서 파일로 남긴다
+    const file = `/tmp/feedback-${id}-context.json`
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(file, f.context)
+    console.log(`게임 상황: ${file} (${f.context.length}자)`)
+  }
   console.log(`\n${f.text}`)
   for (const img of f.images ?? []) console.log(`  이미지: ${img.url}`)
   const msgs = await api(`/feedback/${id}/messages?orderBy=createdAt&pageSize=300`)
