@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { PhaseBadge } from '../components/card/PhaseBadge'
+import { abilityTypeTone } from '../roster/components/AbilityChipsRow'
 import type { Game, Side } from '../engine'
 import type { RaceData, Roster, RosterUnitEntry } from '../types'
 import { useLocalize, useT } from '../LangContext'
@@ -86,6 +89,32 @@ function Pane({ race, roster, color, uidOf, pick }: { race: RaceData; roster: Ro
     btns?.forEach((b, i) => b.classList.toggle('sim-pickable', !!pickable[i]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
+  // 고른 업그레이드의 능력마다 단계 아이콘 (발동형 파랑·지속형 초록·반응형 노랑): 이름 옆 칸을 만들어 거기에 그린다
+  const [slots, setSlots] = useState<HTMLElement[]>([])
+  const upKey = order.map((e) => e.upgradeIndexes.join('.')).join('|')
+  useEffect(() => {
+    const btns = Array.from(unitsRef.current?.querySelectorAll<HTMLElement>('.game-ref-grid-btn') ?? [])
+    setSlots(
+      btns.map((b) => {
+        const name = b.querySelector('.game-ref-grid-btn-name') ?? b
+        let el = name.querySelector<HTMLElement>(':scope > .sim-up-icons')
+        if (!el) {
+          el = document.createElement('span')
+          el.className = 'sim-up-icons'
+          name.appendChild(el)
+        }
+        return el
+      }),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upKey, order.length])
+  const upIcons = order.map((e) => {
+    const unit = findUnit(race, e.unitId)
+    return (e.upgradeIndexes ?? []).flatMap((i) => {
+      const a = unit?.upgrades[i]?.ability
+      return a && a.kind === 'rule' ? [a] : []
+    })
+  })
   const open = (target: StatusJumpTarget) => {
     const uid = target.kind === 'unit' ? uidOf?.[target.entryId] : undefined
     if (pick && uid && pick.uids.includes(uid)) return pick.onPick(uid)
@@ -124,6 +153,15 @@ function Pane({ race, roster, color, uidOf, pick }: { race: RaceData; roster: Ro
           <SupplySummary race={race} roster={roster} />
         </div>
         <UnitButtonGrid race={race} roster={roster} onOpen={open} />
+        {slots.map((el, i) =>
+          upIcons[i]?.length
+            ? createPortal(
+                upIcons[i].map((a, k) => <PhaseBadge key={k} phase={a.phase} tone={abilityTypeTone(a)} />),
+                el,
+                `up${i}`,
+              )
+            : null,
+        )}
       </section>
       {hasCards && (
         <section className="game-ref-cards-area">

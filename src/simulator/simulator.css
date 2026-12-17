@@ -8,6 +8,7 @@
   --sim-grid: #dde1e7;
   --sim-tray: #e5e7eb;
   --sim-base: #f8fafc;
+  --sim-specialist: #d99a0b;
   --sim-gun: #334155;
   --text-dim: var(--text);
   max-width: 1280px;
@@ -29,6 +30,7 @@
     --sim-grid: #20232b;
     --sim-tray: #101116;
     --sim-base: #0d0e12;
+    --sim-specialist: #facc15;
     --sim-gun: #e5e7eb;
   }
 }
@@ -3268,4 +3270,22 @@ a.sim-settings-item:hover {
 .sim-phase .card-phase-icon {
   --phase-tone-color: currentColor;
   height: 13px;
+}
+
+/* 유닛 칸: 고른 업그레이드 능력의 단계 아이콘 (이름 옆) */
+.sim-up-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: -1px;
+}
+.sim-up-icons:empty {
+  display: none;
+}
+.sim-up-icons .card-phase-icon {
+  height: 12px;
+}
+.sim-up-icons .card-phase-any {
+  font-size: 11px;
 }
