@@ -276,6 +276,24 @@
   fill: #fff;
 }
 
+.sim-hover-path {
+  fill: none;
+  stroke-width: 0.12;
+  stroke-dasharray: 0.35 0.25;
+  stroke-linejoin: round;
+}
+.sim-hover.is-ok .sim-hover-path { stroke: #3fb68b; }
+.sim-hover.is-bad .sim-hover-path { stroke: #e5484d; }
+.sim-hover-label {
+  font-size: 0.7px;
+  font-weight: 800;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.7);
+  stroke-width: 0.18px;
+}
+.sim-hover.is-ok .sim-hover-label { fill: #3fb68b; }
+.sim-hover.is-bad .sim-hover-label { fill: #ff8a8f; }
+
 .sim-status rect {
   stroke: rgba(0, 0, 0, 0.45);
   stroke-width: 0.06px;
