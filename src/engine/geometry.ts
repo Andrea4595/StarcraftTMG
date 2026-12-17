@@ -49,6 +49,8 @@ export const speedOf = (u: Unit, game?: Game) => {
 /** 강화·약화 합계. 값 특성(속도)은 강화 +, 약화 -. 목표 수치(명중·방어)는 호출하는 쪽에서 부호를 바꾼다 */
 export const modOf = (u: Unit, stat: 'spd' | 'hit' | 'arm' | 'rng') => (u.mods ?? []).filter((m) => m.stat === stat).reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
 /** 수평 대형 거리 (4.4): 기본 3″, 분대(Squadron) 능력이 있으면 4″ */
+/** 속도가 없는 유닛 (부패주둥이 같은 생체 구조물): 전개만 하고 이동·질주·이탈·돌격은 못 한다 */
+export const immobile = (u: Unit) => !u.card.stat.spd
 export const cohesionOf = (u: Unit) => u.card.stat.spd?.cohesion ?? 3
 
 /** 교전 중인 적 유닛. 공중 유닛은 교전 중이 될 수 없다 (8.8) */

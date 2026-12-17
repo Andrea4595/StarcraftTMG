@@ -23,6 +23,7 @@ import {
   eligibleUnits,
   engagedWith,
   getUnit,
+  immobile,
   impactOf,
   isEngaged,
   modelsInRange,
@@ -726,6 +727,8 @@ export function SimulatorApp() {
     const burrowed = isBurrowed(sel)
     const burrowWhy = t('잠복 중에는 이동·질주·이탈·위치 사수만 해요.', 'While BURROWED: only Move, Run, Disengage and Hold.')
     const siegeWhy = t('공성 모드에서는 이동·이탈·질주·돌격을 못 해요.', 'No Move/Disengage/Run/Charge in Siege Mode.')
+    const still = immobile(sel)
+    const stillWhy = t('속도가 없는 구조물이라 움직일 수 없어요.', 'A structure with no Speed cannot move.')
     const abilityBtns = activeOptions(g, sel.uid).map((o) => (
       <Choice
         key={o.id}
@@ -757,8 +760,8 @@ export function SimulatorApp() {
         ))
       return withAbilities(
         engaged
-          ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege, siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
-          : [btn(t('이동', 'Move'), { kind: 'move' }, siege, siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')],
+          ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
+          : [btn(t('이동', 'Move'), { kind: 'move' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')],
       )
     }
     if (sidearm?.uid === sel.uid) {
@@ -792,8 +795,8 @@ export function SimulatorApp() {
       const canCharge = !siege && !burrowed && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
       return withAbilities([
         ...shots,
-        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
-        btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege, siege ? siegeWhy : undefined),
+        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
+        btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege || still, still ? stillWhy : siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
         ...missionActions(g, sel).map((a) => (

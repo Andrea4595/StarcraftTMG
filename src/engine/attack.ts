@@ -12,6 +12,7 @@ import {
   chargePlacement,
   engagedWith,
   hasTag,
+  immobile,
   isEngaged,
   meleeAttackers,
   modOf,
@@ -106,6 +107,7 @@ export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, ba
 
 /** 돌격할 수 없는 이유. 할 수 있으면 null (8.7.7 1단계) */
 export function chargeProblem(game: Game, unit: Unit, target: Unit): { ko: string; en: string } | null {
+  if (immobile(unit)) return { ko: '속도가 없는 유닛은 돌격할 수 없어요.', en: 'A unit with no Speed cannot Charge.' }
   if (unit.disengaged) return { ko: '이번 라운드에 이탈해서 돌격할 수 없어요.', en: 'Disengaged this round: no Charge.' }
   // 번개 질주: 두 번째 돌격은 교전 중이어도 되고, 처음 대상과는 다른 적에게
   const dashing = hasFlag(unit, 'dashing')
