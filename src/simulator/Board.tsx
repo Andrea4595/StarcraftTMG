@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit } from '../engine'
+import { routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -150,21 +150,27 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
  * 모형 자리가 바뀌면 순간이동하지 않고 앞 자리에서 새 자리로 미끄러져 가게 한다.
  * 이동·질주·돌격·대열 정비·전개(예비 병력 칸 → 판)·이탈 모두 같은 방식.
  */
-function Moving({ x, y, children }: { x: number; y: number; children: React.ReactNode }) {
+function Moving({ x, y, path, children }: { x: number; y: number; path?: (from: Pt, to: Pt) => Pt[]; children: React.ReactNode }) {
   const ref = useRef<SVGGElement>(null)
   const prev = useRef({ x, y })
   useLayoutEffect(() => {
-    const { x: px, y: py } = prev.current
+    const from = prev.current
     prev.current = { x, y }
-    const dx = px - x
-    const dy = py - y
-    const d = Math.hypot(dx, dy)
+    const d = Math.hypot(from.x - x, from.y - y)
     if (d < 0.01 || !ref.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    ref.current.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0px, 0px)' }], {
-      duration: Math.min(900, 250 + d * 60),
-      easing: 'ease-in-out',
+    // 벽에 막힌 이동은 돌아간 길을 따라 그린다
+    const pts = path?.(from, { x, y }) ?? [from, { x, y }]
+    const last = pts[pts.length - 1]
+    const route = Math.hypot(last.x - x, last.y - y) < 0.01 ? pts : [...pts, { x, y }]
+    const lens = route.slice(1).map((b, k) => Math.hypot(b.x - route[k].x, b.y - route[k].y))
+    const total = lens.reduce((n, l) => n + l, 0) || 1
+    let acc = 0
+    const frames = route.map((p, k) => {
+      if (k > 0) acc += lens[k - 1]
+      return { transform: `translate(${p.x - x}px, ${p.y - y}px)`, offset: acc / total }
     })
-  }, [x, y])
+    ref.current.animate(frames, { duration: Math.min(1400, 250 + total * 60), easing: 'ease-in-out' })
+  }, [x, y, path])
   return <g ref={ref}>{children}</g>
 }
 
@@ -402,7 +408,7 @@ export function Board({
           >
             {(isSel || canTarget) && models.map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
-              <Moving key={m.id} x={m.x} y={m.y}>
+              <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => routeToward(game, u, a, b) : undefined}>
                 <ModelGlyph unit={u} m={m} dim={targeting ? !canTarget && !isSel : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
               </Moving>
             ))}
