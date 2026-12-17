@@ -16,6 +16,7 @@ import {
   speedOf,
 } from './geometry'
 import { d6, getUnit, updateUnit, weaponCanTarget } from './game'
+import { armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
@@ -69,10 +70,14 @@ export function modelsInRange(attacker: Unit, target: Unit, weapon: WeaponProfil
 }
 
 /** 원거리 공격 대상이 될 수 없는 이유. 될 수 있으면 null (8.7.3 1단계) */
-export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile): { ko: string; en: string } | null {
+export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile): { ko: string; en: string } | null {
   if (!target.onField || !alive(target)) return { ko: '전장에 없어요.', en: 'Not on the battlefield.' }
   if (attacker.disengaged) return { ko: '이번 라운드에 이탈해서 원거리 공격을 할 수 없어요.', en: 'Disengaged this round: no Ranged Attack.' }
+  const weapon = effectiveWeapon(game, attacker, target, baseWeapon).weapon
   if (!weaponCanTarget(weapon, target)) return { ko: '무기의 대상 특성과 맞지 않아요.', en: "Doesn't match the weapon's Target." }
+  const over = targetingOverride(game, attacker, target, weapon)
+  if (over && !over.ok) return over
+  if (over?.ok) return modelsInRange(attacker, target, weapon) === 0 ? { ko: '사거리 밖이에요.', en: 'Out of range.' } : null
   const engagedEnemies = engagedWith(game, attacker)
   if (engagedEnemies.length > 0 && hasKeyword(weapon, 'BULKY')) return { ko: '중화기 무기는 교전 중에 쏠 수 없어요.', en: 'BULKY: cannot fire while Engaged.' }
   if (engagedEnemies.length > 0 && !engagedEnemies.some((e) => e.uid === target.uid))
@@ -133,7 +138,11 @@ type RollHead = Omit<AttackRoll, 'armTarget' | 'defDice' | 'evade' | 'evadeReaso
 function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: AttackMods = {}): AttackRoll {
   // 방어 약화(예: 부식성 산)는 방어 수치를 올린다
   const armBase = parseTarget(target.card.stat.arm) ?? 7
-  const armTarget = armBase >= 7 ? 7 : Math.min(6, armBase - modOf(target, 'arm'))
+  const armBonus = armourBonus(game, target)
+  const armTarget = armBase >= 7 ? 7 : Math.max(2, Math.min(6, armBase - modOf(target, 'arm') - armBonus.x))
+  const notes = [...(head.notes ?? []), ...armBonus.why]
+  const tough = (mods.tough ?? 0) + passiveTough(target)
+  if (passiveTough(target)) notes.push({ ko: `중장갑 장판: 방어 굴림에 강인함(${passiveTough(target)})`, en: `Heavy Plating: TOUGH (${passiveTough(target)}) on Armour Rolls` })
   if (mods.damageCap !== undefined) head = { ...head, damagePer: Math.min(head.damagePer, mods.damageCap) }
   // 치명타 (CRITICAL HIT X): 방어 주사위 풀에서 X개를 바로 피해로
   const crit = head.weapon ? Math.min(head.hits - head.surged, keywordNums(head.weapon, 'CRITICAL HIT')?.[0] ?? 0) : 0
@@ -145,14 +154,15 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   // 강인함 (TOUGH X): 실패 X개를 성공으로
   const toughIdx: number[] = []
   defDice.forEach((v, i) => {
-    if (v < armTarget && toughIdx.length < (mods.tough ?? 0)) toughIdx.push(i)
+    if (v < armTarget && toughIdx.length < tough) toughIdx.push(i)
   })
   let damageDice = head.surged + defDice.filter((v, i) => v < armTarget && !toughIdx.includes(i)).length
   let evade: AttackRoll['evade'] = null
   let evadeReason: AttackRoll['evadeReason']
   // 회피 (8.7.4 4단계): 원거리 공격에서 대상이 교전 중일 때. 근접전은 능력·키워드가 허용할 때만
   const engagedRanged = head.kind === 'ranged' && isEngaged(game, target)
-  if (engagedRanged || (mods.evade?.allowed && head.kind !== 'impact')) {
+  const passive = passiveEvade(game, getUnit(game, head.attacker), target, head.kind)
+  if (engagedRanged || passive || (mods.evade?.allowed && head.kind !== 'impact')) {
     const anti = head.weapon ? (keywordNums(head.weapon, 'ANTI-EVADE')?.[0] ?? 0) : 0
     const base = parseTarget(target.card.stat.eva) ?? 7
     let t = mods.evade?.fixed ?? (base >= 7 ? 7 : Math.min(6, base + anti))
@@ -166,7 +176,9 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
           ko: `왜 회피할 수 있나요? 대상이 교전 중인 상태에서 원거리 공격으로 피해를 입으려 하면 회피 굴림을 해요 (8.7.4 4단계). 남은 피해 주사위마다 굴려 ${t >= 7 ? ev : `${t}+`} 이상이면 그 피해를 피해요.`,
           en: `Why Evade? A target that is Engaged and about to take damage from a Ranged Attack makes an Evade Roll (8.7.4 step 4). Roll each damage die; ${t >= 7 ? ev : `${t}+`} or more avoids it.`,
         }
-      : { ko: `반응형 능력으로 회피 굴림을 해요. 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `A Reaction lets it make an Evade Roll. Roll each damage die; ${t}+ avoids it.` }
+      : passive
+        ? { ko: `${passive.ko} 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `${passive.en} Roll each damage die; ${t}+ avoids it.` }
+        : { ko: `반응형 능력으로 회피 굴림을 해요. 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `A Reaction lets it make an Evade Roll. Roll each damage die; ${t}+ avoids it.` }
   } else if (head.kind === 'ranged') {
     evadeReason = { ko: '대상이 교전 중이 아니고 회피를 주는 능력도 없어 회피 굴림을 하지 않아요.', en: 'Not Engaged and no ability grants Evade, so no Evade Roll.' }
   } else {
@@ -195,6 +207,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
     dodged: dodged || undefined,
     toughIdx: toughIdx.length ? toughIdx : undefined,
     reduced: reduced || undefined,
+    notes: notes.length ? notes : undefined,
   }
 }
 
@@ -203,14 +216,14 @@ export function rerollWith(game: Game, roll: AttackRoll, mods: AttackMods, targe
   const fresh = Math.random
   const replay = recorder(fresh, target === roll.target ? roll.stream : [])
   if (roll.kind === 'impact' && roll.impact) return rollImpact(game, roll.attacker, target, roll.impact, replay.rng, mods, replay.stream)
-  return rollAttack(game, roll.attacker, target, roll.weapon!, roll.kind as 'ranged' | 'melee', replay.rng, mods, replay.stream)
+  return rollAttack(game, roll.attacker, target, roll.baseWeapon ?? roll.weapon!, roll.kind as 'ranged' | 'melee', replay.rng, mods, replay.stream)
 }
 
 export function rollAttack(
   game: Game,
   attackerId: string,
   targetId: string,
-  weapon: WeaponProfile,
+  baseWeapon: WeaponProfile,
   kind: 'ranged' | 'melee',
   baseRng: Rng = Math.random,
   mods: AttackMods = {},
@@ -220,7 +233,11 @@ export function rollAttack(
   const rng = rec.rng
   const attacker = getUnit(game, attackerId)
   const target = getUnit(game, targetId)
-  const perModel = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1
+  const eff = effectiveWeapon(game, attacker, target, baseWeapon)
+  const weapon = eff.weapon
+  // 정지 사격 (LOCKED IN X): 대상이 정지 상태면 타수 +X
+  const locked = hasStatus(target, 'STATIONARY') ? (keywordNums(weapon, 'LOCKED IN')?.[0] ?? 0) : 0
+  const perModel = (typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1) + locked
   // 원거리 무기 명중 약화(예: 쇠약 타액)는 명중 수치를 올린다
   const hitBase = parseTarget(weapon.stat.hit) ?? 4
   const hitTarget = kind === 'ranged' ? Math.min(6, Math.max(2, hitBase - modOf(attacker, 'hit'))) : hitBase
@@ -242,7 +259,13 @@ export function rollAttack(
   // 장거리 사격은 명중 -1 (명중 수치 +1)
   const longTarget = Math.min(6, hitTarget + 1)
   const hitTargets = longRange ? hitDice.map((_, i) => (i < normalDice ? hitTarget : longTarget)) : undefined
-  const hits = hitDice.filter((v, i) => v >= (hitTargets?.[i] ?? hitTarget)).length
+  // 정밀 (PRECISION X): 실패한 주사위 X개를 명중으로
+  const prec = keywordNums(weapon, 'PRECISION')?.[0] ?? 0
+  const precisionIdx: number[] = []
+  hitDice.forEach((v, i) => {
+    if (v < (hitTargets?.[i] ?? hitTarget) && precisionIdx.length < prec) precisionIdx.push(i)
+  })
+  const hits = hitDice.filter((v, i) => v >= (hitTargets?.[i] ?? hitTarget)).length + precisionIdx.length
   // 상성 유형이 대상 분류와 맞을 때만 상성 주사위를 굴린다
   const applies = weapon.stat.surge.some((tag) => hasTag(target, tag))
   const s = applies ? rollSurge(weapon.stat.sDie, rng) : null
@@ -266,6 +289,10 @@ export function rollAttack(
       surged: applies && s ? Math.min(hits, s.value) : 0,
       damagePer: pierce ?? weapon.stat.dmg,
       pierce: pierce !== null,
+      precisionIdx: precisionIdx.length ? precisionIdx : undefined,
+      baseWeapon,
+      lockedIn: locked ? locked * models : undefined,
+      notes: eff.notes.length ? eff.notes : undefined,
     },
     target,
     rng,
@@ -298,7 +325,8 @@ export function rollImpact(
   const rng = rec.rng
   const attacker = getUnit(game, attackerId)
   const target = getUnit(game, targetId)
-  const models = meleeAttackers(game, attacker, target)
+  // 은신한 유닛은 충격에 면역 (11장 HIDDEN)
+  const models = impactImmune(game, target) ? 0 : meleeAttackers(game, attacker, target)
   const hitDice = Array.from({ length: models * impact.x }, () => d6(rng))
   const out = finish(
     game,
@@ -364,6 +392,29 @@ export function applyDirectDamage(game: Game, uid: string, amount: number): { ga
   const models = removeCasualties(game, target, target, removed)
   const shielded = target.shielded && removed === 0 && amount + target.damage <= (target.card.stat.shld ?? 0)
   return { game: updateUnit(game, uid, { models, damage: models.length ? marker : 0, onField: models.length > 0, shielded }), removed }
+}
+
+/** 명중 X(Y) (11장): X개를 바로 방어 주사위 풀로. 피해는 Y. 상성 없음 */
+export function resolveHits(game: Game, uid: string, x: number, dmg: number, evade: boolean, rng: Rng = Math.random): { game: Game; text: { ko: string; en: string } } {
+  const t = getUnit(game, uid)
+  if (!t.onField || !alive(t)) return { game, text: { ko: '', en: '' } }
+  const arm = parseTarget(t.card.stat.arm) ?? 7
+  const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(t, 'arm') - armourBonus(game, t).x))
+  let dice = Array.from({ length: x }, () => d6(rng)).filter((v) => v < armT).length
+  let ev = 0
+  if (evade) {
+    const e = parseTarget(t.card.stat.eva) ?? 7
+    ev = Array.from({ length: dice }, () => d6(rng)).filter((v) => v >= e).length
+    dice -= ev
+  }
+  const r = applyDirectDamage(game, uid, dice * dmg)
+  return {
+    game: r.game,
+    text: {
+      ko: `${t.card.name.ko} 명중 ${x}(${dmg}): 못 막음 ${dice + ev}${evade ? `, 회피 ${ev}` : ''} → 피해 ${dice * dmg}, ${r.removed}기 제거`,
+      en: `${t.card.name.en} HITS ${x} (${dmg}): ${dice + ev} unsaved${evade ? `, ${ev} evaded` : ''} → ${dice * dmg} damage, ${r.removed} removed`,
+    },
+  }
 }
 
 /** 돌격 굴림 (8.7.7 2~3단계): 속도 + D6. 성공하면 배치까지 계산해 둔다 */

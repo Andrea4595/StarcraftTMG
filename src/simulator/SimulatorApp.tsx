@@ -61,6 +61,12 @@ import {
   reactionOrder,
   rerollWith,
   resourcesReady,
+  activeOptions,
+  applyActive,
+  afterAction,
+  afterWeaponUsed,
+  hasStatus,
+  type ActiveOption,
   applyReaction,
   type AttackMods,
   type ImpactAbility,
@@ -142,6 +148,8 @@ export function SimulatorApp() {
   const [pileDone, setPileDone] = useState<string | null>(null)
   /** 보조 무기(SIDEARM)를 더 쓸 수 있어 활성화를 이어 가는 유닛과 이미 쓴 무기 */
   const [sidearm, setSidearm] = useState<{ uid: string; used: string[] } | null>(null)
+  /** 활성 능력을 써서 활성화가 시작된 유닛 (그 유닛이 행동을 마칠 때까지 다른 유닛은 못 고른다) */
+  const [acting, setActing] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
@@ -261,22 +269,32 @@ export function SimulatorApp() {
     if (!game || pending || gating || prompt || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     const aiSide = game.turn
     const timer = window.setTimeout(() => {
-      const plan = aiPlan(game, aiSide)
+      // 능력을 쓴 유닛이 아직 활성화 중이면 그 유닛으로 행동을 잇는다
+      const focus = acting && !getUnit(game, acting).activated && getUnit(game, acting).side === aiSide ? acting : undefined
+      const plan = aiPlan(game, aiSide, Math.random, focus)
       const name = (uid: string) => localize(getUnit(game, uid).card.name)
+      const done = (next: Game, uid: string) => {
+        setActing(null)
+        setGame(finishActivation(afterAction(next, uid), uid))
+      }
       switch (plan.kind) {
+        case 'ability':
+          void triggerActive(game, plan.option)
+          break
         case 'pass':
+          setActing(null)
           setGame(advance(pass(game, aiSide)))
           break
         case 'deploy':
-          setGame(finishActivation(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개`, `${name(plan.unit)} deploys`), plan.unit))
+          done(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개`, `${name(plan.unit)} deploys`), plan.unit)
           break
         case 'move': {
           const label = game.phase === 'assault' ? ['질주', 'runs'] : ['이동', 'moves']
-          setGame(finishActivation(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`), plan.unit))
+          done(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`), plan.unit)
           break
         }
         case 'hold':
-          setGame(finishActivation(addLog(game, aiSide, `${name(plan.unit)} 위치 사수`, `${name(plan.unit)} holds`), plan.unit))
+          done(addLog(game, aiSide, `${name(plan.unit)} 위치 사수`, `${name(plan.unit)} holds`), plan.unit)
           break
         case 'shoot':
           void startAttack(game, plan.unit, plan.target, plan.weapon, 'ranged')
@@ -292,7 +310,7 @@ export function SimulatorApp() {
     return () => window.clearTimeout(timer)
     // startAttack·startCharge는 매번 새로 만들어지지만 게임 상태만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, pending, gating, prompt, setup.ai, localize])
+  }, [game, pending, gating, prompt, setup.ai, localize, acting])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
@@ -334,14 +352,29 @@ export function SimulatorApp() {
   /* ───────── 행동 처리 ───────── */
   const finish = (next: Game, uid: string) => {
     setPileDone(null)
-    setGame(finishActivation(next, uid))
+    setActing(null)
+    setGame(finishActivation(afterAction(next, uid), uid))
     clearSelection()
+  }
+
+  /** 활성 능력 사용 (10.2): 비용을 내고 효과를 적용, 약화를 줬으면 상대가 반응할 수 있다 */
+  async function triggerActive(g0: Game, o: ActiveOption) {
+    let next = applyActive(g0, o)
+    setActing(o.unit)
+    commit(next)
+    if (o.debuffs) {
+      setGating(true)
+      next = (await gate(next, { kind: 'debuffed', unit: o.debuffs })).game
+      setGating(false)
+      commit(next)
+    }
   }
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
     if (pending || gating || prompt) return
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
     if (sidearm && !mode && uid !== sidearm.uid) return
+    if (acting && !mode && uid !== acting) return
     const u = getUnit(g, uid)
     if (sel && pickLead && uid === sel.uid) {
       // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
@@ -537,6 +570,7 @@ export function SimulatorApp() {
     const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
     const supplyBefore = currentSupply(getUnit(g, roll.target))
     let next = applyAttack(g, roll)
+    if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
     next = addLog(
       next,
       getUnit(g, roll.attacker).side,
@@ -710,11 +744,24 @@ export function SimulatorApp() {
         {label}
       </button>
     )
+    const siege = hasStatus(sel, 'SIEGE MODE')
+    const siegeWhy = t('공성 모드에서는 이동·이탈·질주·돌격을 못 해요.', 'No Move/Disengage/Run/Charge in Siege Mode.')
+    const abilityBtns = activeOptions(g, sel.uid).map((o) => (
+      <button key={o.id} type="button" className="btn sim-act sim-ability" disabled={gating} onClick={() => void triggerActive(g, o)}>
+        <b>{localize(o.ability.name)}</b>
+        <small>
+          {localize(o.summary)} · {o.cost ? `${o.cost} ${resAbbr(sel.side)}` : t('무료', 'free')}
+        </small>
+      </button>
+    ))
+    const withAbilities = (list: React.ReactNode[]) => [...abilityBtns, ...list]
     if (g.phase === 'movement') {
       if (!sel.onField) return [btn(t('전개', 'Deploy'), { kind: 'deploy' })]
-      return engaged
-        ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }), btn(t('위치 사수', 'Hold'), 'hold')]
-        : [btn(t('이동', 'Move'), { kind: 'move' }), btn(t('위치 사수', 'Hold'), 'hold')]
+      return withAbilities(
+        engaged
+          ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege, siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
+          : [btn(t('이동', 'Move'), { kind: 'move' }, siege, siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')],
+      )
     }
     if (sidearm?.uid === sel.uid) {
       const rest = remainingWeapons(g, sel, sidearm.used)
@@ -745,17 +792,17 @@ export function SimulatorApp() {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
         return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any)
       })
-      const canCharge = g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
-      return [
+      const canCharge = !siege && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
+      return withAbilities([
         ...shots,
-        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge),
-        btn(t('질주', 'Run'), { kind: 'run' }, engaged),
+        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, siege ? siegeWhy : undefined),
+        btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege, siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
-      ]
+      ])
     }
     if (g.phase === 'combat') {
       const canPile = pileDone !== sel.uid && sel.models.some((m) => pileInMovable(g, sel, m))
-      return [
+      return withAbilities([
         btn(
           pileDone === sel.uid ? t('대열 정비 끝', 'Piled in') : t('대열 정비 (선택)', 'Pile in (optional)'),
           { kind: 'pilein' },
@@ -763,7 +810,7 @@ export function SimulatorApp() {
           pileDone === sel.uid ? undefined : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
         ),
         ...weaponsFor(sel, 'Combat').map((w) => btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w })),
-      ]
+      ])
     }
     return null
   }
@@ -1297,12 +1344,12 @@ export function SimulatorApp() {
           />
         )}
         <div className="sim-row sim-row-end">
-          {sel && !sidearm && (
+          {sel && !sidearm && !acting && (
             <button type="button" className="btn" onClick={clearSelection}>
               {t('선택 취소', 'Deselect')}
             </button>
           )}
-          {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && (
+          {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && (
             <button
               type="button"
               className="btn"
