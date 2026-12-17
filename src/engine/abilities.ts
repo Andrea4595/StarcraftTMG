@@ -14,7 +14,7 @@ import { highGroundCover } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
-import { chooseCards, resourcesReady } from './reactions'
+import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
 import type { Game, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
@@ -653,8 +653,8 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
             cost,
             card: c.key,
             sourceName: c.card.name,
-            // 카드를 소모하면 그 자원도 못 쓴다
-            weight: o.weight - 0.25 * c.card.resource,
+            // 카드를 소모하면 그 자원도 못 쓴다 (이번 라운드에 어차피 다 못 쓸 자원이면 부담이 줄어든다)
+            weight: o.weight - 0.25 * c.card.resource * Math.max(0, 1 - cardPressure(game, u.side)),
           })
       }
     }

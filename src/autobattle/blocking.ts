@@ -120,7 +120,7 @@ export function findBlocks(g: Game, uid: string): BlockFound[] {
         if (!chargeProblem(g, u, e) || chargeProblem(g2, u, e)) continue
         const need = chargeNeed(g2, u, e, speedOf(u, g2) + 6)
         const p = pAtLeast(Math.ceil(need - speedOf(u, g2) - 1e-6))
-        const dmg = expectedMeleeIfEngaged(u, e, melee)
+        const dmg = expectedMeleeIfEngaged(u, e, melee, g2)
         out.push({ blocker: b, unit: uid, kind: 'charge', target: e.uid, hp: p * dmg * (prefersRanged(u) ? 0.1 : 1), vp: 0 })
       }
     }

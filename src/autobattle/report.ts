@@ -88,11 +88,37 @@ export interface Report {
   markdown: string
 }
 
+/**
+ * 전술 카드 활용 (사용자 요청 2026-12-17): 라운드마다 카드 자원을 최대한 다 쓰는 게 좋은 운용이다.
+ * 종족별로 라운드 끝에 남긴 자원 비율과 다 쓴 라운드 비율.
+ */
+export function cardUsage(traces: BattleTrace[]): { race: string; rounds: number; total: number; unused: number; spentAll: number }[] {
+  const by = new Map<string, { race: string; rounds: number; total: number; unused: number; spentAll: number }>()
+  for (const t of traces)
+    for (const c of t.cardRounds ?? []) {
+      const race = t.races[c.side]
+      const x = by.get(race) ?? { race, rounds: 0, total: 0, unused: 0, spentAll: 0 }
+      x.rounds++
+      x.total += c.total
+      x.unused += c.unused
+      if (c.unused === 0) x.spentAll++
+      by.set(race, x)
+    }
+  return [...by.values()].sort((a, b) => b.unused / b.total - a.unused / a.total)
+}
+
 export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: number; title?: string } = {}): Report {
   const stats = traces.flatMap(unitGameStats)
   const k = vpValue(stats)
   const aggs = aggregate(stats, k).sort((a, b) => b.contribution - a.contribution)
   const notables = findNotables(aggs, opts.minN ?? 5)
+  const cards = cardUsage(traces)
+  for (const c of cards) {
+    const waste = c.unused / Math.max(1, c.total)
+    if (c.rounds >= 5 && waste >= 0.25)
+      notables.push({ kind: 'ai', cardId: `cards:${c.race}`, ko: `${c.race}: 전술 카드 자원을 라운드마다 ${pct(waste)} 남겨요`, detail: `${c.rounds}라운드 중 다 쓴 라운드 ${pct(c.spentAll / c.rounds)}`, score: waste * 4 })
+  }
+  notables.sort((a, b) => b.score - a.score)
   const top = notables.slice(0, opts.top ?? 10)
   const wins = { A: traces.filter((t) => t.winner === 'A').length, B: traces.filter((t) => t.winner === 'B').length }
   const lines: string[] = []
@@ -104,6 +130,10 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
   const unknown = traces.reduce((n, t) => n + (t.effects ?? []).filter((e) => e.kind === 'damage' && !e.source).reduce((k2, e) => k2 + e.removed, 0), 0)
   lines.push(`기여도 = 킬(없앤 광물) + 지원(치유한 체력의 광물 가치) + 점령(마커 승점 × ${Math.round(k)}광물) + 차단(역장·자동 포탑이 막은 적 돌격의 기대 피해, 막은 마커 진입 승점 0.5). 승점 1점 = 킬 승점 1점을 얻는 데 든 평균 광물 가치.`, '')
   lines.push(`공격으로 없앤 모형 ${viaAttack}기, 공격 아닌 효과(폭풍·전이 등)로 ${fx}기${unknown ? ` (그중 출처 모름 ${unknown}기)` : ''}${other ? `, 기록 밖 손실 ${other}기` : ''}.`, '')
+  if (cards.length) {
+    const all = cards.reduce((n, c) => ({ total: n.total + c.total, unused: n.unused + c.unused, rounds: n.rounds + c.rounds, spentAll: n.spentAll + c.spentAll }), { total: 0, unused: 0, rounds: 0, spentAll: 0 })
+    lines.push(`전술 카드 활용: 라운드 끝에 남긴 자원 ${pct(all.unused / Math.max(1, all.total))} (다 쓴 라운드 ${pct(all.spentAll / Math.max(1, all.rounds))}). ${cards.map((c) => `${c.race} ${pct(c.unused / Math.max(1, c.total))}`).join(' · ')}`, '')
+  }
   lines.push('## 특이사항', '')
   top.forEach((x, i) => {
     const tag = x.kind === 'ai' ? '[AI 운용]' : '[유닛]'

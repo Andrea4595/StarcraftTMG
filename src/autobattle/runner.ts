@@ -4,11 +4,11 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { defaultTerrain, newGame, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { defaultTerrain, newGame, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
-import type { BattleTrace, TraceBlock, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
+import type { BattleTrace, TraceBlock, TraceCardRound, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
 import { findBlocks } from './blocking'
 import { traceUnit } from './fromRecord'
 
@@ -50,7 +50,7 @@ function entryCosts(r: Roster): { cost: number; summonedBy?: string }[] {
 
 export const swapSides = (m: Matchup): Matchup => ({ ...m, rosters: { A: m.rosters.B, B: m.rosters.A } })
 
-export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void } = {}): Promise<BattleTrace> {
+export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void; override?: FlowHooks['override']; focus?: string } = {}): Promise<BattleTrace> {
   const setups: UnitSetup[] = []
   const costs: { cost: number; summonedBy?: string }[] = []
   const cards: Partial<Record<Side, NonNullable<ReturnType<typeof importRoster>>['cards']>> = {}
@@ -89,6 +89,17 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     const decisions: TraceDecision[] = []
     const markers: TraceMarkerRound[] = []
     const blocks: TraceBlock[] = []
+    const cardRounds: TraceCardRound[] = []
+    let prevGame: Game | null = null
+    // 라운드가 끝날 때(다음 라운드로 넘어가기 직전 상태) 남은 자원
+    const cardsAtEnd = (g: Game) => {
+      if (cardRounds.some((c) => c.round === g.round)) return
+      for (const side of ['A', 'B'] as Side[]) {
+        const cs = g.cards?.[side] ?? []
+        const total = cs.reduce((n, c) => n + c.card.resource, 0)
+        if (total > 0) cardRounds.push({ round: g.round, side, total, unused: resourcesReady(g, side) })
+      }
+    }
     const blockSeen = new Set<string>()
     const hpValue = (g: Game, uid: string, hp: number) => {
       const t = units.find((x) => x.uid === uid)
@@ -102,6 +113,8 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         for (const l of g.log.slice(logged)) opts.log(`R${g.round} ${g.phase} ${l.side ?? "-"} ${l.en}`)
         logged = g.log.length
       }
+      if (prevGame && g.round > prevGame.round) cardsAtEnd(prevGame)
+      prevGame = g
       round = g.round
       for (const u of g.units) {
         if (!units.some((x) => x.uid === u.uid) && !summoned.has(u.uid)) summoned.set(u.uid, { ...traceUnit(u.uid, u.side, u.card, u.models.length), cost: 0 })
@@ -122,7 +135,23 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
           opts.log?.(`  · attack ${e.attacker} → ${e.target} ${e.weapon ?? e.kind}: ${e.damage} dmg, ${e.removed} removed`)
           attacks.push(e)
         },
+        override: opts.override,
         onDecision: (g, side, plan, options) => {
+          // 살펴보는 유닛의 후보와 가중치 (이상한 케이스 분석)
+          if (opts.focus && opts.log) {
+            const mine = options.filter((o) => {
+              const p = o.plan as { unit?: string; option?: { unit: string } }
+              return (p.unit ?? p.option?.unit) === opts.focus
+            })
+            if (mine.length) {
+              const total = options.reduce((n, o) => n + o.weight, 0)
+              const desc = (o: (typeof options)[number]) => {
+                const p = o.plan as { kind: string; target?: string; weapon?: { id: string }; option?: { ability: { id: string } } }
+                return `${p.kind}${p.option ? ` ${p.option.ability.id}` : ''}${p.target ? ` → ${p.target}` : ''}${p.weapon ? ` (${p.weapon.id})` : ''}`
+              }
+              opts.log(`  ? ${opts.focus} R${g.round} ${g.phase}: ${[...mine].sort((a, b) => b.weight - a.weight).slice(0, 8).map((o) => `${desc(o)} ${o.weight.toFixed(2)} (${Math.round((o.weight / total) * 100)}%)`).join(' | ')}`)
+            }
+          }
           opts.log?.(`  · decide ${side}: ${plan.kind} ${JSON.stringify((plan as { unit?: string }).unit ?? (plan as { option?: { id: string } }).option?.id ?? '')} (${options.length} options)`)
           // 행동하려는 유닛이 적의 역장·포탑에 막힌 행동 (차단 기여)
           const actor = (plan as { unit?: string }).unit
@@ -155,6 +184,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       opts.maxSteps,
     )
     seen(end)
+    if (end.phase === 'gameOver') cardsAtEnd(end)
     const vp = end.vp
     // 공격·효과 기록으로 설명되지 않는 모형 손실 (규칙상 제거 등): 지표에 빠진 몫을 알 수 있게 남긴다
     const lostOther = (e: Game) => {
@@ -204,6 +234,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       }),
       markers,
       blocks,
+      cardRounds,
       vp,
       vpLog: end.vpLog?.map((v) => ({ round: v.round, side: v.side, vp: v.vp, en: v.en })),
       winner: vp.A === vp.B ? null : vp.A > vp.B ? 'A' : 'B',
