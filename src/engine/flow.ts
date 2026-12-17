@@ -65,6 +65,8 @@ export interface FlowHooks {
   showCharge?: (game: Game, roll: ChargeRoll, again: boolean) => Promise<void>
   /** 반응을 묻는 동안 (화면에서 다른 입력을 막는다) */
   busy?: (on: boolean) => void
+  /** 자동 상대가 능력(배치 등)을 쓴 뒤 다음 행동 전에 잠깐 쉰다: 판에서 따로 보이게 */
+  beat?: () => Promise<void>
   onAttack?: (e: AttackEvent, roll: AttackRoll) => void
   onDecision?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => void
   /** 반응형 능력을 쓴 뒤 (자동 대전: 반응으로 막은 피해를 쓴 유닛 몫으로) */
@@ -442,6 +444,8 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
       case 'ability': {
         const r = await activateAbility(h, g, plan.option, true)
         g = r.game
+        // 배치(도약 공격 등)는 다음 행동과 한 번에 그려지지 않게 한 박자 쉰다
+        if (plan.option.place) await h.beat?.()
         if (plan.option.ends) return done(g, plan.option.unit)
         focus = plan.option.unit
         continue
