@@ -27,6 +27,8 @@ import {
   translate,
   unitDist,
 } from './geometry'
+import { forceFieldBlocks } from './protoss'
+import { pathClear } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasStatus, type ActiveOption } from './abilities'
@@ -153,6 +155,18 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
  * 앞으로 뻗는 이동: 목표에 가장 가까운 모형을 대표로 속도만큼 보내고, 나머지는 그 앞쪽 대형 끝에 놓는다.
  * 대형을 통째로 옮기는 것보다 대형 거리만큼 더 나아가고, 다음 이동도 앞줄에서 시작한다.
  */
+/**
+ * 이 자리까지 이번 이동으로 갈 수 있는지 (지형은 돌아가고, 역장은 못 지난다).
+ * 지형을 돌아가는 길 찾기는 비싸서, 곧장 못 가는 자리는 판단 하나에 몇 번만 따져 본다 (budget).
+ */
+function canTravel(game: Game, unit: Unit, from: Model, to: Model, max: number, budget: { n: number }): boolean {
+  if (forceFieldBlocks(game, unit, from, to)) return false
+  if (pathClear(game, unit, from, to)) return true
+  if (budget.n <= 0) return false
+  budget.n--
+  return travel(game, unit, from, to) <= max + 1e-6
+}
+
 function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   if (unit.models.length < 2) return null
   const proj = (m: Model) => -Math.hypot(target.x - m.x, target.y - m.y)
@@ -162,9 +176,10 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
   const ux = (target.x - front.x) / d
   const uy = (target.y - front.y) / d
   const led: Unit = { ...unit, models: [front, ...unit.models.filter((m) => m.id !== front.id)] }
+  const budget = { n: 3 }
   for (let s = Math.min(max, d); s > 0.2; s -= 0.5) {
     const lead: Model = { ...front, x: front.x + ux * s, y: front.y + uy * s }
-    if (travel(game, led, front, lead) > max + 1e-6) continue
+    if (!canTravel(game, led, front, lead, max, budget)) continue
     const models = forwardFormation(game, led, lead, { x: ux, y: uy })
     if (models && checkPlacement(game, led, models).ok) return models
   }
@@ -175,9 +190,12 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
   const lead = unit.models[0]
   const d = Math.hypot(target.x - lead.x, target.y - lead.y)
   if (d < 0.01) return null
+  const budget = { n: 3 }
   for (let s = Math.min(max, d); s > 0.2; s -= 0.25) {
     const { dx, dy } = clampMove(unit, lead.x + ((target.x - lead.x) / d) * s, lead.y + ((target.y - lead.y) / d) * s, max)
     const models = translate(unit, dx, dy)
+    // 지형은 돌아가야 하고 (8.5.3), 크기 2 이하는 역장을 못 지난다
+    if (!canTravel(game, unit, lead, models[0], max, budget)) continue
     if (checkPlacement(game, unit, models).ok) return models
   }
   return null
@@ -357,7 +375,7 @@ function surgeFirst(opts: AiOption[], game: Game): AiOption[] {
   })
 }
 
-function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): number {
+export function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): number {
   const roa = typeof w.stat.roa === 'number' ? w.stat.roa : 1
   const hits = unit.models.length * roa * pAtLeast(parseTarget(w.stat.hit) ?? 4)
   const dmg = hits * (1 - pAtLeast(parseTarget(target.card.stat.arm) ?? 7)) * (pierceDamage(w, target) ?? w.stat.dmg)

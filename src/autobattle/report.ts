@@ -59,8 +59,8 @@ export function findNotables(aggs: UnitAggregate[], minN = 5): Notable[] {
     // ── 유닛 성능 (비슷한 비용끼리) ──
     // 무기 없는 지원 유닛(의무관 등)은 처치로 비교하지 않는다
     // 기여도(킬 + 지원 + 점령)로 비교한다
-    const parts = (x: UnitAggregate) => `판당 킬 ${Math.round(x.parts.kill)} · 지원 ${Math.round(x.parts.support)} · 점령 ${Math.round(x.parts.marker)}`
-    const contribOf = (g: UnitGameStats) => g.valueKilled + g.healValue
+    const parts = (x: UnitAggregate) => `판당 킬 ${Math.round(x.parts.kill)} · 지원 ${Math.round(x.parts.support)} · 점령 ${Math.round(x.parts.marker)}${x.parts.block ? ` · 차단 ${Math.round(x.parts.block)}` : ''}`
+    const contribOf = (g: UnitGameStats) => g.valueKilled + g.healValue + g.blockMinerals
     if (peers.length >= 2) {
       const base = median(peers.map((p) => p.contribution))
       const ratio = (a.contribution + 0.02) / (base + 0.02)
@@ -102,7 +102,7 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
   const viaAttack = traces.reduce((n, t) => n + t.attacks.reduce((k, a) => k + a.removed, 0), 0)
   const fx = traces.reduce((n, t) => n + (t.effects ?? []).filter((e) => e.kind === 'damage').reduce((k2, e) => k2 + e.removed, 0), 0)
   const unknown = traces.reduce((n, t) => n + (t.effects ?? []).filter((e) => e.kind === 'damage' && !e.source).reduce((k2, e) => k2 + e.removed, 0), 0)
-  lines.push(`기여도 = 킬(없앤 광물) + 지원(치유한 체력의 광물 가치) + 점령(마커 승점 × ${Math.round(k)}광물). 승점 1점 = 킬 승점 1점을 얻는 데 든 평균 광물 가치.`, '')
+  lines.push(`기여도 = 킬(없앤 광물) + 지원(치유한 체력의 광물 가치) + 점령(마커 승점 × ${Math.round(k)}광물) + 차단(역장·자동 포탑이 막은 적 돌격의 기대 피해, 막은 마커 진입 승점 0.5). 승점 1점 = 킬 승점 1점을 얻는 데 든 평균 광물 가치.`, '')
   lines.push(`공격으로 없앤 모형 ${viaAttack}기, 공격 아닌 효과(폭풍·전이 등)로 ${fx}기${unknown ? ` (그중 출처 모름 ${unknown}기)` : ''}${other ? `, 기록 밖 손실 ${other}기` : ''}.`, '')
   lines.push('## 특이사항', '')
   top.forEach((x, i) => {
@@ -111,15 +111,20 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
     lines.push(`${i + 1}. ${tag} ${x.ko}  `, `   ${x.detail}${rep}`)
   })
   lines.push('', '## 유닛별 지표 (기여도/비용 순)', '')
-  lines.push('| 유닛 | 표본 | 평균 비용 | 기여도/비용 | 판당 킬 | 판당 지원 | 판당 점령 | 잃은 광물/비용 | 생존 | 승률 |')
-  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
+  lines.push('| 유닛 | 표본 | 평균 비용 | 기여도/비용 | 판당 킬 | 판당 지원 | 판당 점령 | 판당 차단 | 잃은 광물/비용 | 생존 | 승률 |')
+  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
   for (const a of aggs.filter((x) => x.avgCost > 0))
-    lines.push(`| ${a.name.ko} | ${a.n} | ${Math.round(a.avgCost)} | ${f2(a.contribution)} | ${Math.round(a.parts.kill)} | ${Math.round(a.parts.support)} | ${Math.round(a.parts.marker)} | ${f2(a.lossRate)} | ${pct(a.survival)} | ${a.winRate === null ? '-' : pct(a.winRate)} |`)
+    lines.push(`| ${a.name.ko} | ${a.n} | ${Math.round(a.avgCost)} | ${f2(a.contribution)} | ${Math.round(a.parts.kill)} | ${Math.round(a.parts.support)} | ${Math.round(a.parts.marker)} | ${Math.round(a.parts.block)} | ${f2(a.lossRate)} | ${pct(a.survival)} | ${a.winRate === null ? '-' : pct(a.winRate)} |`)
   const sums = aggs.filter((x) => x.avgCost === 0 && x.ownKillPerGame > 0)
   if (sums.length) {
     lines.push('', '## 소환물 (비용 0, 기여는 부른 유닛에도 들어감)', '')
     lines.push('| 소환물 | 표본 | 판당 직접 없앤 광물 |', '|---|---:|---:|')
     for (const a of sums.sort((x, y) => y.ownKillPerGame - x.ownKillPerGame)) lines.push(`| ${a.name.ko} | ${a.n} | ${Math.round(a.ownKillPerGame)} |`)
+  }
+  const blocks = traces.flatMap((t) => t.blocks ?? [])
+  if (blocks.length) {
+    const ch = blocks.filter((b) => b.kind === 'charge')
+    lines.push('', `차단 ${blocks.length}건: 돌격 ${ch.length}건 (기대 피해 ${Math.round(ch.reduce((n, b) => n + b.minerals, 0))}광물), 마커 진입 ${blocks.length - ch.length}건.`)
   }
   return { games: traces.length, aggregates: aggs, notables, markdown: lines.join('\n') }
 }

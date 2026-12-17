@@ -5,6 +5,7 @@
  * 기여도 (사용자와 정함, 2026-12-17): 킬 + 지원 + 점령을 광물로 환산해 더한다.
  * - 킬: 공격과 공격 아닌 효과(폭풍·전이·명중 X)로 없앤 광물 가치. 소환물이 한 것은 부른 유닛 몫
  * - 지원: 치유한 체력 × 그 유닛의 체력당 광물 가치
+ * - 차단: 역장·자동 포탑이 막은 적 돌격(기대 근접 피해의 광물 가치)과 마커 진입(승점 0.5) (blocking.ts)
  * - 점령: 라운드마다 마커로 얻은 승점을 경합한 유닛에 인구수 비율로 나누고, 승점 1 = K 광물로 환산
  *   (K = 전체 판에서 없앤 광물 ÷ 킬 승점, 즉 킬 승점 1점을 얻는 데 드는 광물 가치)
  */
@@ -35,6 +36,12 @@ export interface UnitGameStats {
   healValue: number
   /** 마커 승점 중 이 유닛 몫 */
   markerVP: number
+  /** 차단: 막은 돌격의 광물 가치 */
+  blockMinerals: number
+  /** 차단: 막은 마커 진입의 승점 */
+  blockVP: number
+  /** 막은 횟수 */
+  blocks: number
   /** 소환물이면 자기가 직접 한 것 (부른 유닛 몫으로도 들어감) */
   ownValueKilled: number
   damageTaken: number
@@ -118,6 +125,9 @@ export function unitGameStats(t: BattleTrace): UnitGameStats[] {
       killVP: mine.reduce((n, a) => n + (a.supplyDelta ?? 0), 0) + myFx.reduce((n, e) => n + (e.supplyDelta ?? 0), 0),
       healValue: effects.filter((e) => e.kind === 'heal' && e.source === u.uid).reduce((n, e) => n + hpValue(e.target, e.amount), 0),
       markerVP: markerShare.get(u.uid) ?? 0,
+      blockMinerals: (t.blocks ?? []).filter((b) => b.blocker === u.uid).reduce((n, b) => n + b.minerals, 0),
+      blockVP: (t.blocks ?? []).filter((b) => b.blocker === u.uid).reduce((n, b) => n + b.vp, 0),
+      blocks: (t.blocks ?? []).filter((b) => b.blocker === u.uid).length,
       ownValueKilled: [...t.attacks.filter((a) => a.via === u.uid), ...effects.filter((e) => e.via === u.uid && e.kind === 'damage')].reduce((n, a) => n + valueOf(a.target, a.removed), 0),
       damageTaken: hitMe.reduce((n, a) => n + a.damage, 0),
       modelsLost: u.models - (end?.models ?? 0),
@@ -147,8 +157,8 @@ export interface UnitAggregate {
   efficiency: number
   /** 기여도 (킬 + 지원 + 점령, 광물) ÷ 자기 비용 */
   contribution: number
-  /** 판당 기여도 나눠 보기 (광물): 킬, 지원, 점령 */
-  parts: { kill: number; support: number; marker: number }
+  /** 판당 기여도 나눠 보기 (광물): 킬, 지원, 점령, 차단 */
+  parts: { kill: number; support: number; marker: number; block: number }
   /** 소환물: 판당 자기가 직접 없앤 광물 */
   ownKillPerGame: number
   /** 잃은 광물 ÷ 자기 비용 */
@@ -201,11 +211,12 @@ export function aggregate(stats: UnitGameStats[], k = vpValue(stats)): UnitAggre
       n: g.length,
       avgCost: cost / g.length,
       efficiency: sum(g.map((s) => s.valueKilled)) / Math.max(1, cost),
-      contribution: sum(g.map((s) => s.valueKilled + s.healValue + s.markerVP * k)) / Math.max(1, cost),
+      contribution: sum(g.map((s) => s.valueKilled + s.healValue + s.markerVP * k + s.blockMinerals + s.blockVP * k)) / Math.max(1, cost),
       parts: {
         kill: sum(g.map((s) => s.valueKilled)) / g.length,
         support: sum(g.map((s) => s.healValue)) / g.length,
         marker: (sum(g.map((s) => s.markerVP)) * k) / g.length,
+        block: sum(g.map((s) => s.blockMinerals + s.blockVP * k)) / g.length,
       },
       ownKillPerGame: sum(g.map((s) => s.ownValueKilled)) / g.length,
       lossRate: sum(g.map((s) => s.valueLost)) / Math.max(1, cost),

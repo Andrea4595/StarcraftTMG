@@ -8,7 +8,8 @@ import { defaultTerrain, newGame, setDamageListener, type DamageEvent, playGame,
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
-import type { BattleTrace, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
+import type { BattleTrace, TraceBlock, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
+import { findBlocks } from './blocking'
 import { traceUnit } from './fromRecord'
 
 export interface Matchup {
@@ -87,6 +88,13 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     const attacks: AttackEvent[] = []
     const decisions: TraceDecision[] = []
     const markers: TraceMarkerRound[] = []
+    const blocks: TraceBlock[] = []
+    const blockSeen = new Set<string>()
+    const hpValue = (g: Game, uid: string, hp: number) => {
+      const t = units.find((x) => x.uid === uid)
+      const u = g.units.find((x) => x.uid === uid)
+      return t && u ? (t.cost * hp) / Math.max(1, t.models * u.card.stat.hp) : 0
+    }
     const deployed = new Set<string>()
     let logged = 0
     const seen = (g: Game) => {
@@ -116,6 +124,16 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         },
         onDecision: (g, side, plan, options) => {
           opts.log?.(`  · decide ${side}: ${plan.kind} ${JSON.stringify((plan as { unit?: string }).unit ?? (plan as { option?: { id: string } }).option?.id ?? '')} (${options.length} options)`)
+          // 행동하려는 유닛이 적의 역장·포탑에 막힌 행동 (차단 기여)
+          const actor = (plan as { unit?: string }).unit
+          if (actor)
+            for (const b of findBlocks(g, actor)) {
+              const key = `${g.round}|${b.blocker.key}|${b.unit}|${b.target}`
+              if (blockSeen.has(key)) continue
+              blockSeen.add(key)
+              const by = credit(b.blocker.owner)
+              blocks.push({ round: g.round, blocker: by, via: by !== b.blocker.owner ? b.blocker.owner : undefined, unit: b.unit, kind: b.kind, target: b.target, minerals: b.kind === 'charge' ? hpValue(g, b.target, b.hp) : 0, vp: b.vp })
+            }
           const p = plan as { kind: string; unit?: string; target?: string; weapon?: { id: string }; option?: { unit: string; ability: { id: string } } }
           decisions.push({
             round: g.round,
@@ -185,6 +203,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         return { uid: u.uid, models: e?.models.length ?? 0, onField: !!e?.onField, deployed: deployed.has(u.uid) }
       }),
       markers,
+      blocks,
       vp,
       vpLog: end.vpLog?.map((v) => ({ round: v.round, side: v.side, vp: v.vp, en: v.en })),
       winner: vp.A === vp.B ? null : vp.A > vp.B ? 'A' : 'B',
