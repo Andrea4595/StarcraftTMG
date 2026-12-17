@@ -5,8 +5,9 @@
 import { engineRng } from './rng'
 import type { Rule } from '../types'
 import { CONTROL_RANGE, addLog, currentSupply, getUnit, other } from './game'
-import { alive, inZone, isEngaged, engagedWith } from './geometry'
+import { alive, isEngaged, engagedWith, wholeInZone } from './geometry'
 import { markerColor, colorOf } from './scoring'
+import { blocksMove, pointInPoly, terrainOf } from './terrain'
 import { rubbleLabel, rubbleShots, rubbleWeight, smashRubble } from './rubble'
 import type { Game, Rng, Side, Unit } from './types'
 
@@ -179,7 +180,7 @@ export function missionScore(g: Game, side: Side): MissionLine[] | null {
     const big = isStandard(g)
     for (const [n, c] of Object.entries(g.mission?.carried ?? {})) {
       const u = g.units.find((x) => x.uid === c.uid)
-      if (u && u.side === side && u.onField && u.models.every((m) => inZone(g, side, { ...m, x: m.x, y: m.y }, { a: u.r * 0.01, b: u.r * 0.01 })))
+      if (u && u.side === side && u.onField && u.models.every((m) => wholeInZone(g, side, m, u.base)))
         lines.push({ side, ko: `마커 ${n}을 들고 자기 영향권 안`, en: `Carries Marker ${n} inside own Zone of Influence`, vp: big ? 4 : 3 })
     }
     for (const m of g.config.markers) {
@@ -191,6 +192,12 @@ export function missionScore(g: Game, side: Side): MissionLine[] | null {
     return lines
   }
   return null
+}
+
+/** 주격 조사: 받침이 있으면 '이', 없으면 '가' */
+const subj = (w: string) => {
+  const c = w.trim().replace(/[)\]]+$/, '').slice(-1).charCodeAt(0) - 0xac00
+  return c >= 0 && c < 11172 && c % 28 ? '이' : '가'
 }
 
 /** 승점을 얻은 뒤: 보급품 투하 마커 제거, 유물 집어 들기, 라운드 승점 비우기 */
@@ -213,11 +220,26 @@ export function afterMissionScore(g: Game): Game {
       const u = x.units.find((v) => v.side === ctrl && v.onField && alive(v) && !busy.has(v.uid) && near(v, m))
       if (!u) continue
       carried[m.n] = { uid: u.uid, supply: currentSupply(u) }
-      x = addLog(x, ctrl, `${u.card.name.ko}가 마커 ${m.n}을 집어 듦`, `${u.card.name.en} picks up Marker ${m.n}`)
+      x = addLog(x, ctrl, `${u.card.name.ko}${subj(u.card.name.ko)} 마커 ${m.n}을 집어 듦`, `${u.card.name.en} picks up Marker ${m.n}`)
     }
     x = { ...x, mission: { ...x.mission, carried } }
   }
   return x
+}
+
+/** 떨어뜨린 마커 자리: 모형 2″ 안에서, 판 안이고 막힌 지형(크기 2+) 밖인 곳. 상대가 놓으니 상대 쪽(진입 경계)으로 */
+function dropSpot(g: Game, lead: { x: number; y: number }, side: Side): { x: number; y: number } {
+  const { w, h } = g.config.board
+  const toward = side === 'A' ? -1 : 1 // 상대(B)는 위(y 작음)에서 들어온다
+  const tries: { x: number; y: number }[] = []
+  for (const r of [1.5, 1, 2])
+    for (let k = 0; k < 12; k++) {
+      const t = Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 6)
+      tries.push({ x: lead.x + r * Math.cos(t), y: lead.y + r * Math.sin(t) * toward })
+    }
+  const ok = (p: { x: number; y: number }) =>
+    p.x >= 1 && p.x <= w - 1 && p.y >= 1 && p.y <= h - 1 && !terrainOf(g).some((t) => blocksMove(t) && pointInPoly(p, t.poly))
+  return tries.find(ok) ?? { x: Math.max(1, Math.min(w - 1, lead.x)), y: Math.max(1, Math.min(h - 1, lead.y)) }
 }
 
 /** 유물 사냥: 나르는 유닛을 따라 마커를 옮기고, 조건이 되면 떨어뜨린다 (상대가 2″ 안에 놓는다) */
@@ -236,8 +258,8 @@ export function relicUpkeep(g: Game): Game {
     const drop = !u || !u.onField || !alive(u) || currentSupply(u) < c.supply || engagedBigger
     if (drop) {
       delete carried[n]
-      const at = lead ? { x: lead.x + (u!.side === 'A' ? 1.5 : -1.5), y: lead.y } : mk
-      markers = markers.map((m) => (m.n === n ? { ...m, x: Math.max(1, Math.min(x.config.board.w - 1, at.x)), y: Math.max(1, Math.min(x.config.board.h - 1, at.y)) } : m))
+      const at = lead ? dropSpot(x, lead, u!.side) : mk
+      markers = markers.map((m) => (m.n === n ? { ...m, x: at.x, y: at.y } : m))
       x = addLog(x, u ? other(u.side) : null, `마커 ${n}을 떨어뜨림`, `Marker ${n} dropped`)
     } else if (lead) markers = markers.map((m) => (m.n === n ? { ...m, x: lead.x, y: lead.y } : m))
   }
