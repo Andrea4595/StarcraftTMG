@@ -711,7 +711,8 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
             id: `${base.id}:consume`,
             cost: cost - 1,
             costNote: { ko: `흡수 -1: ${fodder.card.name.ko} 1기 제거`, en: `Consume -1: remove 1 ${fodder.card.name.en}` },
-            weight: o.weight - 0.3 - fodder.card.stat.hp * 0.2,
+            // 값싸고 많은 먹이(저글링 등, 사용자 2026-12-18)면 흡수가 오히려 낫다: 아낀 BM을 다른 능력에 쓴다
+            weight: fodder.card.stat.hp + (fodder.card.stat.shld ?? 0) <= 1 && fodder.models.length >= 4 ? o.weight + 0.2 : o.weight - 0.3 - fodder.card.stat.hp * 0.2,
             apply: (g0) => o.apply(removeOneModel(g0, fodder.uid)),
           }),
         )
