@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Monitor } from 'lucide-react'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, scaleForMineralCap, type EngagementScale } from '../data/scenario'
-import { terrainLayout, themeOf, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { markerColor, MARKER_R, terrainLayout, themeOf, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import type { Roster } from '../types'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -147,35 +147,50 @@ export function buildConfig(s: SetupState, raceName: (id: string) => string): Ga
 }
 
 
-/** 판 미리 보기: 판 크기, 영향권, 마커, 이번 판 지형 (점대칭·선대칭 무작위 배치) */
+/** 플레이어 색 = 종족 색. 같은 종족끼리면 적색(B) 쪽을 붉게 (게임 화면과 같은 규칙) */
+export function sideColorVars(races: Record<Side, string>): CSSProperties {
+  const color = (race: string) => RACE_THEME_COLORS[race] ?? '#5b9dff'
+  const a = color(races.A)
+  let b = color(races.B)
+  if (b === a) b = '#f87171'
+  return { '--sim-A': a, '--sim-B': b, '--sim-A-bg': `${a}22`, '--sim-B-bg': `${b}22` } as CSSProperties
+}
+
+/** 판 미리 보기: 실제 지도와 같은 테마 색·지형 모양, 플레이어 색 영향권, 친화도 색 마커 */
 function BoardPreview({ value }: { value: SetupState }) {
   const cfg = buildConfig(value, (id) => id)
   const { w, h } = cfg.board
+  const pts = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ')
   return (
-    <svg className="sim-preview-map" viewBox={`-0.5 -0.5 ${w + 1} ${h + 1}`} role="img">
-      <rect className="sim-preview-table" x={0} y={0} width={w} height={h} />
-      {(cfg.zones ?? []).map((z, i) => (
-        <polygon key={i} className={`sim-preview-zone sim-preview-zone-${z.side}`} points={z.poly.map(([x, y]) => `${x},${y}`).join(' ')} />
-      ))}
-      {!cfg.zones && (
-        <>
-          <rect className="sim-preview-zone sim-preview-zone-B" x={0} y={0} width={w} height={1} />
-          <rect className="sim-preview-zone sim-preview-zone-A" x={0} y={h - 1} width={w} height={1} />
-        </>
-      )}
+    <svg className={`sim-preview-map sim-theme-${cfg.terrainTheme ?? 'lostTemple'}`} style={sideColorVars(value.races)} viewBox={`-0.5 -0.5 ${w + 1} ${h + 1}`} role="img">
+      <rect className="sim-field sim-preview-table" x={0} y={0} width={w} height={h} />
       {(cfg.roads ?? []).map((r, i) => (
-        <polygon key={`road${i}`} className="sim-preview-road" points={r.map((p) => `${p.x},${p.y}`).join(' ')} />
+        <polygon key={`road${i}`} className="sim-road" points={pts(r)} />
       ))}
       {(cfg.terrain ?? []).map((t) => (
-        <g key={t.id} className={`sim-preview-t sim-preview-t-${t.kind}${t.top ? ' is-high' : ''}`}>
-          <polygon points={t.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+        <g key={t.id} className={`sim-terrain sim-terrain-${t.kind}`}>
+          <polygon points={pts(t.poly)} />
           {(t.access ?? []).map((a, i) => (
-            <circle key={i} className="sim-preview-access" cx={a.x} cy={a.y} r={0.55} />
+            <rect key={i} className="sim-access" x={a.x - 0.45} y={a.y - 0.2} width={0.9} height={0.4} rx={0.08} />
           ))}
         </g>
       ))}
+      {(cfg.zones ?? []).map((z, i) => (
+        <polygon key={i} className={`sim-zone sim-zone-${z.side}`} points={z.poly.map(([x, y]) => `${x},${y}`).join(' ')} />
+      ))}
+      {!cfg.zones && (
+        <>
+          <rect className="sim-zone sim-zone-B" x={0} y={0} width={w} height={1} />
+          <rect className="sim-zone sim-zone-A" x={0} y={h - 1} width={w} height={1} />
+        </>
+      )}
       {cfg.markers.map((m) => (
-        <circle key={m.n} className="sim-preview-marker" cx={m.x} cy={m.y} r={0.9} />
+        <g key={m.n}>
+          <circle className={`sim-marker sim-marker-${markerColor(m.n)}`} cx={m.x} cy={m.y} r={MARKER_R * 1.3} strokeWidth={0.15} />
+          <text className={`sim-marker-label sim-marker-label-${markerColor(m.n)} sim-preview-marker-label`} x={m.x} y={m.y + 0.4} textAnchor="middle">
+            {m.n}
+          </text>
+        </g>
       ))}
     </svg>
   )

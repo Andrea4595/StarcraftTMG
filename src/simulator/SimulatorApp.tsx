@@ -110,7 +110,6 @@ import { RuleRefButton } from '../components/RuleRefButton'
 import { StatBoxes } from '../components/card/StatBoxes'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
-import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
 import { DieFace } from '../roster/components/DiceHelperModal'
 import { Board, type BoardHighlight, type BoardPreview } from './Board'
 import { AttackDice } from './AttackDice'
@@ -119,7 +118,7 @@ import { Recorder } from './gameRecord'
 import { Choice, DecisionCard } from './Decision'
 import { RecentCard } from './recentAction'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
-import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, type SetupState } from './SetupScreen'
+import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
 import { useMediaQuery } from '../roster/useMediaQuery'
 import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
@@ -304,13 +303,7 @@ export function SimulatorApp() {
     finish(r.game, unit)
   }
 
-  const themeVars = useMemo(() => {
-    const color = (race: string) => RACE_THEME_COLORS[race] ?? '#5b9dff'
-    const a = color(setup.races.A)
-    let b = color(setup.races.B)
-    if (b === a) b = '#f87171'
-    return { '--sim-A': a, '--sim-B': b, '--sim-A-bg': `${a}22`, '--sim-B-bg': `${b}22` } as React.CSSProperties
-  }, [setup.races])
+  const themeVars = useMemo(() => sideColorVars(setup.races), [setup.races])
 
   // 사격 중: 사거리 밖이거나 시야(7.1)가 안 나와 쏘지 못하는 공격 모형은 어둡게
   const idleShooters = useMemo(() => {
