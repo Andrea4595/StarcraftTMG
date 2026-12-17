@@ -1,0 +1,510 @@
+/**
+ * 게임 진행 흐름: 공격·돌격·활성화 마무리·자동 상대의 한 활성화·득점과 다음 라운드.
+ * 화면(React) 없이 돌아가며, 사람이 고르거나 주사위를 보여 줘야 하는 곳은 FlowHooks로 열어 둔다.
+ * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
+ */
+import type { WeaponProfile } from '../types'
+import { aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
+import { addFlag, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, hasAbility, hasFlag, triggerTokens, type ActiveOption } from './abilities'
+import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
+import {
+  addLog,
+  advance,
+  afterDeploy,
+  applyMarkerControl,
+  currentSupply,
+  d6,
+  finishActivation,
+  getUnit,
+  nextRound,
+  pass,
+  placeUnit,
+  resolveMarkers,
+  scoreRound,
+  startFirstRound,
+  updateUnit,
+} from './game'
+import { alive, unitDist } from './geometry'
+import { missionActions } from './missions'
+import { removeExploded } from './protoss'
+import { aiReaction, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
+import { engineRng } from './rng'
+import { roundScore } from './scoring'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Side } from './types'
+import { beginActivation, zergAfterAttack } from './zerg'
+
+export type GateStep = 'defense' | 'evade' | 'damage'
+/** 방어·회피·피해 직전의 반응을 처리하고 바뀐 굴림을 돌려준다 (바뀐 게 없으면 null) */
+export type StepGate = (step: GateStep, roll: AttackRoll) => Promise<AttackRoll | null>
+
+/** 해결된 공격 (유닛별 통계용) */
+export interface AttackEvent {
+  round: number
+  phase: Game['phase']
+  kind: AttackRoll['kind']
+  attacker: string
+  target: string
+  weapon: string | null
+  damage: number
+  removed: number
+  /** 대상의 인구수 변화 */
+  supplyBefore: number
+  supplyAfter: number
+}
+
+export interface FlowHooks {
+  /** 반응형 능력을 고른다. 없으면 자동 상대처럼 고른다 */
+  ask?: (side: Side, trig: Trigger, options: ReactionOption[], game: Game) => Promise<ReactionOption | null> | ReactionOption | null
+  /** 중간 상태가 바뀔 때 (화면 갱신) */
+  onGame?: (game: Game) => void
+  /** 공격 굴림을 보여 주고 단계를 넘긴다. 단계마다 stepGate를 불러야 한다. 없으면 바로 끝까지 */
+  showAttack?: (game: Game, roll: AttackRoll, stepGate: StepGate) => Promise<AttackRoll>
+  /** 돌격 굴림을 보여 준다 (반응 뒤 다시 보여 줄 때 again) */
+  showCharge?: (game: Game, roll: ChargeRoll, again: boolean) => Promise<void>
+  /** 반응을 묻는 동안 (화면에서 다른 입력을 막는다) */
+  busy?: (on: boolean) => void
+  onAttack?: (e: AttackEvent, roll: AttackRoll) => void
+  onDecision?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => void
+}
+
+const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLog(g, side, l.ko, l.en)
+
+/* ───────── 반응 (10.4) ───────── */
+
+/** 트리거마다 활성 플레이어부터 반응을 묻는다. 약화를 받은 유닛 쪽은 이어서 반응할 수 있다 */
+export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ game: Game; used: ReactionOption[] }> {
+  let g = g0
+  const used: ReactionOption[] = []
+  for (const side of reactionOrder(g)) {
+    const options = reactionOptions(g, side, trig)
+    if (!options.length) continue
+    h.busy?.(true)
+    const pick = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options)
+    h.busy?.(false)
+    if (!pick) continue
+    g = applyReaction(g, pick)
+    used.push(pick)
+    h.onGame?.(g)
+    const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : pick.effect.status ? pick.effect.status.unit : null
+    if (debuffed) {
+      const r = await gate(h, g, { kind: 'debuffed', unit: debuffed })
+      g = r.game
+      used.push(...r.used)
+    }
+  }
+  return { game: g, used }
+}
+
+export const usedNote = (o: ReactionOption, step: NonNullable<AttackMods['used']>[number]['step']) => ({
+  step,
+  name: o.ability.name,
+  source: o.sourceName,
+  ko: o.summary.ko,
+  en: o.summary.en,
+})
+
+/* ───────── 공격 ───────── */
+
+/** 굴림을 보여 주는 단계 (화면의 주사위 탭과 같은 순서) */
+export function attackSteps(roll: AttackRoll): ('cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage')[] {
+  const steps: ('cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage')[] = ['cards', 'hit']
+  if (roll.hits > 0 && roll.kind !== 'impact' && (roll.surge || roll.critical || roll.dodged)) steps.push('surge')
+  if (roll.defDice.length > 0) steps.push('defense')
+  if (roll.evade && roll.evade.dice.length > 0) steps.push('evade')
+  if (roll.damageDice > 0) steps.push('damage')
+  return steps
+}
+
+/** 화면 없이 굴림을 끝까지 넘긴다: 방어·회피·피해 직전마다 반응을 묻는다 (화면의 AttackDice와 같은 순서) */
+export async function autoAttackSteps(roll0: AttackRoll, stepGate: StepGate): Promise<AttackRoll> {
+  let r = roll0
+  const asked = new Set<GateStep>()
+  let c: string = 'cards'
+  for (;;) {
+    const ns = attackSteps(r)
+    const at = ns.indexOf(c as never)
+    const next = ns[at + 1]
+    const gs: GateStep | null =
+      ((c === 'hit' && next !== 'surge') || c === 'surge') && r.hits > 0 && !asked.has('defense')
+        ? 'defense'
+        : next === 'evade' && !asked.has('evade')
+          ? 'evade'
+          : next === 'damage' && !asked.has('damage')
+            ? 'damage'
+            : null
+    if (gs) {
+      asked.add(gs)
+      r = (await stepGate(gs, r)) ?? r
+      continue
+    }
+    if (next === undefined) return r
+    c = next
+  }
+}
+
+/** 굴림 단계마다 반응을 처리하는 함수. state.game이 반응으로 바뀐 게임을 따라간다 */
+export function makeStepGate(h: FlowHooks, state: { game: Game }): StepGate {
+  return async (step, roll) => {
+    const trig: Trigger = step === 'defense' ? { kind: 'beforeArmour', roll } : step === 'evade' ? { kind: 'beforeEvade', roll } : { kind: 'damage', roll }
+    const r = await gate(h, state.game, trig)
+    if (!r.used.length) return null
+    state.game = r.game
+    let mods = roll.mods ?? {}
+    for (const o of r.used) mods = mergeMods(mods, o.effect.mods, usedNote(o, step))
+    return rerollWith(r.game, roll, mods)
+  }
+}
+
+/** 굴림을 보여 주고(또는 바로) 끝까지 넘긴 뒤의 게임과 굴림 */
+async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ game: Game; roll: AttackRoll }> {
+  const state = { game }
+  const sg = makeStepGate(h, state)
+  const final = h.showAttack ? await h.showAttack(game, roll, sg) : await autoAttackSteps(roll, sg)
+  return { game: state.game, roll: final }
+}
+
+/** 공격 선언 → 대상 지정 반응 → 굴림 */
+export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee'): Promise<{ game: Game; roll: AttackRoll }> {
+  const g0 = beginActivation(g00, attacker)
+  const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
+  let mods: AttackMods = {}
+  let tgt = target
+  for (const o of r.used) {
+    mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
+    if (o.effect.redirect) tgt = o.effect.redirect
+  }
+  h.onGame?.(r.game)
+  return { game: r.game, roll: rollAttack(r.game, attacker, tgt, weapon, kind, engineRng, mods) }
+}
+
+/** 굴림 결과를 적용하고, 공격 뒤 효과와 반응까지 처리한다 */
+export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Promise<Game> {
+  const att = getUnit(g, roll.attacker)
+  const tgt = getUnit(g, roll.target)
+  const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
+  const supplyBefore = currentSupply(tgt)
+  let next = applyAttack(g, roll)
+  if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
+  // 갑충탄: 공격 뒤 사라진다
+  next = removeExploded(next, roll.attacker)
+  // 공격 뒤 지속 능력 (역병 탄약, 쇠약 발톱 등)
+  const za = zergAfterAttack(next, roll)
+  next = za.game
+  for (const l of za.lines) next = say(next, att.side, l)
+  // 템플릿 전이 (8.7.6)
+  const spill = resolveSpillover(next, roll)
+  next = spill.game
+  for (const l of spill.lines) next = say(next, att.side, l)
+  next = addLog(
+    next,
+    att.side,
+    `${att.card.name.ko} → ${tgt.card.name.ko} ${what[0]}: 피해 ${roll.totalDamage}, ${roll.removed}기 제거`,
+    `${att.card.name.en} ${what[1]} ${tgt.card.name.en}: ${roll.totalDamage} damage, ${roll.removed} removed`,
+  )
+  h.onAttack?.(
+    {
+      round: g.round,
+      phase: g.phase,
+      kind: roll.kind,
+      attacker: roll.attacker,
+      target: roll.target,
+      weapon: roll.weapon?.id ?? roll.impact?.name.en ?? null,
+      damage: roll.totalDamage,
+      removed: roll.removed,
+      supplyBefore,
+      supplyAfter: currentSupply(getUnit(next, roll.target)),
+    },
+    roll,
+  )
+  h.onGame?.(next)
+  // 공격을 모두 처리한 직후, 인구수가 줄었을 때의 반응
+  for (const uid of za.debuffed) next = (await gate(h, next, { kind: 'debuffed', unit: uid })).game
+  next = (await gate(h, next, { kind: 'attackDone', roll, removed: roll.removed })).game
+  if (currentSupply(getUnit(next, roll.target)) < supplyBefore) next = (await gate(h, next, { kind: 'supplyReduced', unit: roll.target })).game
+  h.onGame?.(next)
+  return next
+}
+
+/** 공격 하나: 선언 → 굴림 → 적용 */
+export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee'): Promise<Game> {
+  const d = await declareAttack(h, g, attacker, target, weapon, kind)
+  const s = await runSteps(h, d.game, d.roll)
+  return resolveAttack(h, s.game, s.roll)
+}
+
+/** 이미 굴린 공격(경계 사격·충격 등)을 보여 주고 적용 */
+export async function resolveRolled(h: FlowHooks, g: Game, roll: AttackRoll): Promise<Game> {
+  const s = await runSteps(h, g, roll)
+  return resolveAttack(h, s.game, s.roll)
+}
+
+/* ───────── 돌격 ───────── */
+
+/** 돌격 선언 → 굴림 → 반응 → 성공하면 배치·충격까지. 성공 여부를 함께 돌려준다 */
+export async function charge(h: FlowHooks, g00: Game, uid: string, target: string): Promise<{ game: Game; success: boolean }> {
+  const g0 = beginActivation(g00, uid)
+  const d = await gate(h, g0, { kind: 'chargeDeclared', unit: uid, target })
+  let g = d.game
+  h.onGame?.(g)
+  let roll = rollCharge(g, uid, target, engineRng)
+  if (h.showCharge) await h.showCharge(g, roll, false)
+  // 돌격 거리 주사위를 굴린 뒤의 반응 (거리 +1, 주사위 하나 더)
+  const r = await gate(h, g, { kind: 'chargeRolled', roll })
+  g = r.game
+  if (r.used.length) {
+    for (const o of r.used) {
+      if (!o.effect.charge) continue
+      const extra = o.effect.charge.extraDie ? d6(engineRng) : undefined
+      roll = adjustCharge(g, roll, {
+        bonus: o.effect.charge.bonus,
+        extraDie: extra,
+        note: {
+          ko: `${o.sourceName.ko} · ${o.ability.name.ko}: ${extra ? `주사위 하나 더 → ${extra}` : `돌격 거리 +${o.effect.charge.bonus}`}`,
+          en: `${o.sourceName.en} · ${o.ability.name.en}: ${extra ? `extra die → ${extra}` : `+${o.effect.charge.bonus} Charge Distance`}`,
+        },
+      })
+    }
+    h.onGame?.(g)
+    if (h.showCharge) await h.showCharge(g, roll, true)
+  }
+  const unit = getUnit(g, uid)
+  const tu = getUnit(g, target)
+  if (!roll.success || !roll.models) {
+    g = addLog(g, unit.side, `${unit.card.name.ko} → ${tu.card.name.ko} 돌격 실패`, `${unit.card.name.en} fails to charge ${tu.card.name.en}`)
+    h.onGame?.(g)
+    return { game: g, success: false }
+  }
+  g = addLog(placeUnit(g, uid, roll.models), unit.side, `${unit.card.name.ko} → ${tu.card.name.ko} 돌격 성공`, `${unit.card.name.en} charges ${tu.card.name.en}`)
+  // 화염 벽을 지나거나 옆에 끝나면 명중, 충격은 못 한다
+  const tk = triggerTokens(g, uid, unit.models)
+  g = tk.game
+  for (const l of tk.lines) g = say(g, unit.side, l)
+  h.onGame?.(g)
+  // 돌격 성공 직후의 반응 (테란 돌격: 충격(1) 4+)
+  const c = await gate(h, g, { kind: 'chargeDone', unit: uid, target })
+  g = c.game
+  // 폭발 돌격 (갑충탄): 돌격 대상에게 근접 공격한 뒤 사라진다
+  const exw = hasAbility(unit, 'Explosive Charge') ? unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
+  if (exw && getUnit(g, uid).onField) {
+    g = addFlag(g, uid, 'explode')
+    g = await resolveRolled(h, g, rollAttack(g, uid, target, exw, 'melee', engineRng))
+    return { game: g, success: true }
+  }
+  // 번개 질주의 두 번째 돌격은 충격을 다시 하지 않는다
+  const impacts = tk.noImpact || hasFlag(unit, 'dashing') || !getUnit(g, uid).onField ? [] : [impactOf(unit), ...c.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
+  for (const imp of impacts) {
+    const me = getUnit(g, uid)
+    const foe = g.units.find((u) => u.uid === target)
+    if (!me.onField || !alive(me) || !foe || !foe.onField || !alive(foe)) break
+    g = await resolveRolled(h, g, rollImpact(g, uid, target, imp, engineRng))
+  }
+  return { game: g, success: true }
+}
+
+/* ───────── 활성 능력 ───────── */
+
+/**
+ * 활성 능력 사용 (10.2): 비용을 내고 효과를 적용, 약화를 줬으면 상대가 반응한다.
+ * 배치(PLACE)는 place가 없으면 자동 상대처럼 고른다 ('적 쪽으로 배치'는 늘 정해진 자리).
+ * needsPlace가 true면 사람이 자리를 골라야 한다.
+ */
+export async function activateAbility(h: FlowHooks, g0: Game, o: ActiveOption, autoPlace: boolean): Promise<{ game: Game; needsPlace: boolean }> {
+  let next = applyActive(beginActivation(g0, o.unit), o)
+  let needsPlace = false
+  if (o.place) {
+    if (autoPlace || o.place.toward) {
+      const models = aiPlaceTarget(next, o.place.unit, o.place.range, o.place.toward)
+      if (models) next = placeUnit(next, o.place.unit, models)
+    } else needsPlace = true
+  }
+  h.onGame?.(next)
+  if (o.debuffs) {
+    next = (await gate(h, next, { kind: 'debuffed', unit: o.debuffs })).game
+    h.onGame?.(next)
+  }
+  return { game: next, needsPlace }
+}
+
+/* ───────── 활성화 마무리 ───────── */
+
+/** 행동을 마친 뒤 활성화를 끝내고 차례를 넘긴다. 그 뒤의 반응(경계 사격, 근접 폭발)까지 처리한다 */
+export async function endActivation(h: FlowHooks, g0: Game, uid: string): Promise<Game> {
+  let g = finishActivation(afterAction(beginActivation(g0, uid), uid), uid)
+  h.onGame?.(g)
+  const unit = g.units.find((u) => u.uid === uid)
+  if (!unit || !unit.onField) return g
+  const r = await gate(h, g, { kind: 'activationEnded', unit: uid })
+  g = r.game
+  h.onGame?.(g)
+  const shot = r.used.find((o) => o.effect.attack)?.effect.attack
+  if (shot) g = await resolveRolled(h, g, rollAttack(g, shot.attacker, shot.target, shot.weapon, 'ranged', engineRng))
+  // 근접 폭발: 붙어서 근접 공격한 뒤 사라진다
+  const boom = r.used.find((o) => o.effect.explode)?.effect.explode
+  const bu = boom && g.units.find((u) => u.uid === boom.unit)
+  const bw = bu && hasFlag(bu, 'explode') ? bu.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
+  if (boom && bw) g = await resolveRolled(h, g, rollAttack(g, boom.unit, boom.target, bw, 'melee', engineRng))
+  return g
+}
+
+/** 이동·질주·이탈 뒤 (오메가 망: 예비 병력으로 복귀) */
+export async function afterMove(h: FlowHooks, g: Game, uid: string): Promise<Game> {
+  return (await gate(h, g, { kind: 'moveEnded', unit: uid })).game
+}
+
+/** 번개 질주: 첫 돌격 뒤 다른 적에게 두 번째 돌격을 할 수 있으면 'dashing'으로 바꾸고 대상 목록을 준다 */
+export function dashTargets(g: Game, uid: string): { game: Game; targets: string[] } {
+  const me = g.units.find((u) => u.uid === uid)
+  if (!me || !hasFlag(me, 'dashReady') || !me.onField || !alive(me)) return { game: g, targets: [] }
+  const next = updateUnit(g, uid, { flags: [...(me.flags ?? []).filter((f) => f !== 'dashReady'), 'dashing'] })
+  const dasher = getUnit(next, uid)
+  return { game: next, targets: next.units.filter((e) => e.side !== dasher.side && !chargeProblem(next, dasher, e)).map((e) => e.uid) }
+}
+
+/* ───────── 자동 상대의 한 활성화 ───────── */
+
+const nameOf = (g: Game, uid: string) => getUnit(g, uid).card.name
+
+/** 자리로 옮기고 토큰(화염 벽 등)을 처리 */
+function moveTo(g0: Game, side: Side, uid: string, models: Model[]): Game {
+  const before = getUnit(g0, uid)
+  const tk = triggerTokens(placeUnit(g0, uid, models), uid, before.onField ? before.models : [])
+  let x = tk.game
+  for (const l of tk.lines) x = say(x, side, l)
+  return x
+}
+
+/** 공격한 뒤 남은 무기(보조 무기)로 이어서 공격 */
+async function followUps(h: FlowHooks, g0: Game, uid: string, first: WeaponProfile): Promise<Game> {
+  let g = g0
+  const used = [first.id]
+  for (let i = 0; i < 6; i++) {
+    const me = g.units.find((u) => u.uid === uid)
+    if (!me || !me.onField || !alive(me)) break
+    const plan = aiFollowUpAttack(g, uid, used, engineRng)
+    if (!plan || (plan.kind !== 'shoot' && plan.kind !== 'melee')) break
+    used.push(plan.weapon.id)
+    g = await attack(h, g, uid, plan.target, plan.weapon, plan.kind === 'shoot' ? 'ranged' : 'melee')
+  }
+  return g
+}
+
+/**
+ * 자동 상대가 한 번 활성화한다 (능력 → 행동 → 보조 무기 → 번개 질주 → 활성화 끝).
+ * 패스하면 차례만 넘긴다. 끝난 뒤의 게임을 돌려준다.
+ */
+export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promise<Game> {
+  let g = game
+  let focus: string | undefined
+  for (let guard = 0; guard < 12; guard++) {
+    const trace: { options: AiOption[] } = { options: [] }
+    const plan = aiPlan(g, side, engineRng, focus, trace)
+    h.onDecision?.(g, side, plan, trace.options)
+    const done = (x: Game, uid: string) => endActivation(h, x, uid)
+    switch (plan.kind) {
+      case 'pass': {
+        const x = advance(pass(g, side))
+        h.onGame?.(x)
+        return x
+      }
+      case 'ability': {
+        const r = await activateAbility(h, g, plan.option, true)
+        g = r.game
+        if (plan.option.ends) return done(g, plan.option.unit)
+        focus = plan.option.unit
+        continue
+      }
+      case 'deploy': {
+        const route = plan.route ?? { kind: 'edge' as const }
+        const nm = nameOf(g, plan.unit)
+        const via = route.kind === 'gate' ? nameOf(g, route.via) : null
+        const x = addLog(
+          moveTo(g, side, plan.unit, plan.models),
+          side,
+          `${nm.ko} 전개${route.kind === 'ambush' ? ' (잠복 기습)' : via ? ` (${via.ko}에서)` : route.kind === 'flank' ? ' (옆 경계)' : ''}`,
+          `${nm.en} deploys${route.kind === 'ambush' ? ' (Burrow Ambush)' : via ? ` (from ${via.en})` : route.kind === 'flank' ? ' (flank)' : ''}`,
+        )
+        return done(afterDeploy(x, plan.unit, route), plan.unit)
+      }
+      case 'move': {
+        const nm = nameOf(g, plan.unit)
+        const run = g.phase === 'assault'
+        const x = addLog(moveTo(g, side, plan.unit, plan.models), side, `${nm.ko} ${run ? '질주' : '이동'}`, `${nm.en} ${run ? 'runs' : 'moves'}`)
+        h.onGame?.(x)
+        return done(await afterMove(h, x, plan.unit), plan.unit)
+      }
+      case 'mission': {
+        const a = missionActions(g, getUnit(g, plan.unit)).find((m) => m.id === plan.action)
+        return done(a ? a.apply(g) : g, plan.unit)
+      }
+      case 'hold': {
+        const nm = nameOf(g, plan.unit)
+        return done(addLog(g, side, `${nm.ko} 위치 사수`, `${nm.en} holds`), plan.unit)
+      }
+      case 'shoot':
+      case 'melee': {
+        g = await attack(h, g, plan.unit, plan.target, plan.weapon, plan.kind === 'shoot' ? 'ranged' : 'melee')
+        g = await followUps(h, g, plan.unit, plan.weapon)
+        return done(g, plan.unit)
+      }
+      case 'charge': {
+        g = (await charge(h, g, plan.unit, plan.target)).game
+        // 번개 질주: 가장 가까운 다른 적에게 두 번째 돌격
+        const dash = dashTargets(g, plan.unit)
+        if (dash.targets.length) {
+          const me = getUnit(dash.game, plan.unit)
+          const tgt = [...dash.targets].map((t) => getUnit(dash.game, t)).sort((a, b) => unitDist(me, a) - unitDist(me, b))[0]
+          g = (await charge(h, dash.game, plan.unit, tgt.uid)).game
+        }
+        return done(g, plan.unit)
+      }
+    }
+  }
+  // 능력만 계속 고르는 일을 막는다
+  return focus ? endActivation(h, g, focus) : advance(pass(g, side))
+}
+
+/* ───────── 굴림 대결과 득점 ───────── */
+
+/** 첫 라운드 굴림 대결 (8.2): 이긴 쪽이 먼저 움직인다 */
+export function autoRolloff(g: Game, goFirst?: (winner: Side) => Side): Game {
+  let a = d6(engineRng)
+  let b = d6(engineRng)
+  while (a === b) {
+    a = d6(engineRng)
+    b = d6(engineRng)
+  }
+  const winner: Side = a > b ? 'A' : 'B'
+  const first = goFirst ? goFirst(winner) : winner
+  const x = addLog(g, winner, `굴림 대결 승리 (${a} : ${b}), ${g.config.players[first].name}부터 활성화`, `Wins the roll-off (${a}:${b}); ${g.config.players[first].name} activates first`)
+  return startFirstRound(x, winner, first)
+}
+
+/** 점령 결정 → 승점 → 정리 및 갱신 → 다음 라운드 (8.9) */
+export function autoScoreRound(g: Game): Game {
+  let next = applyMarkerControl(g, resolveMarkers(g))
+  const score = roundScore(next)
+  next = addLog(scoreRound(next, score.total, score.lines), null, `${g.round}라운드 승점 +${score.total.A} : +${score.total.B}`, `Round ${g.round} VPs +${score.total.A} : +${score.total.B}`)
+  if (next.phase === 'gameOver') return next
+  const r = nextRound(next, engineRng)
+  return addLog(
+    r.game,
+    r.game.firstPlayer,
+    r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
+    r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
+  )
+}
+
+const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
+
+/** AI 대 AI로 한 판을 끝까지 (브라우저 없이). 단계 수 상한으로 멈춤을 막는다 */
+export async function playGame(h: FlowHooks, g0: Game, maxSteps = 4000): Promise<Game> {
+  let g = g0
+  for (let i = 0; i < maxSteps && g.phase !== 'gameOver'; i++) {
+    if (g.phase === 'rolloff') g = autoRolloff(g)
+    else if (ACTIVE.includes(g.phase)) g = g.passed.includes(g.turn) ? advance(g) : await aiActivation(h, g, g.turn)
+    else if (g.phase === 'control' || g.phase === 'vp') g = autoScoreRound(g)
+    else break
+    h.onGame?.(g)
+  }
+  return g
+}

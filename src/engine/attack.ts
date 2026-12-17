@@ -1,4 +1,5 @@
 /** 원거리 공격·돌격·근접전 공격 (기본 규칙서 8.7.3~8.7.7, 8.8.1, 11장 충격·관통) */
+import { engineRng } from './rng'
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -232,7 +233,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
 
 /** 반응형 능력을 쓴 뒤 같은 주사위로 다시 계산한다 (아직 보여 주지 않은 주사위만 달라질 수 있다) */
 export function rerollWith(game: Game, roll: AttackRoll, mods: AttackMods, target = roll.target): AttackRoll {
-  const fresh = Math.random
+  const fresh = engineRng
   const replay = recorder(fresh, target === roll.target ? roll.stream : [])
   if (roll.kind === 'impact' && roll.impact) return rollImpact(game, roll.attacker, target, roll.impact, replay.rng, mods, replay.stream)
   return rollAttack(game, roll.attacker, target, roll.baseWeapon ?? roll.weapon!, roll.kind as 'ranged' | 'melee', replay.rng, mods, replay.stream)
@@ -244,7 +245,7 @@ export function rollAttack(
   targetId: string,
   baseWeapon: WeaponProfile,
   kind: 'ranged' | 'melee',
-  baseRng: Rng = Math.random,
+  baseRng: Rng = engineRng,
   mods: AttackMods = {},
   recorded?: number[],
 ): AttackRoll {
@@ -377,7 +378,7 @@ export function rollImpact(
   attackerId: string,
   targetId: string,
   impact: ImpactAbility,
-  baseRng: Rng = Math.random,
+  baseRng: Rng = engineRng,
   mods: AttackMods = {},
   recorded?: number[],
 ): AttackRoll {
@@ -459,7 +460,7 @@ export function applyDirectDamage(game: Game, uid: string, amount: number): { ga
 }
 
 /** 전이 (8.7.6): 덮인 다른 유닛마다 따로 굴린다. 타수 수정치·상성 없음 */
-export function resolveSpillover(game: Game, roll: AttackRoll, rng: Rng = Math.random): { game: Game; lines: { ko: string; en: string }[] } {
+export function resolveSpillover(game: Game, roll: AttackRoll, rng: Rng = engineRng): { game: Game; lines: { ko: string; en: string }[] } {
   let g = game
   const lines: { ko: string; en: string }[] = []
   if (!roll.template || !roll.weapon) return { game, lines }
@@ -484,7 +485,7 @@ export function resolveSpillover(game: Game, roll: AttackRoll, rng: Rng = Math.r
 }
 
 /** 명중 X(Y) (11장): X개를 바로 방어 주사위 풀로. 피해는 Y. 상성 없음 */
-export function resolveHits(game: Game, uid: string, x: number, dmg: number, evade: boolean, rng: Rng = Math.random): { game: Game; text: { ko: string; en: string } } {
+export function resolveHits(game: Game, uid: string, x: number, dmg: number, evade: boolean, rng: Rng = engineRng): { game: Game; text: { ko: string; en: string } } {
   const t = getUnit(game, uid)
   if (!t.onField || !alive(t)) return { game, text: { ko: '', en: '' } }
   const arm = parseTarget(t.card.stat.arm) ?? 7
@@ -507,7 +508,7 @@ export function resolveHits(game: Game, uid: string, x: number, dmg: number, eva
 }
 
 /** 돌격 굴림 (8.7.7 2~3단계): 속도 + D6. 성공하면 배치까지 계산해 둔다 */
-export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rng = Math.random): ChargeRoll {
+export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rng = engineRng): ChargeRoll {
   const unit = getUnit(game, unitId)
   const target = getUnit(game, targetId)
   const first = d6(rng)

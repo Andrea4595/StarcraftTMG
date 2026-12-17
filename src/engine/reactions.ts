@@ -6,6 +6,7 @@
  * - 반응 불가(INSTANT) 무기 공격에는 적이 반응할 수 없다 (11장)
  * 사람 쪽은 화면이 쓸지 묻고, 자동 상대는 weight(전술적 이득)로 무작위로 고른다.
  */
+import { engineRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
 import { addFlag, hasStatus, sizeOf, withStatus } from './abilities'
@@ -777,7 +778,7 @@ export function stepOf(trig: Trigger): 'target' | 'defense' | 'evade' | 'damage'
 }
 
 /** 자동 상대: 가중치대로 무작위 (쓰지 않기 = 자원을 아끼는 값). 이득이 0이면 고르지 않는다 */
-export function aiReaction(options: ReactionOption[], rng: Rng = Math.random): ReactionOption | null {
+export function aiReaction(options: ReactionOption[], rng: Rng = engineRng): ReactionOption | null {
   const useful = options.filter((o) => o.weight > 0)
   if (!useful.length) return null
   const skip = 0.6 + 0.6 * Math.max(...useful.map((o) => o.cost))

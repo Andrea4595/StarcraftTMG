@@ -4,6 +4,7 @@
  * - 잠복 (11장 BURROWED): 은신, 크기 0, 마커 점령·경합 불가, 이동·질주·이탈·위치 사수만. 이동하면 풀린다
  * - 감염 (INFESTATION): 약화로 치는 상태
  */
+import { engineRng } from './rng'
 import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
 import { addLog, availableSupply, getUnit, squadTierIndex, updateUnit } from './game'
@@ -443,7 +444,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
           apply: (g0: Game) => {
             let g1 = g0
             for (const c of coverage(g0, shape, false)) {
-              const dice = Array.from({ length: 2 + c.n }, () => Math.floor(Math.random() * 6) + 1)
+              const dice = Array.from({ length: 2 + c.n }, () => Math.floor(engineRng() * 6) + 1)
               const hits = dice.filter((v) => v >= need).length
               const cu = getUnit(g1, c.unit.uid)
               g1 = updateUnit(g1, cu.uid, { statuses: withStatus(cu, 'HIDDEN', false) })
