@@ -293,3 +293,31 @@ export function aiPlan(game: Game, side: Side, rng: Rng = Math.random, focus?: s
   }
   return options[options.length - 1].plan
 }
+
+/** 이번 활성화에 아직 쓸 수 있는 무기: 보조 무기(SIDEARM)는 따로, 나머지 무기는 하나만 (8.7.3, 11장) */
+export function remainingWeapons(game: Game, unit: Unit, used: string[]): WeaponProfile[] {
+  const all = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
+  const isSide = (w: WeaponProfile) => w.stat.keyword.some((k) => k.name === 'SIDEARM')
+  const mainUsed = all.some((w) => used.includes(w.id) && !isSide(w))
+  return all.filter((w) => !used.includes(w.id) && (isSide(w) || !mainUsed))
+}
+
+/** 무기 하나를 쓴 뒤, 남은 무기(보조 무기 등)로 이어서 할 공격. 쓸 만한 게 없으면 null */
+export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: Rng = Math.random): AiPlan | null {
+  const unit = game.units.find((u) => u.uid === uid)
+  if (!unit || !unit.onField || !alive(unit) || isBurrowed(unit)) return null
+  const melee = game.phase === 'combat'
+  const foes = melee ? engagedWith(game, unit) : enemiesOf(game, unit.side)
+  const options: AiOption[] = []
+  for (const w of remainingWeapons(game, unit, used))
+    for (const e of foes) {
+      if (!melee && rangedTargetProblem(game, unit, e, w)) continue
+      const v = damageValue(e, expectedDamage(game, unit, e, w, melee ? 'melee' : 'ranged'))
+      if (v > 0) options.push({ plan: melee ? { kind: 'melee', unit: uid, target: e.uid, weapon: w } : { kind: 'shoot', unit: uid, target: e.uid, weapon: w }, weight: v })
+    }
+  if (!options.length) return null
+  const total = options.reduce((s, o) => s + o.weight, 0)
+  let r = rng() * total
+  for (const o of options) if ((r -= o.weight) <= 0) return o.plan
+  return options[options.length - 1].plan
+}
