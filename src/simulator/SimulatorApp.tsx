@@ -714,6 +714,16 @@ export function SimulatorApp() {
         r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
         r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
       )
+      // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 위쪽 알림으로 알린다
+      const fp = sideName(r.game.firstPlayer)
+      showTopToast({
+        lines: [
+          r.rolloff
+            ? t(`승점이 같아 굴림 대결: ${sideName('A')} ${r.rolloff.A} : ${sideName('B')} ${r.rolloff.B}`, `Tied VPs, roll-off: ${sideName('A')} ${r.rolloff.A} : ${sideName('B')} ${r.rolloff.B}`)
+            : t('승점이 적은 쪽이 선공 마커를 가져가요', 'Fewer VPs takes the First Player Marker'),
+          t(`${r.game.round}라운드 선공 마커: ${fp} (8.9.6)`, `Round ${r.game.round} First Player: ${fp} (8.9.6)`),
+        ],
+      })
     }
     setGame(next)
   }
