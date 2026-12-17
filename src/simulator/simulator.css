@@ -2658,3 +2658,8 @@
   pointer-events: auto;
   overscroll-behavior: contain;
 }
+/* 로스터 고르기 버튼: 로스터 화면 위쪽 현재 로스터 버튼과 같은 모양 */
+.sim-roster-row .sim-roster-pick {
+  flex: 1;
+  min-width: 0;
+}

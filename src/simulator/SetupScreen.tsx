@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { Monitor } from 'lucide-react'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, scaleForMineralCap, type EngagementScale } from '../data/scenario'
 import { defaultTerrain, type GameConfig, type Side, type UnitSetup } from '../engine'
@@ -11,7 +11,12 @@ import { RACE_DATA } from './races'
 import { importRoster, rosterFromShareText, savedRosters, type ImportedRoster } from './rosterImport'
 import { SetupDraft } from './SetupDraft'
 import { SetupRosterSheet } from './SetupRoster'
+import { Modal } from '../roster/components/Modal'
+import { RosterPickList } from '../roster/components/RosterListModal'
+import { listedRosters } from '../roster/opponent'
+import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
 import '../roster/scenario.css'
+import '../roster/rosterManage.css'
 
 export { RACE_DATA }
 
@@ -68,7 +73,7 @@ export const newTerrainSeed = () => Math.floor(Math.random() * 2 ** 31)
 
 /** 처음 열면 이 기기에 저장된 로스터를 최근 것부터 양쪽에 넣어 둔다 */
 export function defaultSetup(): SetupState {
-  const saved = savedRosters()
+  const saved = listedRosters(savedRosters())
   const base: SetupState = {
     races: { A: 'terran', B: 'zerg' },
     units: [],
@@ -170,9 +175,10 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const [linkFor, setLinkFor] = useState<Side | null>(null)
   const [linkText, setLinkText] = useState('')
   const [linkError, setLinkError] = useState(false)
-  const saved = useMemo(() => savedRosters(), [])
+  const saved = useMemo(() => listedRosters(savedRosters()), [])
   const [drafting, setDrafting] = useState(false)
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
+  const [picking, setPicking] = useState<Side | null>(null)
 
   const applyRoster = (s: Side, r: ImportedRoster | null) => r && onChange(withRoster(value, s, r))
   const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)]
@@ -211,21 +217,18 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
           </button>
         </div>
         <div className="sim-roster-row">
-          <select
-            aria-label={t('로스터 불러오기', 'Load a roster')}
-            value=""
-            onChange={(e) => {
-              const r = saved.find((x) => x.id === e.target.value)
-              if (r) applyRoster(s, importRoster(r, s))
-            }}
+          <button
+            type="button"
+            className="roster-current-btn sim-roster-pick"
+            style={fromRoster ? ({ '--roster-tab-color': RACE_THEME_COLORS[fromRoster.raceId] } as CSSProperties) : undefined}
+            onClick={() => setPicking(s)}
+            aria-haspopup="dialog"
           >
-            <option value="">{fromRoster ? t('다른 로스터', 'Another roster') : t('로스터 불러오기', 'Load a roster')}</option>
-            {saved.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} · {raceLabel(r.raceId ?? '')}
-              </option>
-            ))}
-          </select>
+            <span className="roster-current-dot" aria-hidden="true" />
+            <span className="roster-current-name">{fromRoster?.name ?? t('로스터 고르기', 'Pick a roster')}</span>
+            <span className="roster-current-count">{saved.length}</span>
+            <span className="roster-current-caret" aria-hidden="true">▾</span>
+          </button>
           <button type="button" className="btn" onClick={() => { setLinkFor(linkFor === s ? null : s); setLinkError(false) }}>
             {t('공유 링크', 'Share link')}
           </button>
@@ -353,6 +356,20 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
           }}
           onClose={() => setDrafting(false)}
         />
+      )}
+      {picking && (
+        <Modal title={picking === 'A' ? t('청색 (아래) 로스터', 'Blue (bottom) roster') : t('적색 (위) 로스터', 'Red (top) roster')} onClose={() => setPicking(null)} className="modal-panel-narrow">
+          <RosterPickList
+            races={RACE_DATA}
+            rosters={saved}
+            activeId={value.rosters?.[picking]?.roster.id}
+            onSelect={(id) => {
+              const r = saved.find((x) => x.id === id)
+              if (r) applyRoster(picking, importRoster(r, picking))
+              setPicking(null)
+            }}
+          />
+        </Modal>
       )}
       {detail && <ScenarioDetailModal detail={detail} scale={value.scale} onClose={() => setDetail(null)} />}
       <button type="button" className="btn sim-primary sim-start" disabled={!canStart} onClick={onStart}>
