@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { RaceData, Roster, Rule } from '../../types'
 import { findUnit, groupedTacticalCards, sortedUnitEntries, unitEntryMineralCost } from '../rosterCalc'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
@@ -67,8 +67,8 @@ export function gasGaugeSegments(race: RaceData, roster: Roster, localize: (rule
 
 /**
  * 예산(미네랄/가스) 게이지. 가로로 긴 막대가 예산 전체이고, 항목마다 비용만큼의 폭을 차지하는 칸이
- * 이름과 함께 채워진다. 칸이 좁아 이름이 다 안 들어가면 잘린 글자 대신 색 칸만 남기고, 칸을 누르면 그 위에
- * 말풍선으로 이름과 비용을 보여 준다 (다시 누르거나 다른 곳을 누르면 닫힌다).
+ * 이름과 함께 채워진다. 칸이 좁아 이름이 안 들어가면 말줄임되고, 칸을 누르면 그 위에
+ * 말풍선으로 이름과 비용을 다 보여 준다 (다시 누르거나 다른 곳을 누르면 닫힌다).
  * 예산을 넘기면 막대 전체를 합계 기준으로 줄여 그리고, 예산 위치에 세로선을 긋고 빨갛게 표시한다.
  */
 export function BudgetGauge({
@@ -88,28 +88,6 @@ export function BudgetGauge({
   const sum = (parts: number[]) => parts.reduce((a, b) => a + b, 0)
   const scale = Math.max(cap, total, 1)
   const color = kind === 'mineral' ? MINERAL_COLOR : GAS_COLOR
-
-  // 이름이 칸에 다 안 들어가는 칸: 글자를 숨긴다 (visibility로 숨겨서 폭이 넓어지면 다시 잴 수 있다)
-  const trackRef = useRef<HTMLDivElement>(null)
-  const [cut, setCut] = useState<string[]>([])
-  const layoutKey = segments.map((s) => `${s.key}:${sum(s.parts)}`).join(',') + `|${scale}`
-  useLayoutEffect(() => {
-    const track = trackRef.current
-    if (!track) return
-    const measure = () => {
-      const next: string[] = []
-      track.querySelectorAll<HTMLElement>('[data-segment-key]').forEach((seg) => {
-        const label = seg.querySelector<HTMLElement>('.budget-gauge-segment-label')
-        if (label && label.scrollWidth > label.clientWidth + 1) next.push(seg.dataset.segmentKey!)
-      })
-      setCut((prev) => (prev.join('\n') === next.join('\n') ? prev : next))
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(track)
-    return () => ro.disconnect()
-  }, [layoutKey])
 
   // 누른 칸의 말풍선. 바깥을 누르면 닫힌다
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -152,16 +130,14 @@ export function BudgetGauge({
             <span className="budget-gauge-bubble-cost">{sum(open.parts)}</span>
           </div>
         )}
-        <div className="budget-gauge-track" ref={trackRef}>
+        <div className="budget-gauge-track">
           {segments.map((s) => {
             const label = segmentLabel(s)
             return (
               <div
                 key={s.key}
                 data-segment-key={s.key}
-                className={`budget-gauge-segment ${cut.includes(s.key) ? 'budget-gauge-segment-cut' : ''} ${
-                  openKey === s.key ? 'budget-gauge-segment-open' : ''
-                }`}
+                className={`budget-gauge-segment ${openKey === s.key ? 'budget-gauge-segment-open' : ''}`}
                 style={{ flexGrow: sum(s.parts), background: mutedColor(s.color) }}
                 role="button"
                 tabIndex={0}

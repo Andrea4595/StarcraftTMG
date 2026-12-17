@@ -900,8 +900,8 @@ button.roster-slot-pill:hover {
 */
 .roster-entry-header {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: 'name meta remove';
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-areas: 'name meta cost remove';
   align-items: center;
   gap: 10px;
 }
@@ -920,11 +920,8 @@ button.roster-slot-pill:hover {
   font-weight: 700;
 }
 
-/* 편집 화면의 유닛 이름: 누르면 유닛 상세. 뒤의 ›가 눌러서 들어갈 수 있다는 표시다 */
+/* 편집 화면의 유닛 이름: 누르면 유닛 상세 (왼쪽 돋보기 버튼과 같은 일) */
 .roster-entry-name-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   padding: 0;
   border: none;
   background: none;
@@ -936,16 +933,36 @@ button.roster-slot-pill:hover {
   cursor: pointer;
 }
 
-.roster-entry-name-chevron {
-  font-size: 20px;
-  line-height: 1;
+/* 이름 왼쪽의 돋보기: 유닛 상세를 연다 */
+.roster-entry-detail-icon-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: -2px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
   color: var(--accent);
-  transform: translateY(-1px);
+  cursor: pointer;
 }
 
-.roster-entry-name-btn:hover .roster-entry-name-chevron,
-.roster-entry-name-btn:focus-visible .roster-entry-name-chevron {
-  transform: translate(2px, -1px);
+.roster-entry-detail-icon-btn:hover,
+.roster-entry-detail-icon-btn:focus-visible {
+  border-color: var(--accent);
+}
+
+/* 유닛 비용: 제거 버튼 바로 왼쪽에 오른쪽 정렬 */
+.roster-entry-header-cost {
+  grid-area: cost;
+  justify-self: end;
+}
+
+.roster-entry-header-cost .roster-entry-cost {
+  font-size: 14px;
 }
 
 /* 게임 화면 유닛 창: 창이 이미 상자라 유닛 카드 테두리를 없애 상자를 한 겹 줄인다 */
@@ -988,8 +1005,8 @@ button.roster-slot-pill:hover {
 */
 @media (max-width: 480px) {
   .roster-entry-header {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: 'name remove' 'meta meta';
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas: 'name cost remove' 'meta meta meta';
     row-gap: 6px;
   }
 
@@ -1784,11 +1801,6 @@ button.roster-slot-pill:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* 이름이 칸에 다 안 들어가면 잘린 글자 대신 색 칸만 (누르면 말풍선) */
-.budget-gauge-segment-cut .budget-gauge-segment-label {
-  visibility: hidden;
 }
 
 .budget-gauge-segment {
