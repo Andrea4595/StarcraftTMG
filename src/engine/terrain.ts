@@ -3,7 +3,7 @@
  * - 크기 0·1: 자유롭게 지나가고 올라설 수 있다 (시야는 크기 1이면 막을 수 있음)
  * - 크기 2 이상: 지나갈 수 없다 (접근 지점이 없는 지형은 통과 불가). 부쉬(풀숲)는 지나갈 수 있고 시야만 가리며, 지나가면 없어진다
  * - 시야 (7.1): 위에서 본 2D 선. 지형을 지나면 완전 엄폐·직접 엄폐로 막히는지 본다 (7.1.1). 공중 유닛은 완전 엄폐 무시 (7.1.4)
- * 고지대(크기 3 이상 위에 서기)와 접근 지점은 아직 없다: 크기 3 이상 건물은 통과할 수 없는 덩어리다.
+ * 고지대: 지붕(top)이 있는 크기 3 이상 지형 위. 높이를 바꾸려면 접근 지점(access)을 지난다. 유효 크기 = 모형 + 지형, 고지대 엄폐, 높이가 다르면 교전 불가, 사각지대.
  */
 import type { Game, Model, Unit } from './types'
 import { boundR as baseR } from './shape'
@@ -23,6 +23,10 @@ export interface Terrain {
   size: number
   /** 위에서 본 테두리 (시계·반시계 상관없음) */
   poly: Pt[]
+  /** 지붕 위에 올라설 수 있다 (크기 3 이상이면 고지대, 11장 ELEVATION LEVEL) */
+  top?: boolean
+  /** 접근 지점 (사다리·경사로): 테두리 위의 점. 높이를 바꾸려면 이곳을 지나야 한다 (8.5.3) */
+  access?: Pt[]
 }
 
 const EPS = 1e-6
@@ -78,6 +82,77 @@ export function segPolyDist(a: Pt, b: Pt, poly: Pt[]): number {
   return d
 }
 
+/** 점에서 다각형 테두리까지 거리 (안에 있어도 테두리까지) */
+export function edgeDist(p: Pt, poly: Pt[]): number {
+  let d = Infinity
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segPointDist(p, poly[j], poly[i]))
+  return d
+}
+
+/* ───────── 높이 (11장 ELEVATION LEVEL) ───────── */
+
+/** 이 자리(모형 중심)가 올라서 있는 지붕. 없으면 지면 (GROUND LEVEL) */
+export function standOn(g: Game, p: Pt): Terrain | null {
+  for (const t of g.config.terrain ?? []) if (t.top && pointInPoly(p, t.poly)) return t
+  return null
+}
+/** 고지대: 크기 3 이상 지붕 위 */
+export const HIGH_GROUND = 3
+export const onHighGround = (g: Game, p: Pt) => (standOn(g, p)?.size ?? 0) >= HIGH_GROUND
+
+/** 고지대 엄폐 (7.1.3): 대상 모형이 모두 고지대이고 공격하는 쪽 모형 하나라도 고지대가 아니면 원거리 공격에 회피 굴림. 공중은 해당 없음 */
+export function highGroundCover(g: Game, att: Unit, tgt: Unit): boolean {
+  if (flying(tgt) || flying(att) || !tgt.models.length) return false
+  return tgt.models.every((m) => onHighGround(g, m)) && att.models.some((m) => !onHighGround(g, m))
+}
+
+/** 두 모형이 교전할 수 있는 자리인지 (7.2.1): 높이가 같고, 사이에 크기 2 이상 지형이 없다 */
+export function engageable(g: Game, am: Pt, bm: Pt): boolean {
+  const ts = g.config.terrain ?? []
+  if (!ts.length) return true
+  const ta = standOn(g, am)
+  if (ta !== standOn(g, bm)) return false
+  return ts.every((t) => t === ta || !blocksMove(t) || segPolyDist(am, bm, t.poly) > EPS)
+}
+
+/** 접근 지점 바로 바깥·안쪽 자리 (모형 중심): 테두리에서 r만큼 */
+function accessSides(t: Terrain, ap: Pt, r: number): { out: Pt; in: Pt } {
+  // 접근 지점이 놓인 변의 바깥 방향
+  let best = { d: Infinity, nx: 0, ny: 0 }
+  for (let i = 0, j = t.poly.length - 1; i < t.poly.length; j = i++) {
+    const a = t.poly[j]
+    const b = t.poly[i]
+    const d = segPointDist(ap, a, b)
+    if (d < best.d) {
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      best = { d, nx: -(b.y - a.y) / L, ny: (b.x - a.x) / L }
+    }
+  }
+  let o = { x: ap.x + best.nx * (r + 0.05), y: ap.y + best.ny * (r + 0.05) }
+  let i = { x: ap.x - best.nx * (r + 0.05), y: ap.y - best.ny * (r + 0.05) }
+  if (pointInPoly(o, t.poly)) [o, i] = [i, o]
+  return { out: o, in: i }
+}
+
+/**
+ * 높이가 다른 두 자리 사이 대표 모형 이동 거리 (8.5.3: 접근 지점을 지나야 높이를 바꾼다).
+ * 지면 길은 groundPath로 잰다. 길이 없으면 Infinity
+ */
+export function elevationPath(g: Game, unit: Unit, from: Pt, to: Pt, groundPath: (a: Pt, b: Pt) => number): number {
+  const r = Math.min(unit.base.a, unit.base.b)
+  const tf = standOn(g, from)
+  const tt = standOn(g, to)
+  if (tf === tt) return groundPath(from, to)
+  const legs = (t: Terrain) => (t.access ?? []).map((ap) => accessSides(t, ap, r))
+  // 지붕에서 내려와 지면 길로
+  const down = (p: Pt, t: Terrain) => legs(t).map((s) => ({ at: s.out, len: Math.hypot(p.x - s.out.x, p.y - s.out.y) }))
+  const starts = tf ? down(from, tf) : [{ at: from, len: 0 }]
+  const ends = tt ? down(to, tt) : [{ at: to, len: 0 }]
+  let best = Infinity
+  for (const a of starts) for (const b of ends) best = Math.min(best, a.len + groundPath(a.at, b.at) + b.len)
+  return best
+}
+
 /* ───────── 이동 ───────── */
 
 export const terrainOf = (g: Game): Terrain[] => g.config.terrain ?? []
@@ -95,7 +170,16 @@ export const LARGE_GAP = 3
 /** 모형 베이스가 지나갈 수 없는 지형과 겹치는지 (공중 유닛도 겹쳐서 끝날 수는 없다) */
 export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
   const r = boundR(m, unit.base)
-  return terrainOf(g).find((t) => blocksUnit(t, unit) && polyDist(m, t.poly) < r - 0.02) ?? null
+  const on = standOn(g, m)
+  return (
+    terrainOf(g).find((t) => {
+      // 지붕 위: 베이스가 지붕 안에 다 들어와야 한다
+      if (t === on && !raptor(unit)) return edgeDist(m, t.poly) < r - 0.02
+      // 크기 0·1 지형 위에서는 멈출 수 없다 (8.5.3). 풀숲은 위에 끝나도 된다 (밟으면 없어진다)
+      if (t.kind !== 'grass' && t.size < 2) return polyDist(m, t.poly) < r - 0.02
+      return blocksUnit(t, unit) && polyDist(m, t.poly) < r - 0.02
+    }) ?? null
+  )
 }
 
 /**
@@ -104,11 +188,15 @@ export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
  */
 function clearances(g: Game, unit: Unit, from: Pt, to: Pt): Map<Terrain, number> {
   const r = Math.min(unit.base.a, unit.base.b)
-  const large = hasRule(unit, 'Large')
+  // 틈 통과 (4.6): 크기 3 이상(또는 대형)은 3″, 나머지는 1″ 넘는 틈만
+  const gap = hasRule(unit, 'Large') || (unit.card.stat.siz ?? 1) >= 3 ? LARGE_GAP : 1
   const out = new Map<Terrain, number>()
+  const on = standOn(g, from)
   for (const t of terrainOf(g)) {
     if (!blocksUnit(t, unit)) continue
-    out.set(t, large ? Math.max(r, Math.min(LARGE_GAP / 2, polyDist(from, t.poly), polyDist(to, t.poly))) : r)
+    // 같은 지붕 위에서 움직이면 그 지형은 막지 않는다
+    if (t === on && standOn(g, to) === t) continue
+    out.set(t, Math.max(r, Math.min(gap / 2, polyDist(from, t.poly), polyDist(to, t.poly))))
   }
   return out
 }
@@ -192,12 +280,24 @@ export function removeTerrain(g: Game, ids: string[]): Game {
 const effSize = (u: Unit, size: (u: Unit) => number) => (flying(u) ? Infinity : size(u))
 
 /** 두 모형 사이 선 하나가 이 지형에 막히는지 (7.1.1) */
-function blocksLine(t: Terrain, a: Unit, am: Model, b: Unit, bm: Model, size: (u: Unit) => number): boolean {
+function blocksLine(t: Terrain, a: Unit, am: Model, b: Unit, bm: Model, size: (u: Unit) => number, ta: Terrain | null, tb: Terrain | null): boolean {
   // 부쉬 (로스트 템플): 크기와 상관없이 시야만 가린다. 공중 유닛은 위에서 내려다본다
   if (t.kind === 'grass') return !flying(a) && !flying(b)
   if (t.size < 1) return false
-  const sa = effSize(a, size)
-  const sb = effSize(b, size)
+  // 올라서 있는 지붕은 가리지 않는다 (7.1.2). 다만 고지대 사각지대: 그 지형 1″ 안 지면 모형과는 서로 못 본다 (7.1.1)
+  if (t === ta || t === tb) {
+    if (t === ta && t === tb) return false
+    const low = t === ta ? { u: b, m: bm, on: tb } : { u: a, m: am, on: ta }
+    const high = t === ta ? { u: a, m: am } : { u: b, m: bm }
+    if (t.size < HIGH_GROUND || low.on) return false
+    const lowNear = polyDist(low.m, t.poly) - boundR(low.m, low.u.base) <= 1 + EPS
+    // 근접전: 서로 3″ 안이면 사각지대 없음
+    const close = Math.hypot(am.x - bm.x, am.y - bm.y) - boundR(low.m, low.u.base) - boundR(high.m, high.u.base) <= 3 + EPS
+    return lowNear && !close
+  }
+  // 유효 크기 (7.1.2): 지붕 위 모형은 모형 크기 + 지형 크기
+  const sa = effSize(a, size) + (ta?.size ?? 0)
+  const sb = effSize(b, size) + (tb?.size ?? 0)
   // 완전 엄폐: 지형 크기가 둘 다 이상 (공중이 끼면 무시)
   if (t.size >= sa && t.size >= sb) return true
   const nearA = polyDist(am, t.poly) - boundR(am, a.base) <= 1 + EPS
@@ -219,10 +319,12 @@ export function modelSees(g: Game, a: Unit, am: Model, b: Unit, bm: Model, size:
   const ny = dx / L
   const ra = boundR(am, a.base) * 0.95
   const rb = boundR(bm, b.base) * 0.95
+  const ta = standOn(g, am)
+  const tb = standOn(g, bm)
   for (const [ka, kb] of [[0, 0], [1, 1], [-1, -1], [1, -1], [-1, 1], [0.5, 0.5], [-0.5, -0.5]]) {
     const p = { x: am.x + nx * ra * ka, y: am.y + ny * ra * ka }
     const q = { x: bm.x + nx * rb * kb, y: bm.y + ny * rb * kb }
-    if (ts.every((t) => segPolyDist(p, q, t.poly) > EPS || !blocksLine(t, a, am, b, bm, size))) return true
+    if (ts.every((t) => segPolyDist(p, q, t.poly) > EPS || !blocksLine(t, a, am, b, bm, size, ta, tb))) return true
   }
   return false
 }
@@ -271,7 +373,7 @@ function bushX(cx: number, cy: number, len = 3, wid = 1, thick = 0.12): Pt[] {
 
 /**
  * 기본 지형 배치: 판 가운데를 기준으로 점대칭 (양쪽이 공평하게).
- * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3),
+ * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3, 지붕은 고지대, 사다리 1개),
  * 보급 상자 2″×2″ (크기 1), 부쉬 3″×1″ 안의 얇은 X자 (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
  */
 export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], seed = 7): Terrain[] {
@@ -279,7 +381,8 @@ export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], s
   let st = seed >>> 0
   const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const shapes: ((x: number, y: number) => Omit<Terrain, 'id'>)[] = [
-    (x, y) => ({ kind: 'building', size: 3, poly: rect(x - 2.5, y - 2, 5, 4) }),
+    // 건물: 지붕에 올라설 수 있는 고지대. 접근 지점(사다리)은 판 가운데 쪽 긴 변 가운데
+    (x, y) => ({ kind: 'building', size: 3, top: true, poly: rect(x - 2.5, y - 2, 5, 4), access: [{ x, y: y + 2 }] }),
     (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x - 3, y - 2.5, 6, 5) }),
     (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x + 3, y + 2.5, -6, -5) }),
     (x, y) => ({ kind: 'wall', size: 2, poly: rect(x - 3, y - 0.5, 6, 1) }),
@@ -307,7 +410,7 @@ export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], s
         all.pop()
         continue
       }
-      all.push({ ...t, id: `t${i}b`, poly: twin })
+      all.push({ ...t, id: `t${i}b`, poly: twin, ...(t.access ? { access: t.access.map(rot) } : {}) })
       break
     }
   })

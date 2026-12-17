@@ -1716,6 +1716,11 @@
   fill: #4a4f5c;
   stroke: #8c93a3;
 }
+.sim-access {
+  fill: #f2c14e;
+  stroke: rgba(0, 0, 0, 0.6);
+  stroke-width: 0.05;
+}
 .sim-terrain-crates polygon {
   fill: rgba(176, 132, 74, 0.55);
   stroke: #b0844a;
