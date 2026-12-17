@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
 import { entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit } from '../engine'
 import { useLocalize, useT } from '../LangContext'
+import { RecentTrail } from './recentAction'
+import type { RecentAction } from './recent'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
 const TRAY = 3
@@ -156,7 +158,10 @@ export function Board({
   templates,
   onTapBoard,
   onTapUnit,
+  recent,
 }: {
+  /** 직전 활성화의 흔적 */
+  recent?: RecentAction | null
   /** 지금 공격의 템플릿 (8.7.6) */
   templates?: TemplateShape[]
   game: Game
@@ -331,6 +336,8 @@ export function Board({
           </g>
         )
       })}
+
+      {recent && <RecentTrail game={game} recent={recent} />}
 
       {game.units.map((u) => {
         if (!alive(u)) return null

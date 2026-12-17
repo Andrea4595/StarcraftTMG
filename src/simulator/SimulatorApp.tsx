@@ -114,6 +114,8 @@ import { Board, type BoardHighlight, type BoardPreview } from './Board'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
+import { RecentCard } from './recentAction'
+import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 
@@ -300,8 +302,37 @@ export function SimulatorApp() {
     setLeadId(null)
   }
 
+  /* ───────── 직전 행동 (판의 흔적, '방금' 카드) ───────── */
+  const actStart = useRef<ActivationSnapshot | null>(null)
+  const [recent, setRecent] = useState<RecentAction | null>(null)
+  const [aiSpeed, setAiSpeed] = useState<AiSpeed>('normal')
+  /** '한 행동씩' 보기: 다음 AI 활성화를 기다리는 중 */
+  const [aiWait, setAiWait] = useState(false)
+  useEffect(() => {
+    if (!game) {
+      actStart.current = null
+      setRecent(null)
+      return
+    }
+    const s = actStart.current
+    if (!s) {
+      actStart.current = snapshot(game)
+      return
+    }
+    if ((game.actSeq ?? 0) !== s.seq || game.phase !== phaseRef.current) {
+      const r = diffActivation(s, game)
+      if (r) setRecent(r)
+      actStart.current = snapshot(game)
+      if (aiSpeed === 'step' && setup.ai[game.turn]) setAiWait(true)
+    }
+    phaseRef.current = game.phase
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game])
+  const phaseRef = useRef<string | null>(null)
+
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
+    if (aiSpeed === 'step' && aiWait) return
     if (!game || pending || gating || prompt || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     const aiSide = game.turn
     const timer = window.setTimeout(() => {
@@ -361,11 +392,11 @@ export function SimulatorApp() {
           void startCharge(game, plan.unit, plan.target)
           break
       }
-    }, 650)
+    }, AI_DELAY[aiSpeed])
     return () => window.clearTimeout(timer)
     // startAttack·startCharge는 매번 새로 만들어지지만 게임 상태만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, pending, gating, prompt, setup.ai, localize, acting])
+  }, [game, pending, gating, prompt, setup.ai, localize, acting, aiSpeed, aiWait])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
@@ -373,9 +404,9 @@ export function SimulatorApp() {
     if (!spectate || !phase || phase === 'gameOver') return
     const iv = window.setInterval(() => {
       document.querySelector<HTMLButtonElement>('.sim-dice-actions .sim-primary:not([disabled]), .sim-panel .sim-primary:not([disabled]), .sim-center .sim-primary:not([disabled])')?.click()
-    }, 1600)
+    }, aiSpeed === 'fast' ? 500 : aiSpeed === 'slow' ? 2600 : 1600)
     return () => window.clearInterval(iv)
-  }, [spectate, phase])
+  }, [spectate, phase, aiSpeed])
 
   if (!game) {
     return (
@@ -738,6 +769,7 @@ export function SimulatorApp() {
     const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
     const supplyBefore = currentSupply(getUnit(g, roll.target))
     recorder.current?.attack(g, roll)
+    actStart.current?.attacks.push({ attacker: roll.attacker, target: roll.target, damage: roll.totalDamage, removed: roll.removed, kind: roll.kind })
     let next = applyAttack(g, roll)
     if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
     // 갑충탄: 공격 뒤 사라진다
@@ -1616,6 +1648,7 @@ export function SimulatorApp() {
         <div className="sim-board-wrap">
           <Board
             game={g}
+            recent={pending ? null : recent}
             selected={selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : boardPreview}
@@ -1633,7 +1666,21 @@ export function SimulatorApp() {
             onTapUnit={onTapUnit}
           />
         </div>
-        <div className="sim-panel">{panel}</div>
+        <div className="sim-panel">
+          <RecentCard
+            recent={recent}
+            sideName={sideName}
+            speed={aiSpeed}
+            onSpeed={(v) => {
+              setAiSpeed(v)
+              setAiWait(false)
+            }}
+            showSpeed={setup.ai.A || setup.ai.B}
+            waiting={aiWait}
+            onNext={() => setAiWait(false)}
+          />
+          {panel}
+        </div>
       </div>
       {prompt && (
         <ReactionPrompt
