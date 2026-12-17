@@ -46,7 +46,7 @@ export interface SetupState {
   races: Record<Side, string>
   units: UnitSetup[]
   presetId: string
-  /** 기본 지형 배치를 쓸지 (벽·건물·상자·풀숲) */
+  /** 기본 지형 배치를 쓸지 (벽·건물·상자·부쉬) */
   terrain?: boolean
   missionId: string
   scale: EngagementScale

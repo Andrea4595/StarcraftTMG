@@ -1,7 +1,7 @@
 import { getUnit, resourcesReady, type Game, type ReactionOption, type Side, type Trigger } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
-import { Modal } from '../roster/components/Modal'
+import { Choice, DecisionCard } from './Decision'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { RACE_DATA } from './races'
 
@@ -47,7 +47,6 @@ export function ReactionPrompt({
   game,
   side,
   sideName,
-  sideColor,
   trig,
   options,
   onPick,
@@ -55,8 +54,6 @@ export function ReactionPrompt({
   game: Game
   side: Side
   sideName: string
-  /** 창은 시뮬레이터 바깥(body)에 그려지므로 진영 색을 직접 받는다 */
-  sideColor: string
   trig: Trigger
   options: ReactionOption[]
   onPick: (o: ReactionOption | null) => void
@@ -69,49 +66,37 @@ export function ReactionPrompt({
   const res = race?.resourceLabel.abbr ?? 'CP'
   const ready = resourcesReady(game, side)
   return (
-    <Modal
-      className="sim-react-modal"
-      title={
+    <DecisionCard
+      side={side}
+      focus
+      who={sideName}
+      title={t('반응형 능력을 쓸까요?', 'Use a Reaction?')}
+      hint={
         <>
-          <span style={{ color: sideColor, fontWeight: 700 }}>{sideName}</span> {t('반응형 능력을 쓸까요?', 'Use a Reaction?')}
+          <b>{t(what.ko, what.en)}</b>{' '}
+          {t(`이 순간에만 쓸 수 있어요. 준비된 카드 자원 ${ready} ${res}.`, `Only usable right now. Ready resources: ${ready} ${res}.`)} <RuleRefButton num="10.4">10.4</RuleRefButton>
         </>
       }
-      onClose={() => onPick(null)}
       footer={
-        <div className="sim-react-foot">
-          <button type="button" className="btn" onClick={() => onPick(null)}>
-            {t('쓰지 않기', "Don't use")}
-          </button>
-        </div>
+        <button type="button" className="btn" onClick={() => onPick(null)}>
+          {t('쓰지 않기', "Don't use")}
+        </button>
       }
     >
-      <p className="sim-react-what">{t(what.ko, what.en)}</p>
-      <p className="sim-help">
-        {t(
-          `반응은 이 순간에만 쓸 수 있어요. 플레이어마다 활성화 한 번에 하나, 같은 이름은 유닛마다 라운드에 한 번이에요. 준비된 카드 자원 ${ready} ${res}.`,
-          `Reactions can only be used right now. One per player per Activation; each named Reaction once per Round per unit. Ready card resources: ${ready} ${res}.`,
-        )}{' '}
-        <RuleRefButton num="10.4">10.4</RuleRefButton>
-      </p>
-      <div className="sim-react-list">
-        {options.map((o) => (
-          <div key={o.id} className="sim-react-opt">
-            <div className="sim-react-opt-head">
-              <b>{localize(o.ability.name)}</b>
-              <span className="sim-react-src">{localize(o.sourceName)}</span>
-              <span className="sim-react-cost">{o.card ? t('카드 소모', 'Exhaust card') : o.cost ? `${o.cost} ${res}` : t('무료', 'Free')}</span>
-            </div>
-            <p className="sim-react-sum">{localize(o.summary)}</p>
-            <details className="sim-react-rule">
-              <summary>{t('카드 문장', 'Card text')}</summary>
-              {localize(o.ability.rule)}
-            </details>
-            <button type="button" className="btn sim-primary" onClick={() => onPick(o)}>
-              {t('사용', 'Use')}
-            </button>
-          </div>
-        ))}
-      </div>
-    </Modal>
+      {options.map((o) => (
+        <Choice
+          key={o.id}
+          tone="reaction"
+          label={localize(o.ability.name)}
+          sub={`${localize(o.summary)} · ${localize(o.sourceName)} · ${o.card ? t('카드 소모', 'Exhaust card') : o.cost ? `${o.cost} ${res}` : t('무료', 'Free')}`}
+          onClick={() => onPick(o)}
+        >
+          <details className="sim-react-rule">
+            <summary>{t('카드 문장', 'Card text')}</summary>
+            {localize(o.ability.rule)}
+          </details>
+        </Choice>
+      ))}
+    </DecisionCard>
   )
 }

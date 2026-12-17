@@ -96,6 +96,7 @@ import { Board, type BoardHighlight, type BoardPreview } from './Board'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
+import { Choice, DecisionCard } from './Decision'
 import { RecentCard } from './recentAction'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
@@ -698,11 +699,14 @@ export function SimulatorApp() {
   const actionButtons = () => {
     if (!sel || !myTurn || sel.side !== turnSide || sel.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === sel.uid)) return null
     const engaged = isEngaged(g, sel)
-    const btn = (label: string, m: Mode | 'hold', disabled = false, why?: string) => (
-      <button
+    const isOn = (m: Mode | 'hold') =>
+      !!mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) && (!('route' in m) || JSON.stringify(m.route) === JSON.stringify('route' in mode ? mode.route : undefined))
+    const btn = (label: string, m: Mode | 'hold', disabled = false, why?: string, sub?: string) => (
+      <Choice
         key={label}
-        type="button"
-        className={`btn sim-act ${mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) && (!('route' in m) || JSON.stringify(m.route) === JSON.stringify('route' in mode ? mode.route : undefined)) ? 'is-on' : ''}`}
+        label={label}
+        sub={disabled && why ? why : sub}
+        on={isOn(m)}
         disabled={disabled}
         title={why}
         onClick={() => {
@@ -712,21 +716,22 @@ export function SimulatorApp() {
           if (m === 'hold') hold()
           else setMode(m)
         }}
-      >
-        {label}
-      </button>
+      />
     )
+    const rangeOf = (w: WeaponProfile) => (w.stat.rng === 'E' ? '' : t(`사거리 ${w.stat.rng}″`, `Range ${w.stat.rng}″`))
     const siege = hasStatus(sel, 'SIEGE MODE')
     const burrowed = isBurrowed(sel)
     const burrowWhy = t('잠복 중에는 이동·질주·이탈·위치 사수만 해요.', 'While BURROWED: only Move, Run, Disengage and Hold.')
     const siegeWhy = t('공성 모드에서는 이동·이탈·질주·돌격을 못 해요.', 'No Move/Disengage/Run/Charge in Siege Mode.')
     const abilityBtns = activeOptions(g, sel.uid).map((o) => (
-      <button key={o.id} type="button" className="btn sim-act sim-ability" disabled={gating} onClick={() => void triggerActive(g, o)}>
-        <b>{localize(o.ability.name)}</b>
-        <small>
-          {localize(o.summary)} · {o.cost ? `${o.cost} ${resAbbr(sel.side)}` : t('무료', 'free')}
-        </small>
-      </button>
+      <Choice
+        key={o.id}
+        tone="ability"
+        label={localize(o.ability.name)}
+        sub={`${localize(o.summary)} · ${o.cost ? `${o.cost} ${resAbbr(sel.side)}` : t('무료', 'free')}`}
+        disabled={gating}
+        onClick={() => void triggerActive(g, o)}
+      />
     ))
     const withAbilities = (list: React.ReactNode[]) => [...abilityBtns, ...list]
     if (g.phase === 'movement') {
@@ -755,38 +760,34 @@ export function SimulatorApp() {
             g.phase === 'combat' ? t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`) : t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`),
             g.phase === 'combat' ? { kind: 'melee', weapon: w } : { kind: 'shoot', weapon: w },
             !any,
+            t('대상이 없어요', 'No target'),
+            t('보조 무기', 'Sidearm'),
           )
         }),
-        <button
+        <Choice
           key="end"
-          type="button"
-          className="btn sim-act"
+          label={t('활성화 끝내기', 'End activation')}
           onClick={() => {
             setSidearm(null)
             finish(g, sel.uid)
           }}
-        >
-          {t('활성화 끝내기', 'End activation')}
-        </button>,
+        />,
       ]
     }
     if (g.phase === 'assault') {
       const shots = weaponsFor(sel, 'Assault').map((w) => {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
-        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : undefined)
+        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : t('사거리·시야 안에 대상이 없어요', 'No target in range and sight'), rangeOf(w))
       })
       const canCharge = !siege && !burrowed && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
       return withAbilities([
         ...shots,
-        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, siege ? siegeWhy : burrowed ? burrowWhy : undefined),
+        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
         btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege, siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
         ...missionActions(g, sel).map((a) => (
-          <button key={a.id} type="button" className="btn sim-act sim-ability" disabled={gating} onClick={() => finish(a.apply(g), sel.uid)}>
-            <b>{t('임무 행동', 'Mission action')}</b>
-            <small>{localize(a.label)}</small>
-          </button>
+          <Choice key={a.id} tone="mission" label={t('임무 행동', 'Mission action')} sub={localize(a.label)} disabled={gating} onClick={() => finish(a.apply(g), sel.uid)} />
         )),
       ])
     }
@@ -1269,16 +1270,63 @@ export function SimulatorApp() {
     const eligible = eligibleUnits(g, turnSide)
     panel = (
       <div className="sim-panel-body">
-        <div className={`sim-turn sim-turn-${turnSide}`}>
-          {t(`${sideName(turnSide)} 차례`, `${sideName(turnSide)} to act`)}
-          {isAi(turnSide) && <span className="sim-thinking"> · {t('자동으로 고르는 중…', 'thinking…')}</span>}
-          <span className="sim-supply">
-            {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
-          </span>
-        </div>
-        <p className="sim-help">
-          {lang === 'en' ? help.en : help.ko} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
-        </p>
+        <DecisionCard
+          side={turnSide}
+          focus={myTurn}
+          who={sideName(turnSide)}
+          title={
+            !myTurn
+              ? t('자동으로 고르는 중…', 'thinking…')
+              : sel && acts
+                ? t(`${localize(sel.card.name)} · 무엇을 할까요?`, `${localize(sel.card.name)} · what to do?`)
+                : eligible.length
+                  ? t('활성화할 유닛을 고르세요', 'Pick a unit to activate')
+                  : t('활성화할 유닛이 없어요', 'No unit to activate')
+          }
+          hint={
+            <>
+              {lang === 'en' ? help.en : help.ko} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
+              <span className="sim-supply">
+                {' · '}
+                {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
+              </span>
+            </>
+          }
+          footer={
+            (sel && !sidearm && !acting) || (myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting) ? (
+              <>
+                {sel && !sidearm && !acting && (
+                  <button type="button" className="btn" onClick={clearSelection}>
+                    {t('선택 취소', 'Deselect')}
+                  </button>
+                )}
+                {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setGame(advance(pass(g, turnSide)))
+                      clearSelection()
+                    }}
+                  >
+                    {t('패스', 'Pass')}
+                  </button>
+                )}
+              </>
+            ) : undefined
+          }
+        >
+          {myTurn && !sel && eligible.length > 0
+            ? eligible.map((u) => (
+                <Choice
+                  key={u.uid}
+                  label={`${localize(u.card.name)} ${u.models.length}`}
+                  sub={!u.onField ? t('예비 병력', 'reserve') : undefined}
+                  onClick={() => onTapUnit(u.uid)}
+                />
+              ))
+            : acts}
+        </DecisionCard>
         {myTurn && eligible.length === 0 && (
           <AutoPass
             key={`${g.round}-${g.phase}-${g.log.length}`}
@@ -1289,18 +1337,6 @@ export function SimulatorApp() {
             }}
           />
         )}
-        {myTurn && !sel && eligible.length > 0 && (
-          <div className="sim-unit-chips">
-            {eligible.map((u) => (
-              <button key={u.uid} type="button" className="btn sim-chip" onClick={() => onTapUnit(u.uid)}>
-                {localize(u.card.name)} {u.models.length}
-                {!u.onField ? t(' · 예비', ' · reserve') : ''}
-              </button>
-            ))}
-          </div>
-        )}
-        {sel && <UnitSummary unit={sel} game={g} />}
-        {acts && <div className="sim-acts">{acts}</div>}
         {sel && mode?.kind === 'pilein' && !pending && (
           <div className="sim-confirm sim-place">
             <ol className="sim-place-steps">
@@ -1348,25 +1384,7 @@ export function SimulatorApp() {
             leadHint={deployHint}
           />
         )}
-        <div className="sim-row sim-row-end">
-          {sel && !sidearm && !acting && (
-            <button type="button" className="btn" onClick={clearSelection}>
-              {t('선택 취소', 'Deselect')}
-            </button>
-          )}
-          {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setGame(advance(pass(g, turnSide)))
-                clearSelection()
-              }}
-            >
-              {t('패스', 'Pass')}
-            </button>
-          )}
-        </div>
+        {sel && <UnitSummary unit={sel} game={g} />}
         <Log game={g} rec={recStatus} />
       </div>
     )
@@ -1400,6 +1418,20 @@ export function SimulatorApp() {
           />
         </div>
         <div className="sim-panel">
+          {prompt && (
+            <ReactionPrompt
+          game={gameRef.current ?? g}
+          side={prompt.side}
+          sideName={sideName(prompt.side)}
+          trig={prompt.trig}
+          options={prompt.options}
+          onPick={(o) => {
+            const r = prompt.resolve
+            setPrompt(null)
+            r(o)
+          }}
+        />
+          )}
           <RecentCard
             recent={recent}
             sideName={sideName}
@@ -1415,21 +1447,7 @@ export function SimulatorApp() {
           {panel}
         </div>
       </div>
-      {prompt && (
-        <ReactionPrompt
-          game={gameRef.current ?? g}
-          side={prompt.side}
-          sideName={sideName(prompt.side)}
-          sideColor={(themeVars as Record<string, string>)[`--sim-${prompt.side}`]}
-          trig={prompt.trig}
-          options={prompt.options}
-          onPick={(o) => {
-            const r = prompt.resolve
-            setPrompt(null)
-            r(o)
-          }}
-        />
-      )}
+
     </div>
   )
 }

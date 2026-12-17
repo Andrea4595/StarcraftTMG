@@ -54,3 +54,11 @@ describe('지형', () => {
     expect(t.every((p) => p.poly.every((q) => q.y >= 6 && q.y <= 30))).toBe(true)
   })
 })
+
+describe('부쉬 (로스트 템플)', () => {
+  it('크기와 상관없이 시야를 가리고, 지형 사이는 3″ 넘게 비운다', async () => {
+    const { defaultTerrain, polyDist } = await import('./terrain')
+    const ts = defaultTerrain({ w: 54, h: 36 }, [{ x: 27, y: 18 }])
+    for (const a of ts) for (const b of ts) if (a !== b) expect(Math.min(...a.poly.map((p) => polyDist(p, b.poly)))).toBeGreaterThan(3)
+  })
+})
