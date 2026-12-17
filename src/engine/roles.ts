@@ -4,11 +4,12 @@
  * - support: 아군을 치유·보호하는 능력이 주 역할 (의무관 등). 보호할 유닛 곁, 적에게서 그 유닛 뒤
  * - tank: 체력·방어가 높아 앞에서 맞아 주는 유닛. 아군 맨 앞
  * - artillery: 사거리가 길어 멀리서 쏘는 유닛. 사거리 끝
+ * - skirmisher: 사격형인데 회피·보호막이 없어 물렁한 유닛 (골리앗 등). 사거리 끝에서 거리를 조절하며 위험한 자리를 피한다
  */
 import { parseTarget } from '../roster/combatCalc'
 import type { UnitCard } from '../types'
 
-export type Role = 'support' | 'tank' | 'artillery' | 'line'
+export type Role = 'support' | 'tank' | 'artillery' | 'skirmisher' | 'line'
 
 const SUPPORT = /(HEAL|Reduce the Total Damage|Remove all DEBUFF)/i
 
@@ -28,7 +29,9 @@ export function roleOf(card: UnitCard): { role: Role; range: number; tag?: strin
   const arm = parseTarget(card.stat.arm) ?? 7
   if (support.length && weapons.every((w) => w.kind !== 'weapon' || w.stat.rng === 'E' || (typeof w.stat.roa === 'number' && w.stat.roa <= 2))) out = { role: 'support', range: Math.min(...support), tag }
   else if (longest >= 18) out = { role: 'artillery', range: longest }
-  else if (card.stat.hp >= 4 && arm <= 4) out = { role: 'tank', range: 0 }
+  // 탱커: 체력이 높고 실제로 버틴다 (장갑 3+ 이상, 또는 장갑 4+에 회피나 보호막). 회피·보호막 없는 장갑 4+는 대 중장갑 무기 한두 번에 쓰러진다 (사용자 2026-12-18: 골리앗)
+  else if (card.stat.hp >= 4 && (arm <= 3 || (arm <= 4 && (card.stat.eva !== '-' || !!card.stat.shld)))) out = { role: 'tank', range: 0 }
+  else if (longest >= 8 && card.stat.eva === '-' && !card.stat.shld) out = { role: 'skirmisher', range: longest }
   cache.set(card, out)
   return out
 }

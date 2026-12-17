@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import {
   COLOR_LABEL,
   SCALE_LABEL,
+  findBattlefieldCard,
+  findMissionCard,
   markerAffinity,
   type BattlefieldCard,
   type BattlefieldSide,
@@ -260,4 +262,18 @@ export function BattlefieldCardView({
       </ul>
     </div>
   )
+}
+
+/** 드래프트 목록에서 카드를 열지 않고도 보이게: 전장은 작은 배치도, 임무는 보급품·라운드·길이 */
+export function ScenarioGlance({ kind, id, scale }: { kind: 'mission' | 'battlefield'; id: string; scale: EngagementScale }) {
+  if (kind === 'battlefield') {
+    const card = findBattlefieldCard(id)
+    return card ? (
+      <span className="scenario-glance-map">
+        <BattlefieldMap side={card.sides[scale]} compact />
+      </span>
+    ) : null
+  }
+  const card = findMissionCard(id)
+  return card ? <MissionStats card={card} scale={scale} /> : null
 }

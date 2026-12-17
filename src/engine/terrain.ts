@@ -14,7 +14,8 @@ export interface Pt {
   y: number
 }
 
-export type TerrainKind = 'wall' | 'building' | 'crates' | 'grass'
+/** rock = 바위 (크기 2), barricade = 낮은 방벽 (크기 1) */
+export type TerrainKind = 'wall' | 'building' | 'crates' | 'grass' | 'rock' | 'barricade'
 
 export interface Terrain {
   id: string
@@ -597,48 +598,221 @@ function bushX(cx: number, cy: number, len = 3, wid = 1, thick = 0.12): Pt[] {
   return pts.map(([x, y]) => ({ x: cx + x, y: cy + y }))
 }
 
+type Piece = Omit<Terrain, 'id'>
+/** 지형 틀: 원점 가운데 기준. 여러 조각(복도 벽 등)이 한 틀일 수 있다 */
+interface Template {
+  /** high = 크기 3 이상 고지대, block = 크기 2 (벽·바위·부쉬), low = 크기 1 (상자·낮은 방벽) */
+  tier: 'high' | 'block' | 'low'
+  /** 판이 작으면 큰 틀부터 빠진다 */
+  big?: boolean
+  make: (rnd: () => number) => Piece[]
+}
+const box = (w: number, h: number) => rect(-w / 2, -h / 2, w, h)
+const centered = (pts: [number, number][], cx: number, cy: number): Pt[] => pts.map(([x, y]) => ({ x: x - cx, y: y - cy }))
+const high = (poly: Pt[], access: Pt[], size = 3): Piece => ({ kind: 'building', size, top: true, poly, access })
+const deg = Math.PI / 180
+/** 원점 가운데 정다각형 (반지름 r, n각, 첫 꼭짓점 각도 a0°) */
+const ngon = (r: number, n: number, a0 = 0): Pt[] => Array.from({ length: n }, (_, i) => ({ x: r * Math.cos((a0 + (360 * i) / n) * deg), y: r * Math.sin((a0 + (360 * i) / n) * deg) }))
+/** 다각형 i번째 변의 가운데 (접근 지점 자리) */
+const edgeMid = (poly: Pt[], i: number): Pt => {
+  const a = poly[i % poly.length]
+  const b = poly[(i + 1) % poly.length]
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+/** 꺾은선을 두께 t인 벽으로 (꺾이는 곳은 모서리를 맞춘다) */
+function thick(line: Pt[], t = 1): Pt[] {
+  const h = t / 2
+  const n = line.length
+  const norm = (a: Pt, b: Pt) => {
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    return { x: -(b.y - a.y) / L, y: (b.x - a.x) / L }
+  }
+  const side = (sgn: number): Pt[] =>
+    line.map((p, i) => {
+      const n1 = i > 0 ? norm(line[i - 1], p) : norm(p, line[i + 1])
+      const n2 = i < n - 1 ? norm(p, line[i + 1]) : n1
+      const mx = n1.x + n2.x
+      const my = n1.y + n2.y
+      const ml = Math.hypot(mx, my) || 1
+      const k = h / Math.max(0.3, (mx / ml) * n1.x + (my / ml) * n1.y)
+      return { x: p.x + (sgn * k * mx) / ml, y: p.y + (sgn * k * my) / ml }
+    })
+  const pts = [...side(1), ...side(-1).reverse()]
+  const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length
+  const cy = pts.reduce((a, p) => a + p.y, 0) / pts.length
+  return pts.map((p) => ({ x: p.x - cx, y: p.y - cy }))
+}
+/** 반지름 r, a0°~a1° 원호 위 점들 */
+const arcLine = (r: number, a0: number, a1: number, steps: number): Pt[] =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const a = (a0 + ((a1 - a0) * i) / steps) * deg
+    return { x: r * Math.cos(a), y: r * Math.sin(a) }
+  })
+/** 울퉁불퉁한 바위: 꼭짓점마다 반지름을 조금씩 흔든다 */
+const rock = (rnd: () => number, r: number, n = 8): Pt[] => ngon(r, n, rnd() * 45).map((p) => {
+  const k = 0.78 + rnd() * 0.3
+  return { x: p.x * k, y: p.y * k }
+})
+
 /**
- * 기본 지형 배치: 판 가운데를 기준으로 점대칭 (양쪽이 공평하게).
- * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3, 지붕은 고지대, 사다리 1개),
- * 보급 상자 2″×2″ (크기 1), 부쉬 3″×1″ 안의 얇은 X자 (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
+ * 지형 틀 모음. 고지대는 미니어처 대회 판에서 흔한 꼴을 따른다: 사다리 1개짜리 건물, 접근 지점 2개짜리 큰 고지대(마주 보는 변·이웃한 변·같은 변 양 끝),
+ * ㄱ자 고지대, 긴 능선, 감시탑, 팔각·육각 고지대. 벽은 6″ 안팎 조각 (FAQ: 긴 벽은 여러 지형으로 본다): 곧은 벽, ㄱ자, 120° 꺾인 벽, 반 육각형, 둥근 벽.
+ */
+const TEMPLATES: Template[] = [
+  // ── 고지대 (크기 3 이상)
+  { tier: 'high', make: () => [high(box(5, 4), [{ x: 0, y: 2 }])] },
+  { tier: 'high', make: () => [high(box(6, 5), [{ x: 0, y: 2.5 }, { x: 0, y: -2.5 }])] },
+  { tier: 'high', big: true, make: () => [high(box(9, 6), [{ x: -4.5, y: 0 }, { x: 4.5, y: 0 }])] },
+  { tier: 'high', big: true, make: () => [high(box(8, 7), [{ x: -4, y: 1.5 }, { x: 1.5, y: 3.5 }])] },
+  { tier: 'high', big: true, make: () => [high(box(10, 5), [{ x: -3.5, y: 2.5 }, { x: 3.5, y: 2.5 }])] },
+  {
+    tier: 'high',
+    big: true,
+    make: () => [high(centered([[0, 0], [9, 0], [9, 4], [4, 4], [4, 8], [0, 8]], 4.5, 4), [{ x: 4.5, y: -2 }, { x: -2.5, y: 4 }])],
+  },
+  { tier: 'high', big: true, make: () => [high(box(12, 3), [{ x: -6, y: 0 }, { x: 6, y: 0 }])] },
+  { tier: 'high', make: () => [high(box(3, 3), [{ x: 0, y: 1.5 }], 4)] },
+  // 팔각 고지대: 마주 보는 두 변에 경사로
+  { tier: 'high', big: true, make: () => { const p = ngon(4.3, 8, 22.5); return [high(p, [edgeMid(p, 1), edgeMid(p, 5)])] } },
+  // 육각 고지대: 한 변 건너 두 변에 경사로
+  { tier: 'high', big: true, make: () => { const p = ngon(4.6, 6, 0); return [high(p, [edgeMid(p, 0), edgeMid(p, 3)])] } },
+  // 모서리를 깎은 긴 고지대 (양 끝 경사로)
+  { tier: 'high', big: true, make: () => { const p = centered([[2, 0], [9, 0], [11, 2.5], [9, 5], [2, 5], [0, 2.5]], 5.5, 2.5); return [high(p, [edgeMid(p, 1), edgeMid(p, 4)])] } },
+  // ── 크기 2: 벽·바위·부쉬
+  { tier: 'block', make: () => [{ kind: 'wall', size: 2, poly: lWall(-3, -2.5, 6, 5) }] },
+  { tier: 'block', make: () => [{ kind: 'wall', size: 2, poly: box(6, 1) }] },
+  { tier: 'block', make: () => [{ kind: 'wall', size: 2, poly: box(4, 1) }] },
+  // 120°로 꺾인 벽
+  { tier: 'block', make: () => [{ kind: 'wall', size: 2, poly: thick([{ x: -4, y: 0 }, { x: 0, y: 0 }, { x: 2, y: 3.46 }]) }] },
+  // 반으로 자른 육각형: 넓게 벌어진 ㄷ자
+  { tier: 'block', make: () => [{ kind: 'wall', size: 2, poly: thick(ngon(3.5, 6, 0).slice(0, 4)) }] },
+  // 둥근 벽: 반지름 4.5″, 100° 원호
+  { tier: 'block', make: () => [{ kind: 'wall', size: 2, poly: thick(arcLine(4.5, 40, 140, 6)) }] },
+  // 복도: 나란한 벽 두 장, 사이 3.5″
+  { tier: 'block', make: () => [{ kind: 'wall', size: 2, poly: rect(-3, -2.75, 6, 1) }, { kind: 'wall', size: 2, poly: rect(-3, 1.75, 6, 1) }] },
+  // 바위
+  { tier: 'block', make: (rnd) => [{ kind: 'rock', size: 2, poly: rock(rnd, 2.2 + rnd() * 0.8) }] },
+  { tier: 'block', make: () => [{ kind: 'crates', size: 2, poly: box(4, 2) }] },
+  { tier: 'block', make: () => [{ kind: 'grass', size: 2, poly: bushX(0, 0) }] },
+  { tier: 'block', make: () => [{ kind: 'grass', size: 2, poly: bushX(0, 0) }] },
+  // ── 크기 1: 상자·낮은 방벽·연료 탱크
+  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: box(2, 2) }] },
+  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: box(3, 2) }] },
+  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: ngon(1.2, 10) }] },
+  { tier: 'low', make: () => [{ kind: 'barricade', size: 1, poly: box(4, 0.6) }] },
+  { tier: 'low', make: () => [{ kind: 'barricade', size: 1, poly: thick([{ x: -2.5, y: 0 }, { x: 0, y: 0 }, { x: 1.25, y: 2.17 }], 0.6) }] },
+]
+
+/**
+ * 기본 지형 배치: 시드마다 다른 판. 판 가운데를 기준으로 점대칭 또는 가로선 대칭 (양쪽이 공평하게).
+ * 개수와 구성은 기본 규칙서 9장 지형 밀도 지침을 따른다 (정규전 54″×36″ 기준 총 8~12개: 크기 1 2~4개, 크기 2 6~8개, 크기 3 이상 1~2개, 판 크기에 비례).
+ * 진입 경계 사이로 폭 6″ 이상 사격 통로가 2개 이상 남지 않으면 다시 놓는다.
+ * 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다 (크기 3 유닛도 지나가는 틈).
  */
 export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], seed = 7): Terrain[] {
+  let best: Terrain[] = []
+  let bestLanes = -1
+  for (let k = 0; k < 24; k++) {
+    const ts = layTerrain(board, markers, (seed + k * 104729) >>> 0)
+    const lanes = firingLanes(board, ts)
+    if (lanes >= 2) return ts
+    if (lanes > bestLanes) {
+      best = ts
+      bestLanes = lanes
+    }
+  }
+  return best
+}
+
+/** 한쪽 진입 경계에서 반대쪽까지 막힘 없는 폭 6″ 세로 통로 수 (크기 2 이상 지형이 시야를 막는다) */
+export function firingLanes(board: { w: number; h: number }, ts: Terrain[]): number {
+  const spans = ts
+    .filter((t) => t.size >= 2)
+    .map((t) => [Math.min(...t.poly.map((p) => p.x)), Math.max(...t.poly.map((p) => p.x))] as const)
+  let lanes = 0
+  let x = 0
+  while (x + 6 <= board.w) {
+    const hit = spans.filter(([a, b]) => a < x + 6 && b > x)
+    if (!hit.length) {
+      lanes++
+      x += 6
+    } else x = Math.max(...hit.map(([, b]) => b))
+  }
+  return lanes
+}
+
+function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number): Terrain[] {
   const { w, h } = board
   let st = seed >>> 0
   const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 2 ** 32)
-  const shapes: ((x: number, y: number) => Omit<Terrain, 'id'>)[] = [
-    // 건물: 지붕에 올라설 수 있는 고지대. 접근 지점(사다리)은 판 가운데 쪽 긴 변 가운데
-    (x, y) => ({ kind: 'building', size: 3, top: true, poly: rect(x - 2.5, y - 2, 5, 4), access: [{ x, y: y + 2 }] }),
-    (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x - 3, y - 2.5, 6, 5) }),
-    (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x + 3, y + 2.5, -6, -5) }),
-    (x, y) => ({ kind: 'wall', size: 2, poly: rect(x - 3, y - 0.5, 6, 1) }),
-    (x, y) => ({ kind: 'grass', size: 2, poly: bushX(x, y) }),
-    (x, y) => ({ kind: 'crates', size: 1, poly: rect(x - 1, y - 1, 2, 2) }),
-  ]
-  const rot = (p: Pt): Pt => ({ x: w - p.x, y: h - p.y })
+  const shuffle = <T,>(xs: T[]): T[] => {
+    const a = [...xs]
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1))
+      ;[a[i], a[j]] = [a[j], a[i]]
+    }
+    return a
+  }
+  // 대칭: 점대칭(180° 회전) 또는 가로 가운데 선 대칭
+  const mirror = rnd() < 0.4
+  const twinPt = (p: Pt): Pt => (mirror ? { x: p.x, y: h - p.y } : { x: w - p.x, y: h - p.y })
   const all: Terrain[] = []
-  // 통로: 지형 사이, 지형과 판 가장자리 사이는 3″ 이상 비워 모형이 지나갈 수 있게
   const GAP = 3
+  const small = w * h < 800
+  // 진입 경계 앞은 비운다. 작은 연습 판은 가운데 띠가 좁아 4″만
+  const EDGE = small ? 4 : 6
   const fits = (poly: Pt[]) =>
-    poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= 6 && p.y <= h - 6) &&
+    poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => polyDist(m, poly) > 3) &&
     all.every((t) => t.poly.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, t.poly) > GAP))
-  // 판이 작으면 지형도 적게
-  const count = Math.max(2, Math.min(shapes.length, Math.floor((w * h) / 300)))
-  shapes.slice(0, count).forEach((make, i) => {
-    for (let k = 0; k < 60; k++) {
-      // B 쪽 절반 (위쪽)에 놓고 180° 돌린 짝을 만든다
-      const t = make(2 + rnd() * (w - 4), 6 + rnd() * (h / 2 - 6))
-      const twin = t.poly.map(rot)
-      if (!fits(t.poly)) continue
-      all.push({ ...t, id: `t${i}a` })
-      if (!fits(twin)) {
-        all.pop()
-        continue
+  // 정규전(54×36) 대비 넓이 비율로 쌍(대칭 두 개) 수를 정한다
+  const k = (w * h) / 1944
+  const blockPairs = Math.max(1, Math.round(3 * k + rnd() * k))
+  const lowPairs = Math.max(1, Math.round((1 + rnd()) * k))
+  const want: Template['tier'][] = ['high', ...Array<Template['tier']>(blockPairs).fill('block'), ...Array<Template['tier']>(lowPairs).fill('low')]
+  const of = (tier: Template['tier']) => TEMPLATES.filter((t) => t.tier === tier && !(small && t.big))
+  // 같은 틀이 겹치지 않게 차례로 꺼낸다
+  const decks: Partial<Record<Template['tier'], Template[]>> = {}
+  const draw = (tier: Template['tier']) => {
+    if (!decks[tier]?.length) decks[tier] = shuffle(of(tier))
+    return decks[tier]!.pop()!
+  }
+  let n = 0
+  for (const tier of want) {
+    placed: for (let alt = 0; alt < 3; alt++) {
+      const tpl = draw(tier)
+      for (let a = 0; a < 50; a++) {
+        // 고지대는 90° 단위, 나머지는 30° 단위로 돌린다
+        const ang = (tier === 'high' ? Math.floor(rnd() * 4) * 90 : Math.floor(rnd() * 12) * 30) * deg
+        const flip = rnd() < 0.5
+        const cx = 2 + rnd() * (w - 4)
+        const cy = EDGE + rnd() * (h - 2 * EDGE)
+        const c = Math.cos(ang)
+        const sn = Math.sin(ang)
+        const tf = (p: Pt): Pt => {
+          const x = flip ? -p.x : p.x
+          return { x: cx + x * c - p.y * sn, y: cy + x * sn + p.y * c }
+        }
+        const pieces = tpl.make(rnd).map((pc) => ({ ...pc, poly: pc.poly.map(tf), ...(pc.access ? { access: pc.access.map(tf) } : {}) }))
+        const before = all.length
+        let ok = true
+        for (const pc of pieces) {
+          if (!fits(pc.poly)) { ok = false; break }
+          all.push({ ...pc, id: `t${n}a${all.length - before}` })
+        }
+        for (const pc of ok ? pieces : []) {
+          const twin = pc.poly.map(twinPt)
+          if (!fits(twin)) { ok = false; break }
+          all.push({ ...pc, id: `t${n}b${all.length - before}`, poly: twin, ...(pc.access ? { access: pc.access.map(twinPt) } : {}) })
+        }
+        if (!ok) {
+          all.length = before
+          continue
+        }
+        n++
+        break placed
       }
-      all.push({ ...t, id: `t${i}b`, poly: twin, ...(t.access ? { access: t.access.map(rot) } : {}) })
-      break
     }
-  })
+  }
   return all
 }
