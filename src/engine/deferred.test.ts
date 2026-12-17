@@ -10,6 +10,16 @@ import { holoDecoy } from '../data/terran/units/holoDecoy'
 import { novaStealthMode } from '../data/terran/units/novaStealthMode'
 import { zergling } from '../data/zerg/units/zergling'
 import { raptorZergling } from '../data/zerg/units/raptorZergling'
+import { roach } from '../data/zerg/units/roach'
+import { cocoon } from '../data/zerg/tactical/cocoon'
+import { hungeringInfestation } from '../data/zerg/tactical/hungeringInfestation'
+import { weightedPustule } from '../data/zerg/tactical/weightedPustule'
+import { healingPathogen } from '../data/zerg/tactical/healingPathogen'
+import { artanis } from '../data/protoss/units/artanis'
+import { zealot } from '../data/protoss/units/zealot'
+import { stalker } from '../data/protoss/units/stalker'
+import { twilightCouncil } from '../data/protoss/tactical/twilightCouncil'
+import { nerazim } from '../data/protoss/tactical/nerazim'
 import { MISSION_CARDS } from '../data/scenario'
 import type { UnitCard } from '../types'
 import {
@@ -23,6 +33,10 @@ import {
   reactionOptions,
   resolveDelayed,
   rollAttack,
+  universalCarrier,
+  updateUnit,
+  withStatus,
+  applyReaction,
   seeded,
   travel,
   type Game,
@@ -32,7 +46,7 @@ import {
 } from '.'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
-function setup(units: UnitSetup[], terrain: Terrain[] = []): Game {
+function setup(units: UnitSetup[], terrain: Terrain[] = [], cards?: Parameters<typeof newGame>[2]): Game {
   const config: GameConfig = {
     board: { w: 30, h: 30 },
     markers: [{ n: 5, x: 28, y: 2 }],
@@ -40,7 +54,7 @@ function setup(units: UnitSetup[], terrain: Terrain[] = []): Game {
     mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
     players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
   }
-  return { ...newGame(config, units), phase: 'assault', turn: 'A' }
+  return { ...newGame(config, units, cards), phase: 'assault', turn: 'A' }
 }
 const put = (g: Game, uid: string, x: number, y: number) => placeUnit(g, uid, formation(getUnit(g, uid), x, y, g.config.board))
 const up = (card: UnitCard, id: string) => ({ ability: card.upgrades.find((u) => u.ability.id === id)!.ability })
@@ -160,5 +174,100 @@ describe('대형·랩터 변종', () => {
     g = put(put(g, 'A-Marine', 3, 25), 'B-' + raptorZergling.id, 15, 12)
     const r = getUnit(g, 'B-' + raptorZergling.id)
     expect(travel(g, r, r.models[0], { ...r.models[0], x: 15, y: 18 })).toBeLessThan(7)
+  })
+})
+
+describe('저그 카드', () => {
+  it('궤멸충 변태: 바퀴 1기가 궤멸충 새 유닛이 된다 (이번 라운드 활성화 불가)', () => {
+    let g = setup([
+      { side: 'B', card: roach, models: 2 },
+      { side: 'A', card: marine, models: 1 },
+    ], [], { B: [cocoon] })
+    g = put(put(g, 'B-Roach', 15, 8), 'A-Marine', 15, 24)
+    g = { ...g, phase: 'movement', turn: 'B' }
+    const o = activeOptions(g, 'B-Roach').find((x) => x.ability.id === 'Ravager Morph')!
+    expect(o).toBeTruthy()
+    const g2 = o.apply(g)
+    expect(getUnit(g2, 'B-Roach').models).toHaveLength(1)
+    const rav = g2.units.find((u) => u.card.id === 'Ravager')!
+    expect(rav.onField && rav.activated).toBe(true)
+  })
+
+  it('퍼져가는 감염: 감염된 적은 반응을 쓸 수 없다', () => {
+    let g = setup([
+      { side: 'A', card: stalker, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ], [], { B: [hungeringInfestation] })
+    g = put(put(g, 'A-Stalker', 10, 20), 'B-Zergling', 10, 10)
+    const before = reactionOptions(g, 'A', { kind: 'targeted', attack: 'ranged', attacker: 'B-Zergling', target: 'A-Stalker', weapon: weapon(stalker, stalker.abilities.find((a) => a.kind === 'weapon')!.id) })
+    const inf = updateUnit(g, 'A-Stalker', { statuses: withStatus(getUnit(g, 'A-Stalker'), 'INFESTATION', true) })
+    const after = reactionOptions(inf, 'A', { kind: 'targeted', attack: 'ranged', attacker: 'B-Zergling', target: 'A-Stalker', weapon: weapon(stalker, stalker.abilities.find((a) => a.kind === 'weapon')!.id) })
+    expect(after.filter((o) => o.ability.type === 'Reaction').length).toBeLessThanOrEqual(before.filter((o) => o.ability.type === 'Reaction').length)
+    expect(after.some((o) => o.unit === 'A-Stalker' && o.ability.type === 'Reaction')).toBe(false)
+  })
+
+  it('역겨운 손길: 감염된 적은 점멸(PLACE)을 쓸 수 없다', () => {
+    let g = setup([
+      { side: 'A', card: stalker, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ], [], { B: [weightedPustule] })
+    g = put(put(g, 'A-Stalker', 10, 20), 'B-Zergling', 10, 10)
+    g = { ...g, phase: 'movement', cards: { ...g.cards!, A: [{ key: 'x', card: { resource: 3, isUnique: false, cardAbilities: [], name: { ko: 'x', en: 'x' } } as never, ready: true }] } }
+    expect(activeOptions(g, 'A-Stalker').some((o) => o.ability.id === 'Blink')).toBe(true)
+    const inf = updateUnit(g, 'A-Stalker', { statuses: withStatus(getUnit(g, 'A-Stalker'), 'INFESTATION', true) })
+    expect(activeOptions(inf, 'A-Stalker').some((o) => o.ability.id === 'Blink')).toBe(false)
+  })
+
+  it('돌림병: 감염된 적의 인구수가 줄면 12″ 안 아군 생체 유닛 치유(2)', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 2 },
+      { side: 'B', card: zergling, models: 4 },
+    ], [], { B: [healingPathogen] })
+    g = put(put(g, 'A-Marine', 10, 20), 'B-Zergling', 10, 12)
+    g = updateUnit(g, 'B-Zergling', { damage: 1 })
+    g = updateUnit(g, 'A-Marine', { statuses: withStatus(getUnit(g, 'A-Marine'), 'INFESTATION', true) })
+    const g2 = universalCarrier(g, 'A-Marine')
+    expect(getUnit(g2, 'B-Zergling').damage).toBe(0)
+  })
+})
+
+describe('프로토스 미뤄 둔 능력', () => {
+  it('위상 분광기: 예비 병력의 아르타니스가 아군 자리로, 그 아군은 예비 병력으로', () => {
+    let g = setup([
+      { side: 'A', card: artanis, models: 1 },
+      { side: 'A', card: zealot, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ])
+    g = put(put(g, 'A-Zealot', 15, 12), 'B-Zergling', 15, 4)
+    g = { ...g, phase: 'movement' }
+    const o = activeOptions(g, 'A-Artanis').find((x) => x.ability.id === 'Phase Prism')!
+    expect(o).toBeTruthy()
+    const g2 = o.apply(g)
+    expect(getUnit(g2, 'A-Artanis').onField).toBe(true)
+    expect(getUnit(g2, 'A-Zealot').onField).toBe(false)
+  })
+
+  it('그림자 장막: 배치를 마친 아군 치유(2)', () => {
+    let g = setup([
+      { side: 'A', card: stalker, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ], [], { A: [twilightCouncil] })
+    g = put(put(g, 'A-Stalker', 10, 20), 'B-Zergling', 10, 10)
+    g = updateUnit(g, 'A-Stalker', { damage: 2 })
+    const o = reactionOptions(g, 'A', { kind: 'placed', unit: 'A-Stalker' }).find((x) => x.ability.id === 'Veil of Shadows')!
+    expect(o).toBeTruthy()
+    expect(getUnit(applyReaction(g, o), 'A-Stalker').damage).toBe(0)
+  })
+
+  it('네라짐의 힘: 은신을 잃은 아군에 속도(2)와 첫 무기 치명타(2)', () => {
+    let g = setup([
+      { side: 'A', card: zealot, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ], [], { A: [nerazim] })
+    g = put(put(g, 'A-Zealot', 10, 20), 'B-Zergling', 10, 12)
+    const o = reactionOptions(g, 'A', { kind: 'hiddenLost', unit: 'A-Zealot' }).find((x) => x.ability.id === 'Might of the Nerazim')
+    expect(o).toBeTruthy()
+    const g2 = applyReaction(g, o!)
+    expect(getUnit(g2, 'A-Zealot').boosts?.some((b) => b.keyword?.name === 'CRITICAL HIT')).toBe(true)
   })
 })

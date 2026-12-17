@@ -10,7 +10,7 @@ import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
-import { addFlag, hasStatus, sizeOf, withStatus } from './abilities'
+import { addBoost, addFlag, hasStatus, heal, sizeOf, withStatus } from './abilities'
 import { distFrom, lungeMove, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered } from './protoss'
 import { currentSupply, returnToReserves } from './game'
@@ -18,8 +18,9 @@ import { expectedDamage } from './ai'
 import { addLog, getUnit, other, updateUnit } from './game'
 import { alive, baseDist, hasTag, speedOf, unitDist } from './geometry'
 import { parseTarget } from '../roster/combatCalc'
-import type { AttackMods, AttackRoll, CardState, ChargeRoll, Game, ImpactAbility, Rng, Side, Unit, UnitMod } from './types'
+import type { AttackMods, AttackRoll, CardState, ChargeRoll, Game, ImpactAbility, Rng, Side, Unit, UnitMod, WeaponBoost } from './types'
 import { chargeNeed } from './charge'
+import { infestedBy } from './cards'
 
 export type Trigger =
   /** 공격 선언·대상 지정 (원거리: 사격 선언, 근접: 근접 공격 선언) */
@@ -46,6 +47,10 @@ export type Trigger =
   | { kind: 'activationEnded'; unit: string }
   /** 대표 모형이 이동·이탈·질주를 마쳤을 때 */
   | { kind: 'moveEnded'; unit: string }
+  /** 배치(PLACE) 효과를 마쳤을 때 */
+  | { kind: 'placed'; unit: string }
+  /** 은신 상태를 잃었을 때 */
+  | { kind: 'hiddenLost'; unit: string }
 
 export interface ReactionEffect {
   /** 공격 계산에 더할 것 */
@@ -82,6 +87,10 @@ export interface ReactionEffect {
   hits?: { unit: string; n: number; dmg: number }
   /** 잠복을 얻거나 잃는다 (야수의 본능) */
   burrow?: { unit: string; on: boolean }
+  /** 치유(X) (그림자 장막) */
+  heal?: { unit: string; x: number }
+  /** 무기 강화 (네라짐의 힘: 첫 무기 치명타) */
+  boost?: { unit: string; boost: WeaponBoost }
   /** 이 유닛을 전장에서 없앤다 (점 방어 레이저) */
   vanish?: string
   /** 붙어서 근접 공격한 뒤 사라진다 (근접 폭발) */
@@ -631,6 +640,28 @@ const HANDLERS: Record<string, Handler> = {
       },
     ]
   },
+  // 그림자 장막 (황혼 의회): 아군이 배치(PLACE)를 마치면 치유(2)
+  'Veil of Shadows': ({ game, side, trig }) => {
+    if (trig.kind !== 'placed') return []
+    const u = getUnit(game, trig.unit)
+    if (u.side !== side || !u.onField || !alive(u)) return []
+    return [{ about: u.uid, summary: { ko: `${u.card.name.ko} 치유(2)`, en: `HEAL (2) on ${u.card.name.en}` }, effect: { heal: { unit: u.uid, x: 2 } }, weight: Math.min(2, u.damage) * 0.8 }]
+  },
+  // 네라짐의 힘: 아군이 은신을 잃으면 속도(2) 강화, 첫 무기 치명타(2)
+  'Might of the Nerazim': ({ game, side, trig, ability }) => {
+    if (trig.kind !== 'hiddenLost') return []
+    const u = getUnit(game, trig.unit)
+    if (u.side !== side || !u.onField || !alive(u)) return []
+    const near = game.units.some((e) => e.side !== side && e.onField && alive(e) && unitDist(u, e) <= 12)
+    return [
+      {
+        about: u.uid,
+        summary: { ko: `${u.card.name.ko}: 속도(2) 강화, 첫 무기 치명타(2)`, en: `${u.card.name.en}: BUFF Speed (2), first weapon CRITICAL HIT (2)` },
+        effect: { addMod: { unit: u.uid, mod: { stat: 'spd', x: 2, debuff: false, name: ability.name } }, boost: { unit: u.uid, boost: { name: ability.name, weapons: 'all', keyword: { name: 'CRITICAL HIT', suffix: '(2)' }, once: true } } },
+        weight: near ? 1.2 : 0.4,
+      },
+    ]
+  },
   Infestation: ({ game, side, trig, unit }) => {
     if (trig.kind !== 'supplyReduced' || !unit) return []
     const hit = getUnit(game, trig.unit)
@@ -704,6 +735,12 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
   const phaseOk = (a: RuleAbility) => a.phase === 'Any' || a.phase === phase
   const out: ReactionOption[] = []
   const budget = resourcesReady(game, side)
+  // 퍼져가는 감염: 감염된 유닛은 반응을 쓰거나 아군 반응의 대상이 될 수 없다 (회복 제외)
+  const smothered = (uid: string | undefined, a: RuleAbility) => !!uid && a.id !== 'Restoration' && game.units.some((x) => x.uid === uid && infestedBy(game, x, 'Growing Infestation'))
+  // 역겨운 손길: 감염된 유닛은 예비 병력으로 돌아갈 수 없다
+  const stuck = (uid: string | undefined) => !!uid && game.units.some((x) => x.uid === uid && infestedBy(game, x, 'Fetid Touch'))
+  const blocked = (o: { about?: string; effect: ReactionEffect }, a: RuleAbility, src?: string) =>
+    (a.type === 'Reaction' && (smothered(src, a) || smothered(o.about, a))) || (!!o.effect.toReserves && stuck(o.effect.toReserves))
   for (const unit of friendlies(game, side)) {
     for (const ability of unitReactions(unit)) {
       if (spent && ability.type === 'Reaction') continue
@@ -713,7 +750,8 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
       const cost = typeof ability.cost === 'number' ? ability.cost : 0
       if (cost > budget) continue
       for (const o of h({ game, side, trig, unit, ability }))
-        out.push({ ...o, id: `${unit.uid}:${ability.id}:${o.about ?? ''}`, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
+        if (!blocked(o, ability, unit.uid))
+          out.push({ ...o, id: `${unit.uid}:${ability.id}:${o.about ?? ''}`, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
     }
   }
   for (const card of game.cards?.[side] ?? []) {
@@ -724,7 +762,8 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
       const cost = typeof ability.cost === 'number' ? ability.cost : 0
       if (cost > resourcesReady(game, side, card.key)) continue
       for (const o of h({ game, side, trig, card, ability }))
-        out.push({ ...o, id: `${card.key}:${ability.id}:${o.about ?? ''}`, side, ability, card: card.key, sourceName: card.card.name, cost })
+        if (!blocked(o, ability))
+          out.push({ ...o, id: `${card.key}:${ability.id}:${o.about ?? ''}`, side, ability, card: card.key, sourceName: card.card.name, cost })
     }
   }
   return out
@@ -773,6 +812,8 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
     }
   }
   if (e.activate) g = updateUnit(g, e.activate, { activated: true })
+  if (e.heal) g = heal(g, e.heal.unit, e.heal.x)
+  if (e.boost) g = addBoost(g, e.boost.unit, e.boost.boost)
   if (e.vanish) g = { ...g, units: g.units.filter((x) => x.uid !== e.vanish) }
   if (e.directDamage) g = applyDirectDamage(g, e.directDamage.unit, e.directDamage.amount).game
   if (e.readyCard) {

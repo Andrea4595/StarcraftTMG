@@ -5,7 +5,8 @@
  */
 import type { WeaponProfile } from '../types'
 import { aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
-import { addFlag, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
+import { universalCarrier } from './cards'
+import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
 import {
   addLog,
@@ -221,7 +222,7 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   for (const uid of za.debuffed) next = (await gate(h, next, { kind: 'debuffed', unit: uid })).game
   next = (await gate(h, next, { kind: 'attackDone', roll, removed: roll.removed })).game
   const reduced = currentSupply(getUnit(next, roll.target)) < supplyBefore
-  if (reduced) next = (await gate(h, next, { kind: 'supplyReduced', unit: roll.target })).game
+  if (reduced) next = universalCarrier((await gate(h, next, { kind: 'supplyReduced', unit: roll.target })).game, roll.target)
   if (roll.kind === 'ranged') next = operationalEfficiency(next, roll.attacker, roll.baseWeapon?.id, reduced)
   h.onGame?.(next)
   return next
@@ -316,7 +317,7 @@ export async function activateAbility(h: FlowHooks, g0: Game, o: ActiveOption, a
   if (o.place) {
     if (autoPlace || o.place.toward) {
       const models = aiPlaceTarget(next, o.place.unit, o.place.range, o.place.toward)
-      if (models) next = placeUnit(next, o.place.unit, models)
+      if (models) next = await afterPlace(h, placeUnit(next, o.place.unit, models), o.place.unit)
     } else needsPlace = true
   }
   h.onGame?.(next)
@@ -345,7 +346,21 @@ export async function endActivation(h: FlowHooks, g0: Game, uid: string): Promis
   const bu = boom && g.units.find((u) => u.uid === boom.unit)
   const bw = bu && hasFlag(bu, 'explode') ? bu.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
   if (boom && bw) g = await resolveRolled(h, g, rollAttack(g, boom.unit, boom.target, bw, 'melee', engineRng))
+  return hiddenCheck(h, g)
+}
+
+/** 은신을 잃은 유닛이 있으면 그 순간의 반응 (네라짐의 힘). 탐지기에 다가가 은신이 풀리는 것도 친다 */
+export async function hiddenCheck(h: FlowHooks, g0: Game): Promise<Game> {
+  const now = g0.units.filter((u) => u.onField && alive(u) && isHidden(g0, u)).map((u) => u.uid)
+  const lost = (g0.hiddenSeen ?? []).filter((uid) => !now.includes(uid) && g0.units.some((u) => u.uid === uid && u.onField && alive(u)))
+  let g: Game = { ...g0, hiddenSeen: now.length ? now : undefined }
+  for (const uid of lost) g = (await gate(h, g, { kind: 'hiddenLost', unit: uid })).game
   return g
+}
+
+/** 배치(PLACE)를 마친 뒤의 반응 (그림자 장막) */
+export async function afterPlace(h: FlowHooks, g: Game, uid: string): Promise<Game> {
+  return (await gate(h, g, { kind: 'placed', unit: uid })).game
 }
 
 /** 이동·질주·이탈 뒤 (오메가 망: 예비 병력으로 복귀) */

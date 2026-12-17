@@ -11,13 +11,13 @@ import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
 import { baseOf } from './shape'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
-import { addLog, CONTROL_RANGE, getUnit, MARKER_BASE, updateUnit } from './game'
+import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
 import { chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
 import type { Game, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
-import { CARD_ACTIVES, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
+import { CARD_ACTIVES, infestedBy, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
 
 /* ───────── 상태 ───────── */
@@ -530,6 +530,18 @@ const ACTIVES: Record<string, ActiveHandler> = {
         ],
 }
 
+/** 위상 분광기로 놓을 자리: 그 유닛 대표 모형 자리부터 가까운 곳 */
+function phaseSpot(g: Game, u: Unit, at: { x: number; y: number }): Unit['models'][number] | null {
+  for (let r = 0; r <= 2 + 1e-6; r += 0.5)
+    for (let k = 0; k < (r ? 12 : 1); k++) {
+      const a = (k / 12) * Math.PI * 2
+      const m = { ...u.models[0], x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r, rot: facingOf(u.side) }
+      const test = { ...u, onField: true, models: [m] }
+      if (checkPlacement(g, test, [m]).ok) return m
+    }
+  return null
+}
+
 const CORVID = { label: { ko: '코비드 반응로', en: 'Corvid Reactor' }, apply: (g: Game) => g }
 const RAIDERS = { label: { ko: '레이너 특공대 출격', en: 'Raiders Roll!' }, apply: (g: Game) => g }
 
@@ -545,6 +557,7 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
   const link = psionicLinkReady(game, u)
   const discount = protossDiscount(game, u) ?? cardDiscount(game, u)
   const fodder = consumeFodder(game, u)
+  const fetid = infestedBy(game, u, 'Fetid Touch')
   const corvidOk = hasAbility(u, 'Corvid Reactor') && !u.gameUsed?.includes('Corvid Reactor')
   const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
   const closest = corvidOk && foes.length ? foes.reduce((a, b) => (unitDist(u, b) < unitDist(u, a) ? b : a)).uid : undefined
@@ -555,6 +568,8 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
     // 레이너 특공대 출격: 예비 병력에서 전개 대상이 되면 흥분제를 CP 1 싸게
     const raiders = fromReserves && a.id === 'Stimpack' && hasAbility(u, 'Raiders Roll!')
     if (fromReserves && a.id !== 'Shuttle' && !raiders) continue
+    // 역겨운 손길: 감염된 유닛은 배치(PLACE)·놓기(set) 효과를 쓸 수 없다
+    if (fetid && /PLACE|\bset\b/i.test(a.rule.en)) continue
     // 이번 라운드에 놓인 구조물은 특수 능력을 못 쓴다
     if (hasFlag(u, 'justSet')) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
@@ -588,6 +603,34 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
         )
     }
   }
+  // 위상 분광기 (아르타니스): 예비 병력에서 전개 대상이 되면 다른 아군 유닛 자리에 배치(0), 그 유닛은 예비 병력으로. 활성화 끝
+  if (fromReserves && hasAbility(u, 'Phase Prism')) {
+    const prism = u.card.abilities.find((a): a is RuleAbility => a.kind === 'rule' && a.id === 'Phase Prism')!
+    for (const f of game.units.filter((x) => x.side === u.side && x.uid !== u.uid && x.onField && alive(x) && !isStructure(x) && !infestedBy(game, x, 'Fetid Touch'))) {
+      if (currentSupply(u) > availableSupply(game, u.side) + currentSupply(f)) continue
+      const spot = phaseSpot(returnToReserves(game, f.uid), u, f.models[0])
+      if (!spot) continue
+      const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+      const hot = foes.some((e) => unitDist(f, e) <= 10)
+      out.push({
+        id: `${u.uid}:Phase Prism:${f.uid}`,
+        unit: u.uid,
+        ability: prism,
+        cost: 0,
+        target: f.uid,
+        summary: { ko: `${f.card.name.ko} 자리에 배치(0), ${f.card.name.ko}는 예비 병력으로`, en: `PLACE (0) at ${f.card.name.en}; it returns to Reserves` },
+        weight: (hot ? 0.8 : 0.2) + (f.damage > 0 ? 0.4 : 0),
+        ends: true,
+        apply: (g0: Game) => {
+          const g1 = returnToReserves(g0, f.uid)
+          const at = phaseSpot(g1, getUnit(g1, u.uid), f.models[0])
+          if (!at) return g0
+          const g2 = updateUnit(g1, u.uid, { models: [at], onField: true, flags: [...new Set([...(getUnit(g1, u.uid).flags ?? []), 'deployed'])] })
+          return addLog(g2, u.side, `위상 분광기: ${u.card.name.ko}가 ${f.card.name.ko} 자리로, ${f.card.name.ko}는 예비 병력으로`, `Phase Prism: ${u.card.name.en} takes ${f.card.name.en}'s place; ${f.card.name.en} returns to Reserves`)
+        },
+      })
+    }
+  }
   // 카드에 적힌 활성 능력 (10.5): 그 카드를 소모해서 쓴다. 활성 유닛은 이 유닛
   if (u.onField)
     for (const c of game.cards?.[u.side] ?? []) {
@@ -599,7 +642,8 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
         const cost = typeof a.cost === 'number' ? a.cost : 0
         if (cost > resourcesReady(game, u.side, c.key)) continue
         for (const o of h(game, u, a))
-          out.push({
+          if (!(fetid && (o.place || /PLACE|\bset\b/i.test(a.rule.en))))
+            out.push({
             ...o,
             id: `${c.key}:${a.id}:${o.target ?? ''}:${o.summary.en}`,
             unit: u.uid,
