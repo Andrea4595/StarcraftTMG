@@ -92,6 +92,7 @@ import {
   type Trigger,
   type AttackRoll,
   type ChargeRoll,
+  type AiOption,
   type Game,
   type Model,
   type PlaceKind,
@@ -112,6 +113,7 @@ import { DieFace } from '../roster/components/DiceHelperModal'
 import { Board, type BoardHighlight, type BoardPreview } from './Board'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
+import { Recorder } from './gameRecord'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 
@@ -183,6 +185,17 @@ export function SimulatorApp() {
   /** 반응 처리 중에는 화면이 다시 그려지기 전에 다음 판단을 하므로 최신 게임을 따로 들고 있는다 */
   const gameRef = useRef<Game | null>(null)
   gameRef.current = game
+  /** 게임 기록 (서버에 JSON으로 올림) */
+  const recorder = useRef<Recorder | null>(null)
+  const [recStatus, setRecStatus] = useState<Recorder['status']>('idle')
+  useEffect(() => {
+    if (game) recorder.current?.update(game)
+  }, [game])
+  useEffect(() => {
+    const save = () => void recorder.current?.flush()
+    window.addEventListener('pagehide', save)
+    return () => window.removeEventListener('pagehide', save)
+  }, [])
   const commit = (g: Game) => {
     gameRef.current = g
     setGame(g)
@@ -294,7 +307,9 @@ export function SimulatorApp() {
     const timer = window.setTimeout(() => {
       // 능력을 쓴 유닛이 아직 활성화 중이면 그 유닛으로 행동을 잇는다
       const focus = acting && !getUnit(game, acting).activated && getUnit(game, acting).side === aiSide ? acting : undefined
-      const plan = aiPlan(game, aiSide, Math.random, focus)
+      const trace: { options: AiOption[] } = { options: [] }
+      const plan = aiPlan(game, aiSide, Math.random, focus, trace)
+      recorder.current?.decision(game, aiSide, plan, trace.options)
       const name = (uid: string) => localize(getUnit(game, uid).card.name)
       const moved = (g0: Game, uid: string, models: Model[]) => {
         const before = getUnit(g0, uid)
@@ -370,7 +385,11 @@ export function SimulatorApp() {
           value={setup}
           onChange={setSetup}
           onStart={() => {
-            setGame(newGame(buildConfig(setup, raceName), setup.units, { A: setup.rosters?.A?.cards, B: setup.rosters?.B?.cards }))
+            const g0 = newGame(buildConfig(setup, raceName), setup.units, { A: setup.rosters?.A?.cards, B: setup.rosters?.B?.cards })
+            const r = new Recorder(setup, g0)
+            r.onStatus = setRecStatus
+            recorder.current = r
+            setGame(g0)
             setRolloff(null)
           }}
         />
@@ -718,6 +737,7 @@ export function SimulatorApp() {
     const d = localize(getUnit(g, roll.target).card.name)
     const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
     const supplyBefore = currentSupply(getUnit(g, roll.target))
+    recorder.current?.attack(g, roll)
     let next = applyAttack(g, roll)
     if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
     // 갑충탄: 공격 뒤 사라진다
@@ -1582,7 +1602,7 @@ export function SimulatorApp() {
             </button>
           )}
         </div>
-        <Log game={g} />
+        <Log game={g} rec={recStatus} />
       </div>
     )
   }
@@ -1933,14 +1953,25 @@ function ChargeView({ game, roll, onDone, still, busy }: { game: Game; roll: Cha
   )
 }
 
-function Log({ game }: { game: Game }) {
+const REC_LABEL: Record<Recorder['status'], [string, string]> = {
+  idle: ['', ''],
+  saving: ['서버에 저장 중', 'Saving to server'],
+  saved: ['서버에 저장됨', 'Saved to server'],
+  signedOut: ['로그인하면 서버에 저장돼요', 'Sign in to save to server'],
+  error: ['서버 저장 실패 (다시 시도함)', 'Save failed (will retry)'],
+}
+
+function Log({ game, rec }: { game: Game; rec: Recorder['status'] }) {
   const t = useT()
   const { lang } = useLang()
-  const entries = game.log.slice(-8).reverse()
+  const entries = game.log.slice(-12).reverse()
   if (!entries.length) return null
   return (
     <div className="sim-log">
-      <div className="sim-log-head">{t('기록', 'Log')}</div>
+      <div className="sim-log-head">
+        {t('기록', 'Log')}
+        {rec !== 'idle' && <span className={`sim-rec sim-rec-${rec}`}>{t(...REC_LABEL[rec])}</span>}
+      </div>
       {entries.map((e, i) => (
         <div key={i} className={`sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}>
           {lang === 'en' ? e.en : e.ko}

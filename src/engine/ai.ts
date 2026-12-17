@@ -78,6 +78,28 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
   return Math.min(hpLeft, dmgDice * (1 - evade) * per)
 }
 
+/** 무기 화력 대략치: 모형 수 × 타수 × 명중 확률 × 피해 (원거리·근접 성향 비교용) */
+function firepower(unit: Unit, phase: 'Assault' | 'Combat'): number {
+  let best = 0
+  for (const w of weaponsFor(unit, phase)) {
+    if (phase === 'Assault' && w.stat.rng === 'E') continue
+    const roa = typeof w.stat.roa === 'number' ? w.stat.roa : 3
+    const n = unit.weaponModels?.[w.id] ?? unit.models.length
+    best = Math.max(best, n * roa * pAtLeast(parseTarget(w.stat.hit) ?? 4) * w.stat.dmg)
+  }
+  return best
+}
+
+/** 원거리 공격이 근접 공격보다 강한 유닛 (해병 등): 돌격보다 사격을 기본으로 한다 */
+export function prefersRanged(unit: Unit): boolean {
+  return firepower(unit, 'Assault') > firepower(unit, 'Combat')
+}
+
+/** 무기 상성 유형이 대상 태그와 맞는지 (상성 주사위) */
+export function surgeMatches(weapon: WeaponProfile, target: Unit): boolean {
+  return weapon.stat.surge.some((t) => target.card.tags.some((x) => x.name === t))
+}
+
 /** 피해의 가치: 빼앗을 인구수 비율을 더해 준다 (작은 유닛을 끝내는 것도 이득) */
 function damageValue(target: Unit, dmg: number): number {
   const hp = target.card.stat.hp
@@ -115,7 +137,9 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
   }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {
     const d = Math.min(...enemies.map((e) => unitDist(moved, e)))
-    s += Math.max(0, 3 - d / 4)
+    // 근접형은 적에게 다가가고, 원거리형은 적 근접 사거리(약 3″) 안으로 들어가지 않으려 한다
+    if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4)
+    else if (d < 3) s -= (3 - d) * 0.7
   }
   // 아직 점령하지 못한 가장 가까운 마커 쪽으로 조금씩
   const mk = nearestMarker(game, models[0])
@@ -238,13 +262,18 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       else if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
       else if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
     } else if (game.phase === 'assault') {
+      const shots: AiOption[] = []
       for (const weapon of burrowed ? [] : weaponsFor(unit, 'Assault'))
         for (const e of enemies) {
           if (rangedTargetProblem(game, unit, e, weapon)) continue
           const v = damageValue(e, expectedDamage(game, unit, e, weapon, 'ranged'))
-          if (v > 0) out.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
+          if (v > 0) shots.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
         }
+      out.push(...surgeFirst(shots, game))
       const melee = weaponsFor(unit, 'Combat')[0]
+      // 원거리가 더 강한 유닛은 사격할 대상이 있으면 거의 돌격하지 않는다
+      const rangedUnit = prefersRanged(unit)
+      const chargeScale = rangedUnit ? (shots.length ? 0.03 : 0.1) : 1
       if (melee && !siege && !burrowed)
         for (const e of enemies) {
           if (chargeProblem(game, unit, e)) continue
@@ -252,7 +281,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const p = pAtLeast(Math.ceil(need - speedOf(unit, game) - 1e-6))
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
           const dmg = expectedMeleeIfEngaged(unit, e, melee)
-          const v = p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3
+          const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v })
         }
       if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
@@ -263,10 +292,34 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
       const opts: AiOption[] = []
       for (const w of weapons) for (const e of foes) opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w }, weight: Math.max(0.1, damageValue(e, expectedDamage(game, unit, e, w, 'melee'))) })
-      out.push(...(opts.length ? opts : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
+      out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
   }
   return out
+}
+
+/**
+ * 상성 우선: 같은 유닛의 공격 중 무기 상성이 대상과 맞는 것이 있으면 그쪽을 크게 앞세운다
+ * (예: 경장갑 상성인 해병은 중장갑보다 경장갑 대상을 먼저).
+ */
+function surgeFirst(opts: AiOption[], game: Game): AiOption[] {
+  const match = (o: AiOption) => {
+    const pl = o.plan
+    if (pl.kind !== 'shoot' && pl.kind !== 'melee') return false
+    const t = game.units.find((u) => u.uid === pl.target)
+    return !!t && pl.weapon.stat.surge.length > 0 && surgeMatches(pl.weapon, t)
+  }
+  // 무기마다 따로: 상성 유형이 있는 무기만 대상을 가린다
+  const byWeapon = new Map<string, AiOption[]>()
+  for (const o of opts) {
+    const pl = o.plan as { weapon: WeaponProfile }
+    byWeapon.set(pl.weapon.id, [...(byWeapon.get(pl.weapon.id) ?? []), o])
+  }
+  return opts.map((o) => {
+    const group = byWeapon.get((o.plan as { weapon: WeaponProfile }).weapon.id)!
+    if (!group.some(match)) return o
+    return { ...o, weight: o.weight * (match(o) ? 1.5 : 0.25) }
+  })
 }
 
 function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): number {
@@ -277,8 +330,9 @@ function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): num
 }
 
 /** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수) */
-export function aiPlan(game: Game, side: Side, rng: Rng = Math.random, focus?: string): AiPlan {
+export function aiPlan(game: Game, side: Side, rng: Rng = Math.random, focus?: string, trace?: { options: AiOption[] }): AiPlan {
   const options = aiOptions(game, side, focus).filter((o) => o.weight > 0)
+  if (trace) trace.options = options
   if (!options.length) {
     if (focus) return { kind: 'hold', unit: focus }
     const left = eligibleUnits(game, side)
@@ -316,8 +370,9 @@ export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: R
       if (v > 0) options.push({ plan: melee ? { kind: 'melee', unit: uid, target: e.uid, weapon: w } : { kind: 'shoot', unit: uid, target: e.uid, weapon: w }, weight: v })
     }
   if (!options.length) return null
-  const total = options.reduce((s, o) => s + o.weight, 0)
+  const ranked = surgeFirst(options, game)
+  const total = ranked.reduce((s, o) => s + o.weight, 0)
   let r = rng() * total
-  for (const o of options) if ((r -= o.weight) <= 0) return o.plan
-  return options[options.length - 1].plan
+  for (const o of ranked) if ((r -= o.weight) <= 0) return o.plan
+  return ranked[ranked.length - 1].plan
 }
