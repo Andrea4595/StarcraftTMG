@@ -66,6 +66,8 @@ export interface FlowHooks {
   busy?: (on: boolean) => void
   onAttack?: (e: AttackEvent, roll: AttackRoll) => void
   onDecision?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => void
+  /** 반응형 능력을 쓴 뒤 (자동 대전: 반응으로 막은 피해를 쓴 유닛 몫으로) */
+  onReaction?: (game: Game, used: ReactionOption, trig: Trigger) => void
   /** 자동 상대가 고른 행동을 바꾼다 (자동 대전의 반사실 실험용: 같은 시드로 다른 선택을 강제). null이면 그대로 */
   override?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => AiPlan | null
 }
@@ -87,6 +89,7 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
     if (!pick) continue
     g = applyReaction(g, pick)
     used.push(pick)
+    h.onReaction?.(g, pick, trig)
     h.onGame?.(g)
     const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : pick.effect.status ? pick.effect.status.unit : null
     if (debuffed) {

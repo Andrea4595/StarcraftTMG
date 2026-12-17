@@ -4,11 +4,11 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { alive, creepCoverage, defaultTerrain, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, defaultTerrain, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
-import type { BattleTrace, TraceBlock, TraceCardRound, TraceCreepRound, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
+import type { BattleTrace, TraceBlock, TraceCardRound, TraceCredit, TraceCreepRound, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
 import { findBlocks } from './blocking'
 import { traceUnit } from './fromRecord'
 
@@ -91,6 +91,16 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     const blocks: TraceBlock[] = []
     const cardRounds: TraceCardRound[] = []
     const creepRounds: TraceCreepRound[] = []
+    const credits: TraceCredit[] = []
+    // 감염시킨 유닛: 대상 uid → { 감염시킨 유닛, 라운드 }
+    const infestedBy = new Map<string, { by: string; round: number }>()
+    const lastModels = new Map<string, number>()
+    // 체력 1의 광물 가치 (그 유닛 기준)
+    const perHp = (g: Game | null, uid: string) => {
+      const t = units.find((x) => x.uid === uid)
+      const u = g?.units.find((x) => x.uid === uid)
+      return t && u ? t.cost / Math.max(1, t.models * u.card.stat.hp) : 0
+    }
     let prevGame: Game | null = null
     // 라운드가 끝날 때(다음 라운드로 넘어가기 직전 상태) 남은 자원
     const cardsAtEnd = (g: Game) => {
@@ -127,6 +137,12 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       prevGame = g
       round = g.round
       for (const u of g.units) {
+        // 되살아난 모형 (부활): 모형 수가 늘면
+        const before = lastModels.get(u.uid)
+        const t = units.find((x) => x.uid === u.uid)
+        if (t && before !== undefined && u.models.length > before && deployed.has(u.uid) && g.phase !== 'setup')
+          credits.push({ round: g.round, uid: u.uid, kind: 'respawn', minerals: ((u.models.length - before) * t.cost) / Math.max(1, t.models) })
+        lastModels.set(u.uid, u.models.length)
         if (!units.some((x) => x.uid === u.uid) && !summoned.has(u.uid)) summoned.set(u.uid, { ...traceUnit(u.uid, u.side, u.card, u.models.length), cost: 0 })
         if (u.onField) deployed.add(u.uid)
         const pf = u.flags?.find((f) => f.startsWith('parent:'))
@@ -135,17 +151,57 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       if (g.phase === 'control' && !markers.some((x) => x.round === g.round))
         for (const r of resolveMarkers(g)) markers.push({ round: g.round, n: r.n, after: r.after, units: r.contest.map((c) => c.unit.uid), supply: r.contest.map((c) => c.supply) })
     }
+    // 공격 하나에서 나오는 역할별 기여: 막은 피해, 베테랑, 탐지, 미끼, 감염 도움
+    const roleCredits = (e: AttackEvent, roll: AttackRoll) => {
+      const g = prevGame
+      if (!g) return
+      const tgt = g.units.find((x) => x.uid === e.target)
+      const att = g.units.find((x) => x.uid === e.attacker)
+      if (!tgt || !att || tgt.side === att.side) return
+      const saves = roll.defDice.filter((d) => d >= roll.armTarget).length + (roll.evade ? roll.evade.dice.filter((d) => d >= roll.evade!.target).length : 0)
+      const tgtCredit = credit(tgt.uid)
+      const real = units.some((x) => x.uid === tgt.uid)
+      if (saves > 0 && real) credits.push({ round: g.round, uid: tgt.uid, kind: 'armour', minerals: saves * roll.damagePer * perHp(g, tgt.uid) })
+      if (real && armourBonus(g, tgt).x > 0) {
+        const vet = roll.defDice.filter((d) => d === roll.armTarget).length
+        if (vet) credits.push({ round: g.round, uid: tgt.uid, kind: 'veteran', minerals: vet * roll.damagePer * perHp(g, tgt.uid) })
+      }
+      // 탐지: 은신 상태인데 탐지기 때문에 노릴 수 있었던 적
+      if (hasStatus(tgt, 'HIDDEN') && e.damage > 0) {
+        const det = g.units.filter((d) => d.side === att.side && d.onField && alive(d) && (hasAbility(d, 'Detection') || hasAbility(d, 'Ghost Visor')) && unitDist(d, tgt) <= 6 + 1e-6)
+        for (const d of det) credits.push({ round: g.round, uid: credit(d.uid), kind: 'detect', minerals: (e.damage * perHp(g, tgt.uid)) / det.length })
+      }
+      // 미끼: 비용 0 소환물이 맞아 준 공격은 부른 유닛 몫 (진짜 유닛 평균 체력 가치로)
+      if (!real && tgtCredit !== tgt.uid && e.damage > 0) {
+        const side = g.units.filter((x) => x.side === tgt.side && units.some((t) => t.uid === x.uid) && x.onField && alive(x))
+        const avg = side.length ? side.reduce((n, x) => n + perHp(g, x.uid), 0) / side.length : 0
+        credits.push({ round: g.round, uid: tgtCredit, kind: 'decoy', minerals: e.damage * avg })
+      }
+      // 감염 도움: 감염된 적(감염 뒤 그 라운드와 다음 라운드)이 입은 피해의 절반
+      const inf = infestedBy.get(tgt.uid)
+      if (inf && g.round - inf.round <= 1 && e.damage > 0 && credit(e.attacker) !== inf.by) credits.push({ round: g.round, uid: inf.by, kind: 'infest', minerals: (e.damage * perHp(g, tgt.uid)) / 2 })
+    }
     const end = await playGame(
       {
         onGame: (g) => {
           seen(g)
           opts.onGame?.(g)
         },
-        onAttack: (e) => {
+        onAttack: (e, roll) => {
           opts.log?.(`  · attack ${e.attacker} → ${e.target} ${e.weapon ?? e.kind}: ${e.damage} dmg, ${e.removed} removed`)
           attacks.push(e)
+          roleCredits(e, roll)
         },
         override: opts.override,
+        // 반응으로 아군 피해를 줄였으면 (생명 유지·수혈·강인함 등) 반응한 유닛 몫
+        onReaction: (g, used, trig) => {
+          const roll = trig.kind === 'damage' || trig.kind === 'beforeArmour' || trig.kind === 'beforeEvade' ? trig.roll : null
+          const mods = used.effect.mods
+          if (!roll || !mods || !used.unit) return
+          const saved = (mods.reduce ?? 0) + (mods.tough ?? 0) * roll.damagePer
+          const tgt = g.units.find((x) => x.uid === roll.target)
+          if (saved > 0 && tgt && tgt.side === used.side) credits.push({ round: g.round, uid: credit(used.unit), kind: 'protect', minerals: Math.min(saved, Math.max(roll.totalDamage, saved)) * perHp(g, tgt.uid) })
+        },
         onDecision: (g, side, plan, options) => {
           // 살펴보는 유닛의 후보와 가중치 (이상한 케이스 분석)
           if (opts.focus && opts.log) {
@@ -173,6 +229,16 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
               const by = credit(b.blocker.owner)
               blocks.push({ round: g.round, blocker: by, via: by !== b.blocker.owner ? b.blocker.owner : undefined, unit: b.unit, kind: b.kind, target: b.target, minerals: b.kind === 'charge' ? hpValue(g, b.target, b.hp) : 0, vp: b.vp })
             }
+          // 감염을 건 능력, 흡수의 먹이
+          if (plan.kind === 'ability') {
+            const op = plan.option
+            if (op.target && /INFESTATION on/.test(op.summary.en)) infestedBy.set(op.target, { by: credit(op.unit), round: g.round })
+            if (op.id.endsWith(':consume')) {
+              const self = g.units.find((x) => x.uid === op.unit)
+              const food = self && consumeFodder(g, self)
+              if (food) credits.push({ round: g.round, uid: credit(food.uid), kind: 'fodder', minerals: 0, cp: 1 })
+            }
+          }
           const p = plan as { kind: string; unit?: string; target?: string; weapon?: { id: string }; option?: { unit: string; ability: { id: string } } }
           decisions.push({
             round: g.round,
@@ -194,6 +260,8 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       opts.maxSteps,
     )
     seen(end)
+    // 코비드 반응로: 처음 쓴 특수 능력 비용 -1
+    for (const u of end.units) if (u.gameUsed?.includes('Corvid Reactor')) credits.push({ round: end.round, uid: credit(u.uid), kind: 'corvid', minerals: 0, cp: 1 })
     if (end.phase === 'gameOver') cardsAtEnd(end)
     const vp = end.vp
     // 공격·효과 기록으로 설명되지 않는 모형 손실 (규칙상 제거 등): 지표에 빠진 몫을 알 수 있게 남긴다
@@ -246,6 +314,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       blocks,
       cardRounds,
       creepRounds,
+      credits,
       vp,
       vpLog: end.vpLog?.map((v) => ({ round: v.round, side: v.side, vp: v.vp, en: v.en })),
       winner: vp.A === vp.B ? null : vp.A > vp.B ? 'A' : 'B',

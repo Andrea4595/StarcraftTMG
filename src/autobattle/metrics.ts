@@ -6,6 +6,7 @@
  * - 킬: 공격과 공격 아닌 효과(폭풍·전이·명중 X)로 없앤 광물 가치. 소환물이 한 것은 부른 유닛 몫
  * - 지원: 치유한 체력 × 그 유닛의 체력당 광물 가치
  * - 차단: 역장·자동 포탑이 막은 적 돌격(기대 근접 피해의 광물 가치)과 마커 진입(승점 0.5) (blocking.ts)
+ * - 역할: 막아낸 피해(방어·회피), 탐지, 코비드 반응로, 미끼, 감염 도움, 먹이, 부활 (trace.credits, 자원 1 = 승점 0.25)
  * - 점령: 라운드마다 마커로 얻은 승점을 경합한 유닛에 인구수 비율로 나누고, 승점 1 = K 광물로 환산
  *   (K = 전체 판에서 없앤 광물 ÷ 킬 승점, 즉 킬 승점 1점을 얻는 데 드는 광물 가치)
  */
@@ -42,6 +43,10 @@ export interface UnitGameStats {
   blockVP: number
   /** 막은 횟수 */
   blocks: number
+  /** 역할별 기여 (trace.credits): 종류 → 광물, 자원 */
+  roleMinerals: Record<string, number>
+  roleCP: number
+  role?: string
   /** 소환물이면 자기가 직접 한 것 (부른 유닛 몫으로도 들어감) */
   ownValueKilled: number
   damageTaken: number
@@ -128,6 +133,9 @@ export function unitGameStats(t: BattleTrace): UnitGameStats[] {
       blockMinerals: (t.blocks ?? []).filter((b) => b.blocker === u.uid).reduce((n, b) => n + b.minerals, 0),
       blockVP: (t.blocks ?? []).filter((b) => b.blocker === u.uid).reduce((n, b) => n + b.vp, 0),
       blocks: (t.blocks ?? []).filter((b) => b.blocker === u.uid).length,
+      roleMinerals: (t.credits ?? []).filter((c) => c.uid === u.uid).reduce((m: Record<string, number>, c) => ({ ...m, [c.kind]: (m[c.kind] ?? 0) + c.minerals }), {}),
+      role: u.role,
+      roleCP: (t.credits ?? []).filter((c) => c.uid === u.uid).reduce((n, c) => n + (c.cp ?? 0), 0),
       ownValueKilled: [...t.attacks.filter((a) => a.via === u.uid), ...effects.filter((e) => e.via === u.uid && e.kind === 'damage')].reduce((n, a) => n + valueOf(a.target, a.removed), 0),
       damageTaken: hitMe.reduce((n, a) => n + a.damage, 0),
       modelsLost: u.models - (end?.models ?? 0),
@@ -157,8 +165,11 @@ export interface UnitAggregate {
   efficiency: number
   /** 기여도 (킬 + 지원 + 점령, 광물) ÷ 자기 비용 */
   contribution: number
-  /** 판당 기여도 나눠 보기 (광물): 킬, 지원, 점령, 차단 */
-  parts: { kill: number; support: number; marker: number; block: number }
+  /** 판당 기여도 나눠 보기 (광물): 킬, 지원, 점령, 차단, 역할(막은 피해·탐지·미끼 등) */
+  parts: { kill: number; support: number; marker: number; block: number; role: number }
+  /** 역할 기여 종류별 판당 광물 */
+  roleParts: Record<string, number>
+  role?: string
   /** 소환물: 판당 자기가 직접 없앤 광물 */
   ownKillPerGame: number
   /** 잃은 광물 ÷ 자기 비용 */
@@ -188,6 +199,22 @@ export function vpValue(stats: UnitGameStats[]): number {
   return k > 0 ? v / k : 100
 }
 
+/** 자원 1의 광물 가치: 승점 1점의 1/4로 둔다 (능력 하나를 한 번 더 쓰는 값) */
+export const CP_VP = 0.25
+
+/**
+ * 역할에 따른 점수 가중치 (사용자 2026-12-17: 스탯·능력마다 유닛이 받는 점수 가중치를 달리).
+ * 막아낸 피해는 탱커의 일이라 탱커만 다 쳐주고, 다른 역할은 조금만. 나머지 기여는 그 능력을 가진 유닛만 생기므로 그대로.
+ */
+export function roleWeight(role: string | undefined, kind: string): number {
+  if (kind === 'armour') return role === 'tank' ? 1 : 0.25
+  return 1
+}
+
+/** 역할 기여 합 (광물, 가중치 반영) */
+export const roleValue = (s: UnitGameStats, k: number) =>
+  Object.entries(s.roleMinerals ?? {}).reduce((a, [kind, v]) => a + v * roleWeight(s.role, kind), 0) + (s.roleCP ?? 0) * CP_VP * k
+
 export function aggregate(stats: UnitGameStats[], k = vpValue(stats)): UnitAggregate[] {
   const groups = new Map<string, UnitGameStats[]>()
   for (const s of stats) groups.set(s.cardId, [...(groups.get(s.cardId) ?? []), s])
@@ -211,13 +238,19 @@ export function aggregate(stats: UnitGameStats[], k = vpValue(stats)): UnitAggre
       n: g.length,
       avgCost: cost / g.length,
       efficiency: sum(g.map((s) => s.valueKilled)) / Math.max(1, cost),
-      contribution: sum(g.map((s) => s.valueKilled + s.healValue + s.markerVP * k + s.blockMinerals + s.blockVP * k)) / Math.max(1, cost),
+      contribution: sum(g.map((s) => s.valueKilled + s.healValue + s.markerVP * k + s.blockMinerals + s.blockVP * k + roleValue(s, k))) / Math.max(1, cost),
       parts: {
         kill: sum(g.map((s) => s.valueKilled)) / g.length,
         support: sum(g.map((s) => s.healValue)) / g.length,
         marker: (sum(g.map((s) => s.markerVP)) * k) / g.length,
         block: sum(g.map((s) => s.blockMinerals + s.blockVP * k)) / g.length,
+        role: sum(g.map((s) => roleValue(s, k))) / g.length,
       },
+      roleParts: [...new Set(g.flatMap((s) => Object.keys(s.roleMinerals ?? {})))].reduce(
+        (m: Record<string, number>, kind) => ({ ...m, [kind]: sum(g.map((s) => s.roleMinerals?.[kind] ?? 0)) / g.length }),
+        sum(g.map((s) => s.roleCP ?? 0)) ? { cp: (sum(g.map((s) => s.roleCP ?? 0)) * CP_VP * k) / g.length } : {},
+      ),
+      role: g[0].role,
       ownKillPerGame: sum(g.map((s) => s.ownValueKilled)) / g.length,
       lossRate: sum(g.map((s) => s.valueLost)) / Math.max(1, cost),
       survival: g.filter((s) => s.survived).length / g.length,
