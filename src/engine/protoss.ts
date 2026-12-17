@@ -17,6 +17,7 @@ import {
   hasAbility,
   hasFlag,
   nonLethal,
+  pickProblem,
   sizeOf,
   summonUnit,
   threatNear,
@@ -24,6 +25,7 @@ import {
   withStatus,
   within,
   type ActiveHandler,
+  type SummonPick,
 } from './abilities'
 import { addToken, lungeMove, spotNear, tokenDist } from './zerg'
 import type { Game, Unit } from './types'
@@ -275,6 +277,18 @@ function placeAbility(range: number): ActiveHandler {
     isEngaged(g, u) ? [] : [{ summary: { ko: `배치(${range})`, en: `PLACE (${range})` }, weight: threatNear(g, u, range + 10) ? 1 : 0.4, apply: (g0: Game) => g0, place: { unit: u.uid, range } }]
 }
 
+/** 열성의 원을 쓸 수 있는지: 공세 단계, 아직 활성화하지 않음, 이번 라운드에 아직 안 씀 */
+export function zealousRoundOk(g: Game, v: Unit): boolean {
+  return g.phase === 'assault' && hasAbility(v, 'Zealous Round') && !v.activated && !v.reactionsUsed?.includes('Zealous Round')
+}
+
+/** 열성의 원: 피해 2를 0으로 줄이고 활성화 마커를 뒤집는다 */
+export function applyZealousRound(g: Game, uid: string): Game {
+  const v = getUnit(g, uid)
+  const g1 = updateUnit(g, uid, { activated: true, reactionsUsed: [...(v.reactionsUsed ?? []), 'Zealous Round'] })
+  return addLog(g1, v.side, `반응: ${v.card.name.ko} · 열성의 원 — 피해 2 → 0, 활성화한 것으로 침`, `Reaction: ${v.card.name.en} · Zealous Round — 2 Damage → 0, counts as Activated`)
+}
+
 /** 알라라크: 아군 생체 유닛에 피해 2를 주고 효과 */
 function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: string; weight: number; apply: (g: Game) => Game; place?: number } | null): ActiveHandler {
   return (g, u) => {
@@ -291,6 +305,18 @@ function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: st
         apply: (g0: Game) => e.apply(applyDirectDamage(g0, v.uid, 2).game),
         place: e.place ? { unit: u.uid, range: e.place } : undefined,
       },
+      // 광전사 '열성의 원' (반응): 활성화하지 않은 채 피해를 받으면 활성화한 것으로 치고 최종 피해 -2
+      ...(zealousRoundOk(g, v)
+        ? [
+            {
+              target: v.uid,
+              summary: { ko: `${v.card.name.ko}에 피해 2 → 열성의 원으로 0 (활성화 처리) · ${e.ko}`, en: `${v.card.name.en}: 2 Damage → 0 via Zealous Round (counts as Activated); ${e.en}` },
+              weight: e.weight - 0.4,
+              apply: (g0: Game) => e.apply(applyZealousRound(g0, v.uid)),
+              place: e.place ? { unit: u.uid, range: e.place } : undefined,
+            },
+          ]
+        : []),
     ]
   }
 }
@@ -359,7 +385,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Leg Enhancements': placeAbility(2),
   Charge: (g, u) =>
     !isEngaged(g, u) && enemies(g, u).some((e) => hasTag(e, 'Ground') && within(u, e, 14))
-      ? [{ summary: { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, weight: 1.3, apply: (g0: Game) => addFlag(g0, u.uid, 'Metabolic Boost') }]
+      ? [{ summary: { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, weight: 1.3, apply: (g0: Game) => addFlag(g0, u.uid, 'Charge') }]
       : [],
   Microfactory: (_g, u) =>
     (u.gameUsed ?? []).some((x) => /Scarab$/.test(x)) && !hasFlag(u, 'Microfactory')
@@ -503,23 +529,44 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   },
 }
 
+/** 사이오닉 폭풍 토큰: 크기 0 지형이라 모형·다른 토큰과 겹치지 않게, 10″ 안 시야 안에 놓는다 (7.3.1) */
 function storm(need: number): ActiveHandler {
   return (g, u) => {
     const bonus = hasAbility(u, 'Our Minds as One') && currentSupply(u) === 2 ? 1 : 0
-    return enemies(g, u)
-      .map((e) => ({ e, m: e.models.find((m) => tokenDist(u, m) <= 10) }))
-      .filter((x) => x.m)
-      .map(({ e, m }) => {
-        const cover = coverage(g, { kind: 'BT', x: m!.x, y: m!.y }, false)
-        const p = (7 - (need - bonus)) / 6
-        const val = cover.reduce((n, c) => n + (c.unit.side === u.side ? -1 : 1) * (3 + c.n) * p, 0)
-        return {
-          target: e.uid,
-          summary: { ko: `${e.card.name.ko} 위에 사이오닉 폭풍 (단계 종료마다 ${need - bonus}+)`, en: `Psionic Storm on ${e.card.name.en} (${need - bonus}+ at each Phase end)` },
-          weight: Math.max(0, val * 0.5),
-          apply: (g0: Game) => addToken(g0, { kind: 'psionicStorm', side: u.side, x: m!.x, y: m!.y, owner: u.uid, need: need - bonus }),
+    const n = need - bonus
+    const put = (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'psionicStorm', side: u.side, x: p.x, y: p.y, owner: u.uid, need: n })
+    const pick: SummonPick = { token: { r: TOKEN_R, name: { ko: '사이오닉 폭풍', en: 'Psionic Storm' } }, near: { units: [u.uid], within: 10 }, los: u.uid, awayFrom: -1, apply: put }
+    const p = (7 - n) / 6
+    // 후보 자리: 적 모형 둘레 (베이스에 닿을락 말락) 에서 템플릿 값이 가장 큰 곳
+    const best = new Map<string, { x: number; y: number; val: number }>()
+    for (const e of enemies(g, u)) {
+      for (const m of e.models) {
+        if (tokenDist(u, m) > 10 + Math.max(e.base.a, e.base.b) + TOKEN_R) continue
+        const r0 = Math.max(e.base.a, e.base.b) + TOKEN_R + 0.05
+        for (const r of [r0, r0 + 0.6, r0 + 1.4]) {
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2
+            const q = { x: m.x + Math.cos(a) * r, y: m.y + Math.sin(a) * r }
+            if (pickProblem(g, u.side, pick, q)) continue
+            const cover = coverage(g, { kind: 'BT', x: q.x, y: q.y }, false)
+            if (!cover.some((c) => c.unit.uid === e.uid)) continue
+            const val = cover.reduce((s0, c) => s0 + (c.unit.side === u.side ? -1 : 1) * (3 + c.n) * p, 0)
+            const cur = best.get(e.uid)
+            if (!cur || val > cur.val) best.set(e.uid, { ...q, val })
+          }
         }
-      })
+      }
+    }
+    return [...best.entries()].map(([uid, q]) => {
+      const e = getUnit(g, uid)
+      return {
+        target: uid,
+        summary: { ko: `${e.card.name.ko} 옆에 사이오닉 폭풍 (단계 종료마다 ${n}+)`, en: `Psionic Storm next to ${e.card.name.en} (${n}+ at each Phase end)` },
+        weight: Math.max(0, q.val * 0.5),
+        apply: (g0: Game) => put(g0, q),
+        pick,
+      }
+    })
   }
 }
 

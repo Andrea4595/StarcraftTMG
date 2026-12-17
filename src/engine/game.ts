@@ -237,7 +237,7 @@ function nextPhase(game0: Game): Game {
 /**
  * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
  */
-export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number }
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'; x: number; y: number } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
@@ -264,6 +264,28 @@ export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
   return out
 }
 
+/** 표지 (진영 표시 마커) 반지름 */
+export const DROP_R = 0.5
+
+/** 라운드 종료 시 표지 옆에 전개할 수 있는 유닛 (지상, 예비 병력, 보급품 안). 표지마다 */
+export function dropChoices(game: Game, side: Side): { x: number; y: number; units: string[] }[] {
+  return (game.tokens ?? [])
+    .filter((t) => t.kind === 'dropPoint' && t.side === side)
+    .map((t) => ({
+      x: t.x,
+      y: t.y,
+      units: game.units
+        .filter((u) => u.side === side && !u.onField && alive(u) && u.models.length && hasTag(u, 'Ground') && !isFlying(u) && currentSupply(u) <= availableSupply(game, side))
+        .map((u) => u.uid),
+    }))
+    .filter((d) => d.units.length)
+}
+
+/** 표지를 치운다 (전개했거나 전개하지 않기로 했다) */
+export function clearDropPoint(game: Game, p: { x: number; y: number }): Game {
+  return { ...game, tokens: (game.tokens ?? []).filter((t) => !(t.kind === 'dropPoint' && Math.abs(t.x - p.x) < 1e-6 && Math.abs(t.y - p.y) < 1e-6)) }
+}
+
 /** 잠복 기습: 어떤 모형도 적 모형 10″ 안에 놓을 수 없다 */
 const AMBUSH_RANGE = 18
 const AMBUSH_CLEAR = 10
@@ -273,6 +295,12 @@ function nearEnemy(game: Game, unit: Unit, m: Model, d: number): boolean {
 
 function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): PlacementCheck {
   const speed = speedOf(unit, game)
+  if (route.kind === 'drop') {
+    // 드롭십·대군주·차원 분광기: 라운드 종료 시 표지와 베이스 접촉
+    const d = baseDist(lead, unit.base, { x: route.x, y: route.y, rot: 0 } as Model, { a: DROP_R, b: DROP_R })
+    if (d > 0.15) return { ok: false, ko: '대표 모형 베이스가 표지에 닿게 놓아요.', en: 'The leading model must touch the indicator.' }
+    return { ok: true }
+  }
   if (route.kind === 'ambush') {
     if (entryDepth(game, unit.side, lead, unit.base) > AMBUSH_RANGE + 1e-6) return { ok: false, ko: `잠복 기습: 진입 경계에서 ${AMBUSH_RANGE}″ 안에 놓아요.`, en: `Burrow Ambush: within ${AMBUSH_RANGE}″ of the Entry Edge.` }
     if (nearEnemy(game, unit, lead, AMBUSH_CLEAR)) return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }

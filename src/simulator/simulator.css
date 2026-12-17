@@ -2441,3 +2441,49 @@
   margin: 0;
   padding-bottom: 0;
 }
+
+/* 선택 버튼의 비용 칸 */
+.sim-choice-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+}
+.sim-choice-head b {
+  flex: 1;
+  min-width: 0;
+}
+.sim-choice-cost {
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eab30833;
+  color: #ca8a04;
+  white-space: nowrap;
+}
+.sim-choice-btn small.sim-choice-costnote {
+  color: #ca8a04;
+  font-weight: 600;
+}
+
+/* 처리 중인 공격: 공격 유닛 → 대상 */
+.sim-attack-line line {
+  stroke: #f87171;
+  stroke-width: 0.22;
+  stroke-dasharray: 0.6 0.35;
+}
+.sim-attack-line polygon {
+  fill: #f87171;
+}
+.sim-attack-from {
+  fill: none;
+  stroke: var(--text-h);
+  stroke-width: 0.16;
+}
+.sim-attack-to {
+  fill: rgba(248, 113, 113, 0.18);
+  stroke: #f87171;
+  stroke-width: 0.2;
+}

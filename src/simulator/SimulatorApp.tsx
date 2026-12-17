@@ -7,6 +7,7 @@ import {
   availableSupply,
   chargeProblem,
   autoPlaceRest,
+  baseOf,
   extent,
   facingOf,
   isRound,
@@ -59,11 +60,13 @@ import {
   aiReaction,
   resourcesReady,
   activeOptions,
+  blockedActives,
   remainingWeapons,
   placeTo,
   entryEdges,
   nearestOnSeg,
   triggerTokens,
+  hasPayChoice,
   hasStatus,
   onCreep,
   isBurrowed,
@@ -92,6 +95,10 @@ import {
   type DeployRoute,
   deployRoutes,
   afterDeploy,
+  clearDropPoint,
+  modelSees,
+  sizeOf,
+  dropChoices,
   type Side,
   type Unit,
 } from '../engine'
@@ -112,6 +119,7 @@ import { RecentCard } from './recentAction'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 import { RosterViewModal } from './RosterView'
+import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
@@ -143,6 +151,25 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 
 const ACTIVE_PHASES = ['movement', 'assault', 'combat']
 
+/** 사격하는 유닛의 어느 모형에서도 지형에 가려 보이지 않는 적 모형 (7.1) */
+function unseenModels(g: Game, sel: Unit): Record<string, number[]> {
+  const out: Record<string, number[]> = {}
+  for (const e of g.units) {
+    if (e.side === sel.side || !e.onField || !alive(e)) continue
+    const ids = e.models.filter((n) => !sel.models.some((m) => modelSees(g, sel, m, e, n, sizeOf))).map((n) => n.id)
+    if (ids.length) out[e.uid] = ids
+  }
+  return out
+}
+
+/** 능력의 사거리 (마우스를 올리면 판에 원으로): 놓을 자리 거리, 배치(X), 카드 문구의 'Within N″' 순 */
+function abilityRange(a: { rule: { en: string } }, o?: { pick?: { near?: { within: number } }; place?: { range: number } }): number | null {
+  if (o?.pick?.near) return o.pick.near.within
+  if (o?.place) return o.place.range
+  const m = /Within (\d+)(?:"|″|\s*inch)/i.exec(a.rule.en) ?? /PLACE \((\d+)\)/.exec(a.rule.en)
+  return m ? Number(m[1]) : null
+}
+
 export function SimulatorApp() {
   const t = useT()
   const { lang, setLang } = useLang()
@@ -164,6 +191,8 @@ export function SimulatorApp() {
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [cardsOpen, setCardsOpen] = useState<Side | null>(null)
   const [rosterOpen, setRosterOpen] = useState(false)
+  /** 사람이 비용을 낼 카드를 고르는 중: 능력(o) 또는 반응(react) */
+  const [paying, setPaying] = useState<{ side: Side; cost: number; except?: string; what: string; go: (keys: string[]) => void; cancel?: () => void } | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
@@ -182,6 +211,10 @@ export function SimulatorApp() {
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
   /** 승점 획득을 나눠 보여 주는 단계: 0 파괴한 인구수, 1 마커 점수, 2 합계 */
   const [vpStep, setVpStep] = useState(0)
+  /** 라운드 종료 시 표지 옆 전개를 사람에게 묻는 중 (드롭십·대군주·차원 분광기) */
+  const [dropStage, setDropStage] = useState(false)
+  /** 능력 선택지에 마우스를 올렸을 때 보여 줄 사거리 */
+  const [hoverRange, setHoverRange] = useState<number | null>(null)
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   /** 반응을 처리하는 동안 (자동 상대가 끼어들지 않게) */
@@ -387,7 +420,7 @@ export function SimulatorApp() {
     }
     // 행동을 마친 뒤에도 활성 능력을 쓸 수 있다 (2.7.1): 쓸 수 있는 능력이 있으면 활성화를 끝내기 전에 고르게 한다
     const me = dash.game.units.find((u) => u.uid === uid)
-    if (!skipAfter && afterAct !== uid && me && me.onField && alive(me) && !isAi(me.side) && ACTIVE_PHASES.includes(dash.game.phase) && activeOptions(dash.game, uid).some((o) => o.weight > 0)) {
+    if (!skipAfter && afterAct !== uid && me && me.onField && alive(me) && !isAi(me.side) && ACTIVE_PHASES.includes(dash.game.phase) && activeOptions(dash.game, uid, true).some((o) => o.weight > 0)) {
       commit(dash.game)
       setAfterAct(uid)
       setActing(uid)
@@ -411,7 +444,10 @@ export function SimulatorApp() {
       setMode({ kind: 'summon', pick: o.pick, ends: o.ends })
       return
     }
-    const r = await run((h) => activateAbility(h, g0, o, isAi(getUnit(g0, o.unit).side)))
+    // 사람이 두는 쪽: 자동 상대가 골라 둔 배치 자리(at)는 버리고 판에서 직접 고른다
+    const human = !isAi(getUnit(g0, o.unit).side)
+    const o1 = human && o.place?.at && !o.place.toward ? { ...o, place: { ...o.place, at: undefined } } : o
+    const r = await run((h) => activateAbility(h, g0, o1, !human))
     commit(r.game)
     if (r.needsPlace) {
       setSelected(o.unit)
@@ -420,7 +456,7 @@ export function SimulatorApp() {
     // 쓰면 활성화가 끝나는 능력 (셔틀 등)
     if (o.ends) finish(r.game, o.unit, true)
     // 행동 뒤 능력: 더 쓸 능력이 없고 배치도 없으면 활성화를 마친다
-    else if (afterAct === o.unit && !r.needsPlace && !activeOptions(r.game, o.unit).length) finish(r.game, o.unit, true)
+    else if (afterAct === o.unit && !r.needsPlace && !activeOptions(r.game, o.unit, true).length) finish(r.game, o.unit, true)
   }
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
@@ -429,6 +465,11 @@ export function SimulatorApp() {
     if (sidearm && !mode && uid !== sidearm.uid) return
     if (acting && !mode && uid !== acting) return
     const u = getUnit(g, uid)
+    // 배치(PLACE)·소환 자리 고르기: 모형 위를 눌러도 그 자리를 고른 것으로 본다 (선택이 풀리지 않게)
+    if (sel && (mode?.kind === 'place' || mode?.kind === 'summon')) {
+      if (x !== undefined && y !== undefined) onTapBoard(x, y)
+      return
+    }
     if (sel && pickLead && uid === sel.uid) {
       // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
       if (needLead) {
@@ -475,7 +516,9 @@ export function SimulatorApp() {
   const route: DeployRoute = mode?.kind === 'deploy' ? (mode.route ?? { kind: 'edge' }) : { kind: 'edge' }
   const gateUnit = route.kind === 'gate' ? g.units.find((u) => u.uid === route.via) : undefined
   const deployHint =
-    route.kind === 'ambush'
+    route.kind === 'drop'
+      ? { ko: '대표 모형 베이스를 🎯 표지에 닿게 놓고, 나머지는 대형 안에 놓아요.', en: 'Place the leading model touching the 🎯 indicator, the rest in coherency.' }
+      : route.kind === 'ambush'
       ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model.' }
       : route.kind === 'flank' && sel
         ? { ko: `${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 속도 ${speedOf(sel, g)}″만큼 들어와요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.`, en: `Enter up to Speed ${speedOf(sel, g)}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge, no model within 10″ of an enemy model.` }
@@ -561,6 +604,14 @@ export function SimulatorApp() {
 
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
+    // 소환·설치·표지: 놓일 자리에 그 베이스 크기로
+    if (hoverAt && sel && mode?.kind === 'summon' && !pending) {
+      const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
+      const base = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
+      const ghost: Unit = { ...sel, card: card ?? sel.card, base, r: Math.max(base.a, base.b), models: [] }
+      const bad = pickProblem(g, sel.side, mode.pick, hoverAt)
+      return { unit: ghost, m: { id: -1, x: hoverAt.x, y: hoverAt.y, rot: facingOf(sel.side) }, ok: !bad, label: bad ? localize(bad) : localize(mode.pick.token?.name ?? card?.name ?? { ko: '', en: '' }) }
+    }
     if (!hoverAt || !sel || !placeKind || pending || needLead || running) return null
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return null
@@ -577,6 +628,37 @@ export function SimulatorApp() {
     const m = restAt(hoverAt.x, hoverAt.y, placed)
     return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
   })()
+
+  /** 사람이 두는 쪽의, 라운드 종료 시 표지 옆 전개 (아직 정하지 않은 첫 표지) */
+  const humanDrop = (x: Game) => {
+    for (const s of ['A', 'B'] as Side[]) {
+      if (isAi(s)) continue
+      const d = dropChoices(x, s)[0]
+      if (d) return { side: s, ...d }
+    }
+    return null
+  }
+
+  /** 득점을 마친 뒤 라운드를 닫는다: 표지 옆 전개를 먼저 묻고, 다음 라운드로 */
+  function closeRound(next0: Game) {
+    let next = next0
+    if (next.phase !== 'gameOver' && humanDrop(next)) {
+      setDropStage(true)
+      setGame(next)
+      return
+    }
+    setDropStage(false)
+    if (next.phase !== 'gameOver') {
+      const r = nextRound(next, engineRng)
+      next = addLog(
+        r.game,
+        r.game.firstPlayer,
+        r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
+        r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
+      )
+    }
+    setGame(next)
+  }
 
   function onTapBoard(x: number, y: number) {
     if (running && !pending) return
@@ -695,6 +777,14 @@ export function SimulatorApp() {
     const tk = triggerTokens(next, sel.uid, sel.onField ? sel.models : [])
     next = tk.game
     for (const l of tk.lines) next = addLog(next, sel.side, l.ko, l.en)
+    if (mode.kind === 'deploy' && route.kind === 'drop') {
+      next = clearDropPoint(afterDeploy(next, sel.uid, route), route)
+      next = addLog(next, sel.side, `${name}가 표지 옆에 전개 (라운드 종료)`, `${name} deploys at the indicator (End of Round)`)
+      setMode(null)
+      setPreview(null)
+      setSelected(null)
+      return closeRound(next)
+    }
     if (mode.kind === 'deploy') {
       next = afterDeploy(next, sel.uid, route)
       const via = route.kind === 'ambush' ? t(' (잠복 기습)', ' (Burrow Ambush)') : route.kind === 'flank' ? t(' (옆 경계)', ' (side edge)') : gateUnit ? t(` (${localize(gateUnit.card.name)}에서)`, ` (from ${localize(gateUnit.card.name)})`) : ''
@@ -821,7 +911,7 @@ export function SimulatorApp() {
       ? gateUnit
         ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)
           { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g) }
-        : route.kind === 'flank'
+        : route.kind === 'flank' || route.kind === 'drop'
           ? null
           : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
       : sel && pickLead && !needLead
@@ -829,7 +919,9 @@ export function SimulatorApp() {
           { kind: 'move', unit: sel, radius: (mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g)) + Math.max(sel.base.a, sel.base.b) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
-          : null
+          : sel && !mode && hoverRange
+            ? { kind: 'range', unit: sel, range: hoverRange }
+            : null
 
   const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: true, bad: preview.bad } : null
 
@@ -862,17 +954,59 @@ export function SimulatorApp() {
     const siegeWhy = t('공성 모드에서는 이동·이탈·질주·돌격을 못 해요.', 'No Move/Disengage/Run/Charge in Siege Mode.')
     const still = immobile(sel)
     const stillWhy = t('속도가 없는 구조물이라 움직일 수 없어요.', 'A structure with no Speed cannot move.')
-    const abilityBtns = activeOptions(g, sel.uid).map((o) => (
+    // 사람이 자리를 고르는 능력 (토큰·소환)은 대상별로 나누지 않고 하나로
+    const pickedOnce = new Set<string>()
+    const abilityBtns = activeOptions(g, sel.uid, afterAct === sel.uid)
+      .filter((o) => !o.pick || isAi(sel.side) || (!pickedOnce.has(o.ability.id) && !!pickedOnce.add(o.ability.id)))
+      .map((o) => o.pick && !isAi(sel.side) ? { ...o, summary: { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o)
+      .map((o) => (
       <Choice
         key={o.id}
         tone="ability"
         label={localize(o.ability.name)}
-        sub={`${localize(o.summary)} · ${o.cost ? `${o.cost} ${resAbbr(sel.side)}` : t('무료', 'free')}`}
+        sub={localize(o.summary)}
+        cost={o.cost ? `${o.cost} ${resAbbr(sel.side)}` : t('무료', 'Free')}
+        costNote={o.costNote ? localize(o.costNote) : undefined}
+        onHover={(on) => setHoverRange(on ? abilityRange(o.ability, o) : null)}
         disabled={gating}
-        onClick={() => void triggerActive(g, o)}
+        onClick={() =>
+          hasPayChoice(g, sel.side, o.cost, o.card)
+            ? setPaying({ side: sel.side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
+            : void triggerActive(g, o)
+        }
       />
     ))
-    const withAbilities = (list: React.ReactNode[]) => [...abilityBtns, ...list]
+    const AB_PHASE: Record<string, [string, string]> = { Movement: ['이동', 'Movement'], Assault: ['공세', 'Assault'], Combat: ['전투', 'Combat'] }
+    const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid).map((b) => (
+      <Choice
+        key={`blocked:${b.ability.id}`}
+        tone="ability"
+        label={localize(b.ability.name)}
+        sub={
+          b.why === 'phase'
+            ? t(`${AB_PHASE[b.ability.phase]?.[0] ?? ''} 단계에만 써요`, `${AB_PHASE[b.ability.phase]?.[1] ?? ''} phase only`)
+            : b.why === 'used'
+              ? t('이번 라운드에 이미 썼어요', 'Already used this round')
+              : b.why === 'cost'
+                ? t('자원이 모자라요', 'Not enough resources')
+                : b.why === 'noCharge'
+                  ? t('이번에는 돌격할 수 없어요', 'This unit cannot Charge now')
+                  : t('지금은 조건이 맞지 않아요', 'Conditions not met now')
+        }
+        cost={b.cost ? `${b.cost} ${resAbbr(sel.side)}` : t('무료', 'Free')}
+        onHover={(on) => setHoverRange(on ? abilityRange(b.ability) : null)}
+        disabled
+        onClick={() => {}}
+      />
+    ))
+    const withAbilities = (list: React.ReactNode[]) => [...abilityBtns, ...list, ...blockedBtns]
+    // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
+    if (afterAct === sel.uid) {
+      return [
+        ...abilityBtns,
+        <Choice key="end" label={t('활성화 끝내기', 'End activation')} sub={t('행동 뒤 능력은 쓰지 않음', 'No ability after the action')} disabled={gating} onClick={() => finish(g, sel.uid, true)} />,
+      ]
+    }
     if (g.phase === 'movement') {
       if (!sel.onField)
         return withAbilities(deployRoutes(g, sel).map((r) =>
@@ -889,19 +1023,15 @@ export function SimulatorApp() {
                       { kind: 'deploy', route: r },
                     )
                   })()
-                : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
+                : r.kind === 'drop'
+                  ? null
+                  : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
         ))
       return withAbilities(
         engaged
           ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
           : [btn(t('이동', 'Move'), { kind: 'move' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')],
       )
-    }
-    if (afterAct === sel.uid) {
-      return [
-        ...abilityBtns,
-        <Choice key="end" label={t('활성화 끝내기', 'End activation')} sub={t('행동 뒤 능력은 쓰지 않음', 'No ability after the action')} disabled={gating} onClick={() => finish(g, sel.uid, true)} />,
-      ]
     }
     if (sidearm?.uid === sel.uid) {
       const rest = remainingWeapons(g, sel, sidearm.used)
@@ -971,7 +1101,7 @@ export function SimulatorApp() {
     if (!sel || !mode) return null
     switch (mode.kind) {
       case 'summon': {
-        const name = localize(cardById(mode.pick.cardId)?.name ?? { ko: mode.pick.cardId, en: mode.pick.cardId })
+        const name = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
         const near = mode.pick.near ? t(` ${mode.pick.near.within}″ 안,`, ` within ${mode.pick.near.within}″,`) : ''
         return {
           ko: `${name}을(를) 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
@@ -1146,6 +1276,72 @@ export function SimulatorApp() {
     )
   } else if (pending?.kind === 'charge') {
     panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} onDone={() => pending.done()} />
+  } else if (dropStage && humanDrop(g)) {
+    const d = humanDrop(g)!
+    const placing = mode?.kind === 'deploy' && mode.route?.kind === 'drop'
+    panel = (
+      <div className="sim-panel-body">
+        <DecisionCard
+          side={d.side}
+          focus
+          who={sideName(d.side)}
+          title={placing && sel ? t(`${localize(sel.card.name)} · 표지 옆에 놓으세요`, `${localize(sel.card.name)} · place at the indicator`) : t('라운드 종료: 표지 옆에 전개할까요?', 'End of Round: deploy at the indicator?')}
+          hint={
+            <>
+              {t('🎯 표지에 베이스가 닿게 예비 병력의 지상 유닛 하나를 전개할 수 있어요 (하지 않아도 돼요).', 'You may deploy one Ground unit from Reserves touching the 🎯 indicator.')}{' '}
+              <RuleRefButton num="8.9.4">8.9.4</RuleRefButton>
+            </>
+          }
+          footer={
+            placing ? (
+              <button type="button" className="btn" onClick={() => { setMode(null); setPreview(null); setSelected(null) }}>
+                {t('다른 유닛 고르기', 'Choose another unit')}
+              </button>
+            ) : undefined
+          }
+        >
+          {placing
+            ? sel && placeKind && (
+                <PlacementSteps
+                  unit={sel}
+                  kind={placeKind}
+                  needLead={false}
+                  canRepick={false}
+                  onRepick={() => {}}
+                  placed={preview?.models ?? []}
+                  ok={!!preview?.ok}
+                  reason={preview?.reason}
+                  onAuto={autoRest}
+                  onUndo={undoPlace}
+                  onRotate={isRound(sel.base) ? undefined : rotateLast}
+                  onRotateNext={isRound(sel.base) ? undefined : rotateNext}
+                  nextRot={currentRot()}
+                  onReset={() => setPreview(null)}
+                  onConfirm={confirmPlacement}
+                  leadHint={deployHint}
+                />
+              )
+            : [
+                ...d.units.map((uid) => {
+                  const u = getUnit(g, uid)
+                  return (
+                    <Choice
+                      key={uid}
+                      label={localize(u.card.name)}
+                      sub={t(`모형 ${u.models.length} · 인구수 ${currentSupply(u)}`, `${u.models.length} models · Supply ${currentSupply(u)}`)}
+                      onClick={() => {
+                        setPreview(null)
+                        setSelected(uid)
+                        setMode({ kind: 'deploy', route: { kind: 'drop', x: d.x, y: d.y } })
+                      }}
+                    />
+                  )
+                }),
+                <Choice key="skip" label={t('전개하지 않음', "Don't deploy")} sub={t('표지를 치우고 다음 라운드로', 'Remove the indicator and go on')} onClick={() => closeRound(clearDropPoint(g, d))} />,
+              ]}
+        </DecisionCard>
+      </div>
+    )
   } else if (g.phase === 'control') {
     panel = (
       <div className="sim-panel-body">
@@ -1391,19 +1587,10 @@ export function SimulatorApp() {
               type="button"
               className="btn sim-primary"
               onClick={() => {
-                let next = addLog(scoreRound(g, vpGain, score.lines), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
-                if (next.phase !== 'gameOver') {
-                  const r = nextRound(next, engineRng)
-                  next = addLog(
-                    r.game,
-                    r.game.firstPlayer,
-                    r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
-                    r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
-                  )
-                }
+                const next = addLog(scoreRound(g, vpGain, score.lines), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
                 setVpGain(null)
                 setVpStep(0)
-                setGame(next)
+                closeRound(next)
               }}
             >
               {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
@@ -1608,11 +1795,13 @@ export function SimulatorApp() {
             targetable={pending ? [] : targetable}
             showControl
             onTapBoard={onTapBoard}
-            onHoverBoard={placeKind ? (p) => setHoverAt(p) : undefined}
+            onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : undefined}
             hover={hoverGhost}
             lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
+            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
               leadModel && sel
                 ? { uid: sel.uid, ids: sel.models.filter((m) => m.id !== leadModel.id && !(mode?.kind === 'pilein' && !pileInMovable(g, sel, m))).map((m) => m.id) }
@@ -1630,9 +1819,11 @@ export function SimulatorApp() {
           trig={prompt.trig}
           options={prompt.options}
           onPick={(o) => {
-            const r = prompt.resolve
+            const p0 = prompt
             setPrompt(null)
-            r(o)
+            if (o && !isAi(o.side) && hasPayChoice(gameRef.current ?? g, o.side, o.cost))
+              return setPaying({ side: o.side, cost: o.cost, what: localize(o.ability.name), go: (keys) => p0.resolve({ ...o, payWith: keys }), cancel: () => setPrompt(p0) })
+            p0.resolve(o)
           }}
         />
           )}
@@ -1668,6 +1859,26 @@ export function SimulatorApp() {
             })}
           {panel}
         </div>
+        {paying && (
+          <PayPicker
+            game={gameRef.current ?? g}
+            side={paying.side}
+            cost={paying.cost}
+            except={paying.except}
+            res={resAbbr(paying.side)}
+            what={paying.what}
+            onPick={(keys) => {
+              const p = paying
+              setPaying(null)
+              p.go(keys)
+            }}
+            onCancel={() => {
+              const p = paying
+              setPaying(null)
+              p.cancel?.()
+            }}
+          />
+        )}
       </div>
 
     </div>

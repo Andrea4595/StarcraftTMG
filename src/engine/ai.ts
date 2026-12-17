@@ -35,7 +35,7 @@ import { cardPressure } from './reactions'
 import { alongRoute, modelBlockers, pathClear, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { activeOptions, effectiveWeapon, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
@@ -114,6 +114,29 @@ function damageValue(target: Unit, dmg: number): number {
   const kills = Math.min(target.models.length, dmg / hp)
   const supply = Math.max(1, currentSupply(target))
   return kills * (1 + supply / Math.max(1, target.models.length)) + (kills >= target.models.length - 1e-6 ? 2 : 0)
+}
+
+/**
+ * 공격 가치 = 입힐 피해 가치 + 막는 반격 가치.
+ * 대상이 이번 단계에 아직 활성화하지 않았으면, 먼저 쳐서 줄이는 모형 비율만큼 그 유닛이 이번 단계에 우리에게 줄 피해를 막는다
+ * (예: 아직 싸우지 않은 광전사를 먼저 치면 그만큼 반격을 덜 받는다)
+ */
+function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee'): number {
+  const dmg = expectedDamage(game, attacker, target, w, kind)
+  const v = damageValue(target, dmg)
+  if (target.activated || v <= 0) return v
+  const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
+  if (frac <= 0) return v
+  let threat = 0
+  if (game.phase === 'combat') {
+    for (const mine of engagedWith(game, target))
+      for (const tw of weaponsFor(target, 'Combat')) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'melee')))
+  } else if (game.phase === 'assault') {
+    for (const mine of game.units.filter((u) => u.side === attacker.side && u.onField && alive(u)))
+      for (const tw of weaponsFor(target, 'Assault'))
+        if (!rangedTargetProblem(game, target, mine, tw)) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'ranged')))
+  }
+  return v + frac * threat
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
@@ -491,7 +514,7 @@ function deployOptions(game: Game, unit: Unit): AiOption[] {
       // 옆 경계: 속도만큼 들어온 줄에서 마커·적 높이 쪽
       const x = route.edge === 'L' ? speedOf(unit, game) - unit.r - 0.2 : game.config.board.w - speedOf(unit, game) + unit.r + 0.2
       for (const yy of [...liveMarkers(game).map((m) => m.y), ...enemies.map((e) => e.models[0].y), h / 2]) for (const dy of [0, 2, -2, 4, -4, 6, -6]) spots.push({ x, y: yy + dy })
-    } else {
+    } else if (route.kind === 'gate') {
       const src = game.units.find((u) => u.uid === route.via)!
       const c = src.models[0]
       const r = src.base.a + unit.r + Math.max(0.2, speedOf(unit, game) - 0.3)
@@ -550,7 +573,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       for (const weapon of burrowed ? [] : weaponsFor(unit, 'Assault'))
         for (const e of enemies) {
           if (rangedTargetProblem(game, unit, e, weapon)) continue
-          const v = damageValue(e, expectedDamage(game, unit, e, weapon, 'ranged'))
+          const v = attackWeight(game, unit, e, weapon, 'ranged')
           if (v > 0) shots.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
         }
       out.push(...surgeFirst(shots, game))
@@ -564,7 +587,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const need = chargeNeed(game, unit, e, speedOf(unit, game) + 6)
           const p1 = pAtLeast(Math.ceil(need - speedOf(unit, game) - 1e-6))
           // 돌진·대사촉진: 2D6 중 높은 값
-          const p = hasAbility(unit, 'Charge') || hasFlag(unit, 'Metabolic Boost') ? 1 - (1 - p1) ** 2 : p1
+          const p = hasFlag(unit, 'Charge') || hasFlag(unit, 'Metabolic Boost') ? 1 - (1 - p1) ** 2 : p1
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
           const dmg = expectedMeleeIfEngaged(unit, e, melee, game)
           const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1)
@@ -578,7 +601,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const foes = engagedWith(game, unit)
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
       const opts: AiOption[] = []
-      for (const w of weapons) for (const e of foes) opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w }, weight: Math.max(0.1, damageValue(e, expectedDamage(game, unit, e, w, 'melee'))) })
+      for (const w of weapons) for (const e of foes) opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w }, weight: Math.max(0.1, attackWeight(game, unit, e, w, 'melee')) })
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
   }
@@ -673,7 +696,7 @@ export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: R
   for (const w of remainingWeapons(game, unit, used))
     for (const e of foes) {
       if (!melee && rangedTargetProblem(game, unit, e, w)) continue
-      const v = damageValue(e, expectedDamage(game, unit, e, w, melee ? 'melee' : 'ranged'))
+      const v = attackWeight(game, unit, e, w, melee ? 'melee' : 'ranged')
       if (v > 0) options.push({ plan: melee ? { kind: 'melee', unit: uid, target: e.uid, weapon: w } : { kind: 'shoot', unit: uid, target: e.uid, weapon: w }, weight: v })
     }
   if (!options.length) return null

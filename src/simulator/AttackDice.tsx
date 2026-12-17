@@ -6,7 +6,7 @@ import { localizeTag } from '../components/card/tagLabels'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { josa, particle } from '../korean'
-import { getUnit, type AttackRoll, type Game } from '../engine'
+import { getUnit, reactionSpent, type AttackRoll, type Game } from '../engine'
 import '../roster/components/diceHelper.css'
 
 const ROLL_MS = 750
@@ -414,6 +414,15 @@ export function AttackDice({
         </p>
       )}
 
+      {reactionSpent(game, target.side) && (
+        <p className="sim-dice-note">
+          {t(
+            `${name(target)} 쪽은 이번 활성화에 이미 반응형 능력을 써서 이 공격에는 반응을 더 쓸 수 없어요 (활성화당 플레이어별 1회).`,
+            `${name(target)}'s side already used a Reaction this activation, so no more Reactions against this attack (one per player per activation).`,
+          )}{' '}
+          <RuleRefButton num="10.4">10.4</RuleRefButton>
+        </p>
+      )}
       {/* 단계 탭: 지금 단계만 보여 주고, 지나온 단계는 눌러서 다시 본다 */}
       <div className="sim-dice-tabs" role="tablist">
         {steps.map((st, i) => (

@@ -94,7 +94,8 @@ export function ReactionPrompt({
           key={o.id}
           tone="reaction"
           label={localize(o.ability.name)}
-          sub={`${localize(o.summary)} · ${localize(o.sourceName)} · ${o.card ? t('카드 소모', 'Exhaust card') : o.cost ? `${o.cost} ${res}` : t('무료', 'Free')}`}
+          sub={`${localize(o.summary)} · ${localize(o.sourceName)}`}
+          cost={o.card ? t('카드 소모', 'Exhaust card') : o.cost ? `${o.cost} ${res}` : t('무료', 'Free')}
           onClick={() => onPick(o)}
         >
           <details className="sim-react-rule">
