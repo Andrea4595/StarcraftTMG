@@ -128,6 +128,7 @@ import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
 import { showTopToast } from '../components/TopToast'
+import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
 import { useMediaQuery } from '../roster/useMediaQuery'
@@ -244,6 +245,23 @@ export function SimulatorApp() {
   /** 반응 처리 중에는 화면이 다시 그려지기 전에 다음 판단을 하므로 최신 게임을 따로 들고 있는다 */
   const gameRef = useRef<Game | null>(null)
   gameRef.current = game
+  /** 제보하기: 시뮬레이터에서 보낸 것으로 표시하고, 보낸 순간의 게임 상황을 함께 남긴다 (카드 글은 id만) */
+  const uiRef = useRef<Record<string, unknown>>({})
+  useEffect(() => {
+    setFeedbackContext(() => {
+      const g0 = gameRef.current
+      const snap = g0
+        ? {
+            ...g0,
+            units: g0.units.map(({ card, ...u }) => ({ ...u, card: card.id })),
+            cards: g0.cards && Object.fromEntries(Object.entries(g0.cards).map(([sd, cs]) => [sd, cs.map((c) => ({ key: c.key, card: c.card.id, ready: c.ready }))])),
+            log: g0.log.slice(-80),
+          }
+        : null
+      return { source: 'simulator', context: JSON.stringify({ at: new Date().toISOString(), url: location.href, ui: uiRef.current, game: snap }) }
+    })
+    return () => setFeedbackContext(null)
+  }, [])
   /** 게임 기록 (서버에 JSON으로 올림) */
   const recorder = useRef<Recorder | null>(null)
   const [recStatus, setRecStatus] = useState<Recorder['status']>('idle')

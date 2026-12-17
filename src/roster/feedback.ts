@@ -180,6 +180,16 @@ async function uploadImages(files: File[]): Promise<FeedbackImage[]> {
   )
 }
 
+/**
+ * 보낸 곳과 그 순간의 상황. 시뮬레이터는 'simulator'와 게임 상황(JSON)을 걸어 두고, 없으면 'app'.
+ * (Firestore 규칙: source는 app|simulator, context는 문자열 200,000자 이하)
+ */
+let contextProvider: (() => { source: 'app' | 'simulator'; context?: string }) | null = null
+export const FEEDBACK_CONTEXT_MAX = 200_000
+export function setFeedbackContext(fn: typeof contextProvider) {
+  contextProvider = fn
+}
+
 export async function submitFeedback(input: {
   category: FeedbackCategory
   text: string
@@ -197,6 +207,7 @@ export async function submitFeedback(input: {
     status: 'open',
     createdAt: serverTimestamp(),
     ua: navigator.userAgent.slice(0, 300),
+    ...feedbackOrigin(),
   }
   if (!input.author) {
     // 익명: 이 문서는 앱에서 다시 읽을 수 없으므로 id만 돌려주지 않는다
@@ -212,6 +223,16 @@ export async function submitFeedback(input: {
     authorSeenAt: serverTimestamp(),
   })
   return ref.id
+}
+
+function feedbackOrigin(): { source: 'app' | 'simulator'; context?: string } {
+  try {
+    const c = contextProvider?.()
+    if (c) return c.context ? { source: c.source, context: c.context.slice(0, FEEDBACK_CONTEXT_MAX) } : { source: c.source }
+  } catch {
+    // 상황을 못 만들어도 제보는 보낸다
+  }
+  return { source: 'app' }
 }
 
 /** 내 피드백에 글을 하나 더 단다 */
