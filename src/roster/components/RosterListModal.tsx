@@ -7,29 +7,20 @@ import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { findFactionCard, rosterMineralTotal } from '../rosterCalc'
 import { rosterCardChanges } from '../cardChanges'
 import { CardChangedBadge } from './RosterCardChanges'
-import { readLocalPref, writeLocalPref } from '../localPrefs'
 import { raceNameLabel } from '../../components/card/gameTerms'
-import { useLang, useLocalize, useT } from '../../LangContext'
+import { MineralIcon } from './MineralIcon'
+import { useLocalize, useT } from '../../LangContext'
 
-type SortMode = 'recent' | 'name' | 'created'
+/** 광물 한도 필터 칸 (로스터 화면의 빠른 설정 값과 같다) */
+const MINERAL_CAP_FILTERS = [500, 1000, 2000] as const
 
-/** 목록 정렬 방식. 로스터 데이터가 아니라 이 기기의 화면 설정이라 동기화하지 않는다 */
-const SORT_PREF_KEY = 'tmg-roster-list-sort'
-
-function readSort(): SortMode {
-  const v = readLocalPref(SORT_PREF_KEY)
-  return v === 'name' || v === 'created' ? v : 'recent'
-}
-
-/** 고정한 로스터를 맨 위에, 그 안팎은 고른 정렬 방식으로 나열한다. 'created'는 저장된 순서(만든 순) 그대로 */
-function sortRosters(rosters: Roster[], mode: SortMode, lang: 'ko' | 'en'): Roster[] {
+/** 고정한 로스터를 맨 위에, 그 안팎은 최근에 고친 순으로 나열한다 */
+function sortRosters(rosters: Roster[]): Roster[] {
   const indexed = rosters.map((r, i) => ({ r, i }))
   indexed.sort((a, b) => {
     const pin = Number(!!b.r.pinned) - Number(!!a.r.pinned)
     if (pin !== 0) return pin
-    if (mode === 'recent') return (b.r.updatedAt ?? 0) - (a.r.updatedAt ?? 0) || a.i - b.i
-    if (mode === 'name') return a.r.name.localeCompare(b.r.name, lang) || a.i - b.i
-    return a.i - b.i
+    return (b.r.updatedAt ?? 0) - (a.r.updatedAt ?? 0) || a.i - b.i
   })
   return indexed.map(({ r }) => r)
 }
@@ -97,16 +88,10 @@ export function RosterPickList({
 }) {
   const t = useT()
   const loc = useLocalize()
-  const { lang } = useLang()
-  const [sort, setSort] = useState<SortMode>(readSort)
   // 종족·검색 필터는 창을 닫으면 풀린다 (다시 열었을 때 로스터가 '사라진' 것처럼 보이지 않게)
   const [raceFilter, setRaceFilter] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-
-  const changeSort = (mode: SortMode) => {
-    setSort(mode)
-    writeLocalPref(SORT_PREF_KEY, mode === 'recent' ? null : mode)
-  }
+  const [capFilter, setCapFilter] = useState<number | null>(null)
 
   // 로스터가 있는 종족만 칩으로 보여 준다. 고른 종족의 로스터가 모두 지워지면 필터도 풀린다
   const raceOptions = races.filter((race) => allRosters.some((r) => r.raceId === race.id))
@@ -115,22 +100,15 @@ export function RosterPickList({
   const rosters = sortRosters(
     allRosters.filter((r) => {
       if (activeRace && r.raceId !== activeRace) return false
+      if (capFilter !== null && r.mineralCap !== capFilter) return false
       if (!q) return true
       const race = races.find((x) => x.id === r.raceId)
       const faction = race ? findFactionCard(race, r) : undefined
       const fields = [r.name, r.memo ?? '', faction ? `${faction.name.ko ?? ''} ${faction.name.en ?? ''}` : '']
       return fields.some((f) => matchesQuery(f, q))
     }),
-    sort,
-    lang,
   )
-  const filtering = !!activeRace || !!q
-
-  const sortOptions: { mode: SortMode; label: string }[] = [
-    { mode: 'recent', label: t('최근 수정', 'Recent') },
-    { mode: 'name', label: t('이름', 'Name') },
-    { mode: 'created', label: t('만든 순', 'Created') },
-  ]
+  const filtering = !!activeRace || capFilter !== null || !!q
 
   const subtitle = (r: Roster) => {
     const race = races.find((x) => x.id === r.raceId)
@@ -158,7 +136,7 @@ export function RosterPickList({
 
       <div className="roster-list-controls">
         {raceOptions.length > 1 && (
-          <div className="roster-list-races" role="radiogroup" aria-label={t('종족', 'Race')}>
+          <div className="roster-list-seg" role="radiogroup" aria-label={t('종족', 'Race')}>
             {[null, ...raceOptions.map((r) => r.id)].map((id) => {
               const race = id ? races.find((x) => x.id === id) : undefined
               const color = id ? RACE_THEME_COLORS[id] : undefined
@@ -169,7 +147,7 @@ export function RosterPickList({
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  className={`roster-list-race-btn ${on ? 'roster-list-race-btn-on' : ''}`}
+                  className={`roster-list-seg-btn ${on ? 'roster-list-seg-btn-on' : ''}`}
                   style={color ? ({ '--roster-tab-color': color } as CSSProperties) : undefined}
                   onClick={() => setRaceFilter(id)}
                 >
@@ -180,19 +158,31 @@ export function RosterPickList({
             })}
           </div>
         )}
-        <div className="roster-list-sort" role="radiogroup" aria-label={t('정렬', 'Sort')}>
-          {sortOptions.map((o) => (
-            <button
-              key={o.mode}
-              type="button"
-              role="radio"
-              aria-checked={sort === o.mode}
-              className={`roster-list-sort-btn ${sort === o.mode ? 'roster-list-sort-btn-on' : ''}`}
-              onClick={() => changeSort(o.mode)}
-            >
-              {o.label}
-            </button>
-          ))}
+        {/* 광물 한도(교전 규모)로 거르기. 다른 값으로 정한 로스터는 '전체'에서만 보인다 */}
+        <div className="roster-list-seg roster-list-caps" role="radiogroup" aria-label={t('광물 한도', 'Mineral limit')}>
+          {[null, ...MINERAL_CAP_FILTERS].map((cap) => {
+            const on = capFilter === cap
+            return (
+              <button
+                key={cap ?? 'all'}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={cap === null ? t('광물 한도 전체', 'Any mineral limit') : t(`광물 한도 ${cap}`, `Mineral limit ${cap}`)}
+                className={`roster-list-seg-btn ${on ? 'roster-list-seg-btn-on' : ''}`}
+                onClick={() => setCapFilter(cap)}
+              >
+                {cap === null ? (
+                  t('전체', 'All')
+                ) : (
+                  <>
+                    <MineralIcon size={13} />
+                    {cap}
+                  </>
+                )}
+              </button>
+            )
+          })}
         </div>
       </div>
 
