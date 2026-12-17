@@ -1334,6 +1334,8 @@ export function SimulatorApp() {
   const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
 
   let panel: React.ReactNode
+  // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
+  let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null
   if (pending?.kind === 'attack') {
     panel = (
       <AttackDice
@@ -1778,9 +1780,44 @@ export function SimulatorApp() {
     const eligible = eligibleUnits(g, turnSide)
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
     const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein')
+    const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending
+    if (pickInRoster)
+      rosterPick = {
+        side: turnSide,
+        pick: { uids: eligible.map((u) => u.uid), onPick: (uid) => onTapUnit(uid) },
+        footer: (
+          <>
+            <h3 key={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}>
+              <span>{sideName(turnSide)}</span>
+              {t('활성화할 유닛을 고르세요', 'Pick a unit to activate')}
+            </h3>
+            <div>
+              {t('위 로스터에서 테두리가 빛나는 유닛을 누르세요.', 'Tap a highlighted unit in the roster above.')} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
+              <span className="sim-supply">
+                {' · '}
+                {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
+              </span>
+            </div>
+            {g.phase !== 'combat' && (
+              <div className="sim-row">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setGame(advance(pass(g, turnSide)))
+                    clearSelection()
+                  }}
+                >
+                  {t('패스', 'Pass')}
+                </button>
+              </div>
+            )}
+          </>
+        ),
+      }
     panel = (
       <div className="sim-panel-body">
-        {!placing && <DecisionCard
+        {!placing && !pickInRoster && <DecisionCard
           side={turnSide}
           focus={myTurn}
           who={sideName(turnSide)}
@@ -1924,7 +1961,7 @@ export function SimulatorApp() {
       {phaseBar}
       {cardBar}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} />}
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} pick={rosterPick?.side === 'B' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'B' ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
           <Board
@@ -1991,7 +2028,7 @@ export function SimulatorApp() {
           {!(prompt && !pending) && panel}
         </div>
         </div>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side="A" colors={sideColors} />}
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side="A" colors={sideColors} pick={rosterPick?.side === 'A' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'A' ? rosterPick.footer : undefined} />}
         {paying && (
           <PayPicker
             game={gameRef.current ?? g}

@@ -1,12 +1,12 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Game, Side } from '../engine'
 import type { RaceData, Roster, RosterUnitEntry } from '../types'
 import { useLocalize, useT } from '../LangContext'
 import { Modal } from '../roster/components/Modal'
-import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from '../roster/components/GameStatusPanel'
+import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, unitGameStatus, type StatusJumpTarget } from '../roster/components/GameStatusPanel'
 import { UnitCardView } from '../components/card/UnitCardView'
 import { AbilitiesSection } from '../components/card/AbilitiesSection'
-import { findUnit, referenceCardSlots, unitActiveAbilities } from '../roster/rosterCalc'
+import { findUnit, referenceCardSlots, sortedUnitEntries, unitActiveAbilities } from '../roster/rosterCalc'
 import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
 import { useMediaQuery } from '../roster/useMediaQuery'
 import { RACE_DATA } from './races'
@@ -19,7 +19,7 @@ const tierOf = (squad: { modelMin: number; modelMax: number }[], n: number) => s
  * 시뮬레이터 게임 상태를 로스터 앱 '게임 모드' 화면에 쓰는 로스터 모양으로 옮긴다:
  * 전장의 유닛은 전개(지금 분대 칸), 예비 병력은 대기(모형을 잃었으면 줄어든 칸), 모형이 없으면 파괴. 소모한 카드는 소모.
  */
-function simRoster(g: Game, setup: SetupState, side: Side): { race: RaceData; roster: Roster } | null {
+function simRoster(g: Game, setup: SetupState, side: Side): { race: RaceData; roster: Roster; uidOf: Record<string, string> } | null {
   const race = RACE_DATA.find((r) => r.id === setup.races[side])
   if (!race) return null
   const imp = setup.rosters?.[side]
@@ -42,11 +42,13 @@ function simRoster(g: Game, setup: SetupState, side: Side): { race: RaceData; ro
     return count[key] > 1 ? `${key}-${count[key]}` : key
   })
   const mineUids = setup.units.flatMap((u, i) => (u.side === side ? [uids[i]] : []))
+  const uidOf: Record<string, string> = {}
   const units: RosterUnitEntry[] = base.units.map((e) => {
     const clean: RosterUnitEntry = { id: e.id, unitId: e.unitId, squadTierIndex: e.squadTierIndex, upgradeIndexes: e.upgradeIndexes, upgradeCounts: e.upgradeCounts, summonedBy: e.summonedBy }
     const i = entryIds.indexOf(e.id)
     const unit = i >= 0 ? g.units.find((u) => u.uid === mineUids[i]) : undefined
     if (!unit) return clean
+    uidOf[e.id] = unit.uid
     const n = unit.models.length
     if (n === 0) return { ...clean, dead: true }
     const ti = tierOf(unit.card.squad, n)
@@ -61,13 +63,34 @@ function simRoster(g: Game, setup: SetupState, side: Side): { race: RaceData; ro
     const state = (g.cards?.[side] ?? []).filter((c) => c.card.id === slot.card.id)[k]
     if (state && !state.ready) roster.consumedCardKeys!.push(slot.key)
   }
-  return { race, roster }
+  return { race, roster, uidOf }
 }
 
-function Pane({ race, roster, color }: { race: RaceData; roster: Roster; color: string }) {
+/** 로스터 칸에서 바로 고르기: 고를 수 있는 유닛 칸은 강조하고, 누르면 열지 않고 고른다 */
+export interface RosterPick {
+  uids: string[]
+  onPick: (uid: string) => void
+}
+
+function Pane({ race, roster, color, uidOf, pick }: { race: RaceData; roster: Roster; color: string; uidOf?: Record<string, string>; pick?: RosterPick }) {
   const t = useT()
   const localize = useLocalize()
   const [opened, setOpened] = useState<StatusJumpTarget | null>(null)
+  const unitsRef = useRef<HTMLElement>(null)
+  // 격자는 로스터 앱 컴포넌트라 칸마다 class를 줄 수 없다: 같은 순서로 세어 고를 수 있는 칸에 표시한다
+  const order = sortedUnitEntries(race, roster.units).filter((e) => unitGameStatus(race, e))
+  const pickable = order.map((e) => !!pick && !!uidOf?.[e.id] && pick.uids.includes(uidOf[e.id]))
+  const key = pickable.map(Number).join('')
+  useEffect(() => {
+    const btns = unitsRef.current?.querySelectorAll('.game-ref-grid-btn')
+    btns?.forEach((b, i) => b.classList.toggle('sim-pickable', !!pickable[i]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  const open = (target: StatusJumpTarget) => {
+    const uid = target.kind === 'unit' ? uidOf?.[target.entryId] : undefined
+    if (pick && uid && pick.uids.includes(uid)) return pick.onPick(uid)
+    setOpened(target)
+  }
   const hasCards = referenceCardSlots(race, roster).length > 0
   const item = (() => {
     if (!opened) return null
@@ -93,14 +116,14 @@ function Pane({ race, roster, color }: { race: RaceData; roster: Roster; color: 
   })()
   return (
     <div className="game-ref-page sim-roster-pane" style={{ '--pane-color': RACE_THEME_COLORS[race.id], borderTopColor: color } as CSSProperties}>
-      <section className="game-ref-units">
+      <section className="game-ref-units" ref={unitsRef}>
         <div className="game-ref-section-title game-ref-section-title-with-action game-ref-area-header">
           <span className="game-ref-section-title-text">
             {t('유닛', 'Units')} ({roster.units.length})
           </span>
           <SupplySummary race={race} roster={roster} />
         </div>
-        <UnitButtonGrid race={race} roster={roster} onOpen={setOpened} />
+        <UnitButtonGrid race={race} roster={roster} onOpen={open} />
       </section>
       {hasCards && (
         <section className="game-ref-cards-area">
@@ -119,16 +142,34 @@ function Pane({ race, roster, color }: { race: RaceData; roster: Roster; color: 
 }
 
 /** 넓은 게임 화면에서 지도 옆에 늘 띄우는 한쪽 로스터 */
-export function RosterSideColumn({ game, setup, side, colors }: { game: Game; setup: SetupState; side: Side; colors: Record<Side, string> }) {
+export function RosterSideColumn({
+  game,
+  setup,
+  side,
+  colors,
+  pick,
+  footer,
+}: {
+  game: Game
+  setup: SetupState
+  side: Side
+  colors: Record<Side, string>
+  pick?: RosterPick
+  /** 열 아래쪽 고정 칸 (스크롤과 상관없이 늘 보임): 이 쪽 차례의 안내·패스 */
+  footer?: ReactNode
+}) {
   const t = useT()
   const r = simRoster(game, setup, side)
   if (!r) return <aside className="sim-roster-side" />
   return (
-    <aside className={`sim-roster-side sim-roster-side-${side}`} aria-label={game.config.players[side].name}>
-      <div className="sim-roster-col-head" style={{ color: colors[side] }}>
-        {game.config.players[side].name} <span>{side === 'A' ? t('청색', 'Blue') : t('적색', 'Red')}</span> · {r.roster.name}
+    <aside className={`sim-roster-side sim-roster-side-${side} ${footer ? 'has-footer' : ''}`} aria-label={game.config.players[side].name} style={{ '--side-color': colors[side] } as CSSProperties}>
+      <div className="sim-roster-side-scroll">
+        <div className="sim-roster-col-head" style={{ color: colors[side] }}>
+          {game.config.players[side].name} <span>{side === 'A' ? t('청색', 'Blue') : t('적색', 'Red')}</span> · {r.roster.name}
+        </div>
+        <Pane race={r.race} roster={r.roster} color={colors[side]} uidOf={r.uidOf} pick={pick} />
       </div>
-      <Pane race={r.race} roster={r.roster} color={colors[side]} />
+      {footer && <div className="sim-roster-side-foot">{footer}</div>}
     </aside>
   )
 }
