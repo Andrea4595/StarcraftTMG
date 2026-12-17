@@ -6,6 +6,7 @@ import { Modal } from '../roster/components/Modal'
 import { ScenarioDetailModal, type ScenarioDetail, type ScenarioKind } from '../roster/components/ScenarioCardsSection'
 import { ScenarioDraftRowStep } from '../roster/components/ScenarioDraftRowStep'
 import { ScenarioIcon } from '../roster/components/scenarioIcons'
+import { BattlefieldMap, ScenarioGlance } from '../roster/components/ScenarioViews'
 import { DieFace } from '../roster/components/DiceHelperModal'
 import { EMPTY_DRAFT_ROWS, clickDraftCard, idOfKey, isRemoving, isRowDone, keyOf, type DraftRow, type DraftRows, type Owner } from '../roster/scenarioDraft'
 import '../roster/scenario.css'
@@ -98,11 +99,15 @@ export function SetupDraft({
   const cardList = (kind: ScenarioKind, s: Side) => (
     <ul className="sim-draft-cards">
       {idsOf(kind, s).map((id) => (
-        <li key={id}>
-          <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind, id })}>
-            <ScenarioIcon kind={kind} id={id} scale={scale} />
-            {nameOf(kind)(id)}
-          </button>
+        <li key={id} className="sim-draft-card">
+          {kind === 'battlefield' && <ScenarioGlance kind={kind} id={id} scale={scale} />}
+          <span className="scenario-draft-main">
+            <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind, id })}>
+              <ScenarioIcon kind={kind} id={id} scale={scale} />
+              {nameOf(kind)(id)}
+            </button>
+            {kind === 'mission' && <ScenarioGlance kind={kind} id={id} scale={scale} />}
+          </span>
         </li>
       ))}
     </ul>
@@ -113,10 +118,7 @@ export function SetupDraft({
       return (
         <>
           <p className="sim-help">
-            {t(
-              '양쪽이 임무 카드 2장, 전장 카드 2장씩 가져와요. 로스터에 정해 둔 카드가 없으면 무작위로 채웠어요. 카드 이름을 누르면 내용을 볼 수 있어요.',
-              'Each player brings 2 Mission and 2 Deployment cards. Missing ones were filled at random. Tap a name to read the card.',
-            )}
+            {t('카드 이름을 누르면 내용을 볼 수 있어요.', 'Tap a name to read the card.')}
           </p>
           <div className="sim-draft-sides">
             {(['B', 'A'] as Side[]).map((s) => (
@@ -144,10 +146,7 @@ export function SetupDraft({
       return (
         <>
           <p className="sim-help">
-            {t(
-              '굴림 대결(2D6)에서 이긴 쪽이 임무 선정권과 전장 선정권 중 하나를 가져가요. 다른 선정권은 상대가 가져요. 색은 시작 화면 그대로예요.',
-              'The roll-off (2D6) winner takes either Mission or Deployment draft control; the other goes to the opponent. Colours stay as set.',
-            )}
+            {t('이긴 쪽이 임무·전장 선정권 중 하나를 골라요.', 'The winner picks Mission or Deployment control.')}
           </p>
           <div className="sim-rolloff">
             {(['B', 'A'] as Side[]).map((s) => (
@@ -225,15 +224,24 @@ export function SetupDraft({
       <>
         <div className="sim-draft-result">
           <span>{t('임무', 'Mission')}</span>
-          <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind: 'mission', id: missionId })}>
-            <ScenarioIcon kind="mission" id={missionId} scale={scale} />
-            {nameOf('mission')(missionId)}
-          </button>
+          <span className="scenario-draft-main">
+            <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind: 'mission', id: missionId })}>
+              <ScenarioIcon kind="mission" id={missionId} scale={scale} />
+              {nameOf('mission')(missionId)}
+            </button>
+            <ScenarioGlance kind="mission" id={missionId} scale={scale} />
+          </span>
           <span>{t('전장', 'Deployment')}</span>
-          <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind: 'battlefield', id: battlefieldId })}>
-            <ScenarioIcon kind="battlefield" id={battlefieldId} scale={scale} />
-            {nameOf('battlefield')(battlefieldId)}
-          </button>
+          <span className="scenario-draft-main">
+            <button type="button" className="scenario-draft-name" onClick={() => setDetail({ kind: 'battlefield', id: battlefieldId })}>
+              <ScenarioIcon kind="battlefield" id={battlefieldId} scale={scale} />
+              {nameOf('battlefield')(battlefieldId)}
+            </button>
+            {(() => {
+              const card = findBattlefieldCard(battlefieldId)
+              return card && <BattlefieldMap side={card.sides[scale]} />
+            })()}
+          </span>
         </div>
         <button type="button" className="btn sim-primary" onClick={() => onDone(missionId, battlefieldId)}>
           {t('이 임무·전장으로 정하기', 'Use this mission and deployment')}

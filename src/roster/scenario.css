@@ -872,3 +872,25 @@
   margin: 10px 0 0;
   text-align: center;
 }
+
+/* 드래프트 목록: 전장은 작은 배치도, 임무는 보급품·라운드·길이를 이름과 함께 */
+.scenario-draft-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.scenario-draft-main .scenario-draft-name {
+  flex: none;
+  max-width: 100%;
+}
+.scenario-glance-map {
+  flex: 0 0 auto;
+  display: flex;
+}
+.scenario-glance-map .scenario-map-compact {
+  width: 66px;
+  height: 46px;
+}

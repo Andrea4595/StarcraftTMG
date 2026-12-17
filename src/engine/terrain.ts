@@ -597,48 +597,126 @@ function bushX(cx: number, cy: number, len = 3, wid = 1, thick = 0.12): Pt[] {
   return pts.map(([x, y]) => ({ x: cx + x, y: cy + y }))
 }
 
+type Piece = Omit<Terrain, 'id'>
+/** 지형 틀: 원점 가운데 기준. 여러 조각(복도 벽 등)이 한 틀일 수 있다 */
+interface Template {
+  tier: 'high' | 'wall' | 'scatter'
+  /** 판이 작으면 큰 틀부터 빠진다 */
+  big?: boolean
+  make: () => Piece[]
+}
+const box = (w: number, h: number) => rect(-w / 2, -h / 2, w, h)
+const centered = (pts: [number, number][], cx: number, cy: number): Pt[] => pts.map(([x, y]) => ({ x: x - cx, y: y - cy }))
+const high = (poly: Pt[], access: Pt[], size = 3): Piece => ({ kind: 'building', size, top: true, poly, access })
+
 /**
- * 기본 지형 배치: 판 가운데를 기준으로 점대칭 (양쪽이 공평하게).
- * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3, 지붕은 고지대, 사다리 1개),
- * 보급 상자 2″×2″ (크기 1), 부쉬 3″×1″ 안의 얇은 X자 (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
+ * 지형 틀 모음. 고지대는 미니어처 대회 판에서 흔한 꼴을 따른다: 사다리 1개짜리 건물, 접근 지점 2개짜리 큰 고지대(마주 보는 변·이웃한 변·같은 변 양 끝),
+ * ㄱ자 고지대(두 팔 끝에 경사로), 긴 능선(양 끝 경사로), 좁은 감시탑. 벽은 6″ 이하 조각으로 나눈다 (FAQ: 긴 벽은 여러 지형으로 본다)
+ */
+const TEMPLATES: Template[] = [
+  // ── 고지대
+  { tier: 'high', make: () => [high(box(5, 4), [{ x: 0, y: 2 }])] },
+  { tier: 'high', make: () => [high(box(6, 5), [{ x: 0, y: 2.5 }, { x: 0, y: -2.5 }])] },
+  { tier: 'high', big: true, make: () => [high(box(9, 6), [{ x: -4.5, y: 0 }, { x: 4.5, y: 0 }])] },
+  { tier: 'high', big: true, make: () => [high(box(8, 7), [{ x: -4, y: 1.5 }, { x: 1.5, y: 3.5 }])] },
+  { tier: 'high', big: true, make: () => [high(box(10, 5), [{ x: -3.5, y: 2.5 }, { x: 3.5, y: 2.5 }])] },
+  {
+    tier: 'high',
+    big: true,
+    make: () => [high(centered([[0, 0], [9, 0], [9, 4], [4, 4], [4, 8], [0, 8]], 4.5, 4), [{ x: 4.5, y: -2 }, { x: -2.5, y: 4 }])],
+  },
+  { tier: 'high', big: true, make: () => [high(box(12, 3), [{ x: -6, y: 0 }, { x: 6, y: 0 }])] },
+  { tier: 'high', make: () => [high(box(3, 3), [{ x: 0, y: 1.5 }], 4)] },
+  // ── 벽 (크기 2)
+  { tier: 'wall', make: () => [{ kind: 'wall', size: 2, poly: lWall(-3, -2.5, 6, 5) }] },
+  { tier: 'wall', make: () => [{ kind: 'wall', size: 2, poly: box(6, 1) }] },
+  { tier: 'wall', make: () => [{ kind: 'wall', size: 2, poly: box(4, 1) }] },
+  { tier: 'wall', make: () => [{ kind: 'wall', size: 2, poly: centered([[0, 0], [6, 0], [6, 4], [5, 4], [5, 1], [1, 1], [1, 4], [0, 4]], 3, 2) }] },
+  // 복도: 나란한 벽 두 장, 사이 3.5″
+  { tier: 'wall', make: () => [{ kind: 'wall', size: 2, poly: rect(-3, -2.75, 6, 1) }, { kind: 'wall', size: 2, poly: rect(-3, 1.75, 6, 1) }] },
+  // 컨테이너: 크기 2 상자
+  { tier: 'wall', make: () => [{ kind: 'crates', size: 2, poly: box(4, 2) }] },
+  // ── 흩어진 지형
+  { tier: 'scatter', make: () => [{ kind: 'grass', size: 2, poly: bushX(0, 0) }] },
+  { tier: 'scatter', make: () => [{ kind: 'crates', size: 1, poly: box(2, 2) }] },
+  { tier: 'scatter', make: () => [{ kind: 'crates', size: 1, poly: box(3, 2) }] },
+]
+
+/**
+ * 기본 지형 배치: 시드마다 다른 판. 판 가운데를 기준으로 점대칭 또는 가로선 대칭 (양쪽이 공평하게).
+ * 고지대 1~2쌍(큰 판은 큰 고지대도), 벽, 상자·부쉬를 섞고 틀마다 90° 단위로 돌리거나 뒤집는다.
+ * 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다 (크기 3 유닛도 지나가는 틈).
  */
 export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], seed = 7): Terrain[] {
   const { w, h } = board
   let st = seed >>> 0
   const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 2 ** 32)
-  const shapes: ((x: number, y: number) => Omit<Terrain, 'id'>)[] = [
-    // 건물: 지붕에 올라설 수 있는 고지대. 접근 지점(사다리)은 판 가운데 쪽 긴 변 가운데
-    (x, y) => ({ kind: 'building', size: 3, top: true, poly: rect(x - 2.5, y - 2, 5, 4), access: [{ x, y: y + 2 }] }),
-    (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x - 3, y - 2.5, 6, 5) }),
-    (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x + 3, y + 2.5, -6, -5) }),
-    (x, y) => ({ kind: 'wall', size: 2, poly: rect(x - 3, y - 0.5, 6, 1) }),
-    (x, y) => ({ kind: 'grass', size: 2, poly: bushX(x, y) }),
-    (x, y) => ({ kind: 'crates', size: 1, poly: rect(x - 1, y - 1, 2, 2) }),
-  ]
-  const rot = (p: Pt): Pt => ({ x: w - p.x, y: h - p.y })
+  const pick = <T,>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)]
+  const shuffle = <T,>(xs: T[]): T[] => {
+    const a = [...xs]
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1))
+      ;[a[i], a[j]] = [a[j], a[i]]
+    }
+    return a
+  }
+  // 대칭: 점대칭(180° 회전) 또는 가로 가운데 선 대칭
+  const mirror = rnd() < 0.4
+  const twinPt = (p: Pt): Pt => (mirror ? { x: p.x, y: h - p.y } : { x: w - p.x, y: h - p.y })
   const all: Terrain[] = []
-  // 통로: 지형 사이, 지형과 판 가장자리 사이는 3″ 이상 비워 모형이 지나갈 수 있게
   const GAP = 3
+  const small = w * h < 800
+  // 진입 경계 앞은 비운다. 작은 연습 판은 가운데 띠가 좁아 4″만
+  const EDGE = small ? 4 : 6
   const fits = (poly: Pt[]) =>
-    poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= 6 && p.y <= h - 6) &&
+    poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => polyDist(m, poly) > 3) &&
     all.every((t) => t.poly.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, t.poly) > GAP))
-  // 판이 작으면 지형도 적게
-  const count = Math.max(2, Math.min(shapes.length, Math.floor((w * h) / 300)))
-  shapes.slice(0, count).forEach((make, i) => {
-    for (let k = 0; k < 60; k++) {
-      // B 쪽 절반 (위쪽)에 놓고 180° 돌린 짝을 만든다
-      const t = make(2 + rnd() * (w - 4), 6 + rnd() * (h / 2 - 6))
-      const twin = t.poly.map(rot)
-      if (!fits(t.poly)) continue
-      all.push({ ...t, id: `t${i}a` })
-      if (!fits(twin)) {
-        all.pop()
-        continue
+  const pairs = Math.max(2, Math.floor((w * h) / 300) + (rnd() < 0.5 ? 1 : 0) - (small ? 1 : 0))
+  const highCount = small ? 1 : 1 + (rnd() < 0.6 ? 1 : 0)
+  const wallCount = Math.max(1, Math.round((pairs - highCount) * 0.55))
+  const of = (tier: Template['tier']) => TEMPLATES.filter((t) => t.tier === tier && !(small && t.big))
+  const want: Template['tier'][] = [
+    ...Array<Template['tier']>(highCount).fill('high'),
+    ...Array<Template['tier']>(wallCount).fill('wall'),
+    'scatter',
+    ...Array<Template['tier']>(Math.max(0, pairs - highCount - wallCount - 1)).fill(pick(['scatter', 'wall'] as const)),
+  ]
+  let n = 0
+  for (const tier of want) {
+    // 고른 틀이 안 들어가면 같은 종류의 다른 틀로
+    const tries = shuffle(of(tier))
+    placed: for (const tpl of tries.slice(0, 3)) {
+      for (let k = 0; k < 50; k++) {
+        const q = Math.floor(rnd() * 4)
+        const flip = rnd() < 0.5
+        const cx = 2 + rnd() * (w - 4)
+        const cy = EDGE + rnd() * (h - 2 * EDGE)
+        const tf = (p: Pt): Pt => {
+          const x = flip ? -p.x : p.x
+          const [rx, ry] = q === 0 ? [x, p.y] : q === 1 ? [-p.y, x] : q === 2 ? [-x, -p.y] : [p.y, -x]
+          return { x: cx + rx, y: cy + ry }
+        }
+        const pieces = tpl.make().map((pc) => ({ ...pc, poly: pc.poly.map(tf), ...(pc.access ? { access: pc.access.map(tf) } : {}) }))
+        const before = all.length
+        let ok = true
+        for (const pc of pieces) {
+          if (!fits(pc.poly)) { ok = false; break }
+          all.push({ ...pc, id: `t${n}a${all.length - before}` })
+        }
+        for (const pc of ok ? pieces : []) {
+          const twin = pc.poly.map(twinPt)
+          if (!fits(twin)) { ok = false; break }
+          all.push({ ...pc, id: `t${n}b${all.length - before}`, poly: twin, ...(pc.access ? { access: pc.access.map(twinPt) } : {}) })
+        }
+        if (!ok) {
+          all.length = before
+          continue
+        }
+        n++
+        break placed
       }
-      all.push({ ...t, id: `t${i}b`, poly: twin, ...(t.access ? { access: t.access.map(rot) } : {}) })
-      break
     }
-  })
+  }
   return all
 }

@@ -32,7 +32,7 @@ export interface GameRecord {
     presetId: string
     missionId: string
     scale: string
-    terrain: boolean
+    terrainSeed: number
     rosters: Partial<Record<Side, string>>
     units: { side: Side; card: string; models: number; upgrades: string[] }[]
   }
@@ -86,7 +86,7 @@ export class Recorder {
         presetId: setup.presetId,
         missionId: setup.missionId,
         scale: setup.scale,
-        terrain: setup.terrain !== false,
+        terrainSeed: setup.terrainSeed,
         rosters: { A: setup.rosters?.A?.name, B: setup.rosters?.B?.name },
         units: setup.units.map(summarizeUnit),
       },
