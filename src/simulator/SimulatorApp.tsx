@@ -120,7 +120,8 @@ import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
 import { Choice, DecisionCard } from './Decision'
-import { RecentCard } from './recentAction'
+import { AiSpeedControl } from './recentAction'
+import { showTopToast } from '../components/TopToast'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
 import { useMediaQuery } from '../roster/useMediaQuery'
@@ -352,7 +353,24 @@ export function SimulatorApp() {
     }
     if ((game.actSeq ?? 0) !== s.seq || game.phase !== phaseRef.current) {
       const r = diffActivation(s, game)
-      if (r) setRecent(r)
+      if (r) {
+        setRecent(r)
+        // 방금 한 행동은 위쪽 알림으로 (AI 쪽 행동만. 둘 다 사람이면 양쪽 다)
+        const aiGame = setup.ai.A || setup.ai.B
+        if (r.lines.length && (!aiGame || (r.side && setup.ai[r.side]))) {
+          const txt = (l: { ko: string; en: string }) => (lang === 'en' ? l.en : l.ko)
+          const lines = r.lines.slice(-4)
+          showTopToast({
+            lines: [
+              <>
+                {r.side && <b style={{ color: (themeVars as Record<string, string>)[`--sim-${r.side}`] }}>{sideName(r.side)} · </b>}
+                {txt(lines[0])}
+              </>,
+              ...lines.slice(1).map(txt),
+            ],
+          })
+        }
+      }
       actStart.current = snapshot(game)
       if (aiSpeed === 'step' && setup.ai[game.turn]) setAiWait(true)
     }
@@ -1885,7 +1903,23 @@ export function SimulatorApp() {
 
   return (
     <div className="sim-app" style={themeVars}>
-      <Header lang={lang} setLang={setLang} />
+      <Header
+        lang={lang}
+        setLang={setLang}
+        extra={
+          (setup.ai.A || setup.ai.B) && (
+            <AiSpeedControl
+              speed={aiSpeed}
+              onSpeed={(v) => {
+                setAiSpeed(v)
+                setAiWait(false)
+              }}
+              waiting={aiWait}
+              onNext={() => setAiWait(false)}
+            />
+          )
+        }
+      />
       <UseToasts game={g} show={(side) => (setup.ai.A || setup.ai.B ? !!side && isAi(side) : true)} />
       {phaseBar}
       {cardBar}
@@ -1935,18 +1969,6 @@ export function SimulatorApp() {
           }}
         />
           )}
-          <RecentCard
-            recent={recent}
-            sideName={sideName}
-            speed={aiSpeed}
-            onSpeed={(v) => {
-              setAiSpeed(v)
-              setAiWait(false)
-            }}
-            showSpeed={setup.ai.A || setup.ai.B}
-            waiting={aiWait}
-            onNext={() => setAiWait(false)}
-          />
           {ACTIVE_PHASES.includes(g.phase) &&
             g.passed.map((ps, i) => {
               const other: Side = ps === 'A' ? 'B' : 'A'
@@ -1996,7 +2018,7 @@ export function SimulatorApp() {
   )
 }
 
-function Header({ lang, setLang }: { lang: string; setLang: (l: 'ko' | 'en') => void }) {
+function Header({ lang, setLang, extra }: { lang: string; setLang: (l: 'ko' | 'en') => void; extra?: React.ReactNode }) {
   const t = useT()
   return (
     <header className="sim-header">
@@ -2005,6 +2027,7 @@ function Header({ lang, setLang }: { lang: string; setLang: (l: 'ko' | 'en') => 
       </a>
       <span className="sim-title">{t('규칙 엔진 시뮬레이터', 'Rules engine simulator')}</span>
       <span className="sim-beta">beta</span>
+      {extra}
       <button type="button" className="btn" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}>
         {lang === 'ko' ? 'EN' : '한국어'}
       </button>

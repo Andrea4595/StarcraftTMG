@@ -4,7 +4,7 @@
  */
 import { routeToward, type Pt, type Game, type Model, type Side, type Unit } from '../engine'
 import type { AiSpeed, RecentAction } from './recent'
-import { useLang, useT } from '../LangContext'
+import { useT } from '../LangContext'
 import { BaseShape } from './Board'
 
 /** 이동 하나의 우회 꺾임점 (다시 그릴 때마다 길 찾기를 하지 않게) */
@@ -89,27 +89,9 @@ export function RecentTrail({ game, recent }: { game: Game; recent: RecentAction
   )
 }
 
-/** 패널 맨 위 '방금' 카드 + AI 속도 */
-export function RecentCard({
-  recent,
-  sideName,
-  speed,
-  onSpeed,
-  showSpeed,
-  waiting,
-  onNext,
-}: {
-  recent: RecentAction | null
-  sideName: (s: Side) => string
-  speed: AiSpeed
-  onSpeed: (s: AiSpeed) => void
-  showSpeed: boolean
-  waiting: boolean
-  onNext: () => void
-}) {
+/** 상단 메뉴의 AI 속도: 좁은 화면에도 들어가게 고르기 상자 하나. '한 행동씩'이면 다음 행동 버튼이 붙는다 */
+export function AiSpeedControl({ speed, onSpeed, waiting, onNext }: { speed: AiSpeed; onSpeed: (s: AiSpeed) => void; waiting: boolean; onNext: () => void }) {
   const t = useT()
-  const { lang } = useLang()
-  if (!recent && !showSpeed) return null
   const speeds: [AiSpeed, string, string][] = [
     ['slow', '느리게', 'Slow'],
     ['normal', '보통', 'Normal'],
@@ -117,34 +99,21 @@ export function RecentCard({
     ['step', '한 행동씩', 'Step'],
   ]
   return (
-    <div className={`sim-recent-card ${recent?.side ? `sim-recent-card-${recent.side}` : ''}`}>
-      {recent && (
-        <>
-          <div className="sim-recent-head">
-            {t('방금', 'Just now')}
-            {recent.side && <b> · {sideName(recent.side)}</b>}
-          </div>
-          {recent.lines.slice(-5).map((l, i) => (
-            <div key={i} className={`sim-recent-line ${l.side ? `sim-log-${l.side}` : ''}`}>
-              {lang === 'en' ? l.en : l.ko}
-            </div>
-          ))}
-        </>
-      )}
-      {showSpeed && (
-        <div className="sim-recent-speed">
-          <span>{t('AI 속도', 'AI speed')}</span>
+    <div className="sim-ai-speed">
+      <label>
+        <span>{t('AI 속도', 'AI speed')}</span>
+        <select value={speed} onChange={(e) => onSpeed(e.target.value as AiSpeed)}>
           {speeds.map(([id, ko, en]) => (
-            <button key={id} type="button" className={`sim-chip ${speed === id ? 'sim-chip-on' : ''}`} onClick={() => onSpeed(id)}>
+            <option key={id} value={id}>
               {t(ko, en)}
-            </button>
+            </option>
           ))}
-          {speed === 'step' && (
-            <button type="button" className="btn sim-recent-next" disabled={!waiting} onClick={onNext}>
-              {t('다음 AI 행동', 'Next AI action')}
-            </button>
-          )}
-        </div>
+        </select>
+      </label>
+      {speed === 'step' && (
+        <button type="button" className="btn sim-recent-next" disabled={!waiting} onClick={onNext}>
+          {t('다음', 'Next')}
+        </button>
       )}
     </div>
   )
