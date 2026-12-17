@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
@@ -26,10 +26,12 @@ export interface BoardPreview {
   bad?: Model
 }
 
-/** 적 유닛의 사격 위협 범위 (이동할 때 보는 적 사거리): 베이스 가장자리에서 range″ */
+/** 이동 중인 고스트를 칠 수 있는 적 무기 하나: 그 적 유닛 베이스 가장자리에서 range″ 테두리 */
 export interface BoardThreat {
   unit: Unit
   range: number
+  /** 무기 이름 (표시용) */
+  label: string
 }
 
 /** 마우스를 올린 자리에 미리 보이는 모형 (놓을 자리, 이동 경로·거리) */
@@ -240,12 +242,12 @@ export function Board({
   onTapUnit,
   recent,
   threats,
-  threatToggle,
+  rotate,
 }: {
+  /** 타원형 베이스 돌리기 (지도 오른쪽 아래, Q·E) */
+  rotate?: { deg: number; onRotate: (delta: number) => void } | null
   /** 적 사거리 (이동 중 위협 범위) */
   threats?: BoardThreat[] | null
-  /** 판 오른쪽 위 '적 사거리' 켜고 끄기 단추 (없으면 안 보임) */
-  threatToggle?: { on: boolean; onToggle: () => void } | null
   /** 직전 활성화의 흔적 */
   recent?: RecentAction | null
   /** 지금 공격의 템플릿 (8.7.6) */
@@ -301,6 +303,7 @@ export function Board({
   const name = (s: Side) => game.config.players[s].name
 
   return (
+    <>
     <svg
       ref={svgRef}
       className={`sim-board sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
@@ -347,21 +350,38 @@ export function Board({
           <clipPath id="sim-threat-clip">
             <rect x={0} y={0} width={w} height={h} />
           </clipPath>
-          {/* 겹친 원이 한 덩어리로 보이게 그룹 전체에 투명도를 준다. 판 밖은 자른다 */}
-          <g className="sim-threat-area" clipPath="url(#sim-threat-clip)">
-            {threats.flatMap(({ unit, range }) => unit.models.map((m) => <BaseShape key={`${unit.uid}-${m.id}`} m={m} base={unit.base} pad={range} />))}
-          </g>
-          {threats.map(({ unit, range }) => {
+          {threats.map(({ unit, range }, i) => (
+            // 모형마다 그린 원의 바깥 테두리만: 안쪽을 가려 겹친 선을 지운다
+            <g key={`${unit.uid}-${i}`} clipPath="url(#sim-threat-clip)">
+              <mask id={`sim-threat-m${i}`}>
+                <rect x={-PAD - range} y={-PAD - range} width={w + (PAD + range) * 2} height={h + (PAD + range) * 2} fill="white" />
+                {unit.models.map((m) => (
+                  <BaseShape key={m.id} m={m} base={unit.base} pad={range} fill="black" />
+                ))}
+              </mask>
+              <g mask={`url(#sim-threat-m${i})`}>
+                {unit.models.map((m) => (
+                  <BaseShape key={m.id} className="sim-threat-ring" m={m} base={unit.base} pad={range} />
+                ))}
+              </g>
+            </g>
+          ))}
+          {/* 적 유닛 아래에 무기 이름과 사거리 (무기마다 한 줄) */}
+          {threats.map(({ unit, range, label }, i) => {
             const m = unit.models[0]
+            const row = threats.slice(0, i).filter((x) => x.unit.uid === unit.uid).length
             return (
-              <text key={unit.uid} className="sim-threat-label" x={m.x} y={m.y + Math.max(unit.base.a, unit.base.b) + 0.75} textAnchor="middle">
-                {range}″
+              <text key={`l${unit.uid}-${i}`} className="sim-threat-label" x={m.x} y={m.y + Math.max(unit.base.a, unit.base.b) + 0.85 + row * 0.8} textAnchor="middle">
+                {label} {range}″
               </text>
             )
           })}
         </g>
       )}
-      {highlight?.kind === 'move' && <circle className="sim-hl-area sim-hl-ring" cx={highlight.unit.models[0].x} cy={highlight.unit.models[0].y} r={highlight.radius} />}
+      {highlight?.kind === 'move' && (
+        // 베이스 모양 그대로 키운 테두리 (타원형 베이스면 타원): 가장자리에서 radius − 베이스 긴 반지름만큼
+        <BaseShape className="sim-hl-area sim-hl-ring" m={highlight.unit.models[0]} base={highlight.unit.base} pad={highlight.radius - Math.max(highlight.unit.base.a, highlight.unit.base.b)} />
+      )}
       {highlight?.kind === 'cohesion' && (
         <g pointerEvents="none">
           {/* 대표 모형 베이스 가장자리에서 3″ (타원형이면 근사) */}
@@ -591,29 +611,6 @@ export function Board({
           )
         })()}
       {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
-      {threatToggle && (
-        <g
-          className={`sim-threat-toggle ${threatToggle.on ? 'is-on' : ''}`}
-          role="button"
-          aria-pressed={threatToggle.on}
-          tabIndex={0}
-          onClick={(e) => {
-            e.stopPropagation()
-            threatToggle.onToggle()
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              threatToggle.onToggle()
-            }
-          }}
-        >
-          <rect x={w - 9.1} y={0.3} width={9} height={2} rx={1} />
-          <text x={w - 4.6} y={1.67} textAnchor="middle">
-            {threatToggle.on ? t('적 사거리 켬', 'Enemy range on') : t('적 사거리 끔', 'Enemy range off')}
-          </text>
-        </g>
-      )}
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
@@ -627,5 +624,80 @@ export function Board({
       )}
       {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
     </svg>
+    {rotate && <RotateTools svg={svgRef} view={view} board={{ w, h }} deg={rotate.deg} onRotate={rotate.onRotate} />}
+    </>
+  )
+}
+
+/**
+ * 타원형 베이스 돌리기 (↺ ↻, Q·E). 지도 오른쪽 바깥 아래에 붙인다.
+ * 오른쪽에 자리가 없으면 (좁은 화면) 지도 바로 아래 오른쪽에 둔다.
+ * 위치는 판을 감싼 칸(.sim-board-wrap, position: relative) 기준
+ */
+function RotateTools({
+  svg,
+  view,
+  board,
+  deg,
+  onRotate,
+}: {
+  svg: React.RefObject<SVGSVGElement | null>
+  view: { x: number; y: number; w: number; h: number }
+  board: { w: number; h: number }
+  deg: number
+  onRotate: (delta: number) => void
+}) {
+  const t = useT()
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number; inside: boolean } | null>(null)
+  useEffect(() => {
+    const el = svg.current
+    const box = ref.current
+    const wrap = box?.offsetParent as HTMLElement | null
+    if (!el || !box || !wrap) return
+    const place = () => {
+      const ctm = el.getScreenCTM()
+      if (!ctm) return
+      const wr = wrap.getBoundingClientRect()
+      const right = ctm.a * board.w + ctm.e - wr.left
+      const bottom = ctm.d * board.h + ctm.f - wr.top
+      // 아래에 둘 때는 가로 한 줄 (각도 34px + 단추 2개)
+      const bw = 34 + 2 * 44
+      const bh = 36
+      // 오른쪽 바깥에는 세로로 쌓는다 (단추 폭 40px + 여유)
+      const SIDE_W = 44
+      const SIDE_H = 18 + 2 * 40 + 8
+      if (right + 8 + SIDE_W <= wr.width) {
+        wrap.style.paddingBottom = ''
+        setPos({ left: right + 8, top: bottom - SIDE_H, inside: false })
+      } else {
+        // 오른쪽에 자리가 없으면 지도 바로 아래 오른쪽 (그만큼 아래 칸을 띄운다)
+        wrap.style.paddingBottom = `${bh + 8}px`
+        setPos({ left: right - bw, top: bottom + 4, inside: true })
+      }
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    ro.observe(wrap)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('scroll', place, true)
+      wrap.style.paddingBottom = ''
+    }
+  }, [svg, view.x, view.y, view.w, view.h, board.w, board.h])
+  const btn = (d: number, glyph: string, key: string, label: string) => (
+    <button type="button" className="sim-rotate-btn" onClick={() => onRotate(d)} aria-label={label} title={label}>
+      <span aria-hidden>{glyph}</span>
+      <kbd>{key}</kbd>
+    </button>
+  )
+  return (
+    <div ref={ref} className={`sim-rotate ${pos && !pos.inside ? 'is-side' : ''}`} style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}>
+      <span className="sim-rotate-deg">{deg}°</span>
+      {btn(-Math.PI / 12, '↺', 'Q', t('왼쪽으로 15° 돌리기 (Q)', 'Turn 15° left (Q)'))}
+      {btn(Math.PI / 12, '↻', 'E', t('오른쪽으로 15° 돌리기 (E)', 'Turn 15° right (E)'))}
+    </div>
   )
 }

@@ -161,6 +161,11 @@
   padding: 10px 12px;
 }
 
+/* 지도 옆 도구(회전 단추)의 기준. 넓은 화면에서는 아래 sticky가 덮어쓴다 */
+.sim-board-wrap {
+  position: relative;
+}
+
 @media (min-width: 900px) {
   .sim-layout {
     flex-direction: row;
@@ -251,12 +256,11 @@
   font-weight: 700;
 }
 
-/* 이동 중 적 사거리: 겹친 원이 한 덩어리로 보이게 그룹에 투명도 */
-.sim-threat-area {
-  fill: #ef4444;
-  stroke: #ef4444;
-  stroke-width: 0.12;
-  opacity: 0.16;
+/* 이동 중 고스트를 칠 수 있는 적 무기의 사거리: 테두리만 (바깥 절반이 보인다) */
+.sim-threat-ring {
+  fill: none;
+  stroke: #f87171;
+  stroke-width: 0.16;
 }
 
 .sim-threat-label {
@@ -264,30 +268,59 @@
   font-weight: 800;
   fill: #f87171;
   paint-order: stroke;
-  stroke: rgba(0, 0, 0, 0.55);
+  stroke: rgba(0, 0, 0, 0.6);
   stroke-width: 0.12;
 }
 
-/* 판 오른쪽 위 (적 예비 병력 칸) '적 사거리' 켜고 끄기 */
-.sim-threat-toggle {
-  cursor: pointer;
-  outline: none;
+/* 타원형 베이스 돌리기: 지도 오른쪽 바깥 아래 (좁으면 지도 안 구석) */
+.sim-rotate {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
-.sim-threat-toggle rect {
-  fill: var(--bg);
-  stroke: var(--border);
-  stroke-width: 0.07;
+.sim-rotate.is-side {
+  flex-direction: column;
+  width: 44px;
 }
-.sim-threat-toggle text {
-  font-size: 1.05px;
+.sim-rotate.is-side .sim-rotate-deg {
+  min-width: 0;
+  text-align: center;
+}
+.sim-rotate-deg {
+  font-size: 12px;
   font-weight: 700;
-  fill: var(--text);
+  color: var(--text);
+  min-width: 34px;
+  text-align: right;
 }
-.sim-threat-toggle.is-on rect {
-  stroke: #ef4444;
+.sim-rotate-btn {
+  position: relative;
+  width: 40px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--sim-ok);
+  background: var(--bg);
+  color: var(--sim-ok);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
 }
-.sim-threat-toggle.is-on text {
-  fill: #f87171;
+.sim-rotate-btn:hover {
+  background: var(--sim-ok-bg);
+}
+.sim-rotate-btn kbd {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  font-family: inherit;
+  color: var(--text);
+  opacity: 0.7;
 }
 
 .sim-range-ring {
@@ -2820,7 +2853,8 @@
     min-width: 0;
   }
   .sim-layout.has-rosters .sim-board-wrap {
-    position: static;
+    position: relative;
+    top: auto;
     flex: none;
     align-self: stretch;
   }
