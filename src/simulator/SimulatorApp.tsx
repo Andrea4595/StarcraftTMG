@@ -24,6 +24,9 @@ import {
   engagedWith,
   getUnit,
   immobile,
+  pickProblem,
+  cardById,
+  type SummonPick,
   impactOf,
   routeToward,
   routeLength,
@@ -110,7 +113,7 @@ import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpe
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -398,6 +401,14 @@ export function SimulatorApp() {
   /** 활성 능력 사용 (10.2) */
   async function triggerActive(g0: Game, o: ActiveOption) {
     setActing(o.unit)
+    // 소환·설치: 비용·기록은 먼저 처리하고, 자리는 사람이 판에서 고른다
+    if (o.pick && !isAi(getUnit(g0, o.unit).side)) {
+      const r = await run((h) => activateAbility(h, g0, { ...o, apply: (x) => x, ends: false }, false))
+      commit(r.game)
+      setSelected(o.unit)
+      setMode({ kind: 'summon', pick: o.pick, ends: o.ends })
+      return
+    }
     const r = await run((h) => activateAbility(h, g0, o, isAi(getUnit(g0, o.unit).side)))
     commit(r.game)
     if (r.needsPlace) {
@@ -568,6 +579,18 @@ export function SimulatorApp() {
   function onTapBoard(x: number, y: number) {
     if (running && !pending) return
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
+    if (sel && mode?.kind === 'summon' && !pending) {
+      const bad = pickProblem(g, sel.side, mode.pick, { x, y })
+      if (bad) return setPreview({ models: [], ok: false, reason: msg(bad) })
+      const next = mode.pick.apply(g, { x, y })
+      if (next === g) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
+      setPreview(null)
+      const ends = mode.ends
+      setMode(null)
+      if (ends) finish(next, sel.uid, true)
+      else commit(next)
+      return
+    }
     if (sel && mode?.kind === 'place' && !pending) {
       const models = placeTo(g, sel.uid, x, y, mode.range)
       if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
@@ -782,12 +805,14 @@ export function SimulatorApp() {
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'deploy'
       ? gateUnit
-        ? { kind: 'move', unit: gateUnit, radius: speedOf(sel, g) }
+        ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)
+          { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g) }
         : route.kind === 'flank'
           ? null
           : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
       : sel && pickLead && !needLead
-        ? { kind: 'move', unit: sel, radius: mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g) }
+        ? // 원은 대표 모형 베이스 가장자리가 닿는 곳 (중심은 속도만큼 가고, 베이스 반지름만큼 더 나간다)
+          { kind: 'move', unit: sel, radius: (mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g)) + Math.max(sel.base.a, sel.base.b) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
           : null
@@ -931,6 +956,15 @@ export function SimulatorApp() {
       }
     if (!sel || !mode) return null
     switch (mode.kind) {
+      case 'summon': {
+        const name = localize(cardById(mode.pick.cardId)?.name ?? { ko: mode.pick.cardId, en: mode.pick.cardId })
+        const near = mode.pick.near ? t(` ${mode.pick.near.within}″ 안,`, ` within ${mode.pick.near.within}″,`) : ''
+        return {
+          ko: `${name}을(를) 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
+          en: `Tap where to set the ${name}:${near} more than ${mode.pick.awayFrom ?? 1}″ from enemy models${mode.pick.groundOnly ? ', ground level only' : ''}.`,
+          ref: '11',
+        }
+      }
       case 'place':
         return {
           ko: `배치(${mode.range}): 대표 모형을 ${mode.range}″ 안 어디든 눌러 내려놓으세요. 경로는 상관없고, 나머지 모형은 대형 안에 놓여요.`,
