@@ -5,7 +5,7 @@
  * 타원형 베이스는 끝에서 몸을 돌릴 수 있고, 돌리면서 베이스 끝이 움직인 거리도 거리에 넣는다.
  */
 import { alive, CONTACT, ENGAGE, isFlying } from './geometry'
-import { baseDist, extent, isRound, maxTravel } from './shape'
+import { baseDist, boundR, extent, isRound, maxTravel, type Base } from './shape'
 import type { Game, Model, Unit } from './types'
 import { overlapsTerrain } from './terrain'
 
@@ -50,9 +50,16 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
     return m.x - ex >= -EPS && m.x + ex <= w + EPS && m.y - ey >= -EPS && m.y + ey <= h + EPS
   }
   // 지상 유닛은 지나갈 수 없는 지형을 돌아간다 (공중은 끝 자리만)
-  const clear = (m: Model) => onBoard(m) && (isFlying(unit) || !overlapsTerrain(game, unit, m)) && block.every((o) => o.models.every((n) => baseDist(m, base, n, o.base) >= -CONTACT / 2))
-  const targetGap = (m: Model) => Math.min(...target.models.map((n) => baseDist(m, base, n, target.base)))
-  const legalEnd = (m: Model) => clear(m) && !overlapsTerrain(game, unit, m) && nonTargets.every((o) => o.models.every((n) => baseDist(m, base, n, o.base) >= ENGAGE))
+  // 감싸는 원끼리 이미 떨어져 있으면 정확한 거리를 재지 않는다 (타원 거리 계산이 비싸다)
+  const R0 = boundR(base)
+  const apart = (m: Model, n: Model, nb: Base, d: number) => Math.hypot(m.x - n.x, m.y - n.y) - R0 - boundR(nb) >= d || baseDist(m, base, n, nb) >= d
+  const clear = (m: Model) => onBoard(m) && (isFlying(unit) || !overlapsTerrain(game, unit, m)) && block.every((o) => o.models.every((n) => apart(m, n, o.base, -CONTACT / 2)))
+  const targetGap = (m: Model) => {
+    let best = Infinity
+    for (const n of target.models) if (Math.hypot(m.x - n.x, m.y - n.y) - R0 - boundR(target.base) < best) best = Math.min(best, baseDist(m, base, n, target.base))
+    return best
+  }
+  const legalEnd = (m: Model) => clear(m) && !overlapsTerrain(game, unit, m) && nonTargets.every((o) => o.models.every((n) => apart(m, n, o.base, ENGAGE)))
 
   // 1) 격자 위 최단 경로 (대표 모형 방향은 그대로)
   const R = Math.ceil(maxDist / STEP) + 1
@@ -131,7 +138,9 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
     const p = at(i, j)
     const pathLen = dist[idx(i, j)]
     if (targetGap(p) > ENGAGE + Math.max(base.a, base.b) + STEP) continue
-    for (const dr of rots) {
+    // 타원형: 대상에 가장 가까워지는 방향 몇 개만 자세히 본다 (25방향을 다 보면 큰 대상 주변에서 너무 느리다)
+    const tryRots = rots.length > 1 ? rots.map((dr) => ({ dr, gap: targetGap({ ...p, rot: (start.rot ?? 0) + dr }) })).sort((a, b) => a.gap - b.gap).slice(0, 3).map((x) => x.dr) : rots
+    for (const dr of tryRots) {
       const turned: Model = { ...p, rot: (start.rot ?? 0) + dr }
       const turnCost = dr === 0 ? 0 : maxTravel(p, turned, base)
       const cost0 = pathLen + turnCost

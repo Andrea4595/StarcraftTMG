@@ -460,6 +460,34 @@ export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model
   return { ok: true }
 }
 
+/**
+ * 진출 방향 앞쪽부터 채우는 대형 (8.5.3): 나머지 모형은 대표 모형의 대형 거리 안이면 어디든 놓을 수 있으니,
+ * 가는 방향 끝에 둘수록 다음 이동을 더 앞에서 시작한다. 앞줄부터, 같은 줄은 진행선에 가까운 자리부터.
+ * 모두 놓지 못하면 null
+ */
+export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: number; y: number }): Model[] | null {
+  const L = Math.hypot(dir.x, dir.y) || 1
+  const ux = dir.x / L
+  const uy = dir.y / L
+  const row = 2 * Math.min(unit.base.a, unit.base.b) * 0.5
+  for (const spots of candidateSets(unit, lead)) {
+    const key = (m: Model) => {
+      const f = (m.x - lead.x) * ux + (m.y - lead.y) * uy
+      const side = Math.abs(-(m.x - lead.x) * uy + (m.y - lead.y) * ux)
+      return { band: Math.round(f / row), side }
+    }
+    const sorted = spots.map((m) => ({ m, k: key(m) })).sort((a, b) => b.k.band - a.k.band || a.k.side - b.k.side).map((x) => x.m)
+    const out: Model[] = [lead]
+    for (const sp of sorted) {
+      if (out.length >= unit.models.length) break
+      const m = { id: unit.models[out.length].id, x: sp.x, y: sp.y, rot: lead.rot }
+      if (checkModelSpot(game, unit, out, m, lead).ok) out.push(m)
+    }
+    if (out.length >= unit.models.length) return out
+  }
+  return null
+}
+
 /** 남은 모형을 대표 모형 가까운 적법한 자리부터 채운다. 자리가 모자라면 놓은 만큼만 돌려준다 */
 export function autoPlaceRest(game: Game, unit: Unit, placed: Model[]): Model[] {
   if (!placed[0]) return placed
