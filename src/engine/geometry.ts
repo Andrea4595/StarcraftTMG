@@ -5,7 +5,7 @@ import { cardSpeedBonus } from './cards'
 import { engageable, overlapsTerrain, pathClear, standOn } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
-import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, type Base } from './shape'
+import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, rimPoint, type Base } from './shape'
 import { chargeLead } from './charge'
 export { baseDist } from './shape'
 
@@ -208,6 +208,12 @@ export function inZone(game: Game, side: Side, m: Model, base: Base): boolean {
   const { ex, ey } = extent(m, base)
   const pts = [[0, 0], [ex, 0], [-ex, 0], [0, ey], [0, -ey]]
   return zonesOf(game, side).some((poly) => pts.some(([dx, dy]) => inPoly(m.x + dx * 0.99, m.y + dy * 0.99, poly)))
+}
+
+/** 모형이 그 쪽 영향권에 완전히 들어가 있는지 (베이스 테두리 전부) */
+export function wholeInZone(game: Game, side: Side, m: Model, base: Base): boolean {
+  const pts = Array.from({ length: 12 }, (_, k) => rimPoint(m, base, (k * Math.PI) / 6))
+  return zonesOf(game, side).some((poly) => [m, ...pts].every((p) => inPoly(m.x + (p.x - m.x) * 0.99, m.y + (p.y - m.y) * 0.99, poly)))
 }
 
 /**

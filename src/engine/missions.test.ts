@@ -75,4 +75,23 @@ describe('임무 규칙', () => {
     g = relicUpkeep({ ...g, units: g.units.map((u) => (u.uid === 'A-Marine' ? { ...u, models: [] } : u)) })
     expect(g.mission?.carried?.[1]).toBeUndefined()
   })
+
+  it('유물 사냥: 5라운드 끝에 든 유닛이 영향권에 완전히 들어가야 득점, 떨어진 마커는 막힌 지형 밖', () => {
+    let g = make('relic-hunt')
+    g = { ...place(g, 'A-Marine', 17, 7), markerControl: { 1: 'A' }, round: 2 }
+    g = afterMissionScore(g)
+    // A 영향권 = 아래쪽 6″ 띠 (y ≥ 30). 중심만 안이고 베이스가 걸친 자리 → 득점 없음
+    const half = place({ ...g, round: 5 }, 'A-Marine', 10, 30.2)
+    expect(missionScore(half, 'A')!.some((l) => l.vp === 4)).toBe(false)
+    const whole = place({ ...g, round: 5 }, 'A-Marine', 10, 32)
+    expect(missionScore(whole, 'A')!.some((l) => l.vp === 4)).toBe(true)
+    // 모형 바로 위(상대 쪽)에 건물이 있으면 그 안에 놓지 않는다
+    const wall = { id: 'w', kind: 'building' as const, size: 3, poly: [{ x: 8, y: 17 }, { x: 14, y: 17 }, { x: 14, y: 19.9 }, { x: 8, y: 19.9 }] }
+    let d = place(g, 'A-Marine', 10, 20)
+    d = { ...d, config: { ...d.config, terrain: [wall] } }
+    d = relicUpkeep({ ...d, units: d.units.map((u) => (u.uid === 'A-Marine' ? { ...u, onField: false } : u)) })
+    const mk = d.config.markers.find((m) => m.n === 1)!
+    expect(Math.hypot(mk.x - 10, mk.y - 20)).toBeLessThanOrEqual(2)
+    expect(mk.y >= 19.9 || mk.x < 8 || mk.x > 14).toBe(true)
+  })
 })

@@ -28,11 +28,13 @@ import {
   speedOf,
   translate,
   unitDist,
+  wholeInZone,
+  zonesOf,
 } from './geometry'
 import { forceFieldBlocks } from './protoss'
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
-import { alongRoute, modelBlockers, pathClear, routeLength, routeToward } from './terrain'
+import { alongRoute, modelBlockers, pathClear, polyDist, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
@@ -152,7 +154,46 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const held = game.markerControl[mk.n]
     s += held === unit.side ? 2 : 4
   }
+  return s + relicScore(game, unit, models)
+}
+
+/** 유물 사냥: 든 유닛이 자기 영향권 안으로 완전히 들어갈수록, 상대가 든 유닛에 (인구수로 이겨) 붙을수록 */
+function relicScore(game: Game, unit: Unit, models: Model[]): number {
+  const carried = game.config.mission.id === 'relic-hunt' ? game.mission?.carried : undefined
+  if (!carried) return 0
+  const carries = Object.values(carried).some((c) => c.uid === unit.uid)
+  if (carries) {
+    if (models.every((m) => wholeInZone(game, unit.side, m, unit.base))) return 8
+    const zones = zonesOf(game, unit.side).map((z) => z.map(([x, y]) => ({ x, y })))
+    const d = Math.min(...models.map((m) => Math.min(...zones.map((z) => polyDist(m, z)))))
+    return Math.max(0, 6 - 0.4 * d)
+  }
+  let s = 0
+  for (const c of Object.values(carried)) {
+    const e = game.units.find((v) => v.uid === c.uid)
+    if (!e || e.side === unit.side || !e.onField || currentSupply(unit) <= currentSupply(e)) continue
+    const d = Math.min(...models.map((m) => Math.min(...e.models.map((em) => baseDist(m, unit.base, em, e.base)))))
+    s += d <= 1 ? 4 : Math.max(0, 2 - 0.1 * d)
+  }
   return s
+}
+
+/** 유물 사냥 목적지: 든 유닛은 자기 영향권 쪽, 다른 유닛은 상대가 든 유닛 쪽 */
+function relicDestinations(game: Game, unit: Unit): { x: number; y: number }[] {
+  const carried = game.config.mission.id === 'relic-hunt' ? game.mission?.carried : undefined
+  if (!carried) return []
+  if (Object.values(carried).some((c) => c.uid === unit.uid)) {
+    const lead = unit.models[0]
+    return zonesOf(game, unit.side).map((z) => {
+      const c = z.reduce((a, [x, y]) => ({ x: a.x + x / z.length, y: a.y + y / z.length }), { x: 0, y: 0 })
+      const d = Math.hypot(c.x - lead.x, c.y - lead.y)
+      return d < 0.01 ? c : { x: lead.x + ((c.x - lead.x) / d) * Math.max(0, d - 1), y: lead.y + ((c.y - lead.y) / d) * Math.max(0, d - 1) }
+    })
+  }
+  return Object.values(carried)
+    .map((c) => game.units.find((v) => v.uid === c.uid))
+    .filter((e): e is Unit => !!e && e.side !== unit.side && e.onField && e.models.length > 0)
+    .map((e) => ({ x: e.models[0].x, y: e.models[0].y }))
 }
 
 const nearestMarker = (game: Game, m: Model): MissionMarker | undefined =>
@@ -462,7 +503,7 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
 
 /** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
 function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = liveMarkers(game).map((m) => ({ x: m.x, y: m.y }))
+  const out: { x: number; y: number }[] = [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)]
   const enemies = enemiesOf(game, unit.side)
   const lead = unit.models[0]
   for (const e of enemies) {
