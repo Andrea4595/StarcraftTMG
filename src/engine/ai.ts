@@ -22,6 +22,7 @@ import {
   formation,
   forwardFormation,
   isEngaged,
+  hasTag,
   isFlying,
   immobile,
   speedOf,
@@ -33,7 +34,7 @@ import { cardPressure } from './reactions'
 import { alongRoute, pathClear, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, type ActiveOption } from './abilities'
+import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
@@ -177,6 +178,56 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
     if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r <= 3)) s += 1.5
   }
   return s
+}
+
+/**
+ * 이 자리에서 다음 행동으로 기대되는 공격 가치: 사거리 안 사격 (공세 단계 무기) 또는 돌격해서 근접 (닿을 확률 × 기대 피해).
+ * 배치·질주 능력의 가치 = 옮긴 뒤 이 값이 늘어난 만큼 (사용자 2026-12-17: '거리를 단축해야 할 때' 쓰는 능력)
+ */
+function attackOpportunity(game: Game, unit: Unit, models: Model[]): number {
+  const moved: Unit = { ...unit, models, onField: true }
+  const foes = enemiesOf(game, unit.side)
+  let best = 0
+  for (const w of weaponsFor(unit, 'Assault'))
+    for (const e of foes) {
+      if (w.stat.rng === 'E' || modelsInRange(moved, e, w, game) === 0) continue
+      best = Math.max(best, damageValue(e, expectedDamage(game, moved, e, w, 'ranged')))
+    }
+  const melee = weaponsFor(unit, 'Combat')[0]
+  if (melee && !prefersRanged(unit) && hasTag(unit, 'Ground'))
+    for (const e of foes) {
+      if (!hasTag(e, 'Ground')) continue
+      const gap = unitDist(moved, e)
+      const p = pAtLeast(Math.ceil(gap - speedOf(unit, game)))
+      if (p > 0) best = Math.max(best, p * damageValue(e, expectedMeleeIfEngaged(unit, e, melee, game)))
+    }
+  return best
+}
+
+/** 배치(range) 후보 자리 중 공격 가치가 가장 크게 늘어나는 곳 */
+function bestPlace(game: Game, unit: Unit, range: number): { at: { x: number; y: number }; gain: number } | null {
+  const now = attackOpportunity(game, unit, unit.models)
+  const lead = unit.models[0]
+  const want: { x: number; y: number }[] = []
+  const reach = Math.max(0, ...weaponsFor(unit, 'Assault').filter((w) => w.stat.rng !== 'E').map(maxRange))
+  for (const e of enemiesOf(game, unit.side)) {
+    const c = e.models[0]
+    const d = Math.hypot(c.x - lead.x, c.y - lead.y)
+    if (d < 0.01) continue
+    for (const keep of [reach - 1, 3.5, 6]) {
+      if (keep <= 0) continue
+      const k = Math.max(0, d - keep)
+      want.push({ x: lead.x + ((c.x - lead.x) / d) * k, y: lead.y + ((c.y - lead.y) / d) * k })
+    }
+  }
+  let best: { at: { x: number; y: number }; gain: number } | null = null
+  for (const p of want) {
+    const models = placeTo(game, unit.uid, p.x, p.y, range)
+    if (!models) continue
+    const gain = attackOpportunity(game, unit, models) - now + 0.3 * (markerScore(game, unit, models) - markerScore(game, unit, unit.models))
+    if (!best || gain > best.gain) best = { at: { x: models[0].x, y: models[0].y }, gain }
+  }
+  return best
 }
 
 /**
@@ -379,7 +430,17 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     // 움직이지 못하는 유닛(부패주둥이 등)에는 이동·돌격·충격·속도 효과가 쓸모없다
     const still = immobile(unit)
     const useless = (o: ActiveOption) => still && /\b(Speed|Charge|IMPACT|Move|Run|PLACE)\b/i.test(o.summary.en + ' ' + o.ability.rule.en.split('.')[0])
-    for (const o of activeOptions(game, unit.uid)) if (o.weight > 0 && !useless(o)) out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card ? spend : 1) })
+    for (const raw of activeOptions(game, unit.uid)) {
+      if (raw.weight <= 0 || useless(raw)) continue
+      // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
+      let o = raw
+      if (raw.place && !raw.place.toward && raw.place.unit === unit.uid) {
+        const best = bestPlace(game, unit, raw.place.range)
+        if (!best || best.gain < 0.3) continue
+        o = { ...raw, weight: Math.min(4, best.gain) / 2, place: { ...raw.place, at: best.at } }
+      }
+      out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card ? spend : 1) })
+    }
     if (game.phase === 'movement') {
       if (!unit.onField) out.push(...deployOptions(game, unit))
       else if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
