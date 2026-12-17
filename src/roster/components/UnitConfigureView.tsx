@@ -5,6 +5,7 @@ import { UnitCardView } from '../../components/card/UnitCardView'
 import {
   abilitySelectionRefFor,
   catalogSquadTierIndexes,
+  squadTierUnavailableNotice,
   perModelUpgradeMax,
   unitUpgradeCount,
   upgradeExclusiveWith,
@@ -47,6 +48,7 @@ export function UnitConfigureView({
           activeIndex: entry.squadTierIndex,
           selectableIndexes: catalogSquadTierIndexes(unit),
           onSelect: (index) => store.setUnitEntrySquadTier(roster.id, entry.id, index),
+          noticeFor: (index) => squadTierUnavailableNotice(unit, index),
         }}
         onSelectAbility={
           onSelectAbility &&

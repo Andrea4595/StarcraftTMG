@@ -355,6 +355,33 @@ export function catalogSquadTierIndexes(unit: UnitCard): number[] {
 }
 
 /**
+ * 편성에서 고를 수 없는(dominated) 등급 칸을 눌렀을 때 띄우는 짧은 안내. 고를 수 있는 칸이면 null.
+ * 이런 칸은 구성 선택지가 아니라(규칙서 9.1.6) 게임 중 모형을 잃어 인구수가 내려갈 때(6.1) 쓰는 칸이다.
+ * 이 칸 아래로 고를 수 있는 칸이 없으면 '편성은 N기부터', 있으면 같은 비용의 더 큰 칸을 알려 준다.
+ */
+export function squadTierUnavailableNotice(unit: UnitCard, index: number): { ko: string; en: string } | null {
+  const selectable = catalogSquadTierIndexes(unit)
+  const tier = unit.squad[index]
+  if (!tier || selectable.includes(index)) return null
+  const first = selectable[0]
+  if (first !== undefined && first > index) {
+    const min = unit.squad[first].modelMax
+    return {
+      ko: `편성은 ${min}기부터 (${tier.modelMax}기 이하는 게임 중 손실 표시)`,
+      en: `Field at least ${min} models (${tier.modelMax} or fewer only marks in-game losses)`,
+    }
+  }
+  const better = selectable.find((i) => i > index && unit.squad[i].pts === tier.pts)
+  const max = better !== undefined ? unit.squad[better].modelMax : undefined
+  return max !== undefined
+    ? {
+        ko: `${tier.modelMax}기는 편성 불가: 같은 비용으로 ${max}기 (이 칸은 게임 중 손실 표시)`,
+        en: `${tier.modelMax} models can't be fielded: same cost as ${max} (this box only marks in-game losses)`,
+      }
+    : { ko: '편성할 수 없는 칸 (게임 중 손실 표시)', en: "Can't be fielded (only marks in-game losses)" }
+}
+
+/**
  * 유닛에 장착된 업그레이드 목록. entry.upgradeIndexes는 사용자가 켠 순서라 그대로 쓰면 화면마다
  * 활성화 순서로 뒤죽박죽 보이므로, 유닛 카드에 나열된 순서(index 오름차순)로 정렬해 돌려준다.
  */

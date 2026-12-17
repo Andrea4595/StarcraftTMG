@@ -19,6 +19,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-17',
+    items: [
+      { ko: '로스터에서 고를 수 없는 모형 수 칸(예: 저글링 6기)을 누르면 왜 못 고르는지 안내가 뜸', en: "Tapping a squad size you can't field (e.g. 6 Zerglings) now shows why" },
+    ],
+  },
+  {
     date: '2026-12-16',
     items: [
       { ko: '야생 변이처럼 모형마다 고르는 업그레이드: 능력·사격 창에서도 고른 모형 수를 바꿀 수 있음', en: 'Per-model upgrades like Wild Mutation: change the model count from the ability and weapon windows too' },
