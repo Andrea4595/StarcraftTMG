@@ -78,7 +78,7 @@ describe('부쉬 (로스트 템플)', () => {
   })
 })
 
-describe('지형 테마', () => {
+describe('지형 테마', { timeout: 30000 }, () => {
   const board = { w: 54, h: 36 }
   const markers = [{ x: 12, y: 12 }, { x: 42, y: 12 }, { x: 27, y: 18 }, { x: 12, y: 24 }, { x: 42, y: 24 }]
   it('테마마다 판이 대칭이고 겹치지 않는다', async () => {
@@ -103,6 +103,20 @@ describe('지형 테마', () => {
       for (const t of ts) for (const r of roads) expect(polyGap(t.poly, r)).toBeGreaterThan(0.25)
     }
     expect(rubble).toBeGreaterThan(20)
+  })
+  it('정유 기지: 벽이 판을 반으로 가르고 가운데 마커 자리만 지나갈 수 있다', async () => {
+    const { terrainLayout, segPolyDist } = await import('./terrain')
+    for (let seed = 1; seed < 20; seed++) {
+      const { terrain: ts } = terrainLayout(board, markers, seed * 31, 'refinery')
+      const wall = ts.filter((t) => t.id.startsWith('dw'))
+      expect(wall.length).toBeGreaterThan(3)
+      const c = { x: board.w / 2, y: board.h / 2 }
+      for (let x = 0.5; x < board.w; x += 0.5) {
+        const cut = wall.some((t) => segPolyDist({ x, y: 0 }, { x, y: board.h }, t.poly) === 0)
+        if (Math.abs(x - c.x) > 3.6) expect(cut).toBe(true)
+        if (Math.abs(x - c.x) < 3.4) expect(cut).toBe(false)
+      }
+    }
   })
   it('고지대가 점령지(마커)를 품기도 한다', async () => {
     const { defaultTerrain, pointInPoly } = await import('./terrain')
