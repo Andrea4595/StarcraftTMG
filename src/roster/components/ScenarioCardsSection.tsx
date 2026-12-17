@@ -15,6 +15,7 @@ import { useRosterStore } from '../RosterContext'
 import { Modal } from './Modal'
 import { BattlefieldCardView, BattlefieldMap, MissionCardView, MissionStats } from './ScenarioViews'
 import { ScenarioIcon } from './scenarioIcons'
+import { isUnreleasedWave } from '../../components/card/WaveBadge'
 
 export type ScenarioKind = 'mission' | 'battlefield'
 
@@ -105,7 +106,7 @@ export function ScenarioPickList({
                   <span className="scenario-pick-name">
                     <ScenarioIcon kind={kind} id={c.id} scale={scale} />
                     {c.name}
-                    {c.wave > 1 && <span className="scenario-wave-badge">Wave {c.wave}</span>}
+                    {isUnreleasedWave(c.wave) && <span className="scenario-wave-badge">Wave {c.wave}</span>}
                   </span>
                   {kind === 'mission' ? (
                     <MissionStats card={findMissionCard(c.id)!} scale={scale} />
