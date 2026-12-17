@@ -345,9 +345,18 @@ export function SimulatorApp() {
   const phaseRef = useRef<string | null>(null)
 
   /* ───────── 라운드 시작: 테란의 끈기처럼 라운드 처음에 쓰는 능력 ───────── */
+  const roundAskedRef = useRef<string | null>(null)
   useEffect(() => {
+    if (!game) roundAskedRef.current = null
     if (!game || running || pending || gating || prompt || !needsRoundStart(game)) return
-    void run((h) => roundStart(h, game)).then((next) => commit(next))
+    // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
+    if (roundAskedRef.current === `${game.round}`) return
+    roundAskedRef.current = `${game.round}`
+    void run(async (h) => {
+      const next = await roundStart(h, game)
+      commit(next)
+      return next
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, running, pending, gating, prompt])
 
@@ -1655,9 +1664,11 @@ export function SimulatorApp() {
     const help = modeHelp() ?? phaseHelp()
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
+    // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
+    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein')
     panel = (
       <div className="sim-panel-body">
-        <DecisionCard
+        {!placing && <DecisionCard
           side={turnSide}
           focus={myTurn}
           who={sideName(turnSide)}
@@ -1713,7 +1724,7 @@ export function SimulatorApp() {
                 />
               ))
             : acts}
-        </DecisionCard>
+        </DecisionCard>}
         {myTurn && eligible.length === 0 && (
           <AutoPass
             key={`${g.round}-${g.phase}-${g.log.length}`}
@@ -1768,6 +1779,7 @@ export function SimulatorApp() {
             nextRot={currentRot()}
             onReset={() => setPreview(null)}
             onConfirm={confirmPlacement}
+            onCancel={() => { setMode(null); setPreview(null); setLeadId(null) }}
             leadHint={deployHint}
           />
         )}
@@ -1856,7 +1868,8 @@ export function SimulatorApp() {
                 </div>
               )
             })}
-          {panel}
+          {/* 라운드 시작 같은 질문이 떠 있는 동안에는 그 질문만 답하면 된다 (유닛 고르기는 답한 뒤에). 공격·돌격 중 반응은 진행 창을 그대로 둔다 */}
+          {!(prompt && !pending) && panel}
         </div>
         {paying && (
           <PayPicker
@@ -1934,6 +1947,8 @@ function PlacementSteps(props: {
   nextRot: number
   onReset: () => void
   onConfirm: () => void
+  /** 이 행동을 그만두고 '무엇을 할까요?'로 돌아간다 */
+  onCancel?: () => void
   /** 전개 경로에 따른 1단계 안내 */
   leadHint?: { ko: string; en: string }
 }) {
@@ -1957,6 +1972,13 @@ function PlacementSteps(props: {
             <RuleRefButton num="8.5.3">8.5.3</RuleRefButton>
           </li>
         </ol>
+        {props.onCancel && (
+          <div className="sim-row">
+            <button type="button" className="btn" onClick={props.onCancel}>
+              {t('취소', 'Cancel')}
+            </button>
+          </div>
+        )}
       </div>
     )
   return (
@@ -2046,6 +2068,11 @@ function PlacementSteps(props: {
         {!step1 && (
           <button type="button" className="btn" onClick={props.onReset}>
             {t('처음부터', 'Start over')}
+          </button>
+        )}
+        {props.onCancel && (
+          <button type="button" className="btn" onClick={props.onCancel}>
+            {t('취소', 'Cancel')}
           </button>
         )}
       </div>
