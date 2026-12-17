@@ -233,18 +233,22 @@ function lWall(x: number, y: number, lx: number, ly: number): Pt[] {
     { x, y: y + ly },
   ]
 }
-function blob(cx: number, cy: number, rx: number, ry: number): Pt[] {
-  return Array.from({ length: 8 }, (_, k) => {
-    const a = (k / 8) * Math.PI * 2
-    const f = k % 2 ? 0.85 : 1
-    return { x: cx + Math.cos(a) * rx * f, y: cy + Math.sin(a) * ry * f }
-  })
+/** 부쉬: 3″×1″ 직사각형 두 개를 X자로 겹친 모양 (테두리 12점) */
+function bushX(cx: number, cy: number, len = 3, wid = 1): Pt[] {
+  const L = len / 2
+  const W = wid / 2
+  const plus: [number, number][] = [
+    [L, W], [W, W], [W, L], [-W, L], [-W, W], [-L, W],
+    [-L, -W], [-W, -W], [-W, -L], [W, -L], [W, -W], [L, -W],
+  ]
+  const c = Math.SQRT1_2
+  return plus.map(([x, y]) => ({ x: cx + (x - y) * c, y: cy + (x + y) * c }))
 }
 
 /**
  * 기본 지형 배치: 판 가운데를 기준으로 점대칭 (양쪽이 공평하게).
  * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3),
- * 보급 상자 2″×2″ (크기 1), 부쉬 약 4″×3″ (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
+ * 보급 상자 2″×2″ (크기 1), 부쉬 3″×1″ 두 개를 X자로 겹침 (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
  */
 export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], seed = 7): Terrain[] {
   const { w, h } = board
@@ -255,7 +259,7 @@ export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], s
     (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x - 3, y - 2.5, 6, 5) }),
     (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x + 3, y + 2.5, -6, -5) }),
     (x, y) => ({ kind: 'wall', size: 2, poly: rect(x - 3, y - 0.5, 6, 1) }),
-    (x, y) => ({ kind: 'grass', size: 2, poly: blob(x, y, 2.2, 1.6) }),
+    (x, y) => ({ kind: 'grass', size: 2, poly: bushX(x, y) }),
     (x, y) => ({ kind: 'crates', size: 1, poly: rect(x - 1, y - 1, 2, 2) }),
   ]
   const rot = (p: Pt): Pt => ({ x: w - p.x, y: h - p.y })

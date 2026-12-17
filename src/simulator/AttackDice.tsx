@@ -186,6 +186,11 @@ export function AttackDice({
   const [view, setView] = useState(0)
   /** 방금 넘어온 단계만 주사위를 굴리는 모습을 보여 준다 */
   const [fresh, setFresh] = useState(0)
+  const [why, setWhy] = useState(() => localStorage.getItem('sim-dice-why') === '1')
+  const toggleWhy = () => {
+    localStorage.setItem('sim-dice-why', why ? '0' : '1')
+    setWhy(!why)
+  }
   const still = view !== fresh
   const show = (s: Step) => steps[view] === s
   const actionsRef = useRef<HTMLDivElement>(null)
@@ -391,10 +396,13 @@ export function AttackDice({
   const killedAll = roll.removed >= target.models.length
 
   return (
-    <div className="sim-dice">
+    <div className={`sim-dice${why ? ' show-why' : ''}`}>
       <div className="sim-dice-title">
         <span className={`sim-side-dot sim-side-${attacker.side}`} />
         {name(attacker)} {weaponName} → {name(target)}
+        <button type="button" className={`sim-why-btn${why ? ' on' : ''}`} onClick={toggleWhy} aria-pressed={why}>
+          {t('설명', 'Why')}
+        </button>
       </div>
       {roll.kind === 'impact' && roll.impact && (
         <p className="sim-dice-note">
@@ -579,7 +587,7 @@ export function AttackDice({
               {t(`강인함(${roll.toughIdx.length}): 실패한 방어 주사위 ${roll.toughIdx.length}개를 성공으로 쳐요.`, `TOUGH (${roll.toughIdx.length}): ${roll.toughIdx.length} failed Armour dice count as saves.`)}
             </p>
           ) : null}
-          {!roll.defDice.length && <p className="sim-dice-note">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
+          {!roll.defDice.length && <p className="sim-dice-note keep">{t('굴릴 방어 주사위가 없어요.', 'No Armour dice to roll.')}</p>}
           <p className={`sim-dice-sum ${still ? '' : 'sim-reveal'}`}>
             {t(`막음 ${saved.length} · 못 막음 ${unsaved.length}`, `${saved.length} saved · ${unsaved.length} failed`)}
             {surgedDice.length > 0 && t(` · 따로 빼 둔 피해 ${surgedDice.length}`, ` · ${surgedDice.length} set aside`)}

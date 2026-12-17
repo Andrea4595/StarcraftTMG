@@ -424,6 +424,11 @@
   font-weight: 700;
   color: var(--text-h);
   margin-bottom: 2px;
+  cursor: pointer;
+}
+
+.sim-log[open] .sim-log-head {
+  margin-bottom: 4px;
 }
 
 .sim-log-line {
@@ -679,6 +684,27 @@
   font-weight: 700;
   color: var(--text-h);
   font-size: 14.5px;
+}
+
+.sim-dice:not(.show-why) .sim-dice-note:not(.keep) {
+  display: none;
+}
+
+.sim-why-btn {
+  margin-left: auto;
+  flex: none;
+  font-size: 11.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sim-why-btn.on {
+  background: var(--accent-bg, rgba(120, 140, 255, 0.15));
+  color: var(--text-h);
 }
 
 .sim-dice-note {
@@ -1928,4 +1954,14 @@
   justify-content: flex-end;
   gap: 6px;
   margin-top: 10px;
+}
+
+.sim-more-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: inherit;
+  color: var(--accent, #7c8cff);
+  text-decoration: underline;
+  cursor: pointer;
 }
