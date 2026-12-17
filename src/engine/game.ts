@@ -53,20 +53,40 @@ export interface UnitSetup {
   upgrades?: { ability: Ability; forId?: string; perModel?: boolean; count?: number }[]
 }
 
-/** 업그레이드를 반영한 카드: FOR 대상은 바꿔 끼우고 나머지는 덧붙인다 */
-function withUpgrades(card: UnitCard, upgrades: UnitSetup['upgrades'] = []): { card: UnitCard; weaponModels?: Record<string, number> } {
+/** 업그레이드를 반영한 카드: FOR 대상은 바꿔 끼우고 나머지는 덧붙인다.
+ * 전문가 무기 (9.1.7)는 모형 하나만 든다: 앞에서부터 차례로 한 모형씩 맡기고, FOR면 그 모형만 원래 무기를 내려놓는다 */
+function withUpgrades(
+  card: UnitCard,
+  upgrades: UnitSetup['upgrades'] = [],
+): { card: UnitCard; weaponModels?: Record<string, number>; specialists?: Record<string, number>; swappedOut?: Record<string, number[]> } {
   if (!upgrades.length) return { card }
   let abilities = [...card.abilities]
   const weaponModels: Record<string, number> = {}
+  /** 무기 id → 맡은 모형 순번 (0부터) */
+  const specialists: Record<string, number> = {}
+  /** 원래 무기 id → 그 무기를 내려놓은 모형 순번 */
+  const swapped: Record<string, number[]> = {}
+  let nextSpecialist = 0
   for (const u of upgrades) {
-    if (u.perModel) {
+    const specialist = u.ability.kind === 'weapon' && u.ability.stat.keyword.some((k) => k.name === 'SPECIALIST')
+    if (specialist) {
+      const slot = nextSpecialist++
+      abilities.push(u.ability)
+      specialists[u.ability.id] = slot
+      if (u.forId && abilities.some((a) => a.id === u.forId)) (swapped[u.forId] ??= []).push(slot)
+    } else if (u.perModel) {
       abilities.push(u.ability)
       weaponModels[u.ability.id] = u.count ?? 1
     } else if (u.forId && abilities.some((a) => a.id === u.forId)) {
       abilities = abilities.map((a) => (a.id === u.forId ? u.ability : a))
     } else abilities.push(u.ability)
   }
-  return { card: { ...card, abilities }, weaponModels: Object.keys(weaponModels).length ? weaponModels : undefined }
+  return {
+    card: { ...card, abilities },
+    weaponModels: Object.keys(weaponModels).length ? weaponModels : undefined,
+    specialists: Object.keys(specialists).length ? specialists : undefined,
+    swappedOut: Object.keys(swapped).length ? swapped : undefined,
+  }
 }
 
 let modelSeq = 1
@@ -74,16 +94,21 @@ let modelSeq = 1
 export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<Record<Side, TacticalCard[]>>): Game {
   const count: Record<string, number> = {}
   const units: Unit[] = setup.map(({ side, card: baseCard, models, upgrades }) => {
-    const { card, weaponModels } = withUpgrades(baseCard, upgrades)
+    const { card, weaponModels, specialists: specSlots, swappedOut: swapSlots } = withUpgrades(baseCard, upgrades)
     const key = `${side}-${card.id}`
     count[key] = (count[key] ?? 0) + 1
+    const modelList = Array.from({ length: models }, () => ({ id: modelSeq++, x: 0, y: 0, rot: facingOf(side) }))
+    // 전문가 무기를 맡은 모형 순번 → 모형 id
+    const idAt = (slot: number) => modelList[Math.min(slot, modelList.length - 1)].id
+    const specialists = specSlots && Object.fromEntries(Object.entries(specSlots).map(([w, slot]) => [w, idAt(slot)]))
+    const swappedOut = swapSlots && Object.fromEntries(Object.entries(swapSlots).map(([w, slots]) => [w, slots.map(idAt)]))
     const unit: Unit = {
       uid: count[key] > 1 ? `${key}-${count[key]}` : key,
       side,
       card,
       r: baseRadius(card),
       base: baseOf(card),
-      models: Array.from({ length: models }, () => ({ id: modelSeq++, x: 0, y: 0, rot: facingOf(side) })),
+      models: modelList,
       onField: false,
       activated: false,
       damage: 0,
@@ -91,6 +116,8 @@ export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<
       disengaged: false,
       shielded: card.stat.shld !== null && card.stat.shld > 0,
       weaponModels,
+      specialists,
+      swappedOut,
       maxModels: models,
     }
     unit.roundStartSupply = currentSupply(unit)

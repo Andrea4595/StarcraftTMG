@@ -592,8 +592,9 @@ describe('무기 키워드·보호막·업그레이드 (11장)', () => {
     expect(rangedTargetProblem(g, getUnit(g, 'A-Marauder'), getUnit(g, 'B-Zergling'), kwWeapon([]))).not.toBeNull()
     expect(rangedTargetProblem(g, getUnit(g, 'A-Marauder'), getUnit(g, 'B-Zergling'), kwWeapon([{ name: 'PINPOINT' }]))).toBeNull()
   })
-  it('로스터 업그레이드: FOR 무기를 바꿔 끼운다', () => {
-    const up = marine.upgrades.find((u) => u.forId && u.ability.kind === 'weapon')
+  it('로스터 업그레이드: FOR 무기를 바꿔 끼운다 (전문가 무기 아닌 것)', () => {
+    const up = marine.upgrades.find((u) => u.forId && u.ability.kind === 'weapon' && !u.ability.stat.keyword.some((k) => k.name === 'SPECIALIST'))
+    expect(up).toBeTruthy()
     if (!up) return
     const g = newGame(config, [{ side: 'A', card: marine, models: 4, upgrades: [{ ability: up.ability, forId: up.forId }] }])
     const ids = getUnit(g, 'A-Marine').card.abilities.map((a) => a.id)
