@@ -34,6 +34,7 @@ export function UnitConfigureView({
       <UnitCardView
         unit={unit}
         resourceLabel={resourceLabel}
+        hideName
         upgradeToggle={{
           squadTierIndex: entry.squadTierIndex,
           activeIndexes: entry.upgradeIndexes,

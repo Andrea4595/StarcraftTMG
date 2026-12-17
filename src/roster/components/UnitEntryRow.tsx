@@ -1,4 +1,5 @@
 import type { Ability, RaceData, Roster, RosterUnitEntry, UnitCard } from '../../types'
+import { Search } from 'lucide-react'
 import { useRosterStore } from '../RosterContext'
 import {
   FIRE_LABEL,
@@ -42,7 +43,7 @@ export function UnitEntryRow({
   roster: Roster
   unit: UnitCard
   entry: RosterUnitEntry
-  /** 이 유닛의 상세 정보를 모달로 띄운다. '유닛 상세' 버튼을 누르면 호출된다 */
+  /** 이 유닛의 상세 정보를 모달로 띄운다. 유닛 이름이나 그 왼쪽 돋보기를 누르면 호출된다 */
   onShowDetail: () => void
   onSelectAbility: (ref: AbilitySelectionRef) => void
   /**
@@ -109,11 +110,27 @@ export function UnitEntryRow({
 
   return (
     <div
-      className={`roster-entry ${factionMismatch ? 'roster-entry-faction-mismatch' : ''} ${!interactive && entry.dead ? 'roster-entry-dead' : ''}`}
+      className={`roster-entry ${interactive ? '' : 'roster-entry-play'} ${factionMismatch ? 'roster-entry-faction-mismatch' : ''} ${!interactive && entry.dead ? 'roster-entry-dead' : ''}`}
     >
       <div className="roster-entry-header">
         <div className="roster-entry-title">
-          <span className="roster-entry-name">{localize(unit.name)}</span>
+          {/* 편집 화면: 이름 왼쪽 돋보기(또는 이름)를 누르면 유닛 상세. 게임 화면 창은 제목에 이름이 있어 여기서는 뺀다 */}
+          {interactive && (
+            <>
+              <button
+                type="button"
+                className="roster-entry-detail-icon-btn"
+                onClick={onShowDetail}
+                aria-label={t('유닛 상세', 'Unit details')}
+                title={t('유닛 상세', 'Unit details')}
+              >
+                <Search size={15} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+              <button type="button" className="roster-entry-name roster-entry-name-btn" onClick={onShowDetail}>
+                {localize(unit.name)}
+              </button>
+            </>
+          )}
           {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
           <WaveBadge wave={unit.wave} />
           {changed && <CardChangedBadge />}
@@ -125,6 +142,16 @@ export function UnitEntryRow({
         <div className="roster-entry-meta">
           <StatBoxes unit={unit} />
         </div>
+        {/* 비용은 편집 화면에서만, 제거 버튼 왼쪽에 오른쪽 정렬 (게임 중에는 필요 없다). 소환 유닛은 비용 대신 출처 */}
+        {interactive && (
+          <span className="roster-entry-header-cost">
+            {summonSource ? (
+              <span className="roster-entry-summon-source">{summonSource}</span>
+            ) : (
+              <span className="roster-entry-cost">{cost}</span>
+            )}
+          </span>
+        )}
         {interactive && !entry.summonedBy && (
           <button
             type="button"
@@ -184,19 +211,6 @@ export function UnitEntryRow({
           />
         </div>
       )}
-
-      <div className="roster-entry-footer">
-        {summonSource ? (
-          <span className="roster-entry-summon-source">{summonSource}</span>
-        ) : (
-          <span className="roster-entry-cost">{cost}</span>
-        )}
-        <div className="roster-entry-footer-right">
-          <button type="button" className="roster-entry-detail-btn" onClick={onShowDetail}>
-            {t('유닛 상세', 'Unit details')}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }

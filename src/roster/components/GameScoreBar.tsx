@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { showTopToast } from '../../components/TopToast'
+import { josa } from '../../korean'
 import type { GameResult, GameScore, RaceData, Roster, RoundPoints, RoundScore } from '../../types'
 import { GameEndModal } from './GameEndModal'
 import { RoundGuideModal } from './RoundGuideModal'
@@ -126,6 +128,48 @@ function ScoreModal({
   const suggestedResult: GameResult =
     totals.me.total > totals.opponent.total ? 'win' : totals.me.total < totals.opponent.total ? 'loss' : 'draw'
 
+  /** 다음 라운드로 넘어갈 때 그 라운드에 할 일(주도권, 마지막 라운드)을 화면 위쪽 알림으로 알린다 */
+  const announceRoundStart = (round: number) => {
+    const me = totals.me.total
+    const op = totals.opponent.total
+    const initiative =
+      me === op
+        ? t('승점이 같아 굴림 대결로 선공 마커를 가져갈 플레이어를 정해요.', 'Tied on VPs: roll off for the First Player Marker.')
+        : t(
+            `승점이 적은 ${me < op ? '내가' : '상대가'} 선공 마커를 가져가요.`,
+            `${me < op ? 'You have' : 'Your opponent has'} fewer VPs and takes the First Player Marker.`,
+          )
+    const final = length !== undefined && round >= length
+    showTopToast({
+      key: 'round-start',
+      lines: [
+        final ? t(`${round}라운드 (마지막 라운드)`, `Round ${round} (final round)`) : t(`${round}라운드 시작`, `Round ${round} begins`),
+        initiative,
+        ...(final ? [t('이 라운드가 끝나면 승점이 높은 플레이어가 이겨요.', 'After this round, the player with more VPs wins.')] : []),
+      ],
+    })
+  }
+
+  // 특수 승리 조건을 막 채웠으면 알린다 (창 안의 줄은 그대로 남는다)
+  const wasSpecialWin = useRef(specialWinReached)
+  useEffect(() => {
+    if (specialWinReached && !wasSpecialWin.current) {
+      showTopToast({
+        key: 'special-win',
+        tone: 'warn',
+        lines: [
+          t('특수 승리 조건 충족', 'Special winning condition met'),
+          t(
+            `${totals.me.total > totals.opponent.total ? '내가' : '상대가'} 승점 ${diff}점 차로 앞서 게임이 즉시 끝나요.`,
+            `${totals.me.total > totals.opponent.total ? 'You lead' : 'Your opponent leads'} by ${diff} VPs; the game ends at once.`,
+          ),
+        ],
+      })
+    }
+    wasSpecialWin.current = specialWinReached
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [specialWinReached])
+
   const players: { key: keyof RoundScore; name: string; color?: PlayerColor }[] = [
     { key: 'me', name: t('나', 'You'), color: myColor },
     { key: 'opponent', name: t('상대', 'Opponent'), color: opponentColor },
@@ -154,7 +198,11 @@ function ScoreModal({
               <button
                 type="button"
                 className="btn scenario-draft-next"
-                onClick={() => save({ ...score, round: score.round + 1 })}
+                onClick={() => {
+                  const next = score.round + 1
+                  save({ ...score, round: next })
+                  announceRoundStart(next)
+                }}
               >
                 {t('다음 라운드', 'Next round')}
               </button>
@@ -188,9 +236,9 @@ function ScoreModal({
         })}
       </div>
 
-      <div className="game-score-note">
-        {side ? (
-          limit === null ? (
+      {side && (
+        <div className="game-score-note">
+          {limit === null ? (
             <>
               <strong>{t('최종 라운드', 'Final round')}</strong>
               {t(': 보급품 한도가 무제한입니다.', ': Supply Limit is unlimited.')}
@@ -213,16 +261,9 @@ function ScoreModal({
                 </div>
               )}
             </>
-          )
-        ) : (
-          <span className="game-score-note-sub">
-            {t(
-              '임무를 정하면 게임 길이와 보급품 한도도 함께 보여 줍니다.',
-              'Choose a mission to also see the game length and Supply Limit.',
-            )}
-          </span>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       <div className="game-score-section">
         <div className="game-score-section-title">{t(`${score.round}라운드에 얻은 승점`, `VPs scored in round ${score.round}`)}</div>
@@ -267,46 +308,27 @@ function ScoreModal({
             </div>
           ))}
         </div>
-        <ul className="game-score-notes">
-          {specialWinReached ? (
-            <li className="game-score-warn">
-              {t(
-                `특수 승리 조건 충족: ${totals.me.total > totals.opponent.total ? '내가' : '상대가'} 승점 ${diff}점 차로 앞서 게임이 즉시 종료됩니다.`,
-                `Special winning condition met: ${totals.me.total > totals.opponent.total ? 'you lead' : 'opponent leads'} by ${diff} VPs, the game ends immediately.`,
-              )}
-            </li>
-          ) : (
-            lead !== null && (
-              <li>
+        {(specialWinReached || lead !== null) && (
+          <ul className="game-score-notes">
+            {specialWinReached ? (
+              <li className="game-score-warn">
                 {t(
-                  `특수 승리 조건: 승점 ${lead}점 이상 차이로 앞서면 즉시 승리 (지금 ${diff}점 차)`,
-                  `Special winning condition: lead by ${lead}+ VPs to win at once (now ${diff})`,
+                  `특수 승리 조건 충족: ${totals.me.total > totals.opponent.total ? '내가' : '상대가'} 승점 ${diff}점 차로 앞서 게임이 즉시 종료됩니다.`,
+                  `Special winning condition met: ${totals.me.total > totals.opponent.total ? 'you lead' : 'opponent leads'} by ${diff} VPs, the game ends immediately.`,
                 )}
               </li>
-            )
-          )}
-          {!specialWinReached && (
-            <li>
-              {totals.me.total === totals.opponent.total
-                ? t(
-                    '주도권: 승점이 같으면 굴림 대결로 선공 마커를 가져갈 플레이어를 정합니다.',
-                    'Initiative: tied on VPs, so roll off for the First Player Marker.',
-                  )
-                : t(
-                    `주도권: 승점이 적은 ${totals.me.total < totals.opponent.total ? '내가' : '상대가'} 선공 마커를 가져갑니다.`,
-                    `Initiative: ${totals.me.total < totals.opponent.total ? 'you have' : 'your opponent has'} fewer VPs and takes the First Player Marker.`,
+            ) : (
+              lead !== null && (
+                <li>
+                  {t(
+                    `특수 승리 조건: 승점 ${lead}점 이상 차이로 앞서면 즉시 승리 (지금 ${diff}점 차)`,
+                    `Special winning condition: lead by ${lead}+ VPs to win at once (now ${diff})`,
                   )}
-            </li>
-          )}
-          {isFinalRound && !specialWinReached && (
-            <li>
-              {t(
-                '이 라운드가 끝나면 게임이 끝납니다. 승점이 높은 플레이어가 승리합니다.',
-                'The game ends after this round. The player with more VPs wins.',
-              )}
-            </li>
-          )}
-        </ul>
+                </li>
+              )
+            )}
+          </ul>
+        )}
       </div>
     </Modal>
   )
@@ -329,6 +351,27 @@ export function GameScoreBar({ races, race, roster }: { races: RaceData[]; race:
   const opponentColor = myColor && (myColor === 'red' ? 'blue' : 'red')
   const totals = gameScoreTotals(score)
 
+  // 유닛을 전개해 보급품 한도를 막 넘었으면 그 순간 알린다 (막대의 보급품 한도 칸은 계속 빨갛게 남는다)
+  const deployed = deployedSupply(race, roster)
+  const wasOver = useRef(over)
+  useEffect(() => {
+    if (over && !wasOver.current && typeof limit === 'number') {
+      showTopToast({
+        key: 'supply-over',
+        tone: 'warn',
+        lines: [
+          t(`보급품 한도 초과: 인구수 ${deployed} / ${limit}`, `Over the Supply Limit: ${deployed} / ${limit}`),
+          t(
+            `${score.round}라운드에는 전장의 인구수 합이 ${josa(String(limit), '을/를')} 넘을 수 없어요.`,
+            `In round ${score.round}, deployed Supply can't exceed ${limit}.`,
+          ),
+        ],
+      })
+    }
+    wasOver.current = over
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over])
+
   return (
     <>
       <div className="game-score-row">
@@ -350,9 +393,7 @@ export function GameScoreBar({ races, race, roster }: { races: RaceData[]; race:
             <span className="game-score-bar-label">{t('승점', 'VP')}</span>
             <span className={`game-score-bar-value ${myColor ? `game-score-vp-${myColor}` : ''}`}>{totals.me.total}</span>
             <span className="game-score-bar-sep">:</span>
-            <span className={`game-score-bar-value ${opponentColor ? `game-score-vp-${opponentColor}` : ''}`}>
-              {totals.opponent.total}
-            </span>
+            <span className={`game-score-bar-value ${opponentColor ? `game-score-vp-${opponentColor}` : ''}`}>{totals.opponent.total}</span>
           </span>
         </button>
         {/* 라운드의 단계마다 확인할 것을 보여 주는 안내 창 (정보만, 게임 상태는 바꾸지 않는다) */}

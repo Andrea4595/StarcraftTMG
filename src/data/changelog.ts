@@ -19,6 +19,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-18',
+    items: [
+      { ko: '알림을 화면 위쪽 한 가지 모양으로 통일: 마우스를 올리면 멈추고 ×로 닫음 (로스터 삭제 되돌리기도 위쪽으로)', en: 'Notices now share one style at the top: hover to pause, × to close (roster delete Undo moved up too)' },
+      { ko: '카드 업데이트 안내는 로스터 위 상자 대신 열 때 한 번 알림으로 (카드의 \'업데이트\' 표시는 그대로)', en: "Card update notes now show once as a notice when you open the roster, instead of a box (the 'Updated' marks stay)" },
+      { ko: '유닛·전술 카드 선택 창에서 회색 +를 누르면 왜 못 넣는지 알려 줌', en: "Tapping a greyed-out + in the unit or tactical card picker now tells you why" },
+      { ko: '로스터의 유닛 카드: 이름 왼쪽 돋보기(또는 이름)를 누르면 유닛 상세, 비용은 오른쪽 ✕ 옆으로 (아래 \'유닛 상세\' 줄은 뺌)', en: "Unit cards: tap the magnifier (or the name) for unit details; cost moved right next to ✕ (the 'Unit details' row is gone)" },
+      { ko: '유닛 상세 창과 게임 중 유닛 창: 겹치던 이름과 상자 한 겹을 빼서 더 넓게', en: 'Unit detail and in-game unit windows: dropped the repeated name and one box layer for more room' },
+      { ko: '광물·가스 게이지: 칸을 누르면 말풍선으로 이름과 비용', en: 'Mineral/Gas gauges: tap a block to see its name and cost in a bubble' },
+      { ko: '간소화 로스터와 시뮬레이터 시작 화면의 업그레이드를 낮은 녹색 버블로', en: 'Upgrades in the simple roster and the simulator start screen are now slim green bubbles' },
+      { ko: '빈 메모는 \'+ 메모\' 버튼으로 접고, 게임 화면의 \'전체 갱신\'은 소모한 카드가 있을 때만', en: "Empty notes fold into a '+ Note' button, and 'Refresh all' shows only when cards are spent" },
+      { ko: '라운드·승점 창의 고정 안내문을 줄이고, 다음 라운드·보급품 한도 초과·특수 승리 조건 충족 때 알림으로 알려 줌', en: 'Fewer fixed hints in the Round & VP window; notices pop up on next round, going over the Supply Limit, or meeting the special winning condition' },
+    ],
+  },
+  {
     date: '2026-12-17',
     items: [
       { ko: '굴림 대결(주사위 창·게임 준비)을 규칙서 3.2대로 각자 2D6을 굴려 합으로 비교', en: 'Roll-offs (dice window and game setup) now roll 2D6 each and compare totals, per rulebook 3.2' },

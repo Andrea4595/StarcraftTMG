@@ -5,12 +5,14 @@ import '../roster/roster.css'
 import '../components/card/card.css'
 import './simulator.css'
 import { LangProvider } from '../LangContext'
+import { TopToastHost } from '../components/TopToast'
 import { SimulatorApp } from './SimulatorApp'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LangProvider>
       <SimulatorApp />
+      <TopToastHost />
     </LangProvider>
   </StrictMode>,
 )

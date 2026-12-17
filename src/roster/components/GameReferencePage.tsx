@@ -28,7 +28,7 @@ const RESTORE_ARM_MS = 3000
 
 /**
  * 소모 처리한 카드를 한 번에 되돌리는 버튼. 실수로 누르지 않도록 두 번 눌러야 실행된다: 첫 번째 누름에서 문구가
- * 바뀌고, RESTORE_ARM_MS 안에 한 번 더 누르면 복구한다. 소모한 카드가 없으면 비활성
+ * 바뀌고, RESTORE_ARM_MS 안에 한 번 더 누르면 복구한다. 소모한 카드가 없으면 아예 보이지 않는다
  */
 function RestoreAllButton({ roster, consumedCount }: { roster: Roster; consumedCount: number }) {
   const store = useRosterStore()
@@ -186,7 +186,8 @@ function GameReferencePane({
             <span className="game-ref-section-title-text">{t('전술 카드', 'Tactical Cards')}</span>
             <span className="game-ref-area-header-right">
               <ResourceSummary race={race} roster={roster} />
-              <RestoreAllButton roster={roster} consumedCount={consumedCount} />
+              {/* 소모한 카드가 있을 때만 (없으면 누를 일이 없다) */}
+              {consumedCount > 0 && <RestoreAllButton roster={roster} consumedCount={consumedCount} />}
             </span>
           </div>
           <CardButtonGrid race={race} roster={roster} onOpen={setOpened} />

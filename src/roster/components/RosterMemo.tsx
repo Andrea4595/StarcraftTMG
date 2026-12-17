@@ -70,15 +70,36 @@ function MemoTextArea({ roster, autoFocus }: { roster: Roster; autoFocus?: boole
   )
 }
 
-/** 로스터 편집 화면 맨 아래의 메모 칸 */
+/**
+ * 로스터 편집 화면 맨 아래의 메모 칸. 메모가 비어 있으면 큰 입력칸 대신 '+ 메모' 버튼만 두고,
+ * 누르면 입력칸을 펼쳐 바로 쓸 수 있게 한다. 다 지우고 칸을 벗어나면 다시 버튼으로 접힌다
+ */
 export function RosterMemoSection({ roster }: { roster: Roster }) {
   const t = useT()
+  const hasMemo = (roster.memo ?? '').trim() !== ''
+  const [editing, setEditing] = useState(false)
+  // 다른 로스터로 바뀌면 접은 상태부터
+  useEffect(() => setEditing(false), [roster.id])
+  const open = hasMemo || editing
   return (
     <div className="roster-memo-section">
       <div className="roster-section-title-row roster-memo-divider">
         <span className="roster-section-title">{t('메모', 'Notes')}</span>
+        {!open && (
+          <button type="button" className="btn roster-memo-add-btn" onClick={() => setEditing(true)}>
+            {t('+ 메모', '+ Note')}
+          </button>
+        )}
       </div>
-      <MemoTextArea key={roster.id} roster={roster} />
+      {open && (
+        <div
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setEditing(false)
+          }}
+        >
+          <MemoTextArea key={roster.id} roster={roster} autoFocus={editing && !hasMemo} />
+        </div>
+      )}
     </div>
   )
 }

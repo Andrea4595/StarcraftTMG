@@ -1,3 +1,4 @@
+import { TopToastHost } from './components/TopToast'
 import type { RaceData } from './types'
 import { terran } from './data/terran'
 import { zerg } from './data/zerg'
@@ -26,6 +27,7 @@ function App() {
         </RosterProvider>
       </AuthProvider>
       <LangToggleBar />
+      <TopToastHost />
     </LangProvider>
   )
 }

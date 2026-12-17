@@ -469,30 +469,6 @@ button.xp-chip:focus-visible {
   padding-bottom: 68px;
 }
 
-/* 유닛 카드 우측 하단의 유닛 상세 모달 여는 버튼. 카드 전체를 눌러도 같은 모달이 뜨지만,
-   이 버튼이 그 상호작용을 눈에 띄게 알려준다 */
-.roster-entry-detail-btn {
-  flex: 0 0 auto;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--text-dim, var(--text));
-  padding: 0 8px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.roster-entry-detail-btn:hover {
-  border-color: var(--accent, var(--border));
-  color: var(--accent, var(--text));
-}
-
 /* 팩션/택티컬 카드 칩: 상세 정보를 보기 위해 클릭 가능한 상태 */
 .roster-tactical-chip-clickable {
   cursor: pointer;
@@ -924,8 +900,8 @@ button.roster-slot-pill:hover {
 */
 .roster-entry-header {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: 'name meta remove';
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-areas: 'name meta cost remove';
   align-items: center;
   gap: 10px;
 }
@@ -942,6 +918,57 @@ button.roster-slot-pill:hover {
 .roster-entry-name {
   font-size: 17px;
   font-weight: 700;
+}
+
+/* 편집 화면의 유닛 이름: 누르면 유닛 상세 (왼쪽 돋보기 버튼과 같은 일) */
+.roster-entry-name-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 이름 왼쪽의 돋보기: 유닛 상세를 연다 */
+.roster-entry-detail-icon-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: -2px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.roster-entry-detail-icon-btn:hover,
+.roster-entry-detail-icon-btn:focus-visible {
+  border-color: var(--accent);
+}
+
+/* 유닛 비용: 제거 버튼 바로 왼쪽에 오른쪽 정렬 */
+.roster-entry-header-cost {
+  grid-area: cost;
+  justify-self: end;
+}
+
+.roster-entry-header-cost .roster-entry-cost {
+  font-size: 14px;
+}
+
+/* 게임 화면 유닛 창: 창이 이미 상자라 유닛 카드 테두리를 없애 상자를 한 겹 줄인다 */
+.roster-entry.roster-entry-play {
+  border: none;
+  padding: 0;
 }
 
 .roster-entry-remove {
@@ -978,8 +1005,8 @@ button.roster-slot-pill:hover {
 */
 @media (max-width: 480px) {
   .roster-entry-header {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: 'name remove' 'meta meta';
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas: 'name cost remove' 'meta meta meta';
     row-gap: 6px;
   }
 
@@ -1154,27 +1181,12 @@ button.roster-slot-pill:hover {
   opacity: 0.7;
 }
 
-.roster-entry-footer {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 /* 유닛 태그(Armoured/Light/Ground 등). 예전엔 카드 하단에 따로 있었지만, 이름 옆이면 라벨 없이도
    무슨 목록인지 알 수 있어 이름 줄에 붙여 보여준다 */
 .roster-entry-tags {
   font-size: 11px;
   opacity: 0.75;
   min-width: 0;
-}
-
-.roster-entry-footer-right {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* 유닛에 투자된 미네랄 비용. 이 컴포넌트(UnitEntryRow)를 플레이 모드 화면도 그대로 재사용해
@@ -1603,7 +1615,8 @@ button.roster-slot-pill:hover {
   color: #062012;
 }
 
-.gallery-qty-btn:disabled {
+.gallery-qty-btn:disabled,
+.gallery-qty-btn[aria-disabled='true'] {
   background: var(--gc-border, var(--border));
   color: var(--gc-text-disabled, var(--text));
   cursor: not-allowed;
@@ -1790,6 +1803,74 @@ button.roster-slot-pill:hover {
   text-overflow: ellipsis;
 }
 
+.budget-gauge-segment {
+  cursor: pointer;
+}
+
+.budget-gauge-segment-open {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.8);
+}
+
+/* 칸을 눌렀을 때 그 위에 뜨는 말풍선. left와 같은 비율만큼 왼쪽으로 당겨서 양 끝 칸에서도 막대 밖으로 안 나간다.
+   꼬리도 같은 비율 자리에 두면 정확히 칸 가운데를 가리킨다 */
+.budget-gauge-track-wrap {
+  position: relative;
+}
+
+.budget-gauge-bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  transform: translateX(calc(-1 * var(--bubble-pct, 50%)));
+  z-index: 20;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: min(280px, 90vw);
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: budget-gauge-bubble-in 0.12s ease-out;
+}
+
+.budget-gauge-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: clamp(10px, var(--bubble-pct, 50%), calc(100% - 10px));
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
+  background: var(--code-bg);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+
+.budget-gauge-bubble-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.budget-gauge-bubble-cost {
+  color: var(--gauge-color);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes budget-gauge-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--bubble-pct, 50%))) translateY(4px);
+  }
+}
+
 .budget-gauge-cap-line {
   position: absolute;
   top: 0;
@@ -1917,6 +1998,16 @@ button.roster-slot-pill:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* 유닛 상세 창: 창이 이미 상자라 카드 테두리와 창 안쪽 여백을 없애 상자를 한 겹 줄이고 가로 폭을 넓힌다 */
+.modal-body > .unit-configure {
+  margin: calc(-1 * var(--modal-body-pad));
+}
+
+.unit-configure > .game-card {
+  border: none;
+  border-radius: 0;
 }
 
 /* 내보내기/플레이 모드/크레딧 버튼 묶음: 로스터 탭 목록의 오른쪽 끝에 붙인다.
@@ -2525,16 +2616,34 @@ button.roster-slot-pill:hover {
 .roster-export-simple-upgrades-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
+  margin-top: -2px;
   padding-left: 48px;
 }
 
+/* 고른 업그레이드: 녹색으로 채운 낮은 버블에 검은 글씨. 간소화 시트는 늘 어두운 배경이라 다크 값이 기본이고,
+   라이트 모드에서는 밝은 화면과 어울리게 조금 짙은 녹색을 쓴다 */
 .roster-export-upgrade-chip {
-  border: 1px solid #4ade80;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 10px;
-  color: #4ade80;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 18px;
+  /* line-height 1이면 한글 글리프가 위로 쏠려 보여서 위쪽 여백 1px로 눈에 보이는 가운데에 맞춘다 */
+  padding: 1px 8px 0;
+  border-radius: 999px;
+  background: #4ade80;
+  color: #06180d;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: light) {
+  .roster-export-upgrade-chip {
+    background: #22c55e;
+    color: #04130a;
+  }
 }
 
 /* 로스터 공유 링크 모달 */
@@ -2614,69 +2723,5 @@ button.roster-slot-pill:hover {
   .modal-footer .game-ref-consume-btn.game-ref-consume-wide-btn {
     min-height: 76px;
     font-size: 24px;
-  }
-}
-
-/* 고를 수 없는 등급 칸을 눌렀을 때 화면 위쪽에 잠깐 뜨는 안내 (SquadTierSelector, SquadTable 공용).
-   레이아웃 자리를 차지하지 않도록 fixed로 띄우고, 모달(z-index 100~) 안에서 눌러도 보이도록 그 위에 둔다 */
-.squad-tier-notice {
-  position: fixed;
-  /* left:50% + transform이면 쓸 수 있는 폭이 오른쪽 절반으로 줄어 글자가 잘린다 */
-  left: 0;
-  right: 0;
-  margin: 0 auto;
-  width: max-content;
-  max-width: min(520px, calc(100vw - 24px));
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  z-index: 999;
-  box-sizing: border-box;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--text-h);
-  background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 14px;
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  overflow: hidden;
-  isolation: isolate;
-  animation: squad-tier-notice-in 0.18s ease-out;
-}
-
-/* 남은 시간 게이지: 배경보다 살짝 밝은(라이트 모드는 살짝 어두운) 색이 왼쪽에서 오른쪽으로 차고, 다 차면 안내가 닫힌다 */
-.squad-tier-notice::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: color-mix(in srgb, var(--text-h) 9%, transparent);
-  transform-origin: left center;
-  animation: squad-tier-notice-gauge var(--notice-ms, 6000ms) linear forwards;
-}
-
-@keyframes squad-tier-notice-gauge {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-.squad-tier-notice-line {
-  margin: 0;
-}
-
-.squad-tier-notice-line + .squad-tier-notice-line {
-  margin-top: 4px;
-  color: var(--text);
-  font-size: 13px;
-}
-
-@keyframes squad-tier-notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
   }
 }
