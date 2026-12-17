@@ -29,7 +29,7 @@ import {
 } from './geometry'
 import { forceFieldBlocks } from './protoss'
 import { cardPressure } from './reactions'
-import { pathClear } from './terrain'
+import { alongRoute, pathClear, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasStatus, type ActiveOption } from './abilities'
@@ -203,16 +203,17 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
   if (unit.models.length < 2) return null
   const proj = (m: Model) => -Math.hypot(target.x - m.x, target.y - m.y)
   const front = [...unit.models].sort((a, b) => proj(b) - proj(a))[0]
-  const d = Math.hypot(target.x - front.x, target.y - front.y)
-  if (d < 0.01) return null
-  const ux = (target.x - front.x) / d
-  const uy = (target.y - front.y) / d
+  if (Math.hypot(target.x - front.x, target.y - front.y) < 0.01) return null
+  // 벽에 막히면 돌아가는 길을 따라 간다
+  const route = routeToward(game, unit, front, target)
+  const d = routeLength(route)
   const led: Unit = { ...unit, models: [front, ...unit.models.filter((m) => m.id !== front.id)] }
   const budget = { n: 3 }
   for (let s = Math.min(max, d); s > 0.2; s -= 0.5) {
-    const lead: Model = { ...front, x: front.x + ux * s, y: front.y + uy * s }
+    const { p, dir } = alongRoute(route, s)
+    const lead: Model = { ...front, x: p.x, y: p.y }
     if (!canTravel(game, led, front, lead, max, budget)) continue
-    const models = forwardFormation(game, led, lead, { x: ux, y: uy })
+    const models = forwardFormation(game, led, lead, dir)
     if (models && checkPlacement(game, led, models).ok) return models
   }
   return null
@@ -220,11 +221,13 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
 
 function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   const lead = unit.models[0]
-  const d = Math.hypot(target.x - lead.x, target.y - lead.y)
-  if (d < 0.01) return null
+  if (Math.hypot(target.x - lead.x, target.y - lead.y) < 0.01) return null
+  const route = routeToward(game, unit, lead, target)
+  const d = routeLength(route)
   const budget = { n: 3 }
   for (let s = Math.min(max, d); s > 0.2; s -= 0.25) {
-    const { dx, dy } = clampMove(unit, lead.x + ((target.x - lead.x) / d) * s, lead.y + ((target.y - lead.y) / d) * s, max)
+    const { p } = alongRoute(route, s)
+    const { dx, dy } = clampMove(unit, p.x, p.y, max)
     const models = translate(unit, dx, dy)
     // 지형은 돌아가야 하고 (8.5.3), 크기 2 이하는 역장을 못 지난다
     if (!canTravel(game, unit, lead, models[0], max, budget)) continue
