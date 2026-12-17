@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { Squad } from '../../types'
 import { useLang } from '../../LangContext'
@@ -43,7 +43,14 @@ export function useSquadTierNotice() {
       {lines !== null &&
         createPortal(
           // key로 다시 누를 때마다 등장 애니메이션을 새로 건다. 글 아무 데나 누르면 닫힌다
-          <div className="squad-tier-notice" role="status" key={seq} onClick={() => setLines(null)}>
+          // 배경이 왼쪽에서 오른쪽으로 차는 게이지(::before)로 남은 시간을 보여 준다. 다 차면 위 타이머가 닫는다
+          <div
+            className="squad-tier-notice"
+            role="status"
+            key={seq}
+            style={{ '--notice-ms': `${SQUAD_TIER_NOTICE_MS}ms` } as CSSProperties}
+            onClick={() => setLines(null)}
+          >
             {lines.map((line, li) => (
               <p className="squad-tier-notice-line" key={li}>
                 {splitRuleRefs(line).map((piece, pi) =>
