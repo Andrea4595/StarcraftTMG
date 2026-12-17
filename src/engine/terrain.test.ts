@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
 import { MISSION_CARDS } from '../data/scenario'
-import { checkMove, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
+import { checkMove, checkPlacement, linkClear, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const wall: Terrain = { id: 'w', kind: 'wall', size: 2, poly: [{ x: 6, y: 11.5 }, { x: 18, y: 11.5 }, { x: 18, y: 12.5 }, { x: 6, y: 12.5 }] }
@@ -60,5 +60,18 @@ describe('부쉬 (로스트 템플)', () => {
     const { defaultTerrain, polyDist } = await import('./terrain')
     const ts = defaultTerrain({ w: 54, h: 36 }, [{ x: 27, y: 18 }])
     for (const a of ts) for (const b of ts) if (a !== b) expect(Math.min(...a.poly.map((p) => polyDist(p, b.poly)))).toBeGreaterThan(3)
+  })
+})
+
+describe('대형 연결선 (4.4)', () => {
+  const thin: Terrain = { id: 't', kind: 'wall', size: 2, poly: [{ x: 6, y: 11.8 }, { x: 18, y: 11.8 }, { x: 18, y: 12.2 }, { x: 6, y: 12.2 }] }
+  it('벽 건너편 모형은 3″ 안이라도 대형이 아니다', () => {
+    const g = game([thin])
+    const m = getUnit(g, 'A-Marine')
+    const unit = { ...m, models: [m.models[0], { ...m.models[0], id: 999 }] }
+    const lead = { ...m.models[0], x: 12, y: 13.2 }
+    expect(checkPlacement(g, unit, [lead, { id: 999, x: 12, y: 10.8, rot: lead.rot }]).ok).toBe(false)
+    expect(checkPlacement(g, unit, [lead, { id: 999, x: 13.4, y: 13.2, rot: lead.rot }]).ok).toBe(true)
+    expect(linkClear(g, unit, lead, { id: 999, x: 12, y: 10.8, rot: lead.rot })).toBe(false)
   })
 })
