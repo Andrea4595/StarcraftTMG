@@ -18,6 +18,7 @@ import {
 import { currentSupply as currentSupplyOf, d6, getUnit, updateUnit, weaponCanTarget } from './game'
 import { placeBlast, placeFlamer, type TemplateShape } from './template'
 import { impactBonus } from './zerg'
+import { extraImpactDice, guardianShield } from './protoss'
 import { hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
@@ -93,7 +94,10 @@ export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, ba
 /** 돌격할 수 없는 이유. 할 수 있으면 null (8.7.7 1단계) */
 export function chargeProblem(game: Game, unit: Unit, target: Unit): { ko: string; en: string } | null {
   if (unit.disengaged) return { ko: '이번 라운드에 이탈해서 돌격할 수 없어요.', en: 'Disengaged this round: no Charge.' }
-  if (isEngaged(game, unit)) return { ko: '교전 중인 유닛은 돌격할 수 없어요.', en: 'An Engaged unit cannot Charge.' }
+  // 번개 질주: 두 번째 돌격은 교전 중이어도 되고, 처음 대상과는 다른 적에게
+  const dashing = hasFlag(unit, 'dashing')
+  if (dashing && hasFlag(unit, `dashFrom:${target.uid}`)) return { ko: '번개 질주: 처음 돌격한 적과 다른 적이어야 해요.', en: 'Lightning Dash: a different Enemy Unit.' }
+  if (!dashing && isEngaged(game, unit)) return { ko: '교전 중인 유닛은 돌격할 수 없어요.', en: 'An Engaged unit cannot Charge.' }
   if (!hasTag(unit, 'Ground') || !hasTag(target, 'Ground')) return { ko: '돌격은 지상 유닛끼리만 해요.', en: 'Only Ground units charge Ground units.' }
   if (!target.onField || !alive(target)) return { ko: '전장에 없어요.', en: 'Not on the battlefield.' }
   if (chargeNeed(game, unit, target, speedOf(unit, game) + 6) > speedOf(unit, game) + 6) return { ko: "속도 + 6 안에 닿는 길이 없어요 (모형은 돌아가야 해요).", en: "No path within Speed + 6 (models must go around)." }
@@ -294,7 +298,9 @@ export function rollAttack(
       template = { kind: 'FT', covered, shapes, spill: [...spill].map(([uid, n]) => ({ uid, n })) }
     }
   }
-  const normalDice = models * perModel - longRange + burst + templateDice
+  // 수호 방패: 4″ 안의 아군 감시자가 있으면 원거리 공격 주사위 1개 적게
+  const shield = kind === 'ranged' && guardianShield(game, target) ? 1 : 0
+  const normalDice = Math.max(0, models * perModel - longRange + burst + templateDice - shield)
   const hitDice = Array.from({ length: normalDice + longRange }, () => d6(rng))
   // 장거리 사격은 명중 -1 (명중 수치 +1)
   const longTarget = Math.min(6, hitTarget + 1)
@@ -370,7 +376,9 @@ export function rollImpact(
   const target = getUnit(game, targetId)
   // 은신한 유닛은 충격에 면역 (11장 HIDDEN)
   const models = impactImmune(game, target) ? 0 : meleeAttackers(game, attacker, target)
-  const hitDice = Array.from({ length: models * impact.x }, () => d6(rng))
+  const extra = extraImpactDice(game, attacker)
+  const perModel = impact.x + extra.perModel
+  const hitDice = Array.from({ length: models ? models * perModel + extra.flat : 0 }, () => d6(rng))
   // 충격 굴림 보정 (아드레날린 과부하, 무리 어미)
   const hitT = Math.max(2, impact.y - impactBonus(attacker))
   const out = finish(
@@ -382,7 +390,7 @@ export function rollImpact(
       weapon: null,
       impact,
       models,
-      perModel: impact.x,
+      perModel,
       hitTarget: hitT,
       hitDice,
       surge: null,

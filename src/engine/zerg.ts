@@ -105,7 +105,7 @@ const freeSpot = (game: Game, p: Pt) =>
 export const tokenDist = (u: Unit, p: Pt) => Math.min(...u.models.map((m) => baseDist(m, u.base, p, TB)))
 
 /** want에 가장 가까운 빈 자리 (ok를 만족하는) */
-function spotNear(game: Game, want: Pt, ok: (p: Pt) => boolean, maxR = 10): Pt | null {
+export function spotNear(game: Game, want: Pt, ok: (p: Pt) => boolean, maxR = 10): Pt | null {
   for (let r = 0; r <= maxR + 1e-6; r += 0.25) {
     const n = r === 0 ? 1 : Math.max(8, Math.round(r * 8))
     for (let k = 0; k < n; k++) {
@@ -324,25 +324,25 @@ export function resolveBile(game: Game): Game {
 /** 라운드 종료 시: 땅굴 토큰을 대표 모형 자리로 삼아 유닛을 옮긴다 (깊은 땅굴) */
 export function resolveTunnels(game: Game): Game {
   let g = game
-  for (const t of (game.tokens ?? []).filter((x) => x.kind === 'ravagerBurrow' && x.owner)) {
+  for (const t of (game.tokens ?? []).filter((x) => (x.kind === 'ravagerBurrow' || x.kind === 'shade') && x.owner)) {
     const u = g.units.find((x) => x.uid === t.owner)
     if (!u || !u.onField || !alive(u)) continue
     const lead = { ...u.models[0], x: t.x, y: t.y }
     const tmp = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== t) }
     const models = autoPlaceRest(tmp, { ...u, models: [lead, ...u.models.slice(1)] }, [lead])
     if (models.length < u.models.length || !checkPlacement(tmp, u, models).ok) {
-      g = addLog(g, u.side, `깊은 땅굴: ${u.card.name.ko}를 놓을 자리가 없어 그대로`, `Deep Tunnel: no room for ${u.card.name.en}`)
+      g = addLog(g, u.side, `${t.kind === 'shade' ? '사이오닉 전송' : '깊은 땅굴'}: ${u.card.name.ko}를 놓을 자리가 없어 그대로`, `${t.kind === 'shade' ? 'Psionic Transfer' : 'Deep Tunnel'}: no room for ${u.card.name.en}`)
       continue
     }
     g = updateUnit(tmp, u.uid, { models })
-    g = addLog(g, u.side, `깊은 땅굴: ${u.card.name.ko}가 땅굴 토큰 자리로 이동`, `Deep Tunnel: ${u.card.name.en} emerges at the token`)
+    g = addLog(g, u.side, `${t.kind === 'shade' ? '사이오닉 전송' : '깊은 땅굴'}: ${u.card.name.ko}가 토큰 자리로 이동`, `${t.kind === 'shade' ? 'Psionic Transfer' : 'Deep Tunnel'}: ${u.card.name.en} moves to the token`)
   }
   return g
 }
 
 /* ───────── 돌진 (반응: 아군이 원거리 공격을 받은 뒤 공격한 적 쪽으로 이동) ───────── */
 
-export function lungeMove(game: Game, uid: string, toward: string): Game {
+export function lungeMove(game: Game, uid: string, toward: string, max?: number): Game {
   const u = getUnit(game, uid)
   const e = game.units.find((x) => x.uid === toward)
   if (!e || !e.onField || !alive(e) || isEngaged(game, u)) return game
@@ -351,7 +351,7 @@ export function lungeMove(game: Game, uid: string, toward: string): Game {
   const dx = goal.x - start.x
   const dy = goal.y - start.y
   const dist = Math.hypot(dx, dy) || 1
-  const step = Math.min(speedOf(u, game), dist)
+  const step = Math.min(max ?? speedOf(u, game), dist)
   for (let f = 1; f > 0.05; f -= 0.05) {
     const lead = { ...start, x: start.x + (dx / dist) * step * f, y: start.y + (dy / dist) * step * f }
     const models = u.models.length > 1 ? autoPlaceRest(game, { ...u, models: [lead, ...u.models.slice(1)] }, [lead]) : [lead]

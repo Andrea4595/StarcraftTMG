@@ -1,0 +1,543 @@
+/**
+ * 프로토스 능력 (그림자·사이오닉 폭풍·역장·공허의 감옥 토큰, 갑충탄, 대군주 알라라크 등). 카드 문장을 능력 id별로 코드로 옮긴다.
+ */
+import type { Rule, WeaponProfile } from '../types'
+import { addLog, currentSupply, getUnit, updateUnit } from './game'
+import { alive, chargePlacement, hasTag, isEngaged, isFlying, unitDist, engagedWith } from './geometry'
+import { applyDirectDamage, resolveHits } from './attack'
+import { coverage } from './template'
+import {
+  addBoost,
+  addFlag,
+  cardById,
+  enemies,
+  friends,
+  hasAbility,
+  hasFlag,
+  nonLethal,
+  sizeOf,
+  summonUnit,
+  threatNear,
+  TOKEN_R,
+  withStatus,
+  within,
+  type ActiveHandler,
+} from './abilities'
+import { addToken, lungeMove, spotNear, tokenDist } from './zerg'
+import type { Game, Unit } from './types'
+
+const isMelee = (w: WeaponProfile) => w.stat.rng === 'E'
+
+/* ───────── 대군주 (알라라크) ───────── */
+
+/** 아군이 잃은 인구수 합: 유닛마다 처음 인구수 − 현재 인구수 */
+export function lostSupply(game: Game, side: string): number {
+  return game.units
+    .filter((u) => u.side === side && !hasAbility(u, 'Timed Life'))
+    .reduce((n, u) => {
+      const first = currentSupply({ ...u, models: Array.from({ length: u.maxModels ?? u.models.length }, (_, i) => u.models[i] ?? { id: -i, x: 0, y: 0 }) })
+      return n + Math.max(0, first - currentSupply(u))
+    }, 0)
+}
+const highlord = (game: Game, u: Unit) => (hasAbility(u, "Highlord of the Tal'darim") ? lostSupply(game, u.side) : 0)
+/** 강화됨 (Empowered): 잃은 인구수 6 이상 */
+export const empowered = (game: Game, u: Unit) => highlord(game, u) >= 6
+
+/* ───────── 무기 ───────── */
+
+export function protossWeapon(game: Game, att: Unit, tgt: Unit | null, w: WeaponProfile, stat: WeaponProfile['stat'], note: (ko: string, en: string) => void): WeaponProfile['stat'] {
+  let s = stat
+  const kw = (name: string, suffix?: string) => {
+    s = { ...s, keyword: [...s.keyword.filter((k) => k.name !== name), suffix ? { name, suffix } : { name }] }
+  }
+  const ab = (id: string) => hasAbility(att, id)
+  if (ab('Guidance') && w.id === 'Glaive Cannon') kw('ANTI-EVADE', '(2)')
+  if (tgt) {
+    // 사이오닉 존재감: 아군 사도의 그림자 토큰 4″ 안 적을 노리면 정밀(1)
+    if ((game.tokens ?? []).some((t) => t.kind === 'shade' && t.side === att.side && tokenDist(tgt, t) <= 4 + 1e-6 && game.units.some((o) => o.uid === t.owner && hasAbility(o, 'Psionic Presence')))) {
+      kw('PRECISION', '(1)')
+      note('사이오닉 존재감: 그림자 4″ 안이라 정밀(1)', 'Psionic Presence: PRECISION (1)')
+    }
+    if (ab('Fury Unyielding') && !isMelee(w) && game.config.markers.some((mk) => tokenDist(att, mk) <= 3 && tokenDist(tgt, mk) <= 3)) {
+      kw('CRITICAL HIT', '(1)')
+      note('굽히지 않는 분노: 같은 마커 3″ 안이라 치명타(1)', 'Fury Unyielding: CRITICAL HIT (1)')
+    }
+    if (ab('For the Ancients') && !isMelee(w) && !within(att, tgt, 8)) {
+      kw('PRECISION', '(1)')
+      note('고대인을 위하여: 8″ 밖이라 정밀(1)', 'For the Ancients: PRECISION (1)')
+    }
+    if (ab('Titan Killers') && isMelee(w) && sizeOf(tgt) >= 3) {
+      s = { ...s, dmg: 2 }
+      note('거인 사냥꾼: 크기 3 이상이라 피해 2', 'Titan Killers: Damage 2')
+    }
+    if (ab('We Stand as One') && isMelee(w) && engagedWith(game, tgt).some((f) => f.side === att.side && f.uid !== att.uid)) {
+      kw('PRECISION', '(2)')
+      note('우리는 하나: 다른 아군과 교전 중인 대상이라 정밀(2)', 'We Stand as One: PRECISION (2)')
+    }
+    if (ab('Fury of the Nerazim') && w.id === 'Particle Disruptors' && tgt.activated) {
+      kw('INSTANT')
+      note('네라짐의 분노: 이미 활성화한 대상이라 반응 불가', 'Fury of the Nerazim: INSTANT')
+    }
+    if (isMelee(w) && att.gameUsed?.includes(`Sentenced to Death:${tgt.uid}`)) {
+      kw('CRITICAL HIT', '(2)')
+      note('사형 선고: 치명타(2)', 'Sentenced to Death: CRITICAL HIT (2)')
+    }
+  }
+  if (highlord(game, att) >= 4) {
+    kw('INSTANT')
+    note('탈다림의 대군주: 잃은 인구수 4 이상이라 반응 불가', "Highlord of the Tal'darim: INSTANT")
+  }
+  return s
+}
+
+/* ───────── 회피·은신 ───────── */
+
+export function protossEvade(game: Game, tgt: Unit, kind: 'ranged' | 'melee' | 'impact'): Rule | null {
+  if (hasAbility(tgt, 'Nimble')) return { ko: '민첩함: 언제나 회피 굴림을 해요.', en: 'Nimble: always may Evade.' }
+  if (kind === 'impact') return null
+  if (hasFlag(tgt, 'Farsight')) return { ko: '원시안: 이번 라운드 모든 공격에 회피 굴림을 해요.', en: 'Farsight: may Evade every attack this Round.' }
+  if (hasAbility(tgt, 'Precognition') && game.phase === 'combat') return { ko: '예지: 모든 공격에 회피 굴림을 해요.', en: 'Precognition: may Evade every attack.' }
+  return null
+}
+
+/** 네라짐 원시안: 아군 그림자 토큰 6″ 안의 적은 은신을 잃는다 */
+export function shadeDetects(game: Game, u: Unit): boolean {
+  return (game.tokens ?? []).some((t) => t.kind === 'shade' && t.side !== u.side && tokenDist(u, t) <= 6 + 1e-6 && game.units.some((o) => o.uid === t.owner && hasAbility(o, 'Nerazim Farsight')))
+}
+
+/** 공허의 감옥: 표지 2″ 안의 적은 속도(2) 약화 */
+export function voidPrisonSlow(game: Game, u: Unit): number {
+  return (game.tokens ?? []).some((t) => t.kind === 'voidPrison' && t.side !== u.side && tokenDist(u, t) <= 2 + 1e-6) ? 2 : 0
+}
+
+/** 수호 방패: 4″ 안 아군을 노리는 원거리 공격은 주사위 1개 적게 */
+export function guardianShield(game: Game, tgt: Unit): boolean {
+  return game.units.some((s) => s.side === tgt.side && s.onField && alive(s) && hasFlag(s, 'Guardian Shield') && unitDist(s, tgt) <= 4 + 1e-6)
+}
+
+/** 충격 주사위 추가: 아이어를 위하여 (모형마다 +1), 대군주 (잃은 인구수 2 이상이면 3개 더) */
+export function extraImpactDice(game: Game, u: Unit): { perModel: number; flat: number } {
+  return { perModel: hasAbility(u, 'My Life for Aiur') ? 1 : 0, flat: highlord(game, u) >= 2 ? 3 : 0 }
+}
+
+/* ───────── 역장 ───────── */
+
+/** 크기 2 이하 유닛은 역장을 가로지르지 못한다. 대표 모형 경로(직선)가 역장 토큰을 지나면 막힌다 */
+export function forceFieldBlocks(game: Game, unit: Unit, from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+  if (sizeOf(unit) >= 3) return false
+  return crossed(game, unit, from, to).length > 0
+}
+function crossed(game: Game, unit: Unit, from: { x: number; y: number }, to: { x: number; y: number }) {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const L = dx * dx + dy * dy
+  return (game.tokens ?? []).filter((t) => {
+    if (t.kind !== 'forceField') return false
+    const k = L ? Math.max(0, Math.min(1, ((t.x - from.x) * dx + (t.y - from.y) * dy) / L)) : 0
+    return Math.hypot(from.x + dx * k - t.x, from.y + dy * k - t.y) < unit.base.a + TOKEN_R
+  })
+}
+/** 크기 3 이상 모형이 넘어가면 역장은 치운다 */
+export function crushForceFields(game: Game, unit: Unit, from: { x: number; y: number }, to: { x: number; y: number }): Game {
+  if (sizeOf(unit) < 3) return game
+  const gone = crossed(game, unit, from, to)
+  if (!gone.length) return game
+  return { ...game, tokens: (game.tokens ?? []).filter((t) => !gone.includes(t)) }
+}
+
+/* ───────── 단계 종료 시 ───────── */
+
+/** 사이오닉 폭풍: 각 단계 종료 시 토큰 중심의 폭발 템플릿. 덮인 유닛마다 3 + 덮인 모형 수만큼 굴려 need 이상마다 이동: 비살상 1, 공세: 피해 1 */
+export function resolveStorms(game: Game, phase: 'movement' | 'assault'): Game {
+  let g = game
+  for (const t of (game.tokens ?? []).filter((x) => x.kind === 'psionicStorm')) {
+    for (const c of coverage(g, { kind: 'BT', x: t.x, y: t.y }, false)) {
+      const dice = Array.from({ length: 3 + c.n }, () => Math.floor(Math.random() * 6) + 1)
+      const hits = dice.filter((v) => v >= (t.need ?? 5)).length
+      if (!hits) {
+        g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 효과 없음`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → nothing`)
+        continue
+      }
+      if (phase === 'movement') {
+        g = nonLethal(g, c.unit.uid, hits)
+        g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 비살상 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}`)
+      } else {
+        const r = applyDirectDamage(g, c.unit.uid, hits)
+        g = addLog(r.game, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 피해 ${hits}, ${r.removed}기 제거`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → ${hits} damage, ${r.removed} removed`)
+      }
+    }
+  }
+  return g
+}
+
+/** 라운드 종료 시: 셔틀 표지 옆에 전개 */
+export function resolveShuttles(game: Game): Game {
+  let g = game
+  for (const t of (game.tokens ?? []).filter((x) => x.kind === 'shuttle' && x.owner)) {
+    const u = g.units.find((x) => x.uid === t.owner)
+    if (!u || u.onField || !alive(u)) continue
+    const at = spotNear(g, t, () => true, 4)
+    if (!at) continue
+    const lead = { ...u.models[0], x: at.x, y: at.y }
+    g = updateUnit(g, u.uid, { models: [lead, ...u.models.slice(1)], onField: true })
+    g = addLog(g, u.side, `셔틀: ${u.card.name.ko} 전개`, `Shuttle: ${u.card.name.en} deploys`)
+  }
+  return g
+}
+
+/* ───────── 활성 능력 ───────── */
+
+const bioFriends = (g: Game, u: Unit, d: number) => friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Biological') && within(u, f, d))
+/** 알라라크 능력의 제물: 가장 값싼 아군 생체 유닛 */
+const victim = (g: Game, u: Unit) => [...bioFriends(g, u, 8)].sort((a, b) => a.card.stat.hp * a.models.length - b.card.stat.hp * b.models.length)[0]
+
+function shadeSpot(g: Game, u: Unit, range: number) {
+  const lead = u.models[0]
+  const goal = [...g.config.markers.filter((mk) => g.markerControl[mk.n] !== u.side), ...enemies(g, u).map((e) => e.models[0])].sort(
+    (a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y),
+  )[0]
+  if (!goal) return null
+  const dx = goal.x - lead.x
+  const dy = goal.y - lead.y
+  const d = Math.hypot(dx, dy) || 1
+  const step = Math.min(range - TOKEN_R * 2, Math.max(0, d - 3))
+  if (step < 2) return null
+  return spotNear(g, { x: lead.x + (dx / d) * step, y: lead.y + (dy / d) * step }, (p) => tokenDist(u, p) + TOKEN_R * 2 <= range + 1e-6, 4)
+}
+
+function scarabActive(cardId: string): ActiveHandler {
+  return (g, u, a) => {
+    if (!cardById(cardId)) return []
+    if (u.gameUsed?.includes(a.id) && !hasFlag(u, 'Microfactory')) return []
+    // 제한된 인공지능: 소환한 유닛이 남아 있으면 또 소환할 수 없다
+    if (hasAbility(u, 'Limited Artificial Intelligence') && g.units.some((x) => x.onField && alive(x) && x.flags?.includes(`parent:${u.uid}`))) return []
+    const foe = [...enemies(g, u).filter((e) => !isFlying(e))].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
+    if (!foe || !within(u, foe, 14)) return []
+    return [
+      {
+        summary: { ko: `${cardById(cardId)!.name.ko} 소환 후 ${foe.card.name.ko} 쪽으로 이동`, en: `SUMMON (${cardId}), then it moves towards ${foe.card.name.en}` },
+        weight: 1.4,
+        apply: (g0: Game) => {
+          const before = new Set(g0.units.map((x) => x.uid))
+          let g1 = summonUnit(g0, cardId, u.side, u.models[0], 2, u.uid)
+          const sc = g1.units.find((x) => !before.has(x.uid))
+          if (sc) g1 = lungeMove(g1, sc.uid, foe.uid)
+          return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') })
+        },
+      },
+    ]
+  }
+}
+
+function forceField(n: number): ActiveHandler {
+  return (g, u) => {
+    // 적과 우리 사이, 적에 가까이 (8″ 안)
+    const foe = [...enemies(g, u).filter((e) => !isFlying(e) && sizeOf(e) <= 2)].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
+    if (!foe || !within(u, foe, 16)) return []
+    const a = u.models[0]
+    const b = foe.models[0]
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const at = { x: a.x + ((b.x - a.x) / d) * Math.min(6, d / 2), y: a.y + ((b.y - a.y) / d) * Math.min(6, d / 2) }
+    return [
+      {
+        summary: { ko: `${foe.card.name.ko} 앞에 역장 토큰 ${n}개 (크기 2 이하는 못 지나감)`, en: `${n} Force Field token(s) before ${foe.card.name.en}` },
+        weight: foe.activated ? 0.2 : 0.8,
+        apply: (g0: Game) => {
+          let g1 = g0
+          for (let i = 0; i < n; i++) {
+            const p = spotNear(g1, { x: at.x + (i ? (b.y - a.y) / d : 0) * 1.3, y: at.y - (i ? (b.x - a.x) / d : 0) * 1.3 }, (q) => tokenDist(u, q) + (n > 1 ? TOKEN_R * 2 : 0) <= 8 + 1e-6, 3)
+            if (p) g1 = addToken(g1, { kind: 'forceField', side: u.side, x: p.x, y: p.y, owner: u.uid })
+          }
+          return g1
+        },
+      },
+    ]
+  }
+}
+
+function placeAbility(range: number): ActiveHandler {
+  return (g, u) =>
+    isEngaged(g, u) ? [] : [{ summary: { ko: `배치(${range})`, en: `PLACE (${range})` }, weight: threatNear(g, u, range + 10) ? 1 : 0.4, apply: (g0: Game) => g0, place: { unit: u.uid, range } }]
+}
+
+/** 알라라크: 아군 생체 유닛에 피해 2를 주고 효과 */
+function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: string; weight: number; apply: (g: Game) => Game; place?: number } | null): ActiveHandler {
+  return (g, u) => {
+    const v = victim(g, u)
+    if (!v) return []
+    const emp = empowered(g, u)
+    const e = effect(g, u, emp)
+    if (!e) return []
+    return [
+      {
+        target: v.uid,
+        summary: { ko: `${v.card.name.ko}에 피해 2 · ${e.ko}`, en: `${v.card.name.en} suffers 2 Damage; ${e.en}` },
+        weight: e.weight - 2 / Math.max(1, v.card.stat.hp) * 0.5,
+        apply: (g0: Game) => e.apply(applyDirectDamage(g0, v.uid, 2).game),
+        place: e.place ? { unit: u.uid, range: e.place } : undefined,
+      },
+    ]
+  }
+}
+
+export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
+  'Psionic Transfer': (g, u) => {
+    const spot = shadeSpot(g, u, 12)
+    if (!spot) return []
+    return [
+      {
+        summary: { ko: '12″ 안에 그림자 토큰 (라운드 종료 시 그 자리로 이동)', en: 'Set a Shade token within 12″ (move there at End of Round)' },
+        weight: 0.8,
+        apply: (g0: Game) => addToken(g0, { kind: 'shade', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+      },
+    ]
+  },
+  'Resonating Glaives': (g, u, a) =>
+    enemies(g, u).some((e) => within(u, e, 14))
+      ? [{ summary: { ko: '파동 글레이브 타수 +1', en: 'Glaive Cannon gains BUFF RoA (1)' }, weight: 1, apply: (g0: Game) => addBoost(g0, u.uid, { name: a.name, weapons: ['Glaive Cannon'], roa: 1 }) }]
+      : [],
+  'Wrath of the Highlord': alarak((g, u, emp) => ({ ko: `${emp ? 6 : 4}″ 질주`, en: `${emp ? 6 : 4}″ Run`, weight: threatNear(g, u, 12) ? 0.6 : 0.1, apply: (x) => x, place: emp ? 6 : 4 })),
+  'Destruction Wave': alarak((g, u, emp) => {
+    const foe = [...enemies(g, u).filter((e) => within(u, e, 8))].sort((p, q) => q.models.length - p.models.length)[0]
+    if (!foe) return null
+    const n = emp ? 6 : 4
+    return {
+      ko: `${foe.card.name.ko}에 명중 ${n}(1)`,
+      en: `${foe.card.name.en} suffers HITS ${n} (1)`,
+      weight: 1.2,
+      apply: (x) => {
+        const r = resolveHits(x, foe.uid, n, 1, false)
+        return addLog(r.game, u.side, `파괴의 파동: ${r.text.ko}`, `Destruction Wave: ${r.text.en}`)
+      },
+    }
+  }),
+  'Empower Me': alarak((g, u, emp) =>
+    isEngaged(g, u) || enemies(g, u).some((e) => within(u, e, 10))
+      ? { ko: `파멸의 칼날 타수 +${emp ? 6 : 4}`, en: `Bane Blades gain BUFF RoA (${emp ? 6 : 4})`, weight: 1.3, apply: (x) => addBoost(x, u.uid, { name: { ko: '내게 힘을', en: 'Empower Me' }, weapons: ['Bane Blades'], roa: emp ? 6 : 4 }) }
+      : null,
+  ),
+  Feedback: (g, u) =>
+    enemies(g, u)
+      .filter((e) => within(u, e, 8) && (hasTag(e, 'Mechanical') || hasTag(e, 'Psionic')) && e.card.abilities.some((a) => a.kind === 'rule' && (a.type === 'Active' || a.type === 'Reaction')))
+      .map((e) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko}: 이번 라운드 능력을 쓸 때마다 비살상 피해(3)`, en: `${e.card.name.en}: NON-LETHAL DAMAGE (3) after each Active/Reaction this Round` },
+        weight: 0.7,
+        apply: (g0: Game) => addFlag(g0, e.uid, 'Feedback'),
+      })),
+  'Psionic Storm': storm(5),
+  'Psionic Gale': storm(4),
+  Farsight: (g, u, a) =>
+    friends(g, u)
+      .filter((f) => within(u, f, 12) && !hasFlag(f, a.id))
+      .map((f) => ({ target: f.uid, summary: { ko: `${f.card.name.ko}: 이번 라운드 모든 공격에 회피 굴림`, en: `${f.card.name.en} may Evade all attacks this Round` }, weight: threatNear(g, f, 16) ? 0.4 + f.models.length * 0.1 : 0.1, apply: (g0: Game) => addFlag(g0, f.uid, a.id) })),
+  'Path of Shadows': (g, u) =>
+    hasFlag(u, 'hiddenUntilAction') || hasFlag(u, 'hiddenFresh')
+      ? []
+      : [
+          {
+            summary: { ko: '다른 행동을 할 때까지 은신', en: 'HIDDEN until it performs another action' },
+            weight: threatNear(g, u, 16) ? 1 : 0.2,
+            apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh'),
+          },
+        ],
+  'Leg Enhancements': placeAbility(2),
+  Charge: (g, u) =>
+    !isEngaged(g, u) && enemies(g, u).some((e) => hasTag(e, 'Ground') && within(u, e, 14))
+      ? [{ summary: { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, weight: 1.3, apply: (g0: Game) => addFlag(g0, u.uid, 'Metabolic Boost') }]
+      : [],
+  Microfactory: (_g, u) =>
+    (u.gameUsed ?? []).some((x) => /Scarab$/.test(x)) && !hasFlag(u, 'Microfactory')
+      ? [{ summary: { ko: '이번 라운드 갑충탄을 다시 쓸 수 있음', en: 'Scarab may be used again this Round' }, weight: 1, apply: (g0: Game) => addFlag(g0, u.uid, 'Microfactory') }]
+      : [],
+  Scarab: scarabActive('Scarab'),
+  'Solarite Scarab': scarabActive('Solarite Scarab'),
+  'Phasing Scarab': scarabActive('Phasing Scarab'),
+  'Siege Triangulation': (g, u) => {
+    const mine = g.units.filter((x) => x.onField && alive(x) && x.flags?.includes(`parent:${u.uid}`) && /Scarab/.test(x.card.id))
+    const out: ReturnType<ActiveHandler> = []
+    for (const s of mine) {
+      const foe = [...enemies(g, s)].sort((p, q) => unitDist(s, p) - unitDist(s, q))[0]
+      if (foe && !within(s, foe, 1))
+        out.push({ target: s.uid, summary: { ko: `${s.card.name.ko}를 ${foe.card.name.ko} 쪽으로 5″`, en: `Move ${s.card.name.en} 5″ towards ${foe.card.name.en}` }, weight: 1, apply: (g0: Game) => lungeMove(g0, s.uid, foe.uid, 5) })
+    }
+    return out
+  },
+  Shuttle: (g, u, a) => {
+    if (u.onField || u.gameUsed?.includes(a.id)) return []
+    const goal = g.config.markers[0]
+    const spot = goal && spotNear(g, goal, (p) => !enemies(g, u).some((e) => tokenDist(e, p) <= 10), 12)
+    if (!spot) return []
+    return [
+      {
+        summary: { ko: '적 10″ 밖에 표지 (라운드 종료 시 그 옆에 전개)', en: 'Set an indicator 10″+ from enemies (deploy there at End of Round)' },
+        weight: 1,
+        ends: true,
+        apply: (g0: Game) => updateUnit(addToken(g0, { kind: 'shuttle', side: u.side, x: spot.x, y: spot.y, owner: u.uid }), u.uid, { gameUsed: [...(u.gameUsed ?? []), a.id] }),
+      },
+    ]
+  },
+  'Force Field': forceField(1),
+  'Solid-Field Projectors': forceField(1),
+  'Force Wall': forceField(2),
+  'Guardian Shield': (g, u, a) => [
+    { summary: { ko: '4″ 안 아군을 노리는 원거리 공격은 주사위 1개 적게', en: 'Ranged Attacks on friendly units within 4″ roll 1 fewer die' }, weight: threatNear(g, u, 18) ? 1 : 0.2, apply: (g0: Game) => addFlag(g0, u.uid, a.id) },
+  ],
+  Blink: (g, u) => {
+    if (isEngaged(g, u)) return []
+    const out: ReturnType<ActiveHandler> = [{ summary: { ko: '배치(6)', en: 'PLACE (6)' }, weight: threatNear(g, u, 16) ? 0.9 : 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 6 } }]
+    // 핏빛 파편 점멸: 적을 하나 고르면 그 적에게 타수 +1, 그 적 쪽으로 곧장
+    if (hasAbility(u, 'Bloodshard Blink'))
+      for (const e of enemies(g, u).filter((x) => within(u, x, 20)))
+        out.push({
+          target: e.uid,
+          summary: { ko: `${e.card.name.ko} 쪽으로 배치(6), 그 적에게 타수 +1`, en: `PLACE (6) towards ${e.card.name.en}; BUFF RoA (1) against it` },
+          weight: 1.1,
+          apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '핏빛 파편 점멸', en: 'Bloodshard Blink' }, weapons: 'all', roa: 1, vs: e.uid }),
+          place: { unit: u.uid, range: 6, toward: e.uid },
+        } as never)
+    return out
+  },
+  "Executor's Will": (g, u) => {
+    const foes = [...enemies(g, u)].filter((e) => !e.activated).sort((p, q) => q.models.length - p.models.length).slice(0, 2)
+    if (foes.length < 1 || g.phase !== 'movement') return []
+    return [
+      {
+        summary: { ko: `${foes.map((f) => f.card.name.ko).join(', ')}에 표지 (공세 단계에 먼저 움직이면 아군 둘을 잇달아 활성화)`, en: `Mark ${foes.map((f) => f.card.name.en).join(', ')}` },
+        weight: 0.6,
+        apply: (g0: Game) => foes.reduce((x, f) => addFlag(x, f.uid, `Executor:${u.side}`), g0),
+      },
+    ]
+  },
+  "Khala's Gift": (g, u, a) =>
+    bioFriends(g, u, 12)
+      .filter((f) => !hasFlag(f, a.id) && f.card.abilities.some((x) => x.kind === 'rule' && x.type === 'Active' && typeof x.cost === 'number' && x.cost > 0))
+      .map((f) => ({ target: f.uid, summary: { ko: `${f.card.name.ko}: 첫 특수 능력 비용 -1`, en: `${f.card.name.en}: first Special Ability costs 1 less` }, weight: 0.6, apply: (g0: Game) => addFlag(g0, f.uid, a.id) })),
+  'Telekinetic Push': (g, u) => {
+    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.owner === u.uid)
+    const foe = [...enemies(g, u)].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
+    if (!walls.length || !foe) return []
+    return [
+      {
+        summary: { ko: '역장 방벽을 6″ 안에서 적 쪽으로', en: 'Move Force Walls up to 6″ towards the enemy' },
+        weight: 0.5,
+        apply: (g0: Game) => {
+          let g1: Game = { ...g0, tokens: (g0.tokens ?? []).filter((t) => !walls.includes(t)) }
+          for (const t of walls) {
+            const b = foe.models[0]
+            const d = Math.hypot(b.x - t.x, b.y - t.y) || 1
+            const k = Math.min(6 - TOKEN_R * 2, Math.max(0, d - 2.5))
+            const p = spotNear(g1, { x: t.x + ((b.x - t.x) / d) * k, y: t.y + ((b.y - t.y) / d) * k }, () => true, 2) ?? t
+            g1 = addToken(g1, { ...t, x: p.x, y: p.y })
+          }
+          return g1
+        },
+      },
+    ]
+  },
+  'Psi Lightning': (g, u) => {
+    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.side === u.side)
+    const hit = g.units.filter((x) => x.onField && alive(x) && walls.some((t) => tokenDist(x, t) <= 2 + 1e-6))
+    const val = hit.reduce((n, x) => n + (x.side === u.side ? -1 : 1), 0)
+    if (!hit.length) return []
+    return [
+      {
+        summary: { ko: `역장 방벽 2″ 안 유닛 ${hit.length}개에 피해 1`, en: `${hit.length} unit(s) within 2″ of Force Walls suffer 1 Damage` },
+        weight: Math.max(0, val),
+        apply: (g0: Game) => hit.reduce((x, h) => addLog(applyDirectDamage(x, h.uid, 1).game, u.side, `사이오닉 번개: ${h.card.name.ko} 피해 1`, `Psi Lightning: ${h.card.name.en} 1 damage`), g0),
+      },
+    ]
+  },
+  'Warp-In': placeAbility(6),
+  'Sentenced to Death': (g, u, a) =>
+    enemies(g, u)
+      .filter((e) => !u.gameUsed?.includes(`${a.id}:${e.uid}`))
+      .map((e) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko}: 근접 공격에 치명타(2)`, en: `${e.card.name.en}: Close Combat Attacks gain CRITICAL HIT (2)` },
+        weight: within(u, e, 14) ? 0.9 : 0.2,
+        apply: (g0: Game) => updateUnit(g0, u.uid, { gameUsed: [...(getUnit(g0, u.uid).gameUsed ?? []), `${a.id}:${e.uid}`] }),
+      })),
+  'Void Prison': (g, u) =>
+    enemies(g, u)
+      .filter((e) => e.models.some((m) => tokenDist(u, m) <= 8))
+      .map((e) => {
+        const p = spotNear(g, e.models[0], (q) => tokenDist(u, q) <= 8 + 1e-6 && tokenDist(e, q) <= 2, 3)
+        return { e, p }
+      })
+      .filter((x) => x.p)
+      .map(({ e, p }) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko} 옆에 공허의 감옥 (2″ 안 적 속도 -2)`, en: `Void Prison by ${e.card.name.en} (enemies within 2″: DEBUFF Speed (2))` },
+        weight: e.activated ? 0.2 : 0.8,
+        apply: (g0: Game) => addToken(g0, { kind: 'voidPrison', side: u.side, x: p!.x, y: p!.y, owner: u.uid }),
+      })),
+  'Shadow Strike': (g, u) => {
+    const foes = engagedWith(g, u)
+    if (!foes.length) return []
+    return [
+      {
+        summary: { ko: `교전 중인 적 ${foes.length}개 유닛에 명중 4(1)`, en: `Engaged enemies suffer HITS 4 (1)` },
+        weight: foes.length * 1.2,
+        apply: (g0: Game) => foes.reduce((x, f) => {
+          const r = resolveHits(x, f.uid, 4, 1, false)
+          return addLog(r.game, u.side, `그림자 일격: ${r.text.ko}`, `Shadow Strike: ${r.text.en}`)
+        }, g0),
+      },
+    ]
+  },
+}
+
+function storm(need: number): ActiveHandler {
+  return (g, u) => {
+    const bonus = hasAbility(u, 'Our Minds as One') && currentSupply(u) === 2 ? 1 : 0
+    return enemies(g, u)
+      .map((e) => ({ e, m: e.models.find((m) => tokenDist(u, m) <= 10) }))
+      .filter((x) => x.m)
+      .map(({ e, m }) => {
+        const cover = coverage(g, { kind: 'BT', x: m!.x, y: m!.y }, false)
+        const p = (7 - (need - bonus)) / 6
+        const val = cover.reduce((n, c) => n + (c.unit.side === u.side ? -1 : 1) * (3 + c.n) * p, 0)
+        return {
+          target: e.uid,
+          summary: { ko: `${e.card.name.ko} 위에 사이오닉 폭풍 (단계 종료마다 ${need - bonus}+)`, en: `Psionic Storm on ${e.card.name.en} (${need - bonus}+ at each Phase end)` },
+          weight: Math.max(0, val * 0.5),
+          apply: (g0: Game) => addToken(g0, { kind: 'psionicStorm', side: u.side, x: m!.x, y: m!.y, owner: u.uid, need: need - bonus }),
+        }
+      })
+  }
+}
+
+/* ───────── 비용 줄이기 ───────── */
+
+/** 이번에 쓸 수 있는 비용 감소 (사이오닉 연결 제외): 칼라이의 독창성, 우리의 마음은 하나, 칼라의 선물 */
+export function protossDiscount(game: Game, u: Unit): { label: Rule; apply: (g: Game) => Game } | null {
+  const pylon = game.units.find((p) => p.side === u.side && p.onField && alive(p) && hasAbility(p, 'Khalai Ingenuity') && !hasFlag(p, 'Khalai Ingenuity') && unitDist(p, u) <= 4 + 1e-6)
+  if (pylon) return { label: { ko: '칼라이의 독창성', en: 'Khalai Ingenuity' }, apply: (g) => addFlag(g, pylon.uid, 'Khalai Ingenuity') }
+  if (hasAbility(u, 'Our Minds as One') && currentSupply(u) === 2 && !hasFlag(u, 'Our Minds as One')) return { label: { ko: '우리의 마음은 하나', en: 'Our Minds as One' }, apply: (g) => addFlag(g, u.uid, 'Our Minds as One') }
+  if (hasFlag(u, "Khala's Gift") && !hasFlag(u, "Khala's Gift used")) return { label: { ko: '칼라의 선물', en: "Khala's Gift" }, apply: (g) => addFlag(g, u.uid, "Khala's Gift used") }
+  return null
+}
+
+/** 되먹임: 능력을 쓴 뒤 비살상 피해(3) */
+export function feedbackAfter(game: Game, uid: string): Game {
+  const u = game.units.find((x) => x.uid === uid)
+  if (!u || !hasFlag(u, 'Feedback')) return game
+  return addLog(nonLethal(game, uid, 3), null, `되먹임: ${u.card.name.ko} 비살상 피해(3)`, `Feedback: ${u.card.name.en} NON-LETHAL DAMAGE (3)`)
+}
+
+/** 근접 공격을 하러 대상과 붙인 임시 상태 (근접 폭발: 2″ 안이면 붙어서 공격) */
+export function contactFor(game: Game, uid: string, target: string): Game | null {
+  const u = getUnit(game, uid)
+  const t = getUnit(game, target)
+  const models = chargePlacement(game, u, t, 4)
+  return models ? updateUnit(game, uid, { models }) : null
+}
+
+/** 공격 뒤 사라지는 유닛 (갑충탄) */
+export function removeExploded(game: Game, uid: string): Game {
+  const u = game.units.find((x) => x.uid === uid)
+  if (!u || !hasFlag(u, 'explode')) return game
+  return updateUnit(game, uid, { models: [], onField: false, lastModels: u.models })
+}
+
