@@ -262,3 +262,8 @@
   align-items: center;
   padding: 0 9px;
 }
+
+/* 광물 한도 필터 칸의 광물 아이콘 */
+.roster-list-caps .mineral-icon {
+  color: #5b9dff;
+}
