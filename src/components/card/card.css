@@ -1118,3 +1118,9 @@ html:lang(ko) .card-badge {
     --gc-keyword: #0d9488;
   }
 }
+
+/* 고를 수 없는 등급 칸: 누르면 안내만 뜨는 버튼이라 테두리를 점선으로, 글자를 흐리게 둔다 */
+.card-squad-tier-btn-unavailable {
+  border-style: dashed;
+  color: var(--gc-text-dim);
+}
