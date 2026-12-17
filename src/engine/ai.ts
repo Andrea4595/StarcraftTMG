@@ -3,6 +3,7 @@
  * 이득이 전혀 없는 행동은 가중치 0이라 고르지 않는다. 고를 행동이 없으면 이동·공세 단계는 바로 패스해서
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
+import { isBurrowed } from './zerg'
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
 import { CONTROL_RANGE, MARKER_BASE } from './game'
@@ -21,13 +22,13 @@ import {
   translate,
   unitDist,
 } from './geometry'
-import { checkDeploy, currentSupply, eligibleUnits, weaponsFor } from './game'
+import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasStatus, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
-  | { kind: 'deploy'; unit: string; models: Model[] }
+  | { kind: 'deploy'; unit: string; models: Model[]; route?: DeployRoute }
   | { kind: 'move'; unit: string; models: Model[] }
   | { kind: 'hold'; unit: string }
   | { kind: 'shoot'; unit: string; target: string; weapon: WeaponProfile }
@@ -152,7 +153,7 @@ function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
   const now = positionScore(game, unit, unit.models)
   const out: AiOption[] = []
   for (const dest of destinations(game, unit)) {
-    const models = towards(game, unit, dest, speedOf(unit))
+    const models = towards(game, unit, dest, speedOf(unit, game))
     if (!models) continue
     const gain = positionScore(game, unit, models) - now
     if (gain > 0.05) out.push({ plan: { kind, unit: unit.uid, models }, weight: gain })
@@ -169,7 +170,7 @@ function deployOptions(game: Game, unit: Unit): AiOption[] {
   const out: AiOption[] = []
   for (const cx of xs) {
     found: for (const dx of [0, 1.5, -1.5, 3, -3, 5, -5]) {
-      for (const depth of [speedOf(unit), speedOf(unit) - 0.5, speedOf(unit) - 1, speedOf(unit) - 1.5]) {
+      for (const depth of [speedOf(unit, game), speedOf(unit, game) - 0.5, speedOf(unit, game) - 1, speedOf(unit, game) - 1.5]) {
         const y = edge + dir * (depth - unit.r)
         const x = Math.min(w - 2, Math.max(2, cx + dx))
         if (y < 0 || y > h) continue
@@ -179,6 +180,32 @@ function deployOptions(game: Game, unit: Unit): AiOption[] {
         break found
       }
     }
+  }
+  // 잠복 기습 (진입 경계 18″ 안, 적 10″ 밖)과 아군 베이스 진입 경계 (오메가 망, 감염 투하)
+  for (const route of deployRoutes(game, unit)) {
+    if (route.kind === 'edge') continue
+    const spots: { x: number; y: number }[] = []
+    if (route.kind === 'ambush') {
+      for (const mk of game.config.markers)
+        for (const dy of [0, 2, -2, 4, -4]) for (const dx of [0, 2, -2, 4, -4]) spots.push({ x: mk.x + dx, y: mk.y + dy })
+    } else {
+      const src = game.units.find((u) => u.uid === route.via)!
+      const c = src.models[0]
+      const r = src.base.a + unit.r + Math.max(0.2, speedOf(unit, game) - 0.3)
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2
+        for (const f of [1, 0.6, 0.3]) spots.push({ x: c.x + Math.cos(a) * r * f, y: c.y + Math.sin(a) * r * f })
+      }
+    }
+    let best: AiOption | null = null
+    for (const p of spots) {
+      if (p.x < 1 || p.y < 1 || p.x > w - 1 || p.y > h - 1) continue
+      const models = formation(unit, p.x, p.y, game.config.board)
+      if (!checkDeploy(game, unit, models, route).ok) continue
+      const opt = { plan: { kind: 'deploy' as const, unit: unit.uid, models, route }, weight: 2.2 + currentSupply(unit) + positionScore(game, unit, models) }
+      if (!best || opt.weight > best.weight) best = opt
+    }
+    if (best) out.push(best)
   }
   return out
 }
@@ -190,6 +217,8 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
   const out: AiOption[] = []
   for (const unit of units) {
     const siege = hasStatus(unit, 'SIEGE MODE')
+    // 잠복: 이동·질주·이탈·위치 사수만
+    const burrowed = isBurrowed(unit)
     // 활성 능력: 행동하기 전에 쓴다 (쓴 뒤에도 같은 유닛이 행동을 이어 간다)
     for (const o of activeOptions(game, unit.uid)) if (o.weight > 0) out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 })
     if (game.phase === 'movement') {
@@ -197,18 +226,18 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       else if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
       else if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
     } else if (game.phase === 'assault') {
-      for (const weapon of weaponsFor(unit, 'Assault'))
+      for (const weapon of burrowed ? [] : weaponsFor(unit, 'Assault'))
         for (const e of enemies) {
           if (rangedTargetProblem(game, unit, e, weapon)) continue
           const v = damageValue(e, expectedDamage(game, unit, e, weapon, 'ranged'))
           if (v > 0) out.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
         }
       const melee = weaponsFor(unit, 'Combat')[0]
-      if (melee && !siege)
+      if (melee && !siege && !burrowed)
         for (const e of enemies) {
           if (chargeProblem(game, unit, e)) continue
-          const need = chargeNeed(game, unit, e, speedOf(unit) + 6)
-          const p = pAtLeast(Math.ceil(need - speedOf(unit) - 1e-6))
+          const need = chargeNeed(game, unit, e, speedOf(unit, game) + 6)
+          const p = pAtLeast(Math.ceil(need - speedOf(unit, game) - 1e-6))
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
           const dmg = expectedMeleeIfEngaged(unit, e, melee)
           const v = p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3
@@ -218,7 +247,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)
-      const weapons = weaponsFor(unit, 'Combat')
+      const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
       const opts: AiOption[] = []
       for (const w of weapons) for (const e of foes) opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w }, weight: Math.max(0.1, damageValue(e, expectedDamage(game, unit, e, w, 'melee'))) })
       out.push(...(opts.length ? opts : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))

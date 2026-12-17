@@ -17,7 +17,8 @@ import {
 } from './geometry'
 import { currentSupply as currentSupplyOf, d6, getUnit, updateUnit, weaponCanTarget } from './game'
 import { placeBlast, placeFlamer, type TemplateShape } from './template'
-import { hasAbility, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
+import { impactBonus } from './zerg'
+import { hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
@@ -95,7 +96,7 @@ export function chargeProblem(game: Game, unit: Unit, target: Unit): { ko: strin
   if (isEngaged(game, unit)) return { ko: '교전 중인 유닛은 돌격할 수 없어요.', en: 'An Engaged unit cannot Charge.' }
   if (!hasTag(unit, 'Ground') || !hasTag(target, 'Ground')) return { ko: '돌격은 지상 유닛끼리만 해요.', en: 'Only Ground units charge Ground units.' }
   if (!target.onField || !alive(target)) return { ko: '전장에 없어요.', en: 'Not on the battlefield.' }
-  if (chargeNeed(game, unit, target, speedOf(unit) + 6) > speedOf(unit) + 6) return { ko: "속도 + 6 안에 닿는 길이 없어요 (모형은 돌아가야 해요).", en: "No path within Speed + 6 (models must go around)." }
+  if (chargeNeed(game, unit, target, speedOf(unit, game) + 6) > speedOf(unit, game) + 6) return { ko: "속도 + 6 안에 닿는 길이 없어요 (모형은 돌아가야 해요).", en: "No path within Speed + 6 (models must go around)." }
   return null
 }
 
@@ -142,8 +143,9 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   const armBonus = armourBonus(game, target)
   const armTarget = armBase >= 7 ? 7 : Math.max(2, Math.min(6, armBase - modOf(target, 'arm') - armBonus.x))
   const notes = [...(head.notes ?? []), ...armBonus.why]
-  const tough = (mods.tough ?? 0) + passiveTough(target)
-  if (passiveTough(target)) notes.push({ ko: `중장갑 장판: 방어 굴림에 강인함(${passiveTough(target)})`, en: `Heavy Plating: TOUGH (${passiveTough(target)}) on Armour Rolls` })
+  const pt = passiveTough(game, target)
+  const tough = (mods.tough ?? 0) + pt.x
+  notes.push(...pt.why)
   if (mods.damageCap !== undefined) head = { ...head, damagePer: Math.min(head.damagePer, mods.damageCap) }
   // 치명타 (CRITICAL HIT X): 방어 주사위 풀에서 X개를 바로 피해로
   const crit = head.weapon ? Math.min(head.hits - head.surged, keywordNums(head.weapon, 'CRITICAL HIT')?.[0] ?? 0) : 0
@@ -167,7 +169,8 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
     const anti = head.weapon ? (keywordNums(head.weapon, 'ANTI-EVADE')?.[0] ?? 0) : 0
     const base = parseTarget(target.card.stat.eva) ?? 7
     let t = mods.evade?.fixed ?? (base >= 7 ? 7 : Math.min(6, base + anti))
-    if (mods.evade?.fixed === undefined && mods.evade?.mod && t < 7) t = Math.max(2, t - mods.evade.mod)
+    const evMod = (mods.evade?.mod ?? 0) + (passive?.mod ?? 0)
+    if (mods.evade?.fixed === undefined && evMod && t < 7) t = Math.max(2, t - evMod)
     const dice = Array.from({ length: damageDice }, () => d6(rng))
     evade = { target: t, dice }
     damageDice -= dice.filter((v) => v >= t).length
@@ -241,7 +244,8 @@ export function rollAttack(
   const perModel = (typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1) + locked
   // 원거리 무기 명중 약화(예: 쇠약 타액)는 명중 수치를 올린다
   const hitBase = parseTarget(weapon.stat.hit) ?? 4
-  const hitTarget = kind === 'ranged' ? Math.min(6, Math.max(2, hitBase - modOf(attacker, 'hit'))) : hitBase
+  const hitMod = (attacker.mods ?? []).filter((m) => m.stat === 'hit' && (kind === 'ranged' || m.weapons === 'all')).reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
+  const hitTarget = Math.min(6, Math.max(2, hitBase - hitMod))
   let models: number
   let longRange = 0
   let burst = 0
@@ -367,6 +371,8 @@ export function rollImpact(
   // 은신한 유닛은 충격에 면역 (11장 HIDDEN)
   const models = impactImmune(game, target) ? 0 : meleeAttackers(game, attacker, target)
   const hitDice = Array.from({ length: models * impact.x }, () => d6(rng))
+  // 충격 굴림 보정 (아드레날린 과부하, 무리 어미)
+  const hitT = Math.max(2, impact.y - impactBonus(attacker))
   const out = finish(
     game,
     {
@@ -377,10 +383,10 @@ export function rollImpact(
       impact,
       models,
       perModel: impact.x,
-      hitTarget: impact.y,
+      hitTarget: hitT,
       hitDice,
       surge: null,
-      hits: hitDice.filter((v) => v >= impact.y).length,
+      hits: hitDice.filter((v) => v >= hitT).length,
       surged: 0,
       damagePer: 1,
       pierce: false,
@@ -421,7 +427,7 @@ export function applyAttack(game: Game, roll: AttackRoll): Game {
   const models = removeCasualties(game, target, attacker, roll.removed)
   // 보호막은 첫 모형이 빠지거나 받은 피해가 보호막 수치를 넘으면 끝난다
   const shielded = target.shielded && roll.removed === 0 && roll.totalDamage + roll.priorMarker <= (target.card.stat.shld ?? 0)
-  return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded })
+  return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models })
 }
 
 /** 공격이 아닌 피해 (예: 희생): 피해 굴림 없이 바로 배분한다 */
@@ -430,7 +436,7 @@ export function applyDirectDamage(game: Game, uid: string, amount: number): { ga
   const { removed, marker } = allocateDamage(target, amount)
   const models = removeCasualties(game, target, target, removed)
   const shielded = target.shielded && removed === 0 && amount + target.damage <= (target.card.stat.shld ?? 0)
-  return { game: updateUnit(game, uid, { models, damage: models.length ? marker : 0, onField: models.length > 0, shielded }), removed }
+  return { game: updateUnit(game, uid, { models, damage: models.length ? marker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models }), removed }
 }
 
 /** 전이 (8.7.6): 덮인 다른 유닛마다 따로 굴린다. 타수 수정치·상성 없음 */
@@ -485,11 +491,20 @@ export function resolveHits(game: Game, uid: string, x: number, dmg: number, eva
 export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rng = Math.random): ChargeRoll {
   const unit = getUnit(game, unitId)
   const target = getUnit(game, targetId)
-  const die = d6(rng)
-  const distance = speedOf(unit) + die
-  const need = chargeNeed(game, unit, target, speedOf(unit) + 6)
+  const first = d6(rng)
+  // 대사촉진: 2D6 중 높은 값, 도약: 돌격 거리 +2
+  const extraDie = hasFlag(unit, 'Metabolic Boost') ? d6(rng) : undefined
+  const die = Math.max(first, extraDie ?? 0)
+  const bonus = hasFlag(unit, 'Leap') ? 2 : 0
+  const spd = speedOf(unit, game)
+  const distance = spd + die + bonus
+  const need = chargeNeed(game, unit, target, spd + 6 + bonus)
   const models = distance + 1e-6 >= need ? chargePlacement(game, unit, target, distance) : null
-  return { unit: unitId, target: targetId, die, distance, need, success: !!models, models }
+  const notes = [
+    ...(extraDie !== undefined ? [{ ko: `대사촉진: 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Metabolic Boost: higher of 2D6 (${first}, ${extraDie})` }] : []),
+    ...(bonus ? [{ ko: '도약: 돌격 거리 +2', en: 'Leap: +2 Charge Distance' }] : []),
+  ]
+  return { unit: unitId, target: targetId, die: first, distance, need, success: !!models, models, extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
 }
 
 /** 돌격 거리 굴림 뒤 반응 (중력 가속기 +1, 기낭 갑피 주사위 하나 더) */
@@ -499,8 +514,8 @@ export function adjustCharge(game: Game, roll: ChargeRoll, change: { bonus?: num
   const bonus = (roll.bonus ?? 0) + (change.bonus ?? 0)
   const extraDie = change.extraDie ?? roll.extraDie
   const die = Math.max(roll.die, extraDie ?? 0)
-  const distance = speedOf(unit) + die + bonus
-  const need = chargeNeed(game, unit, target, speedOf(unit) + 6 + bonus)
+  const distance = speedOf(unit, game) + die + bonus
+  const need = chargeNeed(game, unit, target, speedOf(unit, game) + 6 + bonus)
   const models = distance + 1e-6 >= need ? chargePlacement(game, unit, target, distance) : null
   return { ...roll, bonus: bonus || undefined, extraDie, distance, need, success: !!models, models, notes: [...(roll.notes ?? []), ...(change.note ? [change.note] : [])] }
 }

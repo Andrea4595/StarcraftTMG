@@ -7,7 +7,10 @@
  * 사람 쪽은 화면이 쓸지 묻고, 자동 상대는 weight(전술적 이득)로 무작위로 고른다.
  */
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
-import { applyDirectDamage, hasKeyword, rangedTargetProblem } from './attack'
+import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
+import { hasStatus, sizeOf, withStatus } from './abilities'
+import { distFrom, lungeMove, tokenDist } from './zerg'
+import { currentSupply, returnToReserves } from './game'
 import { expectedDamage } from './ai'
 import { addLog, getUnit, other, updateUnit } from './game'
 import { alive, baseDist, hasTag, speedOf, unitDist } from './geometry'
@@ -38,6 +41,8 @@ export type Trigger =
   | { kind: 'debuffed'; unit: string }
   /** 유닛이 활성화를 마쳤을 때 */
   | { kind: 'activationEnded'; unit: string }
+  /** 대표 모형이 이동·이탈·질주를 마쳤을 때 */
+  | { kind: 'moveEnded'; unit: string }
 
 export interface ReactionEffect {
   /** 공격 계산에 더할 것 */
@@ -60,6 +65,14 @@ export interface ReactionEffect {
   activate?: string
   /** 바로 원거리 공격 (경계 사격) */
   attack?: { attacker: string; target: string; weapon: WeaponProfile }
+  /** 상태를 준다 (감염: 약화로 친다) */
+  status?: { unit: string; add: string }
+  /** 공격한 적 쪽으로 이동 (돌진) */
+  lunge?: { unit: string; toward: string }
+  /** 주변 적에게 명중 X(1) (자폭) */
+  blast?: { unit: string; n: number }
+  /** 예비 병력으로 복귀 (오메가 망) */
+  toReserves?: string
 }
 
 export interface ReactionOption {
@@ -142,8 +155,10 @@ const friendlies = (game: Game, side: Side) => game.units.filter((u) => u.side =
 
 /** 유닛의 반응형 능력 (사용 가능 여부는 따로 본다) */
 function unitReactions(unit: Unit): RuleAbility[] {
-  return unit.card.abilities.filter((a): a is RuleAbility => a.kind === 'rule' && a.type === 'Reaction')
+  return unit.card.abilities.filter((a): a is RuleAbility => a.kind === 'rule' && (a.type === 'Reaction' || PASSIVE_PROMPTS.includes(a.id)))
 }
+/** '~할 수 있다'인 지속 능력: 반응처럼 그 순간 쓸지 묻는다 (반응 횟수에는 세지 않는다) */
+const PASSIVE_PROMPTS = ['Omega Network']
 function cardReactions(card: TacticalCard): RuleAbility[] {
   return card.cardAbilities.filter((a) => a.type === 'Reaction')
 }
@@ -449,15 +464,91 @@ const HANDLERS: Record<string, Handler> = {
   Restoration: ({ game, side, trig, unit }) => {
     if (trig.kind !== 'debuffed' || !unit) return []
     const hit = getUnit(game, trig.unit)
-    if (hit.side !== side || unitDist(unit, hit) > 4 + 1e-6 || !(hit.mods ?? []).some((m) => m.debuff)) return []
+    if (hit.side !== side || unitDist(unit, hit) > 4 + 1e-6 || !((hit.mods ?? []).some((m) => m.debuff) || hasStatus(hit, 'INFESTATION'))) return []
     return [
       {
         about: hit.uid,
         summary: { ko: `${hit.card.name.ko}의 약화 효과를 모두 제거`, en: `Remove all DEBUFFs from ${hit.card.name.en}` },
         effect: { cleanse: hit.uid },
-        weight: (hit.mods ?? []).filter((m) => m.debuff).length * 1.2,
+        weight: ((hit.mods ?? []).filter((m) => m.debuff).length + (hasStatus(hit, 'INFESTATION') ? 1 : 0)) * 1.2,
       },
     ]
+  },
+
+  /* ── 저그 ── */
+  'Dark Swarm': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'targeted' || !unit) return []
+    const target = getUnit(game, trig.target)
+    if (target.side !== side) return []
+    const tk = (game.tokens ?? []).find((t) => t.kind === 'darkSwarm' && t.side === side && tokenDist(target, t) <= 4 + 1e-6 && tokenDist(unit, t) <= 4 + 1e-6)
+    if (!tk) return []
+    const small = sizeOf(target) === 1
+    const ev = parseTarget(target.card.stat.eva) ?? 7
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}: 이번 공격에 회피 굴림${small ? ' +1' : ''}`, en: `${target.card.name.en} may Evade this attack${small ? ' (+1)' : ''}` },
+        effect: { mods: { evade: { allowed: true, mod: small ? 1 : undefined } } },
+        weight: attackExpect(game, trig) * pAtLeast(Math.max(2, ev - (small ? 1 : 0))),
+      },
+    ]
+  },
+  Lunge: ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'attackDone' || !unit || trig.roll.kind !== 'ranged') return []
+    const target = getUnit(game, trig.roll.target)
+    const attacker = getUnit(game, trig.roll.attacker)
+    if (target.side !== side || target.uid === unit.uid || distFrom(unit, target) > 10 + 1e-6 || engagedNow(game, unit) || !attacker.onField || !alive(attacker)) return []
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: `${unit.card.name.ko}가 ${attacker.card.name.ko} 쪽으로 이동`, en: `${unit.card.name.en} moves towards ${attacker.card.name.en}` },
+        effect: { lunge: { unit: unit.uid, toward: attacker.uid } },
+        weight: unitDist(unit, attacker) > 6 ? 1 : 0.3,
+      },
+    ]
+  },
+  Detonation: ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'damage' || !unit || trig.roll.target !== unit.uid || trig.roll.removed <= 0) return []
+    const near = game.units.filter((e) => e.side !== side && e.onField && alive(e) && unitDist(unit, e) <= 2 + 1e-6)
+    if (!near.length) return []
+    const n = trig.roll.removed
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: `2″ 안의 적 ${near.length}개 유닛에 명중 ${n}(1)`, en: `Enemy units within 2″ suffer HITS ${n} (1)` },
+        effect: { blast: { unit: unit.uid, n } },
+        weight: near.reduce((w, e) => w + n * (1 - pAtLeast(parseTarget(e.card.stat.arm) ?? 7)), 0),
+      },
+    ]
+  },
+  'Omega Network': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'moveEnded' || !unit) return []
+    const mover = getUnit(game, trig.unit)
+    if (mover.side !== side || mover.uid === unit.uid || !mover.onField) return []
+    const lead = mover.models[0]
+    if (!unit.models.some((m) => baseDist(lead, mover.base, m, unit.base) <= 0.1)) return []
+    const hurt = mover.damage > 0 || mover.models.length < (mover.maxModels ?? mover.models.length)
+    return [
+      {
+        about: mover.uid,
+        summary: { ko: `${mover.card.name.ko}를 예비 병력으로 복귀`, en: `Return ${mover.card.name.en} to Reserves` },
+        effect: { toReserves: mover.uid },
+        weight: hurt && game.round < game.config.mission.side.length ? 0.4 : 0,
+      },
+    ]
+  },
+  Infestation: ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'supplyReduced' || !unit) return []
+    const hit = getUnit(game, trig.unit)
+    if (hit.side === side || !hasStatus(hit, 'INFESTATION') || (alive(hit) && currentSupply(hit) > 0)) return []
+    return game.units
+      .filter((e) => e.side !== side && e.uid !== hit.uid && e.onField && alive(e) && !hasStatus(e, 'INFESTATION') && distFrom(hit, e) <= 8 + 1e-6)
+      .map((e) => ({
+        about: e.uid,
+        summary: { ko: `${e.card.name.ko}에 감염 상태 (약화)`, en: `INFESTATION on ${e.card.name.en} (DEBUFF)` },
+        effect: { status: { unit: e.uid, add: 'INFESTATION' } },
+        weight: 1 + e.models.length * 0.05,
+      }))
   },
 }
 
@@ -487,9 +578,9 @@ function chargeSlow(x: number): Handler {
     const target = getUnit(game, trig.target)
     if (charger.side === side || target.side !== side || unitDist(unit, target) > 8 + 1e-6) return []
     // 속도가 줄면 돌격이 닿을 확률이 준다
-    const need = chargeNeed(game, charger, target, speedOf(charger) + 6)
-    const pNow = pAtLeast(Math.ceil(need - speedOf(charger) - 1e-6))
-    const pAfter = pAtLeast(Math.ceil(need - Math.max(0, speedOf(charger) - x) - 1e-6))
+    const need = chargeNeed(game, charger, target, speedOf(charger, game) + 6)
+    const pNow = pAtLeast(Math.ceil(need - speedOf(charger, game) - 1e-6))
+    const pAfter = pAtLeast(Math.ceil(need - Math.max(0, speedOf(charger, game) - x) - 1e-6))
     return [
       {
         about: charger.uid,
@@ -510,7 +601,7 @@ export const SUPPORTED_REACTIONS = Object.keys(HANDLERS)
 
 /** side가 이 트리거에 쓸 수 있는 반응 */
 export function reactionOptions(game: Game, side: Side, trig: Trigger): ReactionOption[] {
-  if ((game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)) return []
+  const spent = (game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)
   // 반응 불가: 공격받는 쪽은 반응할 수 없다
   const atk = attackerSide(game, trig)
   const weapon = weaponOf(trig)
@@ -521,6 +612,7 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
   const budget = resourcesReady(game, side)
   for (const unit of friendlies(game, side)) {
     for (const ability of unitReactions(unit)) {
+      if (spent && ability.type === 'Reaction') continue
       const h = HANDLERS[ability.id]
       if (!h || !phaseOk(ability)) continue
       if (!repeatable(ability) && unit.reactionsUsed?.includes(ability.id)) continue
@@ -531,7 +623,7 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
     }
   }
   for (const card of game.cards?.[side] ?? []) {
-    if (!card.ready) continue
+    if (!card.ready || spent) continue
     for (const ability of cardReactions(card.card)) {
       const h = HANDLERS[ability.id]
       if (!h || !phaseOk(ability)) continue
@@ -551,17 +643,28 @@ export function applyReaction(game: Game, opt: ReactionOption): Game {
   const pay = chooseCards(g, opt.side, opt.cost)
   if (pay === null) return game
   g = setCards(g, opt.side, pay.map((c) => c.key), false)
-  if (opt.unit) {
+  const passive = opt.ability.type !== 'Reaction'
+  if (opt.unit && !passive) {
     const u = getUnit(g, opt.unit)
     g = updateUnit(g, u.uid, { reactionsUsed: [...(u.reactionsUsed ?? []), opt.ability.id] })
   }
-  g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
+  if (!passive) g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
   const e = opt.effect
   if (e.addMod) {
     const u = getUnit(g, e.addMod.unit)
     g = updateUnit(g, u.uid, { mods: [...(u.mods ?? []).filter((m) => m.name.en !== e.addMod!.mod.name.en), e.addMod.mod] })
   }
-  if (e.cleanse) g = updateUnit(g, e.cleanse, { mods: (getUnit(g, e.cleanse).mods ?? []).filter((m) => !m.debuff) })
+  if (e.cleanse) g = updateUnit(g, e.cleanse, { mods: (getUnit(g, e.cleanse).mods ?? []).filter((m) => !m.debuff), statuses: withStatus(getUnit(g, e.cleanse), 'INFESTATION', false) })
+  if (e.status) g = updateUnit(g, e.status.unit, { statuses: withStatus(getUnit(g, e.status.unit), e.status.add, true) })
+  if (e.toReserves) g = returnToReserves(g, e.toReserves)
+  if (e.lunge) g = lungeMove(g, e.lunge.unit, e.lunge.toward)
+  if (e.blast) {
+    const src = getUnit(g, e.blast.unit)
+    for (const t of g.units.filter((x) => x.side !== src.side && x.onField && alive(x) && unitDist(src, x) <= 2 + 1e-6)) {
+      const r = resolveHits(g, t.uid, e.blast.n, 1, false)
+      g = addLog(r.game, src.side, `자폭: ${r.text.ko}`, `Detonation: ${r.text.en}`)
+    }
+  }
   if (e.activate) g = updateUnit(g, e.activate, { activated: true })
   if (e.directDamage) g = applyDirectDamage(g, e.directDamage.unit, e.directDamage.amount).game
   if (e.readyCard) {

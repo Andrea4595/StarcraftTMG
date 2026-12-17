@@ -1604,6 +1604,50 @@
   stroke: #f97316;
   stroke-width: 0.08;
 }
+.sim-token .sim-token-area {
+  fill: none;
+  stroke-width: 0.06;
+  stroke-dasharray: 0.3 0.25;
+  pointer-events: none;
+}
+.sim-token-creepTumor circle {
+  fill: #a855f744;
+  stroke: #a855f7;
+}
+.sim-token-creepTumor .sim-token-area {
+  fill: #a855f70f;
+}
+.sim-token-darkSwarm circle {
+  fill: #33415588;
+  stroke: #94a3b8;
+}
+.sim-token-corrosiveBile circle,
+.sim-token-bileBomb circle {
+  fill: #84cc1655;
+  stroke: #84cc16;
+}
+.sim-token-ravagerBurrow circle {
+  fill: #78350f88;
+  stroke: #d97706;
+}
 .sim-token text {
   font-size: 0.7px;
+}
+
+.sim-status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+.sim-status {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #5b9dff) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, #5b9dff) 45%, transparent);
+}
+.sim-status.is-bad {
+  background: #ef444422;
+  border-color: #ef444477;
 }

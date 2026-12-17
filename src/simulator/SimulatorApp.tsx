@@ -70,6 +70,10 @@ import {
   aiPlaceTarget,
   triggerTokens,
   hasStatus,
+  onCreep,
+  isBurrowed,
+  zergAfterAttack,
+  beginActivation,
   type ActiveOption,
   applyReaction,
   type AttackMods,
@@ -81,6 +85,9 @@ import {
   type Game,
   type Model,
   type PlaceKind,
+  type DeployRoute,
+  deployRoutes,
+  afterDeploy,
   type Side,
   type Unit,
 } from '../engine'
@@ -98,7 +105,7 @@ import { ReactionPrompt } from './ReactionPrompt'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 
-type Mode = { kind: 'deploy' | 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; activator: string; then?: 'finish' | 'none'; queue?: ImpactAbility[] }
@@ -193,7 +200,7 @@ export function SimulatorApp() {
       used.push(pick)
       commit(g)
       // 약화 효과를 받으면 그 유닛 쪽이 회복 등으로 반응할 수 있다
-      const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : null
+      const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : pick.effect.status ? pick.effect.status.unit : null
       if (debuffed) {
         const r = await gate(g, { kind: 'debuffed', unit: debuffed })
         g = r.game
@@ -212,7 +219,8 @@ export function SimulatorApp() {
   })
 
   /** 공격 선언 → (반응) → 굴림 */
-  async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
+  async function startAttack(g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
+    const g0 = beginActivation(g00, attacker)
     setGating(true)
     const r = await gate(g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
     let mods: AttackMods = {}
@@ -227,7 +235,8 @@ export function SimulatorApp() {
   }
 
   /** 돌격 선언 → (반응) → 돌격 굴림 */
-  async function startCharge(g0: Game, unit: string, target: string) {
+  async function startCharge(g00: Game, unit: string, target: string) {
+    const g0 = beginActivation(g00, unit)
     setGating(true)
     const r = await gate(g0, { kind: 'chargeDeclared', unit, target })
     commit(r.game)
@@ -286,7 +295,7 @@ export function SimulatorApp() {
       }
       const done = (next: Game, uid: string) => {
         setActing(null)
-        void endActivation(finishActivation(afterAction(next, uid), uid), uid)
+        void endActivation(finishActivation(afterAction(beginActivation(next, uid), uid), uid), uid)
       }
       switch (plan.kind) {
         case 'ability':
@@ -297,11 +306,16 @@ export function SimulatorApp() {
           setGame(advance(pass(game, aiSide)))
           break
         case 'deploy':
-          done(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개`, `${name(plan.unit)} deploys`), plan.unit)
+          done(afterDeploy(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개${plan.route?.kind === 'ambush' ? ' (잠복 기습)' : plan.route?.kind === 'gate' ? ` (${name(plan.route.via)}에서)` : ''}`, `${name(plan.unit)} deploys`), plan.unit, plan.route ?? { kind: 'edge' }), plan.unit)
           break
         case 'move': {
           const label = game.phase === 'assault' ? ['질주', 'runs'] : ['이동', 'moves']
-          done(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`), plan.unit)
+          const after = addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`)
+          setGating(true)
+          void gate(after, { kind: 'moveEnded', unit: plan.unit }).then((r) => {
+            setGating(false)
+            done(r.game, plan.unit)
+          })
           break
         }
         case 'hold':
@@ -365,7 +379,7 @@ export function SimulatorApp() {
     setPileDone(null)
     setActing(null)
     clearSelection()
-    void endActivation(finishActivation(afterAction(next, uid), uid), uid)
+    void endActivation(finishActivation(afterAction(beginActivation(next, uid), uid), uid), uid)
   }
 
   /** 활성화를 마친 뒤의 반응 (경계 사격 등) */
@@ -383,7 +397,7 @@ export function SimulatorApp() {
 
   /** 활성 능력 사용 (10.2): 비용을 내고 효과를 적용, 약화를 줬으면 상대가 반응할 수 있다 */
   async function triggerActive(g0: Game, o: ActiveOption) {
-    let next = applyActive(g0, o)
+    let next = applyActive(beginActivation(g0, o.unit), o)
     setActing(o.unit)
     // 배치(PLACE): 자동 상대는 바로, 사람은 자리를 고른다
     if (o.place) {
@@ -453,6 +467,14 @@ export function SimulatorApp() {
     setLeadId(null)
   }
 
+  const route: DeployRoute = mode?.kind === 'deploy' ? (mode.route ?? { kind: 'edge' }) : { kind: 'edge' }
+  const gateUnit = route.kind === 'gate' ? g.units.find((u) => u.uid === route.via) : undefined
+  const deployHint =
+    route.kind === 'ambush'
+      ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model.' }
+      : gateUnit && sel
+        ? { ko: `${localize(gateUnit.card.name)}의 베이스가 진입 경계예요. 그 베이스에 닿게 둔 뒤 속도 ${speedOf(sel, g)}″만큼 들어와요.`, en: `${localize(gateUnit.card.name)}'s base is the Entry Edge. Move up to Speed ${speedOf(sel, g)}″ from it.` }
+        : undefined
   const placeKind: PlaceKind | null =
     mode?.kind === 'deploy' ? 'deploy' : mode?.kind === 'disengage' ? 'disengage' : mode?.kind === 'move' || mode?.kind === 'run' ? 'move' : null
   const msg = (c: { ko?: string; en?: string }) => (lang === 'en' ? c.en : c.ko)
@@ -461,7 +483,7 @@ export function SimulatorApp() {
   const setPlaced = (models: Model[], reason?: string) => {
     if (!sel || !placeKind) return
     if (models.length < sel.models.length) return setPreview({ models, ok: false, reason })
-    const check = placeKind === 'deploy' ? checkDeploy(g, sel, models) : placeKind === 'disengage' ? checkDisengage(g, sel, models) : checkMove(g, sel, models)
+    const check = placeKind === 'deploy' ? checkDeploy(g, sel, models, route) : placeKind === 'disengage' ? checkDisengage(g, sel, models) : checkMove(g, sel, models)
     setPreview({ models, ok: check.ok, reason: check.ok ? undefined : msg(check) })
   }
 
@@ -488,20 +510,30 @@ export function SimulatorApp() {
     if (placed.length >= sel.models.length) return
     if (placed.length === 0) {
       // 1단계: 대표 모형 (8.5.3 / 8.5.5)
-      const speed = speedOf(sel)
+      const speed = speedOf(sel, g)
       const { w, h } = g.config.board
       let lead: Model
       if (placeKind === 'deploy') {
         // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
         const rot = nextRot ?? facingOf(sel.side)
         const { ex, ey } = extent({ x, y, rot }, sel.base)
-        const yy = sel.side === 'A' ? Math.min(h - ey, Math.max(y, h - speed + ey)) : Math.max(ey, Math.min(y, speed - ey))
-        lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, x)), y: yy, rot }
+        if (gateUnit) {
+          // 아군 베이스가 진입 경계: 그 베이스에서 속도만큼
+          const c = gateUnit.models[0]
+          const reach = speed + gateUnit.base.a + Math.max(ex, ey)
+          const d = Math.hypot(x - c.x, y - c.y)
+          const k = d > reach ? reach / d : 1
+          lead = inBoard({ id: sel.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
+        } else {
+          const depth = route.kind === 'ambush' ? 18 : speed
+          const yy = sel.side === 'A' ? Math.min(h - ey, Math.max(y, h - depth + ey)) : Math.max(ey, Math.min(y, depth - ey))
+          lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, x)), y: yy, rot }
+        }
       } else {
         const { dx, dy } = clampMove(sel, x, y, speed)
         lead = inBoard({ ...sel.models[0], x: sel.models[0].x + dx, y: sel.models[0].y + dy, rot: nextRot ?? sel.models[0].rot })
       }
-      const check = checkLead(g, sel, lead, placeKind)
+      const check = checkLead(g, sel, lead, placeKind, route)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
       return setPlaced([lead])
     }
@@ -564,7 +596,7 @@ export function SimulatorApp() {
     const placed = preview.models
     const i = placed.length - 1
     const m = { ...placed[i], rot: (placed[i].rot ?? 0) + delta }
-    const check = i === 0 ? checkLead(g, sel, m, placeKind) : checkModelSpot(g, sel, placed.slice(0, -1), m, placed[0])
+    const check = i === 0 ? checkLead(g, sel, m, placeKind, route) : checkModelSpot(g, sel, placed.slice(0, -1), m, placed[0])
     if (!check.ok) return setPreview({ ...preview, reason: msg(check), bad: m })
     setPlaced([...placed.slice(0, -1), m])
   }
@@ -592,7 +624,11 @@ export function SimulatorApp() {
     const tk = triggerTokens(next, sel.uid, sel.onField ? sel.models : [])
     next = tk.game
     for (const l of tk.lines) next = addLog(next, sel.side, l.ko, l.en)
-    if (mode.kind === 'deploy') next = addLog(next, sel.side, `${name} 전개`, `${name} deploys`)
+    if (mode.kind === 'deploy') {
+      next = afterDeploy(next, sel.uid, route)
+      const via = route.kind === 'ambush' ? t(' (잠복 기습)', ' (Burrow Ambush)') : gateUnit ? t(` (${localize(gateUnit.card.name)}에서)`, ` (from ${localize(gateUnit.card.name)})`) : ''
+      next = addLog(next, sel.side, `${name} 전개${via}`, `${name} deploys${via}`)
+    }
     if (mode.kind === 'move') next = addLog(next, sel.side, `${name} 이동`, `${name} moves`)
     if (mode.kind === 'run') next = addLog(next, sel.side, `${name} 질주`, `${name} runs`)
     if (mode.kind === 'disengage') {
@@ -600,7 +636,16 @@ export function SimulatorApp() {
       next = updateUnit(next, sel.uid, { disengaged: penalty })
       next = addLog(next, sel.side, `${name} 이탈${penalty ? ' (이번 공세 단계 사격·돌격 불가)' : ''}`, `${name} disengages${penalty ? ' (no shooting or charging this Assault Phase)' : ''}`)
     }
-    finish(next, sel.uid)
+    if (mode.kind === 'deploy') finish(next, sel.uid)
+    else void finishMove(next, sel.uid)
+  }
+
+  /** 이동·질주·이탈을 마친 뒤 (오메가 망: 예비 병력으로 복귀) */
+  async function finishMove(next: Game, uid: string) {
+    setGating(true)
+    const r = await gate(next, { kind: 'moveEnded', unit: uid })
+    setGating(false)
+    finish(r.game, uid)
   }
 
   const hold = () => {
@@ -616,6 +661,10 @@ export function SimulatorApp() {
     const supplyBefore = currentSupply(getUnit(g, roll.target))
     let next = applyAttack(g, roll)
     if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
+    // 공격 뒤 지속 능력 (역병 탄약, 쇠약 발톱 등)
+    const za = zergAfterAttack(next, roll)
+    next = za.game
+    for (const l of za.lines) next = addLog(next, getUnit(g, roll.attacker).side, l.ko, l.en)
     // 템플릿 전이 (8.7.6)
     const spill = resolveSpillover(next, roll)
     next = spill.game
@@ -630,6 +679,7 @@ export function SimulatorApp() {
     // 공격을 모두 처리한 직후, 인구수가 줄었을 때의 반응
     setGating(true)
     commit(next)
+    for (const uid of za.debuffed) next = (await gate(next, { kind: 'debuffed', unit: uid })).game
     next = (await gate(next, { kind: 'attackDone', roll, removed: roll.removed })).game
     if (currentSupply(getUnit(next, roll.target)) < supplyBefore) next = (await gate(next, { kind: 'supplyReduced', unit: roll.target })).game
     setGating(false)
@@ -772,9 +822,11 @@ export function SimulatorApp() {
     sel && placeKind && preview?.models.length
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'deploy'
-      ? { kind: 'deploy', side: sel.side, depth: speedOf(sel) }
+      ? gateUnit
+        ? { kind: 'move', unit: gateUnit, radius: speedOf(sel, g) }
+        : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
       : sel && pickLead && !needLead
-        ? { kind: 'move', unit: sel, radius: mode?.kind === 'pilein' ? PILE_IN : speedOf(sel) }
+        ? { kind: 'move', unit: sel, radius: mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
           : null
@@ -788,7 +840,7 @@ export function SimulatorApp() {
       <button
         key={label}
         type="button"
-        className={`btn sim-act ${mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) ? 'is-on' : ''}`}
+        className={`btn sim-act ${mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) && (!('route' in m) || JSON.stringify(m.route) === JSON.stringify('route' in mode ? mode.route : undefined)) ? 'is-on' : ''}`}
         disabled={disabled}
         title={why}
         onClick={() => {
@@ -803,6 +855,8 @@ export function SimulatorApp() {
       </button>
     )
     const siege = hasStatus(sel, 'SIEGE MODE')
+    const burrowed = isBurrowed(sel)
+    const burrowWhy = t('잠복 중에는 이동·질주·이탈·위치 사수만 해요.', 'While BURROWED: only Move, Run, Disengage and Hold.')
     const siegeWhy = t('공성 모드에서는 이동·이탈·질주·돌격을 못 해요.', 'No Move/Disengage/Run/Charge in Siege Mode.')
     const abilityBtns = activeOptions(g, sel.uid).map((o) => (
       <button key={o.id} type="button" className="btn sim-act sim-ability" disabled={gating} onClick={() => void triggerActive(g, o)}>
@@ -814,7 +868,14 @@ export function SimulatorApp() {
     ))
     const withAbilities = (list: React.ReactNode[]) => [...abilityBtns, ...list]
     if (g.phase === 'movement') {
-      if (!sel.onField) return [btn(t('전개', 'Deploy'), { kind: 'deploy' })]
+      if (!sel.onField)
+        return deployRoutes(g, sel).map((r) =>
+          r.kind === 'edge'
+            ? btn(t('전개', 'Deploy'), { kind: 'deploy', route: r })
+            : r.kind === 'ambush'
+              ? btn(t('전개: 잠복 기습 (18″)', 'Deploy: Burrow Ambush (18″)'), { kind: 'deploy', route: r })
+              : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
+        )
       return withAbilities(
         engaged
           ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege, siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
@@ -848,12 +909,12 @@ export function SimulatorApp() {
     if (g.phase === 'assault') {
       const shots = weaponsFor(sel, 'Assault').map((w) => {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
-        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any)
+        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : undefined)
       })
-      const canCharge = !siege && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
+      const canCharge = !siege && !burrowed && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
       return withAbilities([
         ...shots,
-        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, siege ? siegeWhy : undefined),
+        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, siege ? siegeWhy : burrowed ? burrowWhy : undefined),
         btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege, siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
       ])
@@ -867,7 +928,10 @@ export function SimulatorApp() {
           !canPile,
           pileDone === sel.uid ? undefined : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
         ),
-        ...weaponsFor(sel, 'Combat').map((w) => btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w })),
+        ...weaponsFor(sel, 'Combat').map((w) =>
+          btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w }, burrowed, burrowed ? t('잠복 중에는 근접 공격을 못 해요. 대열 정비를 하면 잠복이 풀려요.', 'BURROWED units cannot fight. Pile in to unburrow first.') : undefined),
+        ),
+        ...(burrowed && weaponsFor(sel, 'Combat').length ? [btn(t('공격하지 않기', 'Do not attack'), 'hold')] : []),
       ])
     }
     return null
@@ -889,22 +953,23 @@ export function SimulatorApp() {
           ref: '11',
         }
       case 'deploy':
+        if (deployHint) return { ...deployHint, ref: '8.5.5' }
         return {
-          ko: `판 아래 진입 경계 쪽 초록 띠를 눌러 대표 모형 자리를 고르세요. 대표 모형은 판 밖에서 경계에 붙어 있다가 속도 ${speedOf(sel)}″만큼 들어오고, 나머지는 대형 안에 놓여요.`,
-          en: `Tap the green strip by your entry edge. The leading model starts off the table touching the edge and moves in up to Speed ${speedOf(sel)}″; the rest are set in Coherency.`,
+          ko: `판 아래 진입 경계 쪽 초록 띠를 눌러 대표 모형 자리를 고르세요. 대표 모형은 판 밖에서 경계에 붙어 있다가 속도 ${speedOf(sel, g)}″만큼 들어오고, 나머지는 대형 안에 놓여요.`,
+          en: `Tap the green strip by your entry edge. The leading model starts off the table touching the edge and moves in up to Speed ${speedOf(sel, g)}″; the rest are set in Coherency.`,
           ref: '8.5.5',
         }
       case 'move':
       case 'run':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
-        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel)}″). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
+        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel, g)}″). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel, g)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
       case 'shoot':
         return { ko: '빨간 고리 안(사거리)에 있는 적 유닛을 누르세요. 사거리 안의 모형만 주사위를 굴려요.', en: 'Tap an enemy unit within the red rings. Only models in range roll.', ref: '8.7.3' }
       case 'charge':
-        return { ko: `돌격할 적 유닛을 누르세요. 속도 ${speedOf(sel)} + D6 안에 교전 범위(1″)까지 닿으면 성공해요. 시야는 필요 없어요.`, en: `Tap the unit to charge. Speed ${speedOf(sel)} + D6 must reach Engagement Range (1″). No line of sight needed.`, ref: '8.7.7' }
+        return { ko: `돌격할 적 유닛을 누르세요. 속도 ${speedOf(sel, g)} + D6 안에 교전 범위(1″)까지 닿으면 성공해요. 시야는 필요 없어요.`, en: `Tap the unit to charge. Speed ${speedOf(sel, g)} + D6 must reach Engagement Range (1″). No line of sight needed.`, ref: '8.7.7' }
       case 'melee':
         return { ko: '교전 중인 적 유닛을 누르세요. 전투열과 지원열 모형이 공격해요.', en: 'Tap the Engaged enemy. Fighting and Supporting Rank models attack.', ref: '8.8.1' }
       case 'pilein':
@@ -1405,6 +1470,7 @@ export function SimulatorApp() {
             nextRot={currentRot()}
             onReset={() => setPreview(null)}
             onConfirm={confirmPlacement}
+            leadHint={deployHint}
           />
         )}
         <div className="sim-row sim-row-end">
@@ -1528,6 +1594,8 @@ function PlacementSteps(props: {
   nextRot: number
   onReset: () => void
   onConfirm: () => void
+  /** 전개 경로에 따른 1단계 안내 */
+  leadHint?: { ko: string; en: string }
 }) {
   const t = useT()
   const { unit, kind, placed, ok, reason } = props
@@ -1557,7 +1625,9 @@ function PlacementSteps(props: {
         <li className={step1 ? 'is-on' : 'is-done'}>
           <b>{t('1단계 · 대표 모형', 'Step 1 · Leading model')}</b>{' '}
           {kind === 'deploy'
-            ? t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
+            ? props.leadHint
+              ? t(props.leadHint.ko, props.leadHint.en)
+              : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
             : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
           {props.canRepick && (
@@ -1643,6 +1713,29 @@ function PlacementSteps(props: {
   )
 }
 
+const STATUS_KO: Record<string, string> = { STATIONARY: '정지', HIDDEN: '은신', BURROWED: '잠복', 'SIEGE MODE': '공성 모드', INFESTATION: '감염' }
+const STAT_KO: Record<string, string> = { spd: '속도', hit: '명중', arm: '방어', rng: '사거리' }
+
+/** 유닛 상태·강화·약화 */
+function StatusChips({ unit, game }: { unit: Unit; game: Game }) {
+  const t = useT()
+  const localize = useLocalize()
+  const chips: { label: string; bad?: boolean }[] = []
+  for (const s of unit.statuses ?? []) chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION' })
+  if (onCreep(game, unit)) chips.push({ label: t('점막 위', 'ON CREEP') })
+  for (const m of unit.mods ?? []) chips.push({ label: `${localize(m.name)}: ${t(STAT_KO[m.stat], m.stat)} ${m.debuff ? '-' : '+'}${m.x}`, bad: m.debuff })
+  if (!chips.length) return null
+  return (
+    <div className="sim-status-chips">
+      {chips.map((c, i) => (
+        <span key={i} className={`sim-status ${c.bad ? 'is-bad' : ''}`}>
+          {c.label}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
   const t = useT()
   const localize = useLocalize()
@@ -1654,6 +1747,7 @@ function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
         {localize(unit.card.name)} · {t(`${unit.models.length}기, 인구수 ${currentSupply(unit)}`, `${unit.models.length} models, supply ${currentSupply(unit)}`)}
         {unit.damage > 0 && <span className="sim-dmg"> · {t(`피해 마커 ${unit.damage}`, `damage ${unit.damage}`)}</span>}
       </div>
+      <StatusChips unit={unit} game={game} />
       <StatBoxes unit={unit.card} />
       {weapons.length > 0 && <WeaponTable rows={weapons.map((w) => ({ weapon: w }))} />}
       {game.phase === 'assault' &&

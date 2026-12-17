@@ -5,6 +5,8 @@ import { useLocalize, useT } from '../LangContext'
 /** 판 밖 예비 병력 칸의 높이(인치) */
 const TRAY = 3
 const PAD = 0.5
+/** 토큰 그림 */
+const TOKEN_ICON: Record<string, string> = { fireWall: '🔥', creepTumor: '🟣', darkSwarm: '🌑', bileBomb: '💣', corrosiveBile: '🟢', ravagerBurrow: '🕳️' }
 
 export type BoardHighlight =
   | { kind: 'deploy'; side: Side; depth: number }
@@ -339,10 +341,13 @@ export function Board({
       })}
 
       {(game.tokens ?? []).map((tk, i) => (
-        <g key={`tk${i}`} className={`sim-token sim-token-${tk.side}`}>
+        <g key={`tk${i}`} className={`sim-token sim-token-${tk.side} sim-token-${tk.kind}`}>
+          {tk.kind === 'creepTumor' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={6 + 0.6} />}
+          {tk.kind === 'darkSwarm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={4 + 0.6} />}
+          {tk.kind === 'corrosiveBile' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={(tk.aoe ?? 1) + 0.6} />}
           <circle cx={tk.x} cy={tk.y} r={0.6} />
           <text x={tk.x} y={tk.y + 0.25} textAnchor="middle">
-            🔥
+            {TOKEN_ICON[tk.kind]}
           </text>
         </g>
       ))}
