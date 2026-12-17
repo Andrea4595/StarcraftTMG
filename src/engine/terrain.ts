@@ -951,11 +951,12 @@ function layRoads(board: { w: number; h: number }, rnd: () => number): Road[] {
  * 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다 (크기 3 유닛도 지나가는 틈).
  * 다만 고지대가 점령지(마커)를 품을 수 있고, 부쉬·잔해는 통로·지형 끝에 붙여 깐다.
  */
-export function terrainLayout(board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple'): { terrain: Terrain[]; roads: Pt[][] } {
+export function terrainLayout(board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple', zones?: ZoneHint[]): { terrain: Terrain[]; roads: Pt[][] } {
   let best: { terrain: Terrain[]; roads: Pt[][] } = { terrain: [], roads: [] }
   let bestLanes = -1
+  const allowed = zones?.length ? symmetriesFor(board, zones) : undefined
   for (let k = 0; k < 24; k++) {
-    const lay = layTerrain(board, markers, (seed + k * 104729) >>> 0, themeOf(theme))
+    const lay = layTerrain(board, markers, (seed + k * 104729) >>> 0, themeOf(theme), allowed)
     // 도로가 있는 판은 도로가 사격 통로 노릇을 하니 통로 수를 따지지 않는다
     const lanes = lay.roads.length || themeOf(theme).divide ? 9 : firingLanes(board, lay.terrain)
     if (lanes >= 2) return lay
@@ -966,8 +967,38 @@ export function terrainLayout(board: { w: number; h: number }, markers: Pt[], se
   }
   return best
 }
-export const defaultTerrain = (board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple'): Terrain[] =>
-  terrainLayout(board, markers, seed, theme).terrain
+export const defaultTerrain = (board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple', zones?: ZoneHint[]): Terrain[] =>
+  terrainLayout(board, markers, seed, theme, zones).terrain
+
+/** 배치 구역 (색 → 쪽). 지형 대칭이 양쪽 구역을 서로 맞바꾸게 고르는 데 쓴다 */
+export type ZoneHint = { side: 'A' | 'B'; poly: ([number, number] | Pt)[] }
+export type TerrainSym = 'rot' | 'mirrorY' | 'mirrorX' | 'transpose' | 'anti'
+const SYM: Record<TerrainSym, (p: Pt, w: number, h: number) => Pt> = {
+  rot: (p, w, h) => ({ x: w - p.x, y: h - p.y }),
+  mirrorY: (p, _w, h) => ({ x: p.x, y: h - p.y }),
+  mirrorX: (p, w) => ({ x: w - p.x, y: p.y }),
+  transpose: (p) => ({ x: p.y, y: p.x }),
+  anti: (p, w, h) => ({ x: w - p.y, y: h - p.x }),
+}
+/**
+ * 양쪽에 공평한 대칭: 한쪽 배치 구역을 옮기면 상대 구역에 겹치는 대칭만 (사용자 2026-12-18: 승률 쏠림은 지형에서).
+ * 예: 대각 모서리 배치에 가로선 대칭을 쓰면 한쪽만 같은 지형을 받는다.
+ */
+export function symmetriesFor(board: { w: number; h: number }, zones: ZoneHint[]): TerrainSym[] {
+  const pt = (q: [number, number] | Pt): Pt => (Array.isArray(q) ? { x: q[0], y: q[1] } : q)
+  const cen = (z: ZoneHint) => {
+    const ps = z.poly.map(pt)
+    return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length }
+  }
+  const zs = zones.map((z) => ({ side: z.side, c: cen(z) }))
+  return (Object.keys(SYM) as TerrainSym[]).filter((k) => {
+    if ((k === 'transpose' || k === 'anti') && Math.abs(board.w - board.h) > 0.01) return false
+    return zs.every((z) => {
+      const t = SYM[k](z.c, board.w, board.h)
+      return zs.some((o) => o.side !== z.side && Math.hypot(o.c.x - t.x, o.c.y - t.y) < 2)
+    })
+  })
+}
 
 /** 한쪽 진입 경계에서 반대쪽까지 막힘 없는 폭 6″ 세로 통로 수 (크기 2 이상 지형이 시야를 막는다) */
 /**
@@ -1072,7 +1103,7 @@ function closestPair(a: Pt[], b: Pt[]): { p: Pt; q: Pt; d: number } {
   return out
 }
 
-function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number, theme: TerrainTheme): { terrain: Terrain[]; roads: Pt[][] } {
+function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number, theme: TerrainTheme, allowed?: TerrainSym[]): { terrain: Terrain[]; roads: Pt[][] } {
   const { w, h } = board
   let st = seed >>> 0
   const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 2 ** 32)
@@ -1086,8 +1117,15 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   }
   // 대칭: 점대칭(180° 회전) 또는 가로 가운데 선 대칭
   // 도로가 있는 판은 점대칭 (도로가 판 가운데를 지난다)
-  const mirror = !theme.roads && rnd() < 0.4
-  const twinPt = (p: Pt): Pt => (mirror ? { x: p.x, y: h - p.y } : { x: w - p.x, y: h - p.y })
+  // 배치 구역을 알면 그 구역끼리 맞바꾸는 대칭 중에서 고른다 (도로 판은 되도록 점대칭)
+  const sym: TerrainSym = allowed?.length
+    ? theme.roads && allowed.includes('rot')
+      ? 'rot'
+      : allowed[Math.floor(rnd() * allowed.length)]
+    : !theme.roads && rnd() < 0.4
+      ? 'mirrorY'
+      : 'rot'
+  const twinPt = (p: Pt): Pt => SYM[sym](p, w, h)
   const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05
   const all: Terrain[] = []
   if (theme.divide) dividerWall(board, markers, rnd).forEach((poly, i) => all.push({ id: `dw${i}`, kind: 'wall', size: 2, poly }))
@@ -1245,7 +1283,8 @@ function placeScreens(
       polys.push(poly)
     }
     const twins = polys.map((p) => p.map(twinPt))
-    const self = twins.every((t) => polys.some((p) => polyGap(p, t) === 0))
+    // 제 짝과 정확히 겹칠 때만 스스로 대칭. 조금만 겹치면 짝을 못 놓으니 (아래 ok에서) 다른 자리를 찾는다
+    const self = twins.every((t) => polys.some((p) => p.length === t.length && t.every((q) => p.some((r) => Math.hypot(q.x - r.x, q.y - r.y) < 0.05))))
     if (!self) for (const t of twins) if (!ok(t, [...polys, ...twins.filter((x) => x !== t)])) return false
     const base = all.length - id0
     const extra = look ? { look } : {}

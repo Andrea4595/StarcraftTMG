@@ -135,7 +135,7 @@ export function buildConfig(s: SetupState, raceName: (id: string) => string): Ga
     board: preset.board,
     markers: preset.markers,
     ...(() => {
-      const lay = terrainLayout(preset.board, preset.markers, s.terrainSeed, themeFor(s))
+      const lay = terrainLayout(preset.board, preset.markers, s.terrainSeed, themeFor(s), dep?.zones)
       return { terrain: lay.terrain, roads: lay.roads.length ? lay.roads : undefined }
     })(),
     terrainTheme: themeFor(s),

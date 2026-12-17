@@ -36,7 +36,7 @@ export function matchupConfig(m: Matchup): GameConfig {
     board,
     markers,
     ...(m.terrain === false ? {} : (() => {
-      const lay = terrainLayout(board, markers, m.terrainSeed ?? 7, m.terrainTheme)
+      const lay = terrainLayout(board, markers, m.terrainSeed ?? 7, m.terrainTheme, side.zones.map((z) => ({ side: z.color === 'red' ? ('B' as const) : ('A' as const), poly: z.points })))
       return { terrain: lay.terrain, roads: lay.roads.length ? lay.roads : undefined }
     })()),
     terrainTheme: m.terrainTheme,
