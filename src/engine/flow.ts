@@ -15,6 +15,7 @@ import {
   applyMarkerControl,
   currentSupply,
   d6,
+  rollOff,
   finishActivation,
   getUnit,
   nextRound,
@@ -497,15 +498,9 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
 
 /* ───────── 굴림 대결과 득점 ───────── */
 
-/** 첫 라운드 굴림 대결 (8.2): 이긴 쪽이 먼저 움직인다 */
+/** 첫 라운드 굴림 대결 (3.2, 2D6): 이긴 쪽이 선공 마커를 줄 쪽을 정한다 */
 export function autoRolloff(g: Game, goFirst?: (winner: Side) => Side): Game {
-  let a = d6(engineRng)
-  let b = d6(engineRng)
-  while (a === b) {
-    a = d6(engineRng)
-    b = d6(engineRng)
-  }
-  const winner: Side = a > b ? 'A' : 'B'
+  const { a, b, winner } = rollOff(engineRng)
   const first = goFirst ? goFirst(winner) : winner
   const x = addLog(g, winner, `굴림 대결 승리 (${a} : ${b}), ${g.config.players[first].name}부터 활성화`, `Wins the roll-off (${a}:${b}); ${g.config.players[first].name} activates first`)
   return startFirstRound(x, winner, first)

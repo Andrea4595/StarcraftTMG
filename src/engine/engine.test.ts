@@ -188,6 +188,16 @@ describe('원거리 공격 처리 (8.7.4)', () => {
     expect(getUnit(after, 'B-Zergling').models).toHaveLength(3)
     expect(destroyedSupply(after, 'A')).toEqual([{ unit: getUnit(after, 'B-Zergling'), from: 1, to: 0 }])
   })
+  it('마지막 라운드에는 예비 병력에 남은 유닛도 파괴로 친다 (8.10)', () => {
+    let g = setup()
+    g = place(g, 'B-Zergling', 6, 4)
+    const last = { ...g, round: g.config.mission.side.length }
+    const lost = destroyedSupply(last, 'A')
+    expect(lost.some((x) => x.unit.uid === 'B-Zergling')).toBe(false)
+    expect(lost.length).toBeGreaterThan(0)
+    expect(lost.every((x) => x.reserve && !x.unit.onField && x.to === 0)).toBe(true)
+    expect(destroyedSupply(g, 'A')).toEqual([])
+  })
   it('관통: 장갑 대상에게 불곰 유탄은 피해 2, 남은 피해는 피해 마커로', () => {
     let g = setup()
     g = place(g, 'A-Marauder', 12, 12)

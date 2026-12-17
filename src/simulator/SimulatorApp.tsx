@@ -18,7 +18,7 @@ import {
   checkMove,
   clampMove,
   currentSupply,
-  d6,
+  rollOff,
   disengagePenaltyApplies,
   eligibleUnits,
   engagedWith,
@@ -176,7 +176,7 @@ export function SimulatorApp() {
   /** 활성 능력을 써서 활성화가 시작된 유닛 (그 유닛이 행동을 마칠 때까지 다른 유닛은 못 고른다) */
   const [acting, setActing] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
-  const [rolloff, setRolloff] = useState<{ A: number; B: number; rolling: boolean } | null>(null)
+  const [rolloff, setRolloff] = useState<{ A: [number, number]; B: [number, number]; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
   /** 승점 획득을 나눠 보여 주는 단계: 0 파괴한 인구수, 1 마커 점수, 2 합계 */
   const [vpStep, setVpStep] = useState(0)
@@ -1032,21 +1032,17 @@ export function SimulatorApp() {
   /* ───────── 롤오프 ───────── */
   if (g.phase === 'rolloff') {
     const roll = () => {
-      setRolloff({ A: 0, B: 0, rolling: true })
+      setRolloff({ A: [1, 1], B: [1, 1], rolling: true })
       window.setTimeout(() => {
-        let a = d6(engineRng)
-        let b = d6(engineRng)
-        while (a === b) {
-          a = d6(engineRng)
-          b = d6(engineRng)
-        }
-        setRolloff({ A: a, B: b, rolling: false })
+        const r = rollOff(engineRng)
+        setRolloff({ A: r.A, B: r.B, rolling: false })
       }, 700)
     }
-    const winner: Side | null = rolloff && !rolloff.rolling ? (rolloff.A > rolloff.B ? 'A' : 'B') : null
+    const total = (s: Side) => (rolloff ? rolloff[s][0] + rolloff[s][1] : 0)
+    const winner: Side | null = rolloff && !rolloff.rolling ? (total('A') > total('B') ? 'A' : 'B') : null
     const begin = (goFirst: Side) => {
       if (!winner) return
-      let next = addLog(g, winner, `굴림 대결 승리 (${rolloff!.A} : ${rolloff!.B}), ${sideName(goFirst)}부터 활성화`, `Wins the roll-off (${rolloff!.A}:${rolloff!.B}); ${sideName(goFirst)} activates first`)
+      let next = addLog(g, winner, `굴림 대결 승리 (${total('A')} : ${total('B')}), ${sideName(goFirst)}부터 활성화`, `Wins the roll-off (${total('A')}:${total('B')}); ${sideName(goFirst)} activates first`)
       next = startFirstRound(next, winner, goFirst)
       setGame(next)
     }
@@ -1058,18 +1054,25 @@ export function SimulatorApp() {
           <h2>{t('선공 마커 정하기', 'First Player Marker')}</h2>
           <p>
             {t(
-              '두 플레이어가 주사위를 하나씩 굴려 높은 쪽이 선공 마커를 가져요. 선공 마커를 가진 쪽이 이동 단계에서 누가 먼저 활성화할지 정해요.',
-              'Each player rolls a die; the higher result takes the First Player Marker and decides who activates first in the Movement Phase.',
+              '굴림 대결: 두 플레이어가 주사위 2개(2D6)를 굴려 합이 높은 쪽이 이겨요. 이긴 쪽이 1라운드 선공 마커를 누구에게 줄지 정하고, 선공 마커를 가진 쪽이 이동 단계에서 먼저 활성화해요.',
+              'Roll-off: each player rolls 2D6 and the higher total wins. The winner decides who gets the First Player Marker for round 1; its holder activates first in the Movement Phase.',
             )}{' '}
-            <RuleRefButton num="8.2">8.2</RuleRefButton>
+            <RuleRefButton num="3.2">3.2</RuleRefButton>
           </p>
           <div className="sim-rolloff">
             {(['A', 'B'] as Side[]).map((s) => (
               <div key={s} className={`sim-rolloff-side ${winner === s ? 'is-winner' : ''}`}>
-                <span className={`sim-die-big sim-die-${s} ${rolloff?.rolling ? 'is-rolling' : ''}`}>
-                  {rolloff && !rolloff.rolling ? <DieFace value={rolloff[s]} /> : <span>?</span>}
+                <span className="sim-rolloff-dice">
+                  {[0, 1].map((i) => (
+                    <span key={i} className={`sim-die-big sim-die-${s} ${rolloff?.rolling ? 'is-rolling' : ''}`}>
+                      {rolloff && !rolloff.rolling ? <DieFace value={rolloff[s][i]} /> : <span>?</span>}
+                    </span>
+                  ))}
                 </span>
-                <b>{sideName(s)}</b>
+                <b>
+                  {sideName(s)}
+                  {rolloff && !rolloff.rolling ? ` ${total(s)}` : ''}
+                </b>
               </div>
             ))}
           </div>
@@ -1240,7 +1243,11 @@ export function SimulatorApp() {
                           <li key={x.unit.uid}>
                             <span>
                               {localize(x.unit.card.name)} {t('인구수', 'supply')} {x.from} → {x.to}
-                              {x.unit.models.length === 0 ? t(' (파괴)', ' (destroyed)') : t(` (지금 ${x.unit.models.length}기)`, ` (${x.unit.models.length} left)`)}
+                              {x.reserve
+                                ? t(' (예비 병력 · 마지막 라운드라 파괴로 계산)', ' (in Reserves · counts as destroyed in the final round)')
+                                : x.unit.models.length === 0
+                                  ? t(' (파괴)', ' (destroyed)')
+                                  : t(` (지금 ${x.unit.models.length}기)`, ` (${x.unit.models.length} left)`)}
                             </span>
                             <b>+{x.from - x.to}</b>
                           </li>
@@ -1396,16 +1403,26 @@ export function SimulatorApp() {
             ))}
           </ul>
         )}
-        <p className="sim-help">
-          {(() => {
-            const lead = specialWinLead(g)
-            const wiped = (['A', 'B'] as Side[]).find((s) => !g.units.some((u) => u.side === s && u.models.length > 0))
-            if (wiped) return t(`${josa(sideName(wiped), '은/는')} 전장과 예비 병력에 남은 유닛이 없어 게임이 끝났어요. 남은 쪽이 승점 +10을 받아요.`, `${sideName(wiped)} has no units left, so the game ends; the survivor scores +10.`)
-            if (lead !== null && Math.abs(g.vp.A - g.vp.B) >= lead) return t(`임무 카드의 특수 승리 조건: 승점 ${lead}점 이상 앞서 게임이 바로 끝났어요.`, `Mission special winning condition: a ${lead}+ VP lead ends the game.`)
-            return t(`마지막 ${g.config.mission.side.length}라운드가 끝났어요.`, `The final round ${g.config.mission.side.length} is over.`)
-          })()}{' '}
-          <RuleRefButton num="8.9.3">8.9.3</RuleRefButton>
-        </p>
+        {(() => {
+          const lead = specialWinLead(g)
+          const wiped = (['A', 'B'] as Side[]).find((s) => !g.units.some((u) => u.side === s && u.models.length > 0))
+          const [text, ref] = wiped
+            ? [t(`${josa(sideName(wiped), '은/는')} 전장과 예비 병력에 남은 유닛이 없어 게임이 끝났어요. 남은 쪽이 승점 +10을 받아요.`, `${sideName(wiped)} has no units left, so the game ends; the survivor scores +10.`), '8.9.3']
+            : lead !== null && Math.abs(g.vp.A - g.vp.B) >= lead
+              ? [t(`임무 카드의 특수 승리 조건: 승점 ${lead}점 이상 앞서 게임이 바로 끝났어요.`, `Mission special winning condition: a ${lead}+ VP lead ends the game.`), '8.9.3']
+              : [
+                  t(
+                    `마지막 ${g.config.mission.side.length}라운드가 끝나 최종 점수로 승패를 정해요. 승점 합계가 높은 쪽이 이기고, 같으면 임무 카드의 동점자 규정(없으면 무승부)을 따라요.`,
+                    `The final round ${g.config.mission.side.length} is over, so the final score decides it: most VPs wins; on a tie use the mission tiebreaker (otherwise a draw).`,
+                  ),
+                  '8.10',
+                ]
+          return (
+            <p className="sim-help">
+              {text} <RuleRefButton num={ref}>{ref}</RuleRefButton>
+            </p>
+          )
+        })()}
         <button type="button" className="btn sim-primary" onClick={() => { setGame(null); clearSelection() }}>
           {t('새 게임', 'New game')}
         </button>
@@ -1599,6 +1616,24 @@ export function SimulatorApp() {
             waiting={aiWait}
             onNext={() => setAiWait(false)}
           />
+          {ACTIVE_PHASES.includes(g.phase) &&
+            g.passed.map((ps, i) => {
+              const other: Side = ps === 'A' ? 'B' : 'A'
+              const both = g.passed.length === 2
+              const marker = i === 0 && g.phase !== 'combat'
+              const nextPhase = g.phase === 'movement' ? t('공세', 'Assault') : t('전투', 'Combat')
+              return (
+                <div key={ps} className={`sim-pass-banner sim-pass-${ps}`} role="status">
+                  <b>{t(`${sideName(ps)} 패스`, `${sideName(ps)} passed`)}</b>
+                  <span>
+                    {both
+                      ? t('양쪽 모두 패스했어요.', 'Both sides passed.')
+                      : t(`이번 단계는 ${sideName(other)}만 남은 유닛을 이어서 활성화해요.`, `${sideName(other)} keeps activating its remaining units this phase.`)}
+                    {marker && t(` ${nextPhase} 단계 선공 마커를 가져가요.`, ` Takes the ${nextPhase} Phase first player marker.`)}
+                  </span>
+                </div>
+              )
+            })}
           {panel}
         </div>
       </div>
