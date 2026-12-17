@@ -708,7 +708,9 @@
 
 .sim-rolloff {
   display: flex;
-  gap: 40px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px 40px;
 }
 
 .sim-rolloff-side {
@@ -716,6 +718,16 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
+}
+
+.sim-rolloff-dice {
+  display: flex;
+  gap: 8px;
+}
+
+.sim-rolloff-dice .sim-die-big {
+  width: 60px;
+  height: 60px;
 }
 
 .sim-rolloff-side.is-winner b {
@@ -2213,4 +2225,36 @@
   .sim-vp-col b.is-zero {
     color: var(--text);
   }
+}
+
+/* 패스 알림: 한 단계 동안 계속 보인다 */
+.sim-pass-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--sim-A);
+  background: color-mix(in srgb, var(--sim-A) 14%, transparent);
+  color: var(--text-h);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: sim-pass-in 500ms ease-out both;
+}
+.sim-pass-B {
+  border-color: var(--sim-B);
+  background: color-mix(in srgb, var(--sim-B) 14%, transparent);
+}
+.sim-pass-banner b {
+  font-size: 15px;
+  font-weight: 800;
+}
+.sim-pass-A b { color: var(--sim-A); }
+.sim-pass-B b { color: var(--sim-B); }
+@keyframes sim-pass-in {
+  0% { opacity: 0; scale: 0.92; }
+  60% { opacity: 1; scale: 1.03; }
+  100% { scale: 1; }
 }

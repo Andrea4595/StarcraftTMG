@@ -25,6 +25,17 @@ import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Sid
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
 export const d6 = (rng: Rng) => Math.floor(rng() * 6) + 1
 
+/** 굴림 대결 (3.2): 양쪽이 2D6을 굴려 합이 높은 쪽이 이긴다. 같으면 다시 굴린다 */
+export function rollOff(rng: Rng): { A: [number, number]; B: [number, number]; winner: 'A' | 'B'; a: number; b: number } {
+  for (;;) {
+    const A: [number, number] = [d6(rng), d6(rng)]
+    const B: [number, number] = [d6(rng), d6(rng)]
+    const a = A[0] + A[1]
+    const b = B[0] + B[1]
+    if (a !== b) return { A, B, winner: a > b ? 'A' : 'B', a, b }
+  }
+}
+
 /** 임무 마커 점령 거리 (8.9.1) */
 export const CONTROL_RANGE = 3
 /** 임무 마커 지름 40mm */
@@ -427,10 +438,12 @@ export function applyMarkerControl(game: Game, results: MarkerResult[]): Game {
 }
 
 /** 이번 라운드 동안 파괴한 적의 인구수 (5.5, 6.2): 적 유닛마다 라운드 시작 인구수 − 지금 인구수. 분대 칸이 내려간 것도 센다 */
-export function destroyedSupply(game: Game, side: Side): { unit: Unit; from: number; to: number }[] {
+export function destroyedSupply(game: Game, side: Side): { unit: Unit; from: number; to: number; reserve?: boolean }[] {
+  // 최종 라운드: 예비 병력에 남은 유닛은 파괴된 것으로 친다 (8.10)
+  const final = game.round >= game.config.mission.side.length
   return game.units
     .filter((u) => u.side !== side)
-    .map((u) => ({ unit: u, from: u.roundStartSupply, to: currentSupply(u) }))
+    .map((u) => (final && !u.onField && u.models.length > 0 ? { unit: u, from: u.roundStartSupply, to: 0, reserve: true } : { unit: u, from: u.roundStartSupply, to: currentSupply(u) }))
     .filter((x) => x.from > x.to)
 }
 
@@ -478,14 +491,9 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
   let rolloff: { A: number; B: number } | null = null
   if (game.vp.A !== game.vp.B) first = game.vp.A < game.vp.B ? 'A' : 'B'
   else {
-    let a = d6(rng)
-    let b = d6(rng)
-    while (a === b) {
-      a = d6(rng)
-      b = d6(rng)
-    }
-    rolloff = { A: a, B: b }
-    first = a > b ? 'A' : 'B'
+    const r = rollOff(rng)
+    rolloff = { A: r.a, B: r.b }
+    first = r.winner
   }
   // 정리 및 갱신 (8.9.5): 라운드 종료까지인 효과를 지우고, 소모한 카드를 다시 준비 상태로
   // 시한부 생명 유닛 제거, 토큰 제거 (7.3.1)
