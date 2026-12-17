@@ -225,6 +225,8 @@ export interface Token {
   need?: number
   /** 놓은 라운드 (담즙 폭탄: 놓은 라운드에만 사거리·시야 무시) */
   round?: number
+  /** 긴 토큰(화염 벽 40×100mm)의 방향: 긴 축이 이 각도(라디안) */
+  rot?: number
 }
 
 export type TokenKind =

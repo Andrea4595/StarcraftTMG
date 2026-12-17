@@ -1872,7 +1872,8 @@
   stroke-width: 0.08;
   pointer-events: none;
 }
-.sim-token circle {
+.sim-token circle,
+.sim-token-fireWall polygon {
   fill: #f9731655;
   stroke: #f97316;
   stroke-width: 0.08;
