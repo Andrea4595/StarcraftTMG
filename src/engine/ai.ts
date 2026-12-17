@@ -512,7 +512,33 @@ function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
   return out
 }
 
+/**
+ * 상성 저격 (사용자 2026-12-18: 불멸자는 상대가 공성 전차 같은 중장갑을 꺼낼 때까지 기다렸다가 그 가까이 전개).
+ * 무기 상성(SURGE) 태그를 가진 적이 전장에 없고 예비 병력에만 있으면 기다리고(가중치 ×0.3, 마지막 두 라운드 전까지),
+ * 전장에 있으면 그 적에 가까운 전개 자리일수록 더 쳐준다.
+ */
+function snipeDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  // 저격수: 원거리 무기가 모두 같은 상성 하나만 가진 유닛 (불멸자·추적자·불곰 등). 상성이 둘 이상이면 범용
+  const ranged = unit.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng !== 'E')
+  const tags = new Set<string>(ranged.flatMap((w) => w.stat.surge))
+  if (!ranged.length || tags.size !== 1 || ranged.some((w) => w.stat.surge.length !== 1) || !opts.length) return opts
+  const prey = (e: Unit) => e.side !== unit.side && alive(e) && e.card.tags.some((t) => tags.has(t.name)) && !hasAbility(e, 'Structure')
+  const onField = game.units.filter((e) => prey(e) && e.onField)
+  const waiting = game.units.some((e) => prey(e) && !e.onField && e.models.length > 0)
+  if (!onField.length) return waiting && game.round < game.config.mission.side.length - 1 ? opts.map((o) => ({ ...o, weight: o.weight * 0.3 })) : opts
+  return opts.map((o) => {
+    if (o.plan.kind !== 'deploy') return o
+    const moved = { ...unit, models: o.plan.models, onField: true }
+    const d = Math.min(...onField.map((e) => unitDist(moved, e)))
+    return { ...o, weight: o.weight + Math.max(0, 3 - d / 6) }
+  })
+}
+
 function deployOptions(game: Game, unit: Unit): AiOption[] {
+  return snipeDeploy(game, unit, deployOptionsRaw(game, unit))
+}
+
+function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
   const { w, h } = game.config.board
   const enemies = enemiesOf(game, unit.side)
   const targets = [...liveMarkers(game), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: game.config.board.h / 2 }]
