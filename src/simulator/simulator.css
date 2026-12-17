@@ -2943,7 +2943,8 @@
   }
 }
 
-/* 지도 옆 로스터 열: 유닛 칸은 접어 두고 (인구수 표시 + 이름 한 줄), 마우스를 올린 칸만 펼친다 (사용자 2026-12-18) */
+/* 지도 옆 로스터 열: 유닛 칸은 접어 두고 (이름 + 오른쪽 인구수), 마우스를 올린 칸만 능력치까지 펼친다 (사용자 2026-12-18).
+   펼쳐도 인구수는 이름 오른쪽 */
 @media (min-width: 1400px) {
   .sim-roster-side .game-ref-units .game-ref-grid {
     grid-template-columns: 1fr;
@@ -2952,32 +2953,32 @@
   .sim-roster-side .game-ref-units .game-ref-grid-btn.game-ref-spawn-bubble {
     min-height: 0;
     padding: 6px 12px;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: flex-start;
-    gap: 8px;
+    column-gap: 8px;
+    row-gap: 6px;
     font-size: 14px;
     border-radius: 999px;
   }
   .sim-roster-side .game-ref-units .game-ref-grid-btn .game-ref-grid-btn-name {
-    order: -1;
-    flex: 1;
+    grid-column: 1;
+    grid-row: 1;
     min-width: 0;
+  }
+  .sim-roster-side .game-ref-units .game-ref-grid-btn > :first-child:not(.game-ref-grid-btn-name):not(.game-ref-grid-btn-stats) {
+    grid-column: 2;
+    grid-row: 1;
   }
   .sim-roster-side .game-ref-units .game-ref-grid-btn .game-ref-grid-btn-stats {
     display: none;
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .sim-roster-side .game-ref-units .game-ref-grid-btn:hover,
   .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible {
-    flex-direction: column;
-    align-items: flex-start;
     padding: 10px 12px;
     border-radius: 8px;
-    gap: 6px;
-  }
-  .sim-roster-side .game-ref-units .game-ref-grid-btn:hover .game-ref-grid-btn-name,
-  .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible .game-ref-grid-btn-name {
-    order: 0;
   }
   .sim-roster-side .game-ref-units .game-ref-grid-btn:hover .game-ref-grid-btn-stats,
   .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible .game-ref-grid-btn-stats {
