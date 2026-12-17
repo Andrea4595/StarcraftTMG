@@ -2665,7 +2665,7 @@
 }
 
 /* 지형 테마: 판 색과 테마 지형 (terrain.ts TERRAIN_THEMES) */
-.sim-board.sim-theme-marSara {
+.sim-board.sim-theme-koprulu {
   --sim-field: #efe6dc;
   --sim-grid: #e3d6c7;
 }
@@ -2678,7 +2678,7 @@
   --sim-grid: #d6dae0;
 }
 @media (prefers-color-scheme: dark) {
-  .sim-board.sim-theme-marSara {
+  .sim-board.sim-theme-koprulu {
     --sim-field: #1d1814;
     --sim-grid: #2a221b;
   }

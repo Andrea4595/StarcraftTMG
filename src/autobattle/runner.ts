@@ -4,7 +4,7 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, defaultTerrain, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
+import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
@@ -35,7 +35,10 @@ export function matchupConfig(m: Matchup): GameConfig {
   return {
     board,
     markers,
-    terrain: m.terrain === false ? undefined : defaultTerrain(board, markers, m.terrainSeed ?? 7, m.terrainTheme),
+    ...(m.terrain === false ? {} : (() => {
+      const lay = terrainLayout(board, markers, m.terrainSeed ?? 7, m.terrainTheme)
+      return { terrain: lay.terrain, roads: lay.roads.length ? lay.roads : undefined }
+    })()),
     terrainTheme: m.terrainTheme,
     zones: side.zones.map((z) => ({ side: z.color === 'red' ? ('B' as const) : ('A' as const), poly: z.points })),
     deployment: { id: `deploy:${dep.id}`, name: side.name },
