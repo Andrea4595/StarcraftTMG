@@ -226,3 +226,26 @@ describe('잔해 (마 사라 폐허)', () => {
     expect(smashRubble(g, m, shot, () => 0).config.terrain).toHaveLength(1)
   })
 })
+
+describe('거대 (LARGE)', () => {
+  it('지나가거나 위에 끝난 크기 0·1 지형을 없앤다. 다른 유닛은 그대로', async () => {
+    const { siegeTank } = await import('../data/terran/units/siegeTank')
+    const low: Terrain = { id: 'b', kind: 'barricade', size: 1, poly: [{ x: 4, y: 10 }, { x: 8, y: 10 }, { x: 8, y: 10.6 }, { x: 4, y: 10.6 }] }
+    const config: GameConfig = {
+      board: { w: 24, h: 24 },
+      markers: [{ n: 5, x: 22, y: 2 }],
+      terrain: [low],
+      mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
+      players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
+    }
+    let g = newGame(config, [{ side: 'A', card: siegeTank, models: 1 }, { side: 'A', card: marine, models: 1 }])
+    const tank = g.units.find((u) => u.card.id === siegeTank.id)!.uid
+    g = placeUnit(g, tank, formation(getUnit(g, tank), 6, 14, g.config.board))
+    expect(checkPlacement(g, getUnit(g, tank), formation(getUnit(g, tank), 6, 10.3, g.config.board)).ok).toBe(true)
+    g = placeUnit(g, tank, formation(getUnit(g, tank), 6, 6, g.config.board))
+    expect(g.config.terrain).toHaveLength(0)
+    expect(g.log.at(-1)?.ko).toMatch(/거대/)
+    const g2 = placeUnit(newGame(config, [{ side: 'A', card: marine, models: 1 }]), 'A-Marine', formation(getUnit(newGame(config, [{ side: 'A', card: marine, models: 1 }]), 'A-Marine'), 6, 14, config.board))
+    expect(placeUnit(g2, 'A-Marine', formation(getUnit(g2, 'A-Marine'), 6, 6, config.board)).config.terrain).toHaveLength(1)
+  })
+})
