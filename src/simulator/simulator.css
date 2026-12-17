@@ -1708,3 +1708,53 @@
 }
 .sim-marker-off { opacity: 0.4; }
 .sim-marker-note { font-size: 0.55px; fill: #ca8a04; }
+
+/* PC (넓은 화면): 화면 전체를 쓰고, 왼쪽은 지도, 오른쪽은 정보 패널 (따로 스크롤) */
+@media (min-width: 1100px) {
+  .sim-app {
+    max-width: none;
+    padding-bottom: 0;
+  }
+
+  .sim-layout {
+    align-items: stretch;
+    padding: 8px 16px 12px;
+    gap: 16px;
+  }
+
+  .sim-board-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    justify-content: center;
+    top: 150px;
+    align-self: flex-start;
+  }
+
+  .sim-board {
+    max-height: calc(100vh - 170px);
+  }
+
+  .sim-panel {
+    flex: 0 0 440px;
+    max-width: 480px;
+    position: sticky;
+    top: 150px;
+    align-self: flex-start;
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+.sim-rec {
+  float: right;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.sim-rec-error,
+.sim-rec-signedOut {
+  color: var(--sim-bad);
+  opacity: 1;
+}
