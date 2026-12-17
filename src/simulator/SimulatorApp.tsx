@@ -48,6 +48,7 @@ import {
   specialWinLead,
   markerColor,
   firingModels,
+  armedModels,
   checkPileInLead,
   pileInMovable,
   pileInPlacement,
@@ -1043,7 +1044,8 @@ export function SimulatorApp() {
         ? // 원은 대표 모형 베이스 가장자리가 닿는 곳 (중심은 속도만큼 가고, 베이스 반지름만큼 더 나간다)
           { kind: 'move', unit: sel, radius: (mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g)) + Math.max(sel.base.a, sel.base.b) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
-          ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
+          ? // 전문가·일부 모형 무기는 그 무기를 든 모형에서만 잰다 (9.1.7)
+            { kind: 'range', unit: { ...sel, models: armedModels(sel, mode.weapon, sel.models) }, range: mode.weapon.stat.rng }
           : sel && !mode && hoverTerrain
             ? { kind: 'terrain', id: hoverTerrain }
             : sel && !mode && hoverRange
