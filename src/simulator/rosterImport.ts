@@ -26,6 +26,10 @@ export interface ImportedRoster {
   skipped: UnitCard[]
   /** 팩션 카드 + 전술 카드 (자원·반응형 능력) */
   cards: TacticalCard[]
+  /** 불러온 로스터 그대로 (게임 모드 화면, 광물 한도, 임무·전장 카드) */
+  roster: Roster
+  /** units와 같은 순서로, 각 유닛의 로스터 항목 id */
+  entryIds: string[]
 }
 
 /** 로스터의 분대 단계 그대로: 모형 수 = 그 단계의 최대 모형 수 */
@@ -33,13 +37,15 @@ export function importRoster(roster: Roster, side: Side): ImportedRoster | null 
   const race = RACE_DATA.find((r) => r.id === roster.raceId)
   if (!race) return null
   const units: UnitSetup[] = []
+  const entryIds: string[] = []
   const skipped: UnitCard[] = []
   for (const e of roster.units) {
     const card = race.units.find((u) => u.id === e.unitId)
     const tier = card?.squad[e.squadTierIndex]
     if (!card || !tier) continue
     if (!supported(card)) skipped.push(card)
-    else
+    else {
+      entryIds.push(e.id)
       units.push({
         side,
         card,
@@ -49,10 +55,11 @@ export function importRoster(roster: Roster, side: Side): ImportedRoster | null 
           .filter(Boolean)
           .map((u, j) => ({ ability: u.ability, forId: u.forId, perModel: u.perModel, count: e.upgradeCounts?.[String(e.upgradeIndexes[j])] ?? 1 })),
       })
+    }
   }
   const faction = race.factionCards.find((c) => c.id === roster.factionCardId)
   const tactical = roster.tacticalCardIds.map((id) => race.tacticalCards.find((c) => c.id === id)).filter((c): c is TacticalCard => !!c)
-  return { name: roster.name, raceId: race.id, units, skipped, cards: [...(faction ? [faction] : []), ...tactical] }
+  return { name: roster.name, raceId: race.id, units, skipped, cards: [...(faction ? [faction] : []), ...tactical], roster, entryIds }
 }
 
 /** 붙여 넣은 공유 링크(또는 링크 뒤쪽 값)를 로스터로 */

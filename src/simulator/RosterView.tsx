@@ -1,0 +1,175 @@
+import { useState, type CSSProperties } from 'react'
+import type { Game, Side } from '../engine'
+import type { RaceData, Roster, RosterUnitEntry } from '../types'
+import { useLocalize, useT } from '../LangContext'
+import { Modal } from '../roster/components/Modal'
+import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from '../roster/components/GameStatusPanel'
+import { UnitCardView } from '../components/card/UnitCardView'
+import { AbilitiesSection } from '../components/card/AbilitiesSection'
+import { findUnit, referenceCardSlots, unitActiveAbilities } from '../roster/rosterCalc'
+import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
+import { useMediaQuery } from '../roster/useMediaQuery'
+import { RACE_DATA } from './races'
+import type { SetupState } from './SetupScreen'
+import '../roster/gameReference.css'
+
+const tierOf = (squad: { modelMin: number; modelMax: number }[], n: number) => squad.findIndex((q) => n >= q.modelMin && n <= q.modelMax)
+
+/**
+ * 시뮬레이터 게임 상태를 로스터 앱 '게임 모드' 화면에 쓰는 로스터 모양으로 옮긴다:
+ * 전장의 유닛은 전개(지금 분대 칸), 예비 병력은 대기(모형을 잃었으면 줄어든 칸), 모형이 없으면 파괴. 소모한 카드는 소모.
+ */
+function simRoster(g: Game, setup: SetupState, side: Side): { race: RaceData; roster: Roster } | null {
+  const race = RACE_DATA.find((r) => r.id === setup.races[side])
+  if (!race) return null
+  const imp = setup.rosters?.[side]
+  const mine = setup.units.filter((u) => u.side === side)
+  const base: Roster = imp?.roster ?? {
+    id: `sim-${side}`,
+    name: g.config.players[side].name,
+    raceId: race.id,
+    factionCardId: null,
+    mineralCap: 0,
+    tacticalCardIds: [],
+    units: mine.map((u, i) => ({ id: `e${i}`, unitId: u.card.id, squadTierIndex: Math.max(0, tierOf(u.card.squad, u.models)), upgradeIndexes: [] })),
+  }
+  const entryIds = imp?.entryIds ?? mine.map((_, i) => `e${i}`)
+  // 게임의 유닛 id는 같은 쪽 같은 카드가 몇 번째인지로 붙는다 (newGame)
+  const count: Record<string, number> = {}
+  const uids = setup.units.map((u) => {
+    const key = `${u.side}-${u.card.id}`
+    count[key] = (count[key] ?? 0) + 1
+    return count[key] > 1 ? `${key}-${count[key]}` : key
+  })
+  const mineUids = setup.units.flatMap((u, i) => (u.side === side ? [uids[i]] : []))
+  const units: RosterUnitEntry[] = base.units.map((e) => {
+    const clean: RosterUnitEntry = { id: e.id, unitId: e.unitId, squadTierIndex: e.squadTierIndex, upgradeIndexes: e.upgradeIndexes, upgradeCounts: e.upgradeCounts, summonedBy: e.summonedBy }
+    const i = entryIds.indexOf(e.id)
+    const unit = i >= 0 ? g.units.find((u) => u.uid === mineUids[i]) : undefined
+    if (!unit) return clean
+    const n = unit.models.length
+    if (n === 0) return { ...clean, dead: true }
+    const ti = tierOf(unit.card.squad, n)
+    if (unit.onField) return { ...clean, spawnedTierIndex: ti }
+    return ti >= 0 && ti !== e.squadTierIndex ? { ...clean, reserveTierIndex: ti } : clean
+  })
+  const roster: Roster = { ...base, units, consumedCardKeys: [] }
+  // 같은 카드가 여러 장이면 몇 번째 장끼리 맞춘다
+  const seen: Record<string, number> = {}
+  for (const slot of referenceCardSlots(race, roster)) {
+    const k = (seen[slot.card.id] = (seen[slot.card.id] ?? -1) + 1)
+    const state = (g.cards?.[side] ?? []).filter((c) => c.card.id === slot.card.id)[k]
+    if (state && !state.ready) roster.consumedCardKeys!.push(slot.key)
+  }
+  return { race, roster }
+}
+
+function Pane({ race, roster, color }: { race: RaceData; roster: Roster; color: string }) {
+  const t = useT()
+  const localize = useLocalize()
+  const [opened, setOpened] = useState<StatusJumpTarget | null>(null)
+  const hasCards = referenceCardSlots(race, roster).length > 0
+  const item = (() => {
+    if (!opened) return null
+    if (opened.kind === 'card') {
+      const slot = referenceCardSlots(race, roster).find((s) => s.key === opened.key)
+      if (!slot) return null
+      return (
+        <Modal title={localize(slot.card.name)} onClose={() => setOpened(null)}>
+          <div className="game-card game-card-flat game-ref-card-abilities">
+            <AbilitiesSection abilities={slot.card.cardAbilities} resourceLabel={race.resourceLabel.abbr} bare />
+          </div>
+        </Modal>
+      )
+    }
+    const entry = roster.units.find((e) => e.id === opened.entryId)
+    const unit = entry && findUnit(race, entry.unitId)
+    if (!entry || !unit) return null
+    return (
+      <Modal title={localize(unit.name)} onClose={() => setOpened(null)}>
+        <UnitCardView unit={unit} resourceLabel={race.resourceLabel.abbr} abilitiesOverride={unitActiveAbilities(unit, entry)} squadHighlightIndex={entry.squadTierIndex} />
+      </Modal>
+    )
+  })()
+  return (
+    <div className="game-ref-page sim-roster-pane" style={{ '--pane-color': RACE_THEME_COLORS[race.id], borderTopColor: color } as CSSProperties}>
+      <section className="game-ref-units">
+        <div className="game-ref-section-title game-ref-section-title-with-action game-ref-area-header">
+          <span className="game-ref-section-title-text">
+            {t('유닛', 'Units')} ({roster.units.length})
+          </span>
+          <SupplySummary race={race} roster={roster} />
+        </div>
+        <UnitButtonGrid race={race} roster={roster} onOpen={setOpened} />
+      </section>
+      {hasCards && (
+        <section className="game-ref-cards-area">
+          <div className="game-ref-section-title game-ref-section-title-with-action game-ref-area-header">
+            <span className="game-ref-section-title-text">{t('전술 카드', 'Tactical Cards')}</span>
+            <span className="game-ref-area-header-right">
+              <ResourceSummary race={race} roster={roster} />
+            </span>
+          </div>
+          <CardButtonGrid race={race} roster={roster} onOpen={setOpened} />
+        </section>
+      )}
+      {item}
+    </div>
+  )
+}
+
+/** 양쪽 로스터를 로스터 앱의 게임 모드 화면처럼 본다. 넓은 화면은 나란히, 좁은 화면은 탭 */
+export function RosterViewModal({
+  game,
+  setup,
+  first,
+  colors,
+  onClose,
+}: {
+  game: Game
+  setup: SetupState
+  first: Side
+  colors: Record<Side, string>
+  onClose: () => void
+}) {
+  const t = useT()
+  const wide = useMediaQuery('(min-width: 1000px)')
+  const [tab, setTab] = useState<Side>(first)
+  const sides: Side[] = wide ? ['B', 'A'] : [tab]
+  return (
+    <Modal
+      title={t('로스터 · 게임 모드', 'Rosters · game mode')}
+      onClose={onClose}
+      className="sim-roster-modal"
+      subHeader={
+        wide ? undefined : (
+          <div className="sim-app sim-in-modal sim-roster-tabs" role="tablist">
+            {(['B', 'A'] as Side[]).map((s) => (
+              <button key={s} type="button" role="tab" aria-selected={tab === s} className={`sim-dice-tab ${tab === s ? 'is-on' : ''}`} onClick={() => setTab(s)}>
+                {game.config.players[s].name}
+                <small>{s === 'A' ? t('청색', 'Blue') : t('적색', 'Red')}</small>
+              </button>
+            ))}
+          </div>
+        )
+      }
+    >
+      <div className={`sim-app sim-in-modal sim-roster-panes ${wide ? 'is-wide' : ''}`} style={{ '--sim-A': colors.A, '--sim-B': colors.B } as CSSProperties}>
+        {sides.map((s) => {
+          const r = simRoster(game, setup, s)
+          if (!r) return null
+          return (
+            <div key={s} className="sim-roster-col">
+              {wide && (
+                <div className="sim-roster-col-head" style={{ color: colors[s] }}>
+                  {game.config.players[s].name} <span>{s === 'A' ? t('청색', 'Blue') : t('적색', 'Red')}</span> · {r.roster.name}
+                </div>
+              )}
+              <Pane race={r.race} roster={r.roster} color={colors[s]} />
+            </div>
+          )
+        })}
+      </div>
+    </Modal>
+  )
+}

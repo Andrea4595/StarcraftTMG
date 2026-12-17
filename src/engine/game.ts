@@ -6,17 +6,19 @@ import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, n
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
-import { elevationPath, pathClear, pathLength, removeTerrain, standOn, trampledGrass } from './terrain'
+import { elevationPath, modelBlockers, pathClear, pathLength, removeTerrain, standOn, trampledGrass } from './terrain'
 import { afterMissionScore, initMission, markerLive, missionRoundStart, relicUpkeep } from './missions'
 
 /** 대표 모형이 실제로 움직이는 거리: 지나갈 수 없는 지형이 가로막으면 돌아가는 길 (4.6) */
 export function travel(game: Game, unit: Unit, from: Model, to: Model): number {
   const straight = maxTravel(from, to, unit.base)
-  if (pathClear(game, unit, from, to)) return straight
+  // 다른 유닛 모형은 통과할 수 없어 돌아간다 (8.5.3)
+  const bl = modelBlockers(game, unit, from)
+  if (pathClear(game, unit, from, to, undefined, bl)) return straight
   const center = Math.hypot(to.x - from.x, to.y - from.y)
   const max = speedOf(unit, game) + 1
   // 높이가 다르면 접근 지점을 지난다 (공중·랩터 변종은 지형을 그냥 넘는다)
-  const ground = (a: { x: number; y: number }, b: { x: number; y: number }) => pathLength(game, unit, a, b, max)
+  const ground = (a: { x: number; y: number }, b: { x: number; y: number }) => pathLength(game, unit, a, b, max, bl)
   if (!isFlying(unit) && standOn(game, from) !== standOn(game, to)) return elevationPath(game, unit, from, to, ground) + (straight - center)
   return ground(from, to) + (straight - center)
 }

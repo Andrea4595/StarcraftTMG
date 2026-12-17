@@ -111,6 +111,7 @@ import { Choice, DecisionCard } from './Decision'
 import { RecentCard } from './recentAction'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
+import { RosterViewModal } from './RosterView'
 import { RACE_DATA } from './races'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
@@ -162,6 +163,7 @@ export function SimulatorApp() {
   const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [cardsOpen, setCardsOpen] = useState<Side | null>(null)
+  const [rosterOpen, setRosterOpen] = useState(false)
   const [mode, setMode] = useState<Mode | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
@@ -743,13 +745,16 @@ export function SimulatorApp() {
   )
   /** 준비된 카드 자원 (10.5) */
   const resAbbr = (s: Side) => RACE_DATA.find((r) => r.race === g.config.players[s].race)?.resourceLabel.abbr ?? 'CP'
-  const cardBar =
-    g.cards && (g.cards.A.length > 0 || g.cards.B.length > 0) ? (
+  const hasCards = !!g.cards && (g.cards.A.length > 0 || g.cards.B.length > 0)
+  const cardBar = (
       <div className="sim-cardbar-wrap">
         <div className="sim-cardbar">
-          <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>
+          <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
+            {t('로스터 보기', 'Rosters')}
+          </button>
+          {hasCards && <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>}
           {(['A', 'B'] as const).map((s) =>
-            g.cards![s].length ? (
+            g.cards?.[s].length ? (
               <button
                 type="button"
                 key={s}
@@ -765,7 +770,7 @@ export function SimulatorApp() {
             ) : null,
           )}
         </div>
-        {cardsOpen && g.cards[cardsOpen].length > 0 && (
+        {cardsOpen && g.cards && g.cards[cardsOpen].length > 0 && (
           <ul className={`sim-cardlist sim-cardlist-${cardsOpen}`}>
             {[...g.cards[cardsOpen]]
               .sort((a, b) => Number(b.ready) - Number(a.ready))
@@ -781,8 +786,17 @@ export function SimulatorApp() {
               ))}
           </ul>
         )}
+        {rosterOpen && (
+          <RosterViewModal
+            game={g}
+            setup={setup}
+            first={!setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
+            colors={{ A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }}
+            onClose={() => setRosterOpen(false)}
+          />
+        )}
       </div>
-    ) : null
+  )
 
   const targetable: string[] =
     sel && mode
@@ -1195,6 +1209,9 @@ export function SimulatorApp() {
       { label: t('마커 점수', 'Markers'), count: `${sum('A', 'marker')} : ${sum('B', 'marker')}` },
       { label: t('합계', 'Total'), count: `${vpGain.A} : ${vpGain.B}` },
     ]
+    // 게임 종료 확인 (8.9.3): 한쪽만 모형이 하나도 없으면 남은 쪽이 승점 +10 (scoreRound와 같은 조건)
+    const wipedSides = (['A', 'B'] as Side[]).filter((s) => !g.units.some((u) => u.side === s && alive(u)))
+    const wipedBonus: Side | null = wipedSides.length === 1 ? other(wipedSides[0]) : null
     const sideHead = (s: Side, n: number) => (
       <div className="sim-vp-col-head">
         {side(s)} <span>{t(s === 'A' ? '청색' : '적색', s === 'A' ? 'Blue' : 'Red')}</span>
@@ -1312,7 +1329,7 @@ export function SimulatorApp() {
             <div className="sim-vp-breakdown">
               {(['A', 'B'] as Side[]).map((s) => (
                 <div key={s} className="sim-vp-col">
-                  {sideHead(s, vpGain[s])}
+                  {sideHead(s, vpGain[s] + (wipedBonus === s ? 10 : 0))}
                   <ul>
                     <li>
                       <span>{t('파괴한 인구수', 'Supply destroyed')}</span>
@@ -1322,10 +1339,25 @@ export function SimulatorApp() {
                       <span>{t('마커 점수', 'Markers')}</span>
                       <b>+{sum(s, 'marker')}</b>
                     </li>
+                    {wipedBonus === s && (
+                      <li className="sim-vp-bonus">
+                        <span>{t('상대 병력 전멸 (게임 종료 확인)', 'Opponent wiped out (game end check)')}</span>
+                        <b>+10</b>
+                      </li>
+                    )}
                   </ul>
                 </div>
               ))}
             </div>
+            {wipedBonus && (
+              <p className="sim-vp-wipe">
+                {t(
+                  `${josa(sideName(other(wipedBonus)), '은/는')} 전장과 예비 병력에 남은 모형이 없어요. 승점을 반영한 뒤 게임 종료 확인에서 ${josa(sideName(wipedBonus), '이/가')} 승점 +10을 받고 게임이 끝나요.`,
+                  `${sideName(other(wipedBonus))} has no models left on the battlefield or in Reserves. After scoring, the game end check gives ${sideName(wipedBonus)} +10 VPs and the game ends.`,
+                )}{' '}
+                <RuleRefButton num="8.9.3">8.9.3</RuleRefButton>
+              </p>
+            )}
             <div className="sim-vp-steppers">
               {(['A', 'B'] as Side[]).map((s) => (
                 <div key={s} className="sim-stepper">
@@ -1343,8 +1375,8 @@ export function SimulatorApp() {
             <p className="sim-help">{t('다른 효과로 승점이 바뀌면 여기서 고치세요.', 'Adjust here if other effects change the VPs.')}</p>
             {(() => {
               const lead = specialWinLead(g)
-              const a = g.vp.A + vpGain.A
-              const b = g.vp.B + vpGain.B
+              const a = g.vp.A + vpGain.A + (wipedBonus === 'A' ? 10 : 0)
+              const b = g.vp.B + vpGain.B + (wipedBonus === 'B' ? 10 : 0)
               return (
                 <p className="sim-help">
                   {t(`반영하면 누적 승점 ${a} : ${b}`, `After this: ${a} : ${b}`)}

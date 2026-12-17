@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, type EngagementScale } from '../data/scenario'
+import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, scaleForMineralCap, type EngagementScale } from '../data/scenario'
 import { defaultTerrain, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { catalogSquadTierIndexes } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from './races'
 import { importRoster, rosterFromShareText, savedRosters, type ImportedRoster } from './rosterImport'
+import { SetupDraft } from './SetupDraft'
 
 export { RACE_DATA }
 
@@ -114,16 +115,29 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const [linkText, setLinkText] = useState('')
   const [linkError, setLinkError] = useState(false)
   const saved = useMemo(() => savedRosters(), [])
+  const [drafting, setDrafting] = useState(false)
 
+  /** 불러온 로스터의 광물 한도로 교전 규모를 정한다 (1000 이하 국지전). 양쪽이 다르면 큰 쪽 */
+  const rosterScale = (rosters: SetupState['rosters']): EngagementScale | null => {
+    const caps = Object.values(rosters ?? {}).map((r) => r?.roster.mineralCap ?? 0)
+    return caps.length ? scaleForMineralCap(Math.max(...caps)) : null
+  }
   const applyRoster = (s: Side, r: ImportedRoster | null) => {
     if (!r) return
+    const rosters = { ...value.rosters, [s]: r }
     onChange({
       ...value,
       races: { ...value.races, [s]: r.raceId },
       units: [...value.units.filter((u) => u.side !== s), ...r.units],
-      rosters: { ...value.rosters, [s]: r },
+      rosters,
+      scale: rosterScale(rosters) ?? value.scale,
     })
   }
+  const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)]
+  const randomBoard = () => onChange({ ...value, presetId: pick(deploymentPresets(value.scale).filter((p) => p.id !== value.presetId)).id })
+  const randomMission = () => onChange({ ...value, missionId: pick(MISSION_CARDS.filter((m) => m.id !== value.missionId)).id })
+  const scaleFrom = rosterScale(value.rosters)
+  const caps = Object.values(value.rosters ?? {}).map((r) => r?.roster.mineralCap ?? 0)
   const clearRoster = (s: Side) => {
     const rest = { ...value.rosters }
     delete rest[s]
@@ -312,30 +326,6 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
       </div>
       <section className="sim-setup-row">
         <label>
-          {t('판', 'Table')}
-          <select value={value.presetId} onChange={(e) => onChange({ ...value, presetId: e.target.value })}>
-            {[...BOARD_PRESETS, ...deploymentPresets(value.scale)].map((p) => (
-              <option key={p.id} value={p.id}>
-                {t(p.label.ko, p.label.en)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="sim-terrain-toggle">
-          <input type="checkbox" checked={value.terrain !== false} onChange={(e) => onChange({ ...value, terrain: e.target.checked })} />
-          {t('지형 놓기', 'Terrain')}
-        </label>
-        <label>
-          {t('임무', 'Mission')}
-          <select value={value.missionId} onChange={(e) => onChange({ ...value, missionId: e.target.value })}>
-            {MISSION_CARDS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {localize(m.name)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           {t('규모', 'Scale')}
           <select value={value.scale} onChange={(e) => onChange({ ...value, scale: e.target.value as EngagementScale })}>
             {(['skirmish', 'standard'] as EngagementScale[]).map((s) => (
@@ -344,8 +334,78 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
               </option>
             ))}
           </select>
+          {scaleFrom && (
+            <small className="sim-setup-hint">
+              {scaleFrom === value.scale
+                ? t(`로스터 광물 한도 ${Math.max(...caps)}에 맞춤`, `From roster mineral cap ${Math.max(...caps)}`)
+                : t(`로스터 광물 한도로는 ${localize(SCALE_LABEL[scaleFrom])}`, `Roster cap suggests ${localize(SCALE_LABEL[scaleFrom])}`)}
+            </small>
+          )}
         </label>
+        <label>
+          {t('판', 'Table')}
+          <span className="sim-setup-pick">
+            <select value={value.presetId} onChange={(e) => onChange({ ...value, presetId: e.target.value })}>
+              {[...BOARD_PRESETS, ...deploymentPresets(value.scale)].map((p) => (
+                <option key={p.id} value={p.id}>
+                  {t(p.label.ko, p.label.en)}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn sim-dice-btn" onClick={randomBoard} title={t('전장 카드 무작위', 'Random deployment')} aria-label={t('전장 카드 무작위', 'Random deployment')}>
+              🎲
+            </button>
+          </span>
+        </label>
+        <label>
+          {t('임무', 'Mission')}
+          <span className="sim-setup-pick">
+            <select value={value.missionId} onChange={(e) => onChange({ ...value, missionId: e.target.value })}>
+              {MISSION_CARDS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {localize(m.name)}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn sim-dice-btn" onClick={randomMission} title={t('임무 무작위', 'Random mission')} aria-label={t('임무 무작위', 'Random mission')}>
+              🎲
+            </button>
+          </span>
+        </label>
+        <div className="sim-setup-field">
+          <span>{t('지형', 'Terrain')}</span>
+          <div className="sim-seg" role="group" aria-label={t('지형', 'Terrain')}>
+            <button type="button" className={`btn ${value.terrain !== false ? 'is-on' : ''}`} aria-pressed={value.terrain !== false} onClick={() => onChange({ ...value, terrain: true })}>
+              {t('지형 놓기', 'Terrain on')}
+            </button>
+            <button type="button" className={`btn ${value.terrain === false ? 'is-on' : ''}`} aria-pressed={value.terrain === false} onClick={() => onChange({ ...value, terrain: false })}>
+              {t('빈 판', 'Open table')}
+            </button>
+          </div>
+        </div>
+        <div className="sim-setup-field">
+          <span>{t('임무·전장 카드 드래프트', 'Mission & deployment draft')}</span>
+          <button type="button" className="btn" onClick={() => setDrafting(true)}>
+            {t('카드 드래프트 (9.2)', 'Card draft (9.2)')}
+          </button>
+        </div>
       </section>
+      {drafting && (
+        <SetupDraft
+          scale={value.scale}
+          names={{ A: `${raceLabel(value.races.A)} ${t('청색', 'Blue')}`, B: `${raceLabel(value.races.B)} ${t('적색', 'Red')}` }}
+          ai={value.ai}
+          rosterCards={{
+            A: value.rosters?.A && { missions: value.rosters.A.roster.missionCardIds, battlefields: value.rosters.A.roster.battlefieldCardIds },
+            B: value.rosters?.B && { missions: value.rosters.B.roster.missionCardIds, battlefields: value.rosters.B.roster.battlefieldCardIds },
+          }}
+          onDone={(missionId, battlefieldId) => {
+            onChange({ ...value, missionId, presetId: `deploy:${battlefieldId}` })
+            setDrafting(false)
+          }}
+          onClose={() => setDrafting(false)}
+        />
+      )}
       <button type="button" className="btn sim-primary sim-start" disabled={!canStart} onClick={onStart}>
         {t('게임 시작', 'Start game')}
       </button>
