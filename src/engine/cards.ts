@@ -134,6 +134,12 @@ function dropPoint(): ActiveHandler {
           const p = safeSpot(g0, u.side, 10, mk)
           return p ? addToken(g0, { kind: 'dropPoint', side: u.side, x: p.x, y: p.y, owner: u.uid }) : g0
         },
+        // 사람은 표지 자리를 직접 고른다
+        pick: {
+          token: { r: 0.5, name: { ko: '표지', en: 'Indicator' } },
+          awayFrom: 10,
+          apply: (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'dropPoint', side: u.side, x: p.x, y: p.y, owner: u.uid }),
+        },
       },
     ]
   }

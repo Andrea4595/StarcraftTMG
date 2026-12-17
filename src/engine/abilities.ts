@@ -10,7 +10,7 @@ import { terran } from '../data/terran'
 import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
 import { baseOf } from './shape'
-import { highGroundCover, standOn } from './terrain'
+import { highGroundCover, modelSees, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
@@ -296,21 +296,32 @@ export function removeTimedLife(game: Game): Game {
 
 /** 소환·설치할 자리 조건과, 고른 자리에 놓는 효과 */
 export interface SummonPick {
-  cardId: string
+  /** 놓을 유닛 카드 (베이스 크기). 토큰·표지면 token */
+  cardId?: string
+  token?: { r: number; name: Rule }
   /** 이 유닛(들) 중 하나에서 within″ 안 (없으면 판 어디든) */
   near?: { units: string[]; within: number }
   /** 적 모형에서 이보다 멀리 (기본 1″) */
   awayFrom?: number
   /** 지면에만 (지붕 위 금지) */
   groundOnly?: boolean
+  /** 이 유닛의 시야 안 (7.1) */
+  los?: string
   apply: (g: Game, p: { x: number; y: number }) => Game
+}
+
+/** 유닛의 모형 하나라도 그 자리(반지름 r의 토큰)를 볼 수 있는지 (7.1) */
+export function seesPoint(g: Game, u: Unit, p: { x: number; y: number }, r: number): boolean {
+  const pt = { ...u, uid: '__point', base: { a: r, b: r }, statuses: [], card: { ...u.card, stat: { ...u.card.stat, siz: 0 } } } as Unit
+  const m = { id: 0, x: p.x, y: p.y, rot: 0 }
+  return u.models.some((am) => modelSees(g, u, am, pt, m, sizeOf))
 }
 
 /** 고른 자리가 조건에 맞지 않는 이유 (맞으면 null) */
 export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): Rule | null {
-  const card = cardById(pk.cardId)
-  if (!card) return { ko: '카드를 찾을 수 없어요.', en: 'Card not found.' }
-  const b = baseOf(card)
+  const card = pk.cardId ? cardById(pk.cardId) : undefined
+  if (!card && !pk.token) return { ko: '카드를 찾을 수 없어요.', en: 'Card not found.' }
+  const b = card ? baseOf(card) : { a: pk.token!.r, b: pk.token!.r }
   const m = { id: 0, x: p.x, y: p.y, rot: facingOf(side) }
   if (pk.near) {
     const ok = pk.near.units.some((uid) => {
@@ -319,8 +330,21 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
     })
     if (!ok) return { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
   }
+  const { w, h } = g.config.board
+  if (p.x - b.a < 0 || p.y - b.a < 0 || p.x + b.a > w || p.y + b.a > h) return { ko: '판 안에 놓아야 해요.', en: 'Must be on the table.' }
+  // 토큰은 크기 0 지형이라 모형·다른 토큰과 겹치게 놓을 수 없다 (7.3.1)
+  if (pk.token) {
+    if (g.units.some((o) => o.onField && alive(o) && o.models.some((n) => baseDist(n, o.base, m, b) < -1e-3)))
+      return { ko: '모형 베이스와 겹치게 놓을 수 없어요 (토큰은 지형, 7.3.1).', en: "Can't overlap a model's base (tokens are terrain, 7.3.1)." }
+    if ((g.tokens ?? []).some((t) => Math.hypot(t.x - p.x, t.y - p.y) < b.a + TOKEN_R - 1e-3))
+      return { ko: '다른 토큰과 겹치게 놓을 수 없어요.', en: "Can't overlap another token." }
+  }
+  if (pk.los) {
+    const u = g.units.find((x) => x.uid === pk.los)
+    if (u && !seesPoint(g, u, p, b.a)) return { ko: '시야가 닿지 않는 자리예요 (7.1).', en: 'No Line of Sight to that spot (7.1).' }
+  }
   const away = pk.awayFrom ?? 1
-  if (g.units.some((e) => e.side !== side && e.onField && alive(e) && e.models.some((n) => baseDist(n, e.base, m, b) <= away + 1e-6)))
+  if (away >= 0 && g.units.some((e) => e.side !== side && e.onField && alive(e) && e.models.some((n) => baseDist(n, e.base, m, b) <= away + 1e-6)))
     return { ko: `적 모형에서 ${away}″보다 멀리 놓아야 해요.`, en: `Must be more than ${away}″ from enemy models.` }
   if (pk.groundOnly && standOn(g, p)) return { ko: '지면에만 놓을 수 있어요.', en: 'Ground level only.' }
   return null
@@ -334,6 +358,8 @@ export interface ActiveOption {
   cost: number
   target?: string
   summary: Rule
+  /** 비용이 바뀐 까닭 (사이오닉 연결, 우리의 마음은 하나, 흡수 등). 화면은 비용 칸에 따로 보인다 */
+  costNote?: Rule
   /** 자동 상대 가중치 */
   weight: number
   apply: (g: Game) => Game
@@ -347,10 +373,13 @@ export interface ActiveOption {
   pick?: SummonPick
   /** 카드에 적힌 능력이면 그 카드 (쓰면 소모) */
   card?: string
+  /** 사람이 고른, 비용을 낼 카드 */
+  payWith?: string[]
   sourceName?: Rule
 }
 
 const PHASE_OF: Record<string, string> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
+const joinNote = (a: Rule | undefined, b: Rule): Rule => (a ? { ko: `${a.ko}, ${b.ko}`, en: `${a.en}, ${b.en}` } : b)
 const repeatable = (a: RuleAbility) => /REPEATABLE/.test(a.rule.en)
 
 export function addMod(g: Game, uid: string, mod: UnitMod): Game {
@@ -584,7 +613,53 @@ const CORVID = { label: { ko: '코비드 반응로', en: 'Corvid Reactor' }, app
 const RAIDERS = { label: { ko: '레이너 특공대 출격', en: 'Raiders Roll!' }, apply: (g: Game) => g }
 
 /** 이 유닛이 지금 쓸 수 있는 활성 능력 (활성화 중, 행동하기 전) */
-export function activeOptions(game: Game, uid: string): ActiveOption[] {
+/** 지금 쓸 수 없는 특수 능력과 그 까닭 (화면에 흐리게 보여 주기용) */
+export type BlockedActive = { ability: RuleAbility; why: 'phase' | 'used' | 'cost' | 'noCharge' | 'other'; cost: number }
+
+export function blockedActives(game: Game, uid: string): BlockedActive[] {
+  const u = getUnit(game, uid)
+  if (!u.onField || !alive(u)) return []
+  const avail = new Set(activeOptions(game, uid).map((o) => o.ability.id))
+  const phase = PHASE_OF[game.phase]
+  const ready = resourcesReady(game, u.side)
+  const out: BlockedActive[] = []
+  for (const a of u.card.abilities) {
+    if (a.kind !== 'rule' || a.type !== 'Active' || avail.has(a.id)) continue
+    if (!(ACTIVES[a.id] ?? ZERG_ACTIVES[a.id] ?? PROTOSS_ACTIVES[a.id])) continue
+    const cost = typeof a.cost === 'number' ? a.cost : 0
+    const why: BlockedActive['why'] = !(a.phase === 'Any' || a.phase === phase)
+      ? 'phase'
+      : !repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))
+        ? 'used'
+        : cost > ready
+          ? 'cost'
+          : CHARGE_ONLY.has(a.id) && chargeUseless(u, false)
+            ? 'noCharge'
+            : 'other'
+    out.push({ ability: a, why, cost })
+  }
+  return out
+}
+
+/** 돌격 거리·충격 굴림만 돕는 능력: 행동을 마친 뒤나 돌격할 수 없을 때는 쓸모가 없다 */
+const CHARGE_ONLY = new Set(['Charge', 'Metabolic Boost', 'Leap', 'Adrenal Overload', 'Extended Claws'])
+
+/** 자기 무기만 강화하는 능력: 전투 단계에 행동(근접 공격)을 마친 뒤에는 이번 라운드에 더 공격할 일이 없다 */
+const ATTACK_ONLY = new Set(['Stimpack', 'Commando Stimpack', 'Super Stimpack', 'Vehicle Weapons', 'Infantry Weapons', 'Missile Attacks', 'Ancient Pride', 'Ground Weapons'])
+
+/** 이 능력이 지금 쓸모없는 '함정 버튼'인지 */
+function pointless(game: Game, u: Unit, id: string, after: boolean): boolean {
+  if (CHARGE_ONLY.has(id) && chargeUseless(u, after)) return true
+  return ATTACK_ONLY.has(id) && after && game.phase === 'combat'
+}
+
+/** 돌격을 도울 뿐인 능력을 이번 활성화에 더 쓸 데가 없는지 (행동을 마쳤거나 이탈해서 돌격 불가, 8.5.4) */
+export function chargeUseless(u: Unit, after: boolean): boolean {
+  return after || u.disengaged || hasStatus(u, 'SIEGE MODE') || hasStatus(u, 'BURROWED')
+}
+
+/** after: 이 유닛이 이번 활성화의 행동을 이미 마쳤다 (10.2 행동 직후) */
+export function activeOptions(game: Game, uid: string, after = false): ActiveOption[] {
   const u = getUnit(game, uid)
   // 셔틀: 예비 병력에서 쓰는 능력
   const fromReserves = !u.onField && u.models.length > 0 && game.phase === 'movement'
@@ -610,6 +685,7 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
     if (fetid && /PLACE|\bset\b/i.test(a.rule.en)) continue
     // 이번 라운드에 놓인 구조물은 특수 능력을 못 쓴다
     if (hasFlag(u, 'justSet')) continue
+    if (pointless(game, u, a.id, after)) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     for (const o of h(game, u, a)) {
       const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
@@ -622,9 +698,9 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
       const base = { ...o, id: `${u.uid}:${a.id}:${o.target ?? ''}:${o.summary.en}`, unit: u.uid, ability: a, cost }
       const withLink = (x: ActiveOption): ActiveOption =>
         linked
-          ? { ...x, summary: { ko: `${x.summary.ko} (사이오닉 연결 비용 -1)`, en: `${x.summary.en} (Psionic Link: cost -1)` }, apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
+          ? { ...x, costNote: joinNote(x.costNote, { ko: '사이오닉 연결 -1', en: 'Psionic Link -1' }), apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
           : disc
-            ? { ...x, summary: { ko: `${x.summary.ko} (${disc.label.ko} 비용 -1)`, en: `${x.summary.en} (${disc.label.en}: cost -1)` }, apply: (g0) => disc.apply(x.apply(g0)) }
+            ? { ...x, costNote: joinNote(x.costNote, { ko: `${disc.label.ko} -1`, en: `${disc.label.en} -1` }), apply: (g0) => disc.apply(x.apply(g0)) }
             : x
       if (cost <= ready) out.push(withLink(base))
       // 흡수: 4″ 안 아군 모형 1기로 BM 1
@@ -634,7 +710,7 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
             ...base,
             id: `${base.id}:consume`,
             cost: cost - 1,
-            summary: { ko: `${o.summary.ko} (흡수: ${fodder.card.name.ko} 1기 제거)`, en: `${o.summary.en} (Consume: remove 1 ${fodder.card.name.en})` },
+            costNote: { ko: `흡수 -1: ${fodder.card.name.ko} 1기 제거`, en: `Consume -1: remove 1 ${fodder.card.name.en}` },
             weight: o.weight - 0.3 - fodder.card.stat.hp * 0.2,
             apply: (g0) => o.apply(removeOneModel(g0, fodder.uid)),
           }),
@@ -676,6 +752,7 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
       for (const a of c.card.cardAbilities) {
         const h = a.type === 'Active' ? CARD_ACTIVES[a.id] : undefined
         if (!h || !(a.phase === 'Any' || a.phase === phase)) continue
+        if (pointless(game, u, a.id, after)) continue
         if (/Once per Game/i.test(a.rule.en) && (game.onceUsed ?? []).includes(`${u.side}:${a.id}`)) continue
         const cost = typeof a.cost === 'number' ? a.cost : 0
         if (cost > resourcesReady(game, u.side, c.key)) continue
@@ -703,7 +780,7 @@ export function applyActive(game: Game, o: ActiveOption): Game {
 }
 function applyActive0(game: Game, o: ActiveOption): Game {
   const side0 = getUnit(game, o.unit).side
-  const pay = chooseCards(game, side0, o.cost, o.card)
+  const pay = chooseCards(game, side0, o.cost, o.card, o.payWith)
   if (pay === null) return game
   let g = game
   if (o.card && g.cards) {
@@ -739,7 +816,9 @@ function applyActive0(game: Game, o: ActiveOption): Game {
   const paidEn = pay.length ? ` (exhausts ${pay.map((c) => c.card.name.en).join(', ')})` : ''
   if (o.card && o.sourceName)
     return addLog(g, u.side, `카드: ${o.sourceName.ko} · ${o.ability.name.ko} (${u.card.name.ko}) — ${o.summary.ko} (카드 소모${paid ? `, ${paid.slice(2, -4)} 소모` : ''})`, `Card: ${o.sourceName.en} · ${o.ability.name.en} (${u.card.name.en}) — ${o.summary.en}${paidEn}`, 'card')
-  return feedbackAfter(addLog(g, u.side, `능력: ${u.card.name.ko} · ${o.ability.name.ko} — ${o.summary.ko}${paid}`, `Ability: ${u.card.name.en} · ${o.ability.name.en} — ${o.summary.en}${paidEn}`, 'ability'), o.unit)
+  const note = o.costNote ? ` (${o.costNote.ko})` : ''
+  const noteEn = o.costNote ? ` (${o.costNote.en})` : ''
+  return feedbackAfter(addLog(g, u.side, `능력: ${u.card.name.ko} · ${o.ability.name.ko} — ${o.summary.ko}${note}${paid}`, `Ability: ${u.card.name.en} · ${o.ability.name.en} — ${o.summary.en}${noteEn}${paidEn}`, 'ability'), o.unit)
 }
 
 /** 운영 효율 (노바 은폐 모드): C-20A 소총 공격으로 대상이 파괴되거나 인구수가 줄면 소모한 비고유 전술 카드 한 장을 준비 상태로 */

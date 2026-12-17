@@ -9,21 +9,35 @@ export interface ChoiceProps {
   label: ReactNode
   /** 버튼 아래 작은 글씨 (비용, 사거리, 못 쓰는 이유 등) */
   sub?: ReactNode
+  /** 비용 칸 (오른쪽 위): '1 PE', '무료' 등 */
+  cost?: ReactNode
+  /** 비용이 바뀐 까닭 (할인 등) */
+  costNote?: ReactNode
   /** 능력·카드처럼 비용이 드는 선택 */
   tone?: 'plain' | 'ability' | 'mission' | 'reaction'
   on?: boolean
   disabled?: boolean
   title?: string
   onClick: () => void
+  /** 마우스를 올리거나 내릴 때 (능력 사거리 미리 보기) */
+  onHover?: (on: boolean) => void
   children?: ReactNode
 }
 
-export function Choice({ label, sub, tone = 'plain', on, disabled, title, onClick, children }: ChoiceProps) {
+export function Choice({ label, sub, cost, costNote, tone = 'plain', on, disabled, title, onClick, onHover, children }: ChoiceProps) {
   return (
-    <div className={`sim-choice sim-choice-${tone} ${on ? 'is-on' : ''} ${disabled ? 'is-off' : ''}`}>
+    <div
+      className={`sim-choice sim-choice-${tone} ${on ? 'is-on' : ''} ${disabled ? 'is-off' : ''}`}
+      onMouseEnter={onHover ? () => onHover(true) : undefined}
+      onMouseLeave={onHover ? () => onHover(false) : undefined}
+    >
       <button type="button" className="sim-choice-btn" disabled={disabled} title={title} onClick={onClick}>
-        <b>{label}</b>
+        <span className="sim-choice-head">
+          <b>{label}</b>
+          {cost && <span className="sim-choice-cost">{cost}</span>}
+        </span>
         {sub && <small>{sub}</small>}
+        {costNote && <small className="sim-choice-costnote">{costNote}</small>}
       </button>
       {children}
     </div>

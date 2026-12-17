@@ -17,6 +17,7 @@ import { weightedPustule } from '../data/zerg/tactical/weightedPustule'
 import { healingPathogen } from '../data/zerg/tactical/healingPathogen'
 import { artanis } from '../data/protoss/units/artanis'
 import { zealot } from '../data/protoss/units/zealot'
+import { alarak } from '../data/protoss/units/alarak'
 import { stalker } from '../data/protoss/units/stalker'
 import { twilightCouncil } from '../data/protoss/tactical/twilightCouncil'
 import { nerazim } from '../data/protoss/tactical/nerazim'
@@ -246,6 +247,35 @@ describe('프로토스 미뤄 둔 능력', () => {
     const g2 = o.apply(g)
     expect(getUnit(g2, 'A-Artanis').onField).toBe(true)
     expect(getUnit(g2, 'A-Zealot').onField).toBe(false)
+  })
+
+  it('함정 버튼: 행동을 마쳤거나 이탈한 광전사에게는 돌진을 내놓지 않는다', () => {
+    let g = setup([
+      { side: 'A', card: zealot, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ], [], { A: [nerazim, twilightCouncil] })
+    g = put(put(g, 'A-Zealot', 15, 14), 'B-Zergling', 15, 4)
+    g = { ...g, phase: 'assault' }
+    const has = (x: typeof g, after: boolean) => activeOptions(x, 'A-Zealot', after).some((o) => o.ability.id === 'Charge')
+    expect(has(g, false)).toBe(true)
+    expect(has(g, true)).toBe(false)
+    expect(has(updateUnit(g, 'A-Zealot', { disengaged: true }), false)).toBe(false)
+  })
+
+  it('제물: 알라라크가 피해를 받을 때 8″ 안 광전사에게 넘기고, 열성의 원이면 그 피해 2를 0으로', () => {
+    let g = setup([
+      { side: 'A', card: alarak, models: 1 },
+      { side: 'A', card: zealot, models: 2, upgrades: [up(zealot, 'Zealous Round')] },
+      { side: 'B', card: roach, models: 2 },
+    ], [], { A: [nerazim, twilightCouncil] })
+    g = put(put(put(g, 'A-Alarak', 15, 14), 'A-Zealot', 15, 18), 'B-Roach', 15, 6)
+    g = { ...g, phase: 'assault', turn: 'B' }
+    const f = [0.9, 0.9, 0.9, 0.9, 0.05, 0.05, 0.05, 0.05]
+    let i = 0
+    const roll = rollAttack(g, 'B-Roach', 'A-Alarak', weapon(roach, 'Acid Saliva'), 'ranged', () => f[i++ % f.length])
+    const opts = reactionOptions(g, 'A', { kind: 'damage', roll }).filter((o) => o.ability.id === 'Sacrifice')
+    expect(opts.length).toBe(2)
+    expect(opts.some((o) => o.effect.zealousRound === 'A-Zealot')).toBe(true)
   })
 
   it('그림자 장막: 배치를 마친 아군 치유(2)', () => {

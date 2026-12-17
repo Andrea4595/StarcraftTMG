@@ -232,6 +232,7 @@ export function Board({
   loose,
   targeting,
   templates,
+  attackLine,
   onTapBoard,
   onHoverBoard,
   hover,
@@ -242,6 +243,8 @@ export function Board({
   recent?: RecentAction | null
   /** 지금 공격의 템플릿 (8.7.6) */
   templates?: TemplateShape[]
+  /** 지금 처리 중인 공격: 누가 누구를 (공격 유닛·대상 유닛 둘레와 화살표) */
+  attackLine?: { from: string; to: string } | null
   game: Game
   selected: string | null
   highlight: BoardHighlight
@@ -535,6 +538,38 @@ export function Board({
           />
         ),
       )}
+      {attackLine &&
+        (() => {
+          const a = game.units.find((u) => u.uid === attackLine.from)
+          const b = game.units.find((u) => u.uid === attackLine.to)
+          if (!a || !b || !a.models.length || !b.models.length) return null
+          // 가장 가까운 두 모형 사이
+          let best = { m: a.models[0], n: b.models[0], d: Infinity }
+          for (const m of a.models) for (const n of b.models) {
+            const d = Math.hypot(m.x - n.x, m.y - n.y)
+            if (d < best.d) best = { m, n, d }
+          }
+          const L = best.d || 1
+          const ux = (best.n.x - best.m.x) / L
+          const uy = (best.n.y - best.m.y) / L
+          const sx = best.m.x + ux * a.r
+          const sy = best.m.y + uy * a.r
+          const ex = best.n.x - ux * (b.r + 0.15)
+          const ey = best.n.y - uy * (b.r + 0.15)
+          const head = 0.7
+          return (
+            <g className={`sim-attack-line sim-attack-${a.side}`} pointerEvents="none">
+              {a.models.map((m) => <circle key={`a${m.id}`} className="sim-attack-from" cx={m.x} cy={m.y} r={a.r + 0.25} />)}
+              {b.models.map((m) => <circle key={`b${m.id}`} className="sim-attack-to" cx={m.x} cy={m.y} r={b.r + 0.25} />)}
+              {L > a.r + b.r + 0.4 && (
+                <>
+                  <line x1={sx} y1={sy} x2={ex} y2={ey} />
+                  <polygon points={`${ex},${ey} ${ex - ux * head - uy * head * 0.55},${ey - uy * head + ux * head * 0.55} ${ex - ux * head + uy * head * 0.55},${ey - uy * head - ux * head * 0.55}`} />
+                </>
+              )}
+            </g>
+          )
+        })()}
       {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">

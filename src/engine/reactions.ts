@@ -12,7 +12,7 @@ import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
 import { addBoost, addFlag, hasStatus, heal, isStructure, sizeOf, withStatus } from './abilities'
 import { distFrom, lungeMove, setBurrowed, tokenDist } from './zerg'
-import { contactFor, empowered } from './protoss'
+import { contactFor, empowered, applyZealousRound, zealousRoundOk } from './protoss'
 import { currentSupply, returnToReserves } from './game'
 import { expectedDamage } from './ai'
 import { addLog, getUnit, other, updateUnit } from './game'
@@ -71,6 +71,8 @@ export interface ReactionEffect {
   impact?: { unit: string; target: string; impact: ImpactAbility }
   /** 다른 유닛이 바로 피해를 받는다 (희생) */
   directDamage?: { unit: string; amount: number }
+  /** 광전사 열성의 원으로 직접 피해 2를 0으로 (활성화 처리) */
+  zealousRound?: string
   /** 소모한 비고유 카드 한 장을 준비 상태로 */
   readyCard?: true
   /** 이 유닛을 활성화한 것으로 친다 (광신의 일격) */
@@ -119,6 +121,8 @@ export interface ReactionOption {
   effect: ReactionEffect
   /** 자동 상대의 가중치 (전술적 이득) */
   weight: number
+  /** 사람이 고른, 비용을 낼 카드 */
+  payWith?: string[]
 }
 
 const pAtLeast = (t: number) => (t >= 7 ? 0 : t <= 1 ? 1 : (7 - t) / 6)
@@ -168,8 +172,28 @@ export function cardPressure(game: Game, side: Side): number {
  * 비용을 낼 카드를 고른다 (10.5.1): 남는 자원이 가장 적게. 같으면 반응·능력이 적힌 카드를 아낀다.
  * 낼 수 없으면 null
  */
-export function chooseCards(game: Game, side: Side, cost: number, except?: string): CardState[] | null {
+/** 비용을 낼 수 있는 준비된 자원 카드 (사람이 고를 후보) */
+export function payableCards(game: Game, side: Side, except?: string): CardState[] {
+  return (game.cards?.[side] ?? []).filter((c) => c.ready && c.key !== except && c.card.resource > 0)
+}
+
+/** 사람이 낼 카드를 고를 거리가 있는지: 낼 수 있는 카드가 자동으로 고른 장 수보다 많으면 */
+export function hasPayChoice(game: Game, side: Side, cost: number, except?: string): boolean {
+  if (cost <= 0) return false
+  const auto = chooseCards(game, side, cost, except)
+  return !!auto && payableCards(game, side, except).length > auto.length
+}
+
+/**
+ * 비용을 낼 카드. 사람이 고른 카드(payWith)가 준비 상태이고 비용을 채우면 그대로, 아니면 남는 자원이 가장 적게
+ * 자동으로 고른다 (10.5)
+ */
+export function chooseCards(game: Game, side: Side, cost: number, except?: string, payWith?: string[]): CardState[] | null {
   if (cost <= 0) return []
+  if (payWith) {
+    const set = payableCards(game, side, except).filter((c) => payWith.includes(c.key))
+    if (set.length === payWith.length && set.reduce((a, c) => a + c.card.resource, 0) >= cost) return set
+  }
   const ready = (game.cards?.[side] ?? []).filter((c) => c.ready && c.key !== except && c.card.resource > 0)
   let best: { set: CardState[]; waste: number; keep: number } | null = null
   const n = Math.min(ready.length, 12)
@@ -419,6 +443,20 @@ const HANDLERS: Record<string, Handler> = {
         effect: { mods: { reduce: empowered(game, unit) ? 3 : 2 }, directDamage: { unit: o.uid, amount: 2 } },
         weight: Math.max(0, damageReduce(trig.roll, empowered(game, unit) ? 3 : 2) * 1.5 - 2 / Math.max(1, o.card.stat.hp)),
       }))
+      .flatMap((x) => {
+        // 광전사 '열성의 원': 그 피해 2를 0으로 줄이고 활성화한 것으로 친다
+        const o = getUnit(game, x.about)
+        if (!zealousRoundOk(game, o)) return [x]
+        return [
+          x,
+          {
+            ...x,
+            summary: { ko: `${o.card.name.ko} 피해 2 → 열성의 원으로 0 (활성화 처리), 받는 피해 -${empowered(game, unit) ? 3 : 2}`, en: `${o.card.name.en}: 2 Damage → 0 via Zealous Round (counts as Activated); reduce Damage received by ${empowered(game, unit) ? 3 : 2}` },
+            effect: { mods: x.effect.mods, zealousRound: o.uid },
+            weight: x.weight + 2 / Math.max(1, o.card.stat.hp) - 0.4,
+          },
+        ]
+      })
   },
 
   /* ── 공격을 마친 직후 ── */
@@ -751,6 +789,9 @@ function engagedNow(game: Game, unit: Unit): boolean {
 export const SUPPORTED_REACTIONS = Object.keys(HANDLERS)
 
 /** side가 이 트리거에 쓸 수 있는 반응 */
+/** 이 플레이어가 이번 활성화에 이미 반응형 능력을 썼는지 (10.4 반응 제한: 활성화당 플레이어별 1회) */
+export const reactionSpent = (game: Game, side: Side) => (game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)
+
 export function reactionOptions(game: Game, side: Side, trig: Trigger): ReactionOption[] {
   const spent = (game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)
   // 반응 불가: 공격받는 쪽은 반응할 수 없다
@@ -802,7 +843,7 @@ export function applyReaction(game: Game, opt: ReactionOption): Game {
 function applyReaction0(game: Game, opt: ReactionOption): Game {
   let g = game
   if (opt.card) g = setCards(g, opt.side, [opt.card], false)
-  const pay = chooseCards(g, opt.side, opt.cost)
+  const pay = chooseCards(g, opt.side, opt.cost, undefined, opt.payWith)
   if (pay === null) return game
   g = setCards(g, opt.side, pay.map((c) => c.key), false)
   const passive = opt.ability.type !== 'Reaction'
@@ -844,6 +885,7 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   if (e.boost) g = addBoost(g, e.boost.unit, e.boost.boost)
   if (e.vanish) g = { ...g, units: g.units.filter((x) => x.uid !== e.vanish) }
   if (e.directDamage) g = applyDirectDamage(g, e.directDamage.unit, e.directDamage.amount).game
+  if (e.zealousRound) g = applyZealousRound(g, e.zealousRound)
   if (e.readyCard) {
     const c = (g.cards?.[opt.side] ?? []).find((x) => !x.ready && !x.card.isUnique && x.key !== opt.card)
     if (c) g = setCards(g, opt.side, [c.key], true)
