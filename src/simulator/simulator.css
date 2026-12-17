@@ -2258,3 +2258,186 @@
   60% { opacity: 1; scale: 1.03; }
   100% { scale: 1; }
 }
+
+/* 시작 화면: 규모·판·임무·지형·드래프트 */
+.sim-setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  flex: 1 1 180px;
+}
+.sim-setup-pick {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.sim-setup-pick select {
+  flex: 1;
+  min-width: 0;
+}
+.sim-app .btn.sim-dice-btn {
+  flex: none;
+  padding: 0 10px;
+  font-size: 16px;
+}
+.sim-setup-hint {
+  color: var(--sim-ok);
+  font-size: 11.5px;
+}
+.sim-seg {
+  display: flex;
+  gap: 0;
+}
+.sim-seg .btn {
+  flex: 1;
+  border-radius: 0;
+  justify-content: center;
+}
+.sim-seg .btn:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.sim-seg .btn:last-child {
+  border-radius: 0 8px 8px 0;
+  margin-left: -1px;
+}
+.sim-seg .btn.is-on {
+  border-color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+  color: var(--sim-ok);
+  font-weight: 700;
+  position: relative;
+}
+
+/* 카드 드래프트 (9.2) */
+.sim-draft-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+.sim-draft-steps li {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.sim-draft-steps li.is-on {
+  border-color: var(--sim-ok);
+  color: var(--sim-ok);
+  font-weight: 700;
+}
+.sim-draft-steps li.is-done {
+  opacity: 0.6;
+}
+.sim-draft-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.sim-draft-side {
+  border: 1px solid var(--border);
+  border-left: 4px solid #3b82f6;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sim-draft-side-B {
+  border-left-color: #ef4444;
+}
+.sim-draft-side > b span {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text);
+}
+.sim-draft-side small {
+  color: var(--text);
+  margin-top: 4px;
+}
+.sim-draft-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sim-draft-result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: 13px;
+}
+
+/* 로스터 보기 (로스터 앱 게임 모드 화면) */
+.sim-cardbar-side.sim-roster-btn {
+  font-weight: 700;
+  color: var(--text-h);
+}
+.modal-panel.sim-roster-modal {
+  max-width: 1280px;
+}
+.sim-roster-tabs {
+  display: flex;
+  gap: 6px;
+}
+.sim-roster-panes {
+  display: grid;
+  gap: 16px;
+}
+.sim-roster-panes.is-wide {
+  grid-template-columns: 1fr 1fr;
+}
+.sim-roster-col {
+  min-width: 0;
+}
+.sim-roster-col-head {
+  font-weight: 800;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.sim-roster-col-head span {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text);
+}
+.sim-roster-pane .game-ref-units,
+.sim-roster-pane .game-ref-cards-area {
+  overflow: visible;
+  max-height: none;
+}
+
+/* 게임 종료 확인: 상대 병력 전멸 +10 */
+.sim-vp-col li.sim-vp-bonus {
+  font-weight: 700;
+  color: #facc15;
+}
+.sim-vp-col li.sim-vp-bonus b {
+  color: #facc15;
+}
+.sim-vp-wipe {
+  margin: 0;
+  padding: 8px 10px;
+  border: 2px solid #facc15;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.1);
+  color: var(--text-h);
+  font-size: 13px;
+  line-height: 1.5;
+}
+@media (prefers-color-scheme: light) {
+  .sim-vp-col li.sim-vp-bonus,
+  .sim-vp-col li.sim-vp-bonus b {
+    color: #a16207;
+  }
+}
+
+/* 모달(본문 밖 포털) 안에서도 시뮬레이터 스타일을 쓴다 */
+.sim-app.sim-in-modal {
+  max-width: none;
+  margin: 0;
+  padding-bottom: 0;
+}

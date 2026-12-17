@@ -201,18 +201,50 @@ function clearances(g: Game, unit: Unit, from: Pt, to: Pt): Map<Terrain, number>
   return out
 }
 
-/** 대표 모형이 곧장 지나갈 수 있는지 (공중은 지형을 무시, 4.6) */
-export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt, cl: Map<Terrain, number> = clearances(g, unit, from, to)): boolean {
+/** 대표 모형 중심이 들어갈 수 없는 원: 다른 유닛 모형의 베이스 (중심, 두 베이스 반지름의 합) */
+export interface Blocker {
+  x: number
+  y: number
+  r: number
+}
+
+/**
+ * 이동 중 대표 모형이 통과할 수 없는 모형 (8.5.3 1단계): 적 모형과 다른 유닛의 아군 모형. 같은 유닛 모형은 통과할 수 있고,
+ * 지상과 공중은 서로 베이스가 없는 것처럼 지나간다. 출발할 때 이미 붙어 있던 모형은 떨어져 나가는 길을 막지 않도록 뺀다.
+ */
+export function modelBlockers(g: Game, unit: Unit, from?: Pt): Blocker[] {
+  const own = Math.min(unit.base.a, unit.base.b)
+  const out: Blocker[] = []
+  for (const o of g.units) {
+    if (o.uid === unit.uid || !o.onField || o.models.length === 0 || flying(o) !== flying(unit)) continue
+    const r = own + Math.min(o.base.a, o.base.b) - 0.05
+    for (const n of o.models) if (!from || Math.hypot(from.x - n.x, from.y - n.y) >= r) out.push({ x: n.x, y: n.y, r })
+  }
+  return out
+}
+
+const segPtDist = (a: Pt, b: Pt, p: Pt) => {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const L = dx * dx + dy * dy
+  const k = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0
+  return Math.hypot(a.x + dx * k - p.x, a.y + dy * k - p.y)
+}
+
+/** 대표 모형이 곧장 지나갈 수 있는지 (공중은 지형을 무시, 4.6). bl을 주면 그 모형들도 통과하지 못한다 */
+export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt, cl: Map<Terrain, number> = clearances(g, unit, from, to), bl: Blocker[] = []): boolean {
+  for (const b of bl) if (segPtDist(from, to, b) < b.r) return false
   if (flying(unit)) return true
   for (const [t, r] of cl) if (segPolyDist(from, to, t.poly) < r - 0.02) return false
   return true
 }
 
 /** 지형을 돌아가는 가장 짧은 경로 길이 (대표 모형 중심). max보다 길면 Infinity */
-export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): number {
+export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number, bl: Blocker[] = modelBlockers(g, unit, from)): number {
+  bl = bl.filter((b) => Math.hypot(to.x - b.x, to.y - b.y) >= b.r)
   const straight = Math.hypot(to.x - from.x, to.y - from.y)
-  const cl = clearances(g, unit, from, to)
-  if (pathClear(g, unit, from, to, cl)) return straight
+  const cl = flying(unit) ? new Map<Terrain, number>() : clearances(g, unit, from, to)
+  if (pathClear(g, unit, from, to, cl, bl)) return straight
   if (straight > max + EPS) return Infinity
   const STEP = 0.25
   const R = Math.ceil(max / STEP) + 1
@@ -223,7 +255,10 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
   const at = (i: number, j: number) => ({ x: from.x + i * STEP, y: from.y + j * STEP })
   const isFree = (i: number, j: number) => {
     const k = idx(i, j)
-    if (!free[k]) free[k] = [...cl].every(([t, c]) => polyDist(at(i, j), t.poly) >= c - 0.02) ? 1 : -1
+    if (!free[k]) {
+      const p = at(i, j)
+      free[k] = [...cl].every(([t, c]) => polyDist(p, t.poly) >= c - 0.02) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
+    }
     return free[k] === 1
   }
   // A*: 남은 직선 거리를 더한 값 순서로 꺼낸다. 꺼낸 칸에서 목적지가 곧장 보이면 그 길이 가장 짧다
@@ -269,7 +304,7 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
     if (f > max + EPS) return Infinity
     if (d > dist[idx(i, j)] + EPS) continue
     const p = at(i, j)
-    if ((i || j) && pathClear(g, unit, p, to, cl)) return d + Math.hypot(to.x - p.x, to.y - p.y)
+    if ((i || j) && pathClear(g, unit, p, to, cl, bl)) return d + Math.hypot(to.x - p.x, to.y - p.y)
     for (const [di, dj, c] of nb) {
       const ni = i + di
       const nj = j + dj
@@ -287,7 +322,9 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
  * 판 전체에서 목적지까지 지형을 돌아가는 길 (대표 모형 중심의 꺾은선, 처음은 from).
  * 목적지가 지형 안이라 닿을 수 없으면 가장 가까이 갈 수 있는 곳까지. 공중이거나 곧장 갈 수 있으면 [from, to]
  */
-export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
+export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[] = modelBlockers(g, unit, from)): Pt[] {
+  // 목적지에 이미 있는 모형(돌격·추격 목표 등)은 길을 막지 않는다: 끝자리 검사는 놓기 단계에서 한다
+  bl = bl.filter((b) => Math.hypot(to.x - b.x, to.y - b.y) >= b.r)
   // 높이가 다르면 접근 지점(사다리)을 지난다 (8.5.3). 랩터 변종은 지형을 그냥 넘는다
   const tf = standOn(g, from)
   const tt = standOn(g, to)
@@ -298,7 +335,7 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
     let bestLen = Infinity
     for (const a of outs(tf))
       for (const b of outs(tt)) {
-        const mid = routeToward(g, unit, a ?? from, b ?? to)
+        const mid = routeToward(g, unit, a ?? from, b ?? to, bl)
         const last = mid[mid.length - 1]
         const reached = !!b && Math.hypot(last.x - b.x, last.y - b.y) < 0.01
         const full = [...(a ? [from] : []), ...mid, ...(reached ? [to] : [])]
@@ -311,8 +348,8 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
       }
     return best
   }
-  const cl = clearances(g, unit, from, to)
-  if (flying(unit) || pathClear(g, unit, from, to, cl)) return [from, to]
+  const cl = flying(unit) ? new Map<Terrain, number>() : clearances(g, unit, from, to)
+  if (pathClear(g, unit, from, to, cl, bl)) return [from, to]
   const STEP = 0.5
   const { w, h: H } = g.config.board
   const W = Math.floor(w / STEP) + 1
@@ -325,7 +362,8 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
     const k = idx(i, j)
     if (!free[k]) {
       const p = at(i, j)
-      free[k] = p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && [...cl].every(([t, c]) => polyDist(p, t.poly) >= c - 0.02) ? 1 : -1
+      free[k] =
+        p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && [...cl].every(([t, c]) => polyDist(p, t.poly) >= c - 0.02) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
     }
     return free[k] === 1
   }
@@ -370,7 +408,7 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
       const j = sj + dj
       if (i < 0 || j < 0 || i >= W || j >= Hn || !isFree(i, j)) continue
       const p = at(i, j)
-      if (!pathClear(g, unit, from, p, cl)) continue
+      if (!pathClear(g, unit, from, p, cl, bl)) continue
       const d = Math.hypot(p.x - from.x, p.y - from.y)
       if (d < dist[idx(i, j)]) {
         dist[idx(i, j)] = d
@@ -393,7 +431,7 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
       closestH = hh
       closest = k
     }
-    if (pathClear(g, unit, p, to, cl)) {
+    if (pathClear(g, unit, p, to, cl, bl)) {
       goal = k
       break
     }
@@ -420,7 +458,7 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
   let a = 0
   while (a < raw.length - 1) {
     let b = raw.length - 1
-    while (b > a + 1 && !pathClear(g, unit, raw[a], raw[b], cl)) b--
+    while (b > a + 1 && !pathClear(g, unit, raw[a], raw[b], cl, bl)) b--
     out.push(raw[b])
     a = b
   }

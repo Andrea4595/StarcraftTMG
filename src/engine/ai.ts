@@ -32,7 +32,7 @@ import {
 import { forceFieldBlocks } from './protoss'
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
-import { alongRoute, pathClear, routeLength, routeToward } from './terrain'
+import { alongRoute, modelBlockers, pathClear, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
@@ -361,7 +361,7 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
  */
 function canTravel(game: Game, unit: Unit, from: Model, to: Model, max: number, budget: { n: number }): boolean {
   if (forceFieldBlocks(game, unit, from, to)) return false
-  if (pathClear(game, unit, from, to)) return true
+  if (pathClear(game, unit, from, to, undefined, modelBlockers(game, unit, from))) return true
   if (budget.n <= 0) return false
   budget.n--
   return travel(game, unit, from, to) <= max + 1e-6

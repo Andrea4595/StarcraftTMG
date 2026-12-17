@@ -26,6 +26,19 @@ function game(terrain: Terrain[]): Game {
 const rifle = marine.abilities.find((a) => a.kind === 'weapon' && a.stat.rng !== 'E')!
 
 describe('지형', () => {
+  it('대표 모형은 적 모형을 통과하지 못해 돌아간다 (8.5.3)', () => {
+    const g = game([])
+    const m = getUnit(g, 'A-Marine')
+    const z = getUnit(g, 'B-Zergling').models[0]
+    // 저글링(12, 8) 바로 너머로: 곧장 가면 8″, 통과할 수 없으니 그보다 길다
+    const to = { ...m.models[0], x: 12, y: 5 }
+    const d = travel(g, m, m.models[0], to)
+    expect(d).toBeGreaterThan(11 + 0.2)
+    const route = routeToward(g, m, m.models[0], to)
+    expect(route.length).toBeGreaterThan(2)
+    expect(z.x).toBe(12)
+  })
+
   it('크기 2 벽은 크기 1·2 모형 사이 시야를 막는다 (완전 엄폐)', () => {
     const g = game([wall])
     expect(rangedTargetProblem(g, getUnit(g, 'A-Marine'), getUnit(g, 'B-Zergling'), rifle as never)?.en).toMatch(/Line of Sight/)
