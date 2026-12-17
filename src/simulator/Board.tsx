@@ -26,7 +26,27 @@ export interface BoardPreview {
 }
 
 /** 예비 병력 칸에서는 큰 베이스를 줄여 그린다 (칸이 넘치거나 이름을 가리지 않게) */
-export function trayBase(b: Base): Base {
+/** 라벨 글자 폭 어림 (글자 크기 0.8): 한글은 넓고 나머지는 좁다 */
+function labelWidth(text: string): number {
+  let w = 0
+  for (const ch of text) w += /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af✓]/.test(ch) ? 0.8 : 0.46
+  return w
+}
+
+/** 입은 피해 표시: 둥근 빨간 사각형 + 흰 숫자 (유닛 옆에 둔 주사위처럼) */
+function DamageDie({ x, y, n }: { x: number; y: number; n: number }) {
+  const s = 1
+  return (
+    <g className="sim-dmg-die">
+      <rect x={x} y={y - 0.78} width={s} height={s} rx={0.22} />
+      <text x={x + s / 2} y={y - 0.03} textAnchor="middle">
+        {n}
+      </text>
+    </g>
+  )
+}
+
+function trayBase(b: Base): Base {
   const k = Math.min(1, 0.55 / b.b, 0.8 / b.a)
   return k >= 1 ? b : { ...b, a: b.a * k, b: b.b * k }
 }
@@ -279,12 +299,10 @@ export function Board({
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.kind}`}>
             <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
-            {/* 크기는 시야·이동을 따질 때(대상 고르기, 자리 놓기)만 보인다 */}
-            {(tr.kind === 'grass' || targeting || preview || highlight) && (
-              <text x={cx} y={cy + 0.3} textAnchor="middle">
-                {tr.kind === 'grass' ? t('부쉬', 'Bush') : tr.size}
-              </text>
-            )}
+            {/* 크기는 마우스를 올렸을 때만 보인다 */}
+            <text x={cx} y={cy + 0.3} textAnchor="middle">
+              {tr.kind === 'grass' ? t('부쉬 · 시야만 가림', 'Bush · blocks sight') : t(`크기 ${tr.size}`, `Size ${tr.size}`)}
+            </text>
           </g>
         )
       })}
@@ -385,11 +403,20 @@ export function Board({
                 .filter((m) => m.id === lead.id)
                 .map((m) => <BaseShape key={`l${m.id}`} className="sim-lead-ring" m={m} base={u.base} pad={0.35} />)}
             {u.onField ? (
-              <text className={`sim-unit-label sim-unit-label-${u.side}`} x={cx} y={ly} textAnchor="middle">
-                {localize(u.card.name)} {u.models.length}
-                {u.damage > 0 ? ` · ${t('피해', 'dmg')} ${u.damage}` : ''}
-                {dimActivated && u.activated ? ' ✓' : ''}
-              </text>
+              <>
+                <text className={`sim-unit-label sim-unit-label-${u.side}`} x={cx} y={ly} textAnchor="middle">
+                  {localize(u.card.name)} {u.models.length}
+                  {dimActivated && u.activated ? ' ✓' : ''}
+                </text>
+                {/* 입은 피해: 이름 옆에 놓은 빨간 주사위처럼 */}
+                {u.damage > 0 && (
+                  <DamageDie
+                    x={cx + labelWidth(`${localize(u.card.name)} ${u.models.length}${dimActivated && u.activated ? ' ✓' : ''}`) / 2 + 0.2}
+                    y={ly}
+                    n={u.damage}
+                  />
+                )}
+              </>
             ) : (
               <text className={`sim-unit-label sim-unit-label-${u.side}`} x={models[models.length - 1].x + u.r + 0.3} y={models[0].y + 0.25}>
                 {localize(u.card.name)} {u.models.length}
