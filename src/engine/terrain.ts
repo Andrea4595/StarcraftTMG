@@ -894,7 +894,7 @@ export function roadPoly(r: Road, board: { w: number; h: number }): Pt[] {
 
 /**
  * 도로 배치 (코프룰루 폐허). 판 가운데 점대칭으로 여러 꼴 중 하나:
- * 돌린 네거리, X자, 큰길 + 갈래길(그림처럼 큰길에서 비스듬히 갈라지는 길), 큰길 + 엇갈린 T자 골목
+ * 가로·세로 네거리, 큰길 + 가로지르는 길 두 줄, 큰길 + 엇갈린 T자 골목, 큰길 + ㄱ자로 꺾여 나가는 길. 가끔 비스듬히 돌린 네거리
  */
 function layRoads(board: { w: number; h: number }, rnd: () => number): Road[] {
   const { w, h } = board
@@ -907,29 +907,36 @@ function layRoads(board: { w: number; h: number }, rnd: () => number): Road[] {
   }
   const twin = (r: Road): Road => ({ a: { x: w - r.a.x, y: h - r.a.y }, b: { x: w - r.b.x, y: h - r.b.y }, width: r.width })
   const sgn = rnd() < 0.5 ? 1 : -1
-  const kind = Math.floor(rnd() * 4)
-  if (kind === 0) {
-    // 돌린 네거리
-    const th = sgn * [0, 15, 25, 35][Math.floor(rnd() * 4)]
+  // 도로는 가급적 가로·세로 (사용자 요청 2026-12-18). 가끔만 비스듬히 돌린 네거리
+  if (rnd() < 0.15) {
+    const th = sgn * (15 + rnd() * 20)
     return [line(c, th), line(c, th + 90)]
   }
-  if (kind === 1) {
-    // X자
-    const th = 28 + rnd() * 12
-    return [line(c, th), line(c, -th)]
-  }
-  const th = sgn * (18 + rnd() * 20)
+  const kind = Math.floor(rnd() * 4)
+  if (kind === 0) return [line(c, 0), line(c, 90)]
+  const vertical = rnd() < 0.35
+  const th = vertical ? 90 : 0
   const main = line(c, th)
-  const off = w * (0.16 + rnd() * 0.1)
+  const off = (vertical ? h : w) * (0.18 + rnd() * 0.1)
   const p = { x: c.x + Math.cos(th * deg) * off, y: c.y + Math.sin(th * deg) * off }
+  if (kind === 1) {
+    // 큰길 + 나란한 가로지르는 길 두 줄 (#자를 반으로)
+    const cross = line(p, th + 90)
+    return [main, cross, twin(cross)]
+  }
   if (kind === 2) {
-    // 큰길 + 갈래길: 큰길에서 비스듬히 판 끝까지
-    const branch = line(p, th + sgn * (rnd() < 0.5 ? 55 : -125), false)
+    // 큰길 + 엇갈린 T자 골목: 큰길에서 직각으로 한쪽 끝까지
+    const branch = line(p, th + (rnd() < 0.5 ? 90 : -90), false)
     return [main, branch, twin(branch)]
   }
-  // 큰길 + 엇갈린 T자: 큰길에서 직각으로 한쪽 끝까지
-  const branch = line(p, th + (rnd() < 0.5 ? 90 : -90), false)
-  return [main, branch, twin(branch)]
+  // 큰길 + ㄱ자로 꺾여 나가는 길: 큰길에서 직각으로 나가다 다시 꺾여 판 끝으로
+  const out = th + (rnd() < 0.5 ? 90 : -90)
+  const len = (vertical ? w : h) * 0.28
+  const q = { x: p.x + Math.cos(out * deg) * len, y: p.y + Math.sin(out * deg) * len }
+  const leg = { a: p, b: q, width: W }
+  // 다시 꺾을 때는 판 바깥쪽으로 (큰길 가운데에서 멀어지는 쪽)
+  const turn = line(q, th, false)
+  return [main, leg, twin(leg), turn, twin(turn)]
 }
 
 /**
@@ -1135,8 +1142,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
       // 개활지 벽: 후보 자리 중 다른 지형에서 먼 곳부터
       const cands = tpl.open ? Array.from({ length: 40 }, spot).sort((a, b) => openness(b) - openness(a)) : null
       for (let a = 0; a < (roads.length ? 600 : 50); a++) {
-        // 고지대는 90° 단위, 나머지는 30° 단위로 돌린다. 도로가 있으면 건물은 대개 도로 방향에 맞춘다
-        const along = roadAngles.length && !tpl.open && rnd() < 0.7
+        // 고지대는 90° 단위, 나머지는 30° 단위로 돌린다
+        // 도로가 있으면 건물·벽 모두 도로 방향(90° 단위)에 맞춘다
+        const along = roadAngles.length > 0
         const ang = along
           ? roadAngles[Math.floor(rnd() * roadAngles.length)] + Math.floor(rnd() * 4) * 90 * deg
           : (tier === 'high' ? Math.floor(rnd() * 4) * 90 : Math.floor(rnd() * 12) * 30) * deg
