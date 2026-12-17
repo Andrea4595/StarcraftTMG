@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     items: [
-      { ko: '로스터에서 고를 수 없는 모형 수 칸(예: 저글링 6기)을 누르면 왜 못 고르는지 안내가 뜸', en: "Tapping a squad size you can't field (e.g. 6 Zerglings) now shows why" },
+      { ko: '로스터에서 고를 수 없는 모형 수 칸(예: 저글링 6기)을 누르면 이유와 규칙서 링크가 위쪽에 잠깐 뜸', en: "Tapping a squad size you can't field (e.g. 6 Zerglings) briefly shows why, with rulebook links" },
     ],
   },
   {

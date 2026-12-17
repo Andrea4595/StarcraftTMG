@@ -2626,7 +2626,7 @@ button.roster-slot-pill:hover {
   right: 0;
   margin: 0 auto;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: min(520px, calc(100vw - 24px));
   top: calc(12px + env(safe-area-inset-top, 0px));
   z-index: 999;
   box-sizing: border-box;
@@ -2640,6 +2640,16 @@ button.roster-slot-pill:hover {
   box-shadow: var(--shadow);
   cursor: pointer;
   animation: squad-tier-notice-in 0.18s ease-out;
+}
+
+.squad-tier-notice-line {
+  margin: 0;
+}
+
+.squad-tier-notice-line + .squad-tier-notice-line {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 13px;
 }
 
 @keyframes squad-tier-notice-in {

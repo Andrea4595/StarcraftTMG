@@ -355,30 +355,48 @@ export function catalogSquadTierIndexes(unit: UnitCard): number[] {
 }
 
 /**
- * 편성에서 고를 수 없는(dominated) 등급 칸을 눌렀을 때 띄우는 짧은 안내. 고를 수 있는 칸이면 null.
+ * 편성에서 고를 수 없는(dominated) 등급 칸을 눌렀을 때 띄우는 안내(줄 목록). 고를 수 있는 칸이면 null.
  * 이런 칸은 구성 선택지가 아니라(규칙서 9.1.6) 게임 중 모형을 잃어 인구수가 내려갈 때(6.1) 쓰는 칸이다.
- * 이 칸 아래로 고를 수 있는 칸이 없으면 '편성은 N기부터', 있으면 같은 비용의 더 큰 칸을 알려 준다.
+ * 글 속 'N 항목'/'Part N'은 화면에서 규칙서 링크가 된다(splitRuleRefs).
  */
-export function squadTierUnavailableNotice(unit: UnitCard, index: number): { ko: string; en: string } | null {
+export function squadTierUnavailableNotice(unit: UnitCard, index: number): { ko: string[]; en: string[] } | null {
   const selectable = catalogSquadTierIndexes(unit)
   const tier = unit.squad[index]
   if (!tier || selectable.includes(index)) return null
+  const range = (t: { modelMin: number; modelMax: number }, dash: string) =>
+    t.modelMin === t.modelMax ? `${t.modelMax}` : `${t.modelMin}${dash}${t.modelMax}`
+  // 숫자 끝소리에 맞춘 주격 조사: 2(이)·4(사)·5(오)·9(구)는 받침이 없어 '가'
+  const subj = (n: number) => ('2459'.includes(String(n).slice(-1)) ? '가' : '이')
+  const lossLine = {
+    ko: `${range(tier, '~')}기 칸은 게임 중 손실로 줄었을 때 인구수 ${tier.supply}${subj(tier.supply)} 된다는 표시예요 (6.1 항목).`,
+    en: `The ${range(tier, '–')} box only shows that a squad reduced to that size by losses has Supply ${tier.supply} (Part 6.1).`,
+  }
   const first = selectable[0]
   if (first !== undefined && first > index) {
-    const min = unit.squad[first].modelMax
+    const counts = selectable.map((i) => unit.squad[i].modelMax)
+    const koList = counts.length > 1 ? `${counts.slice(0, -1).join('기, ')}기 또는 ${counts[counts.length - 1]}기` : `${counts[0]}기`
+    const enList = counts.length > 1 ? `${counts.slice(0, -1).join(', ')} or ${counts[counts.length - 1]}` : `${counts[0]}`
     return {
-      ko: `편성은 ${min}기부터 (${tier.modelMax}기 이하는 게임 중 손실 표시)`,
-      en: `Field at least ${min} models (${tier.modelMax} or fewer only marks in-game losses)`,
+      ko: [`편성은 ${koList}만 가능해요 (규칙서 9.1.6 항목).`, lossLine.ko],
+      en: [`This unit can only be fielded at ${enList} models (Part 9.1.6).`, lossLine.en],
     }
   }
   const better = selectable.find((i) => i > index && unit.squad[i].pts === tier.pts)
   const max = better !== undefined ? unit.squad[better].modelMax : undefined
-  return max !== undefined
-    ? {
-        ko: `${tier.modelMax}기는 편성 불가: 같은 비용으로 ${max}기 (이 칸은 게임 중 손실 표시)`,
-        en: `${tier.modelMax} models can't be fielded: same cost as ${max} (this box only marks in-game losses)`,
-      }
-    : { ko: '편성할 수 없는 칸 (게임 중 손실 표시)', en: "Can't be fielded (only marks in-game losses)" }
+  return {
+    ko: [
+      max !== undefined
+        ? `${range(tier, '~')}기로는 편성할 수 없어요. ${max}기와 비용이 같아 구성 선택지에 없어요 (규칙서 9.1.6 항목).`
+        : `${range(tier, '~')}기로는 편성할 수 없어요 (규칙서 9.1.6 항목).`,
+      lossLine.ko,
+    ],
+    en: [
+      max !== undefined
+        ? `${range(tier, '–')} models isn't a composition option: it costs the same as ${max} (Part 9.1.6).`
+        : `${range(tier, '–')} models isn't a composition option (Part 9.1.6).`,
+      lossLine.en,
+    ],
+  }
 }
 
 /**
