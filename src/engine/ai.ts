@@ -23,6 +23,7 @@ import {
   forwardFormation,
   isEngaged,
   isFlying,
+  immobile,
   speedOf,
   translate,
   unitDist,
@@ -375,7 +376,10 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     // 자원을 쓰는 능력: 카드는 라운드마다 다시 준비되니 남긴 자원은 버린 것이다 (사용자 요청 2026-12-17: 적절한 곳에 최대한 다 쓴다).
     // 능력을 쓴 뒤에도 그 유닛은 행동을 이어 가므로 이동·전개와 경쟁하지 않을 만큼 쳐주고, 남을 자원이 많을수록 더 쳐준다
     const spend = 2.5 * (1 + 2 * Math.min(1.5, cardPressure(game, side)))
-    for (const o of activeOptions(game, unit.uid)) if (o.weight > 0) out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card ? spend : 1) })
+    // 움직이지 못하는 유닛(부패주둥이 등)에는 이동·돌격·충격·속도 효과가 쓸모없다
+    const still = immobile(unit)
+    const useless = (o: ActiveOption) => still && /\b(Speed|Charge|IMPACT|Move|Run|PLACE)\b/i.test(o.summary.en + ' ' + o.ability.rule.en.split('.')[0])
+    for (const o of activeOptions(game, unit.uid)) if (o.weight > 0 && !useless(o)) out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card ? spend : 1) })
     if (game.phase === 'movement') {
       if (!unit.onField) out.push(...deployOptions(game, unit))
       else if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
