@@ -162,7 +162,7 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
   const ux = (target.x - front.x) / d
   const uy = (target.y - front.y) / d
   const led: Unit = { ...unit, models: [front, ...unit.models.filter((m) => m.id !== front.id)] }
-  for (let s = Math.min(max, d); s > 0.2; s -= 0.25) {
+  for (let s = Math.min(max, d); s > 0.2; s -= 0.5) {
     const lead: Model = { ...front, x: front.x + ux * s, y: front.y + uy * s }
     if (travel(game, led, front, lead) > max + 1e-6) continue
     const models = forwardFormation(game, led, lead, { x: ux, y: uy })
