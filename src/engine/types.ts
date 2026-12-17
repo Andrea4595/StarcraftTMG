@@ -157,6 +157,8 @@ export interface LogEntry {
 
 export interface Game {
   config: GameConfig
+  /** 지난번에 본 은신 유닛 (은신을 잃는 순간을 알아내려고: 네라짐의 힘) */
+  hiddenSeen?: string[]
   phase: Phase
   round: number
   units: Unit[]

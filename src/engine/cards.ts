@@ -3,10 +3,10 @@
  * '활성 유닛'은 지금 활성화 중인 유닛이다. 진영 카드의 지속 능력은 카드 상태와 관계없이 늘 적용한다.
  */
 import type { Keyword } from '../types'
-import { addLog, currentSupply, getUnit, other, returnToReserves, updateUnit } from './game'
+import { addLog, availableSupply, currentSupply, getUnit, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, isFlying, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
-import { addToken, distFrom, isBurrowed, isZerg, lungeMove as lungeMoveImpl, onCreep, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
+import { addToken, distFrom, isBurrowed, isInfested, isZerg, lungeMove as lungeMoveImpl, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
 
@@ -20,6 +20,20 @@ function firstWeapon(name: { ko: string; en: string }, weapons: 'all' | 'melee' 
   return (g: Game, uid: string) => addBoost(g, uid, { name, weapons, keywords, once: true })
 }
 const hasWeapon = (u: Unit, kind: 'melee' | 'ranged') => u.card.abilities.some((a) => a.kind === 'weapon' && (kind === 'melee' ? a.stat.rng === 'E' : a.stat.rng !== 'E'))
+
+/** 감염된 적에 대한 저그 카드 (돌림병, 퍼져가는 감염, 역겨운 손길): 그 적의 상대(카드 주인)가 카드를 가졌는지 */
+export const infestedBy = (g: Game, u: Unit, abilityId: string) => isInfested(u) && sideHas(g, other(u.side), abilityId)
+
+/** 돌림병: 감염된 적의 인구수가 줄거나 파괴되면 그 12″ 안의 아군 생체 유닛 하나가 치유(2) (가장 다친 유닛) */
+export function universalCarrier(g: Game, uid: string): Game {
+  const hit = getUnit(g, uid)
+  if (!infestedBy(g, hit, 'Universal Carrier')) return g
+  const at = hit.onField ? hit : { ...hit, models: hit.lastModels ?? hit.models }
+  const hurt = g.units.filter((f) => f.side !== hit.side && f.onField && alive(f) && bio(f) && f.damage > 0 && unitDist(f, at) <= 12 + 1e-6)
+  if (!hurt.length) return g
+  const f = hurt.reduce((a, b) => (b.damage > a.damage ? b : a))
+  return addLog(heal(g, f.uid, 2), f.side, `돌림병: ${f.card.name.ko} 치유(2)`, `Universal Carrier: HEAL (2) on ${f.card.name.en}`)
+}
 
 /** 활성 유닛 조건 + 첫 무기 강화 */
 function weaponCard(cond: (u: Unit) => boolean, kind: 'melee' | 'ranged' | 'all', keywords: Keyword[], ko: string, en: string, w = 0.8): ActiveHandler {
@@ -146,6 +160,34 @@ const creepSpread: ActiveHandler = (g, u) => {
 const lowHp = (u: Unit) => u.damage > 0
 
 export const CARD_ACTIVES: Record<string, ActiveHandler> = {
+  // 고치 (궤멸충 변태): 게임에 한 번, 활성 바퀴 유닛이 변형 (궤멸충) 1 (11장 MORPH): 잔여 보급품이 있어야 하고, 궤멸충 1기를 바퀴 모형과 베이스 접촉으로 놓은 뒤 바퀴 1기를 없앤다
+  'Ravager Morph': (g, u) => {
+    if (u.card.id !== 'Roach' || !u.onField || !alive(u)) return []
+    if (availableSupply(g, u.side) < 1) return []
+    const near = u.models[u.models.length - 1]
+    return [
+      {
+        summary: { ko: '바퀴 1기를 궤멸충으로 변형 (새 유닛, 이번 라운드 활성화 불가)', en: 'MORPH (Ravager) 1: a Roach becomes a new Ravager Unit' },
+        weight: enemies(g, u).some((e) => unitDist(u, e) <= 14) ? 1.1 : 0.5,
+        apply: (g0: Game) => {
+          // 바퀴 모형과 베이스 접촉하는 자리, 적 쪽부터
+          const d = u.r + 80 / 25.4 / 2 + 0.02
+          const foes = enemies(g0, u)
+          const pts = Array.from({ length: 24 }, (_, k) => ({ x: near.x + Math.cos((k / 24) * Math.PI * 2) * d, y: near.y + Math.sin((k / 24) * Math.PI * 2) * d }))
+          const far = (p: { x: number; y: number }) => (foes.length ? Math.min(...foes.map((e) => Math.hypot(e.models[0].x - p.x, e.models[0].y - p.y))) : 0)
+          pts.sort((a, b) => far(a) - far(b))
+          const before = g0.units.length
+          let g1 = g0
+          for (const p of pts) {
+            g1 = summonUnit(g0, 'Ravager', u.side, p, 0)
+            if (g1.units.length > before) break
+          }
+          if (g1.units.length === before) return g0
+          return addLog(removeOneModel(g1, u.uid), u.side, '궤멸충 변태: 바퀴 1기 → 궤멸충', 'Ravager Morph: 1 Roach → Ravager')
+        },
+      },
+    ]
+  },
   /* ── 테란 ── */
   'Rapid Ingress': (g, u) => {
     const ally = [...friends(g, u)].filter((f) => threatNear(g, f, 12)).sort((p, q) => currentSupply(q) - currentSupply(p))[0]

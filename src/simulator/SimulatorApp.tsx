@@ -66,6 +66,7 @@ import {
   endActivation,
   activateAbility,
   afterMove,
+  afterPlace,
   dashTargets,
   engineRng,
   type FlowHooks,
@@ -463,7 +464,9 @@ export function SimulatorApp() {
       if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
       setPreview(null)
       setMode(null)
-      commit(addLog(placeUnit(g, sel.uid, models), sel.side, `${localize(sel.card.name)} 배치(${mode.range})`, `${localize(sel.card.name)} PLACE (${mode.range})`))
+      const placed = addLog(placeUnit(g, sel.uid, models), sel.side, `${localize(sel.card.name)} 배치(${mode.range})`, `${localize(sel.card.name)} PLACE (${mode.range})`)
+      const uid = sel.uid
+      void run((h) => afterPlace(h, placed, uid)).then(commit)
       return
     }
     if (!sel || !placeKind || pending || needLead) return
