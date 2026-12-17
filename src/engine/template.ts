@@ -1,16 +1,37 @@
 /**
- * 템플릿 무기 (기본 규칙서 8.7.6). 규칙서에 크기가 숫자로 없어 가정값을 쓴다:
- * 폭발 템플릿(BT) 지름 5″, 화염 템플릿(FT) 길이 8″ · 좁은 끝 폭 1″ · 넓은 끝 폭 3″.
+ * 템플릿 무기 (기본 규칙서 8.7.6). 규칙서에 크기가 숫자로 없어 실물 템플릿을 잰 값을 쓴다:
+ * 폭발 템플릿(BT) 지름 125mm, 화염 템플릿(FT)은 실물 측정값 (사용자 2026-12-18): 물방울 모양,
+ * 총 길이 205mm, 넓은 끝 폭 61mm (둥근 끝), 좁은 끝은 뾰족.
  * 덮였는지는 베이스가 템플릿에 조금이라도 걸리면 (8.7.6 3단계).
  */
 import { baseDist } from './shape'
 import { alive, isFlying } from './geometry'
 import type { Game, Model, Unit } from './types'
 
-export const BT_RADIUS = 2.5
-export const FT_LENGTH = 8
-export const FT_NARROW = 0.5
-export const FT_WIDE = 1.5
+/** BT 지름 125mm (실물 측정, 사용자 2026-12-18) */
+export const BT_RADIUS = 125 / 2 / 25.4
+const MM = 1 / 25.4
+/** FT 총 길이 (좁은 끝 꼭짓점 ~ 둥근 끝) */
+export const FT_LENGTH = 205 * MM
+/** 좁은 끝 반폭 (거의 뾰족) */
+export const FT_NARROW = 0.1
+/** 넓은 끝 반폭 = 둥근 끝 반지름 */
+export const FT_WIDE = (61 / 2) * MM
+/** 둥근 끝 원의 중심까지 거리 */
+export const FT_ROUND_AT = FT_LENGTH - FT_WIDE
+
+/** FT 외곽선 (좁은 끝 중심이 원점, +x 방향): 그림용 */
+export function ftOutline(): { x: number; y: number }[] {
+  const pts: { x: number; y: number }[] = [{ x: 0, y: FT_NARROW }]
+  // 둥근 끝: 아래쪽에서 위쪽으로 반원보다 조금 큰 호 (접선과 이어지게)
+  const tilt = Math.asin(Math.min(1, (FT_WIDE - FT_NARROW) / FT_ROUND_AT))
+  for (let k = 0; k <= 24; k++) {
+    const a = Math.PI / 2 + tilt - ((Math.PI + 2 * tilt) * k) / 24
+    pts.push({ x: FT_ROUND_AT + Math.cos(a) * FT_WIDE, y: Math.sin(a) * FT_WIDE })
+  }
+  pts.push({ x: 0, y: -FT_NARROW })
+  return pts
+}
 
 export interface TemplateShape {
   kind: 'BT' | 'FT'
@@ -24,10 +45,10 @@ export interface TemplateShape {
 /** 이 모형의 베이스가 템플릿에 걸리는지 */
 export function covers(t: TemplateShape, unit: Unit, m: Model): boolean {
   if (t.kind === 'BT') return baseDist(m, unit.base, { x: t.x, y: t.y }, { a: BT_RADIUS, b: BT_RADIUS }) <= 1e-6
-  // FT: 축을 따라 커지는 원들의 합으로 근사 (사다리꼴)
+  // FT: 축을 따라 커지는 원들의 합으로 근사 (물방울: 뾰족한 끝에서 둥근 끝 원까지)
   const dir = t.dir ?? 0
-  for (let s = 0; s <= FT_LENGTH; s += 0.25) {
-    const r = FT_NARROW + ((FT_WIDE - FT_NARROW) * s) / FT_LENGTH
+  for (let s = 0; s <= FT_ROUND_AT + 1e-6; s += 0.2) {
+    const r = FT_NARROW + ((FT_WIDE - FT_NARROW) * s) / FT_ROUND_AT
     const c = { x: t.x + Math.cos(dir) * s, y: t.y + Math.sin(dir) * s }
     if (baseDist(m, unit.base, c, { a: r, b: r }) <= 1e-6) return true
   }

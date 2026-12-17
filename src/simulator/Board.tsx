@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -525,18 +525,10 @@ export function Board({
             className="sim-template"
             points={(() => {
               const d = tp.dir ?? 0
-              const nx = -Math.sin(d)
-              const ny = Math.cos(d)
-              const ex = tp.x + Math.cos(d) * FT_LENGTH
-              const ey = tp.y + Math.sin(d) * FT_LENGTH
-              return [
-                [tp.x + nx * FT_NARROW, tp.y + ny * FT_NARROW],
-                [ex + nx * FT_WIDE, ey + ny * FT_WIDE],
-                [ex - nx * FT_WIDE, ey - ny * FT_WIDE],
-                [tp.x - nx * FT_NARROW, tp.y - ny * FT_NARROW],
-              ]
-                .map((p) => p.join(','))
-                .join(' ')
+              const c = Math.cos(d)
+              const sn = Math.sin(d)
+              return ftOutline()
+                .map((p) => [tp.x + p.x * c - p.y * sn, tp.y + p.x * sn + p.y * c].join(','))                .join(' ')
             })()}
           />
         ),
