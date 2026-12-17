@@ -65,6 +65,8 @@ import {
   applyActive,
   afterAction,
   afterWeaponUsed,
+  aiFollowUpAttack,
+  remainingWeapons,
   resolveSpillover,
   placeTo,
   aiPlaceTarget,
@@ -757,6 +759,15 @@ export function SimulatorApp() {
     // 보조 무기 (11장 SIDEARM): 다른 무기와 별개로 더 쓸 수 있다. 쓸 무기가 남았으면 활성화를 이어 간다
     const used = [...(sidearm?.uid === activator ? sidearm.used : []), ...(roll.weapon ? [roll.weapon.id] : [])]
     const me = getUnit(next, activator)
+    // 자동 상대: 남은 무기로 쓸 만한 공격이 있으면 바로 이어서 한다
+    if (roll.kind !== 'impact' && isAi(me.side) && me.onField) {
+      const plan = aiFollowUpAttack(next, activator, used)
+      if (plan && (plan.kind === 'shoot' || plan.kind === 'melee')) {
+        setSidearm({ uid: activator, used })
+        void startAttack(next, activator, plan.target, plan.weapon, plan.kind === 'shoot' ? 'ranged' : 'melee')
+        return
+      }
+    }
     if (roll.kind !== 'impact' && !isAi(me.side) && me.onField && remainingWeapons(next, me, used).length) {
       commit(next)
       setSidearm({ uid: activator, used })
@@ -1985,11 +1996,3 @@ function AutoPass({ text, onPass }: { text: { ko: string; en: string }; onPass: 
   )
 }
 
-/** 이번 활성화에 아직 쓸 수 있는 무기: 보조 무기(SIDEARM)는 따로, 나머지 무기는 하나만 (8.7.3, 11장) */
-function remainingWeapons(g: Game, unit: Unit, used: string[]): WeaponProfile[] {
-  const phase = g.phase === 'combat' ? 'Combat' : 'Assault'
-  const all = weaponsFor(unit, phase)
-  const isSide = (w: WeaponProfile) => w.stat.keyword.some((k) => k.name === 'SIDEARM')
-  const mainUsed = all.some((w) => used.includes(w.id) && !isSide(w))
-  return all.filter((w) => !used.includes(w.id) && (isSide(w) || !mainUsed))
-}
