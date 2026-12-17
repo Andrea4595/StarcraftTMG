@@ -299,9 +299,17 @@ export function Board({
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.kind}`}>
             <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+            {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
+            {(tr.access ?? []).map((ap, i) => (
+              <rect key={i} className="sim-access" x={ap.x - 0.45} y={ap.y - 0.2} width={0.9} height={0.4} rx={0.08} />
+            ))}
             {/* 크기는 마우스를 올렸을 때만 보인다 */}
             <text x={cx} y={cy + 0.3} textAnchor="middle">
-              {tr.kind === 'grass' ? t('부쉬 · 시야만 가림', 'Bush · blocks sight') : t(`크기 ${tr.size}`, `Size ${tr.size}`)}
+              {tr.kind === 'grass'
+                ? t('부쉬 · 시야만 가림', 'Bush · blocks sight')
+                : tr.top
+                  ? t(`고지대 · 크기 ${tr.size}`, `High ground · Size ${tr.size}`)
+                  : t(`크기 ${tr.size}`, `Size ${tr.size}`)}
             </text>
           </g>
         )

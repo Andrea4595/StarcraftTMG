@@ -40,6 +40,10 @@ function triggerText(trig: Trigger, name: (uid: string) => string): { ko: string
       return { ko: `${josa(name(trig.unit), '이/가')} 약화 효과를 받았어요.`, en: `${name(trig.unit)} received a DEBUFF.` }
     case 'moveEnded':
       return { ko: `${josa(name(trig.unit), '이/가')} 이동을 마쳤어요.`, en: `${name(trig.unit)} finished its move.` }
+    case 'placed':
+      return { ko: `${josa(name(trig.unit), '이/가')} 배치 효과를 마쳤어요.`, en: `${name(trig.unit)} resolved a PLACE effect.` }
+    case 'hiddenLost':
+      return { ko: `${josa(name(trig.unit), '이/가')} 은신 상태를 잃었어요.`, en: `${name(trig.unit)} lost the HIDDEN Status.` }
   }
 }
 

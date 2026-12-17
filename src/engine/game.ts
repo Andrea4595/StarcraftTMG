@@ -6,7 +6,7 @@ import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, n
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
-import { pathClear, pathLength, removeTerrain, trampledGrass } from './terrain'
+import { elevationPath, pathClear, pathLength, removeTerrain, standOn, trampledGrass } from './terrain'
 import { afterMissionScore, initMission, markerLive, missionRoundStart, relicUpkeep } from './missions'
 
 /** 대표 모형이 실제로 움직이는 거리: 지나갈 수 없는 지형이 가로막으면 돌아가는 길 (4.6) */
@@ -14,7 +14,11 @@ export function travel(game: Game, unit: Unit, from: Model, to: Model): number {
   const straight = maxTravel(from, to, unit.base)
   if (pathClear(game, unit, from, to)) return straight
   const center = Math.hypot(to.x - from.x, to.y - from.y)
-  return pathLength(game, unit, from, to, speedOf(unit, game) + 1) + (straight - center)
+  const max = speedOf(unit, game) + 1
+  // 높이가 다르면 접근 지점을 지난다 (공중·랩터 변종은 지형을 그냥 넘는다)
+  const ground = (a: { x: number; y: number }, b: { x: number; y: number }) => pathLength(game, unit, a, b, max)
+  if (!isFlying(unit) && standOn(game, from) !== standOn(game, to)) return elevationPath(game, unit, from, to, ground) + (straight - center)
+  return ground(from, to) + (straight - center)
 }
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
@@ -220,7 +224,7 @@ function nextPhase(game0: Game): Game {
 /**
  * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
  */
-export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string } | { kind: 'flank'; card: string; edge: 'L' | 'R' }
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
@@ -242,6 +246,8 @@ export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
   // 진입 경계가 아닌 옆 경계 (무장 완료, 차원 전송, 타이밍 러시): 카드를 소모
   const fc = flankCards(game, unit)[0]
   if (fc) out.push({ kind: 'flank', card: fc.key, edge: 'L' }, { kind: 'flank', card: fc.key, edge: 'R' })
+  // 내부 탑재 기술 모듈 (밤까마귀): 진입 경계가 아닌 판 가장자리에서, 적 모형 8″ 밖
+  else if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Internal Tech Module')) out.push({ kind: 'flank', edge: 'L', clear: 8 }, { kind: 'flank', edge: 'R', clear: 8 })
   return out
 }
 
@@ -262,7 +268,8 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
   if (route.kind === 'flank') {
     const depth = route.edge === 'L' ? lead.x + unit.r : game.config.board.w - lead.x + unit.r
     if (depth > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge.` }
-    if (nearEnemy(game, unit, lead, AMBUSH_CLEAR)) return { ok: false, ko: `적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Not within ${AMBUSH_CLEAR}″ of an enemy model.` }
+    const clear = route.clear ?? AMBUSH_CLEAR
+    if (nearEnemy(game, unit, lead, clear)) return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
     return { ok: true }
   }
   if (route.kind === 'gate') {
@@ -273,8 +280,13 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
     if (d > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${src.card.name.ko} 베이스에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from ${src.card.name.en}'s base.` }
     return { ok: true }
   }
-  if (entryDepth(game, unit.side, lead, unit.base) > speed + 1e-6)
-    return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+  // 지붕 위로 바로 전개하려면 접근 지점을 지난다
+  const roof = !isFlying(unit) ? standOn(game, lead) : null
+  const depth = roof
+    ? elevationPath(game, unit, { x: -99, y: -99 }, lead, (_a, b) => entryDepth(game, unit.side, { ...lead, x: b.x, y: b.y }, unit.base))
+    : entryDepth(game, unit.side, lead, unit.base)
+  if (depth > speed + 1e-6)
+    return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요${roof ? ' (지붕은 접근 지점을 지나서)' : ''}.`, en: `The leading model may enter only ${speed}″ from the entry edge${roof ? ' (onto a roof via an Access Point)' : ''}.` }
   return { ok: true }
 }
 
@@ -286,15 +298,16 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
   if (!r.ok) return r
   // 상대 영향권 안에서는 전개를 끝낼 수 없다 (8.3.3)
   if (models.some((m) => inZone(game, other(unit.side), m, unit.base))) return { ok: false, ko: '상대 영향권 안에서는 전개를 끝낼 수 없어요 (8.3.3).', en: "Cannot end a Deploy inside the opponent's Zone of Influence (8.3.3)." }
-  if ((route.kind === 'ambush' || route.kind === 'flank') && models.some((m) => nearEnemy(game, unit, m, AMBUSH_CLEAR)))
-    return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }
+  const clear = route.kind === 'flank' ? (route.clear ?? AMBUSH_CLEAR) : AMBUSH_CLEAR
+  if ((route.kind === 'ambush' || route.kind === 'flank') && models.some((m) => nearEnemy(game, unit, m, clear)))
+    return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
   return checkPlacement(game, unit, models)
 }
 
 /** 전개를 마친 뒤: 아군 베이스 진입 경계를 쓴 인구수를 적어 둔다 */
 export function afterDeploy(game0: Game, uid: string, route: DeployRoute): Game {
   let game = updateUnit(game0, uid, { flags: [...new Set([...(getUnit(game0, uid).flags ?? []), 'deployed'])] })
-  if (route.kind === 'flank' && game.cards) {
+  if (route.kind === 'flank' && route.card && game.cards) {
     const side = getUnit(game, uid).side
     const c = game.cards[side].find((x) => x.key === route.card)
     game = { ...game, cards: { ...game.cards, [side]: game.cards[side].map((x) => (x.key === route.card ? { ...x, ready: false } : x)) } }

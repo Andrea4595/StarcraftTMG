@@ -313,7 +313,7 @@ export function rollAttack(
     }
   }
   // 수호 방패: 4″ 안의 아군 감시자가 있으면 원거리 공격 주사위 1개 적게
-  const shield = kind === 'ranged' && guardianShield(game, target) ? 1 : 0
+  const shield = kind === 'ranged' ? (guardianShield(game, target) ? 1 : 0) + (mods.fewerDice ?? 0) : 0
   const normalDice = Math.max(0, models * perModel - longRange + burst + templateDice - shield)
   const hitDice = Array.from({ length: normalDice + longRange }, () => d6(rng))
   // 장거리 사격은 명중 -1 (명중 수치 +1)

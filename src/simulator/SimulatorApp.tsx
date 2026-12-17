@@ -66,6 +66,7 @@ import {
   endActivation,
   activateAbility,
   afterMove,
+  afterPlace,
   dashTargets,
   engineRng,
   type FlowHooks,
@@ -463,7 +464,9 @@ export function SimulatorApp() {
       if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
       setPreview(null)
       setMode(null)
-      commit(addLog(placeUnit(g, sel.uid, models), sel.side, `${localize(sel.card.name)} 배치(${mode.range})`, `${localize(sel.card.name)} PLACE (${mode.range})`))
+      const placed = addLog(placeUnit(g, sel.uid, models), sel.side, `${localize(sel.card.name)} 배치(${mode.range})`, `${localize(sel.card.name)} PLACE (${mode.range})`)
+      const uid = sel.uid
+      void run((h) => afterPlace(h, placed, uid)).then(commit)
       return
     }
     if (!sel || !placeKind || pending || needLead) return
@@ -742,7 +745,14 @@ export function SimulatorApp() {
             : r.kind === 'ambush'
               ? btn(t('전개: 잠복 기습 (18″)', 'Deploy: Burrow Ambush (18″)'), { kind: 'deploy', route: r })
               : r.kind === 'flank'
-                ? btn(t(`전개: ${r.edge === 'L' ? '왼쪽' : '오른쪽'} 경계 (${localize(g.cards![sel.side].find((c) => c.key === r.card)!.card.name)} 소모)`, `Deploy: ${r.edge === 'L' ? 'left' : 'right'} edge (exhausts ${localize(g.cards![sel.side].find((c) => c.key === r.card)!.card.name)})`), { kind: 'deploy', route: r })
+                ? (() => {
+                    const via = r.card ? g.cards?.[sel.side].find((c) => c.key === r.card)?.card.name : undefined
+                    const side = r.edge === 'L' ? t('왼쪽', 'left') : t('오른쪽', 'right')
+                    return btn(
+                      via ? t(`전개: ${side} 경계 (${localize(via)} 소모)`, `Deploy: ${side} edge (exhausts ${localize(via)})`) : t(`전개: ${side} 경계 (내부 탑재 기술 모듈)`, `Deploy: ${side} edge (Internal Tech Module)`),
+                      { kind: 'deploy', route: r },
+                    )
+                  })()
                 : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
         ))
       return withAbilities(
