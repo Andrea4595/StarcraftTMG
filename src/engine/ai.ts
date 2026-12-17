@@ -500,6 +500,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
   const enemies = enemiesOf(game, side)
   const out: AiOption[] = []
   for (const unit of units) {
+    const start = out.length
     const siege = hasStatus(unit, 'SIEGE MODE')
     // 잠복: 이동·질주·이탈·위치 사수만
     const burrowed = isBurrowed(unit)
@@ -553,6 +554,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
+      chargeBuffs(out.slice(start))
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
@@ -562,6 +564,21 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     }
   }
   return out
+}
+
+/**
+ * 돌격을 돕는 능력(대사촉진: 돌격 거리 2D6, 아드레날린 과부하: 충격 +1)은 돌격과 경쟁하지 않고 돌격 전에 붙여 쓴다.
+ * 같은 유닛의 돌격 후보가 있으면 그 돌격 가치에 맞춰 가중치를 올린다 (쓴 뒤에도 같은 활성화에서 돌격한다)
+ */
+function chargeBuffs(mine: AiOption[]): void {
+  const best = Math.max(0, ...mine.filter((o) => o.plan.kind === 'charge').map((o) => o.weight))
+  if (best <= 0) return
+  for (const o of mine) {
+    if (o.plan.kind !== 'ability') continue
+    const rule = o.plan.option.ability.rule.en
+    const share = /Charge Distance/i.test(rule) ? 1 : /IMPACT/i.test(rule) ? 0.8 : 0
+    if (share) o.weight = Math.max(o.weight, best * share)
+  }
 }
 
 /**
