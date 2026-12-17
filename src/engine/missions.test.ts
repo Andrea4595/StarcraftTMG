@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
 import { MISSION_CARDS } from '../data/scenario'
-import { afterMissionScore, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, relicUpkeep, type Game, type GameConfig } from '.'
+import { afterMissionScore, placeDroppedRelic, relicDropProblem, relicPickups, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, relicUpkeep, type Game, type GameConfig } from '.'
 
 const markers = [[1, 18, 6], [2, 36, 6], [3, 36, 30], [4, 18, 30], [5, 27, 18]].map(([n, x, y]) => ({ n, x, y }))
 function make(id: string): Game {
@@ -93,5 +93,23 @@ describe('임무 규칙', () => {
     const mk = d.config.markers.find((m) => m.n === 1)!
     expect(Math.hypot(mk.x - 10, mk.y - 20)).toBeLessThanOrEqual(2)
     expect(mk.y >= 19.9 || mk.x < 8 || mk.x > 14).toBe(true)
+  })
+
+  it('유물 사냥: 집을 유닛을 고르거나 안 들 수 있고, 떨어진 마커는 상대가 2″ 안에 옮긴다', () => {
+    let g = make('relic-hunt')
+    g = { ...place(g, 'A-Marine', 17, 7), markerControl: { 1: 'A' }, round: 2 }
+    expect(relicPickups(g).map((p) => p.n)).toEqual([1])
+    expect(afterMissionScore(g, { 1: null }).mission?.carried?.[1]).toBeUndefined()
+    g = afterMissionScore(g, { 1: 'A-Marine' })
+    expect(g.mission?.carried?.[1]?.uid).toBe('A-Marine')
+    g = relicUpkeep(place(g, 'A-Marine', 10, 20))
+    g = relicUpkeep({ ...g, units: g.units.map((u) => (u.uid === 'A-Marine' ? { ...u, onField: false } : u)) })
+    const d = g.mission!.dropped![0]
+    expect(d).toMatchObject({ n: 1, by: 'B' })
+    expect(relicDropProblem(g, d, { x: 10, y: 25 })).not.toBeNull()
+    expect(relicDropProblem(g, d, { x: 11, y: 21 })).toBeNull()
+    g = placeDroppedRelic(g, 1, { x: 11, y: 21 })
+    expect(g.config.markers.find((m) => m.n === 1)).toMatchObject({ x: 11, y: 21 })
+    expect(g.mission?.dropped).toBeUndefined()
   })
 })

@@ -7,7 +7,7 @@ import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
 import { elevationPath, modelBlockers, pathClear, pathLength, removeTerrain, standOn, trampledGrass } from './terrain'
-import { afterMissionScore, initMission, markerLive, missionRoundStart, relicUpkeep } from './missions'
+import { afterMissionScore, initMission, markerLive, missionRoundStart, relicUpkeep, type RelicPicks } from './missions'
 
 /** 대표 모형이 실제로 움직이는 거리: 지나갈 수 없는 지형이 가로막으면 돌아가는 길 (4.6) */
 export function travel(game: Game, unit: Unit, from: Model, to: Model): number {
@@ -482,7 +482,7 @@ export function destroyedSupply(game: Game, side: Side): { unit: Unit; from: num
 }
 
 /** 승점 반영 후 게임 종료 확인 (8.9.3) */
-export function scoreRound(game: Game, gained: Record<Side, number>, lines: { side: Side; ko: string; en: string; vp: number }[] = []): Game {
+export function scoreRound(game: Game, gained: Record<Side, number>, lines: { side: Side; ko: string; en: string; vp: number }[] = [], picks?: RelicPicks): Game {
   const vp = { A: game.vp.A + gained.A, B: game.vp.B + gained.B }
   const round = game.round
   const entries: VpLogEntry[] = lines.filter((l) => l.vp !== 0).map((l) => ({ round, side: l.side, ko: l.ko, en: l.en, vp: l.vp }))
@@ -491,7 +491,7 @@ export function scoreRound(game: Game, gained: Record<Side, number>, lines: { si
     const diff = gained[s] - lines.filter((l) => l.side === s).reduce((n, l) => n + l.vp, 0)
     if (diff !== 0) entries.push({ round, side: s, ko: '직접 입력', en: 'Entered by hand', vp: diff })
   }
-  let g: Game = afterMissionScore({ ...game, vp, vpLog: [...(game.vpLog ?? []), ...entries] })
+  let g: Game = afterMissionScore({ ...game, vp, vpLog: [...(game.vpLog ?? []), ...entries] }, picks)
   const wiped = (['A', 'B'] as Side[]).filter((s) => !g.units.some((u) => u.side === s && alive(u)))
   if (wiped.length === 1) {
     g = { ...g, vp: { ...g.vp, [other(wiped[0])]: g.vp[other(wiped[0])] + 10 }, vpLog: [...(g.vpLog ?? []), { round, side: other(wiped[0]), ko: '상대 병력 전멸', en: 'Opponent wiped out', vp: 10 }] }
