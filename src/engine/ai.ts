@@ -208,6 +208,7 @@ function attackOpportunity(game: Game, unit: Unit, models: Model[]): number {
 /** 배치(range) 후보 자리 중 공격 가치가 가장 크게 늘어나는 곳 */
 function bestPlace(game: Game, unit: Unit, range: number): { at: { x: number; y: number }; gain: number } | null {
   const now = attackOpportunity(game, unit, unit.models)
+  const risk = exposure(game, unit, unit.models)
   const lead = unit.models[0]
   const want: { x: number; y: number }[] = []
   const reach = Math.max(0, ...weaponsFor(unit, 'Assault').filter((w) => w.stat.rng !== 'E').map(maxRange))
@@ -225,10 +226,61 @@ function bestPlace(game: Game, unit: Unit, range: number): { at: { x: number; y:
   for (const p of want) {
     const models = placeTo(game, unit.uid, p.x, p.y, range)
     if (!models) continue
-    const gain = attackOpportunity(game, unit, models) - now + 0.3 * (markerScore(game, unit, models) - markerScore(game, unit, unit.models))
+    // 쏠 수 있게 되는 만큼 + 덜 노출되는 만큼(절반) + 마커
+    const gain = attackOpportunity(game, unit, models) - now + 0.5 * (risk - exposure(game, unit, models)) + 0.3 * (markerScore(game, unit, models) - markerScore(game, unit, unit.models))
     if (!best || gain > best.gain) best = { at: { x: models[0].x, y: models[0].y }, gain }
   }
   return best
+}
+
+/**
+ * 이 자리에서 아직 행동할 적에게 받을 기대 손실 (사격 + 돌격 근접, 손실 가치 단위).
+ * 치고 빠지기(사용자 2026-12-17: 돌격 모드 노바는 쏜 뒤 벽 뒤로 숨는다)와 배치 능력의 안전 가치에 쓴다.
+ */
+export function exposure(game: Game, unit: Unit, models: Model[]): number {
+  const moved: Unit = { ...unit, models, onField: true }
+  const g: Game = { ...game, units: game.units.map((u) => (u.uid === unit.uid ? moved : u)) }
+  let dmg = 0
+  for (const e of enemiesOf(g, unit.side)) {
+    let best = 0
+    for (const w of weaponsFor(e, 'Assault')) {
+      if (w.stat.rng === 'E' || rangedTargetProblem(g, e, moved, w)) continue
+      best = Math.max(best, expectedDamage(g, e, moved, w, 'ranged'))
+    }
+    const melee = weaponsFor(e, 'Combat')[0]
+    if (melee && hasTag(e, 'Ground') && hasTag(moved, 'Ground')) {
+      const p = pAtLeast(Math.ceil(unitDist(e, moved) - speedOf(e, g)))
+      if (p > 0) best = Math.max(best, p * expectedMeleeIfEngaged(e, moved, melee, g))
+    }
+    dmg += best
+  }
+  return damageValue(moved, dmg)
+}
+
+/**
+ * 행동을 마친 뒤 쓸 배치 능력 (2.7.1: 활성 능력은 행동 직후에도 쓴다). 쏜 뒤 덜 노출되는 자리로 빠진다.
+ * 가치 = 줄어든 노출 + 위치 점수 차이 × 0.3. 이득이 작으면 쓰지 않는다
+ */
+export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
+  const unit = game.units.find((u) => u.uid === uid)
+  if (!unit || !unit.onField || !alive(unit)) return null
+  let best: { o: ActiveOption; gain: number } | null = null
+  for (const raw of activeOptions(game, uid)) {
+    if (!raw.place || raw.place.toward || raw.place.unit !== uid || raw.weight <= 0) continue
+    const lead = unit.models[0]
+    const now = exposure(game, unit, unit.models)
+    if (now < 0.2) continue
+    const here = positionScore(game, unit, unit.models)
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 8) * Math.PI
+      const d = i % 2 ? raw.place.range : raw.place.range / 2
+      const models = placeTo(game, uid, lead.x + Math.cos(a) * d, lead.y + Math.sin(a) * d, raw.place.range)
+      if (!models) continue
+      const gain = now - exposure(game, unit, models) + 0.3 * (positionScore(game, unit, models) - here)
+      if (!best || gain > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain }
+    }
+  }
+  return best && best.gain >= 0.3 ? best.o : null
 }
 
 /**

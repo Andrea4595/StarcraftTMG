@@ -4,7 +4,7 @@
  * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
  */
 import type { WeaponProfile } from '../types'
-import { aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
+import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { universalCarrier } from './cards'
 import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
@@ -423,7 +423,15 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
     const picked = aiPlan(g, side, engineRng, focus, trace)
     const plan = h.override?.(g, side, picked, trace.options) ?? picked
     h.onDecision?.(g, side, plan, trace.options)
-    const done = (x: Game, uid: string) => endActivation(h, x, uid)
+    // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
+    const done = async (x: Game, uid: string) => {
+      const o = x.phase === 'assault' || x.phase === 'movement' ? aiAfterAction(x, uid) : null
+      if (o) {
+        h.onDecision?.(x, side, { kind: 'ability', option: o }, [{ plan: { kind: 'ability', option: o }, weight: 1 }])
+        x = (await activateAbility(h, x, o, true)).game
+      }
+      return endActivation(h, x, uid)
+    }
     switch (plan.kind) {
       case 'pass': {
         const x = advance(pass(g, side))
