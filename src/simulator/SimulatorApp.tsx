@@ -1807,7 +1807,7 @@ function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
         weapons.map((w) => {
           const counts = game.units
             .filter((e) => e.side !== unit.side && e.onField && alive(e))
-            .map((e) => ({ e, n: modelsInRange(unit, e, w) }))
+            .map((e) => ({ e, n: modelsInRange(unit, e, w, game) }))
             .filter((x) => x.n > 0)
           if (!counts.length) return null
           return (

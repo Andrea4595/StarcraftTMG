@@ -58,7 +58,7 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
   // 폭발 템플릿: 덮일 모형 수를 대략 (최대 3) + 수정치
   const bt = typeof weapon.stat.roa === 'string' ? /^BT(?:\+(\d+))?/.exec(weapon.stat.roa) : null
   const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : bt ? Math.min(3, target.models.length) + Number(bt[1] ?? 0) : 1
-  const models = kind === 'ranged' ? modelsInRange(attacker, target, weapon) : engagedWith(game, attacker).some((e) => e.uid === target.uid) ? attacker.models.length : 0
+  const models = kind === 'ranged' ? modelsInRange(attacker, target, weapon, game) : engagedWith(game, attacker).some((e) => e.uid === target.uid) ? attacker.models.length : 0
   if (!models) return 0
   const prec = keywordNums(weapon, 'PRECISION')?.[0] ?? 0
   const pHit = pAtLeast(parseTarget(weapon.stat.hit) ?? 4)
@@ -106,7 +106,7 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
   let s = markerScore(game, unit, models)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
-    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w) > 0 ? 3 : 0)))))
+    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 : 0)))))
     s += best
   }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {

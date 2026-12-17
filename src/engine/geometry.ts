@@ -2,6 +2,7 @@
 import { creepSpeedBonus } from './zerg'
 import { voidPrisonSlow } from './protoss'
 import { cardSpeedBonus } from './cards'
+import { overlapsTerrain } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, type Base } from './shape'
@@ -162,6 +163,7 @@ function onBoard(game: Game, m: Model, base: Base) {
 export function checkPlacement(game: Game, unit: Unit, models: Model[], allowEngage: Unit[] = []): PlacementCheck {
   for (const m of models) if (!onBoard(game, m, unit.base)) return { ok: false, ko: '모형이 판 밖으로 나가요.', en: 'A model would be off the table.' }
   if (!inCoherency(unit, models)) return { ok: false, ko: '대형을 유지할 수 없어요.', en: 'Coherency would break.' }
+  if (models.some((m) => overlapsTerrain(game, unit, m))) return { ok: false, ko: '지나갈 수 없는 지형(크기 2 이상) 위에는 놓을 수 없어요.', en: 'Cannot be set on impassable terrain (Size 2+).' }
   for (let i = 0; i < models.length; i++)
     for (let j = i + 1; j < models.length; j++)
       if (baseDist(models[i], unit.base, models[j], unit.base) < -CONTACT) return { ok: false, ko: '같은 유닛 모형끼리 베이스가 겹쳐요.', en: 'Bases of the same unit would overlap.' }
@@ -373,6 +375,7 @@ export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model
   if (lead && !withinCohesion(unit, lead, m))
     return { ok: false, ko: `대표 모형의 ${cohesionOf(unit)}″ 안에 완전히 들어와야 해요.`, en: `Must be wholly within ${cohesionOf(unit)}″ of the leading model.` }
   if (placed.some((p) => baseDist(p, unit.base, m, unit.base) < -CONTACT)) return { ok: false, ko: '같은 유닛 모형과 베이스가 겹쳐요.', en: 'Overlaps a model of the same unit.' }
+  if (overlapsTerrain(game, unit, m)) return { ok: false, ko: '지나갈 수 없는 지형(크기 2 이상) 위에는 놓을 수 없어요.', en: 'Cannot be set on impassable terrain (Size 2+).' }
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o)) continue
     for (const n of o.models) {

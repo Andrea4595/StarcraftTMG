@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { MISSION_CARDS, SCALE_LABEL, type EngagementScale } from '../data/scenario'
-import type { GameConfig, Side, UnitSetup } from '../engine'
+import { defaultTerrain, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { catalogSquadTierIndexes } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from './races'
@@ -46,6 +46,8 @@ export interface SetupState {
   races: Record<Side, string>
   units: UnitSetup[]
   presetId: string
+  /** 기본 지형 배치를 쓸지 (벽·건물·상자·풀숲) */
+  terrain?: boolean
   missionId: string
   scale: EngagementScale
   /** 자동(AI)이 맡는 쪽. 둘 다 켜면 AI 대 AI 관전 */
@@ -66,6 +68,7 @@ export function defaultSetup(): SetupState {
       { side: 'B', card: byId('zerg', 'Roach'), models: 3 },
     ],
     presetId: 'small',
+    terrain: true,
     missionId: 'frontlines',
     scale: 'skirmish',
     ai: { A: false, B: true },
@@ -79,6 +82,7 @@ export function buildConfig(s: SetupState, raceName: (id: string) => string): Ga
   return {
     board: preset.board,
     markers: preset.markers,
+    terrain: s.terrain === false ? undefined : defaultTerrain(preset.board, preset.markers),
     mission: { id: mission.id, name: mission.name, side: mission.sides[s.scale] },
     players: { A: { name: raceName(s.races.A), race: race(s.races.A) }, B: { name: raceName(s.races.B), race: race(s.races.B) } },
   }
@@ -298,6 +302,10 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
               </option>
             ))}
           </select>
+        </label>
+        <label className="sim-terrain-toggle">
+          <input type="checkbox" checked={value.terrain !== false} onChange={(e) => onChange({ ...value, terrain: e.target.checked })} />
+          {t('지형 놓기', 'Terrain')}
         </label>
         <label>
           {t('임무', 'Mission')}

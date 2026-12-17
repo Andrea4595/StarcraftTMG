@@ -20,7 +20,8 @@ import { placeBlast, placeFlamer, type TemplateShape } from './template'
 import { impactBonus } from './zerg'
 import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
-import { hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
+import { seeingModels } from './terrain'
+import { sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
@@ -67,10 +68,17 @@ function armedModels(attacker: Unit, weapon: WeaponProfile, models: Model[]): Mo
 }
 
 /** 사거리 안에 대상 모형이 하나라도 있는 공격 모형 수 (8.7.3 1단계) */
-export function modelsInRange(attacker: Unit, target: Unit, weapon: WeaponProfile): number {
+export function modelsInRange(attacker: Unit, target: Unit, weapon: WeaponProfile, game?: Game): number {
   if (weapon.stat.rng === 'E') return 0
   const rng = maxRange(weapon)
-  return armedModels(attacker, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= rng + 1e-6)).length
+  const inRange = attacker.models.filter((m) => nearestTo(m, attacker, target) <= rng + 1e-6)
+  return armedModels(attacker, weapon, game ? losModels(game, attacker, target, weapon, inRange) : inRange).length
+}
+
+/** 시야 (7.1): 대상 모형 하나라도 볼 수 있는 모형만 공격한다. 간접 사격은 시야가 필요 없다 */
+function losModels(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, models: Model[]): Model[] {
+  if (hasKeyword(weapon, 'INDIRECT FIRE')) return models
+  return seeingModels(game, attacker, target, sizeOf, models)
 }
 
 /** 원거리 공격 대상이 될 수 없는 이유. 될 수 있으면 null (8.7.3 1단계) */
@@ -81,7 +89,7 @@ export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, ba
   if (!weaponCanTarget(weapon, target)) return { ko: '무기의 대상 특성과 맞지 않아요.', en: "Doesn't match the weapon's Target." }
   const over = targetingOverride(game, attacker, target, weapon)
   if (over && !over.ok) return over
-  if (over?.ok) return modelsInRange(attacker, target, weapon) === 0 ? { ko: '사거리 밖이에요.', en: 'Out of range.' } : null
+  if (over?.ok) return modelsInRange(attacker, target, weapon, game) === 0 ? { ko: '사거리 밖이에요.', en: 'Out of range.' } : null
   const engagedEnemies = engagedWith(game, attacker)
   if (engagedEnemies.length > 0 && hasKeyword(weapon, 'BULKY')) return { ko: '중화기 무기는 교전 중에 쏠 수 없어요.', en: 'BULKY: cannot fire while Engaged.' }
   if (engagedEnemies.length > 0 && !engagedEnemies.some((e) => e.uid === target.uid))
@@ -89,6 +97,7 @@ export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, ba
   if (engagedEnemies.length === 0 && isEngaged(game, target) && !hasKeyword(weapon, 'PINPOINT'))
     return { ko: '교전 중이 아닌 유닛은 교전 중인 유닛을 노릴 수 없어요.', en: 'An unengaged unit cannot target an Engaged unit.' }
   if (modelsInRange(attacker, target, weapon) === 0) return { ko: '사거리 밖이에요.', en: 'Out of range.' }
+  if (modelsInRange(attacker, target, weapon, game) === 0) return { ko: '지형에 가려 보이지 않아요 (시야 7.1).', en: 'No Line of Sight (7.1): blocked by terrain.' }
   return null
 }
 
@@ -258,7 +267,7 @@ export function rollAttack(
   if (kind === 'ranged' && weapon.stat.rng !== 'E') {
     const normal = weapon.stat.rng
     const max = maxRange(weapon)
-    const shooters = armedModels(attacker, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6))
+    const shooters = armedModels(attacker, weapon, losModels(game, attacker, target, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6)))
     models = shooters.length
     longRange = shooters.filter((m) => nearestTo(m, attacker, target) > normal + 1e-6).length * perModel
     // 집중 포화 (BURST FIRE Y″ (X)): 대상이 Y″ 안이면 그 모형의 타수 +X
