@@ -19,6 +19,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-18',
+    items: [
+      { ko: '알림을 화면 위쪽 한 가지 모양으로 통일: 마우스를 올리면 멈추고 ×로 닫음 (로스터 삭제 되돌리기도 위쪽으로)', en: 'Notices now share one style at the top: hover to pause, × to close (roster delete Undo moved up too)' },
+      { ko: '카드 업데이트 안내는 로스터 위 상자 대신 열 때 한 번 알림으로 (카드의 \'업데이트\' 표시는 그대로)', en: "Card update notes now show once as a notice when you open the roster, instead of a box (the 'Updated' marks stay)" },
+      { ko: '유닛·전술 카드 선택 창에서 회색 +를 누르면 왜 못 넣는지 알려 줌', en: "Tapping a greyed-out + in the unit or tactical card picker now tells you why" },
+      { ko: '라운드·승점 창의 고정 안내문을 줄이고, 다음 라운드·보급품 한도 초과·특수 승리 조건 충족 때 알림으로 알려 줌', en: 'Fewer fixed hints in the Round & VP window; notices pop up on next round, going over the Supply Limit, or meeting the special winning condition' },
+    ],
+  },
+  {
     date: '2026-12-17',
     items: [
       { ko: '로스터에서 고를 수 없는 모형 수 칸(예: 저글링 6기)을 누르면 이유와 규칙서 링크가 위쪽에 잠깐 뜸', en: "Tapping a squad size you can't field (e.g. 6 Zerglings) briefly shows why, with rulebook links" },

@@ -18,6 +18,8 @@ import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { BudgetGauge, mineralGaugeSegments } from './BudgetGauge'
 import { WaveBadge } from '../../components/card/WaveBadge'
+import { showTopToast } from '../../components/TopToast'
+import { exclusionReason, factionReason, uniqueReason } from '../addBlockReason'
 
 /**
  * 유닛 선택 모달. 스쿼드 크기마다 (−) 개수 (+)로 바로 넣고 뺄 수 있고, 추가해도 창이 닫히지 않는다.
@@ -67,6 +69,17 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
           /** 함께 넣을 수 없는 유닛(예: 노바 강습 모드 ↔ 은신 모드)이 이미 로스터에 있으면 고를 수 없다 */
           const exclusionConflict = unitExclusionConflict(race, unit, roster)
           const addDisabled = alreadyIncluded || factionMismatch || exclusionConflict !== undefined
+          /** 막힌 +를 누르면 왜 못 넣는지 화면 위쪽 알림으로 알려 준다 */
+          const blockReason = alreadyIncluded
+            ? uniqueReason(unit.name)
+            : factionMismatch
+              ? factionReason(unit.name, {
+                  ko: localizeTag(unitRequiredFactionCardId(unit) ?? '', 'ko'),
+                  en: localizeTag(unitRequiredFactionCardId(unit) ?? '', 'en'),
+                })
+              : exclusionConflict
+                ? exclusionReason(unit.name, exclusionConflict.name)
+                : undefined
           /** 이미 넣은 유닛은 (−)로 뺄 수 있어야 하므로, 하나도 안 넣었는데 못 넣는 경우만 흐리게 한다 */
           const dimmed = addDisabled && includedCount === 0
           const requiredFactionTag = unitRequiredFactionCardId(unit)
@@ -127,8 +140,11 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
                         <button
                           type="button"
                           className="gallery-qty-btn gallery-qty-btn-add"
-                          disabled={addDisabled}
-                          onClick={() => store.addUnitEntry(roster.id, unit.id, tierIndex, makeId())}
+                          aria-disabled={addDisabled || undefined}
+                          onClick={() => {
+                            if (!addDisabled) store.addUnitEntry(roster.id, unit.id, tierIndex, makeId())
+                            else if (blockReason) showTopToast({ key: 'add-block', lines: blockReason[lang] })
+                          }}
                           aria-label={lang === 'en' ? `Add ${unitName} (${tier.modelMax})` : `${unitName} (${tier.modelMax}) 추가`}
                         >
                           +

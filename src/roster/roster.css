@@ -1603,7 +1603,8 @@ button.roster-slot-pill:hover {
   color: #062012;
 }
 
-.gallery-qty-btn:disabled {
+.gallery-qty-btn:disabled,
+.gallery-qty-btn[aria-disabled='true'] {
   background: var(--gc-border, var(--border));
   color: var(--gc-text-disabled, var(--text));
   cursor: not-allowed;
@@ -2614,69 +2615,5 @@ button.roster-slot-pill:hover {
   .modal-footer .game-ref-consume-btn.game-ref-consume-wide-btn {
     min-height: 76px;
     font-size: 24px;
-  }
-}
-
-/* 고를 수 없는 등급 칸을 눌렀을 때 화면 위쪽에 잠깐 뜨는 안내 (SquadTierSelector, SquadTable 공용).
-   레이아웃 자리를 차지하지 않도록 fixed로 띄우고, 모달(z-index 100~) 안에서 눌러도 보이도록 그 위에 둔다 */
-.squad-tier-notice {
-  position: fixed;
-  /* left:50% + transform이면 쓸 수 있는 폭이 오른쪽 절반으로 줄어 글자가 잘린다 */
-  left: 0;
-  right: 0;
-  margin: 0 auto;
-  width: max-content;
-  max-width: min(520px, calc(100vw - 24px));
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  z-index: 999;
-  box-sizing: border-box;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--text-h);
-  background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 14px;
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  overflow: hidden;
-  isolation: isolate;
-  animation: squad-tier-notice-in 0.18s ease-out;
-}
-
-/* 남은 시간 게이지: 배경보다 살짝 밝은(라이트 모드는 살짝 어두운) 색이 왼쪽에서 오른쪽으로 차고, 다 차면 안내가 닫힌다 */
-.squad-tier-notice::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: color-mix(in srgb, var(--text-h) 9%, transparent);
-  transform-origin: left center;
-  animation: squad-tier-notice-gauge var(--notice-ms, 6000ms) linear forwards;
-}
-
-@keyframes squad-tier-notice-gauge {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-.squad-tier-notice-line {
-  margin: 0;
-}
-
-.squad-tier-notice-line + .squad-tier-notice-line {
-  margin-top: 4px;
-  color: var(--text);
-  font-size: 13px;
-}
-
-@keyframes squad-tier-notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
   }
 }

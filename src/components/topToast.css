@@ -1,0 +1,110 @@
+/* 화면 위쪽 가운데에 쌓이는 알림 (TopToast.tsx) */
+.top-toasts {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  /* 모달(z-index 100~) 위, 하단 고정 바(1000) 아래 */
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.top-toast {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, 100%);
+  box-sizing: border-box;
+  padding: 10px 6px 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  animation: top-toast-in 0.18s ease-out;
+}
+
+.top-toast-warn {
+  border-color: rgba(248, 113, 113, 0.7);
+  border-left-width: 3px;
+}
+
+/* 남은 시간 게이지: 배경보다 살짝 밝은(라이트 모드는 살짝 어두운) 색이 왼쪽에서 오른쪽으로 차고, 다 차면 닫힌다 */
+.top-toast-gauge {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--text-h) 9%, transparent);
+  transform-origin: left center;
+  animation: top-toast-gauge var(--toast-ms, 6000ms) linear forwards;
+}
+
+/* 읽는 동안(마우스를 올리거나 누르고 있거나 버튼에 포커스가 있을 때)은 멈춘다 */
+.top-toast:hover .top-toast-gauge,
+.top-toast:active .top-toast-gauge,
+.top-toast:focus-within .top-toast-gauge {
+  animation-play-state: paused;
+}
+
+@keyframes top-toast-gauge {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.top-toast-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.top-toast-line + .top-toast-line {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.top-toast-action {
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.top-toast-x {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+@keyframes top-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
