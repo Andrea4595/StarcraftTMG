@@ -6,6 +6,7 @@
  * - 반응 불가(INSTANT) 무기 공격에는 적이 반응할 수 없다 (11장)
  * 사람 쪽은 화면이 쓸지 묻고, 자동 상대는 weight(전술적 이득)로 무작위로 고른다.
  */
+import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
@@ -712,6 +713,9 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
 
 /** 반응을 쓴다: 비용을 내고, 사용 기록을 남기고, 게임 상태에 바로 반영되는 효과를 적용한다 */
 export function applyReaction(game: Game, opt: ReactionOption): Game {
+  return withDamageSource(opt.unit ?? null, () => applyReaction0(game, opt))
+}
+function applyReaction0(game: Game, opt: ReactionOption): Game {
   let g = game
   if (opt.card) g = setCards(g, opt.side, [opt.card], false)
   const pay = chooseCards(g, opt.side, opt.cost)

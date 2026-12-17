@@ -1,6 +1,12 @@
 /**
  * 유닛 지표: 한 판에서 유닛마다 한 일(준 피해, 없앤 광물 가치, 살아남음, 마커, 능력 사용)을 세고,
  * 여러 판을 카드별로 모은다. '가치'는 광물 비용으로 잰다: 없앤 광물 = 대상 비용 × 없앤 모형 / 시작 모형.
+ *
+ * 기여도 (사용자와 정함, 2026-12-17): 킬 + 지원 + 점령을 광물로 환산해 더한다.
+ * - 킬: 공격과 공격 아닌 효과(폭풍·전이·명중 X)로 없앤 광물 가치. 소환물이 한 것은 부른 유닛 몫
+ * - 지원: 치유한 체력 × 그 유닛의 체력당 광물 가치
+ * - 점령: 라운드마다 마커로 얻은 승점을 경합한 유닛에 인구수 비율로 나누고, 승점 1 = K 광물로 환산
+ *   (K = 전체 판에서 없앤 광물 ÷ 킬 승점, 즉 킬 승점 1점을 얻는 데 드는 광물 가치)
  */
 import type { Side } from '../engine/types'
 import type { BattleTrace, TraceUnit } from './trace'
@@ -19,8 +25,18 @@ export interface UnitGameStats {
   survived: boolean
   damageDealt: number
   modelsKilled: number
-  /** 없앤 광물 가치 */
+  /** 없앤 광물 가치 (공격 + 효과) */
   valueKilled: number
+  /** 그중 공격 아닌 효과로 */
+  valueKilledByEffects: number
+  /** 파괴한 인구수 (킬 승점) */
+  killVP: number
+  /** 치유한 체력의 광물 가치 */
+  healValue: number
+  /** 마커 승점 중 이 유닛 몫 */
+  markerVP: number
+  /** 소환물이면 자기가 직접 한 것 (부른 유닛 몫으로도 들어감) */
+  ownValueKilled: number
   damageTaken: number
   modelsLost: number
   valueLost: number
@@ -48,9 +64,31 @@ export function unitGameStats(t: BattleTrace): UnitGameStats[] {
     const u = byUid.get(uid)
     return u ? (u.cost * removed) / Math.max(1, u.models) : 0
   }
+  const hpValue = (uid: string, hp: number) => {
+    const u = byUid.get(uid)
+    return u ? (u.cost * hp) / Math.max(1, u.models * (u.hp ?? 1)) : 0
+  }
+  // 마커 승점을 경합 유닛에 나눈다 (인구수 0도 조금은 몫이 있게 +0.5)
+  const markerShare = new Map<string, number>()
+  for (const side of ['A', 'B'] as Side[])
+    for (let r = 1; r <= t.rounds; r++) {
+      const vp = (t.vpLog ?? []).filter((v) => v.round === r && v.side === side && !v.en.startsWith('Enemy supply destroyed')).reduce((n, v) => n + v.vp, 0)
+      if (vp <= 0) continue
+      const held = (t.markers ?? []).filter((m) => m.round === r && m.after === side)
+      const w = new Map<string, number>()
+      for (const m of held)
+        m.units.forEach((uid, i) => {
+          if (byUid.get(uid)?.side === side) w.set(uid, (w.get(uid) ?? 0) + (m.supply?.[i] ?? 1) + 0.5)
+        })
+      const total = [...w.values()].reduce((a, b) => a + b, 0)
+      for (const [uid, x] of w) markerShare.set(uid, (markerShare.get(uid) ?? 0) + (vp * x) / total)
+    }
+  const effects = t.effects ?? []
   return t.units.map((u) => {
     const mine = t.attacks.filter((a) => a.attacker === u.uid)
     const hitMe = t.attacks.filter((a) => a.target === u.uid)
+    // 아군에게 준 피해(희생, 아군을 덮은 폭풍)는 킬이 아니다
+    const myFx = effects.filter((e) => e.kind === 'damage' && e.source === u.uid && byUid.get(e.target)?.side !== u.side)
     const acts = t.decisions.filter((d) => d.unit === u.uid)
     const end = t.end.find((e) => e.uid === u.uid)
     const abilityUses: Record<string, number> = {}
@@ -73,9 +111,14 @@ export function unitGameStats(t: BattleTrace): UnitGameStats[] {
       won: t.winner === null ? null : t.winner === u.side,
       deployed: !!end?.deployed,
       survived: (end?.models ?? 0) > 0,
-      damageDealt: mine.reduce((n, a) => n + a.damage, 0),
-      modelsKilled: mine.reduce((n, a) => n + a.removed, 0),
-      valueKilled: mine.reduce((n, a) => n + valueOf(a.target, a.removed), 0),
+      damageDealt: mine.reduce((n, a) => n + a.damage, 0) + myFx.reduce((n, e) => n + e.amount, 0),
+      modelsKilled: mine.reduce((n, a) => n + a.removed, 0) + myFx.reduce((n, e) => n + e.removed, 0),
+      valueKilled: mine.reduce((n, a) => n + valueOf(a.target, a.removed), 0) + myFx.reduce((n, e) => n + valueOf(e.target, e.removed), 0),
+      valueKilledByEffects: myFx.reduce((n, e) => n + valueOf(e.target, e.removed), 0),
+      killVP: mine.reduce((n, a) => n + (a.supplyDelta ?? 0), 0) + myFx.reduce((n, e) => n + (e.supplyDelta ?? 0), 0),
+      healValue: effects.filter((e) => e.kind === 'heal' && e.source === u.uid).reduce((n, e) => n + hpValue(e.target, e.amount), 0),
+      markerVP: markerShare.get(u.uid) ?? 0,
+      ownValueKilled: [...t.attacks.filter((a) => a.via === u.uid), ...effects.filter((e) => e.via === u.uid && e.kind === 'damage')].reduce((n, a) => n + valueOf(a.target, a.removed), 0),
       damageTaken: hitMe.reduce((n, a) => n + a.damage, 0),
       modelsLost: u.models - (end?.models ?? 0),
       valueLost: valueOf(u.uid, u.models - (end?.models ?? 0)),
@@ -102,6 +145,12 @@ export interface UnitAggregate {
   avgCost: number
   /** 없앤 광물 ÷ 자기 비용 (1이면 제값) */
   efficiency: number
+  /** 기여도 (킬 + 지원 + 점령, 광물) ÷ 자기 비용 */
+  contribution: number
+  /** 판당 기여도 나눠 보기 (광물): 킬, 지원, 점령 */
+  parts: { kill: number; support: number; marker: number }
+  /** 소환물: 판당 자기가 직접 없앤 광물 */
+  ownKillPerGame: number
   /** 잃은 광물 ÷ 자기 비용 */
   lossRate: number
   survival: number
@@ -122,7 +171,14 @@ export interface UnitAggregate {
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 
-export function aggregate(stats: UnitGameStats[]): UnitAggregate[] {
+/** k = 승점 1점의 광물 가치 (킬 승점 기준) */
+export function vpValue(stats: UnitGameStats[]): number {
+  const v = sum(stats.map((s) => s.valueKilled))
+  const k = sum(stats.map((s) => s.killVP))
+  return k > 0 ? v / k : 100
+}
+
+export function aggregate(stats: UnitGameStats[], k = vpValue(stats)): UnitAggregate[] {
   const groups = new Map<string, UnitGameStats[]>()
   for (const s of stats) groups.set(s.cardId, [...(groups.get(s.cardId) ?? []), s])
   return [...groups.entries()].map(([cardId, g]) => {
@@ -145,6 +201,13 @@ export function aggregate(stats: UnitGameStats[]): UnitAggregate[] {
       n: g.length,
       avgCost: cost / g.length,
       efficiency: sum(g.map((s) => s.valueKilled)) / Math.max(1, cost),
+      contribution: sum(g.map((s) => s.valueKilled + s.healValue + s.markerVP * k)) / Math.max(1, cost),
+      parts: {
+        kill: sum(g.map((s) => s.valueKilled)) / g.length,
+        support: sum(g.map((s) => s.healValue)) / g.length,
+        marker: (sum(g.map((s) => s.markerVP)) * k) / g.length,
+      },
+      ownKillPerGame: sum(g.map((s) => s.ownValueKilled)) / g.length,
       lossRate: sum(g.map((s) => s.valueLost)) / Math.max(1, cost),
       survival: g.filter((s) => s.survived).length / g.length,
       deployRate: g.filter((s) => s.deployed).length / g.length,

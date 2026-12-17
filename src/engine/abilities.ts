@@ -4,6 +4,7 @@
  * - 지속 능력: 무기·방어·회피·대상 지정·인구수에 끼어든다
  * - 활성 능력: 활성화 중인 유닛이 행동 직전에 쓴다 (10.2). 이름별 라운드당 한 번 (REPEATABLE 제외)
  */
+import { reportDamage, withDamageSource } from './damageLog'
 import type { Keyword, Rule, RuleAbility, UnitCard, WeaponProfile } from '../types'
 import { terran } from '../data/terran'
 import { zerg } from '../data/zerg'
@@ -320,7 +321,10 @@ export function nonLethal(g: Game, uid: string, x: number): Game {
 }
 /** 치유(X) */
 export function heal(g: Game, uid: string, x: number): Game {
-  return updateUnit(g, uid, { damage: Math.max(0, getUnit(g, uid).damage - x) })
+  const before = getUnit(g, uid).damage
+  const healed = Math.min(before, x)
+  if (healed > 0) reportDamage({ kind: 'heal', target: uid, amount: healed, removed: 0 })
+  return updateUnit(g, uid, { damage: before - healed })
 }
 
 export const enemies = (g: Game, u: Unit) => g.units.filter((e) => e.side !== u.side && e.onField && alive(e))
@@ -589,6 +593,9 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
 
 /** 활성 능력을 쓴다: 비용을 내고 효과를 적용한다 */
 export function applyActive(game: Game, o: ActiveOption): Game {
+  return withDamageSource(o.unit, () => applyActive0(game, o))
+}
+function applyActive0(game: Game, o: ActiveOption): Game {
   const side0 = getUnit(game, o.unit).side
   const pay = chooseCards(game, side0, o.cost, o.card)
   if (pay === null) return game
@@ -668,7 +675,7 @@ export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game 
       g = addLog(g, src.side, `추적 미사일: ${tgt.card.name.ko}이 조건을 벗어나 빗나감`, `Seeker Missile misses ${tgt.card.name.en}`)
       continue
     }
-    const r = resolveHits(g, tgt.uid, 4, 2, isEngaged(g, tgt))
+    const r = withDamageSource(src.uid, () => resolveHits(g, tgt.uid, 4, 2, isEngaged(g, tgt)))
     g = addLog(r.game, src.side, `추적 미사일: ${r.text.ko}`, `Seeker Missile: ${r.text.en}`)
   }
   return g
@@ -768,7 +775,7 @@ export function triggerTokens(game: Game, uid: string, before: { x: number; y: n
     }
     if (!near && !crossed) continue
     g = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== tk) }
-    const r = resolveHits(g, uid, 5, 1, false)
+    const r = withDamageSource(tk.owner, () => resolveHits(g, uid, 5, 1, false))
     g = r.game
     noImpact = true
     lines.push({ ko: `화염 벽: ${r.text.ko}`, en: `Fire Wall: ${r.text.en}` })
