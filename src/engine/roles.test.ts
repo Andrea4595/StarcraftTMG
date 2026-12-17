@@ -3,6 +3,7 @@ import { medic } from '../data/terran/units/medic'
 import { marauder } from '../data/terran/units/marauder'
 import { siegeTank } from '../data/terran/units/siegeTank'
 import { marine } from '../data/terran/units/marine'
+import { infestedMarine } from '../data/zerg/units/infestedMarine'
 import { goliath } from '../data/terran/units/goliath'
 import { roleOf } from './roles'
 
@@ -13,5 +14,6 @@ describe('roleOf', () => {
     expect(roleOf(siegeTank).role).toBe('artillery')
     expect(roleOf(marine).role).toBe('line')
     expect(roleOf(goliath).role).toBe('skirmisher')
+    expect(roleOf(infestedMarine).role).toBe('tank')
   })
 })

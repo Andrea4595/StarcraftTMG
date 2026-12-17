@@ -27,10 +27,12 @@ export function roleOf(card: UnitCard): { role: Role; range: number; tag?: strin
   const tag = rules.map((a) => (a.kind === 'rule' ? /Friendly (Biological|Mechanical|Ground|Light|Armoured|Armored) Unit/i.exec(a.rule.en)?.[1] : undefined)).find(Boolean)
   const longest = Math.max(0, ...weapons.map((w) => (w.kind === 'weapon' && typeof w.stat.rng === 'number' ? w.stat.rng : 0)))
   const arm = parseTarget(card.stat.arm) ?? 7
+  // 부대 전체 체력 (가장 큰 편성 기준): 감염된 해병은 모형당 2지만 6모형 12에 장갑 4+라 단단하다 (사용자 2026-12-18: 경장갑 탱커)
+  const totalHp = card.stat.hp * Math.max(1, ...(card.squad ?? []).map((q) => q.modelMax ?? 1))
   if (support.length && weapons.every((w) => w.kind !== 'weapon' || w.stat.rng === 'E' || (typeof w.stat.roa === 'number' && w.stat.roa <= 2))) out = { role: 'support', range: Math.min(...support), tag }
   else if (longest >= 18) out = { role: 'artillery', range: longest }
   // 탱커: 체력이 높고 실제로 버틴다 (장갑 3+ 이상, 또는 장갑 4+에 회피나 보호막). 회피·보호막 없는 장갑 4+는 대 중장갑 무기 한두 번에 쓰러진다 (사용자 2026-12-18: 골리앗)
-  else if (card.stat.hp >= 4 && (arm <= 3 || (arm <= 4 && (card.stat.eva !== '-' || !!card.stat.shld)))) out = { role: 'tank', range: 0 }
+  else if ((card.stat.hp >= 4 || totalHp >= 12) && (arm <= 3 || (arm <= 4 && (card.stat.eva !== '-' || !!card.stat.shld)))) out = { role: 'tank', range: 0 }
   else if (longest >= 8 && card.stat.eva === '-' && !card.stat.shld) out = { role: 'skirmisher', range: longest }
   cache.set(card, out)
   return out
