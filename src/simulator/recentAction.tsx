@@ -89,8 +89,8 @@ export function RecentTrail({ game, recent }: { game: Game; recent: RecentAction
   )
 }
 
-/** 상단 메뉴의 AI 속도: 좁은 화면에도 들어가게 고르기 상자 하나. '한 행동씩'이면 다음 행동 버튼이 붙는다 */
-export function AiSpeedControl({ speed, onSpeed, waiting, onNext }: { speed: AiSpeed; onSpeed: (s: AiSpeed) => void; waiting: boolean; onNext: () => void }) {
+/** 설정 메뉴의 AI 속도 고르기 ('한 행동씩'의 다음 버튼은 상단 줄에 따로) */
+export function AiSpeedControl({ speed, onSpeed }: { speed: AiSpeed; onSpeed: (s: AiSpeed) => void }) {
   const t = useT()
   const speeds: [AiSpeed, string, string][] = [
     ['slow', '느리게', 'Slow'],
@@ -110,11 +110,6 @@ export function AiSpeedControl({ speed, onSpeed, waiting, onNext }: { speed: AiS
           ))}
         </select>
       </label>
-      {speed === 'step' && (
-        <button type="button" className="btn sim-recent-next" disabled={!waiting} onClick={onNext}>
-          {t('다음', 'Next')}
-        </button>
-      )}
     </div>
   )
 }

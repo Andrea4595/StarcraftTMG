@@ -2093,11 +2093,6 @@
 .sim-ai-speed + .btn {
   margin-left: 0;
 }
-@media (max-width: 480px) {
-  .sim-ai-speed label > span {
-    display: none;
-  }
-}
 .sim-chip {
   border: 1px solid var(--border);
   background: transparent;
@@ -2984,4 +2979,65 @@
   .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible .game-ref-grid-btn-stats {
     display: grid;
   }
+}
+.sim-board {
+  overflow: hidden;
+}
+
+/* 설정 (톱니바퀴): 로스터 화면으로 · AI 속도 · 언어 */
+.sim-settings {
+  position: relative;
+  flex: none;
+}
+.sim-settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+}
+.sim-settings-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 250px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+}
+.sim-settings-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--text-h);
+  text-decoration: none;
+  border-radius: 8px;
+}
+a.sim-settings-item {
+  justify-content: flex-start;
+}
+a.sim-settings-item:hover {
+  background: var(--sim-ok-bg);
+}
+.sim-settings-item + .sim-settings-item {
+  border-top: 1px solid var(--border);
+}
+.sim-settings-item .sim-ai-speed {
+  width: 100%;
+  justify-content: space-between;
+}
+.sim-settings-item .sim-ai-speed label {
+  width: 100%;
+  justify-content: space-between;
+}
+.sim-settings-seg {
+  display: flex;
+  gap: 4px;
 }

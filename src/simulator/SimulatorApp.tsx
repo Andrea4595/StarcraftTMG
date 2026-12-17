@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Settings } from 'lucide-react'
 import type { WeaponProfile } from '../types'
 import {
   addLog,
@@ -1962,7 +1962,7 @@ export function SimulatorApp() {
         setLang={setLang}
         left={topLeft}
         center={phaseBar}
-        extra={
+        settings={
           (setup.ai.A || setup.ai.B) && (
             <AiSpeedControl
               speed={aiSpeed}
@@ -1970,9 +1970,15 @@ export function SimulatorApp() {
                 setAiSpeed(v)
                 setAiWait(false)
               }}
-              waiting={aiWait}
-              onNext={() => setAiWait(false)}
             />
+          )
+        }
+        extra={
+          aiSpeed === 'step' &&
+          (setup.ai.A || setup.ai.B) && (
+            <button type="button" className="btn sim-recent-next" disabled={!aiWait} onClick={() => setAiWait(false)}>
+              {t('다음 AI 행동', 'Next AI action')}
+            </button>
           )
         }
       />
@@ -2085,21 +2091,73 @@ export function SimulatorApp() {
   )
 }
 
-function Header({ lang, setLang, extra, left, center }: { lang: string; setLang: (l: 'ko' | 'en') => void; extra?: React.ReactNode; left?: React.ReactNode; center?: React.ReactNode }) {
+function Header({
+  lang,
+  setLang,
+  extra,
+  left,
+  center,
+  settings,
+}: {
+  lang: string
+  setLang: (l: 'ko' | 'en') => void
+  extra?: React.ReactNode
+  left?: React.ReactNode
+  center?: React.ReactNode
+  /** 설정 메뉴 안에 넣을 것 (AI 속도) */
+  settings?: React.ReactNode
+}) {
   const t = useT()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  // 바깥을 누르거나 Esc로 닫는다
+  useEffect(() => {
+    if (!open) return
+    const down = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', down)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', down)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open])
   return (
     <header className={`sim-header ${center ? 'has-center' : ''}`}>
-      <a className="sim-back" href="../">
-        ←
-      </a>
       <span className="sim-title">{t('규칙 엔진 시뮬레이터', 'Rules engine simulator')}</span>
       <span className="sim-beta">beta</span>
       {left && <div className="sim-header-left">{left}</div>}
       {center && <div className="sim-header-center">{center}</div>}
       {extra}
-      <button type="button" className="btn sim-lang" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}>
-        {lang === 'ko' ? 'EN' : '한국어'}
-      </button>
+      {/* 설정: 로스터 화면으로 돌아가기 · AI 속도 · 언어 (사용자 2026-12-18) */}
+      <div className="sim-settings" ref={ref}>
+        <button type="button" className="btn sim-settings-btn" aria-label={t('설정', 'Settings')} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <Settings size={18} aria-hidden />
+        </button>
+        {open && (
+          <div className="sim-settings-menu" role="menu">
+            <a className="sim-settings-item" href="../" role="menuitem">
+              <ArrowLeft size={16} aria-hidden /> {t('로스터 화면으로 돌아가기', 'Back to rosters')}
+            </a>
+            {settings && <div className="sim-settings-item">{settings}</div>}
+            <div className="sim-settings-item">
+              <span>{t('언어', 'Language')}</span>
+              <span className="sim-settings-seg">
+                <button type="button" className={`sim-chip ${lang === 'ko' ? 'sim-chip-on' : ''}`} onClick={() => setLang('ko')}>
+                  한국어
+                </button>
+                <button type="button" className={`sim-chip ${lang === 'en' ? 'sim-chip-on' : ''}`} onClick={() => setLang('en')}>
+                  English
+                </button>
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
     </header>
   )
 }
