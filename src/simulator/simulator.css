@@ -2662,6 +2662,7 @@
 .sim-roster-row .sim-roster-pick {
   flex: 1;
   min-width: 0;
+}
 
 /* 지형 테마: 판 색과 테마 지형 (terrain.ts TERRAIN_THEMES) */
 .sim-board.sim-theme-marSara {
