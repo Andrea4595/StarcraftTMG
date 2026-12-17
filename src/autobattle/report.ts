@@ -3,7 +3,7 @@
  * AI 운용 문제인지 나눠 적는다. 항목마다 대표 판(시드)을 달아 다시 볼 수 있게 한다.
  */
 import type { BattleTrace } from './trace'
-import { aggregate, unitGameStats, type UnitAggregate, type UnitGameStats } from './metrics'
+import { aggregate, unitGameStats, vpValue, type UnitAggregate, type UnitGameStats } from './metrics'
 
 export interface Notable {
   /** unit: 유닛 성능 / ai: AI가 유닛을 제대로 못 씀 */
@@ -26,13 +26,12 @@ const ex = (s: UnitGameStats | undefined) => (s ? { gameId: s.gameId, seed: s.se
 const maxBy = <T>(xs: T[], f: (x: T) => number) => xs.reduce<T | undefined>((b, x) => (b === undefined || f(x) > f(b) ? x : b), undefined)
 
 /** 비용이 2/3배~1.5배 안인 다른 유닛 */
-const peersOf = (a: UnitAggregate, all: UnitAggregate[]) => all.filter((b) => b !== a && b.games.some((g) => g.weapons.length > 0) && b.avgCost >= a.avgCost / 1.5 && b.avgCost <= a.avgCost * 1.5)
+const peersOf = (a: UnitAggregate, all: UnitAggregate[]) => all.filter((b) => b !== a && b.avgCost >= a.avgCost / 1.5 && b.avgCost <= a.avgCost * 1.5)
 
 export function findNotables(aggs: UnitAggregate[], minN = 5): Notable[] {
   const out: Notable[] = []
   // 비용 0인 소환물은 부른 유닛 몫으로 셌으니 따로 보지 않는다
   const eligible = aggs.filter((a) => a.n >= minN && a.avgCost > 0)
-  const fights = (a: UnitAggregate) => a.games.some((g) => g.weapons.length > 0)
   for (const a of eligible) {
     const name = a.name.ko
     const peers = peersOf(a, eligible)
@@ -59,14 +58,17 @@ export function findNotables(aggs: UnitAggregate[], minN = 5): Notable[] {
 
     // ── 유닛 성능 (비슷한 비용끼리) ──
     // 무기 없는 지원 유닛(의무관 등)은 처치로 비교하지 않는다
-    if (peers.length >= 2 && fights(a)) {
-      const base = median(peers.map((p) => p.efficiency))
-      const ratio = (a.efficiency + 0.02) / (base + 0.02)
+    // 기여도(킬 + 지원 + 점령)로 비교한다
+    const parts = (x: UnitAggregate) => `판당 킬 ${Math.round(x.parts.kill)} · 지원 ${Math.round(x.parts.support)} · 점령 ${Math.round(x.parts.marker)}`
+    const contribOf = (g: UnitGameStats) => g.valueKilled + g.healValue
+    if (peers.length >= 2) {
+      const base = median(peers.map((p) => p.contribution))
+      const ratio = (a.contribution + 0.02) / (base + 0.02)
       const why = aiFlags.length ? ` · AI 운용 문제일 수 있음 (${aiFlags.join(', ')})` : ''
       if (ratio >= 1.8)
-        out.push({ kind: 'unit', cardId: a.cardId, ko: `${name}: 비용 대비 아주 잘 싸워요`, detail: `없앤 광물/자기 비용 ${f2(a.efficiency)} (비슷한 비용 유닛 중간값 ${f2(base)}), 판당 처치 ${f2(a.killsPerGame)}기`, score: Math.log2(ratio) * 2, example: ex(maxBy(a.games, (g) => g.valueKilled)) })
+        out.push({ kind: 'unit', cardId: a.cardId, ko: `${name}: 비용 대비 기여도가 아주 높아요`, detail: `기여도/비용 ${f2(a.contribution)} (비슷한 비용 유닛 중간값 ${f2(base)}), ${parts(a)}`, score: Math.log2(ratio) * 2, example: ex(maxBy(a.games, contribOf)) })
       else if (ratio <= 0.55)
-        out.push({ kind: aiFlags.length ? 'ai' : 'unit', cardId: a.cardId, ko: `${name}: 비용만큼 활약을 못 해요${why}`, detail: `없앤 광물/자기 비용 ${f2(a.efficiency)} (비슷한 비용 유닛 중간값 ${f2(base)}), 판당 처치 ${f2(a.killsPerGame)}기`, score: -Math.log2(ratio) * 2, example: ex(maxBy(a.games, (g) => -g.valueKilled + g.cost / 1000)) })
+        out.push({ kind: aiFlags.length ? 'ai' : 'unit', cardId: a.cardId, ko: `${name}: 비용만큼 기여를 못 해요${why}`, detail: `기여도/비용 ${f2(a.contribution)} (비슷한 비용 유닛 중간값 ${f2(base)}), ${parts(a)}`, score: -Math.log2(ratio) * 2, example: ex(maxBy(a.games, (g) => -contribOf(g) + g.cost / 1000)) })
       const sBase = median(peers.map((p) => p.survival))
       if (Math.abs(a.survival - sBase) >= 0.35)
         out.push({ kind: 'unit', cardId: a.cardId, ko: `${name}: ${a.survival > sBase ? '유난히 오래 살아남아요' : '유난히 빨리 죽어요'}`, detail: `끝까지 살아남은 판 ${pct(a.survival)} (비슷한 비용 유닛 ${pct(sBase)})`, score: Math.abs(a.survival - sBase) * 3, example: ex(a.games.find((g) => g.survived !== a.survival < sBase)) })
@@ -88,7 +90,8 @@ export interface Report {
 
 export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: number; title?: string } = {}): Report {
   const stats = traces.flatMap(unitGameStats)
-  const aggs = aggregate(stats).sort((a, b) => b.efficiency - a.efficiency)
+  const k = vpValue(stats)
+  const aggs = aggregate(stats, k).sort((a, b) => b.contribution - a.contribution)
   const notables = findNotables(aggs, opts.minN ?? 5)
   const top = notables.slice(0, opts.top ?? 10)
   const wins = { A: traces.filter((t) => t.winner === 'A').length, B: traces.filter((t) => t.winner === 'B').length }
@@ -97,17 +100,26 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
   lines.push(`${traces.length}판 · 청색(A) ${wins.A}승 · 적색(B) ${wins.B}승 · 무승부 ${traces.length - wins.A - wins.B}`, '')
   const other = traces.reduce((n, t) => n + (t.lostOther ?? 0), 0)
   const viaAttack = traces.reduce((n, t) => n + t.attacks.reduce((k, a) => k + a.removed, 0), 0)
-  if (other) lines.push(`※ 공격이 아닌 효과(폭풍·직접 피해 등)로 없어진 모형 ${other}기는 누가 했는지 몰라 처치 수에 안 들어가요 (공격으로 없앤 모형 ${viaAttack}기).`, '')
+  const fx = traces.reduce((n, t) => n + (t.effects ?? []).filter((e) => e.kind === 'damage').reduce((k2, e) => k2 + e.removed, 0), 0)
+  const unknown = traces.reduce((n, t) => n + (t.effects ?? []).filter((e) => e.kind === 'damage' && !e.source).reduce((k2, e) => k2 + e.removed, 0), 0)
+  lines.push(`기여도 = 킬(없앤 광물) + 지원(치유한 체력의 광물 가치) + 점령(마커 승점 × ${Math.round(k)}광물). 승점 1점 = 킬 승점 1점을 얻는 데 든 평균 광물 가치.`, '')
+  lines.push(`공격으로 없앤 모형 ${viaAttack}기, 공격 아닌 효과(폭풍·전이 등)로 ${fx}기${unknown ? ` (그중 출처 모름 ${unknown}기)` : ''}${other ? `, 기록 밖 손실 ${other}기` : ''}.`, '')
   lines.push('## 특이사항', '')
   top.forEach((x, i) => {
     const tag = x.kind === 'ai' ? '[AI 운용]' : '[유닛]'
     const rep = x.example ? ` — 대표 판 ${x.example.gameId}${x.example.seed !== undefined ? ` (시드 ${x.example.seed})` : ''}, ${x.example.uid}` : ''
     lines.push(`${i + 1}. ${tag} ${x.ko}  `, `   ${x.detail}${rep}`)
   })
-  lines.push('', '## 유닛별 지표 (비용 대비 효율 순)', '')
-  lines.push('| 유닛 | 표본 | 평균 비용 | 없앤 광물/비용 | 잃은 광물/비용 | 생존 | 승률 | 판당 처치 | 전개 |')
-  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+  lines.push('', '## 유닛별 지표 (기여도/비용 순)', '')
+  lines.push('| 유닛 | 표본 | 평균 비용 | 기여도/비용 | 판당 킬 | 판당 지원 | 판당 점령 | 잃은 광물/비용 | 생존 | 승률 |')
+  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
   for (const a of aggs.filter((x) => x.avgCost > 0))
-    lines.push(`| ${a.name.ko} | ${a.n} | ${Math.round(a.avgCost)} | ${f2(a.efficiency)} | ${f2(a.lossRate)} | ${pct(a.survival)} | ${a.winRate === null ? '-' : pct(a.winRate)} | ${f2(a.killsPerGame)} | ${pct(a.deployRate)} |`)
+    lines.push(`| ${a.name.ko} | ${a.n} | ${Math.round(a.avgCost)} | ${f2(a.contribution)} | ${Math.round(a.parts.kill)} | ${Math.round(a.parts.support)} | ${Math.round(a.parts.marker)} | ${f2(a.lossRate)} | ${pct(a.survival)} | ${a.winRate === null ? '-' : pct(a.winRate)} |`)
+  const sums = aggs.filter((x) => x.avgCost === 0 && x.ownKillPerGame > 0)
+  if (sums.length) {
+    lines.push('', '## 소환물 (비용 0, 기여는 부른 유닛에도 들어감)', '')
+    lines.push('| 소환물 | 표본 | 판당 직접 없앤 광물 |', '|---|---:|---:|')
+    for (const a of sums.sort((x, y) => y.ownKillPerGame - x.ownKillPerGame)) lines.push(`| ${a.name.ko} | ${a.n} | ${Math.round(a.ownKillPerGame)} |`)
+  }
   return { games: traces.length, aggregates: aggs, notables, markdown: lines.join('\n') }
 }

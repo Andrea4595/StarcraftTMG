@@ -4,6 +4,7 @@
  * - 잠복 (11장 BURROWED): 은신, 크기 0, 마커 점령·경합 불가, 이동·질주·이탈·위치 사수만. 이동하면 풀린다
  * - 감염 (INFESTATION): 약화로 치는 상태
  */
+import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
@@ -315,7 +316,7 @@ export function resolveBile(game: Game): Game {
       let g1 = g
       // 강력한 담즙: 적 유닛은 방어 굴림 전에 방어(1) 약화
       if (t.potent && u.side !== t.side) g1 = addMod(g1, u.uid, { stat: 'arm', x: 1, debuff: true, name: { ko: '강력한 담즙', en: 'Potent Bile' } })
-      const r = resolveHits(g1, u.uid, 5, 1, false)
+      const r = withDamageSource(t.owner, () => resolveHits(g1, u.uid, 5, 1, false))
       g = addLog(r.game, t.side, `부식성 담즙: ${r.text.ko}`, `Corrosive Bile: ${r.text.en}`)
     }
   }

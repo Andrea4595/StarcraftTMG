@@ -4,11 +4,11 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { defaultTerrain, newGame, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { defaultTerrain, newGame, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
-import type { BattleTrace, TraceDecision, TraceMarkerRound } from './trace'
+import type { BattleTrace, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
 import { traceUnit } from './fromRecord'
 
 export interface Matchup {
@@ -60,6 +60,9 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     costs.push(...entryCosts(m.rosters[side]))
     cards[side] = imp.cards
   }
+  let round = 1
+  const effects: (DamageEvent & { round: number })[] = []
+  const prevListener = setDamageListener((e) => effects.push({ ...e, round }))
   const prev = setEngineRng(seeded(seed))
   try {
     const g0 = newGame(matchupConfig(m), setups, cards)
@@ -67,6 +70,8 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       const base = traceUnit(u.uid, u.side, u.card, u.models.length)
       return { ...base, cost: costs[i]?.cost ?? base.cost }
     })
+    // 게임 중에 소환된 유닛 (자동 포탑, 갑충탄 등): 비용 0, 자기 기여도는 따로 본다
+    const summoned = new Map<string, TraceUnit>()
     // 소환물(갑충탄·애벌레 등)이 한 공격은 부른 유닛 몫으로 친다
     const parent = new Map<string, string>()
     g0.units.forEach((u, i) => {
@@ -75,6 +80,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       if (src) parent.set(u.uid, src.uid)
     })
     const credit = (uid: string): string => {
+      if (!parent.has(uid)) return uid
       const p = parent.get(uid)
       return p && p !== uid ? credit(p) : uid
     }
@@ -88,13 +94,15 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         for (const l of g.log.slice(logged)) opts.log(`R${g.round} ${g.phase} ${l.side ?? "-"} ${l.en}`)
         logged = g.log.length
       }
+      round = g.round
       for (const u of g.units) {
+        if (!units.some((x) => x.uid === u.uid) && !summoned.has(u.uid)) summoned.set(u.uid, { ...traceUnit(u.uid, u.side, u.card, u.models.length), cost: 0 })
         if (u.onField) deployed.add(u.uid)
         const pf = u.flags?.find((f) => f.startsWith('parent:'))
         if (pf && !parent.has(u.uid)) parent.set(u.uid, pf.slice(7))
       }
       if (g.phase === 'control' && !markers.some((x) => x.round === g.round))
-        for (const r of resolveMarkers(g)) markers.push({ round: g.round, n: r.n, after: r.after, units: r.contest.map((c) => c.unit.uid) })
+        for (const r of resolveMarkers(g)) markers.push({ round: g.round, n: r.n, after: r.after, units: r.contest.map((c) => c.unit.uid), supply: r.contest.map((c) => c.supply) })
     }
     const end = await playGame(
       {
@@ -130,12 +138,12 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     )
     seen(end)
     const vp = end.vp
-    // 공격 기록으로 설명되지 않는 모형 손실 (폭풍·직접 피해 등): 지표에 빠진 몫을 알 수 있게 남긴다
+    // 공격·효과 기록으로 설명되지 않는 모형 손실 (규칙상 제거 등): 지표에 빠진 몫을 알 수 있게 남긴다
     const lostOther = (e: Game) => {
       let n = 0
       for (const u of units) {
         const now = e.units.find((x) => x.uid === u.uid)?.models.length ?? 0
-        const byAttacks = attacks.filter((a) => a.target === u.uid).reduce((k, a) => k + a.removed, 0)
+        const byAttacks = attacks.filter((a) => a.target === u.uid).reduce((k, a) => k + a.removed, 0) + effects.filter((x) => x.target === u.uid).reduce((k, x) => k + x.removed, 0)
         n += Math.max(0, u.models - now - byAttacks)
       }
       return n
@@ -147,7 +155,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       deploymentId: m.deploymentId,
       races: { A: m.rosters.A.raceId ?? '', B: m.rosters.B.raceId ?? '' },
       labels: { A: m.rosters.A.name, B: m.rosters.B.name },
-      units,
+      units: [...units, ...summoned.values()].map((u) => (parent.has(u.uid) && credit(u.uid) !== u.uid ? { ...u, parent: credit(u.uid) } : u)),
       attacks: attacks.map((a) => ({
         round: a.round,
         phase: a.phase,
@@ -158,10 +166,21 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         weapon: a.weapon,
         damage: a.damage,
         removed: a.removed,
+        supplyDelta: a.supplyBefore - a.supplyAfter,
+      })),
+      effects: effects.map((e): TraceEffect => ({
+        round: e.round,
+        kind: e.kind,
+        source: e.source ? credit(e.source) : null,
+        via: e.source && credit(e.source) !== e.source ? e.source : undefined,
+        target: e.target,
+        amount: e.amount,
+        removed: e.removed,
+        supplyDelta: e.supplyBefore !== undefined && e.supplyAfter !== undefined ? e.supplyBefore - e.supplyAfter : undefined,
       })),
       lostOther: lostOther(end),
       decisions,
-      end: units.map((u) => {
+      end: [...units, ...summoned.values()].map((u) => {
         const e = end.units.find((x) => x.uid === u.uid)
         return { uid: u.uid, models: e?.models.length ?? 0, onField: !!e?.onField, deployed: deployed.has(u.uid) }
       }),
@@ -174,5 +193,6 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     }
   } finally {
     setEngineRng(prev)
+    setDamageListener(prevListener)
   }
 }

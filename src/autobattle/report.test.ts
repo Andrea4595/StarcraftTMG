@@ -26,16 +26,35 @@ function game(i: number): BattleTrace {
 describe('리포트', () => {
   const r = buildReport(Array.from({ length: 10 }, (_, i) => game(i)))
   it('비용 대비 잘 싸운 유닛과 못 싸운 유닛을 뽑는다', () => {
-    expect(r.notables.some((n) => n.cardId === 'Strong' && n.kind === 'unit' && n.ko.includes('잘 싸워요'))).toBe(true)
+    expect(r.notables.some((n) => n.cardId === 'Strong' && n.kind === 'unit' && n.ko.includes('기여도가 아주 높아요'))).toBe(true)
     expect(r.notables.some((n) => n.cardId === 'Weak' && n.ko.includes('빨리 죽어요'))).toBe(true)
   })
   it('후보에 나와도 안 쓴 능력은 AI 운용 문제로 따로 적는다', () => {
     const lazy = r.notables.filter((n) => n.cardId === 'Lazy')
     expect(lazy.some((n) => n.kind === 'ai' && n.ko.includes('Siege Mode'))).toBe(true)
-    expect(lazy.find((n) => n.ko.includes('활약을 못 해요'))?.kind).toBe('ai')
+    expect(lazy.find((n) => n.ko.includes('기여를 못 해요'))?.kind).toBe('ai')
   })
   it('대표 판에 시드를 단다', () => {
     expect(r.notables.find((n) => n.cardId === 'Strong')?.example?.seed).toBeTypeOf('number')
     expect(r.markdown).toContain('## 유닛별 지표')
+  })
+})
+
+describe('기여도', () => {
+  it('폭풍 같은 효과 처치·치유·마커 승점이 기여도에 들어간다', () => {
+    const t = game(0)
+    t.effects = [
+      { round: 1, kind: 'damage', source: 'A-Mid', target: 'B-Mid2', amount: 4, removed: 2, supplyDelta: 1 },
+      { round: 1, kind: 'heal', source: 'A-Lazy', target: 'A-Strong', amount: 2, removed: 0 },
+    ]
+    t.markers = [{ round: 2, n: 5, after: 'A', units: ['A-Mid'], supply: [1] }]
+    t.vpLog = [{ round: 2, side: 'A', vp: 1, en: 'Marker 5 (neutral)' }]
+    const r = buildReport([t], { minN: 1 })
+    const mid = r.aggregates.find((a) => a.cardId === 'Mid')!
+    const lazy = r.aggregates.find((a) => a.cardId === 'Lazy')!
+    expect(mid.games[0].valueKilled).toBeCloseTo(205 / 4 + 195 / 2)
+    expect(mid.games[0].markerVP).toBe(1)
+    expect(mid.parts.marker).toBeGreaterThan(0)
+    expect(lazy.parts.support).toBeCloseTo(200 * 2 / (4 * 1))
   })
 })

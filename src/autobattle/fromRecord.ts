@@ -35,6 +35,7 @@ export function traceUnit(uid: string, side: Side, card: UnitCard, models: numbe
     supply: tier?.supply ?? 0,
     actives: card.abilities.filter((a) => a.kind === 'rule' && a.type === 'Active').map((a) => a.id),
     weapons: card.abilities.filter((a) => a.kind === 'weapon').map((a) => a.id),
+    hp: card.stat.hp,
   }
 }
 

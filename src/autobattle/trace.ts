@@ -19,6 +19,10 @@ export interface TraceUnit {
   actives: string[]
   /** 무기 id */
   weapons: string[]
+  /** 모형 하나의 체력 */
+  hp?: number
+  /** 소환물이면 부른 유닛 uid */
+  parent?: string
 }
 
 export interface TraceAttack {
@@ -30,6 +34,8 @@ export interface TraceAttack {
   weapon: string | null
   damage: number
   removed: number
+  /** 대상의 인구수가 줄어든 만큼 (파괴한 인구수 승점) */
+  supplyDelta?: number
   /** 소환물이 한 공격이면 그 소환물 uid (attacker는 부른 유닛) */
   via?: string
   /** 반응(경계 사격 등)으로 한 공격 */
@@ -58,6 +64,19 @@ export interface TraceUnitEnd {
   deployed: boolean
 }
 
+/** 공격이 아닌 피해·치유 (폭풍, 전이, 명중 X, 능력·반응) */
+export interface TraceEffect {
+  round: number
+  kind: 'damage' | 'heal'
+  /** 한 유닛 (소환물이면 부른 유닛). 모르면 null */
+  source: string | null
+  via?: string
+  target: string
+  amount: number
+  removed: number
+  supplyDelta?: number
+}
+
 /** 득점 단계마다 마커를 점령·경합한 유닛 */
 export interface TraceMarkerRound {
   round: number
@@ -65,6 +84,8 @@ export interface TraceMarkerRound {
   after: Side | null
   /** 경합에 낀 유닛 uid */
   units: string[]
+  /** units와 같은 순서로 각 유닛의 현재 인구수 */
+  supply?: number[]
 }
 
 export interface BattleTrace {
@@ -78,6 +99,7 @@ export interface BattleTrace {
   labels?: Partial<Record<Side, string>>
   units: TraceUnit[]
   attacks: TraceAttack[]
+  effects?: TraceEffect[]
   decisions: TraceDecision[]
   end: TraceUnitEnd[]
   markers?: TraceMarkerRound[]

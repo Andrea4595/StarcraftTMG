@@ -1,6 +1,7 @@
 /**
  * 프로토스 능력 (그림자·사이오닉 폭풍·역장·공허의 감옥 토큰, 갑충탄, 대군주 알라라크 등). 카드 문장을 능력 id별로 코드로 옮긴다.
  */
+import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
 import { addLog, currentSupply, getUnit, updateUnit } from './game'
@@ -153,6 +154,7 @@ export function resolveStorms(game: Game, phase: 'movement' | 'assault'): Game {
   let g = game
   for (const t of (game.tokens ?? []).filter((x) => x.kind === 'psionicStorm')) {
     for (const c of coverage(g, { kind: 'BT', x: t.x, y: t.y }, false)) {
+      const src = t.owner
       const dice = Array.from({ length: 3 + c.n }, () => Math.floor(engineRng() * 6) + 1)
       const hits = dice.filter((v) => v >= (t.need ?? 5)).length
       if (!hits) {
@@ -163,7 +165,7 @@ export function resolveStorms(game: Game, phase: 'movement' | 'assault'): Game {
         g = nonLethal(g, c.unit.uid, hits)
         g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 비살상 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}`)
       } else {
-        const r = applyDirectDamage(g, c.unit.uid, hits)
+        const r = withDamageSource(src, () => applyDirectDamage(g, c.unit.uid, hits))
         g = addLog(r.game, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 피해 ${hits}, ${r.removed}기 제거`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → ${hits} damage, ${r.removed} removed`)
       }
     }

@@ -1,5 +1,6 @@
 /** 원거리 공격·돌격·근접전 공격 (기본 규칙서 8.7.3~8.7.7, 8.8.1, 11장 충격·관통) */
 import { engineRng } from './rng'
+import { reportDamage, withDamageSource } from './damageLog'
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -41,6 +42,7 @@ function recorder(rng: Rng, stream: number[] = []): { rng: Rng; stream: number[]
 }
 
 /** 무기 키워드 (11장). 접미사에서 숫자를 읽는다. 예: LONG RANGE (18″) → [18], BURST FIRE 6″ (2) → [6, 2] */
+
 export function keywordNums(weapon: WeaponProfile, name: string): number[] | null {
   const k = weapon.stat.keyword.find((x) => x.name === name)
   if (!k) return null
@@ -456,11 +458,15 @@ export function applyDirectDamage(game: Game, uid: string, amount: number): { ga
   const { removed, marker } = allocateDamage(target, amount)
   const models = removeCasualties(game, target, target, removed)
   const shielded = target.shielded && removed === 0 && amount + target.damage <= (target.card.stat.shld ?? 0)
+  if (amount > 0) reportDamage({ kind: 'damage', target: uid, amount, removed, supplyBefore: currentSupplyOf(target), supplyAfter: currentSupplyOf({ ...target, models }) })
   return { game: updateUnit(game, uid, { models, damage: models.length ? marker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models }), removed }
 }
 
 /** 전이 (8.7.6): 덮인 다른 유닛마다 따로 굴린다. 타수 수정치·상성 없음 */
 export function resolveSpillover(game: Game, roll: AttackRoll, rng: Rng = engineRng): { game: Game; lines: { ko: string; en: string }[] } {
+  return withDamageSource(roll.attacker, () => spillover(game, roll, rng))
+}
+function spillover(game: Game, roll: AttackRoll, rng: Rng): { game: Game; lines: { ko: string; en: string }[] } {
   let g = game
   const lines: { ko: string; en: string }[] = []
   if (!roll.template || !roll.weapon) return { game, lines }
