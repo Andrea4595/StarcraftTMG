@@ -1839,3 +1839,93 @@
   padding: 4px 12px;
   font-size: 12px;
 }
+
+/* ───────── 결정 카드: 고를 때마다 같은 틀 ───────── */
+.sim-decision {
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px 12px;
+  margin-bottom: 10px;
+  background: var(--bg, transparent);
+}
+.sim-decision-A { border-top-color: var(--sim-A); }
+.sim-decision-B { border-top-color: var(--sim-B); }
+.sim-decision-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.sim-decision-who {
+  font-weight: 700;
+  font-size: 13px;
+}
+.sim-decision-A .sim-decision-who { color: var(--sim-A); }
+.sim-decision-B .sim-decision-who { color: var(--sim-B); }
+.sim-decision-title {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text-h);
+}
+.sim-decision-hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.sim-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.sim-choice {
+  display: flex;
+  flex-direction: column;
+}
+.sim-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.sim-choice-btn b { font-size: 13.5px; }
+.sim-choice-btn small {
+  font-size: 11.5px;
+  color: var(--text);
+  line-height: 1.35;
+}
+.sim-choice-btn:hover:not(:disabled) { background: var(--sim-ok-bg); }
+.sim-choice.is-on .sim-choice-btn {
+  border-color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+}
+.sim-choice.is-off .sim-choice-btn {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.sim-choice-ability .sim-choice-btn { border-left-color: #a78bfa; }
+.sim-choice-mission .sim-choice-btn { border-left-color: #ca8a04; }
+.sim-choice-reaction .sim-choice-btn { border-left-color: #f472b6; }
+.sim-choice .sim-react-rule {
+  font-size: 11.5px;
+  margin: 2px 2px 0;
+}
+.sim-decision-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}

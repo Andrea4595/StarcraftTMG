@@ -14,7 +14,7 @@ import { addLog, CONTROL_RANGE, getUnit, MARKER_BASE, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
 import { chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
-import type { Game, Side, Unit, UnitMod, WeaponBoost } from './types'
+import type { Game, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
@@ -677,6 +677,55 @@ export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game 
 /* ───────── 토큰 (7.3.1) ───────── */
 
 export const TOKEN_R = 0.6
+
+/** 위치 변환(DISPLACEMENT)을 가진 토큰: 어둠의 떼, 담즙 폭탄, 궤멸충 땅굴, (카드가 주면) 점막 종양 */
+function displaceable(g: Game, t: Token): boolean {
+  if (t.kind === 'darkSwarm' || t.kind === 'bileBomb' || t.kind === 'ravagerBurrow') return true
+  if (t.kind !== 'creepTumor') return false
+  return (g.cards?.[t.side] ?? []).some((c) => c.card.cardAbilities.some((a) => /Creep Tumor tokens have[^.]*DISPLACEMENT/.test(JSON.stringify(a))))
+}
+
+/**
+ * 위치 변환 (DISPLACEMENT): 모형이 이동을 그 토큰과 겹친 채 끝내면, 토큰을 대표 모형과 베이스 접촉하게 옮긴다.
+ * 접촉시킬 수 없으면 가능한 한 가까이. 토큰은 다른 베이스와 겹치지 않는 자리로.
+ */
+export function displaceTokens(g: Game, uid: string): Game {
+  const u = g.units.find((x) => x.uid === uid)
+  if (!u || !u.onField || !u.models.length || !g.tokens?.length) return g
+  const tb = { a: TOKEN_R, b: TOKEN_R }
+  const lead = u.models[0]
+  let tokens = g.tokens
+  let changed = false
+  tokens = tokens.map((t) => {
+    if (!displaceable(g, t) || !u.models.some((m) => baseDist(m, u.base, t, tb) < -1e-3)) return t
+    const free = (p: { x: number; y: number }) =>
+      p.x >= TOKEN_R && p.y >= TOKEN_R && p.x <= g.config.board.w - TOKEN_R && p.y <= g.config.board.h - TOKEN_R &&
+      !g.units.some((o) => o.onField && o.models.some((m) => baseDist(m, o.base, p, tb) < -1e-3)) &&
+      !tokens.some((o) => o !== t && Math.hypot(o.x - p.x, o.y - p.y) < TOKEN_R * 2 - 1e-3)
+    // 원래 자리 쪽 방향부터 돌아가며, 대표 모형에서 조금씩 멀어진다
+    const a0 = Math.atan2(t.y - lead.y, t.x - lead.x)
+    const r0 = Math.max(u.base.a, u.base.b) + TOKEN_R
+    for (let dr = 0; dr <= 6; dr += 0.25)
+      for (let k = 0; k < 24; k++) {
+        const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12)
+        // 타원 베이스는 방향마다 반지름이 달라 접촉 거리까지 줄여 본다
+        let p = { x: lead.x + Math.cos(a) * (r0 + dr), y: lead.y + Math.sin(a) * (r0 + dr) }
+        if (dr === 0) {
+          for (let r = r0; r > TOKEN_R; r -= 0.05) {
+            const q = { x: lead.x + Math.cos(a) * r, y: lead.y + Math.sin(a) * r }
+            if (baseDist(lead, u.base, q, tb) < 0) break
+            p = q
+          }
+        }
+        if (free(p)) {
+          changed = true
+          return { ...t, x: p.x, y: p.y }
+        }
+      }
+    return t
+  })
+  return changed ? { ...g, tokens } : g
+}
 
 function placeToken(game: Game, kind: 'fireWall', u: Unit, within: number): Game {
   const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))

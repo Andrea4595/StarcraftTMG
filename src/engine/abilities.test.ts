@@ -144,3 +144,20 @@ describe('템플릿·소환·토큰·배치 (8.7.6, 11장)', () => {
     expect(Math.hypot(models[0].x - start.x, models[0].y - start.y)).toBeLessThanOrEqual(6 + 1e-6)
   })
 })
+
+describe('위치 변환 (DISPLACEMENT)', () => {
+  it('겹친 채 이동을 끝내면 토큰을 대표 모형과 베이스 접촉하게 옮긴다', async () => {
+    const { baseDist, newGame, placeUnit, TOKEN_R } = await import('.')
+    const { MISSION_CARDS } = await import('../data/scenario')
+    const { marine } = await import('../data/terran/units/marine')
+    const fl = MISSION_CARDS.find((m) => m.id === 'frontlines')!
+    let g = newGame({ board: { w: 36, h: 36 }, markers: [], mission: { id: 'frontlines', name: fl.name, side: fl.sides.standard }, players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } } }, [{ side: 'A', card: marine, models: 1 }])
+    g = { ...g, tokens: [{ kind: 'darkSwarm', side: 'B', x: 10, y: 10 }] }
+    g = placeUnit(g, 'A-Marine', [{ id: 0, x: 10.2, y: 10 }])
+    const t = g.tokens![0]
+    const m = g.units[0].models[0]
+    const d = baseDist(m, g.units[0].base, t, { a: TOKEN_R, b: TOKEN_R })
+    expect(d).toBeGreaterThanOrEqual(-1e-3)
+    expect(d).toBeLessThan(0.1)
+  })
+})

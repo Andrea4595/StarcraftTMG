@@ -2,7 +2,7 @@
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
 import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, inZone, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
-import { bakePassives, controlSupply, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
+import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
@@ -361,7 +361,9 @@ export function placeUnit(game: Game, uid: string, models: Model[]): Game {
   const g = updateUnit(g0, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
   // 잠복한 유닛은 움직이면 잠복이 풀린다 (굴착 발톱: 교전 중이 아닐 때 이동·질주로는 안 풀림)
   const g2 = moved && u.onField ? creepRemoval(g, uid) : g
-  return moved && u.onField ? burrowAfterMove(g2, uid, isEngaged(game, u)) : g2
+  // 위치 변환: 겹친 토큰은 대표 모형 옆으로 옮긴다
+  const g3 = moved ? displaceTokens(g2, uid) : g2
+  return moved && u.onField ? burrowAfterMove(g3, uid, isEngaged(game, u)) : g3
 }
 
 /* ───────── 득점 (8.9) ───────── */

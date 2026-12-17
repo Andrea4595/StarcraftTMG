@@ -273,7 +273,7 @@ export function Board({
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.kind}`}>
             <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
             <text x={cx} y={cy + 0.3} textAnchor="middle">
-              {tr.size}
+              {tr.kind === 'grass' ? t('부쉬', 'Bush') : tr.size}
             </text>
           </g>
         )

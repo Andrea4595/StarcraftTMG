@@ -1,7 +1,7 @@
 /**
  * 지형 (기본 규칙서 7장, 4.6, 11장 용어). 위에서 내려다본 다각형으로 다룬다.
  * - 크기 0·1: 자유롭게 지나가고 올라설 수 있다 (시야는 크기 1이면 막을 수 있음)
- * - 크기 2 이상: 지나갈 수 없다 (접근 지점이 없는 지형은 통과 불가). 풀숲은 크기 2지만 지나갈 수 있고, 지나가면 없어진다
+ * - 크기 2 이상: 지나갈 수 없다 (접근 지점이 없는 지형은 통과 불가). 부쉬(풀숲)는 지나갈 수 있고 시야만 가리며, 지나가면 없어진다
  * - 시야 (7.1): 위에서 본 2D 선. 지형을 지나면 완전 엄폐·직접 엄폐로 막히는지 본다 (7.1.1). 공중 유닛은 완전 엄폐 무시 (7.1.4)
  * 고지대(크기 3 이상 위에 서기)와 접근 지점은 아직 없다: 크기 3 이상 건물은 통과할 수 없는 덩어리다.
  */
@@ -172,6 +172,8 @@ const effSize = (u: Unit, size: (u: Unit) => number) => (flying(u) ? Infinity : 
 
 /** 두 모형 사이 선 하나가 이 지형에 막히는지 (7.1.1) */
 function blocksLine(t: Terrain, a: Unit, am: Model, b: Unit, bm: Model, size: (u: Unit) => number): boolean {
+  // 부쉬 (로스트 템플): 크기와 상관없이 시야만 가린다. 공중 유닛은 위에서 내려다본다
+  if (t.kind === 'grass') return !flying(a) && !flying(b)
   if (t.size < 1) return false
   const sa = effSize(a, size)
   const sb = effSize(b, size)
@@ -242,7 +244,7 @@ function blob(cx: number, cy: number, rx: number, ry: number): Pt[] {
 /**
  * 기본 지형 배치: 판 가운데를 기준으로 점대칭 (양쪽이 공평하게).
  * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3),
- * 보급 상자 2″×2″ (크기 1), 풀숲 약 4″×3″ (크기 2). 진입 경계에서 6″, 마커에서 3″, 다른 지형에서 2″은 비운다.
+ * 보급 상자 2″×2″ (크기 1), 부쉬 약 4″×3″ (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
  */
 export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], seed = 7): Terrain[] {
   const { w, h } = board
@@ -258,10 +260,12 @@ export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], s
   ]
   const rot = (p: Pt): Pt => ({ x: w - p.x, y: h - p.y })
   const all: Terrain[] = []
+  // 통로: 지형 사이, 지형과 판 가장자리 사이는 3″ 이상 비워 모형이 지나갈 수 있게
+  const GAP = 3
   const fits = (poly: Pt[]) =>
-    poly.every((p) => p.x >= 1 && p.x <= w - 1 && p.y >= 6 && p.y <= h - 6) &&
+    poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= 6 && p.y <= h - 6) &&
     markers.every((m) => polyDist(m, poly) > 3) &&
-    all.every((t) => t.poly.every((p) => polyDist(p, poly) > 2) && poly.every((p) => polyDist(p, t.poly) > 2))
+    all.every((t) => t.poly.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, t.poly) > GAP))
   // 판이 작으면 지형도 적게
   const count = Math.max(2, Math.min(shapes.length, Math.floor((w * h) / 300)))
   shapes.slice(0, count).forEach((make, i) => {
