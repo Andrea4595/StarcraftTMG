@@ -1967,21 +1967,21 @@
     flex: 1 1 auto;
     display: flex;
     justify-content: center;
-    top: 150px;
+    top: 72px;
     align-self: flex-start;
   }
 
   .sim-board {
-    max-height: calc(100vh - 170px);
+    max-height: calc(100vh - 90px);
   }
 
   .sim-panel {
     flex: 0 0 440px;
     max-width: 480px;
     position: sticky;
-    top: 150px;
+    top: 72px;
     align-self: flex-start;
-    max-height: calc(100vh - 160px);
+    max-height: calc(100vh - 82px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -1997,9 +1997,9 @@
     display: block;
     flex: 0 0 250px;
     position: sticky;
-    top: 150px;
+    top: 72px;
     align-self: flex-start;
-    max-height: calc(100vh - 160px);
+    max-height: calc(100vh - 82px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -2484,7 +2484,7 @@
 /* 상대가 능력·카드를 쓴 알림 (잠깐 떴다 사라짐) */
 .sim-toasts {
   position: fixed;
-  top: 150px;
+  top: 80px;
   left: 12px;
   z-index: 50;
   display: flex;
@@ -2808,7 +2808,7 @@
   }
   .sim-layout.has-rosters .sim-board {
     /* 결정 창 윗부분이 지도 아래에 보이도록 */
-    max-height: calc(100vh - 400px);
+    max-height: calc(100vh - 320px);
     min-height: 360px;
   }
   .sim-layout.has-rosters .sim-panel {
@@ -2822,8 +2822,8 @@
   }
   .sim-roster-side {
     position: sticky;
-    top: 150px;
-    max-height: calc(100vh - 160px);
+    top: 72px;
+    max-height: calc(100vh - 82px);
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -2876,9 +2876,111 @@
     padding: 0;
   }
 }
+
+/* 상단 한 줄 (사용자 2026-12-18): 제목 · 임무/전장 · 가운데 라운드·단계·승점·보급품 한도 · AI 속도 · 언어 */
+.sim-header.has-center .sim-title {
+  flex: none;
+}
+.sim-header-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.sim-header-left .sim-cardbar-side {
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sim-header-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+.sim-header-center .sim-phasebar {
+  border-bottom: none;
+  padding: 0;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.sim-header .sim-ai-speed {
+  margin-left: 0;
+}
 .sim-supply-chip {
+  font-size: 12px;
+  white-space: nowrap;
   cursor: default;
 }
 .sim-supply-chip b {
   color: var(--text-h);
+  font-size: 14px;
+}
+/* 좁은 화면: 첫 줄은 제목·속도·언어, 둘째 줄 라운드·단계, 셋째 줄 로스터·임무·전장 */
+@media (max-width: 1099px) {
+  .sim-header.has-center {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .sim-header.has-center .sim-title {
+    flex: 1;
+  }
+  .sim-header.has-center .sim-header-center {
+    order: 20;
+    flex-basis: 100%;
+  }
+  .sim-header.has-center .sim-header-left {
+    order: 21;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1599px) {
+  .sim-header.has-center .sim-title {
+    display: none;
+  }
+}
+
+/* 지도 옆 로스터 열: 유닛 칸은 접어 두고 (인구수 표시 + 이름 한 줄), 마우스를 올린 칸만 펼친다 (사용자 2026-12-18) */
+@media (min-width: 1400px) {
+  .sim-roster-side .game-ref-units .game-ref-grid {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .sim-roster-side .game-ref-units .game-ref-grid-btn.game-ref-spawn-bubble {
+    min-height: 0;
+    padding: 6px 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    font-size: 14px;
+    border-radius: 999px;
+  }
+  .sim-roster-side .game-ref-units .game-ref-grid-btn .game-ref-grid-btn-name {
+    order: -1;
+    flex: 1;
+    min-width: 0;
+  }
+  .sim-roster-side .game-ref-units .game-ref-grid-btn .game-ref-grid-btn-stats {
+    display: none;
+  }
+  .sim-roster-side .game-ref-units .game-ref-grid-btn:hover,
+  .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: 8px;
+    gap: 6px;
+  }
+  .sim-roster-side .game-ref-units .game-ref-grid-btn:hover .game-ref-grid-btn-name,
+  .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible .game-ref-grid-btn-name {
+    order: 0;
+  }
+  .sim-roster-side .game-ref-units .game-ref-grid-btn:hover .game-ref-grid-btn-stats,
+  .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible .game-ref-grid-btn-stats {
+    display: grid;
+  }
 }
