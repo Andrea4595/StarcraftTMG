@@ -2,7 +2,7 @@
 import { creepSpeedBonus } from './zerg'
 import { voidPrisonSlow } from './protoss'
 import { cardSpeedBonus } from './cards'
-import { engageable, overlapsTerrain, pathClear } from './terrain'
+import { engageable, overlapsTerrain, pathClear, standOn } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, type Base } from './shape'
@@ -347,6 +347,8 @@ function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed:
     placed.every((p) => baseDist(p, unit.base, m, unit.base) >= -CONTACT) &&
     others.every((o) => o.models.every((n) => baseDist(m, unit.base, n, o.base) >= -CONTACT)) &&
     withinCohesion(unit, newLead, m) &&
+    // 지형 위에 걸치거나 대표 모형과 다른 높이(지붕/지면)에 놓을 수 없다
+    (isFlying(unit) || (!overlapsTerrain(game, unit, m) && standOn(game, m) === standOn(game, newLead))) &&
     others.every((o) => o.side === unit.side || isTarget(o) || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE))
   /** 베이스가 닿는 자리를 방향마다 찾는다 (원형·타원형 모두) */
   const contactSpots = (n: Model, nb: Base, steps: number): Model[] => {
@@ -429,6 +431,8 @@ export function checkPileInLead(game: Game, unit: Unit, to: Model): PlacementChe
   const gap = (m: Model) => Math.min(...engaged.flatMap((e) => e.models.map((n) => baseDist(m, unit.base, n, e.base))))
   const blocker = pathBlocker(game, unit, from, to)
   if (blocker) return blocker
+  if (!isFlying(unit) && (overlapsTerrain(game, unit, to) || standOn(game, to) !== standOn(game, from) || !pathClear(game, unit, from, to)))
+    return { ok: false, ko: '대열 정비로 지형을 넘거나 지형 위에 설 수 없어요.', en: 'Pile-in cannot cross or end on terrain.' }
   if (gap(to) >= gap(from) - EPS) return { ok: false, ko: '대표 모형은 교전 중인 적에게 전보다 가까워져야 해요.', en: 'The leading model must end closer to the enemy it is engaged with.' }
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o)) continue
