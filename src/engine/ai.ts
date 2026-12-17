@@ -33,7 +33,7 @@ import { cardPressure } from './reactions'
 import { alongRoute, pathClear, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { activeOptions, effectiveWeapon, hasStatus, type ActiveOption } from './abilities'
+import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
@@ -401,7 +401,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         for (const e of enemies) {
           if (chargeProblem(game, unit, e)) continue
           const need = chargeNeed(game, unit, e, speedOf(unit, game) + 6)
-          const p = pAtLeast(Math.ceil(need - speedOf(unit, game) - 1e-6))
+          const p1 = pAtLeast(Math.ceil(need - speedOf(unit, game) - 1e-6))
+          // 돌진·대사촉진: 2D6 중 높은 값
+          const p = hasAbility(unit, 'Charge') || hasFlag(unit, 'Metabolic Boost') ? 1 - (1 - p1) ** 2 : p1
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
           const dmg = expectedMeleeIfEngaged(unit, e, melee, game)
           const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1)

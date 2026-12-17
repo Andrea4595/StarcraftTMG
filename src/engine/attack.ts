@@ -521,7 +521,9 @@ export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rn
   const target = getUnit(game, targetId)
   const first = d6(rng)
   // 대사촉진: 2D6 중 높은 값, 도약: 돌격 거리 +2
-  const extraDie = hasFlag(unit, 'Metabolic Boost') ? d6(rng) : undefined
+  // 돌진(광전사·법무관 경비대 지속 능력)도 2D6 중 높은 값
+  const charger = hasAbility(unit, 'Charge')
+  const extraDie = hasFlag(unit, 'Metabolic Boost') || charger ? d6(rng) : undefined
   const die = Math.max(first, extraDie ?? 0)
   const bonus = hasFlag(unit, 'Leap') ? 2 : 0
   const spd = speedOf(unit, game)
@@ -529,7 +531,7 @@ export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rn
   const need = chargeNeed(game, unit, target, spd + 6 + bonus)
   const models = distance + 1e-6 >= need ? chargePlacement(game, unit, target, distance) : null
   const notes = [
-    ...(extraDie !== undefined ? [{ ko: `대사촉진: 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Metabolic Boost: higher of 2D6 (${first}, ${extraDie})` }] : []),
+    ...(extraDie !== undefined ? [charger && !hasFlag(unit, 'Metabolic Boost') ? { ko: `돌진: 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Charge: higher of 2D6 (${first}, ${extraDie})` } : { ko: `대사촉진: 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Metabolic Boost: higher of 2D6 (${first}, ${extraDie})` }] : []),
     ...(bonus ? [{ ko: '도약: 돌격 거리 +2', en: 'Leap: +2 Charge Distance' }] : []),
   ]
   return { unit: unitId, target: targetId, die: first, distance, need, success: !!models, models, extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
