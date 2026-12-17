@@ -1,0 +1,142 @@
+/**
+ * 화면 없는 자동 대전: 두 로스터와 임무·전개 카드로 AI 대 AI 한 판을 시드대로 돌리고 BattleTrace로 남긴다.
+ * 같은 시드로 진영(청·적)을 바꿔 한 번 더 돌려 자리 유불리를 줄인다.
+ */
+import type { Roster } from '../types'
+import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
+import { defaultTerrain, newGame, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
+import { RACE_DATA, supported } from '../simulator/races'
+import { importRoster } from '../simulator/rosterImport'
+import type { BattleTrace, TraceDecision, TraceMarkerRound } from './trace'
+import { traceUnit } from './fromRecord'
+
+export interface Matchup {
+  rosters: Record<Side, Roster>
+  missionId: string
+  /** 전개 카드 id (BATTLEFIELD_CARDS) */
+  deploymentId: string
+  scale: EngagementScale
+  terrain?: boolean
+}
+
+export function matchupConfig(m: Matchup): GameConfig {
+  const mission = MISSION_CARDS.find((x) => x.id === m.missionId)!
+  const dep = BATTLEFIELD_CARDS.find((x) => x.id === m.deploymentId)!
+  const side = dep.sides[m.scale]
+  const board = { w: side.width, h: side.height }
+  const markers = side.markers.map(([n, x, y]) => ({ n, x, y }))
+  const race = (r: Roster) => RACE_DATA.find((x) => x.id === r.raceId)!
+  return {
+    board,
+    markers,
+    terrain: m.terrain === false ? undefined : defaultTerrain(board, markers),
+    zones: side.zones.map((z) => ({ side: z.color === 'red' ? ('B' as const) : ('A' as const), poly: z.points })),
+    deployment: { id: `deploy:${dep.id}`, name: side.name },
+    mission: { id: mission.id, name: mission.name, side: mission.sides[m.scale] },
+    players: { A: { name: race(m.rosters.A).id, race: race(m.rosters.A).race }, B: { name: race(m.rosters.B).id, race: race(m.rosters.B).race } },
+  }
+}
+
+/** 로스터 항목마다 광물 비용 (importRoster와 같은 순서·같은 거름) */
+function entryCosts(r: Roster): number[] {
+  const race = RACE_DATA.find((x) => x.id === r.raceId)!
+  return r.units.flatMap((e) => {
+    const card = findUnit(race, e.unitId)
+    return card && card.squad[e.squadTierIndex] && supported(card) ? [unitEntryMineralCost(card, e)] : []
+  })
+}
+
+export const swapSides = (m: Matchup): Matchup => ({ ...m, rosters: { A: m.rosters.B, B: m.rosters.A } })
+
+export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void } = {}): Promise<BattleTrace> {
+  const setups: UnitSetup[] = []
+  const costs: number[] = []
+  const cards: Partial<Record<Side, NonNullable<ReturnType<typeof importRoster>>['cards']>> = {}
+  for (const side of ['A', 'B'] as Side[]) {
+    const imp = importRoster(m.rosters[side], side)
+    if (!imp) throw new Error(`bad roster ${side}`)
+    setups.push(...imp.units)
+    costs.push(...entryCosts(m.rosters[side]))
+    cards[side] = imp.cards
+  }
+  const prev = setEngineRng(seeded(seed))
+  try {
+    const g0 = newGame(matchupConfig(m), setups, cards)
+    const units = g0.units.map((u, i) => {
+      const base = traceUnit(u.uid, u.side, u.card, u.models.length)
+      return { ...base, cost: costs[i] ?? base.cost }
+    })
+    const attacks: AttackEvent[] = []
+    const decisions: TraceDecision[] = []
+    const markers: TraceMarkerRound[] = []
+    const deployed = new Set<string>()
+    let logged = 0
+    const seen = (g: Game) => {
+      if (opts.log) {
+        for (const l of g.log.slice(logged)) opts.log(`R${g.round} ${g.phase} ${l.side ?? "-"} ${l.en}`)
+        logged = g.log.length
+      }
+      for (const u of g.units) if (u.onField) deployed.add(u.uid)
+      if (g.phase === 'control' && !markers.some((x) => x.round === g.round))
+        for (const r of resolveMarkers(g)) markers.push({ round: g.round, n: r.n, after: r.after, units: r.contest.map((c) => c.unit.uid) })
+    }
+    const end = await playGame(
+      {
+        onGame: (g) => {
+          seen(g)
+          opts.onGame?.(g)
+        },
+        onAttack: (e) => {
+          opts.log?.(`  · attack ${e.attacker} → ${e.target} ${e.weapon ?? e.kind}: ${e.damage} dmg, ${e.removed} removed`)
+          attacks.push(e)
+        },
+        onDecision: (g, side, plan, options) => {
+          opts.log?.(`  · decide ${side}: ${plan.kind} ${JSON.stringify((plan as { unit?: string }).unit ?? (plan as { option?: { id: string } }).option?.id ?? '')} (${options.length} options)`)
+          const p = plan as { kind: string; unit?: string; target?: string; weapon?: { id: string }; option?: { unit: string; ability: { id: string } } }
+          decisions.push({
+            round: g.round,
+            phase: g.phase,
+            side,
+            kind: p.kind,
+            unit: p.unit ?? p.option?.unit,
+            target: p.target,
+            weapon: p.weapon?.id,
+            ability: p.option?.ability.id,
+            offered: options.filter((o) => o.plan.kind === 'ability' && o.weight > 0).map((o) => {
+              const op = (o.plan as { option: { unit: string; ability: { id: string } } }).option
+              return `${op.unit}:${op.ability.id}`
+            }),
+          })
+        },
+      },
+      g0,
+      opts.maxSteps,
+    )
+    seen(end)
+    const vp = end.vp
+    return {
+      id,
+      seed,
+      missionId: m.missionId,
+      deploymentId: m.deploymentId,
+      races: { A: m.rosters.A.raceId ?? '', B: m.rosters.B.raceId ?? '' },
+      labels: { A: m.rosters.A.name, B: m.rosters.B.name },
+      units,
+      attacks: attacks.map((a) => ({ round: a.round, phase: a.phase, kind: a.kind, attacker: a.attacker, target: a.target, weapon: a.weapon, damage: a.damage, removed: a.removed })),
+      decisions,
+      end: units.map((u) => {
+        const e = end.units.find((x) => x.uid === u.uid)
+        return { uid: u.uid, models: e?.models.length ?? 0, onField: !!e?.onField, deployed: deployed.has(u.uid) }
+      }),
+      markers,
+      vp,
+      vpLog: end.vpLog?.map((v) => ({ round: v.round, side: v.side, vp: v.vp, en: v.en })),
+      winner: vp.A === vp.B ? null : vp.A > vp.B ? 'A' : 'B',
+      rounds: end.round,
+      finished: end.phase === 'gameOver',
+    }
+  } finally {
+    setEngineRng(prev)
+  }
+}

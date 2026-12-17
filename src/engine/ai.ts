@@ -20,13 +20,14 @@ import {
   entryEdges,
   nearestOnSeg,
   formation,
+  forwardFormation,
   isEngaged,
   isFlying,
   speedOf,
   translate,
   unitDist,
 } from './geometry'
-import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, weaponsFor, type DeployRoute } from './game'
+import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasStatus, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
@@ -148,6 +149,28 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
   return s
 }
 
+/**
+ * 앞으로 뻗는 이동: 목표에 가장 가까운 모형을 대표로 속도만큼 보내고, 나머지는 그 앞쪽 대형 끝에 놓는다.
+ * 대형을 통째로 옮기는 것보다 대형 거리만큼 더 나아가고, 다음 이동도 앞줄에서 시작한다.
+ */
+function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
+  if (unit.models.length < 2) return null
+  const proj = (m: Model) => -Math.hypot(target.x - m.x, target.y - m.y)
+  const front = [...unit.models].sort((a, b) => proj(b) - proj(a))[0]
+  const d = Math.hypot(target.x - front.x, target.y - front.y)
+  if (d < 0.01) return null
+  const ux = (target.x - front.x) / d
+  const uy = (target.y - front.y) / d
+  const led: Unit = { ...unit, models: [front, ...unit.models.filter((m) => m.id !== front.id)] }
+  for (let s = Math.min(max, d); s > 0.2; s -= 0.25) {
+    const lead: Model = { ...front, x: front.x + ux * s, y: front.y + uy * s }
+    if (travel(game, led, front, lead) > max + 1e-6) continue
+    const models = forwardFormation(game, led, lead, { x: ux, y: uy })
+    if (models && checkPlacement(game, led, models).ok) return models
+  }
+  return null
+}
+
 function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   const lead = unit.models[0]
   const d = Math.hypot(target.x - lead.x, target.y - lead.y)
@@ -178,14 +201,25 @@ function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
   return out
 }
 
+/** 목표 쪽으로 대형 앞줄이 얼마나 가까워졌는지 (인치) */
+function progress(before: Model[], after: Model[], dest: { x: number; y: number }): number {
+  const near = (ms: Model[]) => Math.min(...ms.map((m) => Math.hypot(dest.x - m.x, dest.y - m.y)))
+  return near(before) - near(after)
+}
+
 function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
   const now = positionScore(game, unit, unit.models)
   const out: AiOption[] = []
   for (const dest of destinations(game, unit)) {
-    const models = towards(game, unit, dest, speedOf(unit, game))
-    if (!models) continue
-    const gain = positionScore(game, unit, models) - now
-    if (gain > 0.05) out.push({ plan: { kind, unit: unit.uid, models }, weight: gain })
+    // 대형을 통째로 옮기기와 앞으로 뻗기 중 자리 점수가 나은 쪽
+    let best: { models: Model[]; gain: number } | null = null
+    for (const models of [towards(game, unit, dest, speedOf(unit, game)), advanceTowards(game, unit, dest, speedOf(unit, game))]) {
+      if (!models) continue
+      // 앞으로 나간 만큼 조금 더 쳐준다 (다음 이동·돌격이 앞에서 시작)
+      const gain = positionScore(game, unit, models) - now + 0.1 * Math.max(0, progress(unit.models, models, dest))
+      if (!best || gain > best.gain) best = { models, gain }
+    }
+    if (best && best.gain > 0.05) out.push({ plan: { kind, unit: unit.uid, models: best.models }, weight: best.gain })
   }
   return out
 }

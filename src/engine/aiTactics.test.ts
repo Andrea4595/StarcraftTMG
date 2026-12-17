@@ -36,3 +36,26 @@ describe('AI 운용', () => {
     expect(charge).toBeLessThan((shootLing + shootRoach) * 0.1)
   })
 })
+
+describe('대형 배치', () => {
+  it('이동할 때 맨 앞 모형을 대표로 속도만큼 보내고, 나머지는 진출 방향 끝에 둔다', () => {
+    let g = newGame(
+      { board: { w: 54, h: 36 }, markers: [{ n: 5, x: 27, y: 4 }], mission: { id: 'frontlines', name: card.name, side: card.sides.standard }, players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } } },
+      [{ side: 'A', card: marine, models: 6 }, { side: 'B', card: zergling, models: 6 }],
+    )
+    g = place(g, 'A-Marine', 22, 32)
+    g = place(g, 'B-Zergling', 5, 3)
+    g = { ...g, phase: 'movement', turn: 'A' }
+    const before = Math.min(...getUnit(g, 'A-Marine').models.map((m) => m.y))
+    const moves = aiOptions(g, 'A').filter((o) => o.plan.kind === 'move')
+    const best = Math.max(...moves.map((o) => (o.plan.kind === 'move' ? before - Math.min(...o.plan.models.map((m) => m.y)) : 0)))
+    // 속도 4″ + 대형 거리 일부만큼 더 나아간다
+    expect(best).toBeGreaterThan(5.5)
+    const mv = moves.find((o) => o.plan.kind === 'move' && before - Math.min(...o.plan.models.map((m) => m.y)) === best)!
+    if (mv.plan.kind !== 'move') throw new Error()
+    // 대표 모형(첫 모형)은 속도 이하로
+    const lead = mv.plan.models[0]
+    const from = getUnit(g, 'A-Marine').models.find((m) => m.id === lead.id)!
+    expect(Math.hypot(lead.x - from.x, lead.y - from.y)).toBeLessThanOrEqual(4 + 1e-6)
+  })
+})
