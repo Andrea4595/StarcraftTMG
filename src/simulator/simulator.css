@@ -224,10 +224,10 @@
   fill: #713f12;
 }
 
-/* 마커 친화도 색 (9.2.1): 적색 = B, 청색 = A. 플레이어 색(종족 색)을 따른다. 중립은 어느 종족 색과도 겹치지 않게 회색 */
+/* 마커 친화도 색 (9.2.1): 적색 = B, 청색 = A. 플레이어 색(종족 색)을 따른다. 중립(5번)은 초록 (사용자) */
 .sim-marker-neutral {
-  fill: #e5e7eb;
-  stroke: #6b7280;
+  fill: #22c55e;
+  stroke: #15803d;
 }
 
 .sim-marker-red {
@@ -241,7 +241,10 @@
 }
 
 .sim-marker-label-neutral {
-  fill: #374151;
+  fill: #052e16;
+}
+.sim-preview-marker-label {
+  font-size: 1.1px;
 }
 
 .sim-marker-label-red,
@@ -1008,8 +1011,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #e5e7eb;
-  color: #374151;
+  background: #22c55e;
+  color: #052e16;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -2575,44 +2578,8 @@
   max-height: 46vh;
 }
 .sim-preview-table {
-  fill: #20281f;
   stroke: var(--border);
   stroke-width: 0.2;
-}
-.sim-preview-zone-A {
-  fill: rgba(59, 130, 246, 0.28);
-}
-.sim-preview-zone-B {
-  fill: rgba(239, 68, 68, 0.28);
-}
-.sim-preview-t polygon {
-  fill: #6b7280;
-  stroke: rgba(0, 0, 0, 0.5);
-  stroke-width: 0.12;
-}
-.sim-preview-t.is-high polygon {
-  fill: #8f9c6a;
-}
-.sim-preview-t-crates polygon {
-  fill: #a16207;
-}
-.sim-preview-t-rock polygon {
-  fill: #6f675b;
-}
-.sim-preview-t-barricade polygon {
-  fill: #9ca3af;
-  opacity: 0.6;
-}
-.sim-preview-t-grass polygon {
-  fill: #22c55e;
-}
-.sim-preview-access {
-  fill: #facc15;
-}
-.sim-preview-marker {
-  fill: #ca8a04;
-  stroke: #fff;
-  stroke-width: 0.15;
 }
 .sim-preview-side {
   order: -1;
@@ -2669,31 +2636,31 @@
 }
 
 /* 지형 테마: 판 색과 테마 지형 (terrain.ts TERRAIN_THEMES) */
-.sim-board.sim-theme-koprulu {
+.sim-theme-koprulu {
   --sim-field: #efe6dc;
   --sim-grid: #e3d6c7;
   /* 도로: 점선·투명도 없이 바탕과 비슷한 색 (사용자 2026-12-18) */
   --sim-road: #e4d9cc;
 }
-.sim-board.sim-theme-aiur {
+.sim-theme-aiur {
   --sim-field: #e7efe2;
   --sim-grid: #d6e3cf;
 }
-.sim-board.sim-theme-refinery {
+.sim-theme-refinery {
   --sim-field: #e9ebee;
   --sim-grid: #d6dae0;
 }
 @media (prefers-color-scheme: dark) {
-  .sim-board.sim-theme-koprulu {
+  .sim-theme-koprulu {
     --sim-field: #1d1814;
     --sim-grid: #2a221b;
     --sim-road: #2a241f;
   }
-  .sim-board.sim-theme-aiur {
+  .sim-theme-aiur {
     --sim-field: #121a14;
     --sim-grid: #1b261d;
   }
-  .sim-board.sim-theme-refinery {
+  .sim-theme-refinery {
     --sim-field: #15171b;
     --sim-grid: #22262d;
   }
@@ -2710,15 +2677,6 @@
   fill: #8a6f5a;
   stroke: #c4a58c;
   stroke-dasharray: 0.25 0.15;
-}
-.sim-preview-t-ruin polygon {
-  fill: #7c6450;
-}
-.sim-preview-t-rubble polygon {
-  fill: #b08968;
-}
-.sim-preview-road {
-  fill: #2a332a;
 }
 .sim-setup-theme {
   display: flex;
