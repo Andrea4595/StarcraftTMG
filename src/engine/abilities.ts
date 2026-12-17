@@ -308,7 +308,7 @@ export interface ActiveOption {
   /** 이 효과로 약화를 받은 유닛 (반응 '회복' 시점) */
   debuffs?: string
   /** 쓴 뒤 배치(PLACE X): 화면이 자리를 고르게 한다. toward가 있으면 그 적 쪽으로 곧장 */
-  place?: { unit: string; range: number; toward?: string }
+  place?: { unit: string; range: number; toward?: string; at?: { x: number; y: number } }
   /** 쓰면 활성화가 끝난다 */
   ends?: boolean
   /** 카드에 적힌 능력이면 그 카드 (쓰면 소모) */

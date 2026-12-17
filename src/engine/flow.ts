@@ -6,7 +6,7 @@
 import type { WeaponProfile } from '../types'
 import { aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { universalCarrier } from './cards'
-import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
+import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
 import {
   addLog,
@@ -317,8 +317,9 @@ export async function activateAbility(h: FlowHooks, g0: Game, o: ActiveOption, a
   let next = applyActive(beginActivation(g0, o.unit), o)
   let needsPlace = false
   if (o.place) {
-    if (autoPlace || o.place.toward) {
-      const models = aiPlaceTarget(next, o.place.unit, o.place.range, o.place.toward)
+    if (autoPlace || o.place.toward || o.place.at) {
+      // 자동 상대가 고른 자리가 있으면 그리로 (bestPlace), 없으면 가장 가까운 적 쪽
+      const models = o.place.at && !o.place.toward ? (placeTo(next, o.place.unit, o.place.at.x, o.place.at.y, o.place.range) ?? aiPlaceTarget(next, o.place.unit, o.place.range)) : aiPlaceTarget(next, o.place.unit, o.place.range, o.place.toward)
       if (models) next = await afterPlace(h, placeUnit(next, o.place.unit, models), o.place.unit)
     } else needsPlace = true
   }
