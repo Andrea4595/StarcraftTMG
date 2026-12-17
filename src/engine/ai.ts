@@ -27,6 +27,7 @@ import {
   translate,
   unitDist,
 } from './geometry'
+import { forceFieldBlocks } from './protoss'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { activeOptions, effectiveWeapon, hasStatus, type ActiveOption } from './abilities'
@@ -164,7 +165,7 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
   const led: Unit = { ...unit, models: [front, ...unit.models.filter((m) => m.id !== front.id)] }
   for (let s = Math.min(max, d); s > 0.2; s -= 0.5) {
     const lead: Model = { ...front, x: front.x + ux * s, y: front.y + uy * s }
-    if (travel(game, led, front, lead) > max + 1e-6) continue
+    if (travel(game, led, front, lead) > max + 1e-6 || forceFieldBlocks(game, led, front, lead)) continue
     const models = forwardFormation(game, led, lead, { x: ux, y: uy })
     if (models && checkPlacement(game, led, models).ok) return models
   }
@@ -178,6 +179,8 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
   for (let s = Math.min(max, d); s > 0.2; s -= 0.25) {
     const { dx, dy } = clampMove(unit, lead.x + ((target.x - lead.x) / d) * s, lead.y + ((target.y - lead.y) / d) * s, max)
     const models = translate(unit, dx, dy)
+    // 지형은 돌아가야 하고 (8.5.3), 크기 2 이하는 역장을 못 지난다
+    if (travel(game, unit, lead, models[0]) > max + 1e-6 || forceFieldBlocks(game, unit, lead, models[0])) continue
     if (checkPlacement(game, unit, models).ok) return models
   }
   return null

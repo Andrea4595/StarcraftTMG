@@ -8,6 +8,7 @@ import { alive, CONTACT, ENGAGE, isFlying } from './geometry'
 import { baseDist, boundR, extent, isRound, maxTravel, type Base } from './shape'
 import type { Game, Model, Unit } from './types'
 import { overlapsTerrain } from './terrain'
+import { sizeOf, TOKEN_R } from './abilities'
 
 /** 경로 격자 간격(인치) */
 const STEP = 0.2
@@ -53,7 +54,13 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
   // 감싸는 원끼리 이미 떨어져 있으면 정확한 거리를 재지 않는다 (타원 거리 계산이 비싸다)
   const R0 = boundR(base)
   const apart = (m: Model, n: Model, nb: Base, d: number) => Math.hypot(m.x - n.x, m.y - n.y) - R0 - boundR(nb) >= d || baseDist(m, base, n, nb) >= d
-  const clear = (m: Model) => onBoard(m) && (isFlying(unit) || !overlapsTerrain(game, unit, m)) && block.every((o) => o.models.every((n) => apart(m, n, o.base, -CONTACT / 2)))
+  // 역장: 크기 2 이하 지상 유닛은 지나갈 수 없다 (protoss.ts forceFieldBlocks와 같은 기준)
+  const fields = isFlying(unit) || sizeOf(unit) >= 3 ? [] : (game.tokens ?? []).filter((t) => t.kind === 'forceField')
+  const clear = (m: Model) =>
+    onBoard(m) &&
+    (isFlying(unit) || !overlapsTerrain(game, unit, m)) &&
+    block.every((o) => o.models.every((n) => apart(m, n, o.base, -CONTACT / 2))) &&
+    fields.every((t) => Math.hypot(m.x - t.x, m.y - t.y) >= base.a + TOKEN_R)
   const targetGap = (m: Model) => {
     let best = Infinity
     for (const n of target.models) if (Math.hypot(m.x - n.x, m.y - n.y) - R0 - boundR(target.base) < best) best = Math.min(best, baseDist(m, base, n, target.base))
