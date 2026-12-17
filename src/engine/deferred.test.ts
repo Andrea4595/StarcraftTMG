@@ -316,4 +316,13 @@ describe('프로토스 미뤄 둔 능력', () => {
     expect(g2.turn).toBe('A')
     expect(reactionOptions({ ...g2, cards: g.cards }, 'A', { kind: 'roundStart' }).some((x) => x.ability.id === 'Terran Tenacity')).toBe(false)
   })
+
+  it('테란의 끈기: 이미 내가 선공이면 묻지 않는다', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 2 },
+      { side: 'B', card: zergling, models: 2 },
+    ], [], { A: [terranArmedForces] })
+    g = { ...g, phase: 'movement', passed: [], firstPlayer: 'A', turn: 'A' }
+    expect(reactionOptions(g, 'A', { kind: 'roundStart' }).some((x) => x.ability.id === 'Terran Tenacity')).toBe(false)
+  })
 })
