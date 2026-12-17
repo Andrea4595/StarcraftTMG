@@ -4,7 +4,7 @@ import type { Base } from './shape'
  * 단위는 모두 인치. 좌표는 판 왼쪽 위가 (0,0)이며, A의 진입 경계는 아래쪽(y = 판 높이),
  * B의 진입 경계는 위쪽(y = 0)이다.
  */
-import type { Race, Rule, TacticalCard, UnitCard, WeaponProfile } from '../types'
+import type { Keyword, Race, Rule, SurgeType, TacticalCard, UnitCard, WeaponProfile } from '../types'
 import type { MissionSide } from '../data/scenario'
 
 export type Side = 'A' | 'B'
@@ -49,11 +49,36 @@ export interface Unit {
   mods?: UnitMod[]
   /** 이번 라운드에 쓴 반응형 능력 id (이름별 라운드당 1회, 10.4) */
   reactionsUsed?: string[]
+  /** 이번 라운드에 쓴 활성 능력 id (10.2) */
+  activesUsed?: string[]
+  /** 게임당 한 번 능력처럼 게임 내내 남는 기록 */
+  gameUsed?: string[]
+  /** 상태 (11장): STATIONARY, SIEGE MODE, HIDDEN, BURROWED … */
+  statuses?: string[]
+  /** 무기 강화 (라운드 종료까지, 또는 첫 무기만) */
+  boosts?: WeaponBoost[]
+  /** 라운드 종료까지의 표시 (전투 방패, 표적 고정 대상 등) */
+  flags?: string[]
+}
+
+/** 무기에 붙는 변화 */
+export interface WeaponBoost {
+  name: Rule
+  /** 대상 무기: all, melee(근접 전부), ranged, 또는 무기 id 목록 */
+  weapons: 'all' | 'melee' | 'ranged' | string[]
+  keyword?: Keyword
+  dmg?: number
+  sDie?: string
+  surge?: SurgeType[]
+  /** 이 대상 유닛을 노릴 때만 */
+  vs?: string
+  /** 첫 무기 한 번만 */
+  once?: boolean
 }
 
 export interface UnitMod {
-  /** spd: 속도, hit: 원거리 무기 명중, arm: 방어 */
-  stat: 'spd' | 'hit' | 'arm'
+  /** spd: 속도, hit: 원거리 무기 명중, arm: 방어, rng: 원거리 무기 사거리 */
+  stat: 'spd' | 'hit' | 'arm' | 'rng'
   x: number
   debuff: boolean
   name: Rule
@@ -134,6 +159,15 @@ export interface Game {
   actSeq?: number
   /** 각 쪽이 마지막으로 반응한 활성화 번호 */
   reactedAt?: Partial<Record<Side, number>>
+  /** 나중에 터지는 효과 (추적 미사일: 공세 단계 종료 시) */
+  delayed?: DelayedEffect[]
+}
+
+export interface DelayedEffect {
+  at: 'assaultEnd' | 'roundEnd'
+  kind: 'seekerMissile'
+  source: string
+  target: string
 }
 
 export interface VpLogEntry {
@@ -211,6 +245,16 @@ export interface AttackRoll {
   toughIdx?: number[]
   /** 반응으로 줄인 피해 */
   reduced?: number
+  /** 능력 반영 전 무기 (다시 계산할 때 쓴다) */
+  baseWeapon?: WeaponProfile
+  /** 정밀(X)로 명중이 된 주사위 위치 */
+  precisionIdx?: number[]
+  /** 정지 사격(X)으로 더한 주사위 */
+  lockedIn?: number
+  /** 템플릿 공격: 덮인 모형 수 */
+  template?: { kind: 'BT' | 'FT'; covered: number }
+  /** 능력·상태가 바꾼 것 (주사위 화면 안내) */
+  notes?: Rule[]
 }
 
 export interface ChargeRoll {

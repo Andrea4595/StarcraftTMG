@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { marine } from '../data/terran/units/marine'
+import { marauder } from '../data/terran/units/marauder'
+import { siegeTank } from '../data/terran/units/siegeTank'
+import { specOpsMarauder } from '../data/terran/units/specOpsMarauder'
+import { zergling } from '../data/zerg/units/zergling'
+import { roach } from '../data/zerg/units/roach'
+import { engineeringBay } from '../data/terran/tactical/engineeringBay'
+import { academy } from '../data/terran/tactical/academy'
+import { raynorsRaiders } from '../data/terran/tactical/raynorsRaiders'
+import { MISSION_CARDS } from '../data/scenario'
+import {
+  activeOptions,
+  afterAction,
+  applyActive,
+  formation,
+  getUnit,
+  hasStatus,
+  newGame,
+  placeUnit,
+  rangedTargetProblem,
+  rollAttack,
+  speedOf,
+  weaponsFor,
+  type Game,
+  type GameConfig,
+} from '.'
+
+const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
+const config: GameConfig = {
+  board: { w: 24, h: 24 },
+  markers: [{ n: 5, x: 12, y: 12 }],
+  mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
+  players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
+}
+
+function game(): Game {
+  let g = newGame(
+    config,
+    [
+      { side: 'A', card: marine, models: 5 },
+      { side: 'A', card: marauder, models: 2, upgrades: [{ ability: marauder.upgrades.find((u) => u.ability.id === 'Kinetic Foam')!.ability }] },
+      { side: 'A', card: siegeTank, models: 1, upgrades: [{ ability: siegeTank.upgrades.find((u) => u.ability.id === 'Mode Transformation')!.ability }] },
+      { side: 'A', card: specOpsMarauder, models: 1 },
+      { side: 'B', card: zergling, models: 6 },
+      { side: 'B', card: roach, models: 2 },
+    ],
+    { A: [raynorsRaiders, engineeringBay, academy] },
+  )
+  const put = (uid: string, x: number, y: number) => {
+    g = placeUnit(g, uid, formation(getUnit(g, uid), x, y, g.config.board))
+  }
+  put('A-Marine', 6, 20)
+  put('A-Marauder', 18, 20)
+  put('A-Siege Tank', 12, 22)
+  put('A-Spec Ops Marauder (Marauder)', 2, 22)
+  put('B-Zergling', 6, 10)
+  put('B-Roach', 18, 4)
+  return { ...g, phase: 'movement', turn: 'A' }
+}
+
+describe('특수 능력 (10장, 11장)', () => {
+  it('키네틱 폼: 체력 +1', () => {
+    expect(getUnit(game(), 'A-Marauder').card.stat.hp).toBe(marauder.stat.hp + 1)
+  })
+  it('전투 자극제: 비살상 피해 2, 속도 +3, 소총과 근접 무기에 정밀(3)', () => {
+    const g = game()
+    const stim = activeOptions(g, 'A-Marine').find((o) => o.ability.id === 'Stimpack')!
+    const before = speedOf(getUnit(g, 'A-Marine'))
+    const g2 = applyActive(g, stim)
+    const m = getUnit(g2, 'A-Marine')
+    expect(m.damage).toBe(2)
+    expect(m.models).toHaveLength(5)
+    expect(speedOf(m)).toBe(before + 3)
+    expect(m.boosts![0].weapons).toContain('C-14 Rifle')
+    // 같은 라운드에 다시 못 쓴다
+    expect(activeOptions(g2, 'A-Marine').some((o) => o.ability.id === 'Stimpack')).toBe(false)
+    // 정밀: 모두 1이 나와도 3개는 명중
+    const r = rollAttack({ ...g2, phase: 'assault' }, 'A-Marine', 'B-Zergling', weaponsFor(m, 'Assault')[0], 'ranged', () => 0.01)
+    expect(r.precisionIdx).toHaveLength(3)
+    expect(r.hits).toBe(3)
+  })
+  it('공성 모드: 공성 무기만 쓰고, 정지 상태는 움직이면 잃는다', () => {
+    let g = game()
+    expect(hasStatus(getUnit(g, 'A-Marine'), 'STATIONARY')).toBe(false) // 놓였으니 움직였다
+    const mode = activeOptions(g, 'A-Siege Tank').find((o) => o.ability.id === 'Mode Transformation')!
+    g = applyActive(g, mode)
+    const tank = getUnit(g, 'A-Siege Tank')
+    expect(hasStatus(tank, 'SIEGE MODE')).toBe(true)
+    expect(weaponsFor(tank, 'Assault').map((w) => w.id)).toEqual(['Shock Cannon'])
+  })
+  it('특수작전 장갑: 은신은 다음 행동까지, 4″ 밖에서는 노릴 수 없다', () => {
+    let g = game()
+    const opt = activeOptions(g, 'A-Spec Ops Marauder (Marauder)').find((o) => o.ability.id === 'Spec Ops Armour')!
+    g = applyActive(g, opt)
+    g = afterAction(g, 'A-Spec Ops Marauder (Marauder)')
+    expect(hasStatus(getUnit(g, 'A-Spec Ops Marauder (Marauder)'), 'HIDDEN')).toBe(true)
+    const roach = getUnit(g, 'B-Roach')
+    const w = weaponsFor(roach, 'Assault')[0]
+    const p = rangedTargetProblem({ ...g, phase: 'assault' }, roach, getUnit(g, 'A-Spec Ops Marauder (Marauder)'), w)
+    expect(p?.ko).toMatch(/은신|사거리/)
+    g = afterAction(g, 'A-Spec Ops Marauder (Marauder)')
+    expect(hasStatus(getUnit(g, 'A-Spec Ops Marauder (Marauder)'), 'HIDDEN')).toBe(false)
+  })
+  it('비용은 카드를 소모해 낸다', () => {
+    const g = game()
+    const stim = activeOptions(g, 'A-Marine').find((o) => o.ability.id === 'Stimpack')!
+    const g2 = applyActive(g, stim)
+    expect(g2.cards!.A.some((c) => !c.ready)).toBe(true)
+  })
+})

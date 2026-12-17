@@ -2,6 +2,7 @@
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
 import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
+import { bakePassives, controlSupply, freeSupply, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -62,7 +63,8 @@ export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<
       weaponModels,
     }
     unit.roundStartSupply = currentSupply(unit)
-    return unit
+    // 정지 상태는 라운드 시작 시 모든 유닛이 얻는다
+    return { ...bakePassives(unit), statuses: ['STATIONARY'] }
   })
   return {
     config,
@@ -121,7 +123,7 @@ export function supplyLimit(game: Game): number {
 
 /** 잔여 보급품 = 한도 − 전장에 있는 아군 유닛의 현재 인구수 합 */
 export function availableSupply(game: Game, side: Side): number {
-  const used = game.units.filter((u) => u.side === side && u.onField && alive(u)).reduce((s, u) => s + currentSupply(u), 0)
+  const used = game.units.filter((u) => u.side === side && u.onField && alive(u) && !freeSupply(u)).reduce((s, u) => s + currentSupply(u), 0)
   return supplyLimit(game) - used
 }
 
@@ -175,7 +177,7 @@ export function advance(game: Game, justActed?: Side): Game {
 function nextPhase(game: Game): Game {
   const first = game.passed[0]
   if (game.phase === 'movement') return advance(startPhase(game, 'assault', first))
-  if (game.phase === 'assault') return advance(startPhase(game, 'combat', first))
+  if (game.phase === 'assault') return advance(startPhase(resolveDelayed(game, 'assaultEnd'), 'combat', first))
   return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false })) }
 }
 
@@ -221,8 +223,14 @@ export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind):
   return checkModelSpot(game, unit, [], lead)
 }
 
+/** 모형을 옮긴다. 움직이면 정지 상태를 잃는다 (11장 STATIONARY) */
 export function placeUnit(game: Game, uid: string, models: Model[]): Game {
-  return updateUnit(game, uid, { models, onField: true })
+  const u = getUnit(game, uid)
+  const moved = !u.onField || models.some((m) => {
+    const o = u.models.find((x) => x.id === m.id)
+    return !o || Math.hypot(o.x - m.x, o.y - m.y) > 1e-6
+  })
+  return updateUnit(game, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
 }
 
 /* ───────── 득점 (8.9) ───────── */
@@ -252,7 +260,7 @@ export function resolveMarkers(game: Game): MarkerResult[] {
     const contest = game.units
       .filter((u) => u.onField && alive(u) && !isFlying(u))
       .filter((u) => u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
-      .map((u) => ({ unit: u, supply: currentSupply(u), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
+      .map((u) => ({ unit: u, supply: controlSupply(game, u, currentSupply(u)), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
     const totals = { A: 0, B: 0 }
     for (const c of contest) totals[c.unit.side] += c.supply
     const sides = new Set(contest.map((c) => c.unit.side))
@@ -333,7 +341,18 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
     first = a > b ? 'A' : 'B'
   }
   // 정리 및 갱신 (8.9.5): 라운드 종료까지인 효과를 지우고, 소모한 카드를 다시 준비 상태로
-  const units = game.units.map((u) => ({ ...u, roundStartSupply: currentSupply(u), disengaged: false, activated: false, mods: undefined, reactionsUsed: undefined }))
+  const units = game.units.map((u) => ({
+    ...u,
+    roundStartSupply: currentSupply(u),
+    disengaged: false,
+    activated: false,
+    mods: undefined,
+    reactionsUsed: undefined,
+    activesUsed: undefined,
+    boosts: undefined,
+    flags: u.flags?.filter((f) => f === 'hiddenUntilAction' || f === 'hiddenFresh').length ? u.flags.filter((f) => f === 'hiddenUntilAction' || f === 'hiddenFresh') : undefined,
+    statuses: withStatus(u, 'STATIONARY', true),
+  }))
   const cards = game.cards && { A: game.cards.A.map((c) => ({ ...c, ready: true })), B: game.cards.B.map((c) => ({ ...c, ready: true })) }
   const g = startPhase({ ...game, round: game.round + 1, units, cards }, 'movement', first)
   return { game: advance(g), rolloff }
@@ -342,7 +361,7 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
 /* ───────── 무기 ───────── */
 
 export const weaponsFor = (unit: Unit, phase: 'Assault' | 'Combat'): WeaponProfile[] =>
-  unit.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.phase === phase)
+  unit.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.phase === phase && weaponUsable(unit, a))
 
 /** 무기의 대상 특성 (지상/공중/전체)이 대상과 맞는지 */
 export function weaponCanTarget(weapon: WeaponProfile, target: Unit): boolean {

@@ -23,6 +23,7 @@ import {
 } from './geometry'
 import { checkDeploy, currentSupply, eligibleUnits, weaponsFor } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { activeOptions, effectiveWeapon, hasStatus, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
@@ -32,6 +33,7 @@ export type AiPlan =
   | { kind: 'shoot'; unit: string; target: string; weapon: WeaponProfile }
   | { kind: 'charge'; unit: string; target: string }
   | { kind: 'melee'; unit: string; target: string; weapon: WeaponProfile }
+  | { kind: 'ability'; option: ActiveOption }
   | { kind: 'pass' }
 
 export interface AiOption {
@@ -50,11 +52,15 @@ const avgDie = (sDie: string) => {
 }
 
 /** 이 공격으로 기대되는 피해(체력 단위, 대상 남은 체력을 넘지 않음). 가중치의 바탕 */
-export function expectedDamage(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee'): number {
+export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile, kind: 'ranged' | 'melee'): number {
+  const weapon = effectiveWeapon(game, attacker, target, baseWeapon).weapon
   const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1
   const models = kind === 'ranged' ? modelsInRange(attacker, target, weapon) : engagedWith(game, attacker).some((e) => e.uid === target.uid) ? attacker.models.length : 0
   if (!models) return 0
-  const hits = models * roa * pAtLeast(parseTarget(weapon.stat.hit) ?? 4)
+  const prec = keywordNums(weapon, 'PRECISION')?.[0] ?? 0
+  const pHit = pAtLeast(parseTarget(weapon.stat.hit) ?? 4)
+  const dice = models * roa
+  const hits = dice * pHit + Math.min(prec, dice * (1 - pHit))
   const surge = weapon.stat.surge.some((t) => target.card.tags.some((x) => x.name === t)) ? Math.min(hits, avgDie(weapon.stat.sDie)) : 0
   const crit = Math.min(hits - surge, keywordNums(weapon, 'CRITICAL HIT')?.[0] ?? 0)
   const toArmour = hits - surge - crit
@@ -176,14 +182,18 @@ function deployOptions(game: Game, unit: Unit): AiOption[] {
 }
 
 /** 지금 이 쪽이 할 수 있는 행동과 가중치 */
-export function aiOptions(game: Game, side: Side): AiOption[] {
-  const units = eligibleUnits(game, side)
+export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
+  const units = eligibleUnits(game, side).filter((u) => !focus || u.uid === focus)
   const enemies = enemiesOf(game, side)
   const out: AiOption[] = []
   for (const unit of units) {
+    const siege = hasStatus(unit, 'SIEGE MODE')
+    // 활성 능력: 행동하기 전에 쓴다 (쓴 뒤에도 같은 유닛이 행동을 이어 간다)
+    for (const o of activeOptions(game, unit.uid)) if (o.weight > 0) out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 })
     if (game.phase === 'movement') {
       if (!unit.onField) out.push(...deployOptions(game, unit))
-      else if (!isEngaged(game, unit)) out.push(...moveOptions(game, unit, 'move'))
+      else if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
+      else if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
     } else if (game.phase === 'assault') {
       for (const weapon of weaponsFor(unit, 'Assault'))
         for (const e of enemies) {
@@ -192,7 +202,7 @@ export function aiOptions(game: Game, side: Side): AiOption[] {
           if (v > 0) out.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
         }
       const melee = weaponsFor(unit, 'Combat')[0]
-      if (melee)
+      if (melee && !siege)
         for (const e of enemies) {
           if (chargeProblem(game, unit, e)) continue
           const need = chargeNeed(game, unit, e, speedOf(unit) + 6)
@@ -202,7 +212,8 @@ export function aiOptions(game: Game, side: Side): AiOption[] {
           const v = p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v })
         }
-      if (!isEngaged(game, unit)) out.push(...moveOptions(game, unit, 'move'))
+      if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
+      if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)
       const weapons = weaponsFor(unit, 'Combat')
@@ -222,9 +233,10 @@ function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): num
 }
 
 /** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수) */
-export function aiPlan(game: Game, side: Side, rng: Rng = Math.random): AiPlan {
-  const options = aiOptions(game, side).filter((o) => o.weight > 0)
+export function aiPlan(game: Game, side: Side, rng: Rng = Math.random, focus?: string): AiPlan {
+  const options = aiOptions(game, side, focus).filter((o) => o.weight > 0)
   if (!options.length) {
+    if (focus) return { kind: 'hold', unit: focus }
     const left = eligibleUnits(game, side)
     if (game.phase === 'combat' && left.length) return { kind: 'hold', unit: left[0].uid }
     return { kind: 'pass' }

@@ -195,7 +195,7 @@ export function AttackDice({
     return () => window.clearTimeout(to)
   }, [stepIndex])
 
-  const hitOk = (v: number, i: number) => v >= (roll.hitTargets?.[i] ?? roll.hitTarget)
+  const hitOk = (v: number, i: number) => v >= (roll.hitTargets?.[i] ?? roll.hitTarget) || !!roll.precisionIdx?.includes(i)
   const sortedHits = roll.hitDice.filter((v, i) => hitOk(v, i)).sort((a, b) => b - a)
   const misses = roll.hitDice.filter((v, i) => !hitOk(v, i)).sort((a, b) => b - a)
   const surgedDice = sortedHits.slice(sortedHits.length - roll.surged)
@@ -452,6 +452,20 @@ export function AttackDice({
           </div>
           {tray('hit')}
           {reactNotes('target')}
+          {roll.notes?.map((n, i) => (
+            <p key={`n${i}`} className="sim-react-note">
+              {lang === 'en' ? n.en : n.ko}
+            </p>
+          ))}
+          {roll.precisionIdx?.length ? (
+            <p className="sim-dice-note">
+              {t(`정밀(${roll.precisionIdx.length}): 실패한 주사위 ${roll.precisionIdx.length}개를 명중으로 쳐요.`, `PRECISION: ${roll.precisionIdx.length} failed dice count as hits.`)}{' '}
+              <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
+            </p>
+          ) : null}
+          {roll.lockedIn ? (
+            <p className="sim-dice-note">{t(`정지 사격: 대상이 정지 상태라 주사위 ${roll.lockedIn}개를 더 굴려요.`, `LOCKED IN: the target is Stationary, ${roll.lockedIn} extra dice.`)}</p>
+          ) : null}
           {!roll.surge && roll.weapon && roll.weapon.stat.surge.length > 0 && (
             <p className="sim-dice-note">
               {t(
