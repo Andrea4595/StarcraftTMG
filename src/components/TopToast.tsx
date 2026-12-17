@@ -86,7 +86,7 @@ export function TopToastHost() {
                   if (!(e.target as HTMLElement).closest('button')) dismissTopToast(item.id)
                 }}
               >
-                {/* 남은 시간: 가득 찬 배경이 오른쪽에서 왼쪽으로 줄어들고, 다 줄면 닫힌다. 올려 두는 동안은 CSS가 멈춘다 */}
+                {/* 남은 시간: 가득 찬 배경이 왼쪽부터 오른쪽으로 줄어들고, 다 줄면 닫힌다. 올려 두는 동안은 CSS가 멈춘다 */}
                 <span className="top-toast-gauge" aria-hidden="true" onAnimationEnd={() => dismissTopToast(item.id)} />
                 <div className="top-toast-body">
                   {item.lines.map((line, li) => (

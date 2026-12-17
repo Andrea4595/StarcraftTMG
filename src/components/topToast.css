@@ -41,13 +41,13 @@
   border-left-width: 3px;
 }
 
-/* 남은 시간 게이지: 배경보다 살짝 밝은(라이트 모드는 살짝 어두운) 색이 가득 찬 채로 시작해 오른쪽에서 왼쪽으로 줄어들고, 다 줄면 닫힌다 */
+/* 남은 시간 게이지: 배경보다 살짝 밝은(라이트 모드는 살짝 어두운) 색이 가득 찬 채로 시작해 왼쪽부터 오른쪽으로 줄어들고, 다 줄면 닫힌다 */
 .top-toast-gauge {
   position: absolute;
   inset: 0;
   z-index: -1;
   background: color-mix(in srgb, var(--text-h) 9%, transparent);
-  transform-origin: left center;
+  transform-origin: right center;
   animation: top-toast-gauge var(--toast-ms, 6000ms) linear forwards;
 }
 
