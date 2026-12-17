@@ -2,6 +2,7 @@
  * 임무 카드별 규칙 (9.2, 임무 카드). 마커 활성화(보급품 투하), 4분면(분할 정복), 수확(자원 채취),
  * 파괴 공작(하늘에서 내리는 불), 유물 운반(유물 사냥).
  */
+import { engineRng } from './rng'
 import type { Rule } from '../types'
 import { CONTROL_RANGE, addLog, currentSupply, getUnit, other } from './game'
 import { alive, inZone, isEngaged, engagedWith } from './geometry'
@@ -40,7 +41,7 @@ export function initMission(g: Game): Game {
 }
 
 /** 라운드 시작 시 (보급품 투하: 비활성 마커 하나를 무작위로 활성화) */
-export function missionRoundStart(g: Game, rng: Rng = Math.random): Game {
+export function missionRoundStart(g: Game, rng: Rng = engineRng): Game {
   if (idOf(g) !== 'supply-drop') return g
   const ms = g.mission ?? { activated: {} }
   const act = { ...(ms.activated ?? {}) }

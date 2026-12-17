@@ -2,9 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { WeaponProfile } from '../types'
 import {
   addLog,
-  aiPlan,
   alive,
-  applyAttack,
   applyMarkerControl,
   availableSupply,
   chargeProblem,
@@ -24,7 +22,6 @@ import {
   disengagePenaltyApplies,
   eligibleUnits,
   engagedWith,
-  finishActivation,
   getUnit,
   impactOf,
   isEngaged,
@@ -44,9 +41,6 @@ import {
   pileInPlacement,
   PILE_IN,
   destroyedSupply,
-  rollAttack,
-  rollCharge,
-  rollImpact,
   scoreRound,
   roundScore,
   speedOf,
@@ -54,45 +48,33 @@ import {
   supplyLimit,
   updateUnit,
   weaponsFor,
-  adjustCharge,
   aiReaction,
-  mergeMods,
-  reactionOptions,
-  reactionOrder,
-  rerollWith,
   resourcesReady,
   activeOptions,
-  applyActive,
-  afterAction,
-  afterWeaponUsed,
-  aiFollowUpAttack,
   remainingWeapons,
-  resolveSpillover,
   placeTo,
-  aiPlaceTarget,
   entryEdges,
   nearestOnSeg,
   triggerTokens,
   hasStatus,
   onCreep,
   isBurrowed,
-  zergAfterAttack,
-  hasFlag,
-  addFlag,
-  hasAbility,
-  unitDist,
-  removeExploded,
   missionActions,
-  beginActivation,
+  aiActivation,
+  attack,
+  charge,
+  endActivation,
+  activateAbility,
+  afterMove,
+  dashTargets,
+  engineRng,
+  type FlowHooks,
+  type StepGate,
   type ActiveOption,
-  applyReaction,
-  type AttackMods,
-  type ImpactAbility,
   type ReactionOption,
   type Trigger,
   type AttackRoll,
   type ChargeRoll,
-  type AiOption,
   type Game,
   type Model,
   type PlaceKind,
@@ -122,8 +104,8 @@ import { RACE_DATA } from './races'
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
-  | { kind: 'attack'; id: number; roll: AttackRoll; activator: string; then?: 'finish' | 'none'; queue?: ImpactAbility[] }
-  | { kind: 'charge'; id: number; roll: ChargeRoll; asked?: boolean }
+  | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
+  | { kind: 'charge'; id: number; roll: ChargeRoll; asked?: boolean; done: () => void }
 
 /** 반응 묻기 창 */
 interface Prompt {
@@ -208,82 +190,60 @@ export function SimulatorApp() {
   const isAi = (s: Side) => setup.ai[s]
   const spectate = setup.ai.A && setup.ai.B
 
-  /* ───────── 반응형 능력 (10.4): 트리거마다 활성 플레이어부터 묻는다 ───────── */
+  /* ───────── 반응형 능력 (10.4)과 게임 흐름: 흐름은 엔진(flow.ts)이 맡고, 화면은 묻기·주사위 보여 주기만 ───────── */
   const askSide = (side: Side, trig: Trigger, options: ReactionOption[]) =>
     new Promise<ReactionOption | null>((resolve) => setPrompt({ side, trig, options, resolve }))
 
-  async function gate(g0: Game, trig: Trigger): Promise<{ game: Game; used: ReactionOption[] }> {
-    let g = g0
-    const used: ReactionOption[] = []
-    for (const side of reactionOrder(g)) {
-      const options = reactionOptions(g, side, trig)
-      if (!options.length) continue
-      const pick = isAi(side) && !ASK_REACT.includes(side) ? aiReaction(options) : await askSide(side, trig, options)
+  /** 흐름이 도는 동안 (자동 상대·입력이 끼어들지 않게) */
+  const [running, setRunning] = useState(false)
+  const hooks = (): FlowHooks => ({
+    ask: async (side, trig, options) => {
+      if (isAi(side) && !ASK_REACT.includes(side)) return aiReaction(options)
+      const pick = await askSide(side, trig, options)
       setPrompt(null)
-      if (!pick) continue
-      g = applyReaction(g, pick)
-      used.push(pick)
-      commit(g)
-      // 약화 효과를 받으면 그 유닛 쪽이 회복 등으로 반응할 수 있다
-      const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : pick.effect.status ? pick.effect.status.unit : null
-      if (debuffed) {
-        const r = await gate(g, { kind: 'debuffed', unit: debuffed })
-        g = r.game
-        used.push(...r.used)
-      }
-    }
-    return { game: g, used }
-  }
-
-  const usedNote = (o: ReactionOption, step: NonNullable<AttackMods['used']>[number]['step']) => ({
-    step,
-    name: o.ability.name,
-    source: o.sourceName,
-    ko: o.summary.ko,
-    en: o.summary.en,
+      return pick
+    },
+    onGame: commit,
+    busy: setGating,
+    showAttack: (_g, roll, step) => new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
+    showCharge: (_g, roll, again) => new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
+    onAttack: (e, roll) => {
+      recorder.current?.attack(gameRef.current ?? game!, roll)
+      actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
+    },
+    onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
   })
-
-  /** 공격 선언 → (반응) → 굴림 */
-  async function startAttack(g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
-    const g0 = beginActivation(g00, attacker)
-    setGating(true)
-    const r = await gate(g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-    let mods: AttackMods = {}
-    let tgt = target
-    for (const o of r.used) {
-      mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
-      if (o.effect.redirect) tgt = o.effect.redirect
+  /** 흐름 하나를 돌린다 (돌리는 동안 running) */
+  async function run<T>(f: (h: FlowHooks) => Promise<T>): Promise<T> {
+    setRunning(true)
+    try {
+      return await f(hooks())
+    } finally {
+      setPending(null)
+      setRunning(false)
     }
-    commit(r.game)
-    setGating(false)
-    setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(r.game, attacker, tgt, weapon, kind, Math.random, mods), activator: attacker, then: 'finish' })
   }
 
-  /** 돌격 선언 → (반응) → 돌격 굴림 */
-  async function startCharge(g00: Game, unit: string, target: string) {
-    const g0 = beginActivation(g00, unit)
-    setGating(true)
-    const r = await gate(g0, { kind: 'chargeDeclared', unit, target })
-    commit(r.game)
-    setGating(false)
-    setPending({ kind: 'charge', id: pendingSeq++, roll: rollCharge(r.game, unit, target) })
+  /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
+  async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
+    const next = await run((h) => attack(h, g0, attacker, target, weapon, kind))
+    const used = [...(sidearm?.uid === attacker ? sidearm.used : []), weapon.id]
+    const me = getUnit(next, attacker)
+    if (me.onField && alive(me) && remainingWeapons(next, me, used).length) {
+      commit(next)
+      setSidearm({ uid: attacker, used })
+      setSelected(attacker)
+      setMode(null)
+      return
+    }
+    setSidearm(null)
+    finish(next, attacker)
   }
 
-  /** 주사위 창이 다음 단계로 넘어가기 직전 (방어·회피 굴림 직전, 피해를 받을 때) */
-  async function attackStepGate(step: 'defense' | 'evade' | 'damage', roll: AttackRoll): Promise<AttackRoll | null> {
-    const g0 = gameRef.current
-    if (!g0) return null
-    const trig: Trigger = step === 'defense' ? { kind: 'beforeArmour', roll } : step === 'evade' ? { kind: 'beforeEvade', roll } : { kind: 'damage', roll }
-    setGating(true)
-    const r = await gate(g0, trig)
-    setGating(false)
-    if (!r.used.length) return null
-    let mods = roll.mods ?? {}
-    for (const o of r.used) mods = mergeMods(mods, o.effect.mods, usedNote(o, step))
-    const next = rerollWith(r.game, roll, mods)
-    commit(r.game)
-    setPending((p) => (p?.kind === 'attack' ? { ...p, roll: next } : p))
-    return next
+  /** 사람의 돌격 */
+  async function startCharge(g0: Game, unit: string, target: string) {
+    const r = await run((h) => charge(h, g0, unit, target))
+    finish(r.game, unit)
   }
 
   const themeVars = useMemo(() => {
@@ -333,70 +293,16 @@ export function SimulatorApp() {
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
-    if (!game || pending || gating || prompt || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    if (!game || running || pending || gating || prompt || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     const aiSide = game.turn
     const timer = window.setTimeout(() => {
-      // 능력을 쓴 유닛이 아직 활성화 중이면 그 유닛으로 행동을 잇는다
-      const focus = acting && !getUnit(game, acting).activated && getUnit(game, acting).side === aiSide ? acting : undefined
-      const trace: { options: AiOption[] } = { options: [] }
-      const plan = aiPlan(game, aiSide, Math.random, focus, trace)
-      recorder.current?.decision(game, aiSide, plan, trace.options)
-      const name = (uid: string) => localize(getUnit(game, uid).card.name)
-      const moved = (g0: Game, uid: string, models: Model[]) => {
-        const before = getUnit(g0, uid)
-        const tk = triggerTokens(placeUnit(g0, uid, models), uid, before.onField ? before.models : [])
-        let x = tk.game
-        for (const l of tk.lines) x = addLog(x, aiSide, l.ko, l.en)
-        return x
-      }
-      const done = (next: Game, uid: string) => {
-        setActing(null)
-        void endActivation(finishActivation(afterAction(beginActivation(next, uid), uid), uid), uid)
-      }
-      switch (plan.kind) {
-        case 'ability':
-          void triggerActive(game, plan.option)
-          break
-        case 'pass':
-          setActing(null)
-          setGame(advance(pass(game, aiSide)))
-          break
-        case 'deploy':
-          done(afterDeploy(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개${plan.route?.kind === 'ambush' ? ' (잠복 기습)' : plan.route?.kind === 'gate' ? ` (${name(plan.route.via)}에서)` : plan.route?.kind === 'flank' ? ' (옆 경계)' : ''}`, `${name(plan.unit)} deploys`), plan.unit, plan.route ?? { kind: 'edge' }), plan.unit)
-          break
-        case 'move': {
-          const label = game.phase === 'assault' ? ['질주', 'runs'] : ['이동', 'moves']
-          const after = addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`)
-          setGating(true)
-          void gate(after, { kind: 'moveEnded', unit: plan.unit }).then((r) => {
-            setGating(false)
-            done(r.game, plan.unit)
-          })
-          break
-        }
-        case 'mission': {
-          const a = missionActions(game, getUnit(game, plan.unit)).find((x) => x.id === plan.action)
-          done(a ? a.apply(game) : game, plan.unit)
-          break
-        }
-        case 'hold':
-          done(addLog(game, aiSide, `${name(plan.unit)} 위치 사수`, `${name(plan.unit)} holds`), plan.unit)
-          break
-        case 'shoot':
-          void startAttack(game, plan.unit, plan.target, plan.weapon, 'ranged')
-          break
-        case 'melee':
-          void startAttack(game, plan.unit, plan.target, plan.weapon, 'melee')
-          break
-        case 'charge':
-          void startCharge(game, plan.unit, plan.target)
-          break
-      }
+      setActing(null)
+      void run((h) => aiActivation(h, game, aiSide)).then((next) => commit(next))
     }, AI_DELAY[aiSpeed])
     return () => window.clearTimeout(timer)
-    // startAttack·startCharge는 매번 새로 만들어지지만 게임 상태만 읽는다
+    // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, pending, gating, prompt, setup.ai, localize, acting, aiSpeed, aiWait])
+  }, [game, running, pending, gating, prompt, setup.ai, aiSpeed, aiWait])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
@@ -442,77 +348,35 @@ export function SimulatorApp() {
   /* ───────── 행동 처리 ───────── */
   const finish = (next0: Game, uid: string) => {
     setPileDone(null)
-    let next = next0
     // 번개 질주: 활성화를 끝내지 않고 다른 적에게 두 번째 돌격
-    const me = next.units.find((u) => u.uid === uid)
-    if (me && hasFlag(me, 'dashReady') && me.onField && alive(me)) {
-      next = updateUnit(next, uid, { flags: [...(me.flags ?? []).filter((f) => f !== 'dashReady'), 'dashing'] })
-      const dasher = getUnit(next, uid)
-      const targets = next.units.filter((e) => e.side !== dasher.side && !chargeProblem(next, dasher, e))
-      if (targets.length) {
-        if (isAi(dasher.side)) {
-          const tgt = [...targets].sort((a, b) => unitDist(dasher, a) - unitDist(dasher, b))[0]
-          void startCharge(next, uid, tgt.uid)
-        } else {
-          commit(next)
-          setActing(uid)
-          setSelected(uid)
-          setMode({ kind: 'charge' })
-        }
-        return
-      }
+    const dash = dashTargets(next0, uid)
+    if (dash.targets.length) {
+      commit(dash.game)
+      setActing(uid)
+      setSelected(uid)
+      setMode({ kind: 'charge' })
+      return
     }
     setActing(null)
     clearSelection()
-    void endActivation(finishActivation(afterAction(beginActivation(next, uid), uid), uid), uid)
+    void run((h) => endActivation(h, dash.game, uid)).then(commit)
   }
 
-  /** 활성화를 마친 뒤의 반응 (경계 사격 등) */
-  async function endActivation(g0: Game, uid: string) {
-    commit(g0)
-    const unit = g0.units.find((u) => u.uid === uid)
-    if (!unit || !unit.onField) return
-    setGating(true)
-    const r = await gate(g0, { kind: 'activationEnded', unit: uid })
-    setGating(false)
-    commit(r.game)
-    const shot = r.used.find((o) => o.effect.attack)?.effect.attack
-    if (shot) setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(r.game, shot.attacker, shot.target, shot.weapon, 'ranged'), activator: shot.attacker, then: 'none' })
-    // 근접 폭발: 붙어서 근접 공격한 뒤 사라진다
-    const boom = r.used.find((o) => o.effect.explode)?.effect.explode
-    const bu = boom && r.game.units.find((u) => u.uid === boom.unit)
-    const bw = bu && hasFlag(bu, 'explode') ? bu.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
-    if (boom && bw) setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(r.game, boom.unit, boom.target, bw, 'melee'), activator: boom.unit, then: 'none' })
-  }
-
-  /** 활성 능력 사용 (10.2): 비용을 내고 효과를 적용, 약화를 줬으면 상대가 반응할 수 있다 */
+  /** 활성 능력 사용 (10.2) */
   async function triggerActive(g0: Game, o: ActiveOption) {
-    let next = applyActive(beginActivation(g0, o.unit), o)
     setActing(o.unit)
-    // 배치(PLACE): 자동 상대는 바로, 사람은 자리를 고른다
-    if (o.place) {
-      // '적 쪽으로 배치'는 자리가 정해져 있다
-      if (isAi(getUnit(next, o.unit).side) || o.place.toward) {
-        const models = aiPlaceTarget(next, o.place.unit, o.place.range, o.place.toward)
-        if (models) next = placeUnit(next, o.place.unit, models)
-      } else {
-        setSelected(o.unit)
-        setMode({ kind: 'place', range: o.place.range })
-      }
-    }
-    commit(next)
-    if (o.debuffs) {
-      setGating(true)
-      next = (await gate(next, { kind: 'debuffed', unit: o.debuffs })).game
-      setGating(false)
-      commit(next)
+    const r = await run((h) => activateAbility(h, g0, o, isAi(getUnit(g0, o.unit).side)))
+    commit(r.game)
+    if (r.needsPlace) {
+      setSelected(o.unit)
+      setMode({ kind: 'place', range: o.place!.range })
     }
     // 쓰면 활성화가 끝나는 능력 (셔틀 등)
-    if (o.ends) finish(next, o.unit)
+    if (o.ends) finish(r.game, o.unit)
   }
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
-    if (pending || gating || prompt) return
+    if (pending || gating || prompt || running) return
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
     if (sidearm && !mode && uid !== sidearm.uid) return
     if (acting && !mode && uid !== acting) return
@@ -591,6 +455,7 @@ export function SimulatorApp() {
   }
 
   function onTapBoard(x: number, y: number) {
+    if (running && !pending) return
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'place' && !pending) {
       const models = placeTo(g, sel.uid, x, y, mode.range)
@@ -751,149 +616,13 @@ export function SimulatorApp() {
 
   /** 이동·질주·이탈을 마친 뒤 (오메가 망: 예비 병력으로 복귀) */
   async function finishMove(next: Game, uid: string) {
-    setGating(true)
-    const r = await gate(next, { kind: 'moveEnded', unit: uid })
-    setGating(false)
-    finish(r.game, uid)
+    finish(await run((h) => afterMove(h, next, uid)), uid)
   }
 
   const hold = () => {
     if (!sel) return
     const name = localize(sel.card.name)
     finish(addLog(g, sel.side, `${name} 위치 사수`, `${name} holds`), sel.uid)
-  }
-
-  const onAttackDone = async (roll: AttackRoll, activator: string, queue: ImpactAbility[] = [], then: 'finish' | 'none' = 'finish') => {
-    const a = localize(getUnit(g, roll.attacker).card.name)
-    const d = localize(getUnit(g, roll.target).card.name)
-    const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
-    const supplyBefore = currentSupply(getUnit(g, roll.target))
-    recorder.current?.attack(g, roll)
-    actStart.current?.attacks.push({ attacker: roll.attacker, target: roll.target, damage: roll.totalDamage, removed: roll.removed, kind: roll.kind })
-    let next = applyAttack(g, roll)
-    if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
-    // 갑충탄: 공격 뒤 사라진다
-    next = removeExploded(next, roll.attacker)
-    // 공격 뒤 지속 능력 (역병 탄약, 쇠약 발톱 등)
-    const za = zergAfterAttack(next, roll)
-    next = za.game
-    for (const l of za.lines) next = addLog(next, getUnit(g, roll.attacker).side, l.ko, l.en)
-    // 템플릿 전이 (8.7.6)
-    const spill = resolveSpillover(next, roll)
-    next = spill.game
-    for (const l of spill.lines) next = addLog(next, getUnit(g, roll.attacker).side, l.ko, l.en)
-    next = addLog(
-      next,
-      getUnit(g, roll.attacker).side,
-      `${a} → ${d} ${what[0]}: 피해 ${roll.totalDamage}, ${roll.removed}기 제거`,
-      `${a} ${what[1]} ${d}: ${roll.totalDamage} damage, ${roll.removed} removed`,
-    )
-    setPending(null)
-    // 공격을 모두 처리한 직후, 인구수가 줄었을 때의 반응
-    setGating(true)
-    commit(next)
-    for (const uid of za.debuffed) next = (await gate(next, { kind: 'debuffed', unit: uid })).game
-    next = (await gate(next, { kind: 'attackDone', roll, removed: roll.removed })).game
-    if (currentSupply(getUnit(next, roll.target)) < supplyBefore) next = (await gate(next, { kind: 'supplyReduced', unit: roll.target })).game
-    setGating(false)
-    // 돌격 뒤 충격 굴림이 더 남았으면 이어서
-    if (queue.length) {
-      const [first, ...rest] = queue
-      commit(next)
-      setPending({ kind: 'attack', id: pendingSeq++, roll: rollImpact(next, roll.attacker, roll.target, first), activator, then: 'finish', queue: rest })
-      return
-    }
-    // 반응으로 한 공격: 누구의 활성화도 끝내지 않는다
-    if (then === 'none') {
-      commit(next)
-      return
-    }
-    // 보조 무기 (11장 SIDEARM): 다른 무기와 별개로 더 쓸 수 있다. 쓸 무기가 남았으면 활성화를 이어 간다
-    const used = [...(sidearm?.uid === activator ? sidearm.used : []), ...(roll.weapon ? [roll.weapon.id] : [])]
-    const me = getUnit(next, activator)
-    // 자동 상대: 남은 무기로 쓸 만한 공격이 있으면 바로 이어서 한다
-    if (roll.kind !== 'impact' && isAi(me.side) && me.onField) {
-      const plan = aiFollowUpAttack(next, activator, used)
-      if (plan && (plan.kind === 'shoot' || plan.kind === 'melee')) {
-        setSidearm({ uid: activator, used })
-        void startAttack(next, activator, plan.target, plan.weapon, plan.kind === 'shoot' ? 'ranged' : 'melee')
-        return
-      }
-    }
-    if (roll.kind !== 'impact' && !isAi(me.side) && me.onField && remainingWeapons(next, me, used).length) {
-      commit(next)
-      setSidearm({ uid: activator, used })
-      setSelected(activator)
-      setMode(null)
-      return
-    }
-    setSidearm(null)
-    finish(next, activator)
-  }
-
-  const onChargeDone = async (roll: ChargeRoll, asked?: boolean) => {
-    const unit = getUnit(g, roll.unit)
-    const name = localize(unit.card.name)
-    const tname = localize(getUnit(g, roll.target).card.name)
-    // 돌격 거리 주사위를 굴린 뒤의 반응 (거리 +1, 주사위 하나 더)
-    if (!asked) {
-      setGating(true)
-      const r = await gate(g, { kind: 'chargeRolled', roll })
-      setGating(false)
-      if (r.used.length) {
-        let nr = roll
-        for (const o of r.used) {
-          if (!o.effect.charge) continue
-          const extra = o.effect.charge.extraDie ? d6(Math.random) : undefined
-          nr = adjustCharge(r.game, nr, {
-            bonus: o.effect.charge.bonus,
-            extraDie: extra,
-            note: {
-              ko: `${o.sourceName.ko} · ${o.ability.name.ko}: ${extra ? `주사위 하나 더 → ${extra}` : `돌격 거리 +${o.effect.charge.bonus}`}`,
-              en: `${o.sourceName.en} · ${o.ability.name.en}: ${extra ? `extra die → ${extra}` : `+${o.effect.charge.bonus} Charge Distance`}`,
-            },
-          })
-        }
-        commit(r.game)
-        setPending({ kind: 'charge', id: pendingSeq++, roll: nr, asked: true })
-        return
-      }
-    }
-    const g1 = gameRef.current ?? g
-    if (!roll.success || !roll.models) {
-      setPending(null)
-      finish(addLog(g1, unit.side, `${name} → ${tname} 돌격 실패`, `${name} fails to charge ${tname}`), unit.uid)
-      return
-    }
-    let next = addLog(placeUnit(g1, unit.uid, roll.models), unit.side, `${name} → ${tname} 돌격 성공`, `${name} charges ${tname}`)
-    // 화염 벽을 지나거나 옆에 끝나면 명중, 충격은 못 한다
-    const tk = triggerTokens(next, unit.uid, unit.models)
-    next = tk.game
-    for (const l of tk.lines) next = addLog(next, unit.side, l.ko, l.en)
-    // 돌격 성공 직후의 반응 (테란 돌격: 충격(1) 4+)
-    setPending(null)
-    setGating(true)
-    commit(next)
-    const r = await gate(next, { kind: 'chargeDone', unit: unit.uid, target: roll.target })
-    next = r.game
-    setGating(false)
-    // 폭발 돌격 (갑충탄): 돌격 대상에게 근접 공격한 뒤 사라진다
-    const exw = hasAbility(unit, 'Explosive Charge') ? unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
-    if (exw && getUnit(next, unit.uid).onField) {
-      next = addFlag(next, unit.uid, 'explode')
-      commit(next)
-      setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(next, unit.uid, roll.target, exw, 'melee'), activator: unit.uid, then: 'finish' })
-      return
-    }
-    // 번개 질주의 두 번째 돌격은 충격을 다시 하지 않는다
-    const impacts = tk.noImpact || hasFlag(unit, 'dashing') || !getUnit(next, unit.uid).onField ? [] : [impactOf(unit), ...r.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
-    if (impacts.length) {
-      const [first, ...rest] = impacts
-      commit(next)
-      setPending({ kind: 'attack', id: pendingSeq++, roll: rollImpact(next, unit.uid, roll.target, first), activator: unit.uid, then: 'finish', queue: rest })
-      return
-    }
-    finish(next, unit.uid)
   }
 
   /* ───────── 화면 조각 ───────── */
@@ -1157,11 +886,11 @@ export function SimulatorApp() {
     const roll = () => {
       setRolloff({ A: 0, B: 0, rolling: true })
       window.setTimeout(() => {
-        let a = d6(Math.random)
-        let b = d6(Math.random)
+        let a = d6(engineRng)
+        let b = d6(engineRng)
         while (a === b) {
-          a = d6(Math.random)
-          b = d6(Math.random)
+          a = d6(engineRng)
+          b = d6(engineRng)
         }
         setRolloff({ A: a, B: b, rolling: false })
       }, 700)
@@ -1241,13 +970,17 @@ export function SimulatorApp() {
         key={pending.id}
         game={g}
         roll={pending.roll}
-        beforeStep={attackStepGate}
+        beforeStep={async (step, r) => {
+          const nr = await pending.step(step, r)
+          if (nr) setPending((p) => (p?.kind === 'attack' ? { ...p, roll: nr } : p))
+          return nr
+        }}
         busy={gating || !!prompt}
-        onDone={() => void onAttackDone(pending.roll, pending.activator, pending.queue, pending.then)}
+        onDone={() => pending.done(pending.roll)}
       />
     )
   } else if (pending?.kind === 'charge') {
-    panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} onDone={() => void onChargeDone(pending.roll, pending.asked)} />
+    panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} onDone={() => pending.done()} />
   } else if (g.phase === 'control') {
     panel = (
       <div className="sim-panel-body">
@@ -1473,7 +1206,7 @@ export function SimulatorApp() {
               onClick={() => {
                 let next = addLog(scoreRound(g, vpGain, score.lines), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
                 if (next.phase !== 'gameOver') {
-                  const r = nextRound(next, Math.random)
+                  const r = nextRound(next, engineRng)
                   next = addLog(
                     r.game,
                     r.game.firstPlayer,

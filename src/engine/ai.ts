@@ -3,6 +3,7 @@
  * 이득이 전혀 없는 행동은 가중치 0이라 고르지 않는다. 고를 행동이 없으면 이동·공세 단계는 바로 패스해서
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
+import { engineRng } from './rng'
 import { isBurrowed } from './zerg'
 import { markerLive, missionActions } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
@@ -330,7 +331,7 @@ function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): num
 }
 
 /** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수) */
-export function aiPlan(game: Game, side: Side, rng: Rng = Math.random, focus?: string, trace?: { options: AiOption[] }): AiPlan {
+export function aiPlan(game: Game, side: Side, rng: Rng = engineRng, focus?: string, trace?: { options: AiOption[] }): AiPlan {
   const options = aiOptions(game, side, focus).filter((o) => o.weight > 0)
   if (trace) trace.options = options
   if (!options.length) {
@@ -357,7 +358,7 @@ export function remainingWeapons(game: Game, unit: Unit, used: string[]): Weapon
 }
 
 /** 무기 하나를 쓴 뒤, 남은 무기(보조 무기 등)로 이어서 할 공격. 쓸 만한 게 없으면 null */
-export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: Rng = Math.random): AiPlan | null {
+export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: Rng = engineRng): AiPlan | null {
   const unit = game.units.find((u) => u.uid === uid)
   if (!unit || !unit.onField || !alive(unit) || isBurrowed(unit)) return null
   const melee = game.phase === 'combat'
