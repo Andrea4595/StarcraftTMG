@@ -41,7 +41,7 @@ const subscribe = (l: () => void) => {
 const snapshot = () => toasts
 
 /**
- * 화면 위쪽에 알림을 띄운다. 레이아웃 자리를 차지하지 않고, 남은 시간이 배경 게이지로 차오르다 다 차면
+ * 화면 위쪽에 알림을 띄운다. 레이아웃 자리를 차지하지 않고, 남은 시간이 배경 게이지로 줄어들다 다 줄면
  * 닫힌다. 마우스를 올리거나 누르고 있는 동안은 멈추고, ×로 바로 닫을 수 있다. 화면 어디서든 부를 수 있고,
  * 그리는 건 앱에 하나 있는 TopToastHost가 한다.
  */
@@ -86,7 +86,7 @@ export function TopToastHost() {
                   if (!(e.target as HTMLElement).closest('button')) dismissTopToast(item.id)
                 }}
               >
-                {/* 남은 시간: 배경이 왼쪽에서 오른쪽으로 차고, 다 차면 닫힌다. 올려 두는 동안은 CSS가 멈춘다 */}
+                {/* 남은 시간: 가득 찬 배경이 오른쪽에서 왼쪽으로 줄어들고, 다 줄면 닫힌다. 올려 두는 동안은 CSS가 멈춘다 */}
                 <span className="top-toast-gauge" aria-hidden="true" onAnimationEnd={() => dismissTopToast(item.id)} />
                 <div className="top-toast-body">
                   {item.lines.map((line, li) => (
