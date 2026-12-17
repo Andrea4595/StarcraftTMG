@@ -128,7 +128,8 @@
   color: var(--text);
   font: inherit;
   font-size: 13px;
-  padding: 5px 11px;
+  line-height: 1.4;
+  padding: 2px 10px;
   cursor: pointer;
 }
 
@@ -160,7 +161,8 @@
   color: var(--text);
   font: inherit;
   font-size: 13px;
-  padding: 5px 12px;
+  line-height: 1.4;
+  padding: 2px 11px;
   cursor: pointer;
 }
 
