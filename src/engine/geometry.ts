@@ -67,6 +67,12 @@ export const isEngaged = (game: Game, unit: Unit) => engagedWith(game, unit).len
  * 거리는 베이스 가장자리끼리 재므로(4.1) 같은 크기 베이스라면 중심 사이 거리 ≤ 대형 거리와 같다.
  */
 export function withinCohesion(unit: Unit, lead: Model, m: Model): boolean {
+  // 감싸는 원·안쪽 원으로 먼저 가른다 (타원 계산이 비싸다)
+  const c = Math.hypot(m.x - lead.x, m.y - lead.y)
+  const R = boundR(unit.base)
+  const r = Math.min(unit.base.a, unit.base.b)
+  if (c + R - r <= cohesionOf(unit) + EPS) return true
+  if (c + r - R > cohesionOf(unit) + EPS) return false
   return farthestFrom(m, unit.base, lead, unit.base) <= cohesionOf(unit) + EPS
 }
 
@@ -446,11 +452,14 @@ export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model
   if (!onBoard(game, m, unit.base)) return { ok: false, ko: '베이스 전체가 판 위에 있어야 해요.', en: 'The whole base must be on the table.' }
   if (lead && !withinCohesion(unit, lead, m))
     return { ok: false, ko: `대표 모형의 ${cohesionOf(unit)}″ 안에 완전히 들어와야 해요.`, en: `Must be wholly within ${cohesionOf(unit)}″ of the leading model.` }
-  if (placed.some((p) => baseDist(p, unit.base, m, unit.base) < -CONTACT)) return { ok: false, ko: '같은 유닛 모형과 베이스가 겹쳐요.', en: 'Overlaps a model of the same unit.' }
+  const R = boundR(unit.base)
+  const far = (n: Model, nb: Base, d: number) => Math.hypot(m.x - n.x, m.y - n.y) - R - boundR(nb) >= d
+  if (placed.some((p) => !far(p, unit.base, 0) && baseDist(p, unit.base, m, unit.base) < -CONTACT)) return { ok: false, ko: '같은 유닛 모형과 베이스가 겹쳐요.', en: 'Overlaps a model of the same unit.' }
   if (overlapsTerrain(game, unit, m)) return { ok: false, ko: '지나갈 수 없는 지형(크기 2 이상) 위에는 놓을 수 없어요.', en: 'Cannot be set on impassable terrain (Size 2+).' }
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o)) continue
     for (const n of o.models) {
+      if (far(n, o.base, ENGAGE)) continue
       const d = baseDist(m, unit.base, n, o.base)
       if (d < -CONTACT) return { ok: false, ko: '다른 모형과 베이스가 겹쳐요.', en: 'Overlaps another model.' }
       if (o.side !== unit.side && !isFlying(o) && !isFlying(unit) && d < ENGAGE)
@@ -465,12 +474,34 @@ export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model
  * 가는 방향 끝에 둘수록 다음 이동을 더 앞에서 시작한다. 앞줄부터, 같은 줄은 진행선에 가까운 자리부터.
  * 모두 놓지 못하면 null
  */
+/** 같은 방향의 같은 베이스끼리 겹치는지: 짧은 축을 늘리면 둘 다 반지름 a인 원이 된다 (빠른 정확 판정) */
+function sameBaseOverlap(b: Base, p: Model, q: Model): boolean {
+  const c = Math.cos(p.rot ?? 0)
+  const n = Math.sin(p.rot ?? 0)
+  const dx = q.x - p.x
+  const dy = q.y - p.y
+  const lx = dx * c + dy * n
+  const ly = (-dx * n + dy * c) * (b.a / b.b)
+  return Math.hypot(lx, ly) < 2 * b.a - CONTACT
+}
+
+const cohesionSpots = new Map<string, { dx: number; dy: number }[][]>()
+
 export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: number; y: number }): Model[] | null {
   const L = Math.hypot(dir.x, dir.y) || 1
   const ux = dir.x / L
   const uy = dir.y / L
   const row = 2 * Math.min(unit.base.a, unit.base.b) * 0.5
-  for (const spots of candidateSets(unit, lead)) {
+  // 대형 거리 안인지는 대표 모형과의 상대 위치로만 정해지니, 상대 자리 목록을 한 번만 만들어 둔다
+  const ck = `${unit.base.a},${unit.base.b},${cohesionOf(unit)},${(lead.rot ?? 0).toFixed(4)}`
+  let sets = cohesionSpots.get(ck)
+  if (!sets) {
+    const origin: Model = { id: 0, x: 0, y: 0, rot: lead.rot }
+    sets = candidateSets(unit, origin).map((spots) => spots.filter((m) => withinCohesion(unit, origin, m)).map((m) => ({ dx: m.x, dy: m.y })))
+    cohesionSpots.set(ck, sets)
+  }
+  for (const rel of sets) {
+    const spots = rel.map((r) => ({ id: 0, x: lead.x + r.dx, y: lead.y + r.dy, rot: lead.rot }))
     const key = (m: Model) => {
       const f = (m.x - lead.x) * ux + (m.y - lead.y) * uy
       const side = Math.abs(-(m.x - lead.x) * uy + (m.y - lead.y) * ux)
@@ -481,7 +512,8 @@ export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: 
     for (const sp of sorted) {
       if (out.length >= unit.models.length) break
       const m = { id: unit.models[out.length].id, x: sp.x, y: sp.y, rot: lead.rot }
-      if (checkModelSpot(game, unit, out, m, lead).ok) out.push(m)
+      if (out.some((o) => sameBaseOverlap(unit.base, o, m))) continue
+      if (checkModelSpot(game, unit, [], m).ok) out.push(m)
     }
     if (out.length >= unit.models.length) return out
   }
