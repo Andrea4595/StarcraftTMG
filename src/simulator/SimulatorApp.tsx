@@ -58,6 +58,8 @@ import {
   supplyLimit,
   updateUnit,
   weaponsFor,
+  weaponCanTarget,
+  effectiveWeapon,
   aiReaction,
   resourcesReady,
   activeOptions,
@@ -115,7 +117,7 @@ import { StatBoxes } from '../components/card/StatBoxes'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
 import { DieFace } from '../roster/components/DiceHelperModal'
-import { Board, type BoardHighlight, type BoardPreview } from './Board'
+import { Board, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
@@ -222,6 +224,8 @@ export function SimulatorApp() {
   const [vpStep, setVpStep] = useState(0)
   /** 라운드 종료 시 표지 옆 전개를 사람에게 묻는 중 (드롭십·대군주·차원 분광기) */
   const [dropStage, setDropStage] = useState(false)
+  /** 이동할 때 적 사거리 보이기 (판 오른쪽 위에서 켜고 끔, 기억함) */
+  const [threatOn, setThreatOn] = useState(() => localStorage.getItem('sim.threat') !== '0')
   /** 능력 선택지에 마우스를 올렸을 때 보여 줄 사거리 */
   const [hoverRange, setHoverRange] = useState<number | null>(null)
   /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
@@ -985,6 +989,22 @@ export function SimulatorApp() {
             : sel && !mode && hoverRange
               ? { kind: 'range', unit: sel, range: hoverRange }
               : null
+
+  /** 이동·질주·이탈·전개 중: 적 유닛마다 이 유닛을 쏠 수 있는 가장 긴 사거리 */
+  const moving = !!sel && myTurn && (mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'deploy')
+  const threats: BoardThreat[] = moving && sel
+    ? g.units
+        .filter((u) => u.side !== sel.side && u.onField && alive(u))
+        .map((u) => {
+          const ranges = weaponsFor(u, 'Assault')
+            .map((w) => effectiveWeapon(g, u, null, w).weapon)
+            .filter((w) => w.stat.rng !== 'E' && weaponCanTarget(w, sel))
+            .map((w) => Number(w.stat.rng))
+            .filter((r) => r > 0)
+          return { unit: u, range: ranges.length ? Math.max(...ranges) : 0 }
+        })
+        .filter((x) => x.range > 0)
+    : []
 
   const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: true, bad: preview.bad } : null
 
@@ -1987,6 +2007,18 @@ export function SimulatorApp() {
                 : null
             }
             onTapUnit={onTapUnit}
+            threats={!pending && threatOn ? threats : null}
+            threatToggle={
+              !pending && threats.length > 0
+                ? {
+                    on: threatOn,
+                    onToggle: () => {
+                      localStorage.setItem('sim.threat', threatOn ? '0' : '1')
+                      setThreatOn(!threatOn)
+                    },
+                  }
+                : null
+            }
           />
         </div>
         <div className="sim-panel">
