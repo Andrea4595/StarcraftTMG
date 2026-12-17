@@ -2545,7 +2545,7 @@
 }
 @media (min-width: 600px) {
   .sim-setup-preview {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
 .sim-preview-board {
@@ -2594,6 +2594,7 @@
   stroke-width: 0.15;
 }
 .sim-preview-side {
+  order: -1;
   display: flex;
   flex-direction: column;
   gap: 6px;
