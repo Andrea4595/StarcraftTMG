@@ -168,7 +168,7 @@ function BoardPreview({ value }: { value: SetupState }) {
         <polygon key={`road${i}`} className="sim-road" points={pts(r)} />
       ))}
       {(cfg.terrain ?? []).map((t) => (
-        <g key={t.id} className={`sim-terrain sim-terrain-${t.kind}`}>
+        <g key={t.id} className={`sim-terrain sim-terrain-${t.look ?? t.kind}`}>
           <polygon points={pts(t.poly)} />
           {(t.access ?? []).map((a, i) => (
             <rect key={i} className="sim-access" x={a.x - 0.45} y={a.y - 0.2} width={0.9} height={0.4} rx={0.08} />
