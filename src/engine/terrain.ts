@@ -845,7 +845,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
   {
     id: 'refinery',
     name: { ko: '정유 기지', en: 'Refinery' },
-    blurb: { ko: '가운데 벽이 판을 반으로 가르고, 5번 마커 자리로만 오갈 수 있다. 컨테이너·상자가 빽빽하다', en: 'A wall splits the board in half; the only way across is at Marker 5. Packed with containers and crates' },
+    blurb: { ko: '가운데 벽이 판을 반으로 가르고, 5번 마커 자리와 양옆 샛길 둘로만 오갈 수 있다. 컨테이너·상자가 빽빽하다', en: 'A wall splits the board in half; cross at Marker 5 or two side gaps. Packed with containers and crates' },
     templates: REFINERY,
     high: [1, 1],
     block: [3, 4],
@@ -971,7 +971,7 @@ export const defaultTerrain = (board: { w: number; h: number }, markers: Pt[], s
 
 /** 한쪽 진입 경계에서 반대쪽까지 막힘 없는 폭 6″ 세로 통로 수 (크기 2 이상 지형이 시야를 막는다) */
 /**
- * 판을 위·아래 반으로 가르는 벽 (정유 기지). 판 가운데 마커(5번) 자리만 비워 통로로 남긴다.
+ * 판을 위·아래 반으로 가르는 벽 (정유 기지). 판 가운데 마커(5번) 자리를 비우고, 양쪽에 대칭으로 샛길 하나씩 더 뚫는다.
  * 일직선이거나 └┐처럼 한 번 꺾여 내려앉는다. 점대칭이고, 긴 벽은 7″ 안팎 조각으로 나눈다 (FAQ: 긴 벽은 여러 지형)
  */
 function dividerWall(board: { w: number; h: number }, markers: Pt[], rnd: () => number): Pt[][] {
@@ -988,18 +988,28 @@ function dividerWall(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   }
   const hseg = (xa: number, xb: number, y: number) => cut(xa, xb).map(([a, b]) => rect(a, y - T / 2, b - a, T))
   const vseg = (x: number, ya: number, yb: number) => cut(Math.min(ya, yb), Math.max(ya, yb)).map(([a, b]) => rect(x - T / 2, a, T, b - a))
+  /** 가로 벽에 폭 6″ 샛길을 하나 뚫는다 (사용자 요청 2026-12-18: 가운데만으로는 갑갑하다). 양 끝에 벽이 2″ 이상 남게 */
+  const hHole = (xa: number, xb: number, y: number) => {
+    const lo = xa + 2 + 3
+    const hi = xb - 2 - 3
+    if (hi < lo) return null
+    const hx = lo + rnd() * (hi - lo)
+    return [...hseg(xa, hx - 3, y), ...hseg(hx + 3, xb, y)]
+  }
   const twin = (poly: Pt[]) => poly.map((p) => ({ x: 2 * c.x - p.x, y: 2 * c.y - p.y }))
   const clear = (ps: Pt[][]) => ps.every((poly) => markers.every((m) => m === c || polyDist(m, poly) > 3))
   for (let k = 0; k < 12 && rnd() < 0.65; k++) {
-    // └┐: 왼쪽 벽이 s만큼 내려가(또는 올라가) 있다가 x1에서 꺾여 가운데 높이로
+    // └┐ (바깥쪽 가로 벽에 샛길): 왼쪽 벽이 s만큼 내려가(또는 올라가) 있다가 x1에서 꺾여 가운데 높이로
     const s = (rnd() < 0.5 ? 1 : -1) * (2.5 + rnd() * 2.5)
     const x1 = c.x - g - (5 + rnd() * 7)
     if (x1 < 4) continue
-    const left = [...hseg(0, x1 + T / 2, c.y + s), ...vseg(x1, c.y + s, c.y), ...hseg(x1 - T / 2, c.x - g, c.y)]
+    const outer = hHole(0, x1 + T / 2, c.y + s)
+    if (!outer) continue
+    const left = [...outer, ...vseg(x1, c.y + s, c.y), ...hseg(x1 - T / 2, c.x - g, c.y)]
     const all = [...left, ...left.map(twin)]
     if (clear(all)) return all
   }
-  const left = hseg(0, c.x - g, c.y)
+  const left = hHole(0, c.x - g, c.y) ?? hseg(0, c.x - g, c.y)
   return [...left, ...left.map(twin)]
 }
 
