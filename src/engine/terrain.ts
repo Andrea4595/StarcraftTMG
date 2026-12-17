@@ -802,6 +802,8 @@ export interface TerrainTheme {
   low: [number, number]
   screen: { look?: 'rubble'; pairs: [number, number] } | null
   roads?: boolean
+  /** 판을 반으로 가르는 벽 (가운데 마커 자리만 통로, 사용자 요청 2026-12-18) */
+  divide?: boolean
   markerHigh: number
 }
 
@@ -843,12 +845,13 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
   {
     id: 'refinery',
     name: { ko: '정유 기지', en: 'Refinery' },
-    blurb: { ko: '컨테이너와 상자가 빽빽한 시설. 엄폐물이 많고 부쉬는 없다', en: 'Containers and crates packed tight: lots of cover, no bushes' },
+    blurb: { ko: '가운데 벽이 판을 반으로 가르고, 5번 마커 자리로만 오갈 수 있다. 컨테이너·상자가 빽빽하다', en: 'A wall splits the board in half; the only way across is at Marker 5. Packed with containers and crates' },
     templates: REFINERY,
     high: [1, 1],
     block: [3, 4],
     low: [2, 3],
     screen: null,
+    divide: true,
     markerHigh: 0.2,
   },
 ]
@@ -954,7 +957,7 @@ export function terrainLayout(board: { w: number; h: number }, markers: Pt[], se
   for (let k = 0; k < 24; k++) {
     const lay = layTerrain(board, markers, (seed + k * 104729) >>> 0, themeOf(theme))
     // 도로가 있는 판은 도로가 사격 통로 노릇을 하니 통로 수를 따지지 않는다
-    const lanes = lay.roads.length ? 9 : firingLanes(board, lay.terrain)
+    const lanes = lay.roads.length || themeOf(theme).divide ? 9 : firingLanes(board, lay.terrain)
     if (lanes >= 2) return lay
     if (lanes > bestLanes) {
       best = lay
@@ -967,6 +970,39 @@ export const defaultTerrain = (board: { w: number; h: number }, markers: Pt[], s
   terrainLayout(board, markers, seed, theme).terrain
 
 /** 한쪽 진입 경계에서 반대쪽까지 막힘 없는 폭 6″ 세로 통로 수 (크기 2 이상 지형이 시야를 막는다) */
+/**
+ * 판을 위·아래 반으로 가르는 벽 (정유 기지). 판 가운데 마커(5번) 자리만 비워 통로로 남긴다.
+ * 일직선이거나 └┐처럼 한 번 꺾여 내려앉는다. 점대칭이고, 긴 벽은 7″ 안팎 조각으로 나눈다 (FAQ: 긴 벽은 여러 지형)
+ */
+function dividerWall(board: { w: number; h: number }, markers: Pt[], rnd: () => number): Pt[][] {
+  const { w, h } = board
+  const T = 1
+  const mid = { x: w / 2, y: h / 2 }
+  const near = [...markers].sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y))[0]
+  const c = near && Math.hypot(near.x - mid.x, near.y - mid.y) < 4 ? near : mid
+  // 통로: 마커 중심에서 벽 끝까지 3.5″ (폭 7″)
+  const g = 3.5
+  const cut = (a: number, b: number) => {
+    const n = Math.max(1, Math.ceil((b - a) / 7))
+    return Array.from({ length: n }, (_, i) => [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n] as const)
+  }
+  const hseg = (xa: number, xb: number, y: number) => cut(xa, xb).map(([a, b]) => rect(a, y - T / 2, b - a, T))
+  const vseg = (x: number, ya: number, yb: number) => cut(Math.min(ya, yb), Math.max(ya, yb)).map(([a, b]) => rect(x - T / 2, a, T, b - a))
+  const twin = (poly: Pt[]) => poly.map((p) => ({ x: 2 * c.x - p.x, y: 2 * c.y - p.y }))
+  const clear = (ps: Pt[][]) => ps.every((poly) => markers.every((m) => m === c || polyDist(m, poly) > 3))
+  for (let k = 0; k < 12 && rnd() < 0.65; k++) {
+    // └┐: 왼쪽 벽이 s만큼 내려가(또는 올라가) 있다가 x1에서 꺾여 가운데 높이로
+    const s = (rnd() < 0.5 ? 1 : -1) * (2.5 + rnd() * 2.5)
+    const x1 = c.x - g - (5 + rnd() * 7)
+    if (x1 < 4) continue
+    const left = [...hseg(0, x1 + T / 2, c.y + s), ...vseg(x1, c.y + s, c.y), ...hseg(x1 - T / 2, c.x - g, c.y)]
+    const all = [...left, ...left.map(twin)]
+    if (clear(all)) return all
+  }
+  const left = hseg(0, c.x - g, c.y)
+  return [...left, ...left.map(twin)]
+}
+
 export function firingLanes(board: { w: number; h: number }, ts: Terrain[]): number {
   const spans = ts
     .filter((t) => t.size >= 2)
@@ -1044,6 +1080,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   const twinPt = (p: Pt): Pt => (mirror ? { x: p.x, y: h - p.y } : { x: w - p.x, y: h - p.y })
   const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05
   const all: Terrain[] = []
+  if (theme.divide) dividerWall(board, markers, rnd).forEach((poly, i) => all.push({ id: `dw${i}`, kind: 'wall', size: 2, poly }))
   const GAP = 3
   const small = w * h < 800
   // 진입 경계 앞은 비운다. 작은 연습 판은 가운데 띠가 좁아 4″만
