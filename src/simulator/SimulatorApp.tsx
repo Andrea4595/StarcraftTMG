@@ -1073,7 +1073,7 @@ export function SimulatorApp() {
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
         ...missionActions(g, sel).map((a) => (
-          <Choice key={a.id} tone="mission" label={t('임무 행동', 'Mission action')} sub={localize(a.label)} disabled={gating} onClick={() => finish(a.apply(g), sel.uid)} />
+          <Choice key={a.id} tone="mission" label={a.title ? localize(a.title) : t('임무 행동', 'Mission action')} sub={localize(a.label)} disabled={gating} onClick={() => finish(a.apply(g), sel.uid)} />
         )),
       ])
     }

@@ -1,4 +1,4 @@
-import type { Terrain } from './terrain'
+import type { Terrain, TerrainThemeId } from './terrain'
 import type { MissionState } from './missions'
 import type { Base } from './shape'
 import type { TemplateShape } from './template'
@@ -145,6 +145,8 @@ export interface GameConfig {
   zones?: { side: Side; poly: [number, number][] }[]
   /** 전개 카드 이름 */
   deployment?: { id: string; name: Rule }
+  /** 지형 테마 (terrain.ts TERRAIN_THEMES id). 판 색과 도로 */
+  terrainTheme?: TerrainThemeId
 }
 
 export interface LogEntry {

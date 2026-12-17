@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Monitor } from 'lucide-react'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, scaleForMineralCap, type EngagementScale } from '../data/scenario'
-import { defaultTerrain, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { defaultTerrain, themeRoads, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import type { Roster } from '../types'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -60,6 +60,8 @@ export interface SetupState {
   presetId: string
   /** 지형 배치 시드: 판마다 다른 지형 (게임을 시작할 때마다 새로 뽑는다) */
   terrainSeed: number
+  /** 지형 테마. 'random'(또는 없음)이면 시드로 고른다 */
+  terrainTheme?: TerrainThemeId | 'random'
   missionId: string
   scale: EngagementScale
   /** 자동(AI)이 맡는 쪽. 둘 다 켜면 AI 대 AI 관전 */
@@ -70,6 +72,9 @@ export interface SetupState {
 
 const pickOne = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)]
 export const newTerrainSeed = () => Math.floor(Math.random() * 2 ** 31)
+/** 이번 판 지형 테마: 무작위면 지형 시드로 정한다 (지형 다시 놓기마다 바뀐다) */
+export const themeFor = (s: Pick<SetupState, 'terrainTheme' | 'terrainSeed'>): TerrainThemeId =>
+  s.terrainTheme && s.terrainTheme !== 'random' ? s.terrainTheme : TERRAIN_THEMES[(s.terrainSeed >>> 3) % TERRAIN_THEMES.length].id
 
 /** 처음 열면 이 기기에 저장된 로스터를 최근 것부터 양쪽에 넣어 둔다 */
 export function defaultSetup(): SetupState {
@@ -129,7 +134,8 @@ export function buildConfig(s: SetupState, raceName: (id: string) => string): Ga
   return {
     board: preset.board,
     markers: preset.markers,
-    terrain: defaultTerrain(preset.board, preset.markers, s.terrainSeed),
+    terrain: defaultTerrain(preset.board, preset.markers, s.terrainSeed, themeFor(s)),
+    terrainTheme: themeFor(s),
     zones: dep?.zones,
     deployment: dep ? { id: dep.id, name: dep.name } : undefined,
     mission: { id: mission.id, name: mission.name, side: mission.sides[s.scale] },
@@ -154,6 +160,9 @@ function BoardPreview({ value }: { value: SetupState }) {
           <rect className="sim-preview-zone sim-preview-zone-A" x={0} y={h - 1} width={w} height={1} />
         </>
       )}
+      {themeRoads(cfg.board, themeFor(value)).map((r, i) => (
+        <polygon key={`road${i}`} className="sim-preview-road" points={r.map((p) => `${p.x},${p.y}`).join(' ')} />
+      ))}
       {(cfg.terrain ?? []).map((t) => (
         <g key={t.id} className={`sim-preview-t sim-preview-t-${t.kind}${t.top ? ' is-high' : ''}`}>
           <polygon points={t.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
@@ -179,6 +188,7 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const [drafting, setDrafting] = useState(false)
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
   const [picking, setPicking] = useState<Side | null>(null)
+  const theme = TERRAIN_THEMES.find((th) => th.id === themeFor(value))!
 
   const applyRoster = (s: Side, r: ImportedRoster | null) => r && onChange(withRoster(value, s, r))
   const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)]
@@ -335,6 +345,18 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
             <div className="sim-preview-scoring">
               <ScenarioText text={localize(mission.sides[value.scale].scoring)} />
             </div>
+            <label className="sim-setup-theme">
+              {t('지형 테마', 'Terrain theme')}
+              <select value={value.terrainTheme ?? 'random'} onChange={(e) => onChange({ ...value, terrainTheme: e.target.value as SetupState['terrainTheme'], terrainSeed: newTerrainSeed() })}>
+                <option value="random">{t(`무작위 (이번: ${theme.name.ko})`, `Random (now: ${theme.name.en})`)}</option>
+                {TERRAIN_THEMES.map((th) => (
+                  <option key={th.id} value={th.id}>
+                    {localize(th.name)}
+                  </option>
+                ))}
+              </select>
+              <small>{localize(theme.blurb)}</small>
+            </label>
             <button type="button" className="btn sim-reroll" onClick={() => onChange({ ...value, terrainSeed: newTerrainSeed() })}>
               🎲 {t('지형 다시 놓기', 'Reroll terrain')}
             </button>
