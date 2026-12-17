@@ -81,6 +81,8 @@ export interface ReactionEffect {
   hits?: { unit: string; n: number; dmg: number }
   /** 잠복을 얻거나 잃는다 (야수의 본능) */
   burrow?: { unit: string; on: boolean }
+  /** 이 유닛을 전장에서 없앤다 (점 방어 레이저) */
+  vanish?: string
   /** 붙어서 근접 공격한 뒤 사라진다 (근접 폭발) */
   explode?: { unit: string; target: string }
 }
@@ -168,7 +170,7 @@ function unitReactions(unit: Unit): RuleAbility[] {
   return unit.card.abilities.filter((a): a is RuleAbility => a.kind === 'rule' && (a.type === 'Reaction' || PASSIVE_PROMPTS.includes(a.id)))
 }
 /** '~할 수 있다'인 지속 능력: 반응처럼 그 순간 쓸지 묻는다 (반응 횟수에는 세지 않는다) */
-const PASSIVE_PROMPTS = ['Omega Network', 'Bloodshard Monument', 'Proximity Detonation']
+const PASSIVE_PROMPTS = ['Omega Network', 'Bloodshard Monument', 'Proximity Detonation', 'Point Defense Laser']
 function cardReactions(card: TacticalCard): RuleAbility[] {
   return card.cardAbilities.filter((a) => a.type === 'Reaction')
 }
@@ -611,6 +613,23 @@ const HANDLERS: Record<string, Handler> = {
       },
     ]
   },
+  // 점 방어 드론: 4″ 안의 다른 아군이 원거리 공격 대상이 되면 공격 주사위 2개를 빼고 사라진다 (반응 불가 무기 제외)
+  'Point Defense Laser': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'targeted' || !unit || trig.attack !== 'ranged' || hasKeyword(trig.weapon, 'INSTANT')) return []
+    const target = getUnit(game, trig.target)
+    if (target.side !== side || target.uid === unit.uid || unitDist(unit, target) > 4 + 1e-6) return []
+    const att = getUnit(game, trig.attacker)
+    const dice = att.models.length * (typeof trig.weapon.stat.roa === 'number' ? trig.weapon.stat.roa : 1)
+    if (dice <= 0) return []
+    return [
+      {
+        about: target.uid,
+        summary: { ko: `${target.card.name.ko}을 노리는 공격 주사위 2개 빼기 (드론 제거)`, en: `Remove 2 dice from the attack on ${target.card.name.en} (drone removed)` },
+        effect: { mods: { fewerDice: 2 }, vanish: unit.uid },
+        weight: attackExpect(game, trig) * Math.min(1, 2 / dice),
+      },
+    ]
+  },
   Infestation: ({ game, side, trig, unit }) => {
     if (trig.kind !== 'supplyReduced' || !unit) return []
     const hit = getUnit(game, trig.unit)
@@ -750,6 +769,7 @@ export function applyReaction(game: Game, opt: ReactionOption): Game {
     }
   }
   if (e.activate) g = updateUnit(g, e.activate, { activated: true })
+  if (e.vanish) g = { ...g, units: g.units.filter((x) => x.uid !== e.vanish) }
   if (e.directDamage) g = applyDirectDamage(g, e.directDamage.unit, e.directDamage.amount).game
   if (e.readyCard) {
     const c = (g.cards?.[opt.side] ?? []).find((x) => !x.ready && !x.card.isUnique && x.key !== opt.card)
@@ -768,6 +788,7 @@ export function mergeMods(a: AttackMods | undefined, b: AttackMods | undefined, 
   if (b?.tough) m.tough = (m.tough ?? 0) + b.tough
   if (b?.dodge) m.dodge = (m.dodge ?? 0) + b.dodge
   if (b?.reduce) m.reduce = (m.reduce ?? 0) + b.reduce
+  if (b?.fewerDice) m.fewerDice = (m.fewerDice ?? 0) + b.fewerDice
   if (used) m.used = [...(m.used ?? []), used]
   return m
 }

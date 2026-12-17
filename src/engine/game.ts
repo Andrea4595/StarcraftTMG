@@ -220,7 +220,7 @@ function nextPhase(game0: Game): Game {
 /**
  * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
  */
-export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string } | { kind: 'flank'; card: string; edge: 'L' | 'R' }
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
@@ -242,6 +242,8 @@ export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
   // 진입 경계가 아닌 옆 경계 (무장 완료, 차원 전송, 타이밍 러시): 카드를 소모
   const fc = flankCards(game, unit)[0]
   if (fc) out.push({ kind: 'flank', card: fc.key, edge: 'L' }, { kind: 'flank', card: fc.key, edge: 'R' })
+  // 내부 탑재 기술 모듈 (밤까마귀): 진입 경계가 아닌 판 가장자리에서, 적 모형 8″ 밖
+  else if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Internal Tech Module')) out.push({ kind: 'flank', edge: 'L', clear: 8 }, { kind: 'flank', edge: 'R', clear: 8 })
   return out
 }
 
@@ -262,7 +264,8 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
   if (route.kind === 'flank') {
     const depth = route.edge === 'L' ? lead.x + unit.r : game.config.board.w - lead.x + unit.r
     if (depth > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge.` }
-    if (nearEnemy(game, unit, lead, AMBUSH_CLEAR)) return { ok: false, ko: `적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Not within ${AMBUSH_CLEAR}″ of an enemy model.` }
+    const clear = route.clear ?? AMBUSH_CLEAR
+    if (nearEnemy(game, unit, lead, clear)) return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
     return { ok: true }
   }
   if (route.kind === 'gate') {
@@ -286,15 +289,16 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
   if (!r.ok) return r
   // 상대 영향권 안에서는 전개를 끝낼 수 없다 (8.3.3)
   if (models.some((m) => inZone(game, other(unit.side), m, unit.base))) return { ok: false, ko: '상대 영향권 안에서는 전개를 끝낼 수 없어요 (8.3.3).', en: "Cannot end a Deploy inside the opponent's Zone of Influence (8.3.3)." }
-  if ((route.kind === 'ambush' || route.kind === 'flank') && models.some((m) => nearEnemy(game, unit, m, AMBUSH_CLEAR)))
-    return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }
+  const clear = route.kind === 'flank' ? (route.clear ?? AMBUSH_CLEAR) : AMBUSH_CLEAR
+  if ((route.kind === 'ambush' || route.kind === 'flank') && models.some((m) => nearEnemy(game, unit, m, clear)))
+    return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
   return checkPlacement(game, unit, models)
 }
 
 /** 전개를 마친 뒤: 아군 베이스 진입 경계를 쓴 인구수를 적어 둔다 */
 export function afterDeploy(game0: Game, uid: string, route: DeployRoute): Game {
   let game = updateUnit(game0, uid, { flags: [...new Set([...(getUnit(game0, uid).flags ?? []), 'deployed'])] })
-  if (route.kind === 'flank' && game.cards) {
+  if (route.kind === 'flank' && route.card && game.cards) {
     const side = getUnit(game, uid).side
     const c = game.cards[side].find((x) => x.key === route.card)
     game = { ...game, cards: { ...game.cards, [side]: game.cards[side].map((x) => (x.key === route.card ? { ...x, ready: false } : x)) } }

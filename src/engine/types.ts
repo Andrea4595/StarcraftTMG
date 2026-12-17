@@ -116,6 +116,8 @@ export interface AttackMods {
   dodge?: number
   /** 배분 전 최종 피해 감소 */
   reduce?: number
+  /** 원거리 공격 주사위 수를 줄인다 (점 방어 레이저) */
+  fewerDice?: number
   /** 쓴 반응형 능력 (단계별 안내) */
   used?: { step: 'target' | 'defense' | 'evade' | 'damage'; name: Rule; source: Rule; ko: string; en: string }[]
 }
