@@ -36,6 +36,8 @@ export type Trigger =
   | { kind: 'chargeDone'; unit: string; target: string }
   /** 약화 효과를 받을 때 */
   | { kind: 'debuffed'; unit: string }
+  /** 유닛이 활성화를 마쳤을 때 */
+  | { kind: 'activationEnded'; unit: string }
 
 export interface ReactionEffect {
   /** 공격 계산에 더할 것 */
@@ -56,6 +58,8 @@ export interface ReactionEffect {
   readyCard?: true
   /** 이 유닛을 활성화한 것으로 친다 (광신의 일격) */
   activate?: string
+  /** 바로 원거리 공격 (경계 사격) */
+  attack?: { attacker: string; target: string; weapon: WeaponProfile }
 }
 
 export interface ReactionOption {
@@ -437,6 +441,10 @@ const HANDLERS: Record<string, Handler> = {
     ]
   },
 
+  /* ── 활성화를 마쳤을 때 ── */
+  Overwatch: overwatch(8, false),
+  'Ocular Overwatch': overwatch(14, true),
+
   /* ── 약화를 받을 때 ── */
   Restoration: ({ game, side, trig, unit }) => {
     if (trig.kind !== 'debuffed' || !unit) return []
@@ -451,6 +459,25 @@ const HANDLERS: Record<string, Handler> = {
       },
     ]
   },
+}
+
+/** 경계 사격: 적이 X″ 안에서 활성화를 마치면 바로 원거리 공격 */
+function overwatch(range: number, flyingOnly: boolean): Handler {
+  return ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'activationEnded' || !unit) return []
+    const e = getUnit(game, trig.unit)
+    if (e.side === side || !e.onField || !alive(e) || (flyingOnly && !hasTag(e, 'Flying')) || unitDist(unit, e) > range + 1e-6) return []
+    const w = unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng !== 'E' && !rangedTargetProblem(game, unit, e, a))
+    if (!w) return []
+    return [
+      {
+        about: e.uid,
+        summary: { ko: `${e.card.name.ko}에게 바로 사격 (${w.name.ko})`, en: `Shoot ${e.card.name.en} now (${w.name.en})` },
+        effect: { attack: { attacker: unit.uid, target: e.uid, weapon: w } },
+        weight: expectedDamage(game, unit, e, w, 'ranged') + 0.5,
+      },
+    ]
+  }
 }
 
 function chargeSlow(x: number): Handler {

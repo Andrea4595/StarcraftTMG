@@ -2,7 +2,7 @@
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
 import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
-import { bakePassives, controlSupply, freeSupply, resolveDelayed, weaponUsable, withStatus } from './abilities'
+import { bakePassives, controlSupply, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -110,6 +110,7 @@ export function squadTierIndex(squad: Squad[], n: number): number {
 
 /** 현재 인구수: 남은 모형 수가 속한 분대 칸의 인구수 */
 export function currentSupply(unit: Unit): number {
+  if (isStructure(unit)) return 0
   const i = squadTierIndex(unit.card.squad, unit.models.length)
   return i < 0 ? 0 : unit.card.squad[i].supply
 }
@@ -132,7 +133,7 @@ export function availableSupply(game: Game, side: Side): number {
 /** 이번 단계에 이 쪽이 활성화할 수 있는 유닛 */
 export function eligibleUnits(game: Game, side: Side): Unit[] {
   return game.units.filter((u) => {
-    if (u.side !== side || !alive(u) || u.activated) return false
+    if (u.side !== side || !alive(u) || u.activated || isStructure(u)) return false
     if (game.phase === 'movement') return u.onField || currentSupply(u) <= availableSupply(game, side)
     if (game.phase === 'assault') return u.onField
     if (game.phase === 'combat') return u.onField && isEngaged(game, u)
@@ -258,7 +259,7 @@ export function resolveMarkers(game: Game): MarkerResult[] {
   return game.config.markers.map((mk) => {
     const center = { id: -1, x: mk.x, y: mk.y }
     const contest = game.units
-      .filter((u) => u.onField && alive(u) && !isFlying(u))
+      .filter((u) => u.onField && alive(u) && !isFlying(u) && !isStructure(u) && !neverEngaged(u))
       .filter((u) => u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
       .map((u) => ({ unit: u, supply: controlSupply(game, u, currentSupply(u)), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
     const totals = { A: 0, B: 0 }
@@ -341,7 +342,8 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
     first = a > b ? 'A' : 'B'
   }
   // 정리 및 갱신 (8.9.5): 라운드 종료까지인 효과를 지우고, 소모한 카드를 다시 준비 상태로
-  const units = game.units.map((u) => ({
+  // 시한부 생명 유닛 제거, 토큰 제거 (7.3.1)
+  const units = removeTimedLife(game).units.map((u) => ({
     ...u,
     roundStartSupply: currentSupply(u),
     disengaged: false,
@@ -354,7 +356,7 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
     statuses: withStatus(u, 'STATIONARY', true),
   }))
   const cards = game.cards && { A: game.cards.A.map((c) => ({ ...c, ready: true })), B: game.cards.B.map((c) => ({ ...c, ready: true })) }
-  const g = startPhase({ ...game, round: game.round + 1, units, cards }, 'movement', first)
+  const g = startPhase({ ...game, round: game.round + 1, units, cards, tokens: undefined }, 'movement', first)
   return { game: advance(g), rolloff }
 }
 

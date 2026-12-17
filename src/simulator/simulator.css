@@ -1593,3 +1593,17 @@
   opacity: 0.8;
   font-weight: 400;
 }
+.sim-template {
+  fill: #f9731633;
+  stroke: #f97316;
+  stroke-width: 0.08;
+  pointer-events: none;
+}
+.sim-token circle {
+  fill: #f9731655;
+  stroke: #f97316;
+  stroke-width: 0.08;
+}
+.sim-token text {
+  font-size: 0.7px;
+}

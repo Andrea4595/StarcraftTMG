@@ -22,6 +22,10 @@ import {
   rollAttack,
   speedOf,
   weaponsFor,
+  summonUnit,
+  eligibleUnits,
+  nextRound,
+  placeTo,
   type Game,
   type GameConfig,
 } from '.'
@@ -107,5 +111,36 @@ describe('특수 능력 (10장, 11장)', () => {
     const stim = activeOptions(g, 'A-Marine').find((o) => o.ability.id === 'Stimpack')!
     const g2 = applyActive(g, stim)
     expect(g2.cards!.A.some((c) => !c.ready)).toBe(true)
+  })
+})
+
+describe('템플릿·소환·토큰·배치 (8.7.6, 11장)', () => {
+  it('폭발 템플릿: 덮인 대상 모형 수 + 4개를 굴리고, 상성 결과는 덮인 수', () => {
+    let g = game()
+    g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 12, g.config.board))
+    g = applyActive(g, activeOptions(g, 'A-Siege Tank').find((o) => o.ability.id === 'Mode Transformation')!)
+    const tank = getUnit(g, 'A-Siege Tank')
+    const w = weaponsFor(tank, 'Assault')[0]
+    const r = rollAttack({ ...g, phase: 'assault' }, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => 0.99)
+    expect(r.template?.kind).toBe('BT')
+    expect(r.hitDice.length).toBe(r.template!.covered + 4)
+    expect(r.surge?.value).toBe(r.template!.covered)
+  })
+  it('자동 포탑 설치: 구조물은 활성화할 수 없고 라운드 끝에 사라진다', () => {
+    const g = game()
+    const raven = { side: 'A' as const }
+    void raven
+    const g2 = summonUnit(g, 'Auto-Turret', 'A', { x: 12, y: 18 }, 6)
+    const turret = g2.units.find((u) => u.card.id === 'Auto-Turret')!
+    expect(turret.onField).toBe(true)
+    expect(eligibleUnits({ ...g2, units: g2.units.map((u) => ({ ...u, activated: false })) }, 'A').some((u) => u.uid === turret.uid)).toBe(false)
+    const next = nextRound({ ...g2, phase: 'vp', vp: { A: 1, B: 0 } }, () => 0.5).game
+    expect(next.units.some((u) => u.card.id === 'Auto-Turret')).toBe(false)
+  })
+  it('배치(X): 경로 없이 X″ 안에 내려놓는다', () => {
+    const g = game()
+    const start = getUnit(g, 'A-Marine').models[0]
+    const models = placeTo(g, 'A-Marine', start.x, start.y - 20, 6)!
+    expect(Math.hypot(models[0].x - start.x, models[0].y - start.y)).toBeLessThanOrEqual(6 + 1e-6)
   })
 })

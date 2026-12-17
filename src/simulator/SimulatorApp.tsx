@@ -65,6 +65,10 @@ import {
   applyActive,
   afterAction,
   afterWeaponUsed,
+  resolveSpillover,
+  placeTo,
+  aiPlaceTarget,
+  triggerTokens,
   hasStatus,
   type ActiveOption,
   applyReaction,
@@ -94,10 +98,10 @@ import { ReactionPrompt } from './ReactionPrompt'
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 
-type Mode = { kind: 'deploy' | 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy' | 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
-  | { kind: 'attack'; id: number; roll: AttackRoll; activator: string; then?: 'finish'; queue?: ImpactAbility[] }
+  | { kind: 'attack'; id: number; roll: AttackRoll; activator: string; then?: 'finish' | 'none'; queue?: ImpactAbility[] }
   | { kind: 'charge'; id: number; roll: ChargeRoll; asked?: boolean }
 
 /** 반응 묻기 창 */
@@ -273,9 +277,16 @@ export function SimulatorApp() {
       const focus = acting && !getUnit(game, acting).activated && getUnit(game, acting).side === aiSide ? acting : undefined
       const plan = aiPlan(game, aiSide, Math.random, focus)
       const name = (uid: string) => localize(getUnit(game, uid).card.name)
+      const moved = (g0: Game, uid: string, models: Model[]) => {
+        const before = getUnit(g0, uid)
+        const tk = triggerTokens(placeUnit(g0, uid, models), uid, before.onField ? before.models : [])
+        let x = tk.game
+        for (const l of tk.lines) x = addLog(x, aiSide, l.ko, l.en)
+        return x
+      }
       const done = (next: Game, uid: string) => {
         setActing(null)
-        setGame(finishActivation(afterAction(next, uid), uid))
+        void endActivation(finishActivation(afterAction(next, uid), uid), uid)
       }
       switch (plan.kind) {
         case 'ability':
@@ -286,11 +297,11 @@ export function SimulatorApp() {
           setGame(advance(pass(game, aiSide)))
           break
         case 'deploy':
-          done(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개`, `${name(plan.unit)} deploys`), plan.unit)
+          done(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개`, `${name(plan.unit)} deploys`), plan.unit)
           break
         case 'move': {
           const label = game.phase === 'assault' ? ['질주', 'runs'] : ['이동', 'moves']
-          done(addLog(placeUnit(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`), plan.unit)
+          done(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} ${label[0]}`, `${name(plan.unit)} ${label[1]}`), plan.unit)
           break
         }
         case 'hold':
@@ -353,14 +364,37 @@ export function SimulatorApp() {
   const finish = (next: Game, uid: string) => {
     setPileDone(null)
     setActing(null)
-    setGame(finishActivation(afterAction(next, uid), uid))
     clearSelection()
+    void endActivation(finishActivation(afterAction(next, uid), uid), uid)
+  }
+
+  /** 활성화를 마친 뒤의 반응 (경계 사격 등) */
+  async function endActivation(g0: Game, uid: string) {
+    commit(g0)
+    const unit = g0.units.find((u) => u.uid === uid)
+    if (!unit || !unit.onField) return
+    setGating(true)
+    const r = await gate(g0, { kind: 'activationEnded', unit: uid })
+    setGating(false)
+    commit(r.game)
+    const shot = r.used.find((o) => o.effect.attack)?.effect.attack
+    if (shot) setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(r.game, shot.attacker, shot.target, shot.weapon, 'ranged'), activator: shot.attacker, then: 'none' })
   }
 
   /** 활성 능력 사용 (10.2): 비용을 내고 효과를 적용, 약화를 줬으면 상대가 반응할 수 있다 */
   async function triggerActive(g0: Game, o: ActiveOption) {
     let next = applyActive(g0, o)
     setActing(o.unit)
+    // 배치(PLACE): 자동 상대는 바로, 사람은 자리를 고른다
+    if (o.place) {
+      if (isAi(getUnit(next, o.unit).side)) {
+        const models = aiPlaceTarget(next, o.unit, o.place.range)
+        if (models) next = placeUnit(next, o.unit, models)
+      } else {
+        setSelected(o.unit)
+        setMode({ kind: 'place', range: o.place.range })
+      }
+    }
     commit(next)
     if (o.debuffs) {
       setGating(true)
@@ -441,6 +475,14 @@ export function SimulatorApp() {
 
   function onTapBoard(x: number, y: number) {
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
+    if (sel && mode?.kind === 'place' && !pending) {
+      const models = placeTo(g, sel.uid, x, y, mode.range)
+      if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
+      setPreview(null)
+      setMode(null)
+      commit(addLog(placeUnit(g, sel.uid, models), sel.side, `${localize(sel.card.name)} 배치(${mode.range})`, `${localize(sel.card.name)} PLACE (${mode.range})`))
+      return
+    }
     if (!sel || !placeKind || pending || needLead) return
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return
@@ -547,6 +589,9 @@ export function SimulatorApp() {
     if (!sel || !mode || !preview?.ok || preview.models.length < sel.models.length) return
     const name = localize(sel.card.name)
     let next = placeUnit(g, sel.uid, preview.models)
+    const tk = triggerTokens(next, sel.uid, sel.onField ? sel.models : [])
+    next = tk.game
+    for (const l of tk.lines) next = addLog(next, sel.side, l.ko, l.en)
     if (mode.kind === 'deploy') next = addLog(next, sel.side, `${name} 전개`, `${name} deploys`)
     if (mode.kind === 'move') next = addLog(next, sel.side, `${name} 이동`, `${name} moves`)
     if (mode.kind === 'run') next = addLog(next, sel.side, `${name} 질주`, `${name} runs`)
@@ -564,13 +609,17 @@ export function SimulatorApp() {
     finish(addLog(g, sel.side, `${name} 위치 사수`, `${name} holds`), sel.uid)
   }
 
-  const onAttackDone = async (roll: AttackRoll, activator: string, queue: ImpactAbility[] = []) => {
+  const onAttackDone = async (roll: AttackRoll, activator: string, queue: ImpactAbility[] = [], then: 'finish' | 'none' = 'finish') => {
     const a = localize(getUnit(g, roll.attacker).card.name)
     const d = localize(getUnit(g, roll.target).card.name)
     const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
     const supplyBefore = currentSupply(getUnit(g, roll.target))
     let next = applyAttack(g, roll)
     if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
+    // 템플릿 전이 (8.7.6)
+    const spill = resolveSpillover(next, roll)
+    next = spill.game
+    for (const l of spill.lines) next = addLog(next, getUnit(g, roll.attacker).side, l.ko, l.en)
     next = addLog(
       next,
       getUnit(g, roll.attacker).side,
@@ -589,6 +638,11 @@ export function SimulatorApp() {
       const [first, ...rest] = queue
       commit(next)
       setPending({ kind: 'attack', id: pendingSeq++, roll: rollImpact(next, roll.attacker, roll.target, first), activator, then: 'finish', queue: rest })
+      return
+    }
+    // 반응으로 한 공격: 누구의 활성화도 끝내지 않는다
+    if (then === 'none') {
+      commit(next)
       return
     }
     // 보조 무기 (11장 SIDEARM): 다른 무기와 별개로 더 쓸 수 있다. 쓸 무기가 남았으면 활성화를 이어 간다
@@ -640,6 +694,10 @@ export function SimulatorApp() {
       return
     }
     let next = addLog(placeUnit(g1, unit.uid, roll.models), unit.side, `${name} → ${tname} 돌격 성공`, `${name} charges ${tname}`)
+    // 화염 벽을 지나거나 옆에 끝나면 명중, 충격은 못 한다
+    const tk = triggerTokens(next, unit.uid, unit.models)
+    next = tk.game
+    for (const l of tk.lines) next = addLog(next, unit.side, l.ko, l.en)
     // 돌격 성공 직후의 반응 (테란 돌격: 충격(1) 4+)
     setPending(null)
     setGating(true)
@@ -647,7 +705,7 @@ export function SimulatorApp() {
     const r = await gate(next, { kind: 'chargeDone', unit: unit.uid, target: roll.target })
     next = r.game
     setGating(false)
-    const impacts = [impactOf(unit), ...r.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
+    const impacts = tk.noImpact || !getUnit(next, unit.uid).onField ? [] : [impactOf(unit), ...r.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
     if (impacts.length) {
       const [first, ...rest] = impacts
       commit(next)
@@ -824,6 +882,12 @@ export function SimulatorApp() {
       }
     if (!sel || !mode) return null
     switch (mode.kind) {
+      case 'place':
+        return {
+          ko: `배치(${mode.range}): 대표 모형을 ${mode.range}″ 안 어디든 눌러 내려놓으세요. 경로는 상관없고, 나머지 모형은 대형 안에 놓여요.`,
+          en: `PLACE (${mode.range}): tap anywhere within ${mode.range}″ for the leading model. No path needed; the rest are set in Coherency.`,
+          ref: '11',
+        }
       case 'deploy':
         return {
           ko: `판 아래 진입 경계 쪽 초록 띠를 눌러 대표 모형 자리를 고르세요. 대표 모형은 판 밖에서 경계에 붙어 있다가 속도 ${speedOf(sel)}″만큼 들어오고, 나머지는 대형 안에 놓여요.`,
@@ -972,7 +1036,7 @@ export function SimulatorApp() {
         roll={pending.roll}
         beforeStep={attackStepGate}
         busy={gating || !!prompt}
-        onDone={() => void onAttackDone(pending.roll, pending.activator, pending.queue)}
+        onDone={() => void onAttackDone(pending.roll, pending.activator, pending.queue, pending.then)}
       />
     )
   } else if (pending?.kind === 'charge') {
@@ -1383,6 +1447,7 @@ export function SimulatorApp() {
             showControl
             onTapBoard={onTapBoard}
             lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
+            templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             loose={
               leadModel && sel
