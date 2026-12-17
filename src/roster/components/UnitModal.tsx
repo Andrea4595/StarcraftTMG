@@ -10,6 +10,8 @@ import {
   unitRequiredFactionCardId,
 } from '../rosterCalc'
 import { makeId } from '../makeId'
+import { showTopToast } from '../../components/TopToast'
+import { exclusionReason, factionReason, uniqueReason } from '../addBlockReason'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { localizeTag } from '../../components/card/tagLabels'
 import { unitTypeLabel } from '../../components/card/gameTerms'
@@ -18,8 +20,6 @@ import { Modal } from './Modal'
 import { SlotUsageRow } from './SlotUsageRow'
 import { BudgetGauge, mineralGaugeSegments } from './BudgetGauge'
 import { WaveBadge } from '../../components/card/WaveBadge'
-import { showTopToast } from '../../components/TopToast'
-import { exclusionReason, factionReason, uniqueReason } from '../addBlockReason'
 
 /**
  * 유닛 선택 모달. 스쿼드 크기마다 (−) 개수 (+)로 바로 넣고 뺄 수 있고, 추가해도 창이 닫히지 않는다.
