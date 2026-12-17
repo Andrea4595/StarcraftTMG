@@ -1,20 +1,50 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Squad } from '../../types'
 import { useLang } from '../../LangContext'
 
 /** 고를 수 없는 칸을 눌렀을 때 뜬 안내가 저절로 사라지기까지의 시간 */
-export const SQUAD_TIER_NOTICE_MS = 4000
+export const SQUAD_TIER_NOTICE_MS = 3000
 
-/** 고를 수 없는 등급 칸을 누르면 안내를 잠깐 띄운다. 같은 칸을 다시 누르면 닫는다 */
+/** 안내는 화면에 하나만: 새 안내가 뜨면 다른 선택기에서 띄운 안내는 닫는다 */
+const NOTICE_EVENT = 'squad-tier-notice-shown'
+
+/**
+ * 고를 수 없는 등급 칸을 누르면 화면 위쪽에 안내를 잠깐 띄운다(레이아웃 자리를 차지하지 않는 토스트).
+ * toast는 body로 포털해 그리므로 모달 안에서도 같은 자리에 뜬다
+ */
 export function useSquadTierNotice() {
-  const [noticeIndex, setNoticeIndex] = useState<number | null>(null)
+  const id = useId()
+  const [text, setText] = useState<string | null>(null)
+  const [seq, setSeq] = useState(0)
   useEffect(() => {
-    if (noticeIndex === null) return
-    const timer = window.setTimeout(() => setNoticeIndex(null), SQUAD_TIER_NOTICE_MS)
+    if (text === null) return
+    const timer = window.setTimeout(() => setText(null), SQUAD_TIER_NOTICE_MS)
     return () => window.clearTimeout(timer)
-  }, [noticeIndex])
-  const toggle = (i: number) => setNoticeIndex((cur) => (cur === i ? null : i))
-  return { noticeIndex, toggle }
+  }, [text, seq])
+  useEffect(() => {
+    const onOther = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== id) setText(null)
+    }
+    window.addEventListener(NOTICE_EVENT, onOther)
+    return () => window.removeEventListener(NOTICE_EVENT, onOther)
+  }, [id])
+  const show = (next: string) => {
+    window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: id }))
+    setText(next)
+    setSeq((n) => n + 1)
+  }
+  const toast =
+    text === null
+      ? null
+      : createPortal(
+          // key로 다시 누를 때마다 등장 애니메이션을 새로 건다
+          <div className="squad-tier-notice" role="status" key={seq} onClick={() => setText(null)}>
+            {text}
+          </div>,
+          document.body,
+        )
+  return { show, toast }
 }
 
 export interface SquadTableSelection {
@@ -37,8 +67,7 @@ export function SquadTable({
   highlightIndex?: number
 }) {
   const { lang } = useLang()
-  const { noticeIndex, toggle } = useSquadTierNotice()
-  const notice = noticeIndex === null ? null : selection?.noticeFor?.(noticeIndex)
+  const { show, toast } = useSquadTierNotice()
   return (
     <div className="card-squad">
       {squad.map((s, i) => {
@@ -67,15 +96,15 @@ export function SquadTable({
           )
         }
 
-        if (selection?.noticeFor?.(i)) {
+        const notice = selection?.noticeFor?.(i)
+        if (notice) {
           return (
             <button
               type="button"
               key={i}
               className="card-squad-tier card-squad-tier-btn card-squad-tier-btn-unavailable"
               aria-disabled="true"
-              aria-expanded={noticeIndex === i}
-              onClick={() => toggle(i)}
+              onClick={() => show(lang === 'en' ? notice.en : notice.ko)}
             >
               {content}
             </button>
@@ -91,11 +120,7 @@ export function SquadTable({
           </div>
         )
       })}
-      {notice && (
-        <div className="squad-tier-notice" role="status">
-          {lang === 'en' ? notice.en : notice.ko}
-        </div>
-      )}
+      {toast}
     </div>
   )
 }

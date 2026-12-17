@@ -2617,14 +2617,34 @@ button.roster-slot-pill:hover {
   }
 }
 
-/* 고를 수 없는 등급 칸을 눌렀을 때 선택기 아래 한 줄로 뜨는 안내 (SquadTierSelector, SquadTable 공용) */
+/* 고를 수 없는 등급 칸을 눌렀을 때 화면 위쪽에 잠깐 뜨는 안내 (SquadTierSelector, SquadTable 공용).
+   레이아웃 자리를 차지하지 않도록 fixed로 띄우고, 모달(z-index 100~) 안에서 눌러도 보이도록 그 위에 둔다 */
 .squad-tier-notice {
-  flex-basis: 100%;
-  font-size: 12.5px;
+  position: fixed;
+  /* left:50% + transform이면 쓸 수 있는 폭이 오른쪽 절반으로 줄어 글자가 잘린다 */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  z-index: 999;
+  box-sizing: border-box;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--text-h);
-  background: rgba(91, 157, 255, 0.12);
-  border: 1px solid rgba(91, 157, 255, 0.45);
-  border-radius: 8px;
-  padding: 6px 10px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  animation: squad-tier-notice-in 0.18s ease-out;
+}
+
+@keyframes squad-tier-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }

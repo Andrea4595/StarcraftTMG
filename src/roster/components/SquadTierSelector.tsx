@@ -30,8 +30,7 @@ export function SquadTierSelector({
 }) {
   const store = useRosterStore()
   const { lang } = useLang()
-  const { noticeIndex, toggle } = useSquadTierNotice()
-  const notice = noticeIndex === null ? null : squadTierUnavailableNotice(unit, noticeIndex)
+  const { show, toast } = useSquadTierNotice()
   const selectableIndexes = new Set(catalogSquadTierIndexes(unit))
   const spawned = entry.spawnedTierIndex
   const rosterTier = unit.squad[entry.squadTierIndex]
@@ -94,14 +93,14 @@ export function SquadTierSelector({
 
         if (!selectable) {
           // 고를 수 없는 칸: 누르면 왜 못 고르는지 짧은 안내를 띄운다 (등급은 바뀌지 않는다)
+          const notice = squadTierUnavailableNotice(unit, i)
           return (
             <button
               type="button"
               className={`roster-squad-tier-chip roster-squad-tier-chip-disabled ${active ? 'roster-squad-tier-chip-active' : ''}`}
               key={i}
               aria-disabled="true"
-              aria-expanded={noticeIndex === i}
-              onClick={() => toggle(i)}
+              onClick={() => notice && show(lang === 'en' ? notice.en : notice.ko)}
             >
               {content}
             </button>
@@ -119,11 +118,7 @@ export function SquadTierSelector({
           </button>
         )
       })}
-      {interactive && notice && (
-        <div className="squad-tier-notice" role="status">
-          {lang === 'en' ? notice.en : notice.ko}
-        </div>
-      )}
+      {toast}
     </div>
   )
 }
