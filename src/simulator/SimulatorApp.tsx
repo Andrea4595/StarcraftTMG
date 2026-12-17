@@ -45,6 +45,7 @@ import {
   resolveMarkers,
   specialWinLead,
   markerColor,
+  firingModels,
   checkPileInLead,
   pileInMovable,
   pileInPlacement,
@@ -311,6 +312,16 @@ export function SimulatorApp() {
     return { '--sim-A': a, '--sim-B': b, '--sim-A-bg': `${a}22`, '--sim-B-bg': `${b}22` } as React.CSSProperties
   }, [setup.races])
 
+  // 사격 중: 사거리 밖이거나 시야(7.1)가 안 나와 쏘지 못하는 공격 모형은 어둡게
+  const idleShooters = useMemo(() => {
+    if (!game || pending?.kind !== 'attack' || pending.roll.kind !== 'ranged' || !pending.roll.weapon) return undefined
+    const a = game.units.find((u) => u.uid === pending.roll.attacker)
+    const tg = game.units.find((u) => u.uid === pending.roll.target)
+    if (!a || !tg || !tg.models.length) return undefined
+    const firing = new Set(firingModels(a, tg, pending.roll.weapon, game).map((m) => m.id))
+    const ids = a.models.filter((m) => !firing.has(m.id)).map((m) => m.id)
+    return ids.length ? { [a.uid]: ids } : undefined
+  }, [game, pending])
   const sideColors = { A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }
   // 넓은 화면: 양쪽 로스터(게임 모드 화면)를 지도 양옆에 늘 띄우고, 결정·기록은 지도 아래에 둔다
   const sideRosters = useMediaQuery('(min-width: 1400px)')
@@ -1837,6 +1848,7 @@ export function SimulatorApp() {
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
               leadModel && sel
