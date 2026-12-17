@@ -26,7 +26,7 @@ const ex = (s: UnitGameStats | undefined) => (s ? { gameId: s.gameId, seed: s.se
 const maxBy = <T>(xs: T[], f: (x: T) => number) => xs.reduce<T | undefined>((b, x) => (b === undefined || f(x) > f(b) ? x : b), undefined)
 
 /** 비용이 2/3배~1.5배 안인 다른 유닛 */
-const ROLE_KO: Record<string, string> = { support: '지원형', tank: '탱커', artillery: '포격형', line: '전열' }
+const ROLE_KO: Record<string, string> = { support: '지원형', tank: '탱커', artillery: '포격형', skirmisher: '견제형', line: '전열' }
 /** 비교 대상: 비슷한 비용이면서 같은 역할 (같은 역할이 3개 미만이면 비용만으로) */
 const peersOf = (a: UnitAggregate, all: UnitAggregate[]) => {
   const cost = all.filter((b) => b !== a && b.avgCost >= a.avgCost / 1.5 && b.avgCost <= a.avgCost * 1.5)
