@@ -167,7 +167,7 @@ function BoardPreview({ value }: { value: SetupState }) {
         <polygon key={`road${i}`} className="sim-preview-road" points={r.map((p) => `${p.x},${p.y}`).join(' ')} />
       ))}
       {(cfg.terrain ?? []).map((t) => (
-        <g key={t.id} className={`sim-preview-t sim-preview-t-${t.kind}${t.top ? ' is-high' : ''}`}>
+        <g key={t.id} className={`sim-preview-t sim-preview-t-${t.look ?? t.kind}${t.top ? ' is-high' : ''}`}>
           <polygon points={t.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
           {(t.access ?? []).map((a, i) => (
             <circle key={i} className="sim-preview-access" cx={a.x} cy={a.y} r={0.55} />
