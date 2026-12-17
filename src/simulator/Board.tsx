@@ -181,11 +181,23 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
       </>
     )
   }
+  // 전문가 무기를 든 모형 (9.1.7): 금색 베이스 테두리 + 마름모 표식으로 누가 전문가인지 늘 보이게
+  const spec = Object.entries(unit.specialists ?? {}).filter(([, id]) => id === m.id).map(([w]) => w)
+  const R = Math.max(unit.base.a, unit.base.b)
+  const d = Math.max(0.28, r * 0.32)
+  const bx = m.x + R * 0.72
+  const by = m.y - R * 0.72
   return (
     <g opacity={dim ? 0.35 : 1} pointerEvents={ghost ? 'none' : undefined}>
       {ghost && <BaseShape m={m} base={unit.base} pad={0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
-      <BaseShape m={m} base={unit.base} fill="var(--sim-base)" stroke={color} strokeWidth={0.09} />
+      <BaseShape m={m} base={unit.base} fill="var(--sim-base)" stroke={spec.length ? 'var(--sim-specialist)' : color} strokeWidth={spec.length ? 0.16 : 0.09} />
       {body}
+      {spec.length > 0 && (
+        <g className="sim-specialist-mark">
+          <title>{spec.join(', ')}</title>
+          <polygon points={`${bx},${by - d} ${bx + d},${by} ${bx},${by + d} ${bx - d},${by}`} fill="var(--sim-specialist)" stroke="var(--sim-base)" strokeWidth={0.05} />
+        </g>
+      )}
     </g>
   )
 }
@@ -494,7 +506,7 @@ export function Board({
         const below = u.side === 'A'
         const ly = below ? Math.max(...models.map((m) => m.y)) + u.r + 0.75 : Math.min(...models.map((m) => m.y)) - u.r - 0.3
         // 이미 새 자리에 놓은 모형만 흐리게: 남은 모형은 원래 자리(또는 예비 병력 칸)에 그대로 보인다
-        const moved = (m: Model) => preview?.unit.uid === u.uid && preview.models.some((p) => p.id === m.id)
+        const moved = (m: Model) => (preview?.unit.uid === u.uid && preview.models.some((p) => p.id === m.id)) || (hover?.unit.uid === u.uid && hover.m.id === m.id)
         return (
           <g
             key={u.uid}
@@ -513,7 +525,10 @@ export function Board({
             {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
               <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : routeToward(game, u, a, b)) : undefined}>
-                <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
+                {/* 고스트로 옮겨 보는 모형은 손에 들고 있는 셈이라 원래 자리에서 사라진다 */}
+                <g opacity={moved(m) ? 0 : undefined}>
+                  <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
+                </g>
               </Moving>
             ))}
             {lead?.uid === u.uid &&
