@@ -8,8 +8,9 @@
  */
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
-import { hasStatus, sizeOf, withStatus } from './abilities'
+import { addFlag, hasStatus, sizeOf, withStatus } from './abilities'
 import { distFrom, lungeMove, tokenDist } from './zerg'
+import { contactFor, empowered } from './protoss'
 import { currentSupply, returnToReserves } from './game'
 import { expectedDamage } from './ai'
 import { addLog, getUnit, other, updateUnit } from './game'
@@ -73,6 +74,10 @@ export interface ReactionEffect {
   blast?: { unit: string; n: number }
   /** 예비 병력으로 복귀 (오메가 망) */
   toReserves?: string
+  /** 표시를 붙인다 (번개 질주: 두 번째 돌격 준비) */
+  flags?: { unit: string; add: string[] }
+  /** 붙어서 근접 공격한 뒤 사라진다 (근접 폭발) */
+  explode?: { unit: string; target: string }
 }
 
 export interface ReactionOption {
@@ -158,7 +163,7 @@ function unitReactions(unit: Unit): RuleAbility[] {
   return unit.card.abilities.filter((a): a is RuleAbility => a.kind === 'rule' && (a.type === 'Reaction' || PASSIVE_PROMPTS.includes(a.id)))
 }
 /** '~할 수 있다'인 지속 능력: 반응처럼 그 순간 쓸지 묻는다 (반응 횟수에는 세지 않는다) */
-const PASSIVE_PROMPTS = ['Omega Network']
+const PASSIVE_PROMPTS = ['Omega Network', 'Bloodshard Monument', 'Proximity Detonation']
 function cardReactions(card: TacticalCard): RuleAbility[] {
   return card.cardAbilities.filter((a) => a.type === 'Reaction')
 }
@@ -373,9 +378,9 @@ const HANDLERS: Record<string, Handler> = {
       .filter((o) => o.uid !== unit.uid && hasTag(o, 'Biological') && unitDist(unit, o) <= 8 + 1e-6)
       .map((o) => ({
         about: o.uid,
-        summary: { ko: `${o.card.name.ko}가 피해 2를 받고, 받는 피해 -2`, en: `${o.card.name.en} suffers 2 Damage; reduce Damage received by 2` },
-        effect: { mods: { reduce: 2 }, directDamage: { unit: o.uid, amount: 2 } },
-        weight: Math.max(0, damageReduce(trig.roll, 2) * 1.5 - 2 / Math.max(1, o.card.stat.hp)),
+        summary: { ko: `${o.card.name.ko}가 피해 2를 받고, 받는 피해 -${empowered(game, unit) ? 3 : 2}`, en: `${o.card.name.en} suffers 2 Damage; reduce Damage received by ${empowered(game, unit) ? 3 : 2}` },
+        effect: { mods: { reduce: empowered(game, unit) ? 3 : 2 }, directDamage: { unit: o.uid, amount: 2 } },
+        weight: Math.max(0, damageReduce(trig.roll, empowered(game, unit) ? 3 : 2) * 1.5 - 2 / Math.max(1, o.card.stat.hp)),
       }))
   },
 
@@ -410,7 +415,36 @@ const HANDLERS: Record<string, Handler> = {
     ]
   },
 
+  'Bloodshard Monument': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'supplyReduced' || !unit) return []
+    const hit = getUnit(game, trig.unit)
+    if (unitDist(unit, hit) > 8 + 1e-6 || !(game.cards?.[side] ?? []).some((c) => !c.ready && !c.card.isUnique)) return []
+    return [{ about: hit.uid, summary: { ko: '소모한 비고유 전술 카드 한 장을 준비 상태로', en: 'Return one Non-Unique Exhausted Tactical Card to Ready' }, effect: { readyCard: true }, weight: 2 }]
+  },
+  'Seek Bloodshed': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'supplyReduced' || !unit) return []
+    const hit = getUnit(game, trig.unit)
+    if (hit.side !== side || hit.uid === unit.uid || !hit.onField || unitDist(unit, hit) > 12 + 1e-6 || engagedNow(game, unit)) return []
+    const near = game.units.some((e) => e.side !== side && e.onField && alive(e) && unitDist(hit, e) <= 8)
+    return [{ about: hit.uid, summary: { ko: `${hit.card.name.ko} 쪽으로 이동`, en: `Move towards ${hit.card.name.en}` }, effect: { lunge: { unit: unit.uid, toward: hit.uid } }, weight: near ? 1.2 : 0.3 }]
+  },
+
   /* ── 돌격 ── */
+  'Lightning Dash': ({ game, side, trig }) => {
+    if (trig.kind !== 'chargeDone') return []
+    const unit = getUnit(game, trig.unit)
+    if (unit.side !== side || !unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Lightning Dash') || (unit.flags ?? []).includes('dashing')) return []
+    const others = game.units.filter((e) => e.side !== side && e.uid !== trig.target && e.onField && alive(e) && hasTag(e, 'Ground') && unitDist(unit, e) <= speedOf(unit, game) + 6)
+    if (!others.length) return []
+    return [
+      {
+        about: unit.uid,
+        summary: { ko: '다른 적에게 한 번 더 돌격', en: 'Declare a second Charge against a different Enemy Unit' },
+        effect: { flags: { unit: unit.uid, add: ['dashReady', `dashFrom:${trig.target}`] } },
+        weight: 1.5,
+      },
+    ]
+  },
   'Concussive Shells': chargeSlow(2),
   'Suppression Shells': chargeSlow(3),
   'Gravitic Boosters': ({ game, side, trig }) => {
@@ -458,6 +492,14 @@ const HANDLERS: Record<string, Handler> = {
 
   /* ── 활성화를 마쳤을 때 ── */
   Overwatch: overwatch(8, false),
+  'Proximity Detonation': ({ game, side, trig, unit }) => {
+    if (trig.kind !== 'activationEnded' || !unit || !unit.onField || !alive(unit)) return []
+    const e = getUnit(game, trig.unit)
+    if (e.side === side || !e.onField || !alive(e) || !hasTag(e, 'Ground') || unitDist(unit, e) > 2 + 1e-6) return []
+    const w = unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E')
+    if (!w) return []
+    return [{ about: e.uid, summary: { ko: `${e.card.name.ko}에게 근접 공격 후 제거`, en: `Close Combat Attack against ${e.card.name.en}, then removed` }, effect: { explode: { unit: unit.uid, target: e.uid } }, weight: expectedDamage(game, unit, e, w, 'melee') + 0.5 }]
+  },
   'Ocular Overwatch': overwatch(14, true),
 
   /* ── 약화를 받을 때 ── */
@@ -658,6 +700,11 @@ export function applyReaction(game: Game, opt: ReactionOption): Game {
   if (e.status) g = updateUnit(g, e.status.unit, { statuses: withStatus(getUnit(g, e.status.unit), e.status.add, true) })
   if (e.toReserves) g = returnToReserves(g, e.toReserves)
   if (e.lunge) g = lungeMove(g, e.lunge.unit, e.lunge.toward)
+  if (e.flags) for (const f of e.flags.add) g = addFlag(g, e.flags.unit, f)
+  if (e.explode) {
+    const c = contactFor(g, e.explode.unit, e.explode.target)
+    if (c) g = addFlag(c, e.explode.unit, 'explode')
+  }
   if (e.blast) {
     const src = getUnit(g, e.blast.unit)
     for (const t of g.units.filter((x) => x.side !== src.side && x.onField && alive(x) && unitDist(src, x) <= 2 + 1e-6)) {

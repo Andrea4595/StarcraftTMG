@@ -4,6 +4,7 @@ import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, 
 import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
+import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -162,7 +163,23 @@ export function pass(game: Game, side: Side): Game {
 /** 활성화를 마치고 차례를 넘긴다 */
 export function finishActivation(game: Game, uid: string): Game {
   const unit = getUnit(game, uid)
-  return advance(updateUnit(game, uid, { activated: true }), unit.side)
+  let g = updateUnit(game, uid, { activated: true })
+  // 집행자의 의지: 공세 단계에 표지가 붙은 적이 활성화를 마치면 표지를 붙인 쪽이 아군 둘을 잇달아 활성화. 적이 활성화를 마치면 표지는 모두 치운다
+  if (g.phase === 'assault') {
+    const by = other(unit.side)
+    const tag = `Executor:${by}`
+    if (g.units.some((u) => (u.flags ?? []).includes(tag))) {
+      if ((unit.flags ?? []).includes(tag)) g = addLog({ ...g, bonusTurn: by }, by, '집행자의 의지: 아군 둘을 잇달아 활성화', "Executor's Will: activate two Friendly Units consecutively")
+      g = { ...g, units: g.units.map((u) => ((u.flags ?? []).includes(tag) ? { ...u, flags: (u.flags ?? []).filter((f) => f !== tag) } : u)) }
+    }
+  }
+  // 잇단 활성화: 받은 쪽이 한 번 활성화를 마치면 한 번 더
+  if (g.bonusTurn && g.bonusTurn === unit.side && !g.passed.includes(unit.side) && game.bonusTurn === unit.side) {
+    const next = { ...g, bonusTurn: undefined, actSeq: (g.actSeq ?? 0) + 1 }
+    if (next.units.some((u) => u.side === unit.side && u.onField && !u.activated)) return { ...next, turn: unit.side }
+    return advance(next, unit.side)
+  }
+  return advance(g, unit.side)
 }
 
 /**
@@ -177,10 +194,11 @@ export function advance(game: Game, justActed?: Side): Game {
   return { ...g, turn: g.passed.includes(want) ? other(want) : want, actSeq: (g.actSeq ?? 0) + 1 }
 }
 
-function nextPhase(game: Game): Game {
+function nextPhase(game0: Game): Game {
+  const game = game0.bonusTurn ? { ...game0, bonusTurn: undefined } : game0
   const first = game.passed[0]
-  if (game.phase === 'movement') return advance(startPhase(game, 'assault', first))
-  if (game.phase === 'assault') return advance(startPhase(resolveDelayed(game, 'assaultEnd'), 'combat', first))
+  if (game.phase === 'movement') return advance(startPhase(resolveStorms(game, 'movement'), 'assault', first))
+  if (game.phase === 'assault') return advance(startPhase(resolveStorms(resolveDelayed(game, 'assaultEnd'), 'assault'), 'combat', first))
   return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false })) }
 }
 
@@ -192,20 +210,22 @@ function nextPhase(game: Game): Game {
 export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
-const GATES: Record<string, number> = { 'Omega Network': 2, 'Infested Drop': 1 }
+// 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
+const GATES: Record<string, number> = { 'Omega Network': 2, 'Infested Drop': 1, 'Warp Conduit': 99 }
 const gateAbility = (u: Unit) => Object.keys(GATES).find((id) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id))
-export function gateLeft(src: Unit): number {
+export function gateLeft(src: Unit, unit?: Unit): number {
   const id = gateAbility(src)
   if (!id) return 0
-  const used = (src.flags ?? []).filter((f) => f.startsWith('gate:')).reduce((n, f) => n + Number(f.slice(5)), 0)
-  return GATES[id] - used
+  const used = (src.flags ?? []).filter((f) => f.startsWith('gate:'))
+  if (id === 'Warp Conduit') return used.length || (unit && !hasTag(unit, 'Ground')) ? 0 : GATES[id]
+  return GATES[id] - used.reduce((n, f) => n + Number(f.slice(5)), 0)
 }
 
 export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
   const out: DeployRoute[] = [{ kind: 'edge' }]
   if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Burrow Ambush')) out.push({ kind: 'ambush' })
   for (const g of game.units)
-    if (g.side === unit.side && g.uid !== unit.uid && g.onField && alive(g) && gateAbility(g) && currentSupply(unit) <= gateLeft(g)) out.push({ kind: 'gate', via: g.uid })
+    if (g.side === unit.side && g.uid !== unit.uid && g.onField && alive(g) && gateAbility(g) && currentSupply(unit) <= gateLeft(g, unit)) out.push({ kind: 'gate', via: g.uid })
   return out
 }
 
@@ -226,7 +246,7 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
   if (route.kind === 'gate') {
     const src = game.units.find((u) => u.uid === route.via)
     if (!src || !src.onField) return { ok: false, ko: '그 진입 경계가 전장에 없어요.', en: 'That Entry Edge is not on the battlefield.' }
-    if (currentSupply(unit) > gateLeft(src)) return { ok: false, ko: '이번 라운드에 그쪽으로 전개할 인구수가 모자라요.', en: 'Not enough supply left for that Entry Edge this Round.' }
+    if (currentSupply(unit) > gateLeft(src, unit)) return { ok: false, ko: '이번 라운드에 그쪽으로 전개할 인구수가 모자라요.', en: 'Not enough supply left for that Entry Edge this Round.' }
     const d = Math.min(...src.models.map((m) => baseDist(lead, unit.base, m, src.base)))
     if (d > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${src.card.name.ko} 베이스에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from ${src.card.name.en}'s base.` }
     return { ok: true }
@@ -269,6 +289,7 @@ export function checkMove(game: Game, unit: Unit, models: Model[]): PlacementChe
   const lead = unit.models[0]
   if (maxTravel(lead, models[0], unit.base) > speedOf(unit, game) + 1e-6)
     return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
+  if (forceFieldBlocks(game, unit, lead, models[0])) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
   return checkPlacement(game, unit, models)
 }
 
@@ -288,6 +309,7 @@ export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind, 
     const from = unit.models[0]
     if (maxTravel(from, lead, unit.base) > speed + 1e-6)
       return { ok: false, ko: `속도 ${speed}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speed}″.` }
+    if (forceFieldBlocks(game, unit, from, lead)) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
   }
   return checkModelSpot(game, unit, [], lead)
 }
@@ -299,7 +321,8 @@ export function placeUnit(game: Game, uid: string, models: Model[]): Game {
     const o = u.models.find((x) => x.id === m.id)
     return !o || Math.hypot(o.x - m.x, o.y - m.y) > 1e-6
   })
-  const g = updateUnit(game, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
+  const g0 = u.onField && moved ? crushForceFields(game, u, u.models[0], models[0]) : game
+  const g = updateUnit(g0, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
   // 잠복한 유닛은 움직이면 잠복이 풀린다 (굴착 발톱: 교전 중이 아닐 때 이동·질주로는 안 풀림)
   return moved && u.onField ? burrowAfterMove(g, uid, isEngaged(game, u)) : g
 }
@@ -453,6 +476,7 @@ export function checkDisengage(game: Game, unit: Unit, models: Model[]): Placeme
   const lead = unit.models[0]
   if (maxTravel(lead, models[0], unit.base) > speedOf(unit, game) + 1e-6)
     return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
+  if (forceFieldBlocks(game, unit, lead, models[0])) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
   return checkPlacement(game, unit, models)
 }
 

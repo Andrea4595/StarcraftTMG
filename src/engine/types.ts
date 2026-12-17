@@ -74,6 +74,8 @@ export interface WeaponBoost {
   keyword?: Keyword
   /** 키워드 여러 개 */
   keywords?: Keyword[]
+  /** 타수 강화 */
+  roa?: number
   dmg?: number
   sDie?: string
   surge?: SurgeType[]
@@ -168,6 +170,8 @@ export interface Game {
   actSeq?: number
   /** 각 쪽이 마지막으로 반응한 활성화 번호 */
   reactedAt?: Partial<Record<Side, number>>
+  /** 집행관의 의지: 이 쪽이 다음 차례에 유닛 둘을 잇달아 활성화 */
+  bonusTurn?: Side
   /** 나중에 터지는 효과 (추적 미사일: 공세 단계 종료 시) */
   delayed?: DelayedEffect[]
   /** 전장의 토큰 (7.3.1) */
@@ -185,9 +189,22 @@ export interface Token {
   aoe?: number
   /** 강력한 담즙: 방어 굴림 전에 방어(1) 약화 */
   potent?: boolean
+  /** 사이오닉 폭풍: 이 값 이상이면 효과 */
+  need?: number
 }
 
-export type TokenKind = 'fireWall' | 'creepTumor' | 'darkSwarm' | 'bileBomb' | 'corrosiveBile' | 'ravagerBurrow'
+export type TokenKind =
+  | 'fireWall'
+  | 'creepTumor'
+  | 'darkSwarm'
+  | 'bileBomb'
+  | 'corrosiveBile'
+  | 'ravagerBurrow'
+  | 'shade'
+  | 'psionicStorm'
+  | 'forceField'
+  | 'voidPrison'
+  | 'shuttle'
 
 export interface DelayedEffect {
   at: 'assaultEnd' | 'roundEnd'

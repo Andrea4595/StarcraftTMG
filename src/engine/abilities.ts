@@ -15,6 +15,7 @@ import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
 import { chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
 import type { Game, Side, Unit, UnitMod, WeaponBoost } from './types'
+import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
 
 /* ───────── 상태 ───────── */
@@ -32,6 +33,7 @@ export const hasAbility = (u: Unit, id: string) => u.card.abilities.some((a) => 
 const DETECTORS = ['Detection', 'Ghost Visor']
 export function isHidden(game: Game, u: Unit): boolean {
   if (!hasStatus(u, 'HIDDEN')) return false
+  if (shadeDetects(game, u)) return false
   return !game.units.some((d) => d.side !== u.side && d.onField && alive(d) && DETECTORS.some((id) => hasAbility(d, id)) && unitDist(d, u) <= 6 + 1e-6)
 }
 
@@ -78,9 +80,10 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     if (b.dmg !== undefined) stat.dmg = b.dmg
     if (b.sDie) stat.sDie = b.sDie
     if (b.surge) stat.surge = [...new Set([...stat.surge, ...b.surge])]
+    if (b.roa && typeof stat.roa === 'number') stat.roa = stat.roa + b.roa
     const KO: Record<string, string> = { PRECISION: '정밀', 'CRITICAL HIT': '치명타', 'ANTI-EVADE': '회피 억제', 'LONG RANGE': '장거리 사격', PIERCE: '관통', PINPOINT: '핀포인트', 'LOCKED IN': '정지 사격', 'INDIRECT FIRE': '간접 사격' }
     const kws = [...(b.keyword ? [b.keyword] : []), ...(b.keywords ?? [])]
-    note(`${b.name.ko}: ${kws.length ? kws.map((k) => `${KO[k.name] ?? k.name}${k.suffix ?? ''}`).join(', ') : '강화'}`, `${b.name.en}: ${kws.length ? kws.map((k) => `${k.name} ${k.suffix ?? ''}`.trim()).join(', ') : 'boost'}`)
+    note(`${b.name.ko}: ${kws.length ? kws.map((k) => `${KO[k.name] ?? k.name}${k.suffix ?? ''}`).join(', ') : b.roa ? `타수 +${b.roa}` : '강화'}`, `${b.name.en}: ${kws.length ? kws.map((k) => `${k.name} ${k.suffix ?? ''}`.trim()).join(', ') : b.roa ? `RoA +${b.roa}` : 'boost'}`)
   }
   const ab = (id: string) => hasAbility(att, id)
   if (w.id === 'C-14 Rifle' && near(8)) {
@@ -119,6 +122,7 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     note('치명적인 홀로그램: 정밀(1)', 'Lethal Hologram: PRECISION (1)')
   }
   stat = zergWeapon(_game, att, tgt, w, stat, note)
+  stat = protossWeapon(_game, att, tgt, w, stat, note)
   // 사거리 약화 (광학 섬광탄)와 장거리 사격 금지
   if (!isMelee(w)) {
     const rngMod = (att.mods ?? []).filter((m) => m.stat === 'rng').reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
@@ -150,6 +154,8 @@ export function passiveTough(game: Game, u: Unit): { x: number; why: Rule[] } {
 
 /** 회피 굴림을 할 수 있게 해 주는 지속 능력·상태 */
 export function passiveEvade(game: Game, att: Unit, tgt: Unit, kind: 'ranged' | 'melee' | 'impact'): (Rule & { mod?: number }) | null {
+  const p = protossEvade(game, tgt, kind)
+  if (p) return p
   if (kind === 'impact') return null
   const z = zergEvade(game, att, tgt, kind)
   if (z) return z
@@ -276,8 +282,10 @@ export interface ActiveOption {
   apply: (g: Game) => Game
   /** 이 효과로 약화를 받은 유닛 (반응 '회복' 시점) */
   debuffs?: string
-  /** 쓴 뒤 배치(PLACE X): 화면이 자리를 고르게 한다 */
-  place?: { unit: string; range: number }
+  /** 쓴 뒤 배치(PLACE X): 화면이 자리를 고르게 한다. toward가 있으면 그 적 쪽으로 곧장 */
+  place?: { unit: string; range: number; toward?: string }
+  /** 쓰면 활성화가 끝난다 */
+  ends?: boolean
 }
 
 const PHASE_OF: Record<string, string> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
@@ -496,25 +504,34 @@ const ACTIVES: Record<string, ActiveHandler> = {
 /** 이 유닛이 지금 쓸 수 있는 활성 능력 (활성화 중, 행동하기 전) */
 export function activeOptions(game: Game, uid: string): ActiveOption[] {
   const u = getUnit(game, uid)
-  if (!u.onField || !alive(u)) return []
+  // 셔틀: 예비 병력에서 쓰는 능력
+  const fromReserves = !u.onField && u.models.length > 0 && game.phase === 'movement'
+  if ((!u.onField && !fromReserves) || !alive(u)) return []
   const phase = PHASE_OF[game.phase]
   const out: ActiveOption[] = []
   const ready = resourcesReady(game, u.side)
   const link = psionicLinkReady(game, u)
+  const discount = protossDiscount(game, u)
   const fodder = consumeFodder(game, u)
   for (const a of u.card.abilities) {
     if (a.kind !== 'rule') continue
-    const h = a.type === 'Active' ? (ACTIVES[a.id] ?? ZERG_ACTIVES[a.id]) : a.type === 'Reaction' ? DECLARE_REACTIONS[a.id] : undefined
+    const h = a.type === 'Active' ? (ACTIVES[a.id] ?? ZERG_ACTIVES[a.id] ?? PROTOSS_ACTIVES[a.id]) : a.type === 'Reaction' ? DECLARE_REACTIONS[a.id] : undefined
     if (!h || !(a.phase === 'Any' || a.phase === phase)) continue
+    if (fromReserves && a.id !== 'Shuttle') continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     for (const o of h(game, u, a)) {
       const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
       // 사이오닉 연결: 비용 -1 (라운드에 한 번)
       const linked = link && printed > 0
-      const cost = linked ? printed - 1 : printed
+      const disc = !linked && discount && printed > 0 ? discount : null
+      const cost = linked || disc ? printed - 1 : printed
       const base = { ...o, id: `${u.uid}:${a.id}:${o.target ?? ''}:${o.summary.en}`, unit: u.uid, ability: a, cost }
       const withLink = (x: ActiveOption): ActiveOption =>
-        linked ? { ...x, summary: { ko: `${x.summary.ko} (사이오닉 연결 비용 -1)`, en: `${x.summary.en} (Psionic Link: cost -1)` }, apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') } : x
+        linked
+          ? { ...x, summary: { ko: `${x.summary.ko} (사이오닉 연결 비용 -1)`, en: `${x.summary.en} (Psionic Link: cost -1)` }, apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
+          : disc
+            ? { ...x, summary: { ko: `${x.summary.ko} (${disc.label.ko} 비용 -1)`, en: `${x.summary.en} (${disc.label.en}: cost -1)` }, apply: (g0) => disc.apply(x.apply(g0)) }
+            : x
       if (cost <= ready) out.push(withLink(base))
       // 흡수: 4″ 안 아군 모형 1기로 BM 1
       if (fodder && cost > 0 && cost - 1 <= ready)
@@ -563,7 +580,7 @@ export function applyActive(game: Game, o: ActiveOption): Game {
   }
   const paid = pay.length ? ` (${pay.map((c) => c.card.name.ko).join(', ')} 소모)` : ''
   const paidEn = pay.length ? ` (exhausts ${pay.map((c) => c.card.name.en).join(', ')})` : ''
-  return addLog(g, u.side, `능력: ${u.card.name.ko} · ${o.ability.name.ko} — ${o.summary.ko}${paid}`, `Ability: ${u.card.name.en} · ${o.ability.name.en} — ${o.summary.en}${paidEn}`)
+  return feedbackAfter(addLog(g, u.side, `능력: ${u.card.name.ko} · ${o.ability.name.ko} — ${o.summary.ko}${paid}`, `Ability: ${u.card.name.en} · ${o.ability.name.en} — ${o.summary.en}${paidEn}`), o.unit)
 }
 
 /** 공격을 마친 뒤: 한 번만 쓰는 강화를 지우고, 게임당 한 번 기록 */
@@ -586,7 +603,7 @@ export function afterAction(game: Game, uid: string): Game {
     g = updateUnit(g, uid, { statuses: withStatus(u, 'HIDDEN', false), flags: u.flags?.filter((f) => f !== 'hiddenUntilAction') })
     u = getUnit(g, uid)
   }
-  if (hasAbility(u, 'Tactical Stealth Suit') && u.onField) g = updateUnit(g, uid, { statuses: withStatus(u, 'HIDDEN', true) })
+  if ((hasAbility(u, 'Tactical Stealth Suit') || hasAbility(u, 'One with the Shadows')) && u.onField) g = updateUnit(g, uid, { statuses: withStatus(u, 'HIDDEN', true) })
   return g
 }
 
@@ -596,7 +613,7 @@ export type { Side }
 export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game {
   let g: Game = { ...game, delayed: (game.delayed ?? []).filter((d) => d.at !== at) }
   if (at === 'assaultEnd') g = resolveBile(g)
-  if (at === 'roundEnd') g = resolveTunnels(g)
+  if (at === 'roundEnd') g = resolveShuttles(resolveTunnels(g))
   for (const d of (game.delayed ?? []).filter((x) => x.at === at)) {
     if (d.kind !== 'seekerMissile') continue
     const src = g.units.find((u) => u.uid === d.source)
@@ -685,9 +702,9 @@ export function placeTo(game: Game, uid: string, x: number, y: number, range: nu
 }
 
 /** 자동 상대의 배치 목적지: 가장 가까운 적 쪽 (교전 범위 밖) */
-export function aiPlaceTarget(game: Game, uid: string, range: number): Unit['models'] | null {
+export function aiPlaceTarget(game: Game, uid: string, range: number, toward?: string): Unit['models'] | null {
   const u = getUnit(game, uid)
-  const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+  const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e) && (!toward || e.uid === toward))
   if (!foes.length) return null
   const lead = u.models[0]
   const f = [...foes].sort((a, b) => Math.hypot(a.models[0].x - lead.x, a.models[0].y - lead.y) - Math.hypot(b.models[0].x - lead.x, b.models[0].y - lead.y))[0]

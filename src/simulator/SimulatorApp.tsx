@@ -73,6 +73,11 @@ import {
   onCreep,
   isBurrowed,
   zergAfterAttack,
+  hasFlag,
+  addFlag,
+  hasAbility,
+  unitDist,
+  removeExploded,
   beginActivation,
   type ActiveOption,
   applyReaction,
@@ -375,8 +380,28 @@ export function SimulatorApp() {
   const turnSide = g.turn
 
   /* ───────── 행동 처리 ───────── */
-  const finish = (next: Game, uid: string) => {
+  const finish = (next0: Game, uid: string) => {
     setPileDone(null)
+    let next = next0
+    // 번개 질주: 활성화를 끝내지 않고 다른 적에게 두 번째 돌격
+    const me = next.units.find((u) => u.uid === uid)
+    if (me && hasFlag(me, 'dashReady') && me.onField && alive(me)) {
+      next = updateUnit(next, uid, { flags: [...(me.flags ?? []).filter((f) => f !== 'dashReady'), 'dashing'] })
+      const dasher = getUnit(next, uid)
+      const targets = next.units.filter((e) => e.side !== dasher.side && !chargeProblem(next, dasher, e))
+      if (targets.length) {
+        if (isAi(dasher.side)) {
+          const tgt = [...targets].sort((a, b) => unitDist(dasher, a) - unitDist(dasher, b))[0]
+          void startCharge(next, uid, tgt.uid)
+        } else {
+          commit(next)
+          setActing(uid)
+          setSelected(uid)
+          setMode({ kind: 'charge' })
+        }
+        return
+      }
+    }
     setActing(null)
     clearSelection()
     void endActivation(finishActivation(afterAction(beginActivation(next, uid), uid), uid), uid)
@@ -393,6 +418,11 @@ export function SimulatorApp() {
     commit(r.game)
     const shot = r.used.find((o) => o.effect.attack)?.effect.attack
     if (shot) setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(r.game, shot.attacker, shot.target, shot.weapon, 'ranged'), activator: shot.attacker, then: 'none' })
+    // 근접 폭발: 붙어서 근접 공격한 뒤 사라진다
+    const boom = r.used.find((o) => o.effect.explode)?.effect.explode
+    const bu = boom && r.game.units.find((u) => u.uid === boom.unit)
+    const bw = bu && hasFlag(bu, 'explode') ? bu.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
+    if (boom && bw) setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(r.game, boom.unit, boom.target, bw, 'melee'), activator: boom.unit, then: 'none' })
   }
 
   /** 활성 능력 사용 (10.2): 비용을 내고 효과를 적용, 약화를 줬으면 상대가 반응할 수 있다 */
@@ -401,9 +431,10 @@ export function SimulatorApp() {
     setActing(o.unit)
     // 배치(PLACE): 자동 상대는 바로, 사람은 자리를 고른다
     if (o.place) {
-      if (isAi(getUnit(next, o.unit).side)) {
-        const models = aiPlaceTarget(next, o.unit, o.place.range)
-        if (models) next = placeUnit(next, o.unit, models)
+      // '적 쪽으로 배치'는 자리가 정해져 있다
+      if (isAi(getUnit(next, o.unit).side) || o.place.toward) {
+        const models = aiPlaceTarget(next, o.place.unit, o.place.range, o.place.toward)
+        if (models) next = placeUnit(next, o.place.unit, models)
       } else {
         setSelected(o.unit)
         setMode({ kind: 'place', range: o.place.range })
@@ -416,6 +447,8 @@ export function SimulatorApp() {
       setGating(false)
       commit(next)
     }
+    // 쓰면 활성화가 끝나는 능력 (셔틀 등)
+    if (o.ends) finish(next, o.unit)
   }
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
@@ -661,6 +694,8 @@ export function SimulatorApp() {
     const supplyBefore = currentSupply(getUnit(g, roll.target))
     let next = applyAttack(g, roll)
     if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
+    // 갑충탄: 공격 뒤 사라진다
+    next = removeExploded(next, roll.attacker)
     // 공격 뒤 지속 능력 (역병 탄약, 쇠약 발톱 등)
     const za = zergAfterAttack(next, roll)
     next = za.game
@@ -755,7 +790,16 @@ export function SimulatorApp() {
     const r = await gate(next, { kind: 'chargeDone', unit: unit.uid, target: roll.target })
     next = r.game
     setGating(false)
-    const impacts = tk.noImpact || !getUnit(next, unit.uid).onField ? [] : [impactOf(unit), ...r.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
+    // 폭발 돌격 (갑충탄): 돌격 대상에게 근접 공격한 뒤 사라진다
+    const exw = hasAbility(unit, 'Explosive Charge') ? unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
+    if (exw && getUnit(next, unit.uid).onField) {
+      next = addFlag(next, unit.uid, 'explode')
+      commit(next)
+      setPending({ kind: 'attack', id: pendingSeq++, roll: rollAttack(next, unit.uid, roll.target, exw, 'melee'), activator: unit.uid, then: 'finish' })
+      return
+    }
+    // 번개 질주의 두 번째 돌격은 충격을 다시 하지 않는다
+    const impacts = tk.noImpact || hasFlag(unit, 'dashing') || !getUnit(next, unit.uid).onField ? [] : [impactOf(unit), ...r.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
     if (impacts.length) {
       const [first, ...rest] = impacts
       commit(next)
@@ -869,13 +913,13 @@ export function SimulatorApp() {
     const withAbilities = (list: React.ReactNode[]) => [...abilityBtns, ...list]
     if (g.phase === 'movement') {
       if (!sel.onField)
-        return deployRoutes(g, sel).map((r) =>
+        return withAbilities(deployRoutes(g, sel).map((r) =>
           r.kind === 'edge'
             ? btn(t('전개', 'Deploy'), { kind: 'deploy', route: r })
             : r.kind === 'ambush'
               ? btn(t('전개: 잠복 기습 (18″)', 'Deploy: Burrow Ambush (18″)'), { kind: 'deploy', route: r })
               : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
-        )
+        ))
       return withAbilities(
         engaged
           ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege, siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
