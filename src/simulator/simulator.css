@@ -224,25 +224,29 @@
   fill: #713f12;
 }
 
-/* 마커 친화도 색 (9.2.1) */
+/* 마커 친화도 색 (9.2.1): 적색 = B, 청색 = A. 플레이어 색(종족 색)을 따른다. 중립은 어느 종족 색과도 겹치지 않게 회색 */
 .sim-marker-neutral {
-  fill: #facc15;
-  stroke: #a16207;
+  fill: #e5e7eb;
+  stroke: #6b7280;
 }
 
 .sim-marker-red {
-  fill: #ef4444;
-  stroke: #991b1b;
+  fill: var(--sim-B, #ef4444);
+  stroke: color-mix(in srgb, var(--sim-B, #ef4444) 55%, #000);
 }
 
 .sim-marker-blue {
-  fill: #3b82f6;
-  stroke: #1e40af;
+  fill: var(--sim-A, #3b82f6);
+  stroke: color-mix(in srgb, var(--sim-A, #3b82f6) 55%, #000);
+}
+
+.sim-marker-label-neutral {
+  fill: #374151;
 }
 
 .sim-marker-label-red,
 .sim-marker-label-blue {
-  fill: #fff;
+  fill: #111827;
 }
 
 .sim-unit {
@@ -1004,8 +1008,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #facc15;
-  color: #713f12;
+  background: #e5e7eb;
+  color: #374151;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -1014,13 +1018,13 @@
 }
 
 .sim-marker-chip-red {
-  background: #ef4444;
-  color: #fff;
+  background: var(--sim-B, #ef4444);
+  color: #111827;
 }
 
 .sim-marker-chip-blue {
-  background: #3b82f6;
-  color: #fff;
+  background: var(--sim-A, #3b82f6);
+  color: #111827;
 }
 
 .sim-marker-after {
@@ -2668,6 +2672,8 @@
 .sim-board.sim-theme-koprulu {
   --sim-field: #efe6dc;
   --sim-grid: #e3d6c7;
+  /* 도로: 점선·투명도 없이 바탕과 비슷한 색 (사용자 2026-12-18) */
+  --sim-road: #e4d9cc;
 }
 .sim-board.sim-theme-aiur {
   --sim-field: #e7efe2;
@@ -2681,6 +2687,7 @@
   .sim-board.sim-theme-koprulu {
     --sim-field: #1d1814;
     --sim-grid: #2a221b;
+    --sim-road: #2a241f;
   }
   .sim-board.sim-theme-aiur {
     --sim-field: #121a14;
@@ -2692,10 +2699,8 @@
   }
 }
 .sim-road {
-  fill: rgba(120, 110, 100, 0.16);
-  stroke: rgba(150, 135, 120, 0.35);
-  stroke-width: 0.08;
-  stroke-dasharray: 0.6 0.4;
+  fill: var(--sim-road, #e4e6ea);
+  stroke: none;
 }
 .sim-terrain-ruin polygon {
   fill: #6e5a48;
@@ -2713,7 +2718,7 @@
   fill: #b08968;
 }
 .sim-preview-road {
-  fill: rgba(160, 140, 120, 0.22);
+  fill: #2a332a;
 }
 .sim-setup-theme {
   display: flex;
@@ -2723,4 +2728,82 @@
 .sim-setup-theme small {
   color: var(--text);
   font-size: 12px;
+}
+/* 잔해 부수기 대상 강조 */
+.sim-hl-terrain {
+  fill: rgba(250, 204, 21, 0.35);
+  stroke: #facc15;
+  stroke-width: 0.25;
+  stroke-linejoin: round;
+  pointer-events: none;
+  animation: sim-hl-terrain-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes sim-hl-terrain-pulse {
+  from {
+    stroke-opacity: 1;
+  }
+  to {
+    stroke-opacity: 0.4;
+  }
+}
+
+/* 새로 뜬 결정 카드: 한 번 반짝인다 */
+.sim-decision.sim-flash {
+  animation: sim-flash 0.9s ease-out;
+}
+@keyframes sim-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sim-ok) 70%, transparent); background: color-mix(in srgb, var(--sim-ok) 18%, var(--bg, transparent)); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-decision.sim-flash { animation: none; }
+}
+
+/* 넓은 화면 (≥1400px): 왼쪽 적색(B) 로스터 | 지도 + 아래 결정·기록 | 오른쪽 청색(A) 로스터 */
+.sim-mid {
+  display: contents;
+}
+@media (min-width: 1400px) {
+  .sim-layout.has-rosters {
+    display: grid;
+    grid-template-columns: minmax(280px, min(400px, 23vw)) minmax(0, 1fr) minmax(280px, min(400px, 23vw));
+    align-items: start;
+    gap: 16px;
+  }
+  .sim-layout.has-rosters .sim-mid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .sim-layout.has-rosters .sim-board-wrap {
+    position: static;
+    flex: none;
+    align-self: stretch;
+  }
+  .sim-layout.has-rosters .sim-board {
+    /* 결정 창 윗부분이 지도 아래에 보이도록 */
+    max-height: calc(100vh - 400px);
+    min-height: 360px;
+  }
+  .sim-layout.has-rosters .sim-panel {
+    position: static;
+    flex: none;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    width: 100%;
+    align-self: stretch;
+  }
+  .sim-roster-side {
+    position: sticky;
+    top: 150px;
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-width: 0;
+  }
+  .sim-roster-side .game-ref-page {
+    padding: 0;
+  }
 }

@@ -118,6 +118,21 @@ function Pane({ race, roster, color }: { race: RaceData; roster: Roster; color: 
   )
 }
 
+/** 넓은 게임 화면에서 지도 옆에 늘 띄우는 한쪽 로스터 */
+export function RosterSideColumn({ game, setup, side, colors }: { game: Game; setup: SetupState; side: Side; colors: Record<Side, string> }) {
+  const t = useT()
+  const r = simRoster(game, setup, side)
+  if (!r) return <aside className="sim-roster-side" />
+  return (
+    <aside className={`sim-roster-side sim-roster-side-${side}`} aria-label={game.config.players[side].name}>
+      <div className="sim-roster-col-head" style={{ color: colors[side] }}>
+        {game.config.players[side].name} <span>{side === 'A' ? t('청색', 'Blue') : t('적색', 'Red')}</span> · {r.roster.name}
+      </div>
+      <Pane race={r.race} roster={r.roster} color={colors[side]} />
+    </aside>
+  )
+}
+
 /** 양쪽 로스터를 로스터 앱의 게임 모드 화면처럼 본다. 넓은 화면은 나란히, 좁은 화면은 탭 */
 export function RosterViewModal({
   game,

@@ -69,6 +69,8 @@ export interface MissionAction {
   apply: (g: Game) => Game
   /** 임무 행동이 아닌 일반 행동 대신 하는 것 (잔해 부수기) 이름. 없으면 '임무 행동' */
   title?: Rule
+  /** 대상 지형 id (잔해 부수기): 화면이 강조한다 */
+  terrain?: string
 }
 
 const near = (u: Unit, m: { x: number; y: number }) => u.models.some((p) => Math.hypot(p.x - m.x, p.y - m.y) - u.r <= CONTROL_RANGE + 1e-6)
@@ -107,6 +109,7 @@ export function missionActions(g: Game, u: Unit): MissionAction[] {
     out.push({
       id: `rubble:${shot.terrain.id}`,
       title: { ko: '잔해 부수기', en: 'Smash rubble' },
+      terrain: shot.terrain.id,
       label: rubbleLabel(u, shot),
       weight: rubbleWeight(g, u, shot),
       apply: (g0) => smashRubble(g0, u, shot),

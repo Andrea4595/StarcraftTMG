@@ -66,8 +66,22 @@ export function DecisionCard({
   useEffect(() => {
     if (focus && window.matchMedia('(max-width: 1099px)').matches) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [focus])
+  // 새로 뜬 결정(제목이 바뀐 때 포함)은 한 번 반짝여서 눈에 띄게 한다
+  const key = typeof title === 'string' ? title : ''
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    const el = ref.current
+    if (!el) return
+    el.classList.remove('sim-flash')
+    void el.offsetWidth
+    el.classList.add('sim-flash')
+  }, [key])
   return (
-    <div ref={ref} className={`sim-decision ${side ? `sim-decision-${side}` : ''}`}>
+    <div ref={ref} className={`sim-decision sim-flash ${side ? `sim-decision-${side}` : ''}`}>
       <div className="sim-decision-head">
         <span className="sim-decision-who">{who}</span>
         <span className="sim-decision-title">{title}</span>

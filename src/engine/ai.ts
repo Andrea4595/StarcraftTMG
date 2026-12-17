@@ -35,7 +35,7 @@ import { cardPressure } from './reactions'
 import { alongRoute, modelBlockers, pathClear, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { activeOptions, effectiveWeapon, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
@@ -100,6 +100,8 @@ function firepower(unit: Unit, phase: 'Assault' | 'Combat'): number {
 
 /** 원거리 공격이 근접 공격보다 강한 유닛 (해병 등): 돌격보다 사격을 기본으로 한다 */
 export function prefersRanged(unit: Unit): boolean {
+  // 자폭(감염된 해병): 적 코앞에 붙어 싸우다 죽으면 터진다 (사용자 2026-12-18)
+  if (hasAbility(unit, 'Detonation')) return false
   return firepower(unit, 'Assault') > firepower(unit, 'Combat')
 }
 
@@ -176,8 +178,37 @@ export function partnerNeed(unit: Unit): { tag: string | null; range: number } |
 const isPartner = (u: Unit, f: Unit, tag: string | null) => f.uid !== u.uid && f.side === u.side && f.onField && alive(f) && (!tag || f.card.tags.some((t) => t.name === tag))
 
 /** 대상이 될 아군 곁에 있는지: 필요한 유닛은 크게, 그 대상이 되어 줄 아군은 조금 */
-function partnerScore(game: Game, unit: Unit, moved: Unit): number {
+/** 흡수 먹이로 쓰기 좋은 정도: 모형당 체력이 낮고(값싸고) 모형이 많을수록 낮다 */
+const fodderCost = (u: Unit) => (u.card.stat.hp + (u.card.stat.shld ?? 0)) / Math.max(1, u.models.length)
+
+/**
+ * 곁에 있으면 득이 되는 아군 (사용자 2026-12-18):
+ * - 파멸충(흡수): 값싸고 많은 아군(저글링 등)이 4″ 안에. 반대로 그런 아군 하나는 파멸충 곁에 있으면 점수
+ * - 수정탑: 칼라이의 재능(4″ 안 PE 능력 비용 -1)은 PE 능력이 있는 유닛, 혈석 구조물(8″ 안에서 보급이 줄면 카드 갱신)은 싸우는 유닛
+ */
+function allyAuraScore(game: Game, unit: Unit, moved: Unit): number {
   let s = 0
+  const friends = game.units.filter((f) => f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f))
+  const fodders = friends.filter((f) => f.models.length >= 3 && !hasAbility(f, 'Structure'))
+  if (hasAbility(unit, 'Consume') && fodders.length) {
+    const best = Math.min(...fodders.map(fodderCost))
+    s += fodders.some((f) => fodderCost(f) <= best + 1e-6 && unitDist(moved, f) <= 4) ? 1.2 : fodders.some((f) => unitDist(moved, f) <= 4) ? 0.6 : -0.6
+  }
+  if (unit.models.length >= 3) {
+    const defilers = friends.filter((f) => hasAbility(f, 'Consume'))
+    const others = [...fodders.filter((f) => f.uid !== unit.uid), unit]
+    if (defilers.length && fodderCost(unit) <= Math.min(...others.map(fodderCost)) + 1e-6 && defilers.some((d) => unitDist(moved, d) <= 4)) s += 0.5
+  }
+  const peUser = unit.card.abilities.some((a) => a.kind === 'rule' && typeof a.cost === 'number' && a.cost > 0)
+  for (const p of friends) {
+    if (hasAbility(p, 'Khalai Ingenuity') && peUser && unitDist(moved, p) <= 4) s += 0.5
+    if (hasAbility(p, 'Bloodshard Monument') && !hasAbility(unit, 'Structure') && unitDist(moved, p) <= 8) s += 0.4
+  }
+  return s
+}
+
+function partnerScore(game: Game, unit: Unit, moved: Unit): number {
+  let s = allyAuraScore(game, unit, moved)
   const need = partnerNeed(unit)
   if (need) s += game.units.some((f) => isPartner(unit, f, need.tag) && unitDist(moved, f) <= need.range) ? 1.5 : -1.5
   for (const h of game.units) {
@@ -481,7 +512,33 @@ function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
   return out
 }
 
+/**
+ * 상성 저격 (사용자 2026-12-18: 불멸자는 상대가 공성 전차 같은 중장갑을 꺼낼 때까지 기다렸다가 그 가까이 전개).
+ * 무기 상성(SURGE) 태그를 가진 적이 전장에 없고 예비 병력에만 있으면 기다리고(가중치 ×0.3, 마지막 두 라운드 전까지),
+ * 전장에 있으면 그 적에 가까운 전개 자리일수록 더 쳐준다.
+ */
+function snipeDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  // 저격수: 원거리 무기가 모두 같은 상성 하나만 가진 유닛 (불멸자·추적자·불곰 등). 상성이 둘 이상이면 범용
+  const ranged = unit.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng !== 'E')
+  const tags = new Set<string>(ranged.flatMap((w) => w.stat.surge))
+  if (!ranged.length || tags.size !== 1 || ranged.some((w) => w.stat.surge.length !== 1) || !opts.length) return opts
+  const prey = (e: Unit) => e.side !== unit.side && alive(e) && e.card.tags.some((t) => tags.has(t.name)) && !hasAbility(e, 'Structure')
+  const onField = game.units.filter((e) => prey(e) && e.onField)
+  const waiting = game.units.some((e) => prey(e) && !e.onField && e.models.length > 0)
+  if (!onField.length) return waiting && game.round < game.config.mission.side.length - 1 ? opts.map((o) => ({ ...o, weight: o.weight * 0.3 })) : opts
+  return opts.map((o) => {
+    if (o.plan.kind !== 'deploy') return o
+    const moved = { ...unit, models: o.plan.models, onField: true }
+    const d = Math.min(...onField.map((e) => unitDist(moved, e)))
+    return { ...o, weight: o.weight + Math.max(0, 3 - d / 6) }
+  })
+}
+
 function deployOptions(game: Game, unit: Unit): AiOption[] {
+  return snipeDeploy(game, unit, deployOptionsRaw(game, unit))
+}
+
+function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
   const { w, h } = game.config.board
   const enemies = enemiesOf(game, unit.side)
   const targets = [...liveMarkers(game), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: game.config.board.h / 2 }]
@@ -564,7 +621,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         if (!best || best.gain < 0.3) continue
         o = { ...raw, weight: Math.min(4, best.gain) / 2, place: { ...raw.place, at: best.at } }
       }
-      out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card ? spend : 1) })
+      out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card || o.id.endsWith(':consume') ? spend : 1) })
     }
     if (game.phase === 'movement') {
       if (!unit.onField) out.push(...deployOptions(game, unit))

@@ -15,6 +15,8 @@ export type BoardHighlight =
   | { kind: 'move'; unit: Unit; radius: number }
   | { kind: 'range'; unit: Unit; range: number }
   | { kind: 'cohesion'; lead: Model; base: Base; dist: number; label: string }
+  /** 이 지형 하나를 강조 (잔해 부수기 버튼에 마우스를 올렸을 때) */
+  | { kind: 'terrain'; id: string }
   | null
 
 export interface BoardPreview {
@@ -382,6 +384,10 @@ export function Board({
           </g>
         )
       })}
+      {highlight?.kind === 'terrain' &&
+        (game.config.terrain ?? [])
+          .filter((tr) => tr.id === highlight.id)
+          .map((tr) => <polygon key="hl-terrain" className="sim-hl-terrain" points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />)}
       {/* 영향권 (전개 카드) */}
       {(game.config.zones ?? []).map((z, i) => (
         <polygon key={`z${i}`} className={`sim-zone sim-zone-${z.side}`} points={z.poly.map(([x, y]) => `${x},${y}`).join(' ')} />

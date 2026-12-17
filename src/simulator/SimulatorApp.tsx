@@ -119,7 +119,8 @@ import { Choice, DecisionCard } from './Decision'
 import { RecentCard } from './recentAction'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, type SetupState } from './SetupScreen'
-import { RosterViewModal } from './RosterView'
+import { useMediaQuery } from '../roster/useMediaQuery'
+import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 
@@ -216,6 +217,8 @@ export function SimulatorApp() {
   const [dropStage, setDropStage] = useState(false)
   /** 능력 선택지에 마우스를 올렸을 때 보여 줄 사거리 */
   const [hoverRange, setHoverRange] = useState<number | null>(null)
+  /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
+  const [hoverTerrain, setHoverTerrain] = useState<string | null>(null)
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   /** 반응을 처리하는 동안 (자동 상대가 끼어들지 않게) */
@@ -308,6 +311,10 @@ export function SimulatorApp() {
     return { '--sim-A': a, '--sim-B': b, '--sim-A-bg': `${a}22`, '--sim-B-bg': `${b}22` } as React.CSSProperties
   }, [setup.races])
 
+  const sideColors = { A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }
+  // 넓은 화면: 양쪽 로스터(게임 모드 화면)를 지도 양옆에 늘 띄우고, 결정·기록은 지도 아래에 둔다
+  const sideRosters = useMediaQuery('(min-width: 1400px)')
+
   const clearSelection = () => {
     setSelected(null)
     setMode(null)
@@ -345,9 +352,18 @@ export function SimulatorApp() {
   const phaseRef = useRef<string | null>(null)
 
   /* ───────── 라운드 시작: 테란의 끈기처럼 라운드 처음에 쓰는 능력 ───────── */
+  const roundAskedRef = useRef<string | null>(null)
   useEffect(() => {
+    if (!game) roundAskedRef.current = null
     if (!game || running || pending || gating || prompt || !needsRoundStart(game)) return
-    void run((h) => roundStart(h, game)).then((next) => commit(next))
+    // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
+    if (roundAskedRef.current === `${game.round}`) return
+    roundAskedRef.current = `${game.round}`
+    void run(async (h) => {
+      const next = await roundStart(h, game)
+      commit(next)
+      return next
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, running, pending, gating, prompt])
 
@@ -842,9 +858,11 @@ export function SimulatorApp() {
   const cardBar = (
       <div className="sim-cardbar-wrap">
         <div className="sim-cardbar">
-          <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
-            {t('로스터 보기', 'Rosters')}
-          </button>
+          {!sideRosters && (
+            <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
+              {t('로스터 보기', 'Rosters')}
+            </button>
+          )}
           {hasCards && <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>}
           {(['A', 'B'] as const).map((s) =>
             g.cards?.[s].length ? (
@@ -879,12 +897,12 @@ export function SimulatorApp() {
               ))}
           </ul>
         )}
-        {rosterOpen && (
+        {rosterOpen && !sideRosters && (
           <RosterViewModal
             game={g}
             setup={setup}
             first={!setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
-            colors={{ A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }}
+            colors={sideColors}
             onClose={() => setRosterOpen(false)}
           />
         )}
@@ -922,9 +940,11 @@ export function SimulatorApp() {
           { kind: 'move', unit: sel, radius: (mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g)) + Math.max(sel.base.a, sel.base.b) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
-          : sel && !mode && hoverRange
-            ? { kind: 'range', unit: sel, range: hoverRange }
-            : null
+          : sel && !mode && hoverTerrain
+            ? { kind: 'terrain', id: hoverTerrain }
+            : sel && !mode && hoverRange
+              ? { kind: 'range', unit: sel, range: hoverRange }
+              : null
 
   const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: true, bad: preview.bad } : null
 
@@ -979,22 +999,22 @@ export function SimulatorApp() {
         }
       />
     ))
-    const AB_PHASE: Record<string, [string, string]> = { Movement: ['이동', 'Movement'], Assault: ['공세', 'Assault'], Combat: ['전투', 'Combat'] }
-    const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid).map((b) => (
+    const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid)
+      // 다른 단계에 쓰는 능력은 아예 보이지 않는다 (사용자 요청)
+      .filter((b) => b.why !== 'phase')
+      .map((b) => (
       <Choice
         key={`blocked:${b.ability.id}`}
         tone="ability"
         label={localize(b.ability.name)}
         sub={
-          b.why === 'phase'
-            ? t(`${AB_PHASE[b.ability.phase]?.[0] ?? ''} 단계에만 써요`, `${AB_PHASE[b.ability.phase]?.[1] ?? ''} phase only`)
-            : b.why === 'used'
-              ? t('이번 라운드에 이미 썼어요', 'Already used this round')
-              : b.why === 'cost'
-                ? t('자원이 모자라요', 'Not enough resources')
-                : b.why === 'noCharge'
-                  ? t('이번에는 돌격할 수 없어요', 'This unit cannot Charge now')
-                  : t('지금은 조건이 맞지 않아요', 'Conditions not met now')
+          b.why === 'used'
+            ? t('이번 라운드에 이미 썼어요', 'Already used this round')
+            : b.why === 'cost'
+              ? t('자원이 모자라요', 'Not enough resources')
+              : b.why === 'noCharge'
+                ? t('이번에는 돌격할 수 없어요', 'This unit cannot Charge now')
+                : t('지금은 조건이 맞지 않아요', 'Conditions not met now')
         }
         cost={b.cost ? `${b.cost} ${resAbbr(sel.side)}` : t('무료', 'Free')}
         onHover={(on) => setHoverRange(on ? abilityRange(b.ability) : null)}
@@ -1073,7 +1093,18 @@ export function SimulatorApp() {
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
         ...missionActions(g, sel).map((a) => (
-          <Choice key={a.id} tone="mission" label={a.title ? localize(a.title) : t('임무 행동', 'Mission action')} sub={localize(a.label)} disabled={gating} onClick={() => finish(a.apply(g), sel.uid)} />
+          <Choice
+            key={a.id}
+            tone="mission"
+            label={a.title ? localize(a.title) : t('임무 행동', 'Mission action')}
+            sub={localize(a.label)}
+            disabled={gating}
+            onHover={a.terrain ? (on) => setHoverTerrain(on ? a.terrain! : null) : undefined}
+            onClick={() => {
+              setHoverTerrain(null)
+              finish(a.apply(g), sel.uid)
+            }}
+          />
         )),
       ])
     }
@@ -1655,9 +1686,11 @@ export function SimulatorApp() {
     const help = modeHelp() ?? phaseHelp()
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
+    // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
+    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein')
     panel = (
       <div className="sim-panel-body">
-        <DecisionCard
+        {!placing && <DecisionCard
           side={turnSide}
           focus={myTurn}
           who={sideName(turnSide)}
@@ -1713,7 +1746,7 @@ export function SimulatorApp() {
                 />
               ))
             : acts}
-        </DecisionCard>
+        </DecisionCard>}
         {myTurn && eligible.length === 0 && (
           <AutoPass
             key={`${g.round}-${g.phase}-${g.log.length}`}
@@ -1768,6 +1801,7 @@ export function SimulatorApp() {
             nextRot={currentRot()}
             onReset={() => setPreview(null)}
             onConfirm={confirmPlacement}
+            onCancel={() => { setMode(null); setPreview(null); setLeadId(null) }}
             leadHint={deployHint}
           />
         )}
@@ -1783,7 +1817,9 @@ export function SimulatorApp() {
       <UseToasts game={g} show={(side) => (setup.ai.A || setup.ai.B ? !!side && isAi(side) : true)} />
       {phaseBar}
       {cardBar}
-      <div className="sim-layout">
+      <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} />}
+        <div className="sim-mid">
         <div className="sim-board-wrap">
           <Board
             game={g}
@@ -1856,8 +1892,11 @@ export function SimulatorApp() {
                 </div>
               )
             })}
-          {panel}
+          {/* 라운드 시작 같은 질문이 떠 있는 동안에는 그 질문만 답하면 된다 (유닛 고르기는 답한 뒤에). 공격·돌격 중 반응은 진행 창을 그대로 둔다 */}
+          {!(prompt && !pending) && panel}
         </div>
+        </div>
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side="A" colors={sideColors} />}
         {paying && (
           <PayPicker
             game={gameRef.current ?? g}
@@ -1934,6 +1973,8 @@ function PlacementSteps(props: {
   nextRot: number
   onReset: () => void
   onConfirm: () => void
+  /** 이 행동을 그만두고 '무엇을 할까요?'로 돌아간다 */
+  onCancel?: () => void
   /** 전개 경로에 따른 1단계 안내 */
   leadHint?: { ko: string; en: string }
 }) {
@@ -1957,6 +1998,13 @@ function PlacementSteps(props: {
             <RuleRefButton num="8.5.3">8.5.3</RuleRefButton>
           </li>
         </ol>
+        {props.onCancel && (
+          <div className="sim-row">
+            <button type="button" className="btn" onClick={props.onCancel}>
+              {t('취소', 'Cancel')}
+            </button>
+          </div>
+        )}
       </div>
     )
   return (
@@ -2046,6 +2094,11 @@ function PlacementSteps(props: {
         {!step1 && (
           <button type="button" className="btn" onClick={props.onReset}>
             {t('처음부터', 'Start over')}
+          </button>
+        )}
+        {props.onCancel && (
+          <button type="button" className="btn" onClick={props.onCancel}>
+            {t('취소', 'Cancel')}
           </button>
         )}
       </div>
