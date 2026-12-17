@@ -122,7 +122,7 @@ import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
 import { Choice, DecisionCard } from './Decision'
 import { AiSpeedControl } from './recentAction'
-import { DiceOverlay, RoundRollOff } from './DiceOverlay'
+import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
 import { showTopToast } from '../components/TopToast'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
@@ -258,7 +258,12 @@ export function SimulatorApp() {
   }
 
   const raceName = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, id[0].toUpperCase() + id.slice(1))
-  const sideName = (s: Side) => game?.config.players[s].name ?? s
+  // 같은 종족끼리면 이름만으로는 구분이 안 되니 색을 붙인다 (B 적색, A 청색)
+  const sideName = (s: Side) => {
+    const ps = game?.config.players
+    if (!ps) return s
+    return ps.A.name === ps.B.name ? `${ps[s].name} ${s === 'B' ? t('적색', 'Red') : t('청색', 'Blue')}` : ps[s].name
+  }
   const isAi = (s: Side) => setup.ai[s]
   const spectate = setup.ai.A && setup.ai.B
 
@@ -1393,6 +1398,8 @@ export function SimulatorApp() {
   const markers = g.phase === 'control' ? resolveMarkers(g) : []
   const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
 
+  // 자동 대 자동이면 주사위 창은 버튼 게이지가 차면 저절로 넘어간다 (한 단계씩 보기면 직접 누른다)
+  const autoDiceMs = setup.ai.A && setup.ai.B && aiSpeed !== 'step' ? (aiSpeed === 'fast' ? 1200 : aiSpeed === 'slow' ? 4500 : 2500) : undefined
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
   let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null
@@ -1408,11 +1415,12 @@ export function SimulatorApp() {
           return nr
         }}
         busy={gating || !!prompt}
+        autoMs={autoDiceMs}
         onDone={() => pending.done(pending.roll)}
       />
     )
   } else if (pending?.kind === 'charge') {
-    panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} onDone={() => pending.done()} />
+    panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} autoMs={autoDiceMs} onDone={() => pending.done()} />
   } else if (relicDrop && !running) {
     panel = (
       <div className="sim-panel-body">
@@ -2098,12 +2106,12 @@ export function SimulatorApp() {
           {/* 라운드 시작 같은 질문이 떠 있는 동안에는 그 질문만 답하면 된다 (유닛 고르기는 답한 뒤에). 공격·돌격 중 반응은 진행 창을 그대로 둔다 */}
           {!(prompt && !pending) && !pending && panel}
           {pending && (
-            <DiceOverlay style={themeVars}>
+            <DiceOverlay style={themeVars} fixed>
               {prompt && reactionPrompt}
               {panel}
             </DiceOverlay>
           )}
-          {roundRoll && <RoundRollOff roll={roundRoll} names={{ A: sideName('A'), B: sideName('B') }} style={themeVars} onClose={() => setRoundRoll(null)} />}
+          {roundRoll && <RoundRollOff autoMs={autoDiceMs} roll={roundRoll} names={{ A: sideName('A'), B: sideName('B') }} style={themeVars} onClose={() => setRoundRoll(null)} />}
         </div>
         </div>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side="A" colors={sideColors} pick={rosterPick?.side === 'A' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'A' ? rosterPick.footer : undefined} />}
@@ -2385,7 +2393,7 @@ function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
   )
 }
 
-function ChargeView({ game, roll, onDone, still, busy }: { game: Game; roll: ChargeRoll; onDone: () => void; still?: boolean; busy?: boolean }) {
+function ChargeView({ game, roll, onDone, still, busy, autoMs }: { game: Game; roll: ChargeRoll; onDone: () => void; still?: boolean; busy?: boolean; autoMs?: number }) {
   const t = useT()
   const localize = useLocalize()
   const [rolling, setRolling] = useState(!still)
@@ -2453,7 +2461,8 @@ function ChargeView({ game, roll, onDone, still, busy }: { game: Game; roll: Cha
         </p>
       ))}
       {!rolling && (
-        <button type="button" className="btn sim-primary" disabled={busy} onClick={onDone}>
+        <button type="button" className={`btn sim-primary ${autoMs ? 'sim-auto-btn' : ''}`} disabled={busy} onClick={onDone}>
+          {autoMs && !busy && <AutoFill ms={autoMs} onEnd={onDone} />}
           {roll.success && impactOf(unit) ? t('충격 굴림 →', 'Impact roll →') : t('확인', 'OK')}
         </button>
       )}

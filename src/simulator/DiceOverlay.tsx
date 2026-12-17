@@ -8,7 +8,7 @@ import { DieFace } from '../roster/components/DiceHelperModal'
  * 주사위 굴림 창: 화면 가운데에 띄운다 (사용자 2026-12-18: 굴림 대결·돌격 굴림·공격 굴림 모두).
  * 굴림은 끝까지 진행해야 하므로 닫기 버튼·Esc가 없다. 떠 있는 동안 뒤 화면은 스크롤되지 않는다.
  */
-export function DiceOverlay({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+export function DiceOverlay({ children, style, fixed }: { children: ReactNode; style?: CSSProperties; fixed?: boolean }) {
   useEffect(() => {
     const scrollbar = window.innerWidth - document.documentElement.clientWidth
     const prev = { o: document.body.style.overflow, p: document.body.style.paddingRight }
@@ -21,12 +21,20 @@ export function DiceOverlay({ children, style }: { children: ReactNode; style?: 
   }, [])
   return createPortal(
     <div className="sim-app sim-dice-overlay" style={style}>
-      <div className="sim-dice-modal" role="dialog" aria-modal="true">
+      <div className={`sim-dice-modal ${fixed ? 'is-fixed' : ''}`} role="dialog" aria-modal="true">
         {children}
       </div>
     </div>,
     document.body,
   )
+}
+
+/**
+ * 저절로 넘어가는 버튼의 게이지 (자동 대 자동): 버튼 안이 왼쪽부터 차오르고, 다 차면 onEnd.
+ * delay 뒤에 차기 시작하고, 마우스를 올리면 멈춘다. 버튼에 sim-auto-btn을 같이 단다.
+ */
+export function AutoFill({ ms, delay = 0, onEnd }: { ms: number; delay?: number; onEnd: () => void }) {
+  return <span className="sim-auto-fill" aria-hidden="true" style={{ '--auto-ms': `${ms}ms`, '--auto-delay': `${delay}ms` } as CSSProperties} onAnimationEnd={onEnd} />
 }
 
 /** 새 라운드 선공 마커 굴림 대결 (8.9.6): 승점이 같을 때 양쪽 2D6 */
@@ -35,11 +43,14 @@ export function RoundRollOff({
   names,
   style,
   onClose,
+  autoMs,
 }: {
   roll: { A: [number, number]; B: [number, number]; first: Side; round: number }
   names: Record<Side, string>
   style?: CSSProperties
   onClose: () => void
+  /** 자동 대 자동이면 이만큼 뒤 저절로 닫힌다 */
+  autoMs?: number
 }) {
   const t = useT()
   const [rolling, setRolling] = useState(true)
@@ -72,7 +83,8 @@ export function RoundRollOff({
       {!rolling && (
         <>
           <p>{t(`${roll.round}라운드 선공 마커: ${names[roll.first]}`, `Round ${roll.round} First Player: ${names[roll.first]}`)}</p>
-          <button type="button" className="btn sim-primary" onClick={onClose}>
+          <button type="button" className={`btn sim-primary ${autoMs ? 'sim-auto-btn' : ''}`} onClick={onClose}>
+            {autoMs && <AutoFill ms={autoMs} onEnd={onClose} />}
             {t('확인', 'OK')}
           </button>
         </>
