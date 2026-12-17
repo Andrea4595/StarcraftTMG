@@ -542,8 +542,9 @@ function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
   for (const dest of destinations(game, unit)) {
     // 대형을 통째로 옮기기와 앞으로 뻗기 중 자리 점수가 나은 쪽
     let best: { models: Model[]; gain: number } | null = null
-    for (const models of [towards(game, unit, dest, speedOf(unit, game)), advanceTowards(game, unit, dest, speedOf(unit, game))]) {
-      if (!models) continue
+    for (const raw of [towards(game, unit, dest, speedOf(unit, game)), advanceTowards(game, unit, dest, speedOf(unit, game))]) {
+      if (!raw) continue
+      const models = carriersForward(game, unit, raw)
       // 앞으로 나간 만큼 조금 더 쳐준다 (다음 이동·돌격이 앞에서 시작)
       const gain = positionScore(game, unit, models) - now + 0.1 * Math.max(0, progress(unit.models, models, dest))
       if (!best || gain > best.gain) best = { models, gain }
@@ -576,7 +577,34 @@ function snipeDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
 }
 
 function deployOptions(game: Game, unit: Unit): AiOption[] {
-  return snipeDeploy(game, unit, deployOptionsRaw(game, unit))
+  return snipeDeploy(game, unit, deployOptionsRaw(game, unit)).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
+}
+
+/**
+ * 전문가 무기를 든 모형(9.1.7)을 적에게 가장 가까운 자리로 (사용자 2026-12-18: 전문가 모형 위치를 신경 쓴다).
+ * 그 모형 하나만 쏘니 사거리 안에 들어야 하고, 교전하면 접촉한 모형이 맨 나중에 빠지고 그 안에서도 전문가가 나중이라 앞이 안전하다.
+ * 자리는 그대로 두고 어느 모형이 어느 자리에 서는지만 바꾼다 (같은 베이스라 대형·결속은 같다). 사거리 짧은 무기부터 앞자리
+ */
+export function carriersForward(game: Game, unit: Unit, models: Model[]): Model[] {
+  const sp = unit.specialists
+  if (!sp || models.length < 2) return models
+  const foes = enemiesOf(game, unit.side)
+  const goal = foes.length
+    ? foes.reduce((a, b) => (unitDist({ ...unit, models }, b) < unitDist({ ...unit, models }, a) ? b : a)).models[0]
+    : nearestMarker(game, models[0])
+  if (!goal) return models
+  const range = (wid: string) => {
+    const w = unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.id === wid)
+    return w ? (w.stat.rng === 'E' ? 0 : maxRange(w)) : 99
+  }
+  const carriers = [...new Set(Object.entries(sp).sort((a, b) => range(a[0]) - range(b[0])).map(([, id]) => id))].filter((id) => models.some((m) => m.id === id))
+  if (!carriers.length) return models
+  const spots = [...models].sort((a, b) => Math.hypot(a.x - goal.x, a.y - goal.y) - Math.hypot(b.x - goal.x, b.y - goal.y))
+  const others = models.filter((m) => !carriers.includes(m.id))
+  const ids = [...carriers, ...others.map((m) => m.id)]
+  const byId = new Map(models.map((m) => [m.id, m]))
+  const placed = new Map(spots.map((p, i) => [ids[i], { ...byId.get(ids[i])!, x: p.x, y: p.y }]))
+  return models.map((m) => placed.get(m.id)!)
 }
 
 function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
@@ -782,8 +810,10 @@ export function aiPlan(game: Game, side: Side, rng: Rng = engineRng, focus?: str
 export function remainingWeapons(game: Game, unit: Unit, used: string[]): WeaponProfile[] {
   const all = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
   const isSide = (w: WeaponProfile) => w.stat.keyword.some((k) => k.name === 'SIDEARM')
-  const mainUsed = all.some((w) => used.includes(w.id) && !isSide(w))
-  return all.filter((w) => !used.includes(w.id) && (isSide(w) || !mainUsed))
+  // 모형마다 주 무기는 하나 (8.7.3). 이미 주 무기를 쏜 모형 말고 이 무기를 든 모형이 남아 있으면 따로 쏜다
+  // (전문가 무기 9.1.7: AGG-12 모형은 소총 묶음과 따로)
+  const fired = new Set(all.filter((w) => used.includes(w.id) && !isSide(w)).flatMap((w) => armedModels(unit, w, unit.models).map((m) => m.id)))
+  return all.filter((w) => !used.includes(w.id) && (isSide(w) || armedModels(unit, w, unit.models).some((m) => !fired.has(m.id))))
 }
 
 /** 무기 하나를 쓴 뒤, 남은 무기(보조 무기 등)로 이어서 할 공격. 쓸 만한 게 없으면 null */
