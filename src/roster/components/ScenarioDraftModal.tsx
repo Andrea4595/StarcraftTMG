@@ -25,29 +25,26 @@ import {
   type OpponentCards,
   type Owner,
 } from '../scenarioDraft'
-import { BigDie, DiceIcon } from './DiceHelperModal'
+import { DiceIcon, RollOffPlayer } from './DiceHelperModal'
+import { EMPTY_ROLLOFF_ROLL, rollOffTotal, rollTwoD6, type RollOffRoll } from '../rollOff'
 
-const d6 = () => Math.floor(Math.random() * 6) + 1
-
-type DieRoll = { value: number | null; id: number }
-
-/** 굴림 대결(기본 규칙서 3.2) 주사위 칸. 굴린 결과만 그리고, 굴리기는 부모가 한다 (승자를 바로 골라 주려고) */
+/** 굴림 대결(기본 규칙서 3.2, 2D6) 주사위 칸. 굴린 결과만 그리고, 굴리기는 부모가 한다 (승자를 바로 골라 주려고) */
 function SetupRollOff({
   rolls,
   who,
   onRoll,
 }: {
-  rolls: [DieRoll, DieRoll]
+  rolls: [RollOffRoll, RollOffRoll]
   who: (o: Owner) => string
   /** 0 = 나, 1 = 상대 */
   onRoll: (which: 0 | 1) => void
 }) {
   const t = useT()
   const owners: Owner[] = ['me', 'op']
-  const [a, b] = rolls.map((r) => r.value)
+  const [a, b] = rolls.map(rollOffTotal)
   const result =
     a === null || b === null
-      ? t('각자 자기 주사위를 눌러 굴리세요.', 'Each player taps their die to roll.')
+      ? t('각자 자기 주사위를 눌러 2D6을 굴리세요. 합이 높은 쪽이 이겨요.', 'Each player taps to roll 2D6. Higher total wins.')
       : a === b
         ? t('동점이에요. 각자 다시 굴리세요.', 'Tie. Each player rolls again.')
         : t(`${who(a > b ? 'me' : 'op')} 승`, `${who(a > b ? 'me' : 'op')} win${a > b ? '' : 's'}`)
@@ -55,16 +52,13 @@ function SetupRollOff({
     <div className="scenario-rolloff">
       <div className="dice-rolloff-row">
         {owners.map((o, i) => (
-          <div key={o} className="dice-rolloff-player">
-            <BigDie
-              key={rolls[i].id}
-              value={rolls[i].value}
-              color={o === 'me' ? 'var(--accent)' : '#64748b'}
-              label={who(o)}
-              onRoll={() => onRoll(i as 0 | 1)}
-            />
-            <span className="dice-rolloff-name">{who(o)}</span>
-          </div>
+          <RollOffPlayer
+            key={o}
+            roll={rolls[i]}
+            color={o === 'me' ? 'var(--accent)' : '#64748b'}
+            label={who(o)}
+            onRoll={() => onRoll(i as 0 | 1)}
+          />
         ))}
       </div>
       <p className="scenario-rolloff-result">{result}</p>
@@ -118,7 +112,7 @@ export function ScenarioDraftModal({
   )
   const [setup, setSetup] = useState<DraftSetup>({ winner: null, winnerColor: null, winnerControl: null })
   /** 굴림 대결 주사위 결과. 주사위 버튼을 누르기 전에는 null (주사위 칸을 띄우지 않는다) */
-  const [rolloff, setRolloff] = useState<[DieRoll, DieRoll] | null>(null)
+  const [rolloff, setRolloff] = useState<[RollOffRoll, RollOffRoll] | null>(null)
   const [rows, setRows] = useState<DraftRows>(EMPTY_DRAFT_ROWS)
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
 
@@ -128,13 +122,10 @@ export function ScenarioDraftModal({
   const who = (o: Owner) => (o === 'me' ? t('나', 'You') : t('상대', 'Opponent'))
   /** 굴림 대결 주사위를 굴리고, 승패가 나면 승자를 고른다 (동점이면 그대로 두고 다시 굴리게 한다) */
   const rollOff = (which: 0 | 1) => {
-    const prev: [DieRoll, DieRoll] = rolloff ?? [
-      { value: null, id: 0 },
-      { value: null, id: 0 },
-    ]
-    const next = prev.map((r, i) => (which === i ? { value: d6(), id: r.id + 1 } : r)) as [DieRoll, DieRoll]
+    const prev: [RollOffRoll, RollOffRoll] = rolloff ?? [EMPTY_ROLLOFF_ROLL, EMPTY_ROLLOFF_ROLL]
+    const next = prev.map((r, i) => (which === i ? rollTwoD6(r) : r)) as [RollOffRoll, RollOffRoll]
     setRolloff(next)
-    const [a, b] = next.map((r) => r.value)
+    const [a, b] = next.map(rollOffTotal)
     if (a !== null && b !== null && a !== b) {
       chooseWinner(a > b ? 'me' : 'op')
     }
@@ -298,14 +289,7 @@ export function ScenarioDraftModal({
                   title={t('주사위로 굴림 대결', 'Roll off with dice')}
                   aria-pressed={rolloff !== null}
                   onClick={() =>
-                    setRolloff(
-                      rolloff
-                        ? null
-                        : [
-                            { value: null, id: 0 },
-                            { value: null, id: 0 },
-                          ],
-                    )
+                    setRolloff(rolloff ? null : [EMPTY_ROLLOFF_ROLL, EMPTY_ROLLOFF_ROLL])
                   }
                 >
                   <DiceIcon />

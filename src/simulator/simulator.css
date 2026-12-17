@@ -2663,3 +2663,64 @@
   flex: 1;
   min-width: 0;
 }
+
+/* 지형 테마: 판 색과 테마 지형 (terrain.ts TERRAIN_THEMES) */
+.sim-board.sim-theme-marSara {
+  --sim-field: #efe6dc;
+  --sim-grid: #e3d6c7;
+}
+.sim-board.sim-theme-aiur {
+  --sim-field: #e7efe2;
+  --sim-grid: #d6e3cf;
+}
+.sim-board.sim-theme-refinery {
+  --sim-field: #e9ebee;
+  --sim-grid: #d6dae0;
+}
+@media (prefers-color-scheme: dark) {
+  .sim-board.sim-theme-marSara {
+    --sim-field: #1d1814;
+    --sim-grid: #2a221b;
+  }
+  .sim-board.sim-theme-aiur {
+    --sim-field: #121a14;
+    --sim-grid: #1b261d;
+  }
+  .sim-board.sim-theme-refinery {
+    --sim-field: #15171b;
+    --sim-grid: #22262d;
+  }
+}
+.sim-road {
+  fill: rgba(120, 110, 100, 0.16);
+  stroke: rgba(150, 135, 120, 0.35);
+  stroke-width: 0.08;
+  stroke-dasharray: 0.6 0.4;
+}
+.sim-terrain-ruin polygon {
+  fill: #6e5a48;
+  stroke: #a08672;
+}
+.sim-terrain-rubble polygon {
+  fill: #8a6f5a;
+  stroke: #c4a58c;
+  stroke-dasharray: 0.25 0.15;
+}
+.sim-preview-t-ruin polygon {
+  fill: #7c6450;
+}
+.sim-preview-t-rubble polygon {
+  fill: #b08968;
+}
+.sim-preview-road {
+  fill: rgba(160, 140, 120, 0.22);
+}
+.sim-setup-theme {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sim-setup-theme small {
+  color: var(--text);
+  font-size: 12px;
+}

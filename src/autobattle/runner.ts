@@ -4,7 +4,7 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, defaultTerrain, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, defaultTerrain, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
@@ -21,6 +21,8 @@ export interface Matchup {
   terrain?: boolean
   /** 지형 배치 시드 (없으면 7: 예전 판 기록 그대로) */
   terrainSeed?: number
+  /** 지형 테마 (없으면 로스트 템플) */
+  terrainTheme?: TerrainThemeId
 }
 
 export function matchupConfig(m: Matchup): GameConfig {
@@ -33,7 +35,8 @@ export function matchupConfig(m: Matchup): GameConfig {
   return {
     board,
     markers,
-    terrain: m.terrain === false ? undefined : defaultTerrain(board, markers, m.terrainSeed ?? 7),
+    terrain: m.terrain === false ? undefined : defaultTerrain(board, markers, m.terrainSeed ?? 7, m.terrainTheme),
+    terrainTheme: m.terrainTheme,
     zones: side.zones.map((z) => ({ side: z.color === 'red' ? ('B' as const) : ('A' as const), poly: z.points })),
     deployment: { id: `deploy:${dep.id}`, name: side.name },
     mission: { id: mission.id, name: mission.name, side: mission.sides[m.scale] },

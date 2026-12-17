@@ -150,11 +150,11 @@ describe('테란 미뤄 둔 능력', () => {
   })
 })
 
-describe('대형·랩터 변종', () => {
+describe('거대·랩터 변종', () => {
   const left: Terrain = { id: 'l', kind: 'building', size: 3, poly: [{ x: 0, y: 14 }, { x: 13.75, y: 14 }, { x: 13.75, y: 16 }, { x: 0, y: 16 }] }
   const right: Terrain = { id: 'r', kind: 'building', size: 3, poly: [{ x: 16.25, y: 14 }, { x: 30, y: 14 }, { x: 30, y: 16 }, { x: 16.25, y: 16 }] }
 
-  it('대형은 3″보다 좁은 틈을 지나가지 못하고 돌아간다', () => {
+  it('거대는 3″보다 좁은 틈을 지나가지 못하고 돌아간다', () => {
     let g = setup([
       { side: 'A', card: siegeTank, models: 1 },
       { side: 'A', card: marine, models: 1 },

@@ -69,10 +69,47 @@ describe('지형', () => {
 })
 
 describe('부쉬 (로스트 템플)', () => {
-  it('크기와 상관없이 시야를 가리고, 지형 사이는 3″ 넘게 비운다', async () => {
-    const { defaultTerrain, polyDist } = await import('./terrain')
+  it('크기와 상관없이 시야를 가리고, 지형 사이는 3″ 넘게 비운다 (부쉬는 지형에 붙여 깔되 겹치지 않는다)', async () => {
+    const { defaultTerrain, polyGap } = await import('./terrain')
     const ts = defaultTerrain({ w: 54, h: 36 }, [{ x: 27, y: 18 }])
-    for (const a of ts) for (const b of ts) if (a !== b) expect(Math.min(...a.poly.map((p) => polyDist(p, b.poly)))).toBeGreaterThan(3)
+    const solid = ts.filter((t) => t.kind !== 'grass')
+    for (const a of solid) for (const b of solid) if (a !== b) expect(polyGap(a.poly, b.poly)).toBeGreaterThan(3)
+    for (const a of ts.filter((t) => t.kind === 'grass')) for (const b of ts) if (a !== b) expect(polyGap(a.poly, b.poly)).toBeGreaterThan(0.05)
+  })
+})
+
+describe('지형 테마', () => {
+  const board = { w: 54, h: 36 }
+  const markers = [{ x: 12, y: 12 }, { x: 42, y: 12 }, { x: 27, y: 18 }, { x: 12, y: 24 }, { x: 42, y: 24 }]
+  it('테마마다 판이 대칭이고 겹치지 않는다', async () => {
+    const { defaultTerrain, polyGap, TERRAIN_THEMES } = await import('./terrain')
+    for (const th of TERRAIN_THEMES)
+      for (let seed = 1; seed < 40; seed++) {
+        const ts = defaultTerrain(board, markers, seed * 31, th.id)
+        expect(ts.length).toBeGreaterThan(3)
+        for (const a of ts) for (const b of ts) if (a !== b) expect(polyGap(a.poly, b.poly)).toBeGreaterThan(0.05)
+      }
+  })
+  it('마 사라 폐허: 부쉬 대신 체력 1 잔해, 도로 위에는 큰 지형이 없다', async () => {
+    const { defaultTerrain, polyGap, themeRoads } = await import('./terrain')
+    let rubble = 0
+    for (let seed = 1; seed < 30; seed++) {
+      const ts = defaultTerrain(board, markers, seed * 17, 'marSara')
+      expect(ts.some((t) => t.kind === 'grass')).toBe(false)
+      rubble += ts.filter((t) => t.kind === 'rubble' && t.hp === 1 && t.size === 2).length
+      const roads = themeRoads(board, 'marSara')
+      for (const t of ts.filter((x) => x.kind !== 'rubble' && !markers.some((m) => polyGap([m], x.poly) === 0))) for (const r of roads) expect(polyGap(t.poly, r)).toBeGreaterThan(0.4)
+    }
+    expect(rubble).toBeGreaterThan(20)
+  })
+  it('고지대가 점령지(마커)를 품기도 한다', async () => {
+    const { defaultTerrain, pointInPoly } = await import('./terrain')
+    let on = 0
+    for (let seed = 1; seed < 60; seed++) {
+      const ts = defaultTerrain(board, markers, seed * 13, 'marSara')
+      if (ts.some((t) => t.top && markers.some((m) => pointInPoly(m, t.poly)))) on++
+    }
+    expect(on).toBeGreaterThan(10)
   })
 })
 
@@ -170,5 +207,22 @@ describe('돌격 나머지 모형', () => {
     const out = chargePlacement(g, z, getUnit(g, 'A-Marine'), 8)
     expect(out).not.toBeNull()
     expect(out!.some((m) => overlapsTerrain(g, z, m))).toBe(false)
+  })
+})
+
+describe('잔해 (마 사라 폐허)', () => {
+  const rubble: Terrain = { id: 'r', kind: 'rubble', size: 2, hp: 1, poly: [{ x: 10, y: 12 }, { x: 14, y: 12 }, { x: 14, y: 13 }, { x: 10, y: 13 }] }
+  it('시야를 막고, 공세 단계에 부술 수 있다. 명중하면 없어진다', async () => {
+    const { missionActions, smashRubble, rubbleShots } = await import('.')
+    const g = game([rubble])
+    const m = getUnit(g, 'A-Marine')
+    expect(rangedTargetProblem(g, m, getUnit(g, 'B-Zergling'), rifle as Parameters<typeof rangedTargetProblem>[3])).not.toBeNull()
+    const act = missionActions(g, m).find((a) => a.id === 'rubble:r')
+    expect(act).toBeTruthy()
+    // AI: 잔해 너머 적이 사거리 안이라 부술 만하다
+    expect(act!.weight).toBeGreaterThan(0)
+    const shot = rubbleShots(g, m)[0]
+    expect(smashRubble(g, m, shot, () => 0.99).config.terrain).toHaveLength(0)
+    expect(smashRubble(g, m, shot, () => 0).config.terrain).toHaveLength(1)
   })
 })
