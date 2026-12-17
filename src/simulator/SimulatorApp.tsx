@@ -999,7 +999,8 @@ export function SimulatorApp() {
         onClick={() => {}}
       />
     ))
-    const withAbilities = (list: React.ReactNode[]) => [...abilityBtns, ...list, ...blockedBtns]
+    // 행동(이동·전개·사격 등)을 고른 뒤 진행하는 동안에는 능력 목록을 숨긴다 (행동만 보이게)
+    const withAbilities = (list: React.ReactNode[]) => (mode ? list : [...abilityBtns, ...list, ...blockedBtns])
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
     if (afterAct === sel.uid) {
       return [
