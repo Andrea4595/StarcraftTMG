@@ -901,7 +901,10 @@ export function SimulatorApp() {
           return (
             <Fragment key={p}>
               {i > 0 && <ChevronRight className="sim-phase-sep" size={16} aria-hidden />}
-              <span className={`sim-phase ${cur === idx ? 'is-on' : cur > idx ? 'is-done' : ''}`}>{t(PHASE_LABEL[p][0], PHASE_LABEL[p][1])}</span>
+              {/* 단계가 바뀌면 새 단계가 반짝인다: 켜진 칸은 라운드마다 새로 그려 애니메이션을 다시 튼다 */}
+              <span key={cur === idx ? `on-${g.round}` : 'off'} className={`sim-phase ${cur === idx ? 'is-on' : cur > idx ? 'is-done' : ''}`}>
+                {t(PHASE_LABEL[p][0], PHASE_LABEL[p][1])}
+              </span>
             </Fragment>
           )
         })}

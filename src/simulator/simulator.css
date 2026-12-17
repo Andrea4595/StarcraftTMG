@@ -113,6 +113,19 @@
   color: var(--sim-ok);
   background: var(--sim-ok-bg);
   font-weight: 700;
+  animation: sim-phase-flash 0.6s ease-in-out 3;
+}
+@keyframes sim-phase-flash {
+  50% {
+    background: var(--sim-ok);
+    color: var(--bg);
+    box-shadow: 0 0 12px var(--sim-ok);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-phase.is-on {
+    animation: none;
+  }
 }
 
 .sim-phase.is-done {
