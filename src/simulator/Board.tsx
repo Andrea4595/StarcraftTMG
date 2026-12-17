@@ -27,6 +27,12 @@ export interface BoardPreview {
   bad?: Model
 }
 
+/** 적 유닛의 사격 위협 범위 (이동할 때 보는 적 사거리): 베이스 가장자리에서 range″ */
+export interface BoardThreat {
+  unit: Unit
+  range: number
+}
+
 /** 마우스를 올린 자리에 미리 보이는 모형 (놓을 자리, 이동 경로·거리) */
 export interface HoverGhost {
   unit: Unit
@@ -242,7 +248,13 @@ export function Board({
   hover,
   onTapUnit,
   recent,
+  threats,
+  threatToggle,
 }: {
+  /** 적 사거리 (이동 중 위협 범위) */
+  threats?: BoardThreat[] | null
+  /** 판 오른쪽 위 '적 사거리' 켜고 끄기 단추 (없으면 안 보임) */
+  threatToggle?: { on: boolean; onToggle: () => void } | null
   /** 직전 활성화의 흔적 */
   recent?: RecentAction | null
   /** 지금 공격의 템플릿 (8.7.6) */
@@ -347,6 +359,25 @@ export function Board({
                   </text>
                 )}
               </g>
+            )
+          })}
+        </g>
+      )}
+      {threats && threats.length > 0 && (
+        <g className="sim-threat" pointerEvents="none">
+          <clipPath id="sim-threat-clip">
+            <rect x={0} y={0} width={w} height={h} />
+          </clipPath>
+          {/* 겹친 원이 한 덩어리로 보이게 그룹 전체에 투명도를 준다. 판 밖은 자른다 */}
+          <g className="sim-threat-area" clipPath="url(#sim-threat-clip)">
+            {threats.flatMap(({ unit, range }) => unit.models.map((m) => <BaseShape key={`${unit.uid}-${m.id}`} m={m} base={unit.base} pad={range} />))}
+          </g>
+          {threats.map(({ unit, range }) => {
+            const m = unit.models[0]
+            return (
+              <text key={unit.uid} className="sim-threat-label" x={m.x} y={m.y + Math.max(unit.base.a, unit.base.b) + 0.75} textAnchor="middle">
+                {range}″
+              </text>
             )
           })}
         </g>
@@ -581,6 +612,29 @@ export function Board({
           )
         })()}
       {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
+      {threatToggle && (
+        <g
+          className={`sim-threat-toggle ${threatToggle.on ? 'is-on' : ''}`}
+          role="button"
+          aria-pressed={threatToggle.on}
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation()
+            threatToggle.onToggle()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              threatToggle.onToggle()
+            }
+          }}
+        >
+          <rect x={w - 9.1} y={-TRAY + 0.05} width={9} height={2} rx={1} />
+          <text x={w - 4.6} y={-TRAY + 1.42} textAnchor="middle">
+            {threatToggle.on ? t('적 사거리 켬', 'Enemy range on') : t('적 사거리 끔', 'Enemy range off')}
+          </text>
+        </g>
+      )}
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}

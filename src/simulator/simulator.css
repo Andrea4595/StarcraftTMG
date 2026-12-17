@@ -216,6 +216,45 @@
   font-weight: 700;
 }
 
+/* 이동 중 적 사거리: 겹친 원이 한 덩어리로 보이게 그룹에 투명도 */
+.sim-threat-area {
+  fill: #ef4444;
+  stroke: #ef4444;
+  stroke-width: 0.12;
+  opacity: 0.16;
+}
+
+.sim-threat-label {
+  font-size: 0.62px;
+  font-weight: 800;
+  fill: #f87171;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 0.12;
+}
+
+/* 판 오른쪽 위 (적 예비 병력 칸) '적 사거리' 켜고 끄기 */
+.sim-threat-toggle {
+  cursor: pointer;
+  outline: none;
+}
+.sim-threat-toggle rect {
+  fill: var(--bg);
+  stroke: var(--border);
+  stroke-width: 0.07;
+}
+.sim-threat-toggle text {
+  font-size: 1.05px;
+  font-weight: 700;
+  fill: var(--text);
+}
+.sim-threat-toggle.is-on rect {
+  stroke: #ef4444;
+}
+.sim-threat-toggle.is-on text {
+  fill: #f87171;
+}
+
 .sim-range-ring {
   fill: rgba(248, 113, 113, 0.04);
   stroke: rgba(248, 113, 113, 0.55);
