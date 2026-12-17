@@ -178,8 +178,9 @@ export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
     terrainOf(g).find((t) => {
       // 지붕 위: 베이스가 지붕 안에 다 들어와야 한다
       if (t === on && !raptor(unit)) return edgeDist(m, t.poly) < r - 0.02
-      // 크기 0·1 지형 위에서는 멈출 수 없다 (8.5.3). 풀숲은 위에 끝나도 된다 (밟으면 없어진다)
-      if (t.kind !== 'grass' && t.size < 2) return polyDist(m, t.poly) < r - 0.02
+      // 크기 0·1 지형 위에서는 멈출 수 없다 (8.5.3). 풀숲은 위에 끝나도 된다 (밟으면 없어진다).
+      // 거대(LARGE): 크기 0·1 지형 위에 끝나면 그 지형이 없어지므로 끝나도 된다
+      if (t.kind !== 'grass' && t.size < 2) return !hasRule(unit, 'Large') && polyDist(m, t.poly) < r - 0.02
       return blocksUnit(t, unit) && polyDist(m, t.poly) < r - 0.02
     }) ?? null
   )
@@ -487,11 +488,16 @@ export function alongRoute(route: Pt[], s: number): { p: Pt; dir: Pt } {
 
 export const routeLength = (route: Pt[]) => route.slice(1).reduce((n, b, k) => n + Math.hypot(b.x - route[k].x, b.y - route[k].y), 0)
 
-/** 풀숲: 대표 모형 경로가 지나가거나 모형이 위에 끝나면 없어진다 (공중은 위에 끝날 때만) */
+/**
+ * 이동으로 없어지는 지형.
+ * - 풀숲: 대표 모형 경로가 지나가거나 모형이 위에 끝나면 없어진다 (공중은 위에 끝날 때만)
+ * - 거대(LARGE): 대표 모형 경로가 지나가거나 모형이 위에 끝난 크기 0·1 지형도 없어진다 (토큰 제외)
+ */
 export function trampledGrass(g: Game, unit: Unit, from: Pt | null, models: Model[]): string[] {
   const out: string[] = []
+  const large = hasRule(unit, 'Large')
   for (const t of terrainOf(g)) {
-    if (t.kind !== 'grass') continue
+    if (t.kind !== 'grass' && !(large && t.size <= 1 && !t.top)) continue
     const on = models.some((m) => polyDist(m, t.poly) < boundR(m, unit.base))
     const through = !!from && !flying(unit) && segPolyDist(from, models[0], t.poly) < Math.min(unit.base.a, unit.base.b)
     if (on || through) out.push(t.id)

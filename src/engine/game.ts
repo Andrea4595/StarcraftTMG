@@ -411,7 +411,11 @@ export function placeUnit(game: Game, uid: string, models: Model[]): Game {
   })
   const g00 = u.onField && moved ? crushForceFields(game, u, u.models[0], models[0]) : game
   // 풀숲은 지나가거나 위에 끝나면 없어진다
-  const g0 = moved ? removeTerrain(g00, trampledGrass(g00, u, u.onField ? u.models[0] : null, models)) : g00
+  // 거대(LARGE): 지나가거나 위에 끝난 크기 0·1 지형도 없어진다
+  const gone = moved ? trampledGrass(g00, u, u.onField ? u.models[0] : null, models) : []
+  const crushed = (g00.config.terrain ?? []).filter((t) => gone.includes(t.id) && t.kind !== 'grass').length
+  const g0r = removeTerrain(g00, gone)
+  const g0 = crushed ? addLog(g0r, u.side, `${u.card.name.ko} 거대: 크기 0·1 지형 ${crushed}개를 밀어 버렸다`, `${u.card.name.en} Large: crushed ${crushed} Size 0-1 terrain piece(s)`) : g0r
   const g = updateUnit(g0, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
   // 잠복한 유닛은 움직이면 잠복이 풀린다 (굴착 발톱: 교전 중이 아닐 때 이동·질주로는 안 풀림)
   const g2 = moved && u.onField ? creepRemoval(g, uid) : g
