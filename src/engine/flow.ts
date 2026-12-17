@@ -28,7 +28,7 @@ import {
 import { alive, unitDist } from './geometry'
 import { missionActions } from './missions'
 import { removeExploded } from './protoss'
-import { aiReaction, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
+import { aiReaction, cardPressure, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { engineRng } from './rng'
 import { roundScore } from './scoring'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Side } from './types'
@@ -66,6 +66,8 @@ export interface FlowHooks {
   busy?: (on: boolean) => void
   onAttack?: (e: AttackEvent, roll: AttackRoll) => void
   onDecision?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => void
+  /** 자동 상대가 고른 행동을 바꾼다 (자동 대전의 반사실 실험용: 같은 시드로 다른 선택을 강제). null이면 그대로 */
+  override?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => AiPlan | null
 }
 
 const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLog(g, side, l.ko, l.en)
@@ -80,7 +82,7 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
     const options = reactionOptions(g, side, trig)
     if (!options.length) continue
     h.busy?.(true)
-    const pick = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options)
+    const pick = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, engineRng, cardPressure(g, side))
     h.busy?.(false)
     if (!pick) continue
     g = applyReaction(g, pick)
@@ -414,7 +416,8 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
   let focus: string | undefined
   for (let guard = 0; guard < 12; guard++) {
     const trace: { options: AiOption[] } = { options: [] }
-    const plan = aiPlan(g, side, engineRng, focus, trace)
+    const picked = aiPlan(g, side, engineRng, focus, trace)
+    const plan = h.override?.(g, side, picked, trace.options) ?? picked
     h.onDecision?.(g, side, plan, trace.options)
     const done = (x: Game, uid: string) => endActivation(h, x, uid)
     switch (plan.kind) {

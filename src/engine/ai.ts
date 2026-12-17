@@ -28,6 +28,7 @@ import {
   unitDist,
 } from './geometry'
 import { forceFieldBlocks } from './protoss'
+import { cardPressure } from './reactions'
 import { pathClear } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
@@ -130,10 +131,41 @@ const nearestMarker = (game: Game, m: Model): MissionMarker | undefined =>
   [...liveMarkers(game)].sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0]
 
 /** 위치 평가: 마커 + 사격 가능한 적 + 근접 유닛은 적과 가까울수록 */
+/**
+ * 다른 아군을 대상으로 삼아야 쓰는 능력 ('Target another Friendly Biological Unit Within 8"', 알라라크 등)의 조건.
+ * 이런 유닛은 곁에 대상이 될 아군이 있어야 능력도 쓰고 (제물로) 살아남기도 한다.
+ */
+const partnerCache = new WeakMap<object, { tag: string | null; range: number } | null>()
+export function partnerNeed(unit: Unit): { tag: string | null; range: number } | null {
+  if (partnerCache.has(unit.card)) return partnerCache.get(unit.card)!
+  let need: { tag: string | null; range: number } | null = null
+  for (const a of unit.card.abilities) {
+    if (a.kind !== 'rule' || (a.type !== 'Active' && a.type !== 'Reaction')) continue
+    const m = /[Tt]arget another Friendly (?:(\w+) )?Unit Within (\d+)″?"?/.exec(a.rule.en)
+    if (m && (!need || Number(m[2]) < need.range)) need = { tag: m[1] ?? null, range: Number(m[2]) }
+  }
+  partnerCache.set(unit.card, need)
+  return need
+}
+const isPartner = (u: Unit, f: Unit, tag: string | null) => f.uid !== u.uid && f.side === u.side && f.onField && alive(f) && (!tag || f.card.tags.some((t) => t.name === tag))
+
+/** 대상이 될 아군 곁에 있는지: 필요한 유닛은 크게, 그 대상이 되어 줄 아군은 조금 */
+function partnerScore(game: Game, unit: Unit, moved: Unit): number {
+  let s = 0
+  const need = partnerNeed(unit)
+  if (need) s += game.units.some((f) => isPartner(unit, f, need.tag) && unitDist(moved, f) <= need.range) ? 1.5 : -1.5
+  for (const h of game.units) {
+    if (h.uid === unit.uid || h.side !== unit.side || !h.onField || !alive(h)) continue
+    const n = partnerNeed(h)
+    if (n && isPartner(h, unit, n.tag) && unitDist(moved, h) <= n.range) s += 0.3
+  }
+  return s
+}
+
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
-  let s = markerScore(game, unit, models)
+  let s = markerScore(game, unit, models) + partnerScore(game, unit, moved)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
     const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 : 0)))))
@@ -309,7 +341,10 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     // 잠복: 이동·질주·이탈·위치 사수만
     const burrowed = isBurrowed(unit)
     // 활성 능력: 행동하기 전에 쓴다 (쓴 뒤에도 같은 유닛이 행동을 이어 간다)
-    for (const o of activeOptions(game, unit.uid)) if (o.weight > 0) out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 })
+    // 자원을 쓰는 능력: 카드는 라운드마다 다시 준비되니 남긴 자원은 버린 것이다 (사용자 요청 2026-12-17: 적절한 곳에 최대한 다 쓴다).
+    // 능력을 쓴 뒤에도 그 유닛은 행동을 이어 가므로 이동·전개와 경쟁하지 않을 만큼 쳐주고, 남을 자원이 많을수록 더 쳐준다
+    const spend = 2.5 * (1 + 2 * Math.min(1.5, cardPressure(game, side)))
+    for (const o of activeOptions(game, unit.uid)) if (o.weight > 0) out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card ? spend : 1) })
     if (game.phase === 'movement') {
       if (!unit.onField) out.push(...deployOptions(game, unit))
       else if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
@@ -333,7 +368,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const need = chargeNeed(game, unit, e, speedOf(unit, game) + 6)
           const p = pAtLeast(Math.ceil(need - speedOf(unit, game) - 1e-6))
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
-          const dmg = expectedMeleeIfEngaged(unit, e, melee)
+          const dmg = expectedMeleeIfEngaged(unit, e, melee, game)
           const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v })
         }
@@ -375,9 +410,14 @@ function surgeFirst(opts: AiOption[], game: Game): AiOption[] {
   })
 }
 
-export function expectedMeleeIfEngaged(unit: Unit, target: Unit, w: WeaponProfile): number {
+export function expectedMeleeIfEngaged(unit: Unit, target: Unit, base: WeaponProfile, game?: Game): number {
+  // 조건부 지속 능력(우리는 하나다: 다른 아군과 교전 중인 적이면 정밀(2) 등)을 반영한 무기
+  const w = game ? effectiveWeapon(game, unit, target, base).weapon : base
   const roa = typeof w.stat.roa === 'number' ? w.stat.roa : 1
-  const hits = unit.models.length * roa * pAtLeast(parseTarget(w.stat.hit) ?? 4)
+  const dice = unit.models.length * roa
+  const pHit = pAtLeast(parseTarget(w.stat.hit) ?? 4)
+  const prec = keywordNums(w, 'PRECISION')?.[0] ?? 0
+  const hits = dice * pHit + Math.min(prec, dice * (1 - pHit))
   const dmg = hits * (1 - pAtLeast(parseTarget(target.card.stat.arm) ?? 7)) * (pierceDamage(w, target) ?? w.stat.dmg)
   return Math.min(target.models.length * target.card.stat.hp, dmg)
 }

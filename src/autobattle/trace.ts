@@ -105,6 +105,16 @@ export interface TraceBlock {
   vp: number
 }
 
+/** 라운드 끝에 남은 자원 (카드는 다음 라운드에 다시 준비되므로 남은 만큼 버린 것) */
+export interface TraceCardRound {
+  round: number
+  side: Side
+  /** 이 쪽 카드 자원 합 */
+  total: number
+  /** 라운드 끝에 안 쓰고 남은 자원 */
+  unused: number
+}
+
 export interface BattleTrace {
   id: string
   /** 같은 판을 다시 돌릴 때 쓰는 시드 (자동 대전만) */
@@ -121,6 +131,7 @@ export interface BattleTrace {
   end: TraceUnitEnd[]
   markers?: TraceMarkerRound[]
   blocks?: TraceBlock[]
+  cardRounds?: TraceCardRound[]
   /** 공격 기록으로 설명되지 않는 모형 손실 수 (폭풍·직접 피해 등, 지표에 안 잡힘) */
   lostOther?: number
   vp: Record<Side, number>
