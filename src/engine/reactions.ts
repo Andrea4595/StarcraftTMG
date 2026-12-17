@@ -49,10 +49,14 @@ export type Trigger =
   | { kind: 'moveEnded'; unit: string }
   /** 배치(PLACE) 효과를 마쳤을 때 */
   | { kind: 'placed'; unit: string }
+  /** 라운드 시작 (이동 단계 첫 활성화 전): '게임당 1회'처럼 라운드 처음에 쓸지 정하는 카드 능력 */
+  | { kind: 'roundStart' }
   /** 은신 상태를 잃었을 때 */
   | { kind: 'hiddenLost'; unit: string }
 
 export interface ReactionEffect {
+  /** 선공 마커를 가져온다 (테란의 끈기) */
+  firstClaim?: Side
   /** 공격 계산에 더할 것 */
   mods?: AttackMods
   /** 공격 대상을 바꾼다 (영웅의 결의) */
@@ -195,8 +199,10 @@ function unitReactions(unit: Unit): RuleAbility[] {
 }
 /** '~할 수 있다'인 지속 능력: 반응처럼 그 순간 쓸지 묻는다 (반응 횟수에는 세지 않는다) */
 const PASSIVE_PROMPTS = ['Omega Network', 'Bloodshard Monument', 'Proximity Detonation', 'Point Defense Laser']
+/** 반응은 아니지만 정해진 순간에 쓸지 묻는 카드 능력 (반응 횟수에는 세지 않는다) */
+const CARD_PROMPTS = ['Terran Tenacity']
 function cardReactions(card: TacticalCard): RuleAbility[] {
-  return card.cardAbilities.filter((a) => a.type === 'Reaction')
+  return card.cardAbilities.filter((a) => a.type === 'Reaction' || CARD_PROMPTS.includes(a.id))
 }
 
 const PHASE_OF: Record<string, string> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
@@ -655,6 +661,12 @@ const HANDLERS: Record<string, Handler> = {
     ]
   },
   // 그림자 장막 (황혼 의회): 아군이 배치(PLACE)를 마치면 치유(2)
+  // 테란의 끈기 (게임당 1회): 라운드 시작에 선공 마커를 가져와 이번 이동 단계에는 넘기지 않는다
+  'Terran Tenacity': ({ game, side, trig }) => {
+    if (trig.kind !== 'roundStart' || game.phase !== 'movement' || game.passed.length) return []
+    if ((game.onceUsed ?? []).includes(`${side}:Terran Tenacity`)) return []
+    return [{ summary: { ko: '선공 마커를 바로 가져오고 이번 이동 단계에는 넘기지 않음 (게임당 1회)', en: 'Claim the First Player Marker for this Movement Phase (once per game)' }, effect: { firstClaim: side }, weight: game.round >= 2 ? 0.5 : 0.25 }]
+  },
   'Veil of Shadows': ({ game, side, trig }) => {
     if (trig.kind !== 'placed') return []
     const u = getUnit(game, trig.unit)
@@ -799,7 +811,9 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
     g = updateUnit(g, u.uid, { reactionsUsed: [...(u.reactionsUsed ?? []), opt.ability.id] })
   }
   if (!passive) g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
+  if (/Once per Game/i.test(opt.ability.rule.en)) g = { ...g, onceUsed: [...(g.onceUsed ?? []), `${opt.side}:${opt.ability.id}`] }
   const e = opt.effect
+  if (e.firstClaim) g = { ...g, firstClaim: e.firstClaim }
   if (e.addMod) {
     const u = getUnit(g, e.addMod.unit)
     g = updateUnit(g, u.uid, { mods: [...(u.mods ?? []).filter((m) => m.name.en !== e.addMod!.mod.name.en), e.addMod.mod] })

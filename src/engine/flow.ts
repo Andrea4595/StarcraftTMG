@@ -520,11 +520,20 @@ export function autoScoreRound(g: Game): Game {
 
 const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
 
+/** 이번 라운드 시작에 쓸지 아직 묻지 않았는지 (이동 단계, 아무도 활성화하기 전) */
+export const needsRoundStart = (g: Game) => g.phase === 'movement' && g.roundAsked !== g.round && !g.passed.length
+
+/** 라운드 시작: 테란의 끈기처럼 라운드 처음에 쓰는 능력을 묻는다 */
+export async function roundStart(h: FlowHooks, g: Game): Promise<Game> {
+  return (await gate(h, { ...g, roundAsked: g.round }, { kind: 'roundStart' })).game
+}
+
 /** AI 대 AI로 한 판을 끝까지 (브라우저 없이). 단계 수 상한으로 멈춤을 막는다 */
 export async function playGame(h: FlowHooks, g0: Game, maxSteps = 4000): Promise<Game> {
   let g = g0
   for (let i = 0; i < maxSteps && g.phase !== 'gameOver'; i++) {
     if (g.phase === 'rolloff') g = autoRolloff(g)
+    else if (needsRoundStart(g)) g = await roundStart(h, g)
     else if (ACTIVE.includes(g.phase)) g = g.passed.includes(g.turn) ? advance(g) : await aiActivation(h, g, g.turn)
     else if (g.phase === 'control' || g.phase === 'vp') g = autoScoreRound(g)
     else break

@@ -190,6 +190,8 @@ export interface Game {
   mission?: MissionState
   /** 테란의 끈기: 이번 단계 선공 마커를 가져간 쪽 */
   firstClaim?: Side
+  /** 라운드 시작에 쓸지 묻는 능력을 이미 물어본 라운드 */
+  roundAsked?: number
   /** 콤샛 스테이션을 쓴 쪽 (상대는 이번 라운드 옆 경계 전개 불가) */
   comsat?: Side[]
   /** 게임·라운드에 한 번인 카드 능력 기록 ('A:Mass Recall', 'A:Ancestral Wisdom:2') */

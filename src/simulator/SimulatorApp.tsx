@@ -62,6 +62,8 @@ import {
   isBurrowed,
   missionActions,
   aiActivation,
+  needsRoundStart,
+  roundStart,
   attack,
   charge,
   endActivation,
@@ -295,10 +297,17 @@ export function SimulatorApp() {
   }, [game])
   const phaseRef = useRef<string | null>(null)
 
+  /* ───────── 라운드 시작: 테란의 끈기처럼 라운드 처음에 쓰는 능력 ───────── */
+  useEffect(() => {
+    if (!game || running || pending || gating || prompt || !needsRoundStart(game)) return
+    void run((h) => roundStart(h, game)).then((next) => commit(next))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, running, pending, gating, prompt])
+
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
-    if (!game || running || pending || gating || prompt || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    if (!game || running || pending || gating || prompt || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     const aiSide = game.turn
     const timer = window.setTimeout(() => {
       setActing(null)

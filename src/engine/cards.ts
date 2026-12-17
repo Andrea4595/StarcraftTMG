@@ -201,7 +201,6 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   },
   'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
   'Tactical Retreat': (g, u) => (isEngaged(g, u) ? [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(g0, u.uid, 'noDisengagePenalty') }] : []),
-  'Terran Tenacity': (g, u) => (g.passed.length ? [] : [{ summary: { ko: '선공 마커를 바로 가져오고 이번 단계에 넘기지 않음', en: 'Claim the First Player Marker for this Phase' }, weight: 0.4, apply: (g0: Game) => ({ ...g0, firstClaim: u.side }) }]),
   'Mark for Death': (g, u) => {
     const e = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))[0]
     if (!e) return []

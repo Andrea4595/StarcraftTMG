@@ -6,7 +6,7 @@ import { RuleRefButton } from '../components/RuleRefButton'
 import { RACE_DATA } from './races'
 
 /** 반응 시점을 한 줄로 */
-function triggerText(trig: Trigger, name: (uid: string) => string): { ko: string; en: string } {
+function triggerText(trig: Trigger, name: (uid: string) => string, round = 0): { ko: string; en: string } {
   switch (trig.kind) {
     case 'targeted':
       return trig.attack === 'ranged'
@@ -42,6 +42,8 @@ function triggerText(trig: Trigger, name: (uid: string) => string): { ko: string
       return { ko: `${josa(name(trig.unit), '이/가')} 이동을 마쳤어요.`, en: `${name(trig.unit)} finished its move.` }
     case 'placed':
       return { ko: `${josa(name(trig.unit), '이/가')} 배치 효과를 마쳤어요.`, en: `${name(trig.unit)} resolved a PLACE effect.` }
+    case 'roundStart':
+      return { ko: `${round}라운드가 시작됐어요.`, en: `Round ${round} begins.` }
     case 'hiddenLost':
       return { ko: `${josa(name(trig.unit), '이/가')} 은신 상태를 잃었어요.`, en: `${name(trig.unit)} lost the HIDDEN Status.` }
   }
@@ -65,7 +67,7 @@ export function ReactionPrompt({
   const t = useT()
   const localize = useLocalize()
   const name = (uid: string) => localize(getUnit(game, uid).card.name)
-  const what = triggerText(trig, name)
+  const what = triggerText(trig, name, game.round)
   const race = RACE_DATA.find((r) => r.race === game.config.players[side].race)
   const res = race?.resourceLabel.abbr ?? 'CP'
   const ready = resourcesReady(game, side)
@@ -74,7 +76,7 @@ export function ReactionPrompt({
       side={side}
       focus
       who={sideName}
-      title={t('반응형 능력을 쓸까요?', 'Use a Reaction?')}
+      title={options.some((o) => o.ability.type === 'Reaction') ? t('반응형 능력을 쓸까요?', 'Use a Reaction?') : t('능력을 쓸까요?', 'Use this ability?')}
       hint={
         <>
           <b>{t(what.ko, what.en)}</b>{' '}
