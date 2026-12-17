@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit } from '../engine'
+import { entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
@@ -229,17 +229,23 @@ export function Board({
 
       {highlight?.kind === 'deploy' && (
         <g>
-          <rect className="sim-hl-area" x={0} y={highlight.side === 'A' ? h - highlight.depth : 0} width={w} height={highlight.depth} />
-          <line
-            className="sim-hl-line"
-            x1={0}
-            x2={w}
-            y1={highlight.side === 'A' ? h - highlight.depth : highlight.depth}
-            y2={highlight.side === 'A' ? h - highlight.depth : highlight.depth}
-          />
-          <text className="sim-hl-text" x={0.3} y={highlight.side === 'A' ? h - highlight.depth - 0.25 : highlight.depth + 0.7}>
-            {t(`진입 경계에서 ${highlight.depth}″`, `${highlight.depth}″ from the entry edge`)}
-          </text>
+          {entryEdges(game, highlight.side).map((sg, i) => {
+            const x0 = Math.min(sg.a.x, sg.b.x)
+            const y0 = Math.min(sg.a.y, sg.b.y)
+            const horiz = sg.n.y !== 0
+            const rx = horiz ? x0 : sg.n.x > 0 ? 0 : w - highlight.depth
+            const ry = horiz ? (sg.n.y > 0 ? 0 : h - highlight.depth) : y0
+            return (
+              <g key={i}>
+                <rect className="sim-hl-area" x={rx} y={ry} width={horiz ? Math.abs(sg.b.x - sg.a.x) : highlight.depth} height={horiz ? highlight.depth : Math.abs(sg.b.y - sg.a.y)} />
+                {i === 0 && (
+                  <text className="sim-hl-text" x={rx + 0.3} y={ry + (horiz && sg.n.y < 0 ? -0.25 : (horiz ? highlight.depth : 0) + 0.7)}>
+                    {t(`진입 경계에서 ${highlight.depth}″`, `${highlight.depth}″ from the entry edge`)}
+                  </text>
+                )}
+              </g>
+            )
+          })}
         </g>
       )}
       {highlight?.kind === 'move' && <circle className="sim-hl-area sim-hl-ring" cx={highlight.unit.models[0].x} cy={highlight.unit.models[0].y} r={highlight.radius} />}
@@ -267,20 +273,32 @@ export function Board({
           </g>
         )
       })}
-      <line className="sim-edge sim-edge-B" x1={0} y1={0} x2={w} y2={0} />
-      <line className="sim-edge sim-edge-A" x1={0} y1={h} x2={w} y2={h} />
-      <text className="sim-edge-label sim-edge-label-B" x={w - 0.3} y={0.7} textAnchor="end">
-        {t(`${name('B')} 진입 경계`, `${name('B')} entry edge`)}
-      </text>
-      <text className="sim-edge-label sim-edge-label-A" x={w - 0.3} y={h - 0.3} textAnchor="end">
-        {t(`${name('A')} 진입 경계`, `${name('A')} entry edge`)}
-      </text>
+      {/* 영향권 (전개 카드) */}
+      {(game.config.zones ?? []).map((z, i) => (
+        <polygon key={`z${i}`} className={`sim-zone sim-zone-${z.side}`} points={z.poly.map(([x, y]) => `${x},${y}`).join(' ')} />
+      ))}
+      {(['A', 'B'] as Side[]).flatMap((sd) =>
+        entryEdges(game, sd).map((sg, i) => <line key={`${sd}${i}`} className={`sim-edge sim-edge-${sd}`} x1={sg.a.x} y1={sg.a.y} x2={sg.b.x} y2={sg.b.y} />),
+      )}
+      {!game.config.zones && (
+        <>
+          <text className="sim-edge-label sim-edge-label-B" x={w - 0.3} y={0.7} textAnchor="end">
+            {t(`${name('B')} 진입 경계`, `${name('B')} entry edge`)}
+          </text>
+          <text className="sim-edge-label sim-edge-label-A" x={w - 0.3} y={h - 0.3} textAnchor="end">
+            {t(`${name('A')} 진입 경계`, `${name('A')} entry edge`)}
+          </text>
+        </>
+      )}
 
       {game.config.markers.map((mk) => {
         const ctrl = game.markerControl[mk.n]
         const color = ctrl ? `var(--sim-${ctrl})` : '#ca8a04'
+        const live = markerLive(game, mk.n)
+        const sab = game.mission?.sabotage?.[mk.n]
+        const carrier = carrierOf(game, mk.n)
         return (
-          <g key={mk.n}>
+          <g key={mk.n} className={live ? undefined : 'sim-marker-off'}>
             <circle
               cx={mk.x}
               cy={mk.y}
@@ -295,6 +313,16 @@ export function Board({
             <text className={`sim-marker-label sim-marker-label-${markerColor(mk.n)}`} x={mk.x} y={mk.y + 0.2} textAnchor="middle">
               {mk.n}
             </text>
+            {sab !== undefined && (
+              <text className="sim-unit-label sim-marker-note" x={mk.x} y={mk.y - MARKER_R - 0.25} textAnchor="middle">
+                {t(`파괴 공작 ${sab}`, `Sabotage ${sab}`)}
+              </text>
+            )}
+            {!live && (
+              <text className="sim-unit-label sim-marker-note" x={mk.x} y={mk.y + MARKER_R + 0.7} textAnchor="middle">
+                {carrier ? `${localize(carrier.card.name)} ${t("운반 중", "carrying")}` : t('비활성', 'Inactive')}
+              </text>
+            )}
             {ctrl && (
               <text className={`sim-unit-label sim-control-label sim-unit-label-${ctrl}`} x={mk.x} y={mk.y + MARKER_R + CONTROL_RANGE - 0.25} textAnchor="middle">
                 {t(`${name(ctrl)} 점령`, `${name(ctrl)} controls`)}

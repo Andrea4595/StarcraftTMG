@@ -1,4 +1,5 @@
 import type { Terrain } from './terrain'
+import type { MissionState } from './missions'
 import type { Base } from './shape'
 import type { TemplateShape } from './template'
 /**
@@ -138,6 +139,10 @@ export interface GameConfig {
   players: Record<Side, Player>
   /** 지형 (7장). 없으면 빈 판 */
   terrain?: Terrain[]
+  /** 전개 카드의 영향권 (5.6). 영향권 다각형이 판 가장자리에 닿는 변이 그 쪽 진입 경계. 없으면 A 아래, B 위 전체 */
+  zones?: { side: Side; poly: [number, number][] }[]
+  /** 전개 카드 이름 */
+  deployment?: { id: string; name: Rule }
 }
 
 export interface LogEntry {
@@ -175,6 +180,8 @@ export interface Game {
   reactedAt?: Partial<Record<Side, number>>
   /** 집행관의 의지: 이 쪽이 다음 차례에 유닛 둘을 잇달아 활성화 */
   bonusTurn?: Side
+  /** 임무 카드별 상태 (마커 활성화, 파괴 공작 수준, 유물 운반, 수확 승점) */
+  mission?: MissionState
   /** 테란의 끈기: 이번 단계 선공 마커를 가져간 쪽 */
   firstClaim?: Side
   /** 콤샛 스테이션을 쓴 쪽 (상대는 이번 라운드 옆 경계 전개 불가) */

@@ -68,6 +68,8 @@ import {
   resolveSpillover,
   placeTo,
   aiPlaceTarget,
+  entryEdges,
+  nearestOnSeg,
   triggerTokens,
   hasStatus,
   onCreep,
@@ -78,6 +80,7 @@ import {
   hasAbility,
   unitDist,
   removeExploded,
+  missionActions,
   beginActivation,
   type ActiveOption,
   applyReaction,
@@ -323,6 +326,11 @@ export function SimulatorApp() {
           })
           break
         }
+        case 'mission': {
+          const a = missionActions(game, getUnit(game, plan.unit)).find((x) => x.id === plan.action)
+          done(a ? a.apply(game) : game, plan.unit)
+          break
+        }
         case 'hold':
           done(addLog(game, aiSide, `${name(plan.unit)} 위치 사수`, `${name(plan.unit)} holds`), plan.unit)
           break
@@ -563,9 +571,20 @@ export function SimulatorApp() {
           const xx = route.edge === 'L' ? Math.max(ex, Math.min(x, speed - ex)) : Math.min(w - ex, Math.max(x, w - speed + ex))
           lead = { id: sel.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
         } else {
+          // 가장 가까운 진입 경계 선분에서 depth 안으로 당긴다 (전개 카드의 진입 경계)
           const depth = route.kind === 'ambush' ? 18 : speed
-          const yy = sel.side === 'A' ? Math.min(h - ey, Math.max(y, h - depth + ey)) : Math.max(ey, Math.min(y, depth - ey))
-          lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, x)), y: yy, rot }
+          const p0 = { x: Math.min(w - ex, Math.max(ex, x)), y: Math.min(h - ey, Math.max(ey, y)) }
+          let best: { q: { x: number; y: number }; d: number; pad: number } | null = null
+          for (const s of entryEdges(g, sel.side)) {
+            const q = nearestOnSeg(p0, s)
+            const pad = s.n.x ? ex : ey
+            const d = Math.hypot(p0.x - q.x, p0.y - q.y)
+            if (!best || d + pad < best.d + best.pad) best = { q, d, pad }
+          }
+          const lim = best ? Math.max(0, depth - best.pad) : Infinity
+          const k = best && best.d > lim ? lim / best.d : 1
+          const pp = best && k < 1 ? { x: best.q.x + (p0.x - best.q.x) * k, y: best.q.y + (p0.y - best.q.y) * k } : p0
+          lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, pp.x)), y: Math.min(h - ey, Math.max(ey, pp.y)), rot }
         }
       } else {
         const { dx, dy } = clampMove(sel, x, y, speed)
@@ -970,6 +989,13 @@ export function SimulatorApp() {
         btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, siege ? siegeWhy : burrowed ? burrowWhy : undefined),
         btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege, siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
+        // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
+        ...missionActions(g, sel).map((a) => (
+          <button key={a.id} type="button" className="btn sim-act sim-ability" disabled={gating} onClick={() => finish(a.apply(g), sel.uid)}>
+            <b>{t('임무 행동', 'Mission action')}</b>
+            <small>{localize(a.label)}</small>
+          </button>
+        )),
       ])
     }
     if (g.phase === 'combat') {

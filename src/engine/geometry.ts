@@ -76,15 +76,87 @@ export function inCoherency(unit: Unit, models: Model[] = unit.models): boolean 
   return models.every((m) => withinCohesion(unit, lead, m))
 }
 
-/** 진입 경계: A는 아래(y = h), B는 위(y = 0) */
+/** 진입 경계: A는 아래(y = h), B는 위(y = 0) (전개 카드가 없을 때) */
 export function entryEdgeY(game: Game, side: Side): number {
   return side === 'A' ? game.config.board.h : 0
 }
 
-/** 대표 모형 베이스 앞쪽 끝이 진입 경계에서 들어온 거리 */
+export interface EdgeSeg {
+  a: { x: number; y: number }
+  b: { x: number; y: number }
+  /** 판 안쪽 방향 단위 벡터 */
+  n: { x: number; y: number }
+}
+
+/** 진입 경계 선분들 (5.6): 전개 카드 영향권이 판 가장자리에 닿는 변. 없으면 판 위·아래 변 전체 */
+export function entryEdges(game: Game, side: Side): EdgeSeg[] {
+  const { w, h } = game.config.board
+  const zs = (game.config.zones ?? []).filter((z) => z.side === side)
+  if (!zs.length) return side === 'A' ? [{ a: { x: 0, y: h }, b: { x: w, y: h }, n: { x: 0, y: -1 } }] : [{ a: { x: 0, y: 0 }, b: { x: w, y: 0 }, n: { x: 0, y: 1 } }]
+  const all: EdgeSeg[] = []
+  const on = (v: number, t: number) => Math.abs(v - t) < 1e-6
+  for (const z of zs)
+    for (let i = 0; i < z.poly.length; i++) {
+      const [ax, ay] = z.poly[i]
+      const [bx, by] = z.poly[(i + 1) % z.poly.length]
+      if (on(ay, 0) && on(by, 0)) all.push({ a: { x: Math.min(ax, bx), y: 0 }, b: { x: Math.max(ax, bx), y: 0 }, n: { x: 0, y: 1 } })
+      else if (on(ay, h) && on(by, h)) all.push({ a: { x: Math.min(ax, bx), y: h }, b: { x: Math.max(ax, bx), y: h }, n: { x: 0, y: -1 } })
+      else if (on(ax, 0) && on(bx, 0)) all.push({ a: { x: 0, y: Math.min(ay, by) }, b: { x: 0, y: Math.max(ay, by) }, n: { x: 1, y: 0 } })
+      else if (on(ax, w) && on(bx, w)) all.push({ a: { x: w, y: Math.min(ay, by) }, b: { x: w, y: Math.max(ay, by) }, n: { x: -1, y: 0 } })
+    }
+  // 영향권은 진입 경계에서 6″ 들어온 곳이다: 판 가장자리에 닿는 변 중 안쪽 깊이가 6″인 곳이 있는 변만 진입 경계
+  const depthAt = (p: { x: number; y: number }, n: { x: number; y: number }) => {
+    let d = 0
+    while (d < Math.max(w, h) && zs.some((z) => inPoly(p.x + n.x * (d + 0.05), p.y + n.y * (d + 0.05), z.poly))) d += 0.1
+    return d
+  }
+  return all.filter((sg) =>
+    [0.2, 0.35, 0.5, 0.65, 0.8].some((f) => Math.abs(depthAt({ x: sg.a.x + (sg.b.x - sg.a.x) * f, y: sg.a.y + (sg.b.y - sg.a.y) * f }, sg.n) - 6) < 0.6),
+  )
+}
+
+/** 점에서 선분까지 가장 가까운 점 */
+export function nearestOnSeg(p: { x: number; y: number }, s: EdgeSeg): { x: number; y: number } {
+  const dx = s.b.x - s.a.x
+  const dy = s.b.y - s.a.y
+  const L = dx * dx + dy * dy
+  const t = L ? Math.max(0, Math.min(1, ((p.x - s.a.x) * dx + (p.y - s.a.y) * dy) / L)) : 0
+  return { x: s.a.x + dx * t, y: s.a.y + dy * t }
+}
+
+/** 대표 모형 베이스의 가장 먼 끝이 진입 경계에서 들어온 거리 (진입 경계를 대표 모형 베이스처럼 보고 잰다, 8.5.5) */
 export function entryDepth(game: Game, side: Side, m: Model, base: Base): number {
-  const { ey } = extent(m, base)
-  return side === 'A' ? game.config.board.h - (m.y - ey) : m.y + ey
+  const { ex, ey } = extent(m, base)
+  let best = Infinity
+  for (const s of entryEdges(game, side)) {
+    const q = nearestOnSeg(m, s)
+    const d = Math.hypot(m.x - q.x, m.y - q.y) + (s.n.x ? ex : ey)
+    best = Math.min(best, d)
+  }
+  return best
+}
+
+/** 영향권 (5.6): 전개 카드 영향권 다각형, 없으면 진입 경계에서 6″ 띠 */
+export function zonesOf(game: Game, side: Side): [number, number][][] {
+  const zs = (game.config.zones ?? []).filter((z) => z.side === side).map((z) => z.poly)
+  if (zs.length) return zs
+  const { w, h } = game.config.board
+  return [side === 'A' ? [[0, h - 6], [w, h - 6], [w, h], [0, h]] : [[0, 0], [w, 0], [w, 6], [0, 6]]]
+}
+function inPoly(x: number, y: number, poly: [number, number][]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[i]
+    const [bx, by] = poly[j]
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside
+  }
+  return inside
+}
+/** 모형이 그 쪽 영향권에 (일부라도) 들어가 있는지 */
+export function inZone(game: Game, side: Side, m: Model, base: Base): boolean {
+  const { ex, ey } = extent(m, base)
+  const pts = [[0, 0], [ex, 0], [-ex, 0], [0, ey], [0, -ey]]
+  return zonesOf(game, side).some((poly) => pts.some(([dx, dy]) => inPoly(m.x + dx * 0.99, m.y + dy * 0.99, poly)))
 }
 
 /**

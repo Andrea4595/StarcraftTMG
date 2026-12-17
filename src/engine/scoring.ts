@@ -5,6 +5,7 @@
  */
 import { destroyedSupply, other } from './game'
 import type { Game, Side } from './types'
+import { MISSION_AUTO, missionScore } from './missions'
 
 export type PlayerColor = 'red' | 'blue'
 export const colorOf = (side: Side): PlayerColor => (side === 'A' ? 'blue' : 'red')
@@ -50,6 +51,12 @@ export function roundScore(game: Game): RoundScore {
       const l = label(n)
       lines.push({ side, kind: 'marker', ko: `${l.ko}${ko}`, en: `${l.en}${en}`, vp })
     }
+    // 임무 카드별 규칙 (보급품 투하, 분할 정복, 유물 사냥, 하늘에서 내리는 불, 자원 채취)
+    const ms = missionScore(game, side)
+    if (ms) {
+      for (const l of ms) lines.push({ side, kind: 'marker', ko: l.ko, en: l.en, vp: l.vp })
+      continue
+    }
     if (!AUTO.has(id)) continue
     if (id === 'media-blitz') {
       if (round === 2 || round === 3) for (const n of held) add(n, { own: 1, opp: 2, neutral: 3 }[kind(n)])
@@ -71,5 +78,5 @@ export function roundScore(game: Game): RoundScore {
   }
   const total = { A: 0, B: 0 }
   for (const l of lines) total[l.side] += l.vp
-  return { lines, total, manual: !AUTO.has(id) }
+  return { lines, total, manual: !AUTO.has(id) && !MISSION_AUTO.has(id) }
 }
