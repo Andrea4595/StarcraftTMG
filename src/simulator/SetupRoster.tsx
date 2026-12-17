@@ -83,8 +83,10 @@ function PeekCard({ race, item, rect, pinned }: { race: RaceData; item: Peek; re
   // 옆에 띄울 자리가 없으면(폰) 줄 아래에
   const top = side ? Math.max(8, Math.min(rect.top - 40, vh * 0.35)) : Math.min(rect.bottom + 6, vh * 0.45)
   const style: CSSProperties = { left, top, width: w, maxHeight: vh - top - 8 }
+  // 이름이 길면 (예: 감염된 부대원 (감염된 해병)) 능력치 칸을 이름 아래 줄로 내린다
+  const longName = 'unit' in item && Math.max(item.unit.name.ko.length, item.unit.name.en.length * 0.55) > 8
   return (
-    <div className={`sim-peek${pinned ? ' is-pinned' : ''}`} style={style} role="tooltip">
+    <div className={`sim-peek${pinned ? ' is-pinned' : ''}${longName ? ' is-long-name' : ''}`} style={style} role="tooltip">
       {'card' in item ? (
         <TacticalCardView card={item.card} resourceLabel={race.resourceLabel} isFactionCard={item.faction} />
       ) : (

@@ -2743,6 +2743,19 @@
   max-height: 30vh;
   margin-top: 4px;
 }
+/* 긴 유닛 이름: 이름 줄이 한 줄을 다 쓰고 능력치 칸은 아래 줄에 같은 폭으로 (카드 좁은 화면 배치와 같다) */
+.sim-peek.is-long-name .card-header-main {
+  flex-basis: 100%;
+}
+.sim-peek.is-long-name .card-statboxes {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.sim-peek.is-long-name .card-statbox {
+  min-width: 0;
+}
 .sim-peek.is-pinned {
   pointer-events: auto;
   overscroll-behavior: contain;
