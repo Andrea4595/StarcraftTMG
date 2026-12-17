@@ -1,0 +1,377 @@
+/**
+ * 전술 카드·진영 카드의 능력 (10.5). 카드에 적힌 활성 능력은 그 카드를 소모해서 쓴다.
+ * '활성 유닛'은 지금 활성화 중인 유닛이다. 진영 카드의 지속 능력은 카드 상태와 관계없이 늘 적용한다.
+ */
+import type { Keyword } from '../types'
+import { addLog, currentSupply, getUnit, other, returnToReserves, updateUnit } from './game'
+import { alive, baseDist, hasTag, isEngaged, isFlying, unitDist } from './geometry'
+import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
+import { addToken, distFrom, isBurrowed, isZerg, lungeMove as lungeMoveImpl, onCreep, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
+import { lostSupply } from './protoss'
+import type { Game, Side, Unit } from './types'
+
+const kw = (name: string, x?: number): Keyword => (x === undefined ? { name } : { name, suffix: `(${x})` })
+const cardOf = (g: Game, side: Side, id: string) => (g.cards?.[side] ?? []).find((c) => c.card.id === id || c.card.cardAbilities.some((a) => a.id === id))
+/** 진영 카드·전술 카드의 지속 능력을 가졌는지 (상태와 관계없이) */
+export const sideHas = (g: Game, side: Side, abilityId: string) => (g.cards?.[side] ?? []).some((c) => c.card.cardAbilities.some((a) => a.id === abilityId))
+
+/** 한 무기만: 첫 무기 강화 */
+function firstWeapon(name: { ko: string; en: string }, weapons: 'all' | 'melee' | 'ranged', keywords: Keyword[]) {
+  return (g: Game, uid: string) => addBoost(g, uid, { name, weapons, keywords, once: true })
+}
+const hasWeapon = (u: Unit, kind: 'melee' | 'ranged') => u.card.abilities.some((a) => a.kind === 'weapon' && (kind === 'melee' ? a.stat.rng === 'E' : a.stat.rng !== 'E'))
+
+/** 활성 유닛 조건 + 첫 무기 강화 */
+function weaponCard(cond: (u: Unit) => boolean, kind: 'melee' | 'ranged' | 'all', keywords: Keyword[], ko: string, en: string, w = 0.8): ActiveHandler {
+  return (g, u, a) => {
+    if (!cond(u) || (kind !== 'all' && !hasWeapon(u, kind))) return []
+    const foe = enemies(g, u).some((e) => unitDist(u, e) <= 30)
+    return foe ? [{ summary: { ko, en }, weight: w, apply: (g0: Game) => firstWeapon(a.name, kind, keywords)(g0, u.uid) }] : []
+  }
+}
+
+const bio = (u: Unit) => hasTag(u, 'Biological')
+const mech = (u: Unit) => hasTag(u, 'Mechanical')
+const ground = (u: Unit) => hasTag(u, 'Ground') && !isFlying(u)
+
+/** 적에게서 d″ 밖이면서 아군 쪽에 가까운 자리 */
+function safeSpot(g: Game, side: Side, d: number, near?: { x: number; y: number }): { x: number; y: number } | null {
+  const foes = g.units.filter((e) => e.side !== side && e.onField && alive(e))
+  const mine = g.units.filter((e) => e.side === side && e.onField && alive(e))
+  const want = near ?? (mine.length ? mine[0].models[0] : { x: g.config.board.w / 2, y: side === 'A' ? g.config.board.h - 3 : 3 })
+  const far = (p: { x: number; y: number }) => foes.every((e) => e.models.every((m) => Math.hypot(m.x - p.x, m.y - p.y) - e.r > d + 1))
+  // 마커 쪽으로 조금 당겨 본다
+  const mk = g.config.markers[0]
+  const pts = mk ? [{ x: (want.x + mk.x) / 2, y: (want.y + mk.y) / 2 }, want] : [want]
+  for (const p of pts) {
+    const s = spotNear(g, p, far, 12)
+    if (s) return s
+  }
+  return null
+}
+
+/** 구조물·드론 소환: 예비 병력에 같은 카드가 있으면 그 유닛을, 없으면 새로 */
+function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number }, timed = false): Game {
+  const reserve = g.units.find((u) => u.side === side && !u.onField && alive(u) && u.card.id === cardId)
+  let g1: Game
+  let uid: string
+  if (reserve) {
+    const models = [{ ...reserve.models[0], x: at.x, y: at.y }]
+    g1 = updateUnit(g, reserve.uid, { models, onField: true, activated: true })
+    uid = reserve.uid
+  } else {
+    const before = g.units.length
+    g1 = summonUnit(g, cardId, side, at, 3)
+    if (g1.units.length === before) return g
+    uid = g1.units[g1.units.length - 1].uid
+  }
+  // 이번 라운드에는 특수 능력을 못 쓴다 (구조물 제외)
+  g1 = addFlag(g1, uid, 'justSet')
+  return timed ? addFlag(g1, uid, 'timedLife') : g1
+}
+function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
+  return (g, u) => {
+    if (g.units.some((x) => x.side === u.side && x.onField && alive(x) && x.card.id === cardId)) return []
+    return [
+      {
+        summary: { ko: `${ko}을(를) 적 10″ 밖에 놓기`, en: `Set ${en} more than 10″ from enemies` },
+        weight: 0.9,
+        apply: (g0: Game) => {
+          const p = safeSpot(g0, u.side, 10)
+          return p ? setUnit(g0, u.side, cardId, p) : g0
+        },
+      },
+    ]
+  }
+}
+
+/** 은신 탐지 표지 (6″) */
+function scanner(): ActiveHandler {
+  return (g, u) => {
+    const hidden = g.units.filter((e) => e.side !== u.side && e.onField && alive(e) && hasStatus(e, 'HIDDEN'))
+    if (!hidden.length) return []
+    const e = hidden.sort((p, q) => q.models.length - p.models.length)[0]
+    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 옆에 표지: 6″ 안의 적은 은신을 잃음`, en: `Indicator by ${e.card.name.en}: enemies within 6″ lose HIDDEN` }, weight: 1.2, apply: (g0: Game) => addToken(g0, { kind: 'scan', side: u.side, x: e.models[0].x, y: e.models[0].y }) }]
+  }
+}
+/** 탐지 표지 6″ 안이면 은신을 잃는다 */
+export function scannedOut(g: Game, u: Unit): boolean {
+  return (g.tokens ?? []).some((t) => t.kind === 'scan' && t.side !== u.side && tokenDist(u, t) <= 6 + 1e-6)
+}
+
+/** 예비 병력으로 복귀 (행동 대신) */
+const recall: ActiveHandler = (g, u) => {
+  if (isEngaged(g, u) || !ground(u)) return []
+  const hurt = u.damage > 0 || (u.maxModels ?? u.models.length) > u.models.length
+  return [{ summary: { ko: '예비 병력으로 복귀 (행동 대신)', en: 'Return to Reserves instead of an action' }, weight: hurt && threatNear(g, u, 10) ? 0.5 : 0.05, ends: true, apply: (g0: Game) => returnToReserves(g0, u.uid) }]
+}
+
+/** 라운드 종료 시 표지 옆에 지상 유닛 전개 */
+function dropPoint(): ActiveHandler {
+  return (g, u) => {
+    if (!g.units.some((r) => r.side === u.side && !r.onField && alive(r) && r.models.length && ground(r))) return []
+    return [
+      {
+        summary: { ko: '적 10″ 밖에 표지: 라운드 종료 시 지상 유닛 하나를 그 옆에 전개', en: 'Indicator 10″+ from enemies: at End of Round deploy a Ground Unit next to it' },
+        weight: 0.7,
+        apply: (g0: Game) => {
+          const mk = g0.config.markers[0]
+          const p = safeSpot(g0, u.side, 10, mk)
+          return p ? addToken(g0, { kind: 'dropPoint', side: u.side, x: p.x, y: p.y, owner: u.uid }) : g0
+        },
+      },
+    ]
+  }
+}
+
+const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
+  const tumors = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === u.side)
+  const mk = g.config.markers[0] ?? { x: g.config.board.w / 2, y: g.config.board.h / 2 }
+  const edgeY = u.side === 'A' ? g.config.board.h : 0
+  const from = [...tumors, { x: mk.x, y: edgeY }]
+  for (const f of from) {
+    const d = Math.hypot(mk.x - f.x, mk.y - f.y) || 1
+    const k = Math.min(6, d)
+    const want = { x: f.x + ((mk.x - f.x) / d) * k, y: f.y + ((mk.y - f.y) / d) * k }
+    const p = spotNear(g, want, (q) => Math.hypot(q.x - f.x, q.y - f.y) <= 6 + 1e-6, 3)
+    if (p) return p
+  }
+  return null
+}
+const creepSpread: ActiveHandler = (g, u) => {
+  const p = creepSpot(g, u)
+  return p ? [{ summary: { ko: '진입 경계나 점막 종양 6″ 안에 점막 종양 토큰', en: 'Creep Tumor within 6″ of your Entry Edge or a Creep Tumor' }, weight: 0.5, apply: (g0: Game) => addToken(g0, { kind: 'creepTumor', side: u.side, x: p.x, y: p.y }) }] : []
+}
+
+const lowHp = (u: Unit) => u.damage > 0
+
+export const CARD_ACTIVES: Record<string, ActiveHandler> = {
+  /* ── 테란 ── */
+  'Rapid Ingress': (g, u) => {
+    const ally = [...friends(g, u)].filter((f) => threatNear(g, f, 12)).sort((p, q) => currentSupply(q) - currentSupply(p))[0]
+    if (!ally) return []
+    return [{ summary: { ko: `${ally.card.name.ko} 옆에 점 방어 드론 (라운드 종료 시 제거)`, en: `Point Defense Drone next to ${ally.card.name.en} (removed at End of Round)` }, weight: 0.8, apply: (g0: Game) => setUnit(g0, u.side, 'Point Defense Drone', ally.models[0], true) }]
+  },
+  'Griffin Support': (g, u) => {
+    const ally = [...friends(g, u)].filter((f) => threatNear(g, f, 12))[0]
+    if (!ally) return []
+    return [{ summary: { ko: `${ally.card.name.ko} 12″ 안에 사보타주 드론 (라운드 종료 시 제거)`, en: `Sabotage Drone within 12″ of ${ally.card.name.en}` }, weight: 0.7, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', ally.models[0], true) }]
+  },
+  'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
+  'Tactical Retreat': (g, u) => (isEngaged(g, u) ? [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(g0, u.uid, 'noDisengagePenalty') }] : []),
+  'Terran Tenacity': (g, u) => (g.passed.length ? [] : [{ summary: { ko: '선공 마커를 바로 가져오고 이번 단계에 넘기지 않음', en: 'Claim the First Player Marker for this Phase' }, weight: 0.4, apply: (g0: Game) => ({ ...g0, firstClaim: u.side }) }]),
+  'Mark for Death': (g, u) => {
+    const e = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))[0]
+    if (!e) return []
+    return [
+      {
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko}을(를) 노리는 아군 첫 무기: 치명타(1)·정밀(1)`, en: `Friendly first weapon vs ${e.card.name.en}: CRITICAL HIT (1), PRECISION (1)` },
+        weight: 1,
+        apply: (g0: Game) => friends(g0, u).reduce((x, f) => addBoost(x, f.uid, { name: { ko: '죽음의 표식', en: 'Mark for Death' }, weapons: 'all', keywords: [kw('CRITICAL HIT', 1), kw('PRECISION', 1)], vs: e.uid, once: true }), g0),
+      },
+    ]
+  },
+  'Vehicle Weapons': weaponCard(mech, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
+  'Infantry Weapons': weaponCard(bio, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
+  "Let's Have a Blast!": weaponCard(bio, 'ranged', [kw('ANTI-EVADE', 1)], '첫 원거리 무기 회피 억제(1)', 'First Ranged Weapon: ANTI-EVADE (1)', 0.6),
+  "Pound 'Em Flat!": weaponCard((u) => mech(u) && hasStatus(u, 'STATIONARY'), 'ranged', [kw('PRECISION', 2)], '정지 상태: 첫 원거리 무기 정밀(2)', 'STATIONARY: first Ranged Weapon PRECISION (2)'),
+  'Go! Go! Go!': goMove(bio),
+  'For the Swarm!': goMove((u) => bio(u) && ground(u)),
+  'Strap in!': recall,
+  'Tunnel Network': recall,
+  'Strategic Recall': recall,
+  'Ready For Dust-off': dropPoint(),
+  'Ventral Sacs': dropPoint(),
+  'Field Repair': (_g, u) => (mech(u) && lowHp(u) ? [{ summary: { ko: '치유(2)', en: 'HEAL (2)' }, weight: 1, apply: (g0: Game) => heal(g0, u.uid, 2) }] : []),
+  'Master of Robotics': (_g, u) => (mech(u) && lowHp(u) ? [{ summary: { ko: '치유(2)', en: 'HEAL (2)' }, weight: 1, apply: (g0: Game) => heal(g0, u.uid, 2) }] : []),
+  'ComSat Station': (g, u) =>
+    g.units.some((e) => e.side !== u.side && !e.onField && alive(e) && e.models.length) && sideFlank(g, other(u.side))
+      ? [{ summary: { ko: '이번 라운드 적은 옆 경계에서 전개 못 함', en: 'Enemies cannot Deploy from a side edge this Round' }, weight: 0.6, apply: (g0: Game) => ({ ...g0, comsat: [...(g0.comsat ?? []), u.side] }) }]
+      : [],
+  'Scanner Sweep': scanner(),
+  'Oversight Mode': scanner(),
+  Surveillance: scanner(),
+  'Additional Supply Depots': (g, u) =>
+    g.config.markers.some((mk) => tokenDist(u, mk) <= 6) ? [{ summary: { ko: '마커 점령·목표 인구수 +1', en: 'Supply +1 for Markers and objectives' }, weight: 0.9, apply: (g0: Game) => addFlag(g0, u.uid, 'supplyDepot') }] : [],
+
+  /* ── 저그 ── */
+  'Wild Mutation': (g, u) =>
+    onCreep(g, u)
+      ? [{ summary: { ko: '속도(1) 강화, 첫 무기 정밀(1)', en: 'BUFF Speed (1), first weapon PRECISION (1)' }, weight: 0.7, apply: (g0: Game) => firstWeapon({ ko: '야생 변이', en: 'Wild Mutation' }, 'all', [kw('PRECISION', 1)])(addMod(g0, u.uid, { stat: 'spd', x: 1, debuff: false, name: { ko: '야생 변이', en: 'Wild Mutation' } }), u.uid) }]
+      : [],
+  'Rapid Burrowing': (g, u) => {
+    const t = friends(g, u).filter((f) => isZerg(f) && ground(f) && !isEngaged(g, f) && !isBurrowed(f) && f.activated && threatNear(g, f, 10))[0]
+    return t ? [{ target: t.uid, summary: { ko: `${t.card.name.ko} 잠복`, en: `${t.card.name.en} gains BURROWED` }, weight: 0.6, apply: (g0: Game) => setBurrowed(g0, t.uid, true) }] : []
+  },
+  'Lie in Wait': (g, u) => (ground(u) && !isEngaged(g, u) && !isBurrowed(u) && threatNear(g, u, 10) ? [{ summary: { ko: '잠복', en: 'Gains BURROWED' }, weight: 0.5, apply: (g0: Game) => setBurrowed(g0, u.uid, true) }] : []),
+  'Nasty Surprise': (g, u) => (isBurrowed(u) && enemies(g, u).some((e) => unitDist(u, e) <= 12) ? [{ summary: { ko: '잠복 해제', en: 'Loses BURROWED' }, weight: 0.8, apply: (g0: Game) => setBurrowed(g0, u.uid, false) }] : []),
+  'Scourge Queen': (g, u) => {
+    const eng = enemies(g, u).filter((e) => e.models.some((n) => u.models.some((m) => baseDist(m, u.base, n, e.base) <= 1 + 1e-6)))
+    if (!eng.length || u.models.length <= eng.reduce((n, e) => n + e.models.length, 0)) return []
+    return [{ summary: { ko: '근접 무기 반응 불가·정밀(4)', en: 'Close Combat Weapons gain INSTANT and PRECISION (4)' }, weight: 1.5, apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '칼날 여왕의 무리', en: 'Scourge Queen' }, weapons: 'melee', keywords: [kw('INSTANT'), kw('PRECISION', 4)] }) }]
+  },
+  'Hostile Incubation': structureCard('Infested Missile Turret', '감염된 미사일 포탑', 'an Infested Missile Turret'),
+  'Spawn Larva': (_g, u) => {
+    if (!bio(u) || u.card.isUnique || (u.card.stat.siz ?? 1) !== 1) return []
+    const max = u.maxModels ?? u.models.length
+    return max > u.models.length ? [{ summary: { ko: '재생성(2)', en: 'RESPAWN (2)' }, weight: 1, apply: (g0: Game) => respawn(g0, u.uid, 2).game }] : []
+  },
+  'Poisonous Essence': (g, u) => (enemies(g, u).some((e) => bio(e) && unitDist(u, e) <= 10) ? [{ summary: { ko: '공세 단계 끝에 교전 중인 생체 적에게 비살상 피해(2)', en: 'Assault end: Engaged Biological enemies suffer NON-LETHAL (2)' }, weight: 0.6, apply: (g0: Game) => addFlag(g0, u.uid, `poison:${u.side}`) }] : []),
+  'Extended Claws': (g, u) => (!isEngaged(g, u) && enemies(g, u).some((e) => ground(e) && unitDist(u, e) <= 12) ? [{ summary: { ko: '충격 명중 굴림 +1', en: '+1 to IMPACT Hit Rolls' }, weight: 0.6, apply: (g0: Game) => addFlag(g0, u.uid, 'Extended Claws') }] : []),
+  'Creep Spread': creepSpread,
+  'Excrete Creep': creepSpread,
+  'Missile Attacks': weaponCard(() => true, 'ranged', [kw('PRECISION', 1)], '첫 원거리 무기 정밀(1)', 'First Ranged Weapon: PRECISION (1)', 0.6),
+  Predation: (g, u) => (isEngaged(g, u) && hasWeapon(u, 'melee') && g.phase === 'combat' ? [{ summary: { ko: '근접 무기 반응 불가', en: 'Close Combat Weapons gain INSTANT' }, weight: 0.6, apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '포식', en: 'Predation' }, weapons: 'melee', keywords: [kw('INSTANT')] }) }] : []),
+  'Feral Rage': meleeCard(2),
+  'Quick Strikes': meleeCard(2),
+
+  /* ── 프로토스 ── */
+  'Mass Recall': (g, u) => {
+    const hurt = friends(g, u).filter((f) => hasTag(f, 'Protoss') && isEngaged(g, f) && f.damage > 0)
+    if (!hurt.length) return []
+    const c = hurt[0].models[0]
+    return [{ summary: { ko: `${hurt[0].card.name.ko} 옆 표지 6″ 안 아군 프로토스를 예비 병력으로`, en: 'Friendly Protoss within 6″ of the indicator return to Reserves' }, weight: 0.2, apply: (g0: Game) => friends(g0, u).filter((f) => hasTag(f, 'Protoss') && distFrom(f, { ...f, models: [{ ...c, id: -1 }] } as Unit) <= 6).reduce((x, f) => returnToReserves(x, f.uid), g0) }]
+  },
+  'Pylon Warp-In': structureCard('Pylon', '수정탑', 'a Pylon'),
+  'Proxy Pylon': structureCard("Tal'darim Pylon", '탈다림 수정탑', "a Tal'darim Pylon"),
+  'Darkness Descends': (g, u) => (bio(u) && !hasStatus(u, 'HIDDEN') && threatNear(g, u, 14) ? [{ summary: { ko: '라운드 종료까지 은신', en: 'HIDDEN until the End of the Round' }, weight: 0.8, apply: (g0: Game) => updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }) }] : []),
+  'Our Duty is Unending': (g, u) => ((g.cards?.[u.side] ?? []).filter((c) => !c.ready).length >= 2 ? [{ summary: { ko: '소모한 전술 카드 두 장을 준비 상태로', en: 'Return two Exhausted Tactical Cards to Ready' }, weight: 1.2, apply: (g0: Game) => readyCards(g0, u.side, 2) }] : []),
+  'Khassar de Templari': (g, u) => {
+    const t = friends(g, u).filter((f) => f.uid !== u.uid && bio(f) && f.activated && alive(f) && f.card.stat.hp * f.models.length > 3)[0]
+    if (!t || g.phase !== 'assault' && g.phase !== 'combat') return []
+    return [{ target: t.uid, summary: { ko: `${t.card.name.ko}가 한 번 더 행동하고 비살상 피해(3) (이 유닛은 행동 대신)`, en: `${t.card.name.en} performs one more action, then NON-LETHAL (3)` }, weight: 0.4, ends: true, apply: (g0: Game) => nonLethal(updateUnit(g0, t.uid, { activated: false }), t.uid, 3) }]
+  },
+  'Zealous Charge': (g, u) => (!isEngaged(g, u) && enemies(g, u).some((e) => unitDist(u, e) <= 16) ? [{ summary: { ko: '속도(2) 강화', en: 'BUFF Speed (2)' }, weight: 0.6, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'spd', x: 2, debuff: false, name: { ko: '광신적 돌진', en: 'Zealous Charge' } }) }] : []),
+  'Ancient Pride': weaponCard(() => true, 'all', [kw('INSTANT')], '첫 무기 반응 불가', 'First weapon gains INSTANT', 0.4),
+  'Ground Weapons': weaponCard(ground, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
+  'Weapons of the Firstborn': (g, u) =>
+    ground(u) && hasWeapon(u, 'ranged') && enemies(g, u).some((e) => unitDist(u, e) <= 30) ? [{ summary: { ko: '원거리 무기 사거리(4) 강화', en: 'Ranged Weapon BUFF Range (4)' }, weight: 0.5, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'rng', x: 4, debuff: false, name: { ko: '선조의 무기', en: 'Weapons of the Firstborn' } }) }] : [],
+  'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) && threatNear(g, u, 10) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: 0.3, apply: (g0: Game) => returnToReserves(g0, u.uid) }] : []),
+  "Anakh Su'n": (g, u) => (!hasStatus(u, 'HIDDEN') && threatNear(g, u, 14) ? [{ summary: { ko: '다른 행동을 할 때까지 은신', en: 'HIDDEN until it performs another action' }, weight: 0.6, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh') }] : []),
+  Phase: (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(3)', en: 'PLACE (3)' }, weight: 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 3 } }]),
+  'Warp Conduit': dropPoint(),
+}
+
+function goMove(cond: (u: Unit) => boolean): ActiveHandler {
+  return (g, u) => {
+    if (!cond(u) || isEngaged(g, u) || g.phase !== 'movement') return []
+    const e = [...enemies(g, u)].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
+    if (!e) return []
+    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 쪽으로 2″ 이동 (행동 수에 안 셈)`, en: `2″ Move towards ${e.card.name.en} (free)` }, weight: 0.5, apply: (g0: Game) => lungeMoveSafe(g0, u.uid, e.uid, 2) }]
+  }
+}
+/** 2″ 이동하되 교전 범위에는 들어가지 않는다 */
+function lungeMoveSafe(g: Game, uid: string, toward: string, max: number): Game {
+  const u = getUnit(g, uid)
+  const e = getUnit(g, toward)
+  const room = Math.max(0, unitDist(u, e) - 1.1)
+  return room > 0.2 ? lungeMoveImpl(g, uid, toward, Math.min(max, room)) : g
+}
+
+function meleeCard(x: number): ActiveHandler {
+  return (g, u) => (isEngaged(g, u) && hasWeapon(u, 'melee') ? [{ summary: { ko: `첫 근접 무기 정밀(${x})`, en: `First Close Combat Weapon: PRECISION (${x})` }, weight: 0.8, apply: (g0: Game) => firstWeapon({ ko: '근접 강화', en: 'Melee card' }, 'melee', [kw('PRECISION', x)])(g0, u.uid) }] : [])
+}
+
+function readyCards(g: Game, side: Side, n: number): Game {
+  if (!g.cards) return g
+  let left = n
+  const list = g.cards[side].map((c) => (left > 0 && !c.ready && !c.card.isUnique && c.card.cardAbilities.length >= 0 ? (left--, { ...c, ready: true }) : c))
+  return { ...g, cards: { ...g.cards, [side]: list } }
+}
+
+/* ───────── 옆 경계 전개 (진입 경계가 아닌 경계) ───────── */
+
+const FLANK: Record<string, (u: Unit) => boolean> = {
+  'Armed and Ready': bio,
+  'Warp In': ground,
+  'Timing Push': (u) => /Zergling/.test(u.card.id),
+}
+/** 이 쪽이 옆 경계로 전개할 수 있는지 (콤샛 스테이션에 막히지 않았는지) */
+const sideFlank = (g: Game, side: Side) => (g.cards?.[side] ?? []).some((c) => c.ready && c.card.cardAbilities.some((a) => FLANK[a.id]))
+export function flankCards(g: Game, u: Unit): { key: string; id: string }[] {
+  if ((g.comsat ?? []).includes(other(u.side))) return []
+  // 같은 라운드에 이미 그런 아군 유닛이 전개했으면 못 쓴다
+  const out: { key: string; id: string }[] = []
+  for (const c of g.cards?.[u.side] ?? []) {
+    if (!c.ready) continue
+    for (const a of c.card.cardAbilities) {
+      const ok = FLANK[a.id]
+      if (!ok || !ok(u)) continue
+      if (g.units.some((x) => x.side === u.side && hasFlag(x, 'deployed') && ok(x))) continue
+      out.push({ key: c.key, id: a.id })
+    }
+  }
+  return out
+}
+
+/* ───────── 지속 능력 ───────── */
+
+/** 탈다림 상승의 사슬: 잃은 인구수 4 이상이면 첫 무기 정밀(1), 6 이상이면 치명타(1) */
+export function chainOfAscension(g: Game, u: Unit): Keyword[] {
+  if (!sideHas(g, u.side, 'Chain of Ascension') || hasFlag(u, 'fired')) return []
+  const lost = lostSupply(g, u.side)
+  return [...(lost >= 4 ? [kw('PRECISION', 1)] : []), ...(lost >= 6 ? [kw('CRITICAL HIT', 1)] : [])]
+}
+/** 점막 위 속도 +1 (가속 점막) */
+export function cardSpeedBonus(g: Game, u: Unit): number {
+  return sideHas(g, u.side, 'Speed on Creep') && isZerg(u) && onCreep(g, u) ? 1 : 0
+}
+/** 충격 굴림 보정 (뻗은 발톱, 악성 점막) */
+export function cardImpactBonus(g: Game, u: Unit): number {
+  let x = hasFlag(u, 'Extended Claws') ? 1 : 0
+  if (sideHas(g, u.side, 'Malevolent Matriarch') && isZerg(u) && onCreep(g, u)) x += 1
+  return x
+}
+/** 반응성 점막: 점막 위 아군 저그는 회피(1) */
+export function cardDodge(g: Game, u: Unit): number {
+  return sideHas(g, u.side, 'Reactive Tissue') && isZerg(u) && onCreep(g, u) ? 1 : 0
+}
+/** 점막 종양이 라운드 끝에도 남는다 (살아 있는 조직 덩어리, 스투코프의 점막) */
+export const tumorsStay = (g: Game, side: Side) => sideHas(g, side, 'Living Glob of Tissue') || sideHas(g, side, "Stukov's Creep")
+/** 적이 행동을 마친 자리 1″ 안의 점막 종양을 치운다 */
+export function creepRemoval(g: Game, uid: string): Game {
+  const u = getUnit(g, uid)
+  const owner = other(u.side)
+  if (!sideHas(g, owner, 'Creep Removal') && !sideHas(g, owner, "Stukov's Creep")) return g
+  const gone = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === owner && tokenDist(u, t) <= 1 + 1e-6)
+  if (!gone.length) return g
+  return addLog({ ...g, tokens: (g.tokens ?? []).filter((t) => !gone.includes(t)) }, owner, `${u.card.name.ko}가 점막 종양 ${gone.length}개를 치움`, `${u.card.name.en} removes ${gone.length} Creep Tumor(s)`)
+}
+/** 공세 단계 끝: 독성 정수 */
+export function resolvePoison(g: Game): Game {
+  let x = g
+  for (const u of g.units.filter((v) => v.onField && alive(v) && (v.flags ?? []).some((f) => f.startsWith('poison:')))) {
+    for (const e of enemies(x, u).filter((e) => bio(e) && e.models.some((n) => u.models.some((m) => baseDist(m, u.base, n, e.base) <= 1 + 1e-6)))) {
+      x = addLog(nonLethal(x, e.uid, 2), u.side, `독성 정수: ${e.card.name.ko} 비살상 피해(2)`, `Poisonous Essence: ${e.card.name.en} NON-LETHAL (2)`)
+    }
+  }
+  return x
+}
+/** 라운드 종료 시: 표지 옆에 지상 유닛 하나 전개 (드롭십, 대군주, 차원 분광기) */
+export function resolveDropPoints(g: Game): Game {
+  let x = g
+  for (const t of (g.tokens ?? []).filter((k) => k.kind === 'dropPoint')) {
+    const cands = x.units.filter((u) => u.side === t.side && !u.onField && alive(u) && u.models.length && ground(u)).sort((p, q) => currentSupply(q) - currentSupply(p))
+    for (const u of cands) {
+      const lead = spotNear(x, t, () => true, 3)
+      if (!lead) break
+      const models = u.models.map((m, i) => ({ ...m, x: lead.x + (i % 4) * (u.r * 2 + 0.2) - ((Math.min(u.models.length, 4) - 1) * (u.r * 2 + 0.2)) / 2, y: lead.y + Math.floor(i / 4) * (u.r * 2 + 0.2) * (t.side === 'A' ? 1 : -1) }))
+      if (models.some((m) => m.x < u.r || m.y < u.r || m.x > x.config.board.w - u.r || m.y > x.config.board.h - u.r)) continue
+      x = addLog(updateUnit(x, u.uid, { models, onField: true }), t.side, `${u.card.name.ko}가 표지 옆에 전개`, `${u.card.name.en} deploys at the indicator`)
+      break
+    }
+  }
+  return x
+}
+/** 카드 반응 '비용 -1' (고등 훈련, 선조의 지혜): 라운드에 한 번, 지원 유닛, 카드는 소모하지 않음 */
+export function cardDiscount(g: Game, u: Unit): { label: { ko: string; en: string }; apply: (g: Game) => Game } | null {
+  if (u.card.type !== 'Support') return null
+  for (const id of ['Advanced Training', 'Ancestral Wisdom']) {
+    const c = cardOf(g, u.side, id)
+    if (!c || (g.onceUsed ?? []).includes(`${u.side}:${id}:${g.round}`)) continue
+    const name = c.card.cardAbilities.find((a) => a.id === id)!.name
+    return { label: name, apply: (g0: Game) => ({ ...g0, onceUsed: [...(g0.onceUsed ?? []), `${u.side}:${id}:${g0.round}`] }) }
+  }
+  return null
+}

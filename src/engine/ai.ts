@@ -188,6 +188,10 @@ function deployOptions(game: Game, unit: Unit): AiOption[] {
     if (route.kind === 'ambush') {
       for (const mk of game.config.markers)
         for (const dy of [0, 2, -2, 4, -4]) for (const dx of [0, 2, -2, 4, -4]) spots.push({ x: mk.x + dx, y: mk.y + dy })
+    } else if (route.kind === 'flank') {
+      // 옆 경계: 속도만큼 들어온 줄에서 마커·적 높이 쪽
+      const x = route.edge === 'L' ? speedOf(unit, game) - unit.r - 0.2 : game.config.board.w - speedOf(unit, game) + unit.r + 0.2
+      for (const yy of [...game.config.markers.map((m) => m.y), ...enemies.map((e) => e.models[0].y), h / 2]) for (const dy of [0, 2, -2, 4, -4, 6, -6]) spots.push({ x, y: yy + dy })
     } else {
       const src = game.units.find((u) => u.uid === route.via)!
       const c = src.models[0]

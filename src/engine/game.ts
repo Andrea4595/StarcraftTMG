@@ -5,6 +5,7 @@ import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
+import { creepRemoval, flankCards, tumorsStay } from './cards'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -195,8 +196,9 @@ export function advance(game: Game, justActed?: Side): Game {
 }
 
 function nextPhase(game0: Game): Game {
-  const game = game0.bonusTurn ? { ...game0, bonusTurn: undefined } : game0
-  const first = game.passed[0]
+  const game = game0.bonusTurn || game0.firstClaim ? { ...game0, bonusTurn: undefined, firstClaim: undefined } : game0
+  // 테란의 끈기: 선공 마커를 가져간 쪽
+  const first = game0.firstClaim ?? game.passed[0]
   if (game.phase === 'movement') return advance(startPhase(resolveStorms(game, 'movement'), 'assault', first))
   if (game.phase === 'assault') return advance(startPhase(resolveStorms(resolveDelayed(game, 'assaultEnd'), 'assault'), 'combat', first))
   return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false })) }
@@ -207,7 +209,7 @@ function nextPhase(game0: Game): Game {
 /**
  * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
  */
-export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string }
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string } | { kind: 'flank'; card: string; edge: 'L' | 'R' }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
@@ -217,7 +219,7 @@ export function gateLeft(src: Unit, unit?: Unit): number {
   const id = gateAbility(src)
   if (!id) return 0
   const used = (src.flags ?? []).filter((f) => f.startsWith('gate:'))
-  if (id === 'Warp Conduit') return used.length || (unit && !hasTag(unit, 'Ground')) ? 0 : GATES[id]
+  if (id === 'Warp Conduit') return used.length || (src.flags ?? []).includes('justSet') || (unit && !hasTag(unit, 'Ground')) ? 0 : GATES[id]
   return GATES[id] - used.reduce((n, f) => n + Number(f.slice(5)), 0)
 }
 
@@ -226,6 +228,9 @@ export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
   if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Burrow Ambush')) out.push({ kind: 'ambush' })
   for (const g of game.units)
     if (g.side === unit.side && g.uid !== unit.uid && g.onField && alive(g) && gateAbility(g) && currentSupply(unit) <= gateLeft(g, unit)) out.push({ kind: 'gate', via: g.uid })
+  // 진입 경계가 아닌 옆 경계 (무장 완료, 차원 전송, 타이밍 러시): 카드를 소모
+  const fc = flankCards(game, unit)[0]
+  if (fc) out.push({ kind: 'flank', card: fc.key, edge: 'L' }, { kind: 'flank', card: fc.key, edge: 'R' })
   return out
 }
 
@@ -241,6 +246,12 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
   if (route.kind === 'ambush') {
     if (entryDepth(game, unit.side, lead, unit.base) > AMBUSH_RANGE + 1e-6) return { ok: false, ko: `잠복 기습: 진입 경계에서 ${AMBUSH_RANGE}″ 안에 놓아요.`, en: `Burrow Ambush: within ${AMBUSH_RANGE}″ of the Entry Edge.` }
     if (nearEnemy(game, unit, lead, AMBUSH_CLEAR)) return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }
+    return { ok: true }
+  }
+  if (route.kind === 'flank') {
+    const depth = route.edge === 'L' ? lead.x + unit.r : game.config.board.w - lead.x + unit.r
+    if (depth > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge.` }
+    if (nearEnemy(game, unit, lead, AMBUSH_CLEAR)) return { ok: false, ko: `적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Not within ${AMBUSH_CLEAR}″ of an enemy model.` }
     return { ok: true }
   }
   if (route.kind === 'gate') {
@@ -262,13 +273,23 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
   if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
   const r = routeLead(game, unit, models[0], route)
   if (!r.ok) return r
-  if (route.kind === 'ambush' && models.some((m) => nearEnemy(game, unit, m, AMBUSH_CLEAR)))
+  if ((route.kind === 'ambush' || route.kind === 'flank') && models.some((m) => nearEnemy(game, unit, m, AMBUSH_CLEAR)))
     return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }
   return checkPlacement(game, unit, models)
 }
 
 /** 전개를 마친 뒤: 아군 베이스 진입 경계를 쓴 인구수를 적어 둔다 */
-export function afterDeploy(game: Game, uid: string, route: DeployRoute): Game {
+export function afterDeploy(game0: Game, uid: string, route: DeployRoute): Game {
+  let game = updateUnit(game0, uid, { flags: [...new Set([...(getUnit(game0, uid).flags ?? []), 'deployed'])] })
+  if (route.kind === 'flank' && game.cards) {
+    const side = getUnit(game, uid).side
+    const c = game.cards[side].find((x) => x.key === route.card)
+    game = { ...game, cards: { ...game.cards, [side]: game.cards[side].map((x) => (x.key === route.card ? { ...x, ready: false } : x)) } }
+    if (c) game = addLog(game, side, `카드: ${c.card.name.ko} 소모 (옆 경계 전개)`, `Card: ${c.card.name.en} exhausted (side-edge deploy)`)
+  }
+  game = creepRemoval(game, uid)
+  // 자기 진입 경계가 아닌 곳으로 들어왔다 (광자 과충전)
+  if (route.kind !== 'edge') game = updateUnit(game, uid, { flags: [...(getUnit(game, uid).flags ?? []), 'offEdge'] })
   if (route.kind !== 'gate') return game
   const src = game.units.find((u) => u.uid === route.via)
   if (!src) return game
@@ -324,7 +345,8 @@ export function placeUnit(game: Game, uid: string, models: Model[]): Game {
   const g0 = u.onField && moved ? crushForceFields(game, u, u.models[0], models[0]) : game
   const g = updateUnit(g0, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
   // 잠복한 유닛은 움직이면 잠복이 풀린다 (굴착 발톱: 교전 중이 아닐 때 이동·질주로는 안 풀림)
-  return moved && u.onField ? burrowAfterMove(g, uid, isEngaged(game, u)) : g
+  const g2 = moved && u.onField ? creepRemoval(g, uid) : g
+  return moved && u.onField ? burrowAfterMove(g2, uid, isEngaged(game, u)) : g2
 }
 
 /* ───────── 득점 (8.9) ───────── */
@@ -451,7 +473,9 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
     statuses: withStatus(u, 'STATIONARY', true),
   }))
   const cards = game.cards && { A: game.cards.A.map((c) => ({ ...c, ready: true })), B: game.cards.B.map((c) => ({ ...c, ready: true })) }
-  const g = startPhase({ ...game, round: game.round + 1, units, cards, tokens: undefined }, 'movement', first)
+  // 점막 종양이 남는 카드 (살아 있는 조직 덩어리 등)
+  const kept = (game.tokens ?? []).filter((t) => t.kind === 'creepTumor' && tumorsStay(game, t.side))
+  const g = startPhase({ ...game, round: game.round + 1, units, cards, tokens: kept.length ? kept : undefined, comsat: undefined }, 'movement', first)
   return { game: advance(g), rolloff }
 }
 
@@ -481,6 +505,8 @@ export function checkDisengage(game: Game, unit: Unit, models: Model[]): Placeme
 }
 
 export function disengagePenaltyApplies(game: Game, unit: Unit): boolean {
+  // 전술적 후퇴: 이번 라운드 이탈 페널티 무시
+  if ((unit.flags ?? []).includes('noDisengagePenalty')) return false
   const foes = game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && e.models.some((n) => unit.models.some((m) => baseDist(m, unit.base, n, e.base) <= 1 + 1e-6)))
   // 잠복한 유닛의 현재 인구수는 이탈 판정에서 0
   const sup = (u: Unit) => (isBurrowed(u) ? 0 : currentSupply(u))

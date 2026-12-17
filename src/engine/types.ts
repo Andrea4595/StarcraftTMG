@@ -172,6 +172,12 @@ export interface Game {
   reactedAt?: Partial<Record<Side, number>>
   /** 집행관의 의지: 이 쪽이 다음 차례에 유닛 둘을 잇달아 활성화 */
   bonusTurn?: Side
+  /** 테란의 끈기: 이번 단계 선공 마커를 가져간 쪽 */
+  firstClaim?: Side
+  /** 콤샛 스테이션을 쓴 쪽 (상대는 이번 라운드 옆 경계 전개 불가) */
+  comsat?: Side[]
+  /** 게임·라운드에 한 번인 카드 능력 기록 ('A:Mass Recall', 'A:Ancestral Wisdom:2') */
+  onceUsed?: string[]
   /** 나중에 터지는 효과 (추적 미사일: 공세 단계 종료 시) */
   delayed?: DelayedEffect[]
   /** 전장의 토큰 (7.3.1) */
@@ -205,6 +211,8 @@ export type TokenKind =
   | 'forceField'
   | 'voidPrison'
   | 'shuttle'
+  | 'scan'
+  | 'dropPoint'
 
 export interface DelayedEffect {
   at: 'assaultEnd' | 'roundEnd'

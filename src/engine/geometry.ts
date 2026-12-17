@@ -1,6 +1,7 @@
 /** 거리·대형·배치 규칙 (기본 규칙서 4.4, 8.5.3, 8.5.5, 8.7.7) */
 import { creepSpeedBonus } from './zerg'
 import { voidPrisonSlow } from './protoss'
+import { cardSpeedBonus } from './cards'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, type Base } from './shape'
@@ -42,7 +43,7 @@ export const speedOf = (u: Unit, game?: Game) => {
   const s = u.card.stat.spd
   if (!s) return 0
   const base = u.models.length === 1 ? s.move + s.cohesion : s.move
-  return Math.max(0, base + modOf(u, 'spd') + (game ? creepSpeedBonus(game, u) - voidPrisonSlow(game, u) : 0))
+  return Math.max(0, base + modOf(u, 'spd') + (game ? creepSpeedBonus(game, u) + cardSpeedBonus(game, u) - voidPrisonSlow(game, u) : 0))
 }
 /** 강화·약화 합계. 값 특성(속도)은 강화 +, 약화 -. 목표 수치(명중·방어)는 호출하는 쪽에서 부호를 바꾼다 */
 export const modOf = (u: Unit, stat: 'spd' | 'hit' | 'arm' | 'rng') => (u.mods ?? []).filter((m) => m.stat === stat).reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
