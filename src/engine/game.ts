@@ -111,8 +111,8 @@ export function getUnit(game: Game, uid: string): Unit {
   return u
 }
 
-export function addLog(game: Game, side: Side | null, ko: string, en: string): Game {
-  const entry: LogEntry = { round: game.round, phase: game.phase, side, ko, en }
+export function addLog(game: Game, side: Side | null, ko: string, en: string, use?: LogEntry['use']): Game {
+  const entry: LogEntry = { round: game.round, phase: game.phase, side, ko, en, ...(use ? { use } : {}) }
   return { ...game, log: [...game.log, entry] }
 }
 

@@ -836,7 +836,7 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   }
   const paid = pay.length ? ` (${pay.map((c) => c.card.name.ko).join(', ')} 소모)` : opt.card ? ' (카드 소모)' : ''
   const paidEn = pay.length ? ` (exhausts ${pay.map((c) => c.card.name.en).join(', ')})` : opt.card ? ' (card exhausted)' : ''
-  return addLog(g, opt.side, `반응: ${opt.sourceName.ko} · ${opt.ability.name.ko} — ${opt.summary.ko}${paid}`, `Reaction: ${opt.sourceName.en} · ${opt.ability.name.en} — ${opt.summary.en}${paidEn}`)
+  return addLog(g, opt.side, `반응: ${opt.sourceName.ko} · ${opt.ability.name.ko} — ${opt.summary.ko}${paid}`, `Reaction: ${opt.sourceName.en} · ${opt.ability.name.en} — ${opt.summary.en}${paidEn}`, opt.card ? 'card' : 'reaction')
 }
 
 /** 공격 계산에 반응 효과를 더한다 */

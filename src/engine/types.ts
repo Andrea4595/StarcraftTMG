@@ -153,6 +153,8 @@ export interface LogEntry {
   side: Side | null
   ko: string
   en: string
+  /** 능력·전술 카드·반응을 쓴 줄 (구경할 때 따로 모아 보여 준다) */
+  use?: 'ability' | 'card' | 'reaction'
 }
 
 export interface Game {
