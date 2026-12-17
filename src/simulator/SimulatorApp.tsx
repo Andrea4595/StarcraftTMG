@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import type { WeaponProfile } from '../types'
 import {
   addLog,
@@ -61,7 +62,6 @@ import {
   weaponCanTarget,
   effectiveWeapon,
   aiReaction,
-  resourcesReady,
   activeOptions,
   blockedActives,
   remainingWeapons,
@@ -199,7 +199,6 @@ export function SimulatorApp() {
   /** 판 위 마우스 자리 (이동·전개 고스트) */
   const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
-  const [cardsOpen, setCardsOpen] = useState<Side | null>(null)
   const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
   const [scenarioOpen, setScenarioOpen] = useState<ScenarioDetail | null>(null)
@@ -883,16 +882,20 @@ export function SimulatorApp() {
       <span className="sim-round">
         {t(`${g.round}/${g.config.mission.side.length}라운드`, `Round ${g.round}/${g.config.mission.side.length}`)}
       </span>
-      {(['movement', 'assault', 'combat', 'control'] as const).map((p) => {
-        const order = ['rolloff', 'movement', 'assault', 'combat', 'control', 'vp', 'gameOver']
-        const cur = order.indexOf(g.phase === 'vp' ? 'control' : g.phase)
-        const idx = order.indexOf(p)
-        return (
-          <span key={p} className={`sim-phase ${cur === idx ? 'is-on' : cur > idx ? 'is-done' : ''}`}>
-            {t(PHASE_LABEL[p][0], PHASE_LABEL[p][1])}
-          </span>
-        )
-      })}
+      {/* 단계: 가운데에 모은 한 줄, > 로 나눈다 (사용자 2026-12-18) */}
+      <span className="sim-phase-steps">
+        {(['movement', 'assault', 'combat', 'control'] as const).map((p, i) => {
+          const order = ['rolloff', 'movement', 'assault', 'combat', 'control', 'vp', 'gameOver']
+          const cur = order.indexOf(g.phase === 'vp' ? 'control' : g.phase)
+          const idx = order.indexOf(p)
+          return (
+            <Fragment key={p}>
+              {i > 0 && <ChevronRight className="sim-phase-sep" size={16} aria-hidden />}
+              <span className={`sim-phase ${cur === idx ? 'is-on' : cur > idx ? 'is-done' : ''}`}>{t(PHASE_LABEL[p][0], PHASE_LABEL[p][1])}</span>
+            </Fragment>
+          )
+        })}
+      </span>
       <span className="sim-vp">
         <b className="sim-vp-A">{g.vp.A}</b> : <b className="sim-vp-B">{g.vp.B}</b>
       </span>
@@ -900,7 +903,6 @@ export function SimulatorApp() {
   )
   /** 준비된 카드 자원 (10.5) */
   const resAbbr = (s: Side) => RACE_DATA.find((r) => r.race === g.config.players[s].race)?.resourceLabel.abbr ?? 'CP'
-  const hasCards = !!g.cards && (g.cards.A.length > 0 || g.cards.B.length > 0)
   const cardBar = (
       <div className="sim-cardbar-wrap">
         <div className="sim-cardbar">
@@ -919,40 +921,24 @@ export function SimulatorApp() {
               {t('전장', 'Deployment')} · {localize(g.config.deployment.name)}
             </button>
           )}
-          {hasCards && <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>}
-          {(['A', 'B'] as const).map((s) =>
-            g.cards?.[s].length ? (
-              <button
-                type="button"
-                key={s}
-                className={`sim-cardbar-side sim-side-${s} ${cardsOpen === s ? 'is-open' : ''}`}
-                aria-expanded={cardsOpen === s}
-                onClick={() => setCardsOpen(cardsOpen === s ? null : s)}
-              >
-                {sideName(s)} <b>{resourcesReady(g, s)}</b>/{g.cards![s].reduce((n, c) => n + c.card.resource, 0)} {resAbbr(s)}
-                <span className="sim-cardbar-count">
-                  {t(`카드 ${g.cards![s].filter((c) => c.ready).length}/${g.cards![s].length}장`, `${g.cards![s].filter((c) => c.ready).length}/${g.cards![s].length} cards`)} {cardsOpen === s ? '▴' : '▾'}
-                </span>
-              </button>
-            ) : null,
-          )}
+          {(() => {
+            // 보급품 한도 (임무 카드 보급품 + 라운드마다 증가, 마지막 라운드는 무제한)와 쪽마다 전장에 쓴 보급품
+            const lim = supplyLimit(g)
+            const used = (s: Side) => (lim === Infinity ? null : lim - availableSupply(g, s))
+            return (
+              <span className="sim-cardbar-side sim-supply-chip" title={t('보급품 한도 (전장에 있는 유닛의 현재 인구수 합이 넘을 수 없어요)', 'Supply limit')}>
+                {t('보급품 한도', 'Supply')} <b>{lim === Infinity ? '∞' : lim}</b>
+                {lim !== Infinity &&
+                  (['A', 'B'] as Side[]).map((s) => (
+                    <span key={s} className="sim-supply-used" style={{ color: `var(--sim-${s})` }}>
+                      {' · '}
+                      {sideName(s)} {used(s)}
+                    </span>
+                  ))}
+              </span>
+            )
+          })()}
         </div>
-        {cardsOpen && g.cards && g.cards[cardsOpen].length > 0 && (
-          <ul className={`sim-cardlist sim-cardlist-${cardsOpen}`}>
-            {[...g.cards[cardsOpen]]
-              .sort((a, b) => Number(b.ready) - Number(a.ready))
-              .map((c) => (
-                <li key={c.key} className={c.ready ? '' : 'is-spent'}>
-                  <span className={`sim-cardlist-state ${c.ready ? 'is-ready' : ''}`}>{c.ready ? t('준비', 'Ready') : t('소모', 'Exhausted')}</span>
-                  <span className="sim-cardlist-name">{localize(c.card.name)}</span>
-                  {c.card.resource > 0 && <span className="sim-cardlist-res">{c.card.resource} {resAbbr(cardsOpen)}</span>}
-                  {c.card.cardAbilities.length > 0 && (
-                    <span className="sim-cardlist-abil">{c.card.cardAbilities.map((a) => localize(a.name)).join(' · ')}</span>
-                  )}
-                </li>
-              ))}
-          </ul>
-        )}
         {scenarioOpen && (
           <ScenarioDetailModal
             detail={scenarioOpen}
@@ -1821,7 +1807,7 @@ export function SimulatorApp() {
     const eligible = eligibleUnits(g, turnSide)
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
     const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein')
-    const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending
+    const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt
     if (pickInRoster)
       rosterPick = {
         side: turnSide,
