@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { useT } from '../../LangContext'
 import { Modal } from './Modal'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
+import { EMPTY_ROLLOFF_ROLL, rollOffTotal, rollTwoD6, type RollOffRoll } from '../rollOff'
 import type { RaceData, Roster } from '../../types'
 import { CombatCalc } from './CombatCalc'
 import './diceHelper.css'
@@ -323,7 +324,37 @@ function SingleDie() {
   )
 }
 
-/** 롤오프 두 플레이어 색 (빨강 / 파랑) */
+/** 굴림 대결 한 사람 칸: 주사위 2개(어느 쪽을 눌러도 둘 다 굴린다), 이름과 합계 */
+export function RollOffPlayer({ roll, color, label, onRoll }: {
+  roll: RollOffRoll
+  color: string
+  label: string
+  onRoll: () => void
+}) {
+  const t = useT()
+  const total = rollOffTotal(roll)
+  return (
+    <div className="dice-rolloff-player">
+      <div className="dice-rolloff-pair">
+        {[0, 1].map((k) => (
+          <BigDie
+            key={`${roll.id}-${k}`}
+            value={roll.values ? roll.values[k] : null}
+            color={color}
+            label={t(`${label} 주사위 ${k + 1}`, `${label} die ${k + 1}`)}
+            onRoll={onRoll}
+          />
+        ))}
+      </div>
+      <span className="dice-rolloff-name" style={{ color }}>
+        {label}
+        {total !== null && <span className="dice-rolloff-total">{t(` · 합 ${total}`, ` · total ${total}`)}</span>}
+      </span>
+    </div>
+  )
+}
+
+/** 굴림 대결 두 플레이어 색 (빨강 / 파랑) */
 const ROLLOFF_PLAYERS = [
   { color: '#dc2626', ko: '빨강', en: 'Red' },
   { color: '#2563eb', ko: '파랑', en: 'Blue' },
@@ -331,13 +362,10 @@ const ROLLOFF_PLAYERS = [
 
 function RollOff() {
   const t = useT()
-  const [rolls, setRolls] = useState<{ value: number | null; id: number }[]>([
-    { value: null, id: 0 },
-    { value: null, id: 0 },
-  ])
-  const [a, b] = rolls.map((r) => r.value)
+  const [rolls, setRolls] = useState<RollOffRoll[]>([EMPTY_ROLLOFF_ROLL, EMPTY_ROLLOFF_ROLL])
+  const [a, b] = rolls.map(rollOffTotal)
   const result = a === null || b === null
-    ? t('두 주사위를 각각 눌러 굴려요.', 'Tap each die to roll.')
+    ? t('각자 주사위를 눌러 2D6을 굴려요. 합이 높은 쪽이 이겨요.', 'Each player taps to roll 2D6. Higher total wins.')
     : a === b
       ? t('동점, 다시 굴려요.', 'Tie, roll again.')
       : a > b
@@ -347,16 +375,13 @@ function RollOff() {
     <div className="dice-rolloff">
       <div className="dice-rolloff-row">
         {ROLLOFF_PLAYERS.map((p, i) => (
-          <div key={p.color} className="dice-rolloff-player">
-            <BigDie
-              key={rolls[i].id}
-              value={rolls[i].value}
-              color={p.color}
-              label={t(p.ko, p.en)}
-              onRoll={() => setRolls((rs) => rs.map((r, j) => (j === i ? { value: d6(), id: r.id + 1 } : r)))}
-            />
-            <span className="dice-rolloff-name" style={{ color: p.color }}>{t(p.ko, p.en)}</span>
-          </div>
+          <RollOffPlayer
+            key={p.color}
+            roll={rolls[i]}
+            color={p.color}
+            label={t(p.ko, p.en)}
+            onRoll={() => setRolls((rs) => rs.map((r, j) => (j === i ? rollTwoD6(r) : r)))}
+          />
         ))}
       </div>
       <p className="dice-rolloff-result">{result}</p>
@@ -379,7 +404,7 @@ export function DiceHelperModal({ onClose, races, roster }: { onClose: () => voi
   }
   const modeLabel: Record<Mode, string> = {
     single: canCalc ? t('하나', 'Single') : t('주사위 하나', 'Single die'),
-    rolloff: t('롤오프', 'Roll-off'),
+    rolloff: t('굴림 대결', 'Roll-off'),
     attack: t('공격', 'Attack'),
     calc: t('계산', 'Odds'),
   }

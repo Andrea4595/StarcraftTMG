@@ -229,6 +229,8 @@
 
 .dice-mode-tab {
   min-height: 40px;
+  padding: 0 2px;
+  white-space: nowrap;
   border: none;
   border-radius: 7px;
   background: transparent;
@@ -287,7 +289,7 @@
 .dice-rolloff-row {
   display: flex;
   justify-content: center;
-  gap: 32px;
+  gap: 24px;
 }
 
 .dice-rolloff-player {
@@ -297,9 +299,24 @@
   gap: 8px;
 }
 
+/* 굴림 대결은 한 사람이 2D6을 굴린다 */
+.dice-rolloff-pair {
+  display: flex;
+  gap: 8px;
+}
+
+.dice-rolloff-pair .dice-big {
+  width: 64px;
+  font-size: 24px;
+}
+
 .dice-rolloff-name {
   font-size: 15px;
   font-weight: 700;
+}
+
+.dice-rolloff-total {
+  font-variant-numeric: tabular-nums;
 }
 
 .dice-rolloff-result {

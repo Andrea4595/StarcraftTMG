@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     items: [
+      { ko: '굴림 대결(주사위 창·게임 준비)을 규칙서 3.2대로 각자 2D6을 굴려 합으로 비교', en: 'Roll-offs (dice window and game setup) now roll 2D6 each and compare totals, per rulebook 3.2' },
       { ko: '로스터에서 고를 수 없는 모형 수 칸(예: 저글링 6기)을 누르면 이유와 규칙서 링크가 위쪽에 잠깐 뜸', en: "Tapping a squad size you can't field (e.g. 6 Zerglings) briefly shows why, with rulebook links" },
     ],
   },
