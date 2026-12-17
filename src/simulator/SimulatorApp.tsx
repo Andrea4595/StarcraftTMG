@@ -1195,7 +1195,7 @@ export function SimulatorApp() {
     const sideHead = (s: Side, n: number) => (
       <div className="sim-vp-col-head">
         {side(s)} <span>{t(s === 'A' ? '청색' : '적색', s === 'A' ? 'Blue' : 'Red')}</span>
-        <b>+{n}</b>
+        <b className={n ? '' : 'is-zero'}>+{n}</b>
       </div>
     )
     panel = (

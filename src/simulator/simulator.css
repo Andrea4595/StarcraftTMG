@@ -17,6 +17,12 @@
   color: var(--text);
 }
 
+/* 굵은 글씨 = 핵심 정보: 설명(회색)보다 밝게. 뒤 규칙이 색을 따로 주면 그쪽이 이김 */
+.sim-app b,
+.sim-app strong {
+  color: var(--text-h);
+}
+
 @media (prefers-color-scheme: dark) {
   .sim-app {
     --sim-field: #14161c;
@@ -717,6 +723,8 @@
 }
 
 .sim-die-big {
+  flex: none;
+  box-sizing: border-box;
   width: 76px;
   height: 76px;
   border-radius: 18%;
@@ -868,6 +876,8 @@
 }
 
 .sim-die {
+  flex: none;
+  box-sizing: border-box;
   width: 26px;
   height: 26px;
   border-radius: 5px;
@@ -1090,6 +1100,7 @@
 
 .sim-mission-card p {
   margin: 2px 0;
+  color: var(--text-h);
 }
 
 .sim-mission-head {
@@ -1196,6 +1207,7 @@
   gap: 6px;
   font-weight: 600;
   margin-bottom: 4px;
+  color: var(--text-h);
 }
 
 .sim-vp-col-head span {
@@ -1223,6 +1235,11 @@
   justify-content: space-between;
   gap: 6px;
   line-height: 1.4;
+  color: var(--text-h);
+}
+
+.sim-vp-col li b {
+  color: var(--sim-ok);
 }
 
 .sim-vp-col li.is-zero {
@@ -1663,6 +1680,7 @@
 }
 .sim-react-sum {
   margin: 0;
+  color: var(--text-h);
 }
 .sim-react-rule {
   font-size: 13px;
@@ -2053,7 +2071,7 @@
   margin-bottom: 4px;
 }
 .sim-recent-head b { color: var(--text-h); }
-.sim-recent-line { line-height: 1.45; }
+.sim-recent-line { line-height: 1.45; color: var(--text-h); }
 .sim-recent-speed {
   display: flex;
   flex-wrap: wrap;
@@ -2181,4 +2199,18 @@
   color: var(--accent, #7c8cff);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* 점수 숫자: 0점은 흐리게, 라이트 모드에선 진한 초록으로 */
+.sim-vp-col b.is-zero {
+  color: var(--text);
+}
+@media (prefers-color-scheme: light) {
+  .sim-vp-col-head b,
+  .sim-vp-col li b {
+    color: #059669;
+  }
+  .sim-vp-col b.is-zero {
+    color: var(--text);
+  }
 }
