@@ -283,6 +283,146 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
   return Infinity
 }
 
+/**
+ * 판 전체에서 목적지까지 지형을 돌아가는 길 (대표 모형 중심의 꺾은선, 처음은 from).
+ * 목적지가 지형 안이라 닿을 수 없으면 가장 가까이 갈 수 있는 곳까지. 공중이거나 곧장 갈 수 있으면 [from, to]
+ */
+export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
+  const cl = clearances(g, unit, from, to)
+  if (flying(unit) || pathClear(g, unit, from, to, cl)) return [from, to]
+  const STEP = 0.5
+  const { w, h: H } = g.config.board
+  const W = Math.floor(w / STEP) + 1
+  const Hn = Math.floor(H / STEP) + 1
+  const idx = (i: number, j: number) => j * W + i
+  const at = (i: number, j: number) => ({ x: i * STEP, y: j * STEP })
+  const free = new Int8Array(W * Hn)
+  const r = Math.min(unit.base.a, unit.base.b)
+  const isFree = (i: number, j: number) => {
+    const k = idx(i, j)
+    if (!free[k]) {
+      const p = at(i, j)
+      free[k] = p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && [...cl].every(([t, c]) => polyDist(p, t.poly) >= c - 0.02) ? 1 : -1
+    }
+    return free[k] === 1
+  }
+  const dist = new Float64Array(W * Hn).fill(Infinity)
+  const prev = new Int32Array(W * Hn).fill(-1)
+  const hd = (i: number, j: number) => Math.hypot(to.x - i * STEP, to.y - j * STEP)
+  const heap: [number, number][] = []
+  const push = (e: [number, number]) => {
+    heap.push(e)
+    let k = heap.length - 1
+    while (k > 0) {
+      const q = (k - 1) >> 1
+      if (heap[q][0] <= heap[k][0]) break
+      ;[heap[q], heap[k]] = [heap[k], heap[q]]
+      k = q
+    }
+  }
+  const pop = () => {
+    const top = heap[0]
+    const last = heap.pop()!
+    if (heap.length) {
+      heap[0] = last
+      let k = 0
+      for (;;) {
+        const l = 2 * k + 1
+        let m = k
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
+        if (l + 1 < heap.length && heap[l + 1][0] < heap[m][0]) m = l + 1
+        if (m === k) break
+        ;[heap[m], heap[k]] = [heap[k], heap[m]]
+        k = m
+      }
+    }
+    return top
+  }
+  // 출발점에서 곧장 갈 수 있는 가까운 칸들에서 시작
+  const si = Math.round(from.x / STEP)
+  const sj = Math.round(from.y / STEP)
+  for (let di = -2; di <= 2; di++)
+    for (let dj = -2; dj <= 2; dj++) {
+      const i = si + di
+      const j = sj + dj
+      if (i < 0 || j < 0 || i >= W || j >= Hn || !isFree(i, j)) continue
+      const p = at(i, j)
+      if (!pathClear(g, unit, from, p, cl)) continue
+      const d = Math.hypot(p.x - from.x, p.y - from.y)
+      if (d < dist[idx(i, j)]) {
+        dist[idx(i, j)] = d
+        push([d + hd(i, j), idx(i, j)])
+      }
+    }
+  let goal = -1
+  let closest = -1
+  let closestH = Infinity
+  let n = 0
+  while (heap.length && n++ < 20000) {
+    const [f, k] = pop()
+    const i = k % W
+    const j = (k - i) / W
+    const d = dist[k]
+    if (f - hd(i, j) > d + EPS) continue
+    const p = at(i, j)
+    const hh = hd(i, j)
+    if (hh < closestH) {
+      closestH = hh
+      closest = k
+    }
+    if (pathClear(g, unit, p, to, cl)) {
+      goal = k
+      break
+    }
+    for (const [di, dj, c] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]] as const) {
+      const ni = i + di
+      const nj = j + dj
+      if (ni < 0 || nj < 0 || ni >= W || nj >= Hn || !isFree(ni, nj)) continue
+      const nk = idx(ni, nj)
+      const nd = d + c * STEP
+      if (nd >= dist[nk] - EPS) continue
+      dist[nk] = nd
+      prev[nk] = k
+      push([nd + hd(ni, nj), nk])
+    }
+  }
+  const end = goal >= 0 ? goal : closest
+  if (end < 0) return [from]
+  const cells: Pt[] = []
+  for (let k = end; k >= 0; k = prev[k]) cells.push(at(k % W, Math.floor(k / W)))
+  cells.reverse()
+  const raw = [from, ...cells, ...(goal >= 0 ? [to] : [])]
+  // 줄 당기기: 곧장 보이는 가장 먼 점으로 건너뛴다
+  const out: Pt[] = [from]
+  let a = 0
+  while (a < raw.length - 1) {
+    let b = raw.length - 1
+    while (b > a + 1 && !pathClear(g, unit, raw[a], raw[b], cl)) b--
+    out.push(raw[b])
+    a = b
+  }
+  return out
+}
+
+/** 꺾은선을 따라 s만큼 간 점과 그 자리의 진행 방향 */
+export function alongRoute(route: Pt[], s: number): { p: Pt; dir: Pt } {
+  let left = s
+  for (let k = 1; k < route.length; k++) {
+    const a = route[k - 1]
+    const b = route[k]
+    const L = Math.hypot(b.x - a.x, b.y - a.y)
+    const dir = L > 0 ? { x: (b.x - a.x) / L, y: (b.y - a.y) / L } : { x: 0, y: 0 }
+    if (left <= L || k === route.length - 1) {
+      const t = Math.min(left, L)
+      return { p: { x: a.x + dir.x * t, y: a.y + dir.y * t }, dir }
+    }
+    left -= L
+  }
+  return { p: route[0], dir: { x: 0, y: -1 } }
+}
+
+export const routeLength = (route: Pt[]) => route.slice(1).reduce((n, b, k) => n + Math.hypot(b.x - route[k].x, b.y - route[k].y), 0)
+
 /** 풀숲: 대표 모형 경로가 지나가거나 모형이 위에 끝나면 없어진다 (공중은 위에 끝날 때만) */
 export function trampledGrass(g: Game, unit: Unit, from: Pt | null, models: Model[]): string[] {
   const out: string[] = []

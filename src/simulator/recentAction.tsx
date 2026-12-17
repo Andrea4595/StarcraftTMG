@@ -2,10 +2,13 @@
  * 직전 활성화 보이기: 누가 어디서 어디로 움직였고, 누구를 공격해 무엇이 사라졌는지.
  * 판에는 흔적(이전 자리 그림자, 이동 화살표, 공격선, 사라진 모형 ×)을, 패널에는 '방금' 카드를 그린다.
  */
-import type { Game, Model, Side, Unit } from '../engine'
+import { routeToward, type Pt, type Game, type Model, type Side, type Unit } from '../engine'
 import type { AiSpeed, RecentAction } from './recent'
 import { useLang, useT } from '../LangContext'
 import { BaseShape } from './Board'
+
+/** 이동 하나의 우회 꺾임점 (다시 그릴 때마다 길 찾기를 하지 않게) */
+const bends = new WeakMap<object, Pt[]>()
 
 const centroid = (ms: Model[]) => ({ x: ms.reduce((n, m) => n + m.x, 0) / ms.length, y: ms.reduce((n, m) => n + m.y, 0) / ms.length })
 
@@ -34,13 +37,23 @@ export function RecentTrail({ game, recent }: { game: Game; recent: RecentAction
         if (!u || !from.length) return null
         const a = centroid(from)
         const b = centroid(to)
+        // 대표 모형이 벽을 돌아갔으면 그 길을 따라 화살표를 꺾는다
+        const lead = to[0]
+        const start = from.find((m) => m.id === lead?.id)
+        const mv = recent.moves.find((x) => x.uid === uid)!
+        let bend = bends.get(mv)
+        if (!bend) {
+          bend = lead && start && u.onField ? routeToward(game, u, start, lead).slice(1, -1) : []
+          bends.set(mv, bend)
+        }
+        const pts = [a, ...bend, b]
         return (
           <g key={`mv-${uid}`}>
             {from.map((m) => (
               <BaseShape key={m.id} m={m} base={u.base} className={`sim-recent-ghost sim-recent-ghost-${u.side}`} />
             ))}
             {Math.hypot(b.x - a.x, b.y - a.y) > 0.6 && (
-              <line className={`sim-recent-path sim-recent-path-${u.side}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} markerEnd={`url(#sim-arrow-${u.side})`} />
+              <polyline className={`sim-recent-path sim-recent-path-${u.side}`} points={pts.map((p) => `${p.x},${p.y}`).join(' ')} markerEnd={`url(#sim-arrow-${u.side})`} />
             )}
           </g>
         )

@@ -1816,6 +1816,8 @@
 .sim-recent-ghost-A { stroke: var(--sim-A); }
 .sim-recent-ghost-B { stroke: var(--sim-B); }
 .sim-recent-path {
+  fill: none;
+  stroke-linejoin: round;
   stroke-width: 0.14;
   opacity: 0.75;
 }
