@@ -531,15 +531,23 @@ button.xp-chip:focus-visible {
 }
 
 /* 왼쪽 패널: 로스터 상태 */
+/* 로스터 편집 패널. 화면 양옆을 따라 긋던 테두리는 뺐다 (안의 카드들이 이미 상자라 겹쳐 보였다).
+   폰처럼 좁은 화면에서는 좌우 여백도 없애 카드가 머리줄(로스터 이름 버튼)과 같은 폭을 쓰게 한다 */
 .roster-panel {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
+  --roster-panel-pad-x: 16px;
+  padding: 16px var(--roster-panel-pad-x);
+}
+
+@media (max-width: 600px) {
+  .roster-panel {
+    --roster-panel-pad-x: 0px;
+    padding-top: 8px;
+  }
 }
 
 /*
   미네랄/유닛 타입 슬롯 요약: 왼쪽 패널을 스크롤해도 항상 보이도록 상단에 고정.
-  .roster-panel의 좌우 padding(16px)을 뚫고 나가 폭 전체를 채워야 고정됐을 때
+  .roster-panel의 좌우 padding(--roster-panel-pad-x)을 뚫고 나가 폭 전체를 채워야 고정됐을 때
   패널 경계와 어긋나 보이지 않는다.
 */
 .roster-sticky-summary {
@@ -547,8 +555,8 @@ button.xp-chip:focus-visible {
   top: 0;
   z-index: 2;
   background: var(--bg);
-  margin: 0 -16px;
-  padding: 10px 16px 8px;
+  margin: 0 calc(-1 * var(--roster-panel-pad-x, 16px));
+  padding: 10px var(--roster-panel-pad-x, 16px) 8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -944,7 +952,7 @@ button.roster-slot-pill:hover {
   margin-right: -2px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: 7px;
   background: var(--bg);
   color: var(--accent);
   cursor: pointer;
