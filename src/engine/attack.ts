@@ -73,10 +73,15 @@ function armedModels(attacker: Unit, weapon: WeaponProfile, models: Model[]): Mo
 
 /** 사거리 안에 대상 모형이 하나라도 있는 공격 모형 수 (8.7.3 1단계) */
 export function modelsInRange(attacker: Unit, target: Unit, weapon: WeaponProfile, game?: Game): number {
-  if (weapon.stat.rng === 'E') return 0
+  return firingModels(attacker, target, weapon, game).length
+}
+
+/** 실제로 사격하는 모형: 사거리 안 + 시야 (game이 있을 때) + 무기를 든 모형 */
+export function firingModels(attacker: Unit, target: Unit, weapon: WeaponProfile, game?: Game): Model[] {
+  if (weapon.stat.rng === 'E') return []
   const rng = maxRange(weapon)
   const inRange = attacker.models.filter((m) => nearestTo(m, attacker, target) <= rng + 1e-6)
-  return armedModels(attacker, weapon, game ? losModels(game, attacker, target, weapon, inRange) : inRange).length
+  return armedModels(attacker, weapon, game ? losModels(game, attacker, target, weapon, inRange) : inRange)
 }
 
 /** 시야 (7.1): 대상 모형 하나라도 볼 수 있는 모형만 공격한다. 간접 사격은 시야가 필요 없다 */

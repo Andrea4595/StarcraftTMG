@@ -234,6 +234,7 @@ export function Board({
   loose,
   targeting,
   unseen,
+  idle,
   templates,
   attackLine,
   onTapBoard,
@@ -264,6 +265,8 @@ export function Board({
   targeting?: boolean
   /** 사격 대상을 고를 때 지형에 가려 보이지 않는 모형 (유닛 uid → 모형 id): 어둡게 */
   unseen?: Record<string, number[]>
+  /** 사격하는 유닛에서 사거리·시야가 안 나와 쏘지 못하는 모형 (어둡게) */
+  idle?: Record<string, number[]>
   /** 다시 놓일 모형 (지금 자리는 무시해도 되는 모형): 어둡게 그린다 */
   loose?: { uid: string; ids: number[] } | null
   /** 누른 모형과 그 자리(인치)도 함께 알려 준다 */
@@ -474,10 +477,10 @@ export function Board({
               onTapUnit(u.uid, hit?.id, p?.x, p?.y)
             }}
           >
-            {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
+            {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
               <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => routeToward(game, u, a, b) : undefined}>
-                <ModelGlyph unit={u} m={m} dim={targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
+                <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
               </Moving>
             ))}
             {lead?.uid === u.uid &&
