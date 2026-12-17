@@ -14,8 +14,8 @@ export interface Pt {
   y: number
 }
 
-/** rock = 바위, barricade = 낮은 방벽 (크기 1), ruin = 무너진 건물 (크기 2, 지붕 없음), rubble = 잔해 (크기 2, 체력 1: 공격해서 부술 수 있다) */
-export type TerrainKind = 'wall' | 'building' | 'crates' | 'grass' | 'rock' | 'barricade' | 'ruin' | 'rubble'
+/** rock = 바위, barricade = 낮은 방벽 (크기 1), ruin = 무너진 건물 (크기 2, 지붕 없음) */
+export type TerrainKind = 'wall' | 'building' | 'crates' | 'grass' | 'rock' | 'barricade' | 'ruin'
 
 export interface Terrain {
   id: string
@@ -28,8 +28,8 @@ export interface Terrain {
   top?: boolean
   /** 접근 지점 (사다리·경사로): 테두리 위의 점. 높이를 바꾸려면 이곳을 지나야 한다 (8.5.3) */
   access?: Pt[]
-  /** 체력 (잔해): 피해를 이만큼 받으면 없어진다 */
-  hp?: number
+  /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허). 규칙은 부쉬와 같다 (사용자 2026-12-18) */
+  look?: 'rubble'
 }
 
 const EPS = 1e-6
@@ -732,22 +732,23 @@ const LOST_TEMPLE: Template[] = [
  */
 const ALLEY = 3.2
 const KOPRULU: Template[] = [
-  { tier: 'high', make: () => [high(box(7, 6), [{ x: 0, y: 3 }, { x: 0, y: -3 }])] },
-  { tier: 'high', big: true, make: () => [high(box(10, 7), [{ x: -5, y: 0 }, { x: 5, y: 0 }])] },
-  { tier: 'high', big: true, make: () => [high(centered([[0, 0], [10, 0], [10, 5], [5, 5], [5, 10], [0, 10]], 5, 5), [{ x: 5, y: -2.5 }, { x: -2.5, y: 5 }])] },
-  { tier: 'high', make: () => [high(box(6, 6), [{ x: 0, y: 3 }], 4)] },
+  // 건물은 큼직하게 (사용자 요청 2026-12-18)
+  { tier: 'high', make: () => [high(box(9, 7), [{ x: 0, y: 3.5 }, { x: 0, y: -3.5 }])] },
+  { tier: 'high', big: true, make: () => [high(box(12, 8), [{ x: -6, y: 0 }, { x: 6, y: 0 }])] },
+  { tier: 'high', big: true, make: () => [high(centered([[0, 0], [12, 0], [12, 6], [6, 6], [6, 12], [0, 12]], 6, 6), [{ x: 6, y: -3 }, { x: -3, y: 6 }])] },
+  { tier: 'high', make: () => [high(box(7, 7), [{ x: 0, y: 3.5 }], 4)] },
   // 고지대에 붙은 건물 (그림의 갈색 상자 + 사다리 달린 흰 상자)
-  { tier: 'high', big: true, make: () => [high(rect(-4, -2, 8, 5), [{ x: -1.5, y: 3 }]), ruin(rect(0.5, -5.5, 3.5, 3.5))] },
-  { tier: 'high', make: () => [high(rect(-3.5, -2, 7, 4.5), [{ x: 1, y: 2.5 }]), ruin(rect(-3.5, -5, 3, 3))] },
+  { tier: 'high', big: true, make: () => [high(rect(-5, -2.5, 10, 6), [{ x: -2, y: 3.5 }]), ruin(rect(0.5, -7.5, 4.5, 5))] },
+  { tier: 'high', make: () => [high(rect(-4.5, -2.5, 9, 5.5), [{ x: 1, y: 3 }]), ruin(rect(-4.5, -6.5, 4, 4))] },
   // 건물 한 채
-  { tier: 'block', make: () => [ruin(box(6, 4))] },
-  { tier: 'block', make: () => [ruin(box(5, 5))] },
-  { tier: 'block', make: () => [ruin(thick([{ x: -3, y: 2.5 }, { x: -3, y: -2 }, { x: 3.5, y: -2 }], 2))] },
+  { tier: 'block', make: () => [ruin(box(8, 5.5))] },
+  { tier: 'block', make: () => [ruin(box(7, 7))] },
+  { tier: 'block', make: () => [ruin(thick([{ x: -4, y: 3.5 }, { x: -4, y: -2.5 }, { x: 4.5, y: -2.5 }], 3))] },
   // 골목: 건물 두 채 나란히 (자주 나오게 두 번씩 넣는다)
-  ...Array.from({ length: 2 }, (): Template => ({ tier: 'block', make: () => [ruin(rect(-3.5 - ALLEY / 2, -2, 3.5, 4)), ruin(rect(ALLEY / 2, -2.5, 3, 5))] })),
-  ...Array.from({ length: 2 }, (): Template => ({ tier: 'block', make: () => [ruin(rect(-4 - ALLEY / 2, -1.75, 4, 3.5)), ruin(rect(ALLEY / 2, -1.75, 3, 3.5)), ruin(rect(-4 - ALLEY / 2, 1.75 + ALLEY, 4, 2.5))] })),
+  ...Array.from({ length: 2 }, (): Template => ({ tier: 'block', make: () => [ruin(rect(-5 - ALLEY / 2, -3, 5, 6)), ruin(rect(ALLEY / 2, -3.5, 4.5, 7))] })),
+  ...Array.from({ length: 2 }, (): Template => ({ tier: 'block', big: true, make: () => [ruin(rect(-5.5 - ALLEY / 2, -2.5, 5.5, 5)), ruin(rect(ALLEY / 2, -2.5, 4.5, 5)), ruin(rect(-5.5 - ALLEY / 2, 2.5 + ALLEY, 5.5, 3.5))] })),
   // 골목: 건물 세 채 ㄱ자로
-  { tier: 'block', big: true, make: () => [ruin(rect(-5, -5, 3.5, 3.5)), ruin(rect(-1.5 + ALLEY, -5, 3.5, 3.5)), ruin(rect(-5, -1.5 + ALLEY, 3.5, 3.5))] },
+  { tier: 'block', big: true, make: () => [ruin(rect(-6.5, -6.5, 5, 5)), ruin(rect(-1.5 + ALLEY, -6.5, 5, 5)), ruin(rect(-6.5, -1.5 + ALLEY, 5, 5))] },
   // 개활지 벽
   { tier: 'block', open: true, make: () => [wall(box(6, 1))] },
   { tier: 'block', open: true, make: () => [wall(lWall(-3, -2.5, 6, 5))] },
@@ -799,7 +800,7 @@ export interface TerrainTheme {
   high: [number, number]
   block: [number, number]
   low: [number, number]
-  screen: { kind: 'grass' | 'rubble'; pairs: [number, number] } | null
+  screen: { look?: 'rubble'; pairs: [number, number] } | null
   roads?: boolean
   markerHigh: number
 }
@@ -813,18 +814,18 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     high: [1, 1],
     block: [2, 3],
     low: [1, 2],
-    screen: { kind: 'grass', pairs: [1, 2] },
+    screen: { pairs: [1, 2] },
     markerHigh: 0.3,
   },
   {
     id: 'koprulu',
     name: { ko: '코프룰루 폐허', en: 'Koprulu Ruins' },
-    blurb: { ko: '갈래진 넓은 도로, 골목진 폐허 건물과 큰 고지대. 잔해(체력 1)는 부숴서 길을 낸다', en: 'Branching wide roads, ruined blocks with alleys, big high ground. Rubble (1 HP) can be destroyed' },
+    blurb: { ko: '갈래진 넓은 도로, 골목진 큰 폐허 건물과 고지대. 잔해는 부쉬처럼 시야만 가린다', en: 'Branching wide roads, big ruined blocks with alleys and high ground. Rubble blocks sight like bushes' },
     templates: KOPRULU,
-    high: [1.5, 2],
+    high: [1, 1.5],
     block: [5, 6],
     low: [1, 1.5],
-    screen: { kind: 'rubble', pairs: [2, 3] },
+    screen: { look: 'rubble', pairs: [2, 3] },
     roads: true,
     markerHigh: 0.5,
   },
@@ -836,7 +837,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     high: [1, 1],
     block: [1.5, 2.5],
     low: [1, 2],
-    screen: { kind: 'grass', pairs: [3, 4] },
+    screen: { pairs: [3, 4] },
     markerHigh: 0.4,
   },
   {
@@ -933,7 +934,8 @@ function layRoads(board: { w: number; h: number }, rnd: () => number): Road[] {
   const out = th + (rnd() < 0.5 ? 90 : -90)
   const len = (vertical ? w : h) * 0.28
   const q = { x: p.x + Math.cos(out * deg) * len, y: p.y + Math.sin(out * deg) * len }
-  const leg = { a: p, b: q, width: W }
+  // 꺾이는 모서리가 네모나게 비지 않게 다리를 도로 폭 절반만큼 더 뻗는다
+  const leg = { a: p, b: { x: q.x + Math.cos(out * deg) * (W / 2), y: q.y + Math.sin(out * deg) * (W / 2) }, width: W }
   // 다시 꺾을 때는 판 바깥쪽으로 (큰길 가운데에서 멀어지는 쪽)
   const turn = line(q, th, false)
   return [main, leg, twin(leg), turn, twin(turn)]
@@ -1051,11 +1053,11 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   const roads = roadLines.map((r) => roadPoly(r, board)).filter((p) => p.length >= 3)
   // 건물은 도로와 나란히 서는 일이 많다
   const roadAngles = roadLines.map((r) => Math.atan2(r.b.y - r.a.y, r.b.x - r.a.x))
-  const onRoad = (poly: Pt[]) => roads.some((r) => polyGap(poly, r) < 0.5)
+  const onRoad = (poly: Pt[]) => roads.some((r) => polyGap(poly, r) < 0.3)
   const fits = (poly: Pt[], skip: Pt[] = [], against: Terrain[] = all) =>
     poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => skip.some((s) => same(s, m)) || polyDist(m, poly) > 3) &&
-    (skip.length > 0 || !onRoad(poly)) &&
+    !onRoad(poly) &&
     against.every((t) => t.poly.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, t.poly) > GAP))
   // 정규전(54×36) 대비 넓이 비율로 쌍(대칭 두 개) 수를 정한다
   const k = (w * h) / 1944
@@ -1137,7 +1139,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   let blockIdx = 0
   for (const tier of tiers) {
     const open = hasOpen && tier === 'block' ? blockIdx++ >= Math.ceil(nBlock * 0.6) : undefined
-    placed: for (let alt = 0; alt < 3; alt++) {
+    placed: for (let alt = 0; alt < (roads.length ? 8 : 3); alt++) {
       const tpl = draw(tier, open)
       // 개활지 벽: 후보 자리 중 다른 지형에서 먼 곳부터
       const cands = tpl.open ? Array.from({ length: 40 }, spot).sort((a, b) => openness(b) - openness(a)) : null
@@ -1153,7 +1155,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
       }
     }
   }
-  if (theme.screen) placeScreens(all, theme.screen.kind, pairs(theme.screen.pairs, 1), { w, h, EDGE, markers, rnd, twinPt, roads })
+  if (theme.screen) placeScreens(all, theme.screen.look, pairs(theme.screen.pairs, 1), { w, h, EDGE, markers, rnd, twinPt, roads })
   return { terrain: all, roads }
 }
 
@@ -1166,16 +1168,16 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
  */
 function placeScreens(
   all: Terrain[],
-  kind: 'grass' | 'rubble',
+  look: 'rubble' | undefined,
   want: number,
   ctx: { w: number; h: number; EDGE: number; markers: Pt[]; rnd: () => number; twinPt: (p: Pt) => Pt; roads: Pt[][] },
 ): void {
   const { w, h, EDGE, markers, rnd, twinPt } = ctx
-  const clear = kind === 'grass' ? 0.3 : 1.5
-  // 부쉬는 4.5″×1.5″ X자 (사용자 요청 2026-12-18: 크게 해서 영향력을 높인다)
-  const LEN = kind === 'grass' ? 4.5 : 2.6
+  const clear = 0.3
+  // 부쉬는 4.5″×1.5″ X자 (사용자 요청 2026-12-18: 크게 해서 영향력을 높인다). 잔해도 같은 크기, 같은 규칙
+  const LEN = 4.5
   const shape = (c: Pt, dir: number): Pt[] => {
-    const base = kind === 'grass' ? bushX(0, 0, 4.5, 1.5, 0.15) : rubbleShape(rnd)
+    const base = look === 'rubble' ? rubbleShape(rnd, 4.5, 1.6) : bushX(0, 0, 4.5, 1.5, 0.15)
     const cs = Math.cos(dir)
     const sn = Math.sin(dir)
     return base.map((p) => ({ x: c.x + p.x * cs - p.y * sn, y: c.y + p.x * sn + p.y * cs }))
@@ -1183,8 +1185,9 @@ function placeScreens(
   const ok = (poly: Pt[], extra: Pt[][]) =>
     poly.every((p) => p.x >= 1 && p.x <= w - 1 && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => polyDist(m, poly) > 2) &&
-    all.every((t) => polyGap(poly, t.poly) > (t.kind === 'grass' && kind === 'grass' ? 0.2 : clear)) &&
-    extra.every((e) => polyGap(poly, e) > (kind === 'grass' ? 0.1 : clear))
+    all.every((t) => polyGap(poly, t.poly) > (t.kind === 'grass' ? 0.2 : clear)) &&
+    extra.every((e) => polyGap(poly, e) > 0.1) &&
+    ctx.roads.every((r) => polyGap(poly, r) > 0.3)
   const id0 = all.length
   /** 조각들(중심·방향)을 놓고 대칭 짝도 놓는다 */
   const put = (parts: { c: Pt; dir: number }[]): boolean => {
@@ -1198,17 +1201,18 @@ function placeScreens(
     const self = twins.every((t) => polys.some((p) => polyGap(p, t) === 0))
     if (!self) for (const t of twins) if (!ok(t, [...polys, ...twins.filter((x) => x !== t)])) return false
     const base = all.length - id0
-    polys.forEach((poly, i) => all.push({ id: `s${base}a${i}`, kind, size: 2, poly, ...(kind === 'rubble' ? { hp: 1 } : {}) }))
-    if (!self) twins.forEach((poly, i) => all.push({ id: `s${base}b${i}`, kind, size: 2, poly, ...(kind === 'rubble' ? { hp: 1 } : {}) }))
+    const extra = look ? { look } : {}
+    polys.forEach((poly, i) => all.push({ id: `s${base}a${i}`, kind: 'grass', size: 2, poly, ...extra }))
+    if (!self) twins.forEach((poly, i) => all.push({ id: `s${base}b${i}`, kind: 'grass', size: 2, poly, ...extra }))
     return true
   }
   /** 방향 dir로 n개를 잇는다 (가운데 c) */
-  const chain = (c: Pt, dir: number, nParts: number, step = LEN + (kind === 'grass' ? 0.2 : clear)) =>
+  const chain = (c: Pt, dir: number, nParts: number, step = LEN + 0.2) =>
     Array.from({ length: nParts }, (_, i) => {
       const o = (i - (nParts - 1) / 2) * step
       return { c: { x: c.x + Math.cos(dir) * o, y: c.y + Math.sin(dir) * o }, dir }
     })
-  const solid = () => all.filter((t) => t.kind !== 'grass' && t.kind !== 'rubble' && t.size >= 2)
+  const solid = () => all.filter((t) => t.kind !== 'grass' && t.size >= 2)
   // 좁은 통로 후보: 막는 지형 쌍 사이 틈
   const chokes = (): { c: Pt; dir: number; gap: number }[] => {
     const s = solid()
@@ -1246,52 +1250,24 @@ function placeScreens(
     }
     return out
   }
-  // 도로 가장자리 자리: 도로 안, 가장자리에서 1~2″
-  const roadside = (): { c: Pt; dir: number } | null => {
-    for (let i = 0; i < 40; i++) {
-      const road = ctx.roads[Math.floor(rnd() * ctx.roads.length)]
-      const p = { x: 2 + rnd() * (w - 4), y: EDGE + rnd() * (h - 2 * EDGE) }
-      const e = edgeDist(p, road)
-      if (!pointInPoly(p, road) || e < 1 || e > 2) continue
-      // 도로 방향 = 가장 긴 변
-      let dir = 0
-      let best = 0
-      for (let k = 0; k < road.length; k++) {
-        const a = road[k]
-        const b = road[(k + 1) % road.length]
-        const L = Math.hypot(b.x - a.x, b.y - a.y)
-        if (L > best) {
-          best = L
-          dir = Math.atan2(b.y - a.y, b.x - a.x)
-        }
-      }
-      return { c: p, dir: dir + (rnd() - 0.5) * 0.6 }
-    }
-    return null
-  }
   let placed = 0
   for (let tries = 0; tries < 60 && placed < want; tries++) {
     const r = rnd()
     let done = false
-    if (kind === 'rubble' && ctx.roads.length && r < 0.4) {
-      const rs = roadside()
-      if (rs) done = put([rs])
-    } else if (r < 0.45) {
+    if (r < 0.45) {
       const cs = chokes()
       if (cs.length) {
         const ch = cs[Math.floor(rnd() * cs.length)]
         // 틈을 가로지르게: 틈 방향을 따라 놓는다. 넓으면 둘을 잇는다
         const nParts = ch.gap > LEN + 2 * clear + 1.2 ? 2 : 1
         done = put(chain(ch.c, ch.dir, nParts))
-        // 잔해는 통로를 아예 막지 않게: 틈 방향과 직각으로 하나만 (가운데 놓고 양옆으로 지나간다)
-        if (!done && kind === 'rubble') done = put([{ c: ch.c, dir: ch.dir + Math.PI / 2 }])
       }
     } else if (r < 0.8) {
       const es = ends()
       if (es.length) {
         const e = es[Math.floor(rnd() * es.length)]
         const nParts = rnd() < 0.4 ? 2 : 1
-        const step = LEN + (kind === 'grass' ? 0.2 : clear)
+        const step = LEN + 0.2
         // 두 개면 바깥쪽으로 이어 간다
         const sh = ((nParts - 1) * step * e.s) / 2
         const c = { x: e.c.x + Math.cos(e.dir) * sh, y: e.c.y + Math.sin(e.dir) * sh }

@@ -8,7 +8,6 @@ import { CONTROL_RANGE, addLog, currentSupply, getUnit, other } from './game'
 import { alive, isEngaged, engagedWith, wholeInZone } from './geometry'
 import { markerColor, colorOf } from './scoring'
 import { blocksMove, pointInPoly, terrainOf } from './terrain'
-import { rubbleLabel, rubbleShots, rubbleWeight, smashRubble } from './rubble'
 import type { Game, Rng, Side, Unit } from './types'
 
 export interface MissionState {
@@ -105,16 +104,6 @@ export function missionActions(g: Game, u: Unit): MissionAction[] {
       if (lv > 1) out.push({ id: `sab-:${m.n}`, label: { ko: `파괴 공작: 마커 ${m.n} 수준 ${lv} → ${lv - 1}`, en: `Sabotage: Marker ${m.n} level ${lv} → ${lv - 1}` }, weight: k === 'own' ? 0.9 : 0, apply: set(-1) })
     }
   }
-  // 잔해 부수기 (마 사라 폐허)
-  for (const shot of rubbleShots(g, u))
-    out.push({
-      id: `rubble:${shot.terrain.id}`,
-      title: { ko: '잔해 부수기', en: 'Smash rubble' },
-      terrain: shot.terrain.id,
-      label: rubbleLabel(u, shot),
-      weight: rubbleWeight(g, u, shot),
-      apply: (g0) => smashRubble(g0, u, shot),
-    })
   return out
 }
 
