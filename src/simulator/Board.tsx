@@ -255,6 +255,18 @@ export function Board({
       {highlight?.kind === 'range' &&
         highlight.unit.models.map((m) => <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />)}
 
+      {(game.config.terrain ?? []).map((tr) => {
+        const cx = tr.poly.reduce((n, p) => n + p.x, 0) / tr.poly.length
+        const cy = tr.poly.reduce((n, p) => n + p.y, 0) / tr.poly.length
+        return (
+          <g key={tr.id} className={`sim-terrain sim-terrain-${tr.kind}`}>
+            <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+            <text x={cx} y={cy + 0.3} textAnchor="middle">
+              {tr.size}
+            </text>
+          </g>
+        )
+      })}
       <line className="sim-edge sim-edge-B" x1={0} y1={0} x2={w} y2={0} />
       <line className="sim-edge sim-edge-A" x1={0} y1={h} x2={w} y2={h} />
       <text className="sim-edge-label sim-edge-label-B" x={w - 0.3} y={0.7} textAnchor="end">

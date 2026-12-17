@@ -1651,3 +1651,40 @@
   background: #ef444422;
   border-color: #ef444477;
 }
+
+/* 지형 (7장): 크기 2 이상은 지나갈 수 없다. 숫자는 지형 크기 */
+.sim-terrain polygon {
+  stroke-width: 0.12;
+  stroke-linejoin: round;
+}
+.sim-terrain text {
+  font-size: 0.9px;
+  font-weight: 700;
+  fill: rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+}
+.sim-terrain {
+  pointer-events: none;
+}
+.sim-terrain-wall polygon {
+  fill: #6b6f7a;
+  stroke: #9aa0ad;
+}
+.sim-terrain-building polygon {
+  fill: #4a4f5c;
+  stroke: #8c93a3;
+}
+.sim-terrain-crates polygon {
+  fill: rgba(176, 132, 74, 0.55);
+  stroke: #b0844a;
+  stroke-dasharray: 0.3 0.2;
+}
+.sim-terrain-grass polygon {
+  fill: rgba(92, 160, 80, 0.45);
+  stroke: #5ca050;
+}
+.sim-terrain-toggle {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px;
+}

@@ -1,0 +1,283 @@
+/**
+ * 지형 (기본 규칙서 7장, 4.6, 11장 용어). 위에서 내려다본 다각형으로 다룬다.
+ * - 크기 0·1: 자유롭게 지나가고 올라설 수 있다 (시야는 크기 1이면 막을 수 있음)
+ * - 크기 2 이상: 지나갈 수 없다 (접근 지점이 없는 지형은 통과 불가). 풀숲은 크기 2지만 지나갈 수 있고, 지나가면 없어진다
+ * - 시야 (7.1): 위에서 본 2D 선. 지형을 지나면 완전 엄폐·직접 엄폐로 막히는지 본다 (7.1.1). 공중 유닛은 완전 엄폐 무시 (7.1.4)
+ * 고지대(크기 3 이상 위에 서기)와 접근 지점은 아직 없다: 크기 3 이상 건물은 통과할 수 없는 덩어리다.
+ */
+import type { Game, Model, Unit } from './types'
+import { boundR as baseR } from './shape'
+const boundR = (_m: Model, b: { a: number; b: number }) => baseR(b)
+
+export interface Pt {
+  x: number
+  y: number
+}
+
+export type TerrainKind = 'wall' | 'building' | 'crates' | 'grass'
+
+export interface Terrain {
+  id: string
+  kind: TerrainKind
+  /** 지형 크기 (7.1.2) */
+  size: number
+  /** 위에서 본 테두리 (시계·반시계 상관없음) */
+  poly: Pt[]
+}
+
+const EPS = 1e-6
+
+/* ───────── 다각형 기하 ───────── */
+
+export function pointInPoly(p: Pt, poly: Pt[]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]
+    const b = poly[j]
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+
+function segPointDist(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const L = dx * dx + dy * dy
+  const t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0
+  return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y)
+}
+
+function cross(o: Pt, a: Pt, b: Pt) {
+  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+}
+function segsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const d1 = cross(c, d, a)
+  const d2 = cross(c, d, b)
+  const d3 = cross(a, b, c)
+  const d4 = cross(a, b, d)
+  return ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS))
+}
+function segSegDist(a: Pt, b: Pt, c: Pt, d: Pt): number {
+  if (segsCross(a, b, c, d)) return 0
+  return Math.min(segPointDist(a, c, d), segPointDist(b, c, d), segPointDist(c, a, b), segPointDist(d, a, b))
+}
+
+/** 점에서 다각형까지 거리 (안이면 0) */
+export function polyDist(p: Pt, poly: Pt[]): number {
+  if (pointInPoly(p, poly)) return 0
+  let d = Infinity
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segPointDist(p, poly[j], poly[i]))
+  return d
+}
+
+/** 선분에서 다각형까지 거리 (지나가면 0) */
+export function segPolyDist(a: Pt, b: Pt, poly: Pt[]): number {
+  if (pointInPoly(a, poly) || pointInPoly(b, poly)) return 0
+  let d = Infinity
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) d = Math.min(d, segSegDist(a, b, poly[j], poly[i]))
+  return d
+}
+
+/* ───────── 이동 ───────── */
+
+export const terrainOf = (g: Game): Terrain[] => g.config.terrain ?? []
+/** 지나갈 수 없는 지형: 크기 2 이상 (풀숲 제외) */
+export const blocksMove = (t: Terrain) => t.size >= 2 && t.kind !== 'grass'
+const flying = (u: Unit) => u.card.tags.some((t) => t.name === 'Flying')
+
+/** 모형 베이스가 지나갈 수 없는 지형과 겹치는지 (공중 유닛도 겹쳐서 끝날 수는 없다) */
+export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
+  const r = boundR(m, unit.base)
+  return terrainOf(g).find((t) => blocksMove(t) && polyDist(m, t.poly) < r - 0.02) ?? null
+}
+
+/** 대표 모형이 곧장 지나갈 수 있는지 (공중은 지형을 무시, 4.6) */
+export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt): boolean {
+  if (flying(unit)) return true
+  const r = Math.min(unit.base.a, unit.base.b)
+  return terrainOf(g).every((t) => !blocksMove(t) || segPolyDist(from, to, t.poly) >= r - 0.02)
+}
+
+/** 지형을 돌아가는 가장 짧은 경로 길이 (대표 모형 중심). max보다 길면 Infinity */
+export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): number {
+  const straight = Math.hypot(to.x - from.x, to.y - from.y)
+  if (pathClear(g, unit, from, to)) return straight
+  if (straight > max + EPS) return Infinity
+  const STEP = 0.25
+  const r = Math.min(unit.base.a, unit.base.b)
+  const blocks = terrainOf(g).filter(blocksMove)
+  const R = Math.ceil(max / STEP) + 1
+  const size = 2 * R + 1
+  const idx = (i: number, j: number) => (i + R) * size + (j + R)
+  const dist = new Float64Array(size * size).fill(Infinity)
+  const free = new Int8Array(size * size)
+  const at = (i: number, j: number) => ({ x: from.x + i * STEP, y: from.y + j * STEP })
+  const isFree = (i: number, j: number) => {
+    const k = idx(i, j)
+    if (!free[k]) free[k] = blocks.every((t) => polyDist(at(i, j), t.poly) >= r - 0.02) ? 1 : -1
+    return free[k] === 1
+  }
+  const queue: [number, number, number][] = [[0, 0, 0]]
+  dist[idx(0, 0)] = 0
+  let best = Infinity
+  const nb: [number, number, number][] = [
+    [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+    [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
+  ]
+  while (queue.length) {
+    // 작은 격자라 단순 선택으로 충분
+    let bi = 0
+    for (let q = 1; q < queue.length; q++) if (queue[q][0] < queue[bi][0]) bi = q
+    const [d, i, j] = queue.splice(bi, 1)[0]
+    if (d > dist[idx(i, j)] + EPS || d >= best) continue
+    const p = at(i, j)
+    // 여기서 목적지까지 곧장 갈 수 있으면 끝
+    if (pathClear(g, unit, p, to)) {
+      best = Math.min(best, d + Math.hypot(to.x - p.x, to.y - p.y))
+      continue
+    }
+    for (const [di, dj, c] of nb) {
+      const ni = i + di
+      const nj = j + dj
+      if (Math.abs(ni) > R || Math.abs(nj) > R) continue
+      const nd = d + c * STEP
+      if (nd > max + EPS || nd >= dist[idx(ni, nj)] || !isFree(ni, nj)) continue
+      dist[idx(ni, nj)] = nd
+      queue.push([nd, ni, nj])
+    }
+  }
+  return best <= max + EPS ? best : Infinity
+}
+
+/** 풀숲: 대표 모형 경로가 지나가거나 모형이 위에 끝나면 없어진다 (공중은 위에 끝날 때만) */
+export function trampledGrass(g: Game, unit: Unit, from: Pt | null, models: Model[]): string[] {
+  const out: string[] = []
+  for (const t of terrainOf(g)) {
+    if (t.kind !== 'grass') continue
+    const on = models.some((m) => polyDist(m, t.poly) < boundR(m, unit.base))
+    const through = !!from && !flying(unit) && segPolyDist(from, models[0], t.poly) < Math.min(unit.base.a, unit.base.b)
+    if (on || through) out.push(t.id)
+  }
+  return out
+}
+export function removeTerrain(g: Game, ids: string[]): Game {
+  if (!ids.length) return g
+  return { ...g, config: { ...g.config, terrain: terrainOf(g).filter((t) => !ids.includes(t.id)) } }
+}
+
+/* ───────── 시야 (7.1) ───────── */
+
+/** 엄폐 판정에 쓰는 유효 크기. 공중은 어떤 지형보다 크다 (7.1.4) */
+const effSize = (u: Unit, size: (u: Unit) => number) => (flying(u) ? Infinity : size(u))
+
+/** 두 모형 사이 선 하나가 이 지형에 막히는지 (7.1.1) */
+function blocksLine(t: Terrain, a: Unit, am: Model, b: Unit, bm: Model, size: (u: Unit) => number): boolean {
+  if (t.size < 1) return false
+  const sa = effSize(a, size)
+  const sb = effSize(b, size)
+  // 완전 엄폐: 지형 크기가 둘 다 이상 (공중이 끼면 무시)
+  if (t.size >= sa && t.size >= sb) return true
+  const nearA = polyDist(am, t.poly) - boundR(am, a.base) <= 1 + EPS
+  const nearB = polyDist(bm, t.poly) - boundR(bm, b.base) <= 1 + EPS
+  // 근접전: 둘 다 같은 지형 1″ 안이고 서로 3″ 안이면 직접 엄폐 없음
+  if (nearA && nearB && Math.hypot(am.x - bm.x, am.y - bm.y) - boundR(am, a.base) - boundR(bm, b.base) <= 3 + EPS) return false
+  // 직접 엄폐: 1″ 안의 모형보다 지형이 크거나 같으면 막힌다
+  return (nearA && t.size >= sa) || (nearB && t.size >= sb)
+}
+
+/** 모형 a가 모형 b를 볼 수 있는지: 베이스의 어느 부분에서 어느 부분으로든 막히지 않은 선이 하나라도 있으면 */
+export function modelSees(g: Game, a: Unit, am: Model, b: Unit, bm: Model, size: (u: Unit) => number): boolean {
+  const ts = terrainOf(g).filter((t) => t.size >= 1)
+  if (!ts.length) return true
+  const dx = bm.x - am.x
+  const dy = bm.y - am.y
+  const L = Math.hypot(dx, dy) || 1
+  const nx = -dy / L
+  const ny = dx / L
+  const ra = boundR(am, a.base) * 0.95
+  const rb = boundR(bm, b.base) * 0.95
+  for (const [ka, kb] of [[0, 0], [1, 1], [-1, -1], [1, -1], [-1, 1], [0.5, 0.5], [-0.5, -0.5]]) {
+    const p = { x: am.x + nx * ra * ka, y: am.y + ny * ra * ka }
+    const q = { x: bm.x + nx * rb * kb, y: bm.y + ny * rb * kb }
+    if (ts.every((t) => segPolyDist(p, q, t.poly) > EPS || !blocksLine(t, a, am, b, bm, size))) return true
+  }
+  return false
+}
+
+/** 공격 유닛의 모형 중 대상 유닛의 모형 하나라도 볼 수 있는 모형 */
+export function seeingModels(g: Game, a: Unit, b: Unit, size: (u: Unit) => number, models: Model[] = a.models): Model[] {
+  if (!terrainOf(g).some((t) => t.size >= 1)) return models
+  return models.filter((m) => b.models.some((n) => modelSees(g, a, m, b, n, size)))
+}
+
+/* ───────── 지형 배치 ───────── */
+
+const rect = (x: number, y: number, w: number, h: number): Pt[] => [
+  { x, y },
+  { x: x + w, y },
+  { x: x + w, y: y + h },
+  { x, y: y + h },
+]
+/** ㄱ자 벽: 꺾이는 점 (x,y)에서 가로 lx, 세로 ly로 뻗는다 (부호가 방향), 두께 1″ */
+function lWall(x: number, y: number, lx: number, ly: number): Pt[] {
+  const sx = Math.sign(lx)
+  const sy = Math.sign(ly)
+  return [
+    { x, y },
+    { x: x + lx, y },
+    { x: x + lx, y: y + sy },
+    { x: x + sx, y: y + sy },
+    { x: x + sx, y: y + ly },
+    { x, y: y + ly },
+  ]
+}
+function blob(cx: number, cy: number, rx: number, ry: number): Pt[] {
+  return Array.from({ length: 8 }, (_, k) => {
+    const a = (k / 8) * Math.PI * 2
+    const f = k % 2 ? 0.85 : 1
+    return { x: cx + Math.cos(a) * rx * f, y: cy + Math.sin(a) * ry * f }
+  })
+}
+
+/**
+ * 기본 지형 배치: 판 가운데를 기준으로 점대칭 (양쪽이 공평하게).
+ * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3),
+ * 보급 상자 2″×2″ (크기 1), 풀숲 약 4″×3″ (크기 2). 진입 경계에서 6″, 마커에서 3″, 다른 지형에서 2″은 비운다.
+ */
+export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], seed = 7): Terrain[] {
+  const { w, h } = board
+  let st = seed >>> 0
+  const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+  const shapes: ((x: number, y: number) => Omit<Terrain, 'id'>)[] = [
+    (x, y) => ({ kind: 'building', size: 3, poly: rect(x - 2.5, y - 2, 5, 4) }),
+    (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x - 3, y - 2.5, 6, 5) }),
+    (x, y) => ({ kind: 'wall', size: 2, poly: lWall(x + 3, y + 2.5, -6, -5) }),
+    (x, y) => ({ kind: 'wall', size: 2, poly: rect(x - 3, y - 0.5, 6, 1) }),
+    (x, y) => ({ kind: 'grass', size: 2, poly: blob(x, y, 2.2, 1.6) }),
+    (x, y) => ({ kind: 'crates', size: 1, poly: rect(x - 1, y - 1, 2, 2) }),
+  ]
+  const rot = (p: Pt): Pt => ({ x: w - p.x, y: h - p.y })
+  const all: Terrain[] = []
+  const fits = (poly: Pt[]) =>
+    poly.every((p) => p.x >= 1 && p.x <= w - 1 && p.y >= 6 && p.y <= h - 6) &&
+    markers.every((m) => polyDist(m, poly) > 3) &&
+    all.every((t) => t.poly.every((p) => polyDist(p, poly) > 2) && poly.every((p) => polyDist(p, t.poly) > 2))
+  // 판이 작으면 지형도 적게
+  const count = Math.max(2, Math.min(shapes.length, Math.floor((w * h) / 300)))
+  shapes.slice(0, count).forEach((make, i) => {
+    for (let k = 0; k < 60; k++) {
+      // B 쪽 절반 (위쪽)에 놓고 180° 돌린 짝을 만든다
+      const t = make(2 + rnd() * (w - 4), 6 + rnd() * (h / 2 - 6))
+      const twin = t.poly.map(rot)
+      if (!fits(t.poly)) continue
+      all.push({ ...t, id: `t${i}a` })
+      if (!fits(twin)) {
+        all.pop()
+        continue
+      }
+      all.push({ ...t, id: `t${i}b`, poly: twin })
+      break
+    }
+  })
+  return all
+}

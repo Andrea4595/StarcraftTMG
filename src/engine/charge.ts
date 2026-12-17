@@ -7,6 +7,7 @@
 import { alive, CONTACT, ENGAGE, isFlying } from './geometry'
 import { baseDist, extent, isRound, maxTravel } from './shape'
 import type { Game, Model, Unit } from './types'
+import { overlapsTerrain } from './terrain'
 
 /** 경로 격자 간격(인치) */
 const STEP = 0.2
@@ -48,9 +49,10 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
     const { ex, ey } = extent(m, base)
     return m.x - ex >= -EPS && m.x + ex <= w + EPS && m.y - ey >= -EPS && m.y + ey <= h + EPS
   }
-  const clear = (m: Model) => onBoard(m) && block.every((o) => o.models.every((n) => baseDist(m, base, n, o.base) >= -CONTACT / 2))
+  // 지상 유닛은 지나갈 수 없는 지형을 돌아간다 (공중은 끝 자리만)
+  const clear = (m: Model) => onBoard(m) && (isFlying(unit) || !overlapsTerrain(game, unit, m)) && block.every((o) => o.models.every((n) => baseDist(m, base, n, o.base) >= -CONTACT / 2))
   const targetGap = (m: Model) => Math.min(...target.models.map((n) => baseDist(m, base, n, target.base)))
-  const legalEnd = (m: Model) => clear(m) && nonTargets.every((o) => o.models.every((n) => baseDist(m, base, n, o.base) >= ENGAGE))
+  const legalEnd = (m: Model) => clear(m) && !overlapsTerrain(game, unit, m) && nonTargets.every((o) => o.models.every((n) => baseDist(m, base, n, o.base) >= ENGAGE))
 
   // 1) 격자 위 최단 경로 (대표 모형 방향은 그대로)
   const R = Math.ceil(maxDist / STEP) + 1

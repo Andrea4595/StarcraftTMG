@@ -1,3 +1,4 @@
+import type { Terrain } from './terrain'
 import type { Base } from './shape'
 import type { TemplateShape } from './template'
 /**
@@ -135,6 +136,8 @@ export interface GameConfig {
   /** id: 임무 카드 id (승점 자동 계산에 쓴다) */
   mission: { id?: string; name: Rule; side: MissionSide }
   players: Record<Side, Player>
+  /** 지형 (7장). 없으면 빈 판 */
+  terrain?: Terrain[]
 }
 
 export interface LogEntry {

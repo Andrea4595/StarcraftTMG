@@ -6,6 +6,15 @@ import { bakePassives, controlSupply, freeSupply, isStructure, neverEngaged, rem
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
+import { pathClear, pathLength, removeTerrain, trampledGrass } from './terrain'
+
+/** 대표 모형이 실제로 움직이는 거리: 지나갈 수 없는 지형이 가로막으면 돌아가는 길 (4.6) */
+export function travel(game: Game, unit: Unit, from: Model, to: Model): number {
+  const straight = maxTravel(from, to, unit.base)
+  if (pathClear(game, unit, from, to)) return straight
+  const center = Math.hypot(to.x - from.x, to.y - from.y)
+  return pathLength(game, unit, from, to, speedOf(unit, game) + 1) + (straight - center)
+}
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -308,7 +317,7 @@ export function checkMove(game: Game, unit: Unit, models: Model[]): PlacementChe
   if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
   if (isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
   const lead = unit.models[0]
-  if (maxTravel(lead, models[0], unit.base) > speedOf(unit, game) + 1e-6)
+  if (travel(game, unit, lead, models[0]) > speedOf(unit, game) + 1e-6)
     return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
   if (forceFieldBlocks(game, unit, lead, models[0])) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
   return checkPlacement(game, unit, models)
@@ -328,7 +337,7 @@ export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind, 
     if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
     if (kind === 'move' && isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
     const from = unit.models[0]
-    if (maxTravel(from, lead, unit.base) > speed + 1e-6)
+    if (travel(game, unit, from, lead) > speed + 1e-6)
       return { ok: false, ko: `속도 ${speed}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speed}″.` }
     if (forceFieldBlocks(game, unit, from, lead)) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
   }
@@ -342,7 +351,9 @@ export function placeUnit(game: Game, uid: string, models: Model[]): Game {
     const o = u.models.find((x) => x.id === m.id)
     return !o || Math.hypot(o.x - m.x, o.y - m.y) > 1e-6
   })
-  const g0 = u.onField && moved ? crushForceFields(game, u, u.models[0], models[0]) : game
+  const g00 = u.onField && moved ? crushForceFields(game, u, u.models[0], models[0]) : game
+  // 풀숲은 지나가거나 위에 끝나면 없어진다
+  const g0 = moved ? removeTerrain(g00, trampledGrass(g00, u, u.onField ? u.models[0] : null, models)) : g00
   const g = updateUnit(g0, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
   // 잠복한 유닛은 움직이면 잠복이 풀린다 (굴착 발톱: 교전 중이 아닐 때 이동·질주로는 안 풀림)
   const g2 = moved && u.onField ? creepRemoval(g, uid) : g
@@ -498,7 +509,7 @@ export function weaponCanTarget(weapon: WeaponProfile, target: Unit): boolean {
 export function checkDisengage(game: Game, unit: Unit, models: Model[]): PlacementCheck {
   if (!isEngaged(game, unit)) return { ok: false, ko: '교전 중이 아니에요.', en: 'Not Engaged.' }
   const lead = unit.models[0]
-  if (maxTravel(lead, models[0], unit.base) > speedOf(unit, game) + 1e-6)
+  if (travel(game, unit, lead, models[0]) > speedOf(unit, game) + 1e-6)
     return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
   if (forceFieldBlocks(game, unit, lead, models[0])) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
   return checkPlacement(game, unit, models)
