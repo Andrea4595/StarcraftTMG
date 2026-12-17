@@ -33,6 +33,7 @@ import {
   applyReaction,
   reactionOptions,
   updateUnit,
+  setBurrowed,
   type Game,
   type GameConfig,
 } from '.'
@@ -90,6 +91,22 @@ describe('저그 능력', () => {
     expect(speedOf(getUnit(g2, 'B-Queen'), g2)).toBe(before + 2)
     // 테란 유닛은 점막 위가 아니다
     expect(onCreep(g2, getUnit(g2, 'A-Marine'))).toBe(false)
+  })
+
+  it('AI 잠복: 위협받고 마커에 필요 없으면 숨고, 마커 위에서는 숨지 않는다', () => {
+    let g = game()
+    // 마커에서 먼 곳, 마린 14″ 안 (사격 대상 12″ 밖)
+    g = placeUnit(g, 'B-Roach', formation(getUnit(g, 'B-Roach'), 22, 4, g.config.board))
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 22, 19.5, g.config.board))
+    const away = opt(g, 'B-Roach', 'Burrow')!.weight
+    // 마커 위
+    g = placeUnit(g, 'B-Roach', formation(getUnit(g, 'B-Roach'), 12, 11, g.config.board))
+    const onMarker = opt(g, 'B-Roach', 'Burrow')!.weight
+    expect(away).toBeGreaterThan(1)
+    expect(onMarker).toBeLessThan(0.1)
+    // 숨은 채 마커 위면 공세 단계에 나와서 점령
+    g = setBurrowed(g, 'B-Roach', true)
+    expect(opt({ ...g, phase: 'assault' }, 'B-Roach', 'Burrow')!.weight).toBeGreaterThanOrEqual(2)
   })
 
   it('잠복: 은신·크기 0·마커 점령 불가·사격 불가, 굴착 발톱이면 이동해도 유지, 재생력으로 치유(2)', () => {

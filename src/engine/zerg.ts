@@ -8,9 +8,10 @@ import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
-import { addLog, availableSupply, getUnit, squadTierIndex, updateUnit } from './game'
+import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, updateUnit, weaponsFor } from './game'
+import { markerLive } from './missions'
 import { alive, autoPlaceRest, baseDist, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
-import { resolveHits, applyDirectDamage } from './attack'
+import { resolveHits, applyDirectDamage, maxRange } from './attack'
 import { coverage } from './template'
 import {
   addBoost,
@@ -375,19 +376,44 @@ const fodderValue = (u: Unit) => (u.card.stat.hp + (u.card.stat.shld ?? 0)) / Ma
 
 const flagSelf = (u: Unit, f: string, summary: Rule, weight: number) => ({ summary, weight, apply: (g0: Game) => addFlag(g0, u.uid, f) })
 
+/** 다음 행동 때 이 유닛을 노릴 수 있을 것 같은 적 수 (속도 + 사거리, 근접은 속도 + 6) */
+function threatCount(g: Game, u: Unit): number {
+  return enemies(g, u).filter((e) => {
+    const ranged = Math.max(0, ...weaponsFor(e, 'Assault').filter((w) => w.stat.rng !== 'E').map(maxRange))
+    const melee = weaponsFor(e, 'Combat').length && hasTag(e, 'Ground') ? 6 : 0
+    return unitDist(u, e) <= speedOf(e, g) + Math.max(ranged, melee) + 1e-6
+  }).length
+}
+
+/** 지금 사거리 안에 쏠 적이 있는지 */
+const canShootNow = (g: Game, u: Unit) => weaponsFor(u, 'Assault').some((w) => w.stat.rng !== 'E' && enemies(g, u).some((e) => unitDist(u, e) <= maxRange(w) + 1e-6))
+
 export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
+  // 잠복은 생존용 (사용자와 정함, 2026-12-17): 위협받고 마커 점령에 필요 없을 때 숨는다.
+  // 잠복하면 마커를 점령·경합할 수 없으니 (8.9.1) 마커 위에서는 숨지 않고, 숨은 채 마커에 있으면 공세 단계에 나와서 점령한다.
   Burrow: (g, u) => {
     if (!canBurrow(u) || isEngaged(g, u)) return []
     const b = isBurrowed(u)
-    const shootable = enemies(g, u).some((e) => within(u, e, 12))
+    const shootable = canShootNow(g, u)
+    const onMarker = g.config.markers.some((mk) => markerLive(g, mk.n) && u.models.some((m) => baseDist(m, u.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
+    const threat = threatCount(g, u)
+    const regen = hasAbility(u, 'Regeneration') && u.damage > 0 ? 1 : 0
+    // 다친 유닛일수록 숨을 이유가 크다
+    const hurt = u.damage > 0 ? 0.5 : 0
+    if (b)
+      return [
+        {
+          summary: { ko: '잠복 해제', en: 'Unburrow' },
+          weight: g.phase === 'assault' ? (onMarker ? 2 : 0) + (shootable ? 1.5 : 0) + (!onMarker && !shootable ? 0.05 : 0) : g.phase === 'movement' ? (threat ? 0.05 : 0.3) : 0.1,
+          apply: (g0: Game) => setBurrowed(g0, u.uid, false),
+        },
+      ]
     return [
-      b
-        ? { summary: { ko: '잠복 해제', en: 'Unburrow' }, weight: g.phase === 'assault' && shootable ? 1.5 : g.phase === 'movement' ? 0.3 : 0.1, apply: (g0: Game) => setBurrowed(g0, u.uid, false) }
-        : {
-            summary: { ko: '잠복 (은신, 크기 0, 마커 점령 불가, 이동·질주·이탈·위치 사수만)', en: 'Burrow (HIDDEN, Size 0, no marker control; Move/Run/Disengage/Hold only)' },
-            weight: (hasAbility(u, 'Regeneration') && u.damage > 0 ? 1 : 0) + (threatNear(g, u, 14) && !shootable ? 0.4 : 0.05),
-            apply: (g0: Game) => setBurrowed(g0, u.uid, true),
-          },
+      {
+        summary: { ko: '잠복 (은신, 크기 0, 마커 점령 불가, 이동·질주·이탈·위치 사수만)', en: 'Burrow (HIDDEN, Size 0, no marker control; Move/Run/Disengage/Hold only)' },
+        weight: onMarker ? 0.02 : threat ? regen + hurt + (shootable ? 0.5 : 1.5) + 0.3 * Math.min(3, threat - 1) : 0.02,
+        apply: (g0: Game) => setBurrowed(g0, u.uid, true),
+      },
     ]
   },
   'Metabolic Boost': (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Metabolic Boost', { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, 1.3)] : []),
