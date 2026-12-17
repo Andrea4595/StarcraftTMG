@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
+import { bileLauncher } from '../data/zerg/units/bileLauncher'
 import { roach } from '../data/zerg/units/roach'
 import { queen } from '../data/zerg/units/queen'
 import { ravager } from '../data/zerg/units/ravager'
@@ -214,5 +215,24 @@ describe('저그 전개', () => {
       expect(getUnit(g, 'B-Zagara').flags?.some((f) => f.startsWith('gate:'))).toBe(true)
       expect(gateLeft(getUnit(g, 'B-Zagara'))).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('부패주둥이 폭격', () => {
+  it('적이 들어올 수 있는 마커에 담즙 폭탄을 놓는 후보가 있고, 놓은 라운드가 적힌다', () => {
+    let g = newGame(config, [
+      { side: 'A', card: marine, models: 5 },
+      { side: 'B', card: bileLauncher, models: 1 },
+    ], { B: [zergSwarm, hatchery, lair, hive] })
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 12, 20, g.config.board))
+    g = placeUnit(g, 'B-Bile Launcher', formation(getUnit(g, 'B-Bile Launcher'), 12, 2, g.config.board))
+    g = { ...g, phase: 'movement', turn: 'B' }
+    const opts = activeOptions(g, 'B-Bile Launcher').filter((o) => o.ability.id === 'Bombard')
+    const deny = opts.find((o) => /marker 5/.test(o.summary.en))
+    expect(deny).toBeTruthy()
+    g = applyActive(g, deny!)
+    const t = g.tokens!.find((x) => x.kind === 'bileBomb')!
+    expect(t.round).toBe(g.round)
+    expect(Math.hypot(t.x - 12, t.y - 12)).toBeLessThan(1)
   })
 })

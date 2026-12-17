@@ -3,9 +3,12 @@
  * 막은 쪽 점수로 친다. 반사실로 잰다: 막는 것을 판에서 치운 상태(g')에서는 되는데, 지금(g)은 안 되는 행동.
  * - 돌격: g에서는 돌격할 수 없는데 g'에서는 되는 적 → 붙었으면 기대되던 근접 피해 × 닿을 확률 (원거리 위주 유닛은 ×0.1)
  * - 마커: g에서는 이번 이동으로 마커 점령 거리에 못 들어가는데 g'에서는 들어가는 경우 → 승점 0.5
+ * - 담즙 폭탄(이번 라운드에 놓인 것): 위협 때문에 AI가 고르는 이동이 마커에 안 들어가게 됐으면 승점 0.5
  * 적이 행동할 차례(이동·공세 단계에서 그 유닛을 고를 때)마다 보고, 같은 라운드·같은 막는 것·같은 유닛·같은 대상은 한 번만 센다.
  */
 import {
+  aiOptions,
+  type AiPlan,
   CONTROL_RANGE,
   MARKER_R,
   alive,
@@ -34,6 +37,8 @@ export interface Blocker {
   owner: string
   /** 막는 것의 자리 (역장 여러 개면 각각) */
   points: { x: number; y: number }[]
+  /** 길을 막는 게 아니라 위협으로 꺼리게 만드는 것 (담즙 폭탄): AI가 고를 이동을 비교한다 */
+  deter?: boolean
   /** 이 막는 것을 치운 판 */
   without: (g: Game) => Game
 }
@@ -62,6 +67,11 @@ export function blockersAgainst(g: Game, side: Side): Blocker[] {
       points: ts,
       without: (h) => ({ ...h, tokens: (h.tokens ?? []).filter((t) => !(t.kind === 'forceField' && t.owner === owner)) }),
     })
+  // 담즙 폭탄 (이번 라운드에 놓인 것): 그 3″ 안은 사거리·시야 없이 맞으니 들어오기를 꺼린다 (deter)
+  for (const t of g.tokens ?? []) {
+    if (t.kind !== 'bileBomb' || t.side === side || !t.owner || t.round !== g.round) continue
+    out.push({ key: `bile:${t.owner}`, owner: t.owner, points: [t], deter: true, without: (h) => ({ ...h, tokens: (h.tokens ?? []).filter((x) => !(x.kind === 'bileBomb' && x.owner === t.owner)) }) })
+  }
   for (const u of g.units) {
     if (u.side === side || !u.onField || !alive(u) || !isStructure(u)) continue
     const c = u.models[0]
@@ -112,6 +122,19 @@ export function findBlocks(g: Game, uid: string): BlockFound[] {
     // 이 유닛 근처에 있는 것만 본다
     if (!u.models.some((m) => b.points.some((p) => Math.hypot(m.x - p.x, m.y - p.y) <= reach + 3))) continue
     const g2 = b.without(g)
+    if (b.deter) {
+      if (g.phase !== 'movement') continue
+      // 가장 쳐주는 이동이 마커 점령 거리에 들어가는지: 위협이 없었다면 들어갔을 마커
+      const best = (h: Game) => aiOptions(h, u.side, uid).filter((o) => o.plan.kind === 'move').sort((a, c) => c.weight - a.weight)[0]
+      const into = (h: Game) => {
+        const o = best(h)
+        const models = o ? (o.plan as Extract<AiPlan, { kind: 'move' }>).models : u.models
+        return new Set(h.config.markers.filter((mk) => markerLive(h, mk.n) && models.some((m) => Math.hypot(mk.x - m.x, mk.y - m.y) - baseRadius(u.card) - MARKER_R <= CONTROL_RANGE)).map((mk) => mk.n))
+      }
+      const now = into(g)
+      for (const n of into(g2)) if (!now.has(n)) out.push({ blocker: b, unit: uid, kind: 'marker', target: `marker:${n}`, hp: 0, vp: 0.5 })
+      continue
+    }
     if (melee) {
       for (const e of enemies) {
         const c = e.models[0]

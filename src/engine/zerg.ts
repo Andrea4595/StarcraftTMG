@@ -164,7 +164,7 @@ export function zergWeapon(game: Game, att: Unit, tgt: Unit | null, w: WeaponPro
 }
 
 export function bileBombFor(game: Game, att: Unit, tgt: Unit): Token | undefined {
-  return (game.tokens ?? []).find((t) => t.kind === 'bileBomb' && t.owner === att.uid && tokenDist(tgt, t) <= 3 + 1e-6)
+  return (game.tokens ?? []).find((t) => t.kind === 'bileBomb' && t.owner === att.uid && (t.round === undefined || t.round === game.round) && tokenDist(tgt, t) <= 3 + 1e-6)
 }
 
 /* ───────── 방어·회피 ───────── */
@@ -646,20 +646,41 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         },
       }))
   },
-  Bombard: (g, u) =>
-    enemies(g, u)
-      .filter((e) => !isFlying(e) && u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 24 + 3)))
-      .map((e) => {
-        const spot = spotNear(g, e.models[0], (p) => tokenDist(u, p) <= 24 + 1e-6 && tokenDist(e, p) <= 3, 4)
-        return { e, spot }
-      })
-      .filter((x) => x.spot)
-      .map(({ e, spot }) => ({
+  // 폭격 (사용자와 정함, 2026-12-17): 사거리 밖 적을 때리는 것 말고도, 적이 들어오려는 마커 위에 놓아 진입을 막고
+  // (그 3″ 안은 이번 라운드에 사거리·시야 없이 맞는다), 쏘고 나면 그 자리에 점막 종양이 생기니 아군 저그 길목이면 더 쳐준다.
+  Bombard: (g, u) => {
+    const set = (at: Pt) => (g0: Game) =>
+      addToken({ ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'bileBomb' && t.owner === u.uid)) }, { kind: 'bileBomb', side: u.side, x: at.x, y: at.y, owner: u.uid, round: g0.round })
+    const reach = (p: Pt) => tokenDist(u, p) <= 24 + 1e-6
+    // 점막이 없는 아군 지상 저그가 6″ 안에 몇이나 (쏜 뒤 생길 점막 종양의 쓸모)
+    const creepUse = (p: Pt) => friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Ground') && !onCreep(g, f) && f.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= 6)).length
+    const out: ReturnType<ActiveHandler> = []
+    for (const e of enemies(g, u)) {
+      if (isFlying(e) || !u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 24 + 3))) continue
+      const spot = spotNear(g, e.models[0], (p) => reach(p) && tokenDist(e, p) <= 3, 4)
+      if (!spot) continue
+      out.push({
         target: e.uid,
         summary: { ko: `${e.card.name.ko} 옆에 담즙 폭탄 토큰 (그 3″ 안은 사거리·은신 무시)`, en: `Bile Bomb token by ${e.card.name.en} (Range and HIDDEN ignored within 3″)` },
-        weight: within(u, e, 12) ? 0.3 : 1.3,
-        apply: (g0: Game) => addToken({ ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'bileBomb' && t.owner === u.uid)) }, { kind: 'bileBomb', side: u.side, x: spot!.x, y: spot!.y, owner: u.uid }),
-      })),
+        weight: (within(u, e, 12) ? 0.3 : 1.3) + 0.3 * Math.min(3, creepUse(spot)),
+        apply: set(spot),
+      })
+    }
+    // 마커 막기: 이번 라운드에 그 마커로 들어올 수 있는 적이 있으면
+    for (const mk of g.config.markers) {
+      if (!markerLive(g, mk.n)) continue
+      const comers = enemies(g, u).filter((e) => !isFlying(e) && e.models.some((m) => Math.hypot(m.x - mk.x, m.y - mk.y) <= speedOf(e, g) + CONTROL_RANGE + 2)).length
+      if (!comers) continue
+      const spot = spotNear(g, mk, reach, 2)
+      if (!spot) continue
+      out.push({
+        summary: { ko: `${mk.n}번 마커에 담즙 폭탄 토큰 (들어오는 적을 사거리·시야 없이 노림)`, en: `Bile Bomb token on marker ${mk.n} (deny: enemies entering can be shot regardless of Range/LoS)` },
+        weight: 0.6 + 0.4 * Math.min(3, comers) + (g.markerControl[mk.n] === u.side ? 0.4 : 0) + 0.2 * Math.min(3, creepUse(spot)),
+        apply: set(spot),
+      })
+    }
+    return out
+  },
   'Coordinated Strike': (g, u, a) => {
     const w = u.card.abilities.find((x): x is WeaponProfile => x.kind === 'weapon' && x.id === 'Shock Cannon')
     if (!w || typeof w.stat.rng !== 'number') return []
