@@ -307,11 +307,13 @@ describe('프로토스 미뤄 둔 능력', () => {
       { side: 'A', card: marine, models: 2 },
       { side: 'B', card: zergling, models: 2 },
     ], [], { A: [terranArmedForces] })
-    g = { ...g, phase: 'movement', passed: [] }
+    g = { ...g, phase: 'movement', passed: [], firstPlayer: 'B', turn: 'B' }
     const o = reactionOptions(g, 'A', { kind: 'roundStart' }).find((x) => x.ability.id === 'Terran Tenacity')
     expect(o).toBeTruthy()
     const g2 = applyReaction(g, o!)
     expect(g2.firstClaim).toBe('A')
+    expect(g2.firstPlayer).toBe('A')
+    expect(g2.turn).toBe('A')
     expect(reactionOptions({ ...g2, cards: g.cards }, 'A', { kind: 'roundStart' }).some((x) => x.ability.id === 'Terran Tenacity')).toBe(false)
   })
 })

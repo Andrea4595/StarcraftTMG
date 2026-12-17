@@ -854,7 +854,8 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   if (!passive) g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
   if (/Once per Game/i.test(opt.ability.rule.en)) g = { ...g, onceUsed: [...(g.onceUsed ?? []), `${opt.side}:${opt.ability.id}`] }
   const e = opt.effect
-  if (e.firstClaim) g = { ...g, firstClaim: e.firstClaim }
+  // 테란의 끈기: 선공 마커를 바로 가져온다. 아직 아무도 활성화하지 않았으면 이 단계도 먼저 활성화한다
+  if (e.firstClaim) g = { ...g, firstClaim: e.firstClaim, firstPlayer: e.firstClaim, ...(g.units.some((u) => u.activated) ? {} : { turn: e.firstClaim }) }
   if (e.addMod) {
     const u = getUnit(g, e.addMod.unit)
     g = updateUnit(g, u.uid, { mods: [...(u.mods ?? []).filter((m) => m.name.en !== e.addMod!.mod.name.en), e.addMod.mod] })

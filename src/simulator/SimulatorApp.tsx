@@ -992,22 +992,22 @@ export function SimulatorApp() {
         }
       />
     ))
-    const AB_PHASE: Record<string, [string, string]> = { Movement: ['이동', 'Movement'], Assault: ['공세', 'Assault'], Combat: ['전투', 'Combat'] }
-    const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid).map((b) => (
+    const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid)
+      // 다른 단계에 쓰는 능력은 아예 보이지 않는다 (사용자 요청)
+      .filter((b) => b.why !== 'phase')
+      .map((b) => (
       <Choice
         key={`blocked:${b.ability.id}`}
         tone="ability"
         label={localize(b.ability.name)}
         sub={
-          b.why === 'phase'
-            ? t(`${AB_PHASE[b.ability.phase]?.[0] ?? ''} 단계에만 써요`, `${AB_PHASE[b.ability.phase]?.[1] ?? ''} phase only`)
-            : b.why === 'used'
-              ? t('이번 라운드에 이미 썼어요', 'Already used this round')
-              : b.why === 'cost'
-                ? t('자원이 모자라요', 'Not enough resources')
-                : b.why === 'noCharge'
-                  ? t('이번에는 돌격할 수 없어요', 'This unit cannot Charge now')
-                  : t('지금은 조건이 맞지 않아요', 'Conditions not met now')
+          b.why === 'used'
+            ? t('이번 라운드에 이미 썼어요', 'Already used this round')
+            : b.why === 'cost'
+              ? t('자원이 모자라요', 'Not enough resources')
+              : b.why === 'noCharge'
+                ? t('이번에는 돌격할 수 없어요', 'This unit cannot Charge now')
+                : t('지금은 조건이 맞지 않아요', 'Conditions not met now')
         }
         cost={b.cost ? `${b.cost} ${resAbbr(sel.side)}` : t('무료', 'Free')}
         onHover={(on) => setHoverRange(on ? abilityRange(b.ability) : null)}

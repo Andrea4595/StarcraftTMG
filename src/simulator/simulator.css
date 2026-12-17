@@ -224,25 +224,29 @@
   fill: #713f12;
 }
 
-/* 마커 친화도 색 (9.2.1) */
+/* 마커 친화도 색 (9.2.1): 적색 = B, 청색 = A. 플레이어 색(종족 색)을 따른다. 중립은 어느 종족 색과도 겹치지 않게 회색 */
 .sim-marker-neutral {
-  fill: #facc15;
-  stroke: #a16207;
+  fill: #e5e7eb;
+  stroke: #6b7280;
 }
 
 .sim-marker-red {
-  fill: #ef4444;
-  stroke: #991b1b;
+  fill: var(--sim-B, #ef4444);
+  stroke: color-mix(in srgb, var(--sim-B, #ef4444) 55%, #000);
 }
 
 .sim-marker-blue {
-  fill: #3b82f6;
-  stroke: #1e40af;
+  fill: var(--sim-A, #3b82f6);
+  stroke: color-mix(in srgb, var(--sim-A, #3b82f6) 55%, #000);
+}
+
+.sim-marker-label-neutral {
+  fill: #374151;
 }
 
 .sim-marker-label-red,
 .sim-marker-label-blue {
-  fill: #fff;
+  fill: #111827;
 }
 
 .sim-unit {
@@ -1004,8 +1008,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #facc15;
-  color: #713f12;
+  background: #e5e7eb;
+  color: #374151;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -1014,13 +1018,13 @@
 }
 
 .sim-marker-chip-red {
-  background: #ef4444;
-  color: #fff;
+  background: var(--sim-B, #ef4444);
+  color: #111827;
 }
 
 .sim-marker-chip-blue {
-  background: #3b82f6;
-  color: #fff;
+  background: var(--sim-A, #3b82f6);
+  color: #111827;
 }
 
 .sim-marker-after {
