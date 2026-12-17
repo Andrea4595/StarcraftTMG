@@ -55,3 +55,8 @@
   border-radius: 50%;
   background: var(--pane-color, var(--accent, #e0a030));
 }
+
+/* 메모가 비어 있을 때 입력칸 대신 두는 버튼 */
+.roster-memo-add-btn {
+  white-space: nowrap;
+}

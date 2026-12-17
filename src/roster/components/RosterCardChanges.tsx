@@ -64,7 +64,7 @@ export function RosterCardChanges({
           `앱 업데이트로 이 로스터의 카드 ${changes.length}장 내용이 바뀌었어요.`,
           `An app update changed ${changes.length} card${changes.length > 1 ? 's' : ''} in this roster.`,
         ),
-        <span>
+        <span key="cards">
           {changes.map((c, i) => (
             <span key={c.target.card.id}>
               {i > 0 && ' · '}

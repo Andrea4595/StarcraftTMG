@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { RaceData, Roster, Rule } from '../../types'
 import { findUnit, groupedTacticalCards, sortedUnitEntries, unitEntryMineralCost } from '../rosterCalc'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
@@ -67,7 +67,8 @@ export function gasGaugeSegments(race: RaceData, roster: Roster, localize: (rule
 
 /**
  * 예산(미네랄/가스) 게이지. 가로로 긴 막대가 예산 전체이고, 항목마다 비용만큼의 폭을 차지하는 칸이
- * 이름과 함께 채워진다. 칸이 좁아 이름이 안 들어가면 말줄임되고, 마우스를 올리면 이름/비용이 뜬다.
+ * 이름과 함께 채워진다. 칸이 좁아 이름이 다 안 들어가면 잘린 글자 대신 색 칸만 남기고, 칸을 누르면 그 위에
+ * 말풍선으로 이름과 비용을 보여 준다 (다시 누르거나 다른 곳을 누르면 닫힌다).
  * 예산을 넘기면 막대 전체를 합계 기준으로 줄여 그리고, 예산 위치에 세로선을 긋고 빨갛게 표시한다.
  */
 export function BudgetGauge({
@@ -87,6 +88,51 @@ export function BudgetGauge({
   const sum = (parts: number[]) => parts.reduce((a, b) => a + b, 0)
   const scale = Math.max(cap, total, 1)
   const color = kind === 'mineral' ? MINERAL_COLOR : GAS_COLOR
+
+  // 이름이 칸에 다 안 들어가는 칸: 글자를 숨긴다 (visibility로 숨겨서 폭이 넓어지면 다시 잴 수 있다)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [cut, setCut] = useState<string[]>([])
+  const layoutKey = segments.map((s) => `${s.key}:${sum(s.parts)}`).join(',') + `|${scale}`
+  useLayoutEffect(() => {
+    const track = trackRef.current
+    if (!track) return
+    const measure = () => {
+      const next: string[] = []
+      track.querySelectorAll<HTMLElement>('[data-segment-key]').forEach((seg) => {
+        const label = seg.querySelector<HTMLElement>('.budget-gauge-segment-label')
+        if (label && label.scrollWidth > label.clientWidth + 1) next.push(seg.dataset.segmentKey!)
+      })
+      setCut((prev) => (prev.join('\n') === next.join('\n') ? prev : next))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(track)
+    return () => ro.disconnect()
+  }, [layoutKey])
+
+  // 누른 칸의 말풍선. 바깥을 누르면 닫힌다
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (openKey === null) return
+    const onDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpenKey(null)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [openKey])
+
+  // 말풍선 위치: 칸 가운데가 막대에서 몇 %인지. 말풍선도 그 비율만큼 왼쪽으로 당겨서 양 끝에서도 화면 밖으로 안 나간다
+  let before = 0
+  const centers = new Map<string, number>()
+  for (const s of segments) {
+    centers.set(s.key, ((before + sum(s.parts) / 2) / scale) * 100)
+    before += sum(s.parts)
+  }
+  const open = segments.find((s) => s.key === openKey)
+  const openPct = open ? Math.min(100, Math.max(0, centers.get(open.key) ?? 50)) : 0
+
   return (
     <div className={`budget-gauge ${over ? 'budget-gauge-over' : ''}`} style={{ '--gauge-color': color } as CSSProperties}>
       <div className="budget-gauge-head">
@@ -95,25 +141,48 @@ export function BudgetGauge({
           {total} <span className="budget-gauge-cap">/ {cap}</span>
         </span>
       </div>
-      <div className="budget-gauge-track">
-        {segments.map((s) => {
-          const label = segmentLabel(s)
-          return (
-            <div
-              key={s.key}
-              className="budget-gauge-segment"
-              style={{ flexGrow: sum(s.parts), background: mutedColor(s.color) }}
-              title={`${label} · ${sum(s.parts)}`}
-            >
-              {s.parts.length > 1 &&
-                s.parts.map((value, i) => <div key={i} className="budget-gauge-part" style={{ flexGrow: value }} />)}
-              <span className="budget-gauge-segment-label">{label}</span>
-            </div>
-          )
-        })}
-        {/* 남은 예산만큼 비워 두는 투명 칸. 칸 사이 간격이 있어도 비율이 어긋나지 않도록 폭을 flex-grow 비율로 나눈다 */}
-        {scale > total && <div className="budget-gauge-rest" style={{ flexGrow: scale - total }} />}
-        {over && <div className="budget-gauge-cap-line" style={{ left: `${(cap / scale) * 100}%` }} />}
+      <div className="budget-gauge-track-wrap" ref={wrapRef}>
+        {open && (
+          <div
+            className="budget-gauge-bubble"
+            role="status"
+            style={{ left: `${openPct}%`, '--bubble-pct': `${openPct}%` } as CSSProperties}
+          >
+            <span className="budget-gauge-bubble-name">{segmentLabel(open)}</span>
+            <span className="budget-gauge-bubble-cost">{sum(open.parts)}</span>
+          </div>
+        )}
+        <div className="budget-gauge-track" ref={trackRef}>
+          {segments.map((s) => {
+            const label = segmentLabel(s)
+            return (
+              <div
+                key={s.key}
+                data-segment-key={s.key}
+                className={`budget-gauge-segment ${cut.includes(s.key) ? 'budget-gauge-segment-cut' : ''} ${
+                  openKey === s.key ? 'budget-gauge-segment-open' : ''
+                }`}
+                style={{ flexGrow: sum(s.parts), background: mutedColor(s.color) }}
+                role="button"
+                tabIndex={0}
+                aria-label={`${label} · ${sum(s.parts)}`}
+                onClick={() => setOpenKey((k) => (k === s.key ? null : s.key))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setOpenKey((k) => (k === s.key ? null : s.key))
+                  }
+                }}
+              >
+                {s.parts.length > 1 && s.parts.map((value, i) => <div key={i} className="budget-gauge-part" style={{ flexGrow: value }} />)}
+                <span className="budget-gauge-segment-label">{label}</span>
+              </div>
+            )
+          })}
+          {/* 남은 예산만큼 비워 두는 투명 칸. 칸 사이 간격이 있어도 비율이 어긋나지 않도록 폭을 flex-grow 비율로 나눈다 */}
+          {scale > total && <div className="budget-gauge-rest" style={{ flexGrow: scale - total }} />}
+          {over && <div className="budget-gauge-cap-line" style={{ left: `${(cap / scale) * 100}%` }} />}
+        </div>
       </div>
     </div>
   )
