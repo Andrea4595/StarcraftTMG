@@ -27,6 +27,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { ko: '로스터의 유닛 카드: 이름 왼쪽 돋보기(또는 이름)를 누르면 유닛 상세, 비용은 오른쪽 ✕ 옆으로 (아래 \'유닛 상세\' 줄은 뺌)', en: "Unit cards: tap the magnifier (or the name) for unit details; cost moved right next to ✕ (the 'Unit details' row is gone)" },
       { ko: '유닛 상세 창과 게임 중 유닛 창: 겹치던 이름과 상자 한 겹을 빼서 더 넓게', en: 'Unit detail and in-game unit windows: dropped the repeated name and one box layer for more room' },
       { ko: '광물·가스 게이지: 칸을 누르면 말풍선으로 이름과 비용', en: 'Mineral/Gas gauges: tap a block to see its name and cost in a bubble' },
+      { ko: '간소화 로스터와 시뮬레이터 시작 화면의 업그레이드를 낮은 녹색 버블로', en: 'Upgrades in the simple roster and the simulator start screen are now slim green bubbles' },
       { ko: '빈 메모는 \'+ 메모\' 버튼으로 접고, 게임 화면의 \'전체 갱신\'은 소모한 카드가 있을 때만', en: "Empty notes fold into a '+ Note' button, and 'Refresh all' shows only when cards are spent" },
       { ko: '라운드·승점 창의 고정 안내문을 줄이고, 다음 라운드·보급품 한도 초과·특수 승리 조건 충족 때 알림으로 알려 줌', en: 'Fewer fixed hints in the Round & VP window; notices pop up on next round, going over the Supply Limit, or meeting the special winning condition' },
     ],

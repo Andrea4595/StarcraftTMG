@@ -2616,16 +2616,32 @@ button.roster-slot-pill:hover {
 .roster-export-simple-upgrades-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
+  margin-top: -2px;
   padding-left: 48px;
 }
 
+/* 고른 업그레이드: 녹색으로 채운 낮은 버블에 검은 글씨. 간소화 시트는 늘 어두운 배경이라 다크 값이 기본이고,
+   라이트 모드에서는 밝은 화면과 어울리게 조금 짙은 녹색을 쓴다 */
 .roster-export-upgrade-chip {
-  border: 1px solid #4ade80;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 10px;
-  color: #4ade80;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #4ade80;
+  color: #06180d;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: light) {
+  .roster-export-upgrade-chip {
+    background: #22c55e;
+    color: #04130a;
+  }
 }
 
 /* 로스터 공유 링크 모달 */
