@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BattleTrace, TraceUnit } from './trace'
-import { buildReport } from './report'
+import { buildReport, cardUsage } from './report'
 
 const unit = (uid: string, side: 'A' | 'B', cost: number, actives: string[] = []): TraceUnit => ({
   uid, side, cardId: uid.slice(2), name: { ko: uid.slice(2), en: uid.slice(2) }, models: 4, cost, supply: 1, actives, weapons: ['gun'],
@@ -56,5 +56,21 @@ describe('기여도', () => {
     expect(mid.games[0].markerVP).toBe(1)
     expect(mid.parts.marker).toBeGreaterThan(0)
     expect(lazy.parts.support).toBeCloseTo(200 * 2 / (4 * 1))
+  })
+})
+
+describe('전술 카드 활용', () => {
+  it('라운드 끝에 자원을 많이 남기는 종족을 AI 운용 문제로 적는다', () => {
+    const traces = Array.from({ length: 6 }, (_, i) => ({
+      ...game(i),
+      cardRounds: [
+        { round: 1, side: 'A' as const, total: 6, unused: 4 },
+        { round: 1, side: 'B' as const, total: 6, unused: 0 },
+      ],
+    }))
+    const r = buildReport(traces)
+    expect(cardUsage(traces).find((c) => c.race === traces[0].races.B)?.spentAll).toBe(6)
+    expect(r.notables.some((n) => n.cardId === `cards:${traces[0].races.A}` && n.kind === 'ai')).toBe(true)
+    expect(r.markdown).toContain('전술 카드 활용')
   })
 })

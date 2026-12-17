@@ -3,7 +3,8 @@ import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
 import { roach } from '../data/zerg/units/roach'
 import { MISSION_CARDS } from '../data/scenario'
-import { aiOptions, getUnit, newGame, prefersRanged, type Game } from '.'
+import { aiOptions, getUnit, newGame, partnerNeed, prefersRanged, type Game } from '.'
+import { alarak } from '../data/protoss/units/alarak'
 
 const card = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const place = (g: Game, uid: string, x: number, y: number): Game => ({ ...g, units: g.units.map((u) => (u.uid === uid ? { ...u, onField: true, models: u.models.map((m, i) => ({ ...m, x: x + i * 1.1, y })) } : u)) })
@@ -57,5 +58,13 @@ describe('대형 배치', () => {
     const lead = mv.plan.models[0]
     const from = getUnit(g, 'A-Marine').models.find((m) => m.id === lead.id)!
     expect(Math.hypot(lead.x - from.x, lead.y - from.y)).toBeLessThanOrEqual(4 + 1e-6)
+  })
+})
+
+describe('아군 대상 능력', () => {
+  it('알라라크는 8″ 안 다른 아군 생체 유닛이 있어야 능력을 쓴다 (곁에 머물 이유)', () => {
+    const u = { card: alarak } as Parameters<typeof partnerNeed>[0]
+    expect(partnerNeed(u)).toEqual({ tag: 'Biological', range: 8 })
+    expect(partnerNeed({ card: marine } as Parameters<typeof partnerNeed>[0])).toBeNull()
   })
 })

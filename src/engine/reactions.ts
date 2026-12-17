@@ -10,7 +10,7 @@ import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
-import { addBoost, addFlag, hasStatus, heal, sizeOf, withStatus } from './abilities'
+import { addBoost, addFlag, hasStatus, heal, isStructure, sizeOf, withStatus } from './abilities'
 import { distFrom, lungeMove, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered } from './protoss'
 import { currentSupply, returnToReserves } from './game'
@@ -144,6 +144,20 @@ function weaponOf(trig: Trigger): WeaponProfile | null {
 /** 준비된 카드의 자원 합 (카드 능력을 쓰는 그 카드는 뺀다) */
 export function resourcesReady(game: Game, side: Side, except?: string): number {
   return (game.cards?.[side] ?? []).filter((c) => c.ready && c.key !== except).reduce((n, c) => n + c.card.resource, 0)
+}
+
+/**
+ * 남은 자원을 이번 라운드 안에 쓰라는 압력 (사용자 요청 2026-12-17: 전술 카드는 라운드마다 적절한 곳에 최대한 다 쓴다).
+ * 준비된 자원 ÷ 이번 라운드에 남은 활성화 기회. 1이면 남은 기회마다 1씩 써야 다 쓴다. 카드는 라운드 끝에 다시 준비되므로
+ * 남긴 자원은 그냥 버린 것이다.
+ */
+export function cardPressure(game: Game, side: Side): number {
+  const r = resourcesReady(game, side)
+  if (r <= 0) return 0
+  const own = game.units.filter((u) => u.side === side && alive(u) && !isStructure(u) && (u.onField || game.phase === 'movement'))
+  const waiting = own.filter((u) => !u.activated).length
+  const later = game.phase === 'movement' ? 1.5 : game.phase === 'assault' ? 0.3 : 0
+  return r / Math.max(1, waiting + own.length * later)
 }
 
 /**
@@ -844,10 +858,11 @@ export function stepOf(trig: Trigger): 'target' | 'defense' | 'evade' | 'damage'
 }
 
 /** 자동 상대: 가중치대로 무작위 (쓰지 않기 = 자원을 아끼는 값). 이득이 0이면 고르지 않는다 */
-export function aiReaction(options: ReactionOption[], rng: Rng = engineRng): ReactionOption | null {
+export function aiReaction(options: ReactionOption[], rng: Rng = engineRng, pressure = 0): ReactionOption | null {
   const useful = options.filter((o) => o.weight > 0)
   if (!useful.length) return null
-  const skip = 0.6 + 0.6 * Math.max(...useful.map((o) => o.cost))
+  // 라운드 안에 못 쓸 자원이 남으면 반응에 쓰는 비용 부담이 줄어든다
+  const skip = (0.6 + 0.6 * Math.max(...useful.map((o) => o.cost))) * (1 - 0.7 * Math.min(1, pressure))
   const total = useful.reduce((n, o) => n + o.weight, 0) + skip
   let r = rng() * total
   for (const o of useful) {
