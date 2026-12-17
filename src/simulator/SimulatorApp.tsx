@@ -216,6 +216,8 @@ export function SimulatorApp() {
   const [dropStage, setDropStage] = useState(false)
   /** 능력 선택지에 마우스를 올렸을 때 보여 줄 사거리 */
   const [hoverRange, setHoverRange] = useState<number | null>(null)
+  /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
+  const [hoverTerrain, setHoverTerrain] = useState<string | null>(null)
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   /** 반응을 처리하는 동안 (자동 상대가 끼어들지 않게) */
@@ -922,9 +924,11 @@ export function SimulatorApp() {
           { kind: 'move', unit: sel, radius: (mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g)) + Math.max(sel.base.a, sel.base.b) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
-          : sel && !mode && hoverRange
-            ? { kind: 'range', unit: sel, range: hoverRange }
-            : null
+          : sel && !mode && hoverTerrain
+            ? { kind: 'terrain', id: hoverTerrain }
+            : sel && !mode && hoverRange
+              ? { kind: 'range', unit: sel, range: hoverRange }
+              : null
 
   const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: true, bad: preview.bad } : null
 
@@ -1073,7 +1077,18 @@ export function SimulatorApp() {
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
         ...missionActions(g, sel).map((a) => (
-          <Choice key={a.id} tone="mission" label={a.title ? localize(a.title) : t('임무 행동', 'Mission action')} sub={localize(a.label)} disabled={gating} onClick={() => finish(a.apply(g), sel.uid)} />
+          <Choice
+            key={a.id}
+            tone="mission"
+            label={a.title ? localize(a.title) : t('임무 행동', 'Mission action')}
+            sub={localize(a.label)}
+            disabled={gating}
+            onHover={a.terrain ? (on) => setHoverTerrain(on ? a.terrain! : null) : undefined}
+            onClick={() => {
+              setHoverTerrain(null)
+              finish(a.apply(g), sel.uid)
+            }}
+          />
         )),
       ])
     }

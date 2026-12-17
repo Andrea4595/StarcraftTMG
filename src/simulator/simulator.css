@@ -2724,3 +2724,20 @@
   color: var(--text);
   font-size: 12px;
 }
+/* 잔해 부수기 대상 강조 */
+.sim-hl-terrain {
+  fill: rgba(250, 204, 21, 0.35);
+  stroke: #facc15;
+  stroke-width: 0.25;
+  stroke-linejoin: round;
+  pointer-events: none;
+  animation: sim-hl-terrain-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes sim-hl-terrain-pulse {
+  from {
+    stroke-opacity: 1;
+  }
+  to {
+    stroke-opacity: 0.4;
+  }
+}
