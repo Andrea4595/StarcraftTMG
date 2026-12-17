@@ -104,18 +104,20 @@ describe('지형 테마', { timeout: 30000 }, () => {
     }
     expect(rubble).toBeGreaterThan(20)
   })
-  it('정유 기지: 벽이 판을 반으로 가르고 가운데 마커 자리만 지나갈 수 있다', async () => {
+  it('정유 기지: 벽이 판을 반으로 가르고 가운데 마커 자리와 대칭 샛길 둘로만 지나간다', async () => {
     const { terrainLayout, segPolyDist } = await import('./terrain')
     for (let seed = 1; seed < 20; seed++) {
       const { terrain: ts } = terrainLayout(board, markers, seed * 31, 'refinery')
       const wall = ts.filter((t) => t.id.startsWith('dw'))
       expect(wall.length).toBeGreaterThan(3)
       const c = { x: board.w / 2, y: board.h / 2 }
-      for (let x = 0.5; x < board.w; x += 0.5) {
-        const cut = wall.some((t) => segPolyDist({ x, y: 0 }, { x, y: board.h }, t.poly) === 0)
-        if (Math.abs(x - c.x) > 3.6) expect(cut).toBe(true)
-        if (Math.abs(x - c.x) < 3.4) expect(cut).toBe(false)
-      }
+      const open: number[] = []
+      for (let x = 0.25; x < board.w; x += 0.5) if (!wall.some((t) => segPolyDist({ x, y: 0 }, { x, y: board.h }, t.poly) === 0)) open.push(x)
+      // 열린 구간 = 가운데 하나 + 대칭 샛길 둘
+      const runs = open.reduce<number[][]>((rs, x) => (rs.length && x - rs[rs.length - 1].at(-1)! < 0.6 ? (rs[rs.length - 1].push(x), rs) : [...rs, [x]]), [])
+      expect(runs).toHaveLength(3)
+      expect(runs.some((r) => r[0] < c.x && r.at(-1)! > c.x)).toBe(true)
+      for (const r of runs) expect(r.at(-1)! - r[0]).toBeGreaterThan(5)
     }
   })
   it('고지대가 점령지(마커)를 품기도 한다', async () => {
