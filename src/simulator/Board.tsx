@@ -5,7 +5,6 @@ import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
-const TRAY = 3
 const PAD = 0.5
 /** 토큰 그림 */
 const TOKEN_ICON: Record<string, string> = { fireWall: '🔥', creepTumor: '🟣', darkSwarm: '🌑', bileBomb: '💣', corrosiveBile: '🟢', ravagerBurrow: '🕳️', shade: '👤', psionicStorm: '⚡', forceField: '🔷', voidPrison: '🌀', shuttle: '🛸', scan: '📡', dropPoint: '🎯' }
@@ -102,28 +101,20 @@ function trayBase(b: Base): Base {
   return k >= 1 ? b : { ...b, a: b.a * k, b: b.b * k }
 }
 
-/** 예비 병력 칸 안에 유닛마다 모형을 줄지어 놓을 자리. 칸이 넘치면 다음 줄로 */
+/**
+ * 예비 병력은 판 밖에 그리지 않는다 (사용자 2026-12-18). 모형 자리는 판 옆 보이지 않는 곳(적색 B는 왼쪽, 청색 A는 오른쪽)에 두어,
+ * 전개할 때 그 옆에서 모형을 꺼내 놓듯 판 위로 움직여 들어오게 한다.
+ */
 function trayModels(game: Game, side: Side): Map<string, Model[]> {
   const out = new Map<string, Model[]>()
   const { w, h } = game.config.board
-  let x = 0.6
-  let row = 0
-  const rowY = (r: number) => (side === 'B' ? -TRAY / 2 - 0.75 - r * 1.3 : h + TRAY / 2 + 0.85 + r * 1.3)
+  const x0 = side === 'B' ? -8 : w + 8
   for (const u of game.units) {
     if (u.side !== side || u.onField || !alive(u)) continue
-    // 타원형은 칸 안에서 눕혀(긴 쪽을 가로로) 놓는다
-    const base = trayBase(u.base)
-    const step = base.a * 2 + 0.1
-    const width = u.models.length * step + 3
-    if (x + width > w && x > 0.6) {
-      x = 0.6
-      row = Math.min(row + 1, 1)
-    }
     out.set(
       u.uid,
-      u.models.map((m, i) => ({ id: m.id, x: x + base.a + i * step, y: rowY(row), rot: isRound(u.base) ? facingOf(side) : 0 })),
+      u.models.map((m, i) => ({ id: m.id, x: x0 + (side === 'B' ? -1 : 1) * (i % 3) * 1.2, y: h / 2 + (Math.floor(i / 3) - 1) * 1.2, rot: facingOf(side) })),
     )
-    x += width
   }
   return out
 }
@@ -289,10 +280,7 @@ export function Board({
   const svgRef = useRef<SVGSVGElement>(null)
   const { w, h } = game.config.board
   const trays = { A: trayModels(game, 'A'), B: trayModels(game, 'B') }
-  const trayRows = (side: Side) => ([...trays[side].values()].some((ms) => Math.abs(ms[0].y - (side === 'B' ? -TRAY / 2 - 0.75 : h + TRAY / 2 + 0.85)) > 0.5) ? 1.3 : 0)
-  const topExtra = trayRows('B')
-  const botExtra = trayRows('A')
-  const view = { x: -PAD, y: -TRAY - PAD - topExtra, w: w + PAD * 2, h: h + (TRAY + PAD) * 2 + topExtra + botExtra }
+  const view = { x: -PAD, y: -PAD, w: w + PAD * 2, h: h + PAD * 2 }
 
   const toBoard = (e: MouseEvent) => {
     const svg = svgRef.current
@@ -326,15 +314,6 @@ export function Board({
       role="img"
       aria-label={t('전장', 'Battlefield')}
     >
-      <rect className="sim-tray" x={0} y={-TRAY - 0.2 - topExtra} width={w} height={TRAY - 0.2 + topExtra} rx={0.4} />
-      <text className="sim-tray-label" x={0.4} y={-0.55}>
-        {t(`${name('B')} 예비 병력 (판 밖)`, `${name('B')} Reserves (off the table)`)}
-      </text>
-      <rect className="sim-tray" x={0} y={h + 0.4} width={w} height={TRAY - 0.2 + botExtra} rx={0.4} />
-      <text className="sim-tray-label" x={0.4} y={h + 1.15}>
-        {t(`${name('A')} 예비 병력 (판 밖)`, `${name('A')} Reserves (off the table)`)}
-      </text>
-
       <rect className="sim-field" x={0} y={0} width={w} height={h} />
       {/* 도로 (코프룰루 폐허): 지형이 없는 넓은 길 */}
       {(game.config.roads ?? []).map((r, i) => (
@@ -510,7 +489,7 @@ export function Board({
           >
             {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
-              <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => routeToward(game, u, a, b) : undefined}>
+              <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : routeToward(game, u, a, b)) : undefined}>
                 <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : moved(m) || (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
               </Moving>
             ))}
@@ -629,8 +608,8 @@ export function Board({
             }
           }}
         >
-          <rect x={w - 9.1} y={-TRAY + 0.05} width={9} height={2} rx={1} />
-          <text x={w - 4.6} y={-TRAY + 1.42} textAnchor="middle">
+          <rect x={w - 9.1} y={0.3} width={9} height={2} rx={1} />
+          <text x={w - 4.6} y={1.67} textAnchor="middle">
             {threatToggle.on ? t('적 사거리 켬', 'Enemy range on') : t('적 사거리 끔', 'Enemy range off')}
           </text>
         </g>
