@@ -2626,8 +2626,10 @@ button.roster-slot-pill:hover {
 .roster-export-upgrade-chip {
   display: inline-flex;
   align-items: center;
+  box-sizing: border-box;
   height: 18px;
-  padding: 0 8px;
+  /* line-height 1이면 한글 글리프가 위로 쏠려 보여서 위쪽 여백 1px로 눈에 보이는 가운데에 맞춘다 */
+  padding: 1px 8px 0;
   border-radius: 999px;
   background: #4ade80;
   color: #06180d;
