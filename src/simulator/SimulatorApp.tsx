@@ -119,7 +119,8 @@ import { Choice, DecisionCard } from './Decision'
 import { RecentCard } from './recentAction'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, type SetupState } from './SetupScreen'
-import { RosterViewModal } from './RosterView'
+import { useMediaQuery } from '../roster/useMediaQuery'
+import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 
@@ -309,6 +310,10 @@ export function SimulatorApp() {
     if (b === a) b = '#f87171'
     return { '--sim-A': a, '--sim-B': b, '--sim-A-bg': `${a}22`, '--sim-B-bg': `${b}22` } as React.CSSProperties
   }, [setup.races])
+
+  const sideColors = { A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }
+  // 넓은 화면: 양쪽 로스터(게임 모드 화면)를 지도 양옆에 늘 띄우고, 결정·기록은 지도 아래에 둔다
+  const sideRosters = useMediaQuery('(min-width: 1400px)')
 
   const clearSelection = () => {
     setSelected(null)
@@ -853,9 +858,11 @@ export function SimulatorApp() {
   const cardBar = (
       <div className="sim-cardbar-wrap">
         <div className="sim-cardbar">
-          <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
-            {t('로스터 보기', 'Rosters')}
-          </button>
+          {!sideRosters && (
+            <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
+              {t('로스터 보기', 'Rosters')}
+            </button>
+          )}
           {hasCards && <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>}
           {(['A', 'B'] as const).map((s) =>
             g.cards?.[s].length ? (
@@ -890,12 +897,12 @@ export function SimulatorApp() {
               ))}
           </ul>
         )}
-        {rosterOpen && (
+        {rosterOpen && !sideRosters && (
           <RosterViewModal
             game={g}
             setup={setup}
             first={!setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
-            colors={{ A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }}
+            colors={sideColors}
             onClose={() => setRosterOpen(false)}
           />
         )}
@@ -1810,7 +1817,9 @@ export function SimulatorApp() {
       <UseToasts game={g} show={(side) => (setup.ai.A || setup.ai.B ? !!side && isAi(side) : true)} />
       {phaseBar}
       {cardBar}
-      <div className="sim-layout">
+      <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} />}
+        <div className="sim-mid">
         <div className="sim-board-wrap">
           <Board
             game={g}
@@ -1886,6 +1895,8 @@ export function SimulatorApp() {
           {/* 라운드 시작 같은 질문이 떠 있는 동안에는 그 질문만 답하면 된다 (유닛 고르기는 답한 뒤에). 공격·돌격 중 반응은 진행 창을 그대로 둔다 */}
           {!(prompt && !pending) && panel}
         </div>
+        </div>
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side="A" colors={sideColors} />}
         {paying && (
           <PayPicker
             game={gameRef.current ?? g}
