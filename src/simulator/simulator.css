@@ -1605,10 +1605,11 @@
   font-weight: 800;
 }
 
-.sim-hl-kw .card-weapon-stack-keyword-row td,
-.sim-hl-kw .card-weapon-main-row > td:nth-child(9) {
-  border-radius: 8px;
-  background: color-mix(in srgb, #facc15 16%, transparent);
+.sim-dice-cards .card-keyword-chip.sim-kw-on {
+  background: color-mix(in srgb, #facc15 22%, transparent);
+  border-color: #eab308;
+  color: #eab308;
+  font-weight: 800;
 }
 
 /* 할 일이 없을 때 자동 패스 게이지 */
@@ -3025,7 +3026,8 @@
     column-gap: 8px;
     row-gap: 6px;
     font-size: 14px;
-    border-radius: 999px;
+    /* 접힌 칸 높이의 절반: 접히면 알약, 펼쳐도 모서리 곡률이 같다 */
+    border-radius: 16px;
   }
   .sim-roster-side .game-ref-units .game-ref-grid-btn .game-ref-grid-btn-name {
     grid-column: 1;
@@ -3044,7 +3046,6 @@
   .sim-roster-side .game-ref-units .game-ref-grid-btn:hover,
   .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible {
     padding: 10px 12px;
-    border-radius: 8px;
   }
   .sim-roster-side .game-ref-units .game-ref-grid-btn:hover .game-ref-grid-btn-stats,
   .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible .game-ref-grid-btn-stats {
@@ -3205,5 +3206,36 @@ a.sim-settings-item:hover {
 @media (prefers-color-scheme: light) {
   .sim-term-link {
     color: #0d9488;
+  }
+}
+
+/* 공격·돌격 주사위 창은 단계가 바뀌어도 크기가 그대로 (스탯이 위아래로 움직이지 않게) */
+.sim-dice-modal.is-fixed {
+  height: min(700px, calc(100dvh - 24px));
+  scrollbar-gutter: stable;
+}
+
+/* 저절로 넘어가는 버튼: 안쪽이 왼쪽부터 차오르고, 다 차면 눌린다. 마우스를 올리면 멈춘다 */
+.sim-auto-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sim-auto-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(255, 255, 255, 0.38);
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: sim-auto-fill var(--auto-ms, 2500ms) linear var(--auto-delay, 0ms) forwards;
+  pointer-events: none;
+}
+.sim-auto-btn:hover .sim-auto-fill {
+  animation-play-state: paused;
+}
+@keyframes sim-auto-fill {
+  to {
+    transform: scaleX(1);
   }
 }

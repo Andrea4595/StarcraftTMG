@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DieFace } from '../roster/components/DiceHelperModal'
+import { AutoFill } from './DiceOverlay'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { StatBoxes } from '../components/card/StatBoxes'
 import { localizeTag } from '../components/card/tagLabels'
@@ -163,10 +164,13 @@ export function AttackDice({
   onDone,
   beforeStep,
   busy,
+  autoMs,
 }: {
   game: Game
   roll: AttackRoll
   onDone: () => void
+  /** 자동 대 자동: 단계마다 버튼이 게이지처럼 차오르고 저절로 넘어간다 */
+  autoMs?: number
   /** 다음 단계로 가기 직전에 반응을 묻는다. 반응으로 굴림이 바뀌면 새 굴림을 돌려준다 */
   beforeStep?: (step: GateStep, roll: AttackRoll) => Promise<AttackRoll | null>
   busy?: boolean
@@ -358,10 +362,18 @@ export function AttackDice({
           : t('모든 방어 주사위로 막아서 공격이 여기서 끝나요.', 'Every die was saved, so the attack ends here.')
 
   /** 무기 프로필과 방어자 스탯. hl: 이번 단계에서 보는 값 (CSS로 해당 칸을 강조) */
-  const statCards = (hl: string[]) => (
+  const statCards = (hl: string[], kw: string[] = []) => (
     <div className={`sim-dice-cards ${hl.map((h) => `sim-hl-${h}`).join(' ')}`}>
       {roll.weapon && (
-        <div className="game-card sim-mini-card">
+        <div
+          className="game-card sim-mini-card"
+          ref={(el) => {
+            // 키워드 칩은 무기 키워드 순서대로 그려진다: 효과를 내는 칩에만 표시
+            if (!el || !roll.weapon) return
+            const names = roll.weapon.stat.keyword.map((k) => k.name)
+            el.querySelectorAll('.card-keyword-chips').forEach((list) => Array.from(list.children).forEach((c, i) => c.classList.toggle('sim-kw-on', kw.includes(names[i]))))
+          }}
+        >
           <div className="sim-mini-card-head">
             {name(attacker)} · {t('무기', 'Weapon')}
           </div>
@@ -386,11 +398,20 @@ export function AttackDice({
   )
   const stepHl: Record<Step, string[]> = {
     cards: [],
-    hit: ['roa', 'hit', ...(roll.longRange || roll.burst ? ['kw'] : []), ...(!roll.surge && roll.weapon && roll.weapon.stat.surge.length ? ['surge', 'tags'] : [])],
-    surge: [...(roll.surge ? ['surge', 'sdie', 'tags'] : []), ...(roll.critical ? ['kw'] : [])],
+    hit: ['roa', 'hit', ...(!roll.surge && roll.weapon && roll.weapon.stat.surge.length ? ['surge', 'tags'] : [])],
+    surge: [...(roll.surge ? ['surge', 'sdie', 'tags'] : [])],
     defense: ['arm'],
-    evade: ['eva', ...(roll.weapon?.stat.keyword.some((k) => k.name === 'ANTI-EVADE') ? ['kw'] : [])],
-    damage: ['dmg', 'hp', ...(roll.pierce || roll.concentrated !== undefined ? ['kw'] : []), ...(target.card.stat.shld !== null ? ['shld'] : [])],
+    evade: ['eva'],
+    damage: ['dmg', 'hp', ...(target.card.stat.shld !== null ? ['shld'] : [])],
+  }
+  /** 이번 단계에서 실제로 효과를 내는 무기 키워드 (그 칩만 강조) */
+  const stepKw: Record<Step, string[]> = {
+    cards: [],
+    hit: [...(roll.longRange ? ['LONG RANGE'] : []), ...(roll.burst ? ['BURST FIRE'] : [])],
+    surge: roll.critical ? ['CRITICAL HIT'] : [],
+    defense: [],
+    evade: ['ANTI-EVADE'],
+    damage: [...(roll.pierce ? ['PIERCE'] : []), ...(roll.concentrated !== undefined ? ['CONCENTRATED FIRE'] : [])],
   }
   const hpText = target.card.stat.hp
   const killedAll = roll.removed >= target.models.length
@@ -459,7 +480,7 @@ export function AttackDice({
       </>
       )}
 
-      {show('hit') && statCards(stepHl.hit)}
+      {show('hit') && statCards(stepHl.hit, stepKw.hit)}
       {show('hit') && (
         <section className="sim-step">
           <div className="sim-step-head">
@@ -532,7 +553,7 @@ export function AttackDice({
         </section>
       )}
 
-      {show('surge') && statCards(stepHl.surge)}
+      {show('surge') && statCards(stepHl.surge, stepKw.surge)}
       {show('surge') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -576,7 +597,7 @@ export function AttackDice({
         </section>
       )}
 
-      {show('defense') && statCards(stepHl.defense)}
+      {show('defense') && statCards(stepHl.defense, stepKw.defense)}
       {show('defense') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -604,7 +625,7 @@ export function AttackDice({
         </section>
       )}
 
-      {show('evade') && statCards(stepHl.evade)}
+      {show('evade') && statCards(stepHl.evade, stepKw.evade)}
       {show('evade') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -623,7 +644,7 @@ export function AttackDice({
         </section>
       )}
 
-      {show('damage') && statCards(stepHl.damage)}
+      {show('damage') && statCards(stepHl.damage, stepKw.damage)}
       {show('damage') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -696,7 +717,7 @@ export function AttackDice({
       <div className="sim-dice-actions" ref={actionsRef}>
         <button
           type="button"
-          className="btn sim-primary"
+          className={`btn sim-primary ${autoMs && atFront ? 'sim-auto-btn' : ''}`}
           disabled={busy || asking}
           onClick={() => {
             if (!atFront) {
@@ -706,6 +727,7 @@ export function AttackDice({
             void goNext(false)
           }}
         >
+          {autoMs && atFront && !busy && !asking && <AutoFill key={stepIndex} ms={autoMs} delay={stepIndex === 0 ? 0 : ROLL_MS + CARRY_MS} onEnd={() => void goNext(false)} />}
           {atFront ? nextText : t('지금 단계로', 'Back to current step')}
         </button>
         {!last && atFront && (
