@@ -7,6 +7,7 @@ import type { Rule } from '../types'
 import { CONTROL_RANGE, addLog, currentSupply, getUnit, other } from './game'
 import { alive, inZone, isEngaged, engagedWith } from './geometry'
 import { markerColor, colorOf } from './scoring'
+import { rubbleLabel, rubbleShots, rubbleWeight, smashRubble } from './rubble'
 import type { Game, Rng, Side, Unit } from './types'
 
 export interface MissionState {
@@ -66,6 +67,8 @@ export interface MissionAction {
   /** 자동 상대 가중치 */
   weight: number
   apply: (g: Game) => Game
+  /** 임무 행동이 아닌 일반 행동 대신 하는 것 (잔해 부수기) 이름. 없으면 '임무 행동' */
+  title?: Rule
 }
 
 const near = (u: Unit, m: { x: number; y: number }) => u.models.some((p) => Math.hypot(p.x - m.x, p.y - m.y) - u.r <= CONTROL_RANGE + 1e-6)
@@ -99,6 +102,15 @@ export function missionActions(g: Game, u: Unit): MissionAction[] {
       if (lv > 1) out.push({ id: `sab-:${m.n}`, label: { ko: `파괴 공작: 마커 ${m.n} 수준 ${lv} → ${lv - 1}`, en: `Sabotage: Marker ${m.n} level ${lv} → ${lv - 1}` }, weight: k === 'own' ? 0.9 : 0, apply: set(-1) })
     }
   }
+  // 잔해 부수기 (마 사라 폐허)
+  for (const shot of rubbleShots(g, u))
+    out.push({
+      id: `rubble:${shot.terrain.id}`,
+      title: { ko: '잔해 부수기', en: 'Smash rubble' },
+      label: rubbleLabel(u, shot),
+      weight: rubbleWeight(g, u, shot),
+      apply: (g0) => smashRubble(g0, u, shot),
+    })
   return out
 }
 

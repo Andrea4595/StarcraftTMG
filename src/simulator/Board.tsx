@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, themeRoads, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -298,7 +298,7 @@ export function Board({
   return (
     <svg
       ref={svgRef}
-      className="sim-board"
+      className={`sim-board sim-theme-${game.config.terrainTheme ?? 'lostTemple'}`}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       onClick={(e) => {
         const p = toBoard(e)
@@ -319,6 +319,10 @@ export function Board({
       </text>
 
       <rect className="sim-field" x={0} y={0} width={w} height={h} />
+      {/* 도로 (마 사라 폐허): 지형이 없는 넓은 길 */}
+      {themeRoads(game.config.board, game.config.terrainTheme ?? 'lostTemple').map((r, i) => (
+        <polygon key={`road${i}`} className="sim-road" points={r.map((p) => `${p.x},${p.y}`).join(' ')} />
+      ))}
       <g className="sim-grid">{grid}</g>
 
       {highlight?.kind === 'deploy' && (
@@ -369,7 +373,9 @@ export function Board({
             <text x={cx} y={cy + 0.3} textAnchor="middle">
               {tr.kind === 'grass'
                 ? t('부쉬 · 시야만 가림', 'Bush · blocks sight')
-                : tr.top
+                : tr.kind === 'rubble'
+                  ? t('잔해 · 크기 2 · 체력 1', 'Rubble · Size 2 · 1 HP')
+                  : tr.top
                   ? t(`고지대 · 크기 ${tr.size}`, `High ground · Size ${tr.size}`)
                   : t(`크기 ${tr.size}`, `Size ${tr.size}`)}
             </text>
