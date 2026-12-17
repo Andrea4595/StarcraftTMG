@@ -3289,3 +3289,18 @@ a.sim-settings-item:hover {
 .sim-up-icons .card-phase-any {
   font-size: 11px;
 }
+
+button.sim-settings-item.sim-settings-link {
+  width: 100%;
+  justify-content: flex-start;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+button.sim-settings-item.sim-settings-link:hover {
+  background: var(--sim-ok-bg);
+}

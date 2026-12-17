@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Columns3, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Columns3, MessageSquareWarning, Settings } from 'lucide-react'
+import { SimFeedbackModal } from './SimFeedback'
 import type { WeaponProfile } from '../types'
 import {
   addLog,
@@ -2176,6 +2177,7 @@ function Header({
 }) {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const [feedback, setFeedback] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   // 바깥을 누르거나 Esc로 닫는다
   useEffect(() => {
@@ -2211,6 +2213,17 @@ function Header({
               <ArrowLeft size={16} aria-hidden /> {t('로스터 화면으로 돌아가기', 'Back to rosters')}
             </a>
             {settings && <div className="sim-settings-item">{settings}</div>}
+            <button
+              type="button"
+              className="sim-settings-item sim-settings-link"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                setFeedback(true)
+              }}
+            >
+              <MessageSquareWarning size={16} aria-hidden /> {t('제보하기', 'Send feedback')}
+            </button>
             <div className="sim-settings-item">
               <span>{t('언어', 'Language')}</span>
               <span className="sim-settings-seg">
@@ -2225,6 +2238,7 @@ function Header({
           </div>
         )}
       </div>
+      {feedback && <SimFeedbackModal onClose={() => setFeedback(false)} />}
     </header>
   )
 }
