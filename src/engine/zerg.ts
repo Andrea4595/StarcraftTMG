@@ -10,6 +10,7 @@ import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
 import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, updateUnit, weaponsFor } from './game'
 import { markerLive } from './missions'
+import { blocksMove, edgeDist, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
 import { resolveHits, applyDirectDamage, maxRange } from './attack'
 import { coverage } from './template'
@@ -143,7 +144,11 @@ export function distFrom(a: Unit, b: Unit): number {
 /* ───────── 토큰 ───────── */
 
 const inBoard = (game: Game, p: Pt) => p.x >= TOKEN_R && p.y >= TOKEN_R && p.x <= game.config.board.w - TOKEN_R && p.y <= game.config.board.h - TOKEN_R
+/** 토큰이 지나갈 수 없는 지형(벽·건물 옆면)에 걸치지 않는지. 지붕 위는 다 들어오면 된다 */
+const offTerrain = (game: Game, p: Pt) =>
+  terrainOf(game).every((t) => !blocksMove(t) || (standOn(game, p) === t ? edgeDist(p, t.poly) >= TB.a : polyDist(p, t.poly) >= TB.a))
 const freeSpot = (game: Game, p: Pt) =>
+  offTerrain(game, p) &&
   !game.units.some((o) => o.onField && o.models.some((m) => baseDist(m, o.base, p, TB) < 0)) && !(game.tokens ?? []).some((t) => Math.hypot(t.x - p.x, t.y - p.y) < TOKEN_R * 2)
 /** 유닛 모형에서 토큰 베이스까지 */
 export const tokenDist = (u: Unit, p: Pt) => Math.min(...u.models.map((m) => baseDist(m, u.base, p, TB)))

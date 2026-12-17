@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
 import { MISSION_CARDS } from '../data/scenario'
-import { checkMove, checkPlacement, linkClear, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
+import { chargePlacement, routeToward, checkMove, checkPlacement, linkClear, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const wall: Terrain = { id: 'w', kind: 'wall', size: 2, poly: [{ x: 6, y: 11.5 }, { x: 18, y: 11.5 }, { x: 18, y: 12.5 }, { x: 6, y: 12.5 }] }
@@ -117,10 +117,45 @@ describe('고지대 (11장 ELEVATION LEVEL)', () => {
     expect(rangedTargetProblem(g, getUnit(g, 'A-Marine'), getUnit(g, 'B-Zergling'), rifle as never)).toBeNull()
   })
 
+  it('지붕을 오르내리는 길은 사다리를 지난다', () => {
+    const g = game([roof])
+    const m = getUnit(g, 'A-Marine')
+    // 지붕 위에서 위쪽 지면으로: 사다리(아래 변)로 내려가 돌아간다
+    const route = routeToward(g, m, { x: 12, y: 12 }, { x: 12, y: 7 })
+    expect(route.some((p) => p.y > 14)).toBe(true)
+    expect(Math.hypot(route.at(-1)!.x - 12, route.at(-1)!.y - 7)).toBeLessThan(0.01)
+    // 위쪽 지면에서 지붕으로도 사다리를 지난다
+    expect(routeToward(g, m, { x: 12, y: 7 }, { x: 12, y: 12 }).some((p) => p.y > 14)).toBe(true)
+  })
+
   it('크기 1 상자 위에서는 멈출 수 없다', () => {
     const crate: Terrain = { id: 'c', kind: 'crates', size: 1, poly: [{ x: 3, y: 3 }, { x: 5, y: 3 }, { x: 5, y: 5 }, { x: 3, y: 5 }] }
     const g = game([crate])
     const m = getUnit(g, 'A-Marine')
     expect(checkPlacement(g, m, [{ ...m.models[0], x: 4, y: 4 }]).ok).toBe(false)
+  })
+})
+
+describe('돌격 나머지 모형', () => {
+  it('벽 위에 걸쳐 놓지 않는다', async () => {
+    const { overlapsTerrain } = await import('.')
+    const config: GameConfig = {
+      board: { w: 24, h: 24 },
+      markers: [{ n: 5, x: 22, y: 2 }],
+      terrain: [wall],
+      mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
+      players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
+    }
+    let g = newGame(config, [
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 8 },
+    ])
+    // 해병은 벽 바로 아래, 저글링은 그 아래에서 돌격
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 12, 13.2, g.config.board))
+    g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 18, g.config.board))
+    const z = getUnit(g, 'B-Zergling')
+    const out = chargePlacement(g, z, getUnit(g, 'A-Marine'), 8)
+    expect(out).not.toBeNull()
+    expect(out!.some((m) => overlapsTerrain(g, z, m))).toBe(false)
   })
 })

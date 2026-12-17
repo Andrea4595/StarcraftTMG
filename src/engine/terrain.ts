@@ -288,6 +288,29 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
  * 목적지가 지형 안이라 닿을 수 없으면 가장 가까이 갈 수 있는 곳까지. 공중이거나 곧장 갈 수 있으면 [from, to]
  */
 export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt): Pt[] {
+  // 높이가 다르면 접근 지점(사다리)을 지난다 (8.5.3). 랩터 변종은 지형을 그냥 넘는다
+  const tf = standOn(g, from)
+  const tt = standOn(g, to)
+  if (!flying(unit) && !raptor(unit) && tf !== tt) {
+    const r = Math.min(unit.base.a, unit.base.b)
+    const outs = (t: Terrain | null): (Pt | null)[] => (t ? (t.access ?? []).map((ap) => accessSides(t, ap, r).out) : [null])
+    let best: Pt[] = [from]
+    let bestLen = Infinity
+    for (const a of outs(tf))
+      for (const b of outs(tt)) {
+        const mid = routeToward(g, unit, a ?? from, b ?? to)
+        const last = mid[mid.length - 1]
+        const reached = !!b && Math.hypot(last.x - b.x, last.y - b.y) < 0.01
+        const full = [...(a ? [from] : []), ...mid, ...(reached ? [to] : [])]
+        // 목적지까지 닿는 길을 먼저, 그다음 짧은 길
+        const len = routeLength(full) + (reached || !b ? 0 : 1000) + Math.hypot(to.x - full[full.length - 1].x, to.y - full[full.length - 1].y)
+        if (len < bestLen) {
+          bestLen = len
+          best = full
+        }
+      }
+    return best
+  }
   const cl = clearances(g, unit, from, to)
   if (flying(unit) || pathClear(g, unit, from, to, cl)) return [from, to]
   const STEP = 0.5
