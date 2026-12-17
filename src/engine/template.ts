@@ -1,22 +1,21 @@
 /**
  * 템플릿 무기 (기본 규칙서 8.7.6). 규칙서에 크기가 숫자로 없어 실물 템플릿을 잰 값을 쓴다:
- * 폭발 템플릿(BT) 지름 125mm, 화염 템플릿(FT)은 실물 측정값 (사용자 2026-12-18): 물방울 모양,
- * 총 길이 205mm, 넓은 끝 폭 61mm (둥근 끝), 좁은 끝은 뾰족.
+ * 폭발 템플릿(BT) 지름 5″, 화염 템플릿(FT)은 물방울 모양 길이 8″ · 넓은 끝 폭 2.5″ (둥근 끝), 좁은 끝은 뾰족.
+ * (사용자 2026-12-18: 실물을 재 보니 125mm / 205mm×61mm 정도라 인치 값으로 정함)
  * 덮였는지는 베이스가 템플릿에 조금이라도 걸리면 (8.7.6 3단계).
  */
 import { baseDist } from './shape'
 import { alive, isFlying } from './geometry'
 import type { Game, Model, Unit } from './types'
 
-/** BT 지름 125mm (실물 측정, 사용자 2026-12-18) */
-export const BT_RADIUS = 125 / 2 / 25.4
-const MM = 1 / 25.4
+/** BT 지름 5″ */
+export const BT_RADIUS = 2.5
 /** FT 총 길이 (좁은 끝 꼭짓점 ~ 둥근 끝) */
-export const FT_LENGTH = 205 * MM
+export const FT_LENGTH = 8
 /** 좁은 끝 반폭 (거의 뾰족) */
 export const FT_NARROW = 0.1
 /** 넓은 끝 반폭 = 둥근 끝 반지름 */
-export const FT_WIDE = (61 / 2) * MM
+export const FT_WIDE = 1.25
 /** 둥근 끝 원의 중심까지 거리 */
 export const FT_ROUND_AT = FT_LENGTH - FT_WIDE
 
