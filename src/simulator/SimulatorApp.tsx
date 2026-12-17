@@ -437,9 +437,10 @@ export function SimulatorApp() {
       setMode({ kind: 'charge' })
       return
     }
-    // 행동을 마친 뒤에도 활성 능력을 쓸 수 있다 (2.7.1): 쓸 수 있는 능력이 있으면 활성화를 끝내기 전에 고르게 한다
+    // 행동을 마친 뒤에도 활성 능력을 쓸 수 있다 (2.7.1): 쓸 수 있는 능력이 있으면 활성화를 끝내기 전에 고르게 한다.
+    // AI 가중치로 거르지 않는다: 예비 병력에서 전개한 해병은 전개 뒤에야 전투 자극제를 쓸 수 있다 (11, 사용자 보고)
     const me = dash.game.units.find((u) => u.uid === uid)
-    if (!skipAfter && afterAct !== uid && me && me.onField && alive(me) && !isAi(me.side) && ACTIVE_PHASES.includes(dash.game.phase) && activeOptions(dash.game, uid, true).some((o) => o.weight > 0)) {
+    if (!skipAfter && afterAct !== uid && me && me.onField && alive(me) && !isAi(me.side) && ACTIVE_PHASES.includes(dash.game.phase) && activeOptions(dash.game, uid, true).length > 0) {
       commit(dash.game)
       setAfterAct(uid)
       setActing(uid)
