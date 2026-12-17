@@ -236,3 +236,15 @@ describe('부패주둥이 폭격', () => {
     expect(Math.hypot(t.x - 12, t.y - 12)).toBeLessThan(1)
   })
 })
+
+describe('점막 퍼뜨리기', () => {
+  it('이미 점막이 덮은 자리에는 점막 종양을 거의 안 놓고, 새로 덮을 곳이면 놓는다', () => {
+    const g = game()
+    const fresh = opt(g, 'B-Queen', 'Spawn Creep Tumor')!.weight
+    const q = getUnit(g, 'B-Queen').models[0]
+    const covered = { ...g, tokens: [-1, 1].flatMap((dx) => [-1, 1].map((dy) => ({ kind: 'creepTumor' as const, side: 'B' as const, x: q.x + dx * 3, y: q.y + dy * 3 }))) }
+    const again = opt(covered, 'B-Queen', 'Spawn Creep Tumor')?.weight ?? 0
+    expect(fresh).toBeGreaterThan(0.5)
+    expect(again).toBeLessThan(fresh / 2)
+  })
+})
