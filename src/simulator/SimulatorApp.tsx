@@ -899,46 +899,37 @@ export function SimulatorApp() {
       <span className="sim-vp">
         <b className="sim-vp-A">{g.vp.A}</b> : <b className="sim-vp-B">{g.vp.B}</b>
       </span>
+      {g.phase !== 'rolloff' && (
+        <span className="sim-supply-chip" title={t('보급품 한도: 전장에 있는 아군 유닛의 현재 인구수 합이 넘을 수 없어요 (8.3)', 'Supply limit (8.3)')}>
+          {t('보급품 한도', 'Supply')} <b>{supplyLimit(g) === Infinity ? '∞' : supplyLimit(g)}</b>
+        </span>
+      )}
     </div>
   )
   /** 준비된 카드 자원 (10.5) */
   const resAbbr = (s: Side) => RACE_DATA.find((r) => r.race === g.config.players[s].race)?.resourceLabel.abbr ?? 'CP'
+  // 상단 한 줄 왼쪽: 로스터(좁은 화면)·임무·전장 카드 보기
+  const topLeft = (
+    <>
+      {!sideRosters && (
+        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
+          {t('로스터', 'Rosters')}
+        </button>
+      )}
+      {g.config.mission.id && (
+        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}>
+          {t('임무', 'Mission')} · {localize(g.config.mission.name)}
+        </button>
+      )}
+      {g.config.deployment && (
+        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}>
+          {t('전장', 'Deployment')} · {localize(g.config.deployment.name)}
+        </button>
+      )}
+    </>
+  )
   const cardBar = (
-      <div className="sim-cardbar-wrap">
-        <div className="sim-cardbar">
-          {!sideRosters && (
-            <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
-              {t('로스터 보기', 'Rosters')}
-            </button>
-          )}
-          {g.config.mission.id && (
-            <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}>
-              {t('임무', 'Mission')} · {localize(g.config.mission.name)}
-            </button>
-          )}
-          {g.config.deployment && (
-            <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}>
-              {t('전장', 'Deployment')} · {localize(g.config.deployment.name)}
-            </button>
-          )}
-          {(() => {
-            // 보급품 한도 (임무 카드 보급품 + 라운드마다 증가, 마지막 라운드는 무제한)와 쪽마다 전장에 쓴 보급품
-            const lim = supplyLimit(g)
-            const used = (s: Side) => (lim === Infinity ? null : lim - availableSupply(g, s))
-            return (
-              <span className="sim-cardbar-side sim-supply-chip" title={t('보급품 한도 (전장에 있는 유닛의 현재 인구수 합이 넘을 수 없어요)', 'Supply limit')}>
-                {t('보급품 한도', 'Supply')} <b>{lim === Infinity ? '∞' : lim}</b>
-                {lim !== Infinity &&
-                  (['A', 'B'] as Side[]).map((s) => (
-                    <span key={s} className="sim-supply-used" style={{ color: `var(--sim-${s})` }}>
-                      {' · '}
-                      {sideName(s)} {used(s)}
-                    </span>
-                  ))}
-              </span>
-            )
-          })()}
-        </div>
+      <>
         {scenarioOpen && (
           <ScenarioDetailModal
             detail={scenarioOpen}
@@ -956,7 +947,7 @@ export function SimulatorApp() {
             onClose={() => setRosterOpen(false)}
           />
         )}
-      </div>
+      </>
   )
 
   const targetable: string[] =
@@ -1294,8 +1285,7 @@ export function SimulatorApp() {
     }
     return (
       <div className="sim-app" style={themeVars}>
-        <Header lang={lang} setLang={setLang} />
-        {phaseBar}
+        <Header lang={lang} setLang={setLang} center={phaseBar} />
         <div className="sim-center">
           <h2>{t('선공 마커 정하기', 'First Player Marker')}</h2>
           <p>
@@ -1970,6 +1960,8 @@ export function SimulatorApp() {
       <Header
         lang={lang}
         setLang={setLang}
+        left={topLeft}
+        center={phaseBar}
         extra={
           (setup.ai.A || setup.ai.B) && (
             <AiSpeedControl
@@ -1985,7 +1977,6 @@ export function SimulatorApp() {
         }
       />
       <UseToasts game={g} show={(side) => (setup.ai.A || setup.ai.B ? !!side && isAi(side) : true)} />
-      {phaseBar}
       {cardBar}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} pick={rosterPick?.side === 'B' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'B' ? rosterPick.footer : undefined} />}
@@ -2094,17 +2085,19 @@ export function SimulatorApp() {
   )
 }
 
-function Header({ lang, setLang, extra }: { lang: string; setLang: (l: 'ko' | 'en') => void; extra?: React.ReactNode }) {
+function Header({ lang, setLang, extra, left, center }: { lang: string; setLang: (l: 'ko' | 'en') => void; extra?: React.ReactNode; left?: React.ReactNode; center?: React.ReactNode }) {
   const t = useT()
   return (
-    <header className="sim-header">
+    <header className={`sim-header ${center ? 'has-center' : ''}`}>
       <a className="sim-back" href="../">
         ←
       </a>
       <span className="sim-title">{t('규칙 엔진 시뮬레이터', 'Rules engine simulator')}</span>
       <span className="sim-beta">beta</span>
+      {left && <div className="sim-header-left">{left}</div>}
+      {center && <div className="sim-header-center">{center}</div>}
       {extra}
-      <button type="button" className="btn" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}>
+      <button type="button" className="btn sim-lang" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}>
         {lang === 'ko' ? 'EN' : '한국어'}
       </button>
     </header>
