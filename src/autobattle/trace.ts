@@ -52,7 +52,7 @@ export interface TraceDecision {
   /** kind === 'ability'면 능력 id */
   ability?: string
   weapon?: string
-  /** 이 판단 때 후보에 있던 능력 (유닛 uid:능력 id) */
+  /** 이 판단 때 후보에 있던 능력 (유닛 uid:능력 id). 가중치가 아주 낮은(0.05 이하, AI가 일부러 거의 안 고르는) 것은 뺀다 */
   offered?: string[]
 }
 

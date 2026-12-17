@@ -144,7 +144,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
             target: p.target,
             weapon: p.weapon?.id,
             ability: p.option?.ability.id,
-            offered: options.filter((o) => o.plan.kind === 'ability' && o.weight > 0).map((o) => {
+            offered: options.filter((o) => o.plan.kind === 'ability' && o.weight > 0.05).map((o) => {
               const op = (o.plan as { option: { unit: string; ability: { id: string } } }).option
               return `${op.unit}:${op.ability.id}`
             }),
