@@ -87,17 +87,19 @@ describe('지형 테마', () => {
       for (let seed = 1; seed < 40; seed++) {
         const ts = defaultTerrain(board, markers, seed * 31, th.id)
         expect(ts.length).toBeGreaterThan(3)
-        for (const a of ts) for (const b of ts) if (a !== b) expect(polyGap(a.poly, b.poly)).toBeGreaterThan(0.05)
+        // 한 틀 안 조각(고지대에 붙은 건물)끼리는 붙어도 된다
+        const tpl = (id: string) => id.replace(/\d+$/, '')
+        for (const a of ts) for (const b of ts) if (a !== b && tpl(a.id) !== tpl(b.id)) expect(polyGap(a.poly, b.poly)).toBeGreaterThan(0.05)
       }
   })
-  it('마 사라 폐허: 부쉬 대신 체력 1 잔해, 도로 위에는 큰 지형이 없다', async () => {
-    const { defaultTerrain, polyGap, themeRoads } = await import('./terrain')
+  it('코프룰루 폐허: 부쉬 대신 체력 1 잔해, 도로 위에는 큰 지형이 없다', async () => {
+    const { terrainLayout, polyGap } = await import('./terrain')
     let rubble = 0
     for (let seed = 1; seed < 30; seed++) {
-      const ts = defaultTerrain(board, markers, seed * 17, 'marSara')
+      const { terrain: ts, roads } = terrainLayout(board, markers, seed * 17, 'koprulu')
       expect(ts.some((t) => t.kind === 'grass')).toBe(false)
       rubble += ts.filter((t) => t.kind === 'rubble' && t.hp === 1 && t.size === 2).length
-      const roads = themeRoads(board, 'marSara')
+      expect(roads.length).toBeGreaterThan(1)
       for (const t of ts.filter((x) => x.kind !== 'rubble' && !markers.some((m) => polyGap([m], x.poly) === 0))) for (const r of roads) expect(polyGap(t.poly, r)).toBeGreaterThan(0.4)
     }
     expect(rubble).toBeGreaterThan(20)
@@ -106,7 +108,7 @@ describe('지형 테마', () => {
     const { defaultTerrain, pointInPoly } = await import('./terrain')
     let on = 0
     for (let seed = 1; seed < 60; seed++) {
-      const ts = defaultTerrain(board, markers, seed * 13, 'marSara')
+      const ts = defaultTerrain(board, markers, seed * 13, 'koprulu')
       if (ts.some((t) => t.top && markers.some((m) => pointInPoly(m, t.poly)))) on++
     }
     expect(on).toBeGreaterThan(10)

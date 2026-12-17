@@ -1,4 +1,4 @@
-import type { Terrain, TerrainThemeId } from './terrain'
+import type { Pt, Terrain, TerrainThemeId } from './terrain'
 import type { MissionState } from './missions'
 import type { Base } from './shape'
 import type { TemplateShape } from './template'
@@ -147,6 +147,8 @@ export interface GameConfig {
   deployment?: { id: string; name: Rule }
   /** 지형 테마 (terrain.ts TERRAIN_THEMES id). 판 색과 도로 */
   terrainTheme?: TerrainThemeId
+  /** 도로 (코프룰루 폐허): 지형이 없는 넓은 길. 그리기만 한다 */
+  roads?: Pt[][]
 }
 
 export interface LogEntry {
