@@ -2534,6 +2534,16 @@
   font-size: 13px;
   color: var(--text-h);
 }
+.sim-toast {
+  cursor: pointer;
+}
+.sim-toast .sim-use-rule {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-dim, #999);
+  white-space: pre-line;
+}
 .sim-toast-x {
   flex: none;
   border: none;
@@ -3053,4 +3063,49 @@ a.sim-settings-item:hover {
 .sim-settings-seg {
   display: flex;
   gap: 4px;
+}
+
+/* 주사위 굴림 창: 화면 가운데 (공격·돌격·굴림 대결) */
+.sim-dice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  max-width: none;
+}
+.sim-dice-modal {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: sim-dice-pop 0.18s ease-out;
+}
+.sim-dice-modal .sim-rolloff {
+  justify-content: center;
+}
+.sim-dice-modal > p,
+.sim-dice-modal > .sim-dice-modal-title {
+  text-align: center;
+  margin: 0;
+}
+.sim-dice-modal > .btn.sim-primary {
+  align-self: center;
+}
+@keyframes sim-dice-pop {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
 }

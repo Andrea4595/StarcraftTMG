@@ -123,6 +123,7 @@ import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
 import { Choice, DecisionCard } from './Decision'
 import { AiSpeedControl } from './recentAction'
+import { DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
 import { showTopToast } from '../components/TopToast'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
@@ -218,6 +219,8 @@ export function SimulatorApp() {
   /** 활성 능력을 써서 활성화가 시작된 유닛 (그 유닛이 행동을 마칠 때까지 다른 유닛은 못 고른다) */
   const [acting, setActing] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
+  /** 새 라운드 선공 굴림 대결 창 (승점이 같을 때) */
+  const [roundRoll, setRoundRoll] = useState<{ A: [number, number]; B: [number, number]; first: Side; round: number } | null>(null)
   const [rolloff, setRolloff] = useState<{ A: [number, number]; B: [number, number]; rolling: boolean } | null>(null)
   const [vpGain, setVpGain] = useState<Record<Side, number> | null>(null)
   /** 유물 사냥: 사람이 고른 집을 유닛 (마커 번호 → uid, null = 들지 않음) */
@@ -275,6 +278,7 @@ export function SimulatorApp() {
     },
     onGame: commit,
     busy: setGating,
+    beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)),
     showAttack: (_g, roll, step) => new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
     showCharge: (_g, roll, again) => new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
     onAttack: (e, roll) => {
@@ -714,16 +718,10 @@ export function SimulatorApp() {
         r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
         r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
       )
-      // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 위쪽 알림으로 알린다
+      // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 굴림 대결은 가운데 창으로, 아니면 위쪽 알림
       const fp = sideName(r.game.firstPlayer)
-      showTopToast({
-        lines: [
-          r.rolloff
-            ? t(`승점이 같아 굴림 대결: ${sideName('A')} ${r.rolloff.A} : ${sideName('B')} ${r.rolloff.B}`, `Tied VPs, roll-off: ${sideName('A')} ${r.rolloff.A} : ${sideName('B')} ${r.rolloff.B}`)
-            : t('승점이 적은 쪽이 선공 마커를 가져가요', 'Fewer VPs takes the First Player Marker'),
-          t(`${r.game.round}라운드 선공 마커: ${fp} (8.9.6)`, `Round ${r.game.round} First Player: ${fp} (8.9.6)`),
-        ],
-      })
+      if (r.rolloff) setRoundRoll({ A: r.rolloff.dice.A, B: r.rolloff.dice.B, first: r.game.firstPlayer, round: r.game.round })
+      else showTopToast({ lines: [t(`${r.game.round}라운드 선공 마커: ${fp}`, `Round ${r.game.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
     }
     setGame(next)
   }
@@ -1968,6 +1966,23 @@ export function SimulatorApp() {
     )
   }
 
+  const reactionPrompt = prompt && (
+            <ReactionPrompt
+          game={gameRef.current ?? g}
+          side={prompt.side}
+          sideName={sideName(prompt.side)}
+          trig={prompt.trig}
+          options={prompt.options}
+          onPick={(o) => {
+            const p0 = prompt
+            setPrompt(null)
+            if (o && !isAi(o.side) && hasPayChoice(gameRef.current ?? g, o.side, o.cost))
+              return setPaying({ side: o.side, cost: o.cost, what: localize(o.ability.name), go: (keys) => p0.resolve({ ...o, payWith: keys }), cancel: () => setPrompt(p0) })
+            p0.resolve(o)
+          }}
+        />
+  )
+
   return (
     <div className="sim-app" style={themeVars}>
       <Header
@@ -2039,22 +2054,7 @@ export function SimulatorApp() {
           />
         </div>
         <div className="sim-panel">
-          {prompt && (
-            <ReactionPrompt
-          game={gameRef.current ?? g}
-          side={prompt.side}
-          sideName={sideName(prompt.side)}
-          trig={prompt.trig}
-          options={prompt.options}
-          onPick={(o) => {
-            const p0 = prompt
-            setPrompt(null)
-            if (o && !isAi(o.side) && hasPayChoice(gameRef.current ?? g, o.side, o.cost))
-              return setPaying({ side: o.side, cost: o.cost, what: localize(o.ability.name), go: (keys) => p0.resolve({ ...o, payWith: keys }), cancel: () => setPrompt(p0) })
-            p0.resolve(o)
-          }}
-        />
-          )}
+          {prompt && !pending && reactionPrompt}
           {ACTIVE_PHASES.includes(g.phase) &&
             g.passed.map((ps, i) => {
               const other: Side = ps === 'A' ? 'B' : 'A'
@@ -2074,7 +2074,14 @@ export function SimulatorApp() {
               )
             })}
           {/* 라운드 시작 같은 질문이 떠 있는 동안에는 그 질문만 답하면 된다 (유닛 고르기는 답한 뒤에). 공격·돌격 중 반응은 진행 창을 그대로 둔다 */}
-          {!(prompt && !pending) && panel}
+          {!(prompt && !pending) && !pending && panel}
+          {pending && (
+            <DiceOverlay style={themeVars}>
+              {prompt && reactionPrompt}
+              {panel}
+            </DiceOverlay>
+          )}
+          {roundRoll && <RoundRollOff roll={roundRoll} names={{ A: sideName('A'), B: sideName('B') }} style={themeVars} onClose={() => setRoundRoll(null)} />}
         </div>
         </div>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side="A" colors={sideColors} pick={rosterPick?.side === 'A' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'A' ? rosterPick.footer : undefined} />}
@@ -2502,8 +2509,19 @@ function Log({ game, rec }: { game: Game; rec: Recorder['status'] }) {
 
 const USE_LABEL = { card: ['카드', 'Card'], ability: ['능력', 'Ability'], reaction: ['반응', 'Reaction'] } as const
 
-/** 상대가 능력·카드·반응을 쓰면 화면 한쪽에 잠깐 알림: 기다리면 사라지고, 마우스를 올리면 멈추고, ×로 바로 닫는다 */
-const TOAST_MS = 6000
+/** 기록 줄의 능력 이름으로 카드의 규칙 글을 찾는다 (자세히 볼 때) */
+function ruleTextOf(g: Game, name: string, lang: string): string | null {
+  const want = name.trim()
+  const pools = [...g.units.flatMap((u) => u.card.abilities), ...(['A', 'B'] as const).flatMap((sd) => (g.cards?.[sd] ?? []).flatMap((c) => c.card.cardAbilities))]
+  for (const a of pools) if (a.kind === 'rule' && (a.name.ko === want || a.name.en === want)) return lang === 'en' ? a.rule.en : a.rule.ko
+  return null
+}
+
+/**
+ * 상대가 능력·카드·반응을 쓰면 화면 한쪽에 잠깐 알림: '유닛 · 능력' 이름만 보이고, 누르면 효과와 규칙 글이 펼쳐진다.
+ * 기다리면 사라지고, 마우스를 올리거나 펼친 동안은 멈추고, ×로 바로 닫는다
+ */
+const TOAST_MS = 12000
 interface UseToast {
   id: number
   e: LogEntry
@@ -2514,6 +2532,7 @@ function UseToasts({ game, show }: { game: Game; show: (side: Side | null) => bo
   const { lang } = useLang()
   const [toasts, setToasts] = useState<UseToast[]>([])
   const [paused, setPaused] = useState<number | null>(null)
+  const [open, setOpen] = useState<number | null>(null)
   const seen = useRef<number | null>(null)
   const seq = useRef(1)
   // 새로 붙은 기록 줄 중 '사용' 줄만 알림으로
@@ -2533,10 +2552,10 @@ function UseToasts({ game, show }: { game: Game; show: (side: Side | null) => bo
     if (!toasts.length) return
     const step = 200
     const h = window.setInterval(() => {
-      setToasts((x) => x.map((o) => (o.id === paused ? o : { ...o, left: o.left - step })).filter((o) => o.left > 0))
+      setToasts((x) => x.map((o) => (o.id === paused || o.id === open ? o : { ...o, left: o.left - step })).filter((o) => o.left > 0))
     }, step)
     return () => window.clearInterval(h)
-  }, [toasts.length, paused])
+  }, [toasts.length, paused, open])
   if (!toasts.length) return null
   return (
     <div className="sim-toasts" aria-live="polite">
@@ -2545,21 +2564,41 @@ function UseToasts({ game, show }: { game: Game; show: (side: Side | null) => bo
         const text = (lang === 'en' ? e.en : e.ko).replace(/^[^:]{1,10}:\s*/, '')
         const cut = text.indexOf(' — ')
         const label = USE_LABEL[e.use!]
+        const name = cut < 0 ? text : text.slice(0, cut)
+        const isOpen = open === id
+        // '출처 · 능력 (유닛)' 또는 '유닛 · 능력': 가운뎃점 뒤가 능력 이름 (카드 줄은 끝의 유닛 괄호를 뗀다)
+        const abilityName = (name.split(' · ')[1] ?? name).replace(e.use === 'card' ? /\s*\([^()]*\)\s*$/ : /$^/, '')
+        const rule = isOpen ? ruleTextOf(game, abilityName, lang) : null
         return (
           <div
             key={id}
-            className={`sim-toast sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}
+            className={`sim-toast sim-log-line ${e.side ? `sim-log-${e.side}` : ''} ${isOpen ? 'is-open' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-expanded={isOpen}
+            title={t('눌러서 자세히', 'Tap for details')}
+            onClick={(ev) => {
+              if ((ev.target as HTMLElement).closest('.sim-toast-x')) return
+              setOpen((o) => (o === id ? null : id))
+            }}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault()
+                setOpen((o) => (o === id ? null : id))
+              }
+            }}
             onMouseEnter={() => setPaused(id)}
             onMouseLeave={() => setPaused((p) => (p === id ? null : p))}
           >
             <div className="sim-use-top">
               <span className={`sim-use-chip sim-use-${e.use}`}>{t(label[0], label[1])}</span>
-              <span className="sim-use-name">{cut < 0 ? text : text.slice(0, cut)}</span>
+              <span className="sim-use-name">{name}</span>
               <button type="button" className="sim-toast-x" aria-label={t('닫기', 'Close')} onClick={() => setToasts((x) => x.filter((o) => o.id !== id))}>
                 ×
               </button>
             </div>
-            {cut >= 0 && <div className="sim-use-what">{text.slice(cut + 3)}</div>}
+            {isOpen && cut >= 0 && <div className="sim-use-what">{text.slice(cut + 3)}</div>}
+            {isOpen && rule && <div className="sim-use-rule">{rule}</div>}
             <div className="sim-toast-bar" style={{ width: `${(left / TOAST_MS) * 100}%` }} />
           </div>
         )

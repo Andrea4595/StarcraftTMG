@@ -547,13 +547,13 @@ export function specialWinLead(game: Game): number | null {
  * 정리 및 갱신 → 주도권 결정 (8.9.5, 8.9.6): 승점이 적은 쪽이 선공 마커. 같으면 굴림 대결.
  * 다음 라운드 이동 단계를 시작한다.
  */
-export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: number; B: number } | null } {
+export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: number; B: number; dice: { A: [number, number]; B: [number, number] } } | null } {
   let first: Side
-  let rolloff: { A: number; B: number } | null = null
+  let rolloff: { A: number; B: number; dice: { A: [number, number]; B: [number, number] } } | null = null
   if (game.vp.A !== game.vp.B) first = game.vp.A < game.vp.B ? 'A' : 'B'
   else {
     const r = rollOff(rng)
-    rolloff = { A: r.a, B: r.b }
+    rolloff = { A: r.a, B: r.b, dice: { A: r.A, B: r.B } }
     first = r.winner
   }
   // 정리 및 갱신 (8.9.5): 라운드 종료까지인 효과를 지우고, 소모한 카드를 다시 준비 상태로
