@@ -3239,3 +3239,33 @@ a.sim-settings-item:hover {
     transform: scaleX(1);
   }
 }
+
+/* 로스터 열을 끈 넓은 화면: 지도와 결정 창만 가운데 한 열 */
+@media (min-width: 1400px) {
+  .sim-layout.has-rosters.rosters-off {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 1280px;
+    margin-inline: auto;
+    width: 100%;
+  }
+}
+.sim-roster-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sim-roster-btn.is-on {
+  border-color: var(--accent, #22c55e);
+  color: var(--accent, #22c55e);
+}
+
+/* 단계 바 아이콘 (로스터 화면의 단계 아이콘): 글자 색을 따른다 */
+.sim-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sim-phase .card-phase-icon {
+  --phase-tone-color: currentColor;
+  height: 13px;
+}

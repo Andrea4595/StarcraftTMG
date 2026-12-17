@@ -498,6 +498,9 @@ export function Board({
         return (
           <g
             key={u.uid}
+            // 예비 병력은 판 밖에 숨겨 두고, 전개되면 거기서 미끄러져 들어온다 (판이 넓게 그려져도 보이지 않게)
+            opacity={u0.onField ? undefined : 0}
+            pointerEvents={u0.onField ? undefined : 'none'}
             className={`sim-unit ${isSel ? 'is-selected' : ''} ${canTarget ? 'is-targetable' : ''}`}
             onClick={(e) => {
               if (!onTapUnit) return
