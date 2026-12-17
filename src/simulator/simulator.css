@@ -2763,9 +2763,53 @@
     position: sticky;
     top: 150px;
     max-height: calc(100vh - 160px);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .sim-roster-side-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    min-width: 0;
+  }
+  /* 이 쪽 차례 안내: 스크롤과 상관없이 열 아래쪽에 고정 */
+  .sim-roster-side-foot {
+    flex: none;
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--side-color);
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    animation: sim-flash 0.9s ease-out 1;
+  }
+  .sim-roster-side-foot h3 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--text-h);
+  }
+  .sim-roster-side-foot h3 span {
+    color: var(--side-color);
+    font-size: 13px;
+    margin-right: 6px;
+  }
+  .sim-roster-side-foot .sim-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .sim-roster-side .game-ref-grid-btn.sim-pickable {
+    border-color: var(--side-color);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--side-color) 45%, transparent);
+    cursor: pointer;
+  }
+  .sim-roster-side.has-footer .game-ref-grid-btn:not(.sim-pickable) {
+    opacity: 0.55;
   }
   .sim-roster-side .game-ref-page {
     padding: 0;
