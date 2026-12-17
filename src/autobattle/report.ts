@@ -26,11 +26,13 @@ const ex = (s: UnitGameStats | undefined) => (s ? { gameId: s.gameId, seed: s.se
 const maxBy = <T>(xs: T[], f: (x: T) => number) => xs.reduce<T | undefined>((b, x) => (b === undefined || f(x) > f(b) ? x : b), undefined)
 
 /** 비용이 2/3배~1.5배 안인 다른 유닛 */
-const peersOf = (a: UnitAggregate, all: UnitAggregate[]) => all.filter((b) => b !== a && b.avgCost >= a.avgCost / 1.5 && b.avgCost <= a.avgCost * 1.5)
+const peersOf = (a: UnitAggregate, all: UnitAggregate[]) => all.filter((b) => b !== a && b.games.some((g) => g.weapons.length > 0) && b.avgCost >= a.avgCost / 1.5 && b.avgCost <= a.avgCost * 1.5)
 
 export function findNotables(aggs: UnitAggregate[], minN = 5): Notable[] {
   const out: Notable[] = []
-  const eligible = aggs.filter((a) => a.n >= minN)
+  // 비용 0인 소환물은 부른 유닛 몫으로 셌으니 따로 보지 않는다
+  const eligible = aggs.filter((a) => a.n >= minN && a.avgCost > 0)
+  const fights = (a: UnitAggregate) => a.games.some((g) => g.weapons.length > 0)
   for (const a of eligible) {
     const name = a.name.ko
     const peers = peersOf(a, eligible)
@@ -56,7 +58,8 @@ export function findNotables(aggs: UnitAggregate[], minN = 5): Notable[] {
       flag('사수', { kind: 'ai', cardId: a.cardId, ko: `${name}: 활성화의 ${pct(a.holdRate)}를 위치 사수로 보내요`, detail: `판당 처치 ${f2(a.killsPerGame)}기`, score: a.holdRate * 2.5, example: ex(maxBy(a.games, (g) => g.holds)) })
 
     // ── 유닛 성능 (비슷한 비용끼리) ──
-    if (peers.length >= 2) {
+    // 무기 없는 지원 유닛(의무관 등)은 처치로 비교하지 않는다
+    if (peers.length >= 2 && fights(a)) {
       const base = median(peers.map((p) => p.efficiency))
       const ratio = (a.efficiency + 0.02) / (base + 0.02)
       const why = aiFlags.length ? ` · AI 운용 문제일 수 있음 (${aiFlags.join(', ')})` : ''
@@ -92,6 +95,9 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
   const lines: string[] = []
   lines.push(`# ${opts.title ?? '자동 대전 리포트'}`, '')
   lines.push(`${traces.length}판 · 청색(A) ${wins.A}승 · 적색(B) ${wins.B}승 · 무승부 ${traces.length - wins.A - wins.B}`, '')
+  const other = traces.reduce((n, t) => n + (t.lostOther ?? 0), 0)
+  const viaAttack = traces.reduce((n, t) => n + t.attacks.reduce((k, a) => k + a.removed, 0), 0)
+  if (other) lines.push(`※ 공격이 아닌 효과(폭풍·직접 피해 등)로 없어진 모형 ${other}기는 누가 했는지 몰라 처치 수에 안 들어가요 (공격으로 없앤 모형 ${viaAttack}기).`, '')
   lines.push('## 특이사항', '')
   top.forEach((x, i) => {
     const tag = x.kind === 'ai' ? '[AI 운용]' : '[유닛]'
@@ -101,7 +107,7 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
   lines.push('', '## 유닛별 지표 (비용 대비 효율 순)', '')
   lines.push('| 유닛 | 표본 | 평균 비용 | 없앤 광물/비용 | 잃은 광물/비용 | 생존 | 승률 | 판당 처치 | 전개 |')
   lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
-  for (const a of aggs)
+  for (const a of aggs.filter((x) => x.avgCost > 0))
     lines.push(`| ${a.name.ko} | ${a.n} | ${Math.round(a.avgCost)} | ${f2(a.efficiency)} | ${f2(a.lossRate)} | ${pct(a.survival)} | ${a.winRate === null ? '-' : pct(a.winRate)} | ${f2(a.killsPerGame)} | ${pct(a.deployRate)} |`)
   return { games: traces.length, aggregates: aggs, notables, markdown: lines.join('\n') }
 }
