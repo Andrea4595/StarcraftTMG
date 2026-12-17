@@ -54,7 +54,9 @@ const avgDie = (sDie: string) => {
 /** 이 공격으로 기대되는 피해(체력 단위, 대상 남은 체력을 넘지 않음). 가중치의 바탕 */
 export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile, kind: 'ranged' | 'melee'): number {
   const weapon = effectiveWeapon(game, attacker, target, baseWeapon).weapon
-  const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1
+  // 폭발 템플릿: 덮일 모형 수를 대략 (최대 3) + 수정치
+  const bt = typeof weapon.stat.roa === 'string' ? /^BT(?:\+(\d+))?/.exec(weapon.stat.roa) : null
+  const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : bt ? Math.min(3, target.models.length) + Number(bt[1] ?? 0) : 1
   const models = kind === 'ranged' ? modelsInRange(attacker, target, weapon) : engagedWith(game, attacker).some((e) => e.uid === target.uid) ? attacker.models.length : 0
   if (!models) return 0
   const prec = keywordNums(weapon, 'PRECISION')?.[0] ?? 0

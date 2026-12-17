@@ -49,8 +49,10 @@ export const cohesionOf = (u: Unit) => u.card.stat.spd?.cohesion ?? 3
 
 /** 교전 중인 적 유닛. 공중 유닛은 교전 중이 될 수 없다 (8.8) */
 export function engagedWith(game: Game, unit: Unit): Unit[] {
-  if (!unit.onField || !alive(unit) || isFlying(unit)) return []
-  return game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && unitDist(unit, e) <= ENGAGE + EPS)
+  // 미끼(Decoy)는 교전하지 않는다
+  const decoy = (u: Unit) => u.card.abilities.some((a) => a.id === 'Decoy')
+  if (!unit.onField || !alive(unit) || isFlying(unit) || decoy(unit)) return []
+  return game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && !decoy(e) && unitDist(unit, e) <= ENGAGE + EPS)
 }
 
 export const isEngaged = (game: Game, unit: Unit) => engagedWith(game, unit).length > 0

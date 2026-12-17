@@ -15,8 +15,9 @@ import {
   modOf,
   speedOf,
 } from './geometry'
-import { d6, getUnit, updateUnit, weaponCanTarget } from './game'
-import { armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
+import { currentSupply as currentSupplyOf, d6, getUnit, updateUnit, weaponCanTarget } from './game'
+import { placeBlast, placeFlamer, type TemplateShape } from './template'
+import { hasAbility, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
@@ -254,7 +255,42 @@ export function rollAttack(
     const bf = keywordNums(weapon, 'BURST FIRE')
     if (bf && bf.length >= 2) burst = shooters.filter((m) => nearestTo(m, attacker, target) <= bf[0] + 1e-6).length * bf[1]
   } else models = meleeAttackers(game, attacker, target)
-  const normalDice = models * perModel - longRange + burst
+  // 템플릿 무기 (8.7.6): 폭발 템플릿은 덮인 대상 모형 수 + 타수 수정치, 화염 템플릿은 모형 대신 덮인 수
+  const groundOnly = weapon.stat.tgt === 'Ground'
+  let template: AttackRoll['template']
+  let templateDice = 0
+  const bt = typeof baseWeapon.stat.roa === 'string' ? /^BT(?:\+(\d+))?/.exec(baseWeapon.stat.roa) : null
+  if (bt && models > 0) {
+    const pl = placeBlast(game, target, groundOnly)
+    const main = pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
+    templateDice = main + Number(bt[1] ?? 0)
+    models = 0
+    template = { kind: 'BT', covered: main, shapes: [pl.shape], spill: pl.cover.filter((c) => c.unit.uid !== target.uid).map((c) => ({ uid: c.unit.uid, n: c.n })) }
+  } else if (
+    models > 0 &&
+    ((kind === 'ranged' && hasAbility(attacker, 'Fire it Up') && baseWeapon.id === 'Perdition Flamethrower') || (kind === 'melee' && hasAbility(attacker, 'Need A Light?') && baseWeapon.id === 'Flame Strike'))
+  ) {
+    // 현재 인구수가 2면 2기까지. 덮는 수가 타수보다 많을 때만 템플릿을 쓴다
+    const k = currentSupplyOf(attacker) >= 2 ? 2 : 1
+    const shapes: TemplateShape[] = []
+    const spill = new Map<string, number>()
+    let covered = 0
+    for (const m of attacker.models.slice(0, models)) {
+      if (shapes.length >= k) break
+      const pl = placeFlamer(game, attacker, m, target, groundOnly)
+      const main = pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
+      if (main <= perModel) continue
+      shapes.push(pl.shape)
+      covered += main
+      for (const c of pl.cover) if (c.unit.uid !== target.uid) spill.set(c.unit.uid, (spill.get(c.unit.uid) ?? 0) + c.n)
+    }
+    if (shapes.length) {
+      models -= shapes.length
+      templateDice = covered
+      template = { kind: 'FT', covered, shapes, spill: [...spill].map(([uid, n]) => ({ uid, n })) }
+    }
+  }
+  const normalDice = models * perModel - longRange + burst + templateDice
   const hitDice = Array.from({ length: normalDice + longRange }, () => d6(rng))
   // 장거리 사격은 명중 -1 (명중 수치 +1)
   const longTarget = Math.min(6, hitTarget + 1)
@@ -268,7 +304,9 @@ export function rollAttack(
   const hits = hitDice.filter((v, i) => v >= (hitTargets?.[i] ?? hitTarget)).length + precisionIdx.length
   // 상성 유형이 대상 분류와 맞을 때만 상성 주사위를 굴린다
   const applies = weapon.stat.surge.some((tag) => hasTag(target, tag))
-  const s = applies ? rollSurge(weapon.stat.sDie, rng) : null
+  // 템플릿은 상성 주사위를 굴리지 않고 덮인 대상 모형 수가 상성 결과 (화염 템플릿과 보통 주사위가 섞이면 보통 주사위 몫은 굴린다)
+  const rolled = applies && (!template || (template.kind === 'FT' && models > 0)) ? rollSurge(weapon.stat.sDie, rng) : null
+  const s = applies && template ? { die: template.kind, value: template.covered + (rolled?.value ?? 0) } : rolled
   const pierce = pierceDamage(weapon, target)
   const out = finish(
     game,
@@ -291,6 +329,7 @@ export function rollAttack(
       pierce: pierce !== null,
       precisionIdx: precisionIdx.length ? precisionIdx : undefined,
       baseWeapon,
+      template,
       lockedIn: locked ? locked * models : undefined,
       notes: eff.notes.length ? eff.notes : undefined,
     },
@@ -392,6 +431,31 @@ export function applyDirectDamage(game: Game, uid: string, amount: number): { ga
   const models = removeCasualties(game, target, target, removed)
   const shielded = target.shielded && removed === 0 && amount + target.damage <= (target.card.stat.shld ?? 0)
   return { game: updateUnit(game, uid, { models, damage: models.length ? marker : 0, onField: models.length > 0, shielded }), removed }
+}
+
+/** 전이 (8.7.6): 덮인 다른 유닛마다 따로 굴린다. 타수 수정치·상성 없음 */
+export function resolveSpillover(game: Game, roll: AttackRoll, rng: Rng = Math.random): { game: Game; lines: { ko: string; en: string }[] } {
+  let g = game
+  const lines: { ko: string; en: string }[] = []
+  if (!roll.template || !roll.weapon) return { game, lines }
+  const hitT = parseTarget(roll.weapon.stat.hit) ?? 4
+  for (const sp of roll.template.spill) {
+    const u = g.units.find((x) => x.uid === sp.uid)
+    if (!u || !u.onField || !alive(u)) continue
+    const n = Math.min(sp.n, u.models.length)
+    const hits = Array.from({ length: n }, () => d6(rng)).filter((v) => v >= hitT).length
+    const arm = parseTarget(u.card.stat.arm) ?? 7
+    const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(u, 'arm') - armourBonus(g, u).x))
+    const dmgDice = Array.from({ length: hits }, () => d6(rng)).filter((v) => v < armT).length
+    const per = pierceDamage(roll.weapon, u) ?? roll.weapon.stat.dmg
+    const r = applyDirectDamage(g, u.uid, dmgDice * per)
+    g = r.game
+    lines.push({
+      ko: `전이 → ${u.card.name.ko}: 주사위 ${n}, 명중 ${hits}, 피해 ${dmgDice * per}, ${r.removed}기 제거`,
+      en: `Spillover → ${u.card.name.en}: ${n} dice, ${hits} hits, ${dmgDice * per} damage, ${r.removed} removed`,
+    })
+  }
+  return { game: g, lines }
 }
 
 /** 명중 X(Y) (11장): X개를 바로 방어 주사위 풀로. 피해는 Y. 상성 없음 */

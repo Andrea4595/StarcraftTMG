@@ -459,8 +459,22 @@ export function AttackDice({
           ))}
           {roll.precisionIdx?.length ? (
             <p className="sim-dice-note">
-              {t(`정밀(${roll.precisionIdx.length}): 실패한 주사위 ${roll.precisionIdx.length}개를 명중으로 쳐요.`, `PRECISION: ${roll.precisionIdx.length} failed dice count as hits.`)}{' '}
+              {t(`정밀: 실패한 주사위 ${roll.precisionIdx.length}개를 명중으로 쳐요.`, `PRECISION: ${roll.precisionIdx.length} failed dice count as hits.`)}{' '}
               <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
+            </p>
+          ) : null}
+          {roll.template ? (
+            <p className="sim-dice-note">
+              {roll.template.kind === 'BT'
+                ? t(
+                    `폭발 템플릿: 대상 모형 ${roll.template.covered}기를 덮어 그 수에 타수 수정치를 더해 굴려요. 상성 주사위 대신 덮인 수가 상성 결과예요.${roll.template.spill.length ? ` 함께 덮인 다른 유닛 ${roll.template.spill.length}개는 전이로 따로 굴려요.` : ''}`,
+                    `Blast Template: covers ${roll.template.covered} target models; dice = that + RoA modifier. Surge result = models covered.${roll.template.spill.length ? ` ${roll.template.spill.length} other units are resolved as Spillover.` : ''}`,
+                  )
+                : t(
+                    `화염 템플릿 ${roll.template.shapes.length}개: 대상 모형 ${roll.template.covered}기를 덮어 그 모형들의 타수 대신 덮인 수만큼 굴려요.${roll.template.spill.length ? ` 함께 덮인 다른 유닛은 전이로 따로 굴려요.` : ''}`,
+                    `${roll.template.shapes.length} Flamer Template(s) cover ${roll.template.covered} target models; those models roll that many dice instead of RoA.`,
+                  )}{' '}
+              <RuleRefButton num="8.7.6">8.7.6</RuleRefButton>
             </p>
           ) : null}
           {roll.lockedIn ? (

@@ -4,7 +4,12 @@
  * - 지속 능력: 무기·방어·회피·대상 지정·인구수에 끼어든다
  * - 활성 능력: 활성화 중인 유닛이 행동 직전에 쓴다 (10.2). 이름별 라운드당 한 번 (REPEATABLE 제외)
  */
-import type { Keyword, Rule, RuleAbility, WeaponProfile } from '../types'
+import type { Keyword, Rule, RuleAbility, UnitCard, WeaponProfile } from '../types'
+import { terran } from '../data/terran'
+import { zerg } from '../data/zerg'
+import { protoss } from '../data/protoss'
+import { baseOf } from './shape'
+import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
 import { addLog, CONTROL_RANGE, getUnit, MARKER_BASE, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
 import { chooseCards, resourcesReady } from './reactions'
@@ -71,7 +76,8 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     if (b.dmg !== undefined) stat.dmg = b.dmg
     if (b.sDie) stat.sDie = b.sDie
     if (b.surge) stat.surge = [...new Set([...stat.surge, ...b.surge])]
-    note(`${b.name.ko}: ${b.keyword ? `${b.keyword.name} ${b.keyword.suffix ?? ''}`.trim() : '강화'}`, `${b.name.en}: ${b.keyword ? `${b.keyword.name} ${b.keyword.suffix ?? ''}`.trim() : 'boost'}`)
+    const KO: Record<string, string> = { PRECISION: '정밀', 'CRITICAL HIT': '치명타', 'ANTI-EVADE': '회피 억제', 'LONG RANGE': '장거리 사격', PIERCE: '관통' }
+    note(`${b.name.ko}: ${b.keyword ? `${KO[b.keyword.name] ?? b.keyword.name}${b.keyword.suffix ?? ''}` : '강화'}`, `${b.name.en}: ${b.keyword ? `${b.keyword.name} ${b.keyword.suffix ?? ''}`.trim() : 'boost'}`)
   }
   const ab = (id: string) => hasAbility(att, id)
   if (w.id === 'C-14 Rifle' && near(8)) {
@@ -103,6 +109,11 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     stat.surge = [...new Set([...stat.surge, 'Light', 'Armoured'] as const)]
     stat.sDie = 'D3+1'
     note('표적 고정: 상성 경장갑·중장갑, D3+1', 'Target Lock: Surge Light/Armoured, D3+1')
+  }
+  // 치명적인 홀로그램: 홀로 미끼 4″ 안의 적을 노리는 아군 무기에 정밀(1)
+  if (tgt && _game.units.some((d) => d.side === att.side && d.onField && alive(d) && hasAbility(d, 'Lethal Hologram') && unitDist(d, tgt) <= 4 + 1e-6)) {
+    stat.keyword = addKeyword(stat.keyword, { name: 'PRECISION', suffix: '(1)' })
+    note('치명적인 홀로그램: 정밀(1)', 'Lethal Hologram: PRECISION (1)')
   }
   // 사거리 약화 (광학 섬광탄)와 장거리 사격 금지
   if (!isMelee(w)) {
@@ -185,6 +196,65 @@ export function bakePassives(u: Unit): Unit {
 
 /* ───────── 활성 능력 ───────── */
 
+/* ───────── 소환·구조물 ───────── */
+
+const ALL_UNITS: UnitCard[] = [terran, zerg, protoss].flatMap((r) => r.units)
+export const cardById = (id: string) => ALL_UNITS.find((c) => c.id === id)
+
+/** 구조물: 활성화할 수 없고 인구수 0, 마커를 점령·경합하지 못한다 */
+export const isStructure = (u: Unit) => hasAbility(u, 'Structure')
+/** 미끼: 교전하지 않는다 */
+export const neverEngaged = (u: Unit) => hasAbility(u, 'Decoy')
+
+let summonSeq = 1
+
+/**
+ * 유닛을 전장에 새로 놓는다 (소환·설치). near 둘레에서 놓을 수 있는 첫 자리 (교전 범위 밖).
+ * at이 있으면 거기서 within″ 안, 적에게 가장 가까운 자리를 고른다.
+ */
+export function summonUnit(game: Game, cardId: string, side: Side, near: { x: number; y: number }, within: number, parent?: string): Game {
+  const card = cardById(cardId)
+  if (!card) return game
+  const uid = `${side}-${card.id}-s${summonSeq++}`
+  const base = baseOf(card)
+  const proto: Unit = {
+    uid,
+    side,
+    card,
+    r: baseRadius(card),
+    base,
+    models: [{ id: 900000 + summonSeq * 10, x: near.x, y: near.y, rot: facingOf(side) }],
+    onField: true,
+    activated: true,
+    damage: 0,
+    roundStartSupply: 0,
+    disengaged: false,
+    statuses: undefined,
+    flags: parent ? [`parent:${parent}`] : undefined,
+  }
+  const foes = game.units.filter((e) => e.side !== side && e.onField && alive(e))
+  let best: { models: Unit['models']; d: number } | null = null
+  for (let r = 0; r <= within + 1e-6; r += 0.5)
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2
+      const lead = { id: proto.models[0].id, x: near.x + Math.cos(a) * r, y: near.y + Math.sin(a) * r, rot: facingOf(side) }
+      if (lead.x < base.a || lead.y < base.a || lead.x > game.config.board.w - base.a || lead.y > game.config.board.h - base.a) continue
+      const u = { ...proto, models: [lead] }
+      if (!checkPlacement(game, u, [lead]).ok) continue
+      const d = foes.length ? Math.min(...foes.map((e) => unitDist(u, e))) : 0
+      if (d <= 1 + 1e-6) continue
+      if (!best || d < best.d) best = { models: [lead], d }
+    }
+  if (!best) return game
+  const unit = { ...proto, models: best.models }
+  return addLog({ ...game, units: [...game.units, unit] }, side, `${card.name.ko} 소환`, `${card.name.en} summoned`)
+}
+
+/** 시한부 생명: 라운드 종료 시 제거 */
+export function removeTimedLife(game: Game): Game {
+  return { ...game, units: game.units.filter((u) => !(hasAbility(u, 'Timed Life') && u.onField)) }
+}
+
 export interface ActiveOption {
   id: string
   unit: string
@@ -198,6 +268,8 @@ export interface ActiveOption {
   apply: (g: Game) => Game
   /** 이 효과로 약화를 받은 유닛 (반응 '회복' 시점) */
   debuffs?: string
+  /** 쓴 뒤 배치(PLACE X): 화면이 자리를 고르게 한다 */
+  place?: { unit: string; range: number }
 }
 
 const PHASE_OF: Record<string, string> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
@@ -365,6 +437,41 @@ const ACTIVES: Record<string, ActiveHandler> = {
       },
     ]
   },
+  'Phase Reactor Suit': (g, u) =>
+    isEngaged(g, u)
+      ? []
+      : [
+          {
+            summary: { ko: '배치(6): 6″ 안으로 순간 이동', en: 'PLACE (6)' },
+            weight: threatNear(g, u, 14) ? 1 : 0.4,
+            apply: (g0: Game) => g0,
+            place: { unit: u.uid, range: 6 },
+          },
+        ],
+  'Holo Decoy': (g, u) =>
+    g.units.some((x) => x.side === u.side && x.card.id === 'Holo Decoy' && x.onField)
+      ? []
+      : [
+          {
+            summary: { ko: '홀로 미끼 소환 (주변 아군 무기에 정밀(1))', en: 'SUMMON (Holo Decoy)' },
+            weight: threatNear(g, u, 16) ? 1.3 : 0.3,
+            apply: (g0: Game) => summonUnit(g0, 'Holo Decoy', u.side, u.models[0], 3, u.uid),
+          },
+        ],
+  'Deploy Auto-Turret': (g, u) => [
+    {
+      summary: { ko: '6″ 안에 자동 포탑 설치', en: 'Set an Auto-Turret within 6″' },
+      weight: threatNear(g, u, 14) ? 1.4 : 0.3,
+      apply: (g0: Game) => summonUnit(g0, 'Auto-Turret', u.side, u.models[0], 6, u.uid),
+    },
+  ],
+  'Incinerator Gauntlets': (g, u) => [
+    {
+      summary: { ko: '4″ 안에 화염 벽 토큰 (지나가거나 1″ 안에 끝나면 명중 5(1))', en: 'Set a Fire Wall token within 4″' },
+      weight: threatNear(g, u, 12) ? 1 : 0.2,
+      apply: (g0: Game) => placeToken(g0, 'fireWall', u, 4),
+    },
+  ],
   'Spec Ops Armour': (g, u) =>
     hasStatus(u, 'HIDDEN')
       ? []
@@ -474,4 +581,90 @@ export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game 
     g = addLog(r.game, src.side, `추적 미사일: ${r.text.ko}`, `Seeker Missile: ${r.text.en}`)
   }
   return g
+}
+
+/* ───────── 토큰 (7.3.1) ───────── */
+
+export const TOKEN_R = 0.6
+
+function placeToken(game: Game, kind: 'fireWall', u: Unit, within: number): Game {
+  const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+  const lead = u.models[0]
+  let best: { x: number; y: number; d: number } | null = null
+  for (let r = 1; r <= within + 1e-6; r += 0.5)
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2
+      const p = { x: lead.x + Math.cos(a) * r, y: lead.y + Math.sin(a) * r }
+      if (p.x < 0.5 || p.y < 0.5 || p.x > game.config.board.w - 0.5 || p.y > game.config.board.h - 0.5) continue
+      if (game.units.some((o) => o.onField && o.models.some((m) => baseDist(m, o.base, p, { a: TOKEN_R, b: TOKEN_R }) < 0))) continue
+      const d = foes.length ? Math.min(...foes.flatMap((e) => e.models.map((m) => Math.hypot(m.x - p.x, m.y - p.y)))) : 0
+      if (!best || d < best.d) best = { ...p, d }
+    }
+  if (!best) return game
+  return { ...game, tokens: [...(game.tokens ?? []), { kind, side: u.side, x: best.x, y: best.y }] }
+}
+
+/**
+ * 화염 벽: 유닛이 이동·전개·질주·돌격·이탈을 끝냈을 때 모형이 토큰 1″ 안이면 토큰을 치우고 명중 5(1).
+ * (대표 모형 경로가 지나간 경우도 같다: 이전 자리와 새 자리 사이 선분이 토큰에 닿으면)
+ */
+export function triggerTokens(game: Game, uid: string, before: { x: number; y: number }[]): { game: Game; lines: Rule[]; noImpact: boolean } {
+  const u = getUnit(game, uid)
+  const lines: Rule[] = []
+  let g = game
+  let noImpact = false
+  for (const tk of game.tokens ?? []) {
+    if (tk.kind !== 'fireWall') continue
+    const near = u.models.some((m) => baseDist(m, u.base, tk, { a: TOKEN_R, b: TOKEN_R }) <= 1 + 1e-6)
+    const from = before[0]
+    const to = u.models[0]
+    let crossed = false
+    if (from && to) {
+      const dx = to.x - from.x
+      const dy = to.y - from.y
+      const L = dx * dx + dy * dy
+      const t = L ? Math.max(0, Math.min(1, ((tk.x - from.x) * dx + (tk.y - from.y) * dy) / L)) : 0
+      crossed = Math.hypot(from.x + dx * t - tk.x, from.y + dy * t - tk.y) <= u.base.a + TOKEN_R
+    }
+    if (!near && !crossed) continue
+    g = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== tk) }
+    const r = resolveHits(g, uid, 5, 1, false)
+    g = r.game
+    noImpact = true
+    lines.push({ ko: `화염 벽: ${r.text.ko}`, en: `Fire Wall: ${r.text.en}` })
+  }
+  return { game: g, lines, noImpact }
+}
+
+/**
+ * 배치 PLACE (X) (11장): 대표 모형을 처음 자리에서 X″ 안에 내려놓고 나머지는 대형 안에 다시 놓는다. 경로는 보지 않는다.
+ * 공세 단계가 아니면 적 교전 범위 안에 놓을 수 없다. (x, y)는 원하는 자리. 못 놓으면 null
+ */
+export function placeTo(game: Game, uid: string, x: number, y: number, range: number): Unit['models'] | null {
+  const u = getUnit(game, uid)
+  const start = u.models[0]
+  const d = Math.hypot(x - start.x, y - start.y)
+  const k = d > range ? range / d : 1
+  const allow = game.phase === 'assault' ? game.units.filter((e) => e.side !== u.side) : []
+  for (let f = k; f > 0.05; f -= 0.1) {
+    const lead = { ...start, x: start.x + (x - start.x) * f, y: start.y + (y - start.y) * f }
+    const rest = u.models.length > 1 ? autoPlaceRest(game, { ...u, models: [lead, ...u.models.slice(1)] }, [lead]) : [lead]
+    if (rest.length < u.models.length) continue
+    if (checkPlacement(game, u, rest, allow).ok) return rest
+  }
+  return null
+}
+
+/** 자동 상대의 배치 목적지: 가장 가까운 적 쪽 (교전 범위 밖) */
+export function aiPlaceTarget(game: Game, uid: string, range: number): Unit['models'] | null {
+  const u = getUnit(game, uid)
+  const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+  if (!foes.length) return null
+  const lead = u.models[0]
+  const f = [...foes].sort((a, b) => Math.hypot(a.models[0].x - lead.x, a.models[0].y - lead.y) - Math.hypot(b.models[0].x - lead.x, b.models[0].y - lead.y))[0]
+  const dx = f.models[0].x - lead.x
+  const dy = f.models[0].y - lead.y
+  const dist = Math.hypot(dx, dy)
+  const stop = Math.max(0, dist - 3)
+  return placeTo(game, uid, lead.x + (dx / (dist || 1)) * Math.min(range, stop), lead.y + (dy / (dist || 1)) * Math.min(range, stop), range)
 }

@@ -1,4 +1,5 @@
 import type { Base } from './shape'
+import type { TemplateShape } from './template'
 /**
  * 규칙 엔진의 자료형. 화면(React)과 무관하게 카드 데이터만으로 게임 상태를 나타낸다.
  * 단위는 모두 인치. 좌표는 판 왼쪽 위가 (0,0)이며, A의 진입 경계는 아래쪽(y = 판 높이),
@@ -161,6 +162,15 @@ export interface Game {
   reactedAt?: Partial<Record<Side, number>>
   /** 나중에 터지는 효과 (추적 미사일: 공세 단계 종료 시) */
   delayed?: DelayedEffect[]
+  /** 전장의 토큰 (7.3.1) */
+  tokens?: Token[]
+}
+
+export interface Token {
+  kind: 'fireWall'
+  side: Side
+  x: number
+  y: number
 }
 
 export interface DelayedEffect {
@@ -252,7 +262,7 @@ export interface AttackRoll {
   /** 정지 사격(X)으로 더한 주사위 */
   lockedIn?: number
   /** 템플릿 공격: 덮인 모형 수 */
-  template?: { kind: 'BT' | 'FT'; covered: number }
+  template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: { uid: string; n: number }[] }
   /** 능력·상태가 바꾼 것 (주사위 화면 안내) */
   notes?: Rule[]
 }

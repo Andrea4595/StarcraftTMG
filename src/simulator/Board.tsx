@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { CONTROL_RANGE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type Unit } from '../engine'
+import { BT_RADIUS, CONTROL_RANGE, FT_LENGTH, FT_NARROW, FT_WIDE, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
@@ -151,9 +151,12 @@ export function Board({
   lead,
   loose,
   targeting,
+  templates,
   onTapBoard,
   onTapUnit,
 }: {
+  /** 지금 공격의 템플릿 (8.7.6) */
+  templates?: TemplateShape[]
   game: Game
   selected: string | null
   highlight: BoardHighlight
@@ -335,6 +338,39 @@ export function Board({
         )
       })}
 
+      {(game.tokens ?? []).map((tk, i) => (
+        <g key={`tk${i}`} className={`sim-token sim-token-${tk.side}`}>
+          <circle cx={tk.x} cy={tk.y} r={0.6} />
+          <text x={tk.x} y={tk.y + 0.25} textAnchor="middle">
+            🔥
+          </text>
+        </g>
+      ))}
+      {templates?.map((tp, i) =>
+        tp.kind === 'BT' ? (
+          <circle key={`tp${i}`} className="sim-template" cx={tp.x} cy={tp.y} r={BT_RADIUS} />
+        ) : (
+          <polygon
+            key={`tp${i}`}
+            className="sim-template"
+            points={(() => {
+              const d = tp.dir ?? 0
+              const nx = -Math.sin(d)
+              const ny = Math.cos(d)
+              const ex = tp.x + Math.cos(d) * FT_LENGTH
+              const ey = tp.y + Math.sin(d) * FT_LENGTH
+              return [
+                [tp.x + nx * FT_NARROW, tp.y + ny * FT_NARROW],
+                [ex + nx * FT_WIDE, ey + ny * FT_WIDE],
+                [ex - nx * FT_WIDE, ey - ny * FT_WIDE],
+                [tp.x - nx * FT_NARROW, tp.y - ny * FT_NARROW],
+              ]
+                .map((p) => p.join(','))
+                .join(' ')
+            })()}
+          />
+        ),
+      )}
       {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
       {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
     </svg>

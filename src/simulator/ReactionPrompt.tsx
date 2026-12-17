@@ -34,6 +34,8 @@ function triggerText(trig: Trigger, name: (uid: string) => string): { ko: string
       }
     case 'chargeDone':
       return { ko: `${name(trig.unit)}의 돌격이 성공했어요.`, en: `${name(trig.unit)}'s Charge succeeded.` }
+    case 'activationEnded':
+      return { ko: `${josa(name(trig.unit), '이/가')} 활성화를 마쳤어요.`, en: `${name(trig.unit)} ended its Activation.` }
     case 'debuffed':
       return { ko: `${josa(name(trig.unit), '이/가')} 약화 효과를 받았어요.`, en: `${name(trig.unit)} received a DEBUFF.` }
   }
