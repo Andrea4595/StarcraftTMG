@@ -162,10 +162,26 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
   return s
 }
 
+/**
+ * 사거리·시야 없이 맞는 자리 (이번 라운드에 놓인 적 담즙 폭탄 3″ 안): 들어가면 깎는다.
+ * 깎는 만큼이 마커 점수(2~4)보다 작아서, 꼭 필요한 마커면 그래도 들어간다.
+ */
+function dangerZones(game: Game, unit: Unit, models: Model[]): number {
+  if (isFlying(unit)) return 0
+  let s = 0
+  for (const t of game.tokens ?? []) {
+    if (t.kind !== 'bileBomb' || t.side === unit.side || t.round !== game.round) continue
+    const owner = game.units.find((x) => x.uid === t.owner)
+    if (!owner || !alive(owner) || (game.phase !== 'movement' && owner.activated)) continue
+    if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r <= 3)) s += 1.5
+  }
+  return s
+}
+
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
-  let s = markerScore(game, unit, models) + partnerScore(game, unit, moved)
+  let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
     const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 : 0)))))

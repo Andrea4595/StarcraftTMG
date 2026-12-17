@@ -213,6 +213,8 @@ export interface Token {
   potent?: boolean
   /** 사이오닉 폭풍: 이 값 이상이면 효과 */
   need?: number
+  /** 놓은 라운드 (담즙 폭탄: 놓은 라운드에만 사거리·시야 무시) */
+  round?: number
 }
 
 export type TokenKind =
