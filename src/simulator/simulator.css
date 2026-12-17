@@ -3109,3 +3109,34 @@ a.sim-settings-item:hover {
     opacity: 0;
   }
 }
+
+/* 넓은 화면 시작 화면: 적색 로스터 왼쪽 | 임무·판(+게임 시작) 가운데 위 | 청색 로스터 오른쪽 (게임 화면과 같은 자리) */
+@media (min-width: 1200px) {
+  .sim-setup {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(520px, 1.5fr) minmax(300px, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    max-width: 1760px;
+  }
+  .sim-setup-sides {
+    display: contents;
+  }
+  .sim-setup-side-B {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .sim-setup-side-A {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+  .sim-setup-game {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .sim-setup > .sim-start {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+}
