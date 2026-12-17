@@ -147,6 +147,8 @@ export function SimulatorApp() {
   const [setup, setSetup] = useState<SetupState>(defaultSetup)
   const [game, setGame] = useState<Game | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
+  const [cardsOpen, setCardsOpen] = useState<Side | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
@@ -655,14 +657,41 @@ export function SimulatorApp() {
   const resAbbr = (s: Side) => RACE_DATA.find((r) => r.race === g.config.players[s].race)?.resourceLabel.abbr ?? 'CP'
   const cardBar =
     g.cards && (g.cards.A.length > 0 || g.cards.B.length > 0) ? (
-      <div className="sim-cardbar">
-        <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>
-        {(['A', 'B'] as const).map((s) =>
-          g.cards![s].length ? (
-            <span key={s} className={`sim-cardbar-side sim-side-${s}`} title={g.cards![s].map((c) => `${localize(c.card.name)}${c.ready ? '' : ' ✕'}`).join(', ')}>
-              {sideName(s)} <b>{resourcesReady(g, s)}</b>/{g.cards![s].reduce((n, c) => n + c.card.resource, 0)} {resAbbr(s)}
-            </span>
-          ) : null,
+      <div className="sim-cardbar-wrap">
+        <div className="sim-cardbar">
+          <span className="sim-cardbar-label">{t('준비된 카드 자원', 'Ready resources')}</span>
+          {(['A', 'B'] as const).map((s) =>
+            g.cards![s].length ? (
+              <button
+                type="button"
+                key={s}
+                className={`sim-cardbar-side sim-side-${s} ${cardsOpen === s ? 'is-open' : ''}`}
+                aria-expanded={cardsOpen === s}
+                onClick={() => setCardsOpen(cardsOpen === s ? null : s)}
+              >
+                {sideName(s)} <b>{resourcesReady(g, s)}</b>/{g.cards![s].reduce((n, c) => n + c.card.resource, 0)} {resAbbr(s)}
+                <span className="sim-cardbar-count">
+                  {t(`카드 ${g.cards![s].filter((c) => c.ready).length}/${g.cards![s].length}장`, `${g.cards![s].filter((c) => c.ready).length}/${g.cards![s].length} cards`)} {cardsOpen === s ? '▴' : '▾'}
+                </span>
+              </button>
+            ) : null,
+          )}
+        </div>
+        {cardsOpen && g.cards[cardsOpen].length > 0 && (
+          <ul className={`sim-cardlist sim-cardlist-${cardsOpen}`}>
+            {[...g.cards[cardsOpen]]
+              .sort((a, b) => Number(b.ready) - Number(a.ready))
+              .map((c) => (
+                <li key={c.key} className={c.ready ? '' : 'is-spent'}>
+                  <span className={`sim-cardlist-state ${c.ready ? 'is-ready' : ''}`}>{c.ready ? t('준비', 'Ready') : t('소모', 'Exhausted')}</span>
+                  <span className="sim-cardlist-name">{localize(c.card.name)}</span>
+                  {c.card.resource > 0 && <span className="sim-cardlist-res">{c.card.resource} {resAbbr(cardsOpen)}</span>}
+                  {c.card.cardAbilities.length > 0 && (
+                    <span className="sim-cardlist-abil">{c.card.cardAbilities.map((a) => localize(a.name)).join(' · ')}</span>
+                  )}
+                </li>
+              ))}
+          </ul>
         )}
       </div>
     ) : null
