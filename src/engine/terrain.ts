@@ -117,36 +117,61 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number): 
     if (!free[k]) free[k] = blocks.every((t) => polyDist(at(i, j), t.poly) >= r - 0.02) ? 1 : -1
     return free[k] === 1
   }
-  const queue: [number, number, number][] = [[0, 0, 0]]
+  // A*: 남은 직선 거리를 더한 값 순서로 꺼낸다. 꺼낸 칸에서 목적지가 곧장 보이면 그 길이 가장 짧다
+  const h = (i: number, j: number) => Math.hypot(to.x - (from.x + i * STEP), to.y - (from.y + j * STEP))
+  const heap: [number, number, number, number][] = []
+  const push = (e: [number, number, number, number]) => {
+    heap.push(e)
+    let k = heap.length - 1
+    while (k > 0) {
+      const p = (k - 1) >> 1
+      if (heap[p][0] <= heap[k][0]) break
+      ;[heap[p], heap[k]] = [heap[k], heap[p]]
+      k = p
+    }
+  }
+  const pop = () => {
+    const top = heap[0]
+    const last = heap.pop()!
+    if (heap.length) {
+      heap[0] = last
+      let k = 0
+      for (;;) {
+        const l = 2 * k + 1
+        const r2 = l + 1
+        let m = k
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
+        if (r2 < heap.length && heap[r2][0] < heap[m][0]) m = r2
+        if (m === k) break
+        ;[heap[m], heap[k]] = [heap[k], heap[m]]
+        k = m
+      }
+    }
+    return top
+  }
   dist[idx(0, 0)] = 0
-  let best = Infinity
+  push([h(0, 0), 0, 0, 0])
   const nb: [number, number, number][] = [
     [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
     [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
   ]
-  while (queue.length) {
-    // 작은 격자라 단순 선택으로 충분
-    let bi = 0
-    for (let q = 1; q < queue.length; q++) if (queue[q][0] < queue[bi][0]) bi = q
-    const [d, i, j] = queue.splice(bi, 1)[0]
-    if (d > dist[idx(i, j)] + EPS || d >= best) continue
+  while (heap.length) {
+    const [f, d, i, j] = pop()
+    if (f > max + EPS) return Infinity
+    if (d > dist[idx(i, j)] + EPS) continue
     const p = at(i, j)
-    // 여기서 목적지까지 곧장 갈 수 있으면 끝
-    if (pathClear(g, unit, p, to)) {
-      best = Math.min(best, d + Math.hypot(to.x - p.x, to.y - p.y))
-      continue
-    }
+    if ((i || j) && pathClear(g, unit, p, to)) return d + Math.hypot(to.x - p.x, to.y - p.y)
     for (const [di, dj, c] of nb) {
       const ni = i + di
       const nj = j + dj
       if (Math.abs(ni) > R || Math.abs(nj) > R) continue
       const nd = d + c * STEP
-      if (nd > max + EPS || nd >= dist[idx(ni, nj)] || !isFree(ni, nj)) continue
+      if (nd + h(ni, nj) > max + EPS || nd >= dist[idx(ni, nj)] || !isFree(ni, nj)) continue
       dist[idx(ni, nj)] = nd
-      queue.push([nd, ni, nj])
+      push([nd + h(ni, nj), nd, ni, nj])
     }
   }
-  return best <= max + EPS ? best : Infinity
+  return Infinity
 }
 
 /** 풀숲: 대표 모형 경로가 지나가거나 모형이 위에 끝나면 없어진다 (공중은 위에 끝날 때만) */

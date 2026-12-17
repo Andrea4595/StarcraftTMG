@@ -88,6 +88,23 @@ export interface TraceMarkerRound {
   supply?: number[]
 }
 
+/** 역장·자동 포탑 등이 적의 돌격·마커 진입을 막은 일 (blocking.ts) */
+export interface TraceBlock {
+  round: number
+  /** 막는 것을 놓은 유닛 (소환물이면 부른 유닛) */
+  blocker: string
+  /** 소환물(자동 포탑 등)이 막았으면 그 uid */
+  via?: string
+  /** 막힌 적 유닛 */
+  unit: string
+  kind: 'charge' | 'marker'
+  /** 돌격 대상 uid 또는 marker:n */
+  target: string
+  /** 막은 가치: 돌격은 광물, 마커는 승점 */
+  minerals: number
+  vp: number
+}
+
 export interface BattleTrace {
   id: string
   /** 같은 판을 다시 돌릴 때 쓰는 시드 (자동 대전만) */
@@ -103,6 +120,7 @@ export interface BattleTrace {
   decisions: TraceDecision[]
   end: TraceUnitEnd[]
   markers?: TraceMarkerRound[]
+  blocks?: TraceBlock[]
   /** 공격 기록으로 설명되지 않는 모형 손실 수 (폭풍·직접 피해 등, 지표에 안 잡힘) */
   lostOther?: number
   vp: Record<Side, number>
