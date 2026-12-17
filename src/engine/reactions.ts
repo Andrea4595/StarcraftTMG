@@ -703,6 +703,8 @@ const HANDLERS: Record<string, Handler> = {
   'Terran Tenacity': ({ game, side, trig }) => {
     if (trig.kind !== 'roundStart' || game.phase !== 'movement' || game.passed.length) return []
     if ((game.onceUsed ?? []).includes(`${side}:Terran Tenacity`)) return []
+    // 이미 선공 마커를 가졌으면 가져올 게 없다
+    if (game.firstPlayer === side) return []
     return [{ summary: { ko: '선공 마커를 바로 가져오고 이번 이동 단계에는 넘기지 않음 (게임당 1회)', en: 'Claim the First Player Marker for this Movement Phase (once per game)' }, effect: { firstClaim: side }, weight: game.round >= 2 ? 0.5 : 0.25 }]
   },
   'Veil of Shadows': ({ game, side, trig }) => {
