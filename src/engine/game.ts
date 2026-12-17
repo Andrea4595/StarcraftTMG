@@ -6,7 +6,7 @@ import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, n
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
-import { pathClear, pathLength, removeTerrain, trampledGrass } from './terrain'
+import { elevationPath, pathClear, pathLength, removeTerrain, standOn, trampledGrass } from './terrain'
 import { afterMissionScore, initMission, markerLive, missionRoundStart, relicUpkeep } from './missions'
 
 /** 대표 모형이 실제로 움직이는 거리: 지나갈 수 없는 지형이 가로막으면 돌아가는 길 (4.6) */
@@ -14,7 +14,11 @@ export function travel(game: Game, unit: Unit, from: Model, to: Model): number {
   const straight = maxTravel(from, to, unit.base)
   if (pathClear(game, unit, from, to)) return straight
   const center = Math.hypot(to.x - from.x, to.y - from.y)
-  return pathLength(game, unit, from, to, speedOf(unit, game) + 1) + (straight - center)
+  const max = speedOf(unit, game) + 1
+  // 높이가 다르면 접근 지점을 지난다 (공중·랩터 변종은 지형을 그냥 넘는다)
+  const ground = (a: { x: number; y: number }, b: { x: number; y: number }) => pathLength(game, unit, a, b, max)
+  if (!isFlying(unit) && standOn(game, from) !== standOn(game, to)) return elevationPath(game, unit, from, to, ground) + (straight - center)
+  return ground(from, to) + (straight - center)
 }
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
@@ -276,8 +280,13 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
     if (d > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${src.card.name.ko} 베이스에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from ${src.card.name.en}'s base.` }
     return { ok: true }
   }
-  if (entryDepth(game, unit.side, lead, unit.base) > speed + 1e-6)
-    return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+  // 지붕 위로 바로 전개하려면 접근 지점을 지난다
+  const roof = !isFlying(unit) ? standOn(game, lead) : null
+  const depth = roof
+    ? elevationPath(game, unit, { x: -99, y: -99 }, lead, (_a, b) => entryDepth(game, unit.side, { ...lead, x: b.x, y: b.y }, unit.base))
+    : entryDepth(game, unit.side, lead, unit.base)
+  if (depth > speed + 1e-6)
+    return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요${roof ? ' (지붕은 접근 지점을 지나서)' : ''}.`, en: `The leading model may enter only ${speed}″ from the entry edge${roof ? ' (onto a roof via an Access Point)' : ''}.` }
   return { ok: true }
 }
 

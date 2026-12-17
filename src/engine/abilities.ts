@@ -10,6 +10,7 @@ import { terran } from '../data/terran'
 import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
 import { baseOf } from './shape'
+import { highGroundCover } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
@@ -183,6 +184,7 @@ export function passiveEvade(game: Game, att: Unit, tgt: Unit, kind: 'ranged' | 
   if (z) return z
   if (isHidden(game, tgt)) return { ko: '은신: 모든 공격에 회피 굴림을 해요.', en: 'HIDDEN: may Evade every attack.' }
   if (kind === 'melee' && hasFlag(tgt, 'Combat Shield')) return { ko: '전투 방패: 근접 공격에 회피 굴림을 해요.', en: 'Combat Shield: may Evade Close Combat Attacks.' }
+  if (kind === 'ranged' && highGroundCover(game, att, tgt)) return { ko: '고지대 엄폐: 더 낮은 곳에서 쏜 원거리 공격이라 회피 굴림을 해요 (7.1.3).', en: 'High Ground Cover: Ranged Attack from a lower elevation, so the target may Evade (7.1.3).' }
   if (kind === 'ranged') {
     const attEng = isEngaged(game, att)
     const tgtEng = isEngaged(game, tgt)

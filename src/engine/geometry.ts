@@ -2,7 +2,7 @@
 import { creepSpeedBonus } from './zerg'
 import { voidPrisonSlow } from './protoss'
 import { cardSpeedBonus } from './cards'
-import { overlapsTerrain, pathClear } from './terrain'
+import { engageable, overlapsTerrain, pathClear } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, type Base } from './shape'
@@ -56,7 +56,10 @@ export function engagedWith(game: Game, unit: Unit): Unit[] {
   // 미끼(Decoy)는 교전하지 않는다
   const decoy = (u: Unit) => u.card.abilities.some((a) => a.id === 'Decoy')
   if (!unit.onField || !alive(unit) || isFlying(unit) || decoy(unit)) return []
-  return game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && !decoy(e) && unitDist(unit, e) <= ENGAGE + EPS)
+  const near = game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && !decoy(e) && unitDist(unit, e) <= ENGAGE + EPS)
+  if (!near.length || !(game.config.terrain ?? []).length) return near
+  // 높이가 다르거나 크기 2 이상 지형을 사이에 두면 교전이 아니다 (7.2.1)
+  return near.filter((e) => unit.models.some((m) => e.models.some((n) => baseDist(m, unit.base, n, e.base) <= ENGAGE + EPS && engageable(game, m, n))))
 }
 
 export const isEngaged = (game: Game, unit: Unit) => engagedWith(game, unit).length > 0
@@ -281,7 +284,7 @@ function onBoard(game: Game, m: Model, base: Base) {
 export function checkPlacement(game: Game, unit: Unit, models: Model[], allowEngage: Unit[] = []): PlacementCheck {
   for (const m of models) if (!onBoard(game, m, unit.base)) return { ok: false, ko: '모형이 판 밖으로 나가요.', en: 'A model would be off the table.' }
   if (!inCoherency(unit, models)) return { ok: false, ko: '대형을 유지할 수 없어요.', en: 'Coherency would break.' }
-  if (models.some((m) => overlapsTerrain(game, unit, m))) return { ok: false, ko: '지나갈 수 없는 지형(크기 2 이상) 위에는 놓을 수 없어요.', en: 'Cannot be set on impassable terrain (Size 2+).' }
+  if (models.some((m) => overlapsTerrain(game, unit, m))) return { ok: false, ko: '지형 위에는 놓을 수 없어요 (크기 0·1 지형, 지나갈 수 없는 지형, 지붕 가장자리).', en: 'Cannot be set on that terrain (Size 0-1, impassable, or a roof edge).' }
   if (!coherencyLinked(game, unit, models)) return { ok: false, ko: '대형 연결선이 지형이나 다른 유닛 모형에 막혀요 (4.4).', en: 'A Coherency Link would pass through terrain or another unit (4.4).' }
   for (let i = 0; i < models.length; i++)
     for (let j = i + 1; j < models.length; j++)
@@ -496,7 +499,7 @@ export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model
   const R = boundR(unit.base)
   const far = (n: Model, nb: Base, d: number) => Math.hypot(m.x - n.x, m.y - n.y) - R - boundR(nb) >= d
   if (placed.some((p) => !far(p, unit.base, 0) && baseDist(p, unit.base, m, unit.base) < -CONTACT)) return { ok: false, ko: '같은 유닛 모형과 베이스가 겹쳐요.', en: 'Overlaps a model of the same unit.' }
-  if (overlapsTerrain(game, unit, m)) return { ok: false, ko: '지나갈 수 없는 지형(크기 2 이상) 위에는 놓을 수 없어요.', en: 'Cannot be set on impassable terrain (Size 2+).' }
+  if (overlapsTerrain(game, unit, m)) return { ok: false, ko: '지형 위에는 놓을 수 없어요 (크기 0·1 지형, 지나갈 수 없는 지형, 지붕 가장자리).', en: 'Cannot be set on that terrain (Size 0-1, impassable, or a roof edge).' }
   if (placed.length && !placed.some((p) => linkClear(game, unit, p, m)))
     return { ok: false, ko: '대형 연결선이 지형이나 다른 유닛 모형에 막혀요 (4.4).', en: 'Coherency Link blocked by terrain or another unit (4.4).' }
   for (const o of game.units) {

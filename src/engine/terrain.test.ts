@@ -75,3 +75,52 @@ describe('대형 연결선 (4.4)', () => {
     expect(linkClear(g, unit, lead, { id: 999, x: 12, y: 10.8, rot: lead.rot })).toBe(false)
   })
 })
+
+describe('고지대 (11장 ELEVATION LEVEL)', () => {
+  // 건물 지붕 x 8~16, y 10~14, 사다리는 아래 변 가운데 (12, 14)
+  const roof: Terrain = { id: 'h', kind: 'building', size: 3, top: true, poly: [{ x: 8, y: 10 }, { x: 16, y: 10 }, { x: 16, y: 14 }, { x: 8, y: 14 }], access: [{ x: 12, y: 14 }] }
+  const onRoof = (g: Game) => placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 12, 12, g.config.board))
+
+  it('지붕 위에 설 수 있고, 높이를 바꾸려면 사다리를 지난다', () => {
+    const g = game([roof])
+    const m = getUnit(g, 'A-Marine')
+    // 사다리 쪽(아래)에서 올라가면 가깝고, 사다리 없는 쪽에서 곧장은 못 간다
+    const up = travel(g, m, { ...m.models[0], x: 12, y: 16 }, { ...m.models[0], x: 12, y: 12 })
+    expect(up).toBeLessThan(5)
+    const fromTop = travel(g, m, { ...m.models[0], x: 12, y: 8 }, { ...m.models[0], x: 12, y: 12 })
+    expect(fromTop).toBeGreaterThan(8)
+    expect(checkPlacement(g, m, [{ ...m.models[0], x: 12, y: 12 }]).ok).toBe(true)
+    // 지붕 가장자리에 걸치면 안 된다
+    expect(checkPlacement(g, m, [{ ...m.models[0], x: 8.1, y: 12 }]).ok).toBe(false)
+  })
+
+  it('고지대 엄폐: 아래에서 쏘면 회피 굴림', async () => {
+    const { passiveEvade } = await import('.')
+    let g = onRoof(game([roof]))
+    g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 3, g.config.board))
+    expect(passiveEvade(g, getUnit(g, 'B-Zergling'), getUnit(g, 'A-Marine'), 'ranged')?.en).toMatch(/High Ground/)
+  })
+
+  it('높이가 다르면 붙어 있어도 교전이 아니다', async () => {
+    const { isEngaged } = await import('.')
+    let g = onRoof(game([roof]))
+    // 지붕 위 해병 (12,12)과 건물 바로 옆 지면 저글링
+    g = { ...g, units: g.units.map((u) => (u.uid === 'B-Zergling' ? { ...u, models: [{ ...u.models[0], x: 12, y: 9.4 }] } : u)) }
+    g = { ...g, units: g.units.map((u) => (u.uid === 'A-Marine' ? { ...u, models: [{ ...u.models[0], x: 12, y: 10.6 }] } : u)) }
+    expect(isEngaged(g, getUnit(g, 'A-Marine'))).toBe(false)
+  })
+
+  it('고지대 유효 크기: 지붕 위에서는 크기 2 벽 너머를 본다', () => {
+    const lowWall: Terrain = { id: 'w2', kind: 'wall', size: 2, poly: [{ x: 6, y: 7 }, { x: 18, y: 7 }, { x: 18, y: 8 }, { x: 6, y: 8 }] }
+    let g = onRoof(game([roof, lowWall]))
+    g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 3, g.config.board))
+    expect(rangedTargetProblem(g, getUnit(g, 'A-Marine'), getUnit(g, 'B-Zergling'), rifle as never)).toBeNull()
+  })
+
+  it('크기 1 상자 위에서는 멈출 수 없다', () => {
+    const crate: Terrain = { id: 'c', kind: 'crates', size: 1, poly: [{ x: 3, y: 3 }, { x: 5, y: 3 }, { x: 5, y: 5 }, { x: 3, y: 5 }] }
+    const g = game([crate])
+    const m = getUnit(g, 'A-Marine')
+    expect(checkPlacement(g, m, [{ ...m.models[0], x: 4, y: 4 }]).ok).toBe(false)
+  })
+})
