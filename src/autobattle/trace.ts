@@ -30,6 +30,8 @@ export interface TraceAttack {
   weapon: string | null
   damage: number
   removed: number
+  /** 소환물이 한 공격이면 그 소환물 uid (attacker는 부른 유닛) */
+  via?: string
   /** 반응(경계 사격 등)으로 한 공격 */
   reaction?: boolean
 }
@@ -79,6 +81,8 @@ export interface BattleTrace {
   decisions: TraceDecision[]
   end: TraceUnitEnd[]
   markers?: TraceMarkerRound[]
+  /** 공격 기록으로 설명되지 않는 모형 손실 수 (폭풍·직접 피해 등, 지표에 안 잡힘) */
+  lostOther?: number
   vp: Record<Side, number>
   /** 승점 기록 (라운드별) */
   vpLog?: { round: number; side: Side; vp: number; en: string }[]

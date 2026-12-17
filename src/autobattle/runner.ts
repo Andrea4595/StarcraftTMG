@@ -39,11 +39,11 @@ export function matchupConfig(m: Matchup): GameConfig {
 }
 
 /** 로스터 항목마다 광물 비용 (importRoster와 같은 순서·같은 거름) */
-function entryCosts(r: Roster): number[] {
+function entryCosts(r: Roster): { cost: number; summonedBy?: string }[] {
   const race = RACE_DATA.find((x) => x.id === r.raceId)!
   return r.units.flatMap((e) => {
     const card = findUnit(race, e.unitId)
-    return card && card.squad[e.squadTierIndex] && supported(card) ? [unitEntryMineralCost(card, e)] : []
+    return card && card.squad[e.squadTierIndex] && supported(card) ? [{ cost: unitEntryMineralCost(card, e), summonedBy: e.summonedBy }] : []
   })
 }
 
@@ -51,7 +51,7 @@ export const swapSides = (m: Matchup): Matchup => ({ ...m, rosters: { A: m.roste
 
 export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void } = {}): Promise<BattleTrace> {
   const setups: UnitSetup[] = []
-  const costs: number[] = []
+  const costs: { cost: number; summonedBy?: string }[] = []
   const cards: Partial<Record<Side, NonNullable<ReturnType<typeof importRoster>>['cards']>> = {}
   for (const side of ['A', 'B'] as Side[]) {
     const imp = importRoster(m.rosters[side], side)
@@ -65,8 +65,19 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     const g0 = newGame(matchupConfig(m), setups, cards)
     const units = g0.units.map((u, i) => {
       const base = traceUnit(u.uid, u.side, u.card, u.models.length)
-      return { ...base, cost: costs[i] ?? base.cost }
+      return { ...base, cost: costs[i]?.cost ?? base.cost }
     })
+    // 소환물(갑충탄·애벌레 등)이 한 공격은 부른 유닛 몫으로 친다
+    const parent = new Map<string, string>()
+    g0.units.forEach((u, i) => {
+      const by = costs[i]?.summonedBy
+      const src = by && g0.units.find((x) => x.side === u.side && x.card.id === by)
+      if (src) parent.set(u.uid, src.uid)
+    })
+    const credit = (uid: string): string => {
+      const p = parent.get(uid)
+      return p && p !== uid ? credit(p) : uid
+    }
     const attacks: AttackEvent[] = []
     const decisions: TraceDecision[] = []
     const markers: TraceMarkerRound[] = []
@@ -77,7 +88,11 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         for (const l of g.log.slice(logged)) opts.log(`R${g.round} ${g.phase} ${l.side ?? "-"} ${l.en}`)
         logged = g.log.length
       }
-      for (const u of g.units) if (u.onField) deployed.add(u.uid)
+      for (const u of g.units) {
+        if (u.onField) deployed.add(u.uid)
+        const pf = u.flags?.find((f) => f.startsWith('parent:'))
+        if (pf && !parent.has(u.uid)) parent.set(u.uid, pf.slice(7))
+      }
       if (g.phase === 'control' && !markers.some((x) => x.round === g.round))
         for (const r of resolveMarkers(g)) markers.push({ round: g.round, n: r.n, after: r.after, units: r.contest.map((c) => c.unit.uid) })
     }
@@ -115,6 +130,16 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     )
     seen(end)
     const vp = end.vp
+    // 공격 기록으로 설명되지 않는 모형 손실 (폭풍·직접 피해 등): 지표에 빠진 몫을 알 수 있게 남긴다
+    const lostOther = (e: Game) => {
+      let n = 0
+      for (const u of units) {
+        const now = e.units.find((x) => x.uid === u.uid)?.models.length ?? 0
+        const byAttacks = attacks.filter((a) => a.target === u.uid).reduce((k, a) => k + a.removed, 0)
+        n += Math.max(0, u.models - now - byAttacks)
+      }
+      return n
+    }
     return {
       id,
       seed,
@@ -123,7 +148,18 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       races: { A: m.rosters.A.raceId ?? '', B: m.rosters.B.raceId ?? '' },
       labels: { A: m.rosters.A.name, B: m.rosters.B.name },
       units,
-      attacks: attacks.map((a) => ({ round: a.round, phase: a.phase, kind: a.kind, attacker: a.attacker, target: a.target, weapon: a.weapon, damage: a.damage, removed: a.removed })),
+      attacks: attacks.map((a) => ({
+        round: a.round,
+        phase: a.phase,
+        kind: a.kind,
+        attacker: credit(a.attacker),
+        via: credit(a.attacker) !== a.attacker ? a.attacker : undefined,
+        target: a.target,
+        weapon: a.weapon,
+        damage: a.damage,
+        removed: a.removed,
+      })),
+      lostOther: lostOther(end),
       decisions,
       end: units.map((u) => {
         const e = end.units.find((x) => x.uid === u.uid)
