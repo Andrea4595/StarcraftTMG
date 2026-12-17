@@ -264,6 +264,18 @@
   stroke-width: 0.18px;
 }
 
+.sim-dmg-die rect {
+  fill: #e5484d;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.06px;
+}
+
+.sim-dmg-die text {
+  font-size: 0.72px;
+  font-weight: 800;
+  fill: #fff;
+}
+
 .sim-unit-label-A {
   fill: var(--sim-A);
 }
@@ -1684,13 +1696,17 @@
   stroke-linejoin: round;
 }
 .sim-terrain text {
-  font-size: 0.9px;
+  font-size: 0.8px;
   font-weight: 700;
-  fill: rgba(255, 255, 255, 0.75);
+  fill: #fff;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 0.18px;
   pointer-events: none;
+  visibility: hidden;
 }
-.sim-terrain {
-  pointer-events: none;
+.sim-terrain:hover text {
+  visibility: visible;
 }
 .sim-terrain-wall polygon {
   fill: #6b6f7a;

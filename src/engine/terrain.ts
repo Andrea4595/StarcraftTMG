@@ -233,22 +233,25 @@ function lWall(x: number, y: number, lx: number, ly: number): Pt[] {
     { x, y: y + ly },
   ]
 }
-/** 부쉬: 3″×1″ 직사각형 두 개를 X자로 겹친 모양 (테두리 12점) */
-function bushX(cx: number, cy: number, len = 3, wid = 1): Pt[] {
-  const L = len / 2
-  const W = wid / 2
-  const plus: [number, number][] = [
-    [L, W], [W, W], [W, L], [-W, L], [-W, W], [-L, W],
-    [-L, -W], [-W, -W], [-W, -L], [W, -L], [W, -W], [L, -W],
+/** 부쉬: 3″×1″ 직사각형 안에 들어가는 X자. 두께 약 3mm(0.12″)인 풀 두 가닥이 대각선으로 겹친다 (테두리 12점) */
+function bushX(cx: number, cy: number, len = 3, wid = 1, thick = 0.12): Pt[] {
+  const h = len / 2
+  // 가닥 중심선 기울기. 끝이 상자 안에 들어오게 두께만큼 줄인다
+  let c = thick / 2
+  let k = (wid / 2 - c) / h
+  c = (thick / 2) * Math.sqrt(1 + k * k)
+  k = (wid / 2 - c) / h
+  const pts: [number, number][] = [
+    [h, h * k + c], [0, c], [-h, h * k + c], [-h, h * k - c], [-c / k, 0], [-h, -h * k + c],
+    [-h, -h * k - c], [0, -c], [h, -h * k - c], [h, -h * k + c], [c / k, 0], [h, h * k - c],
   ]
-  const c = Math.SQRT1_2
-  return plus.map(([x, y]) => ({ x: cx + (x - y) * c, y: cy + (x + y) * c }))
+  return pts.map(([x, y]) => ({ x: cx + x, y: cy + y }))
 }
 
 /**
  * 기본 지형 배치: 판 가운데를 기준으로 점대칭 (양쪽이 공평하게).
  * 크기는 흔한 미니어처 지형 규격을 따른다: ㄱ자 폐허 벽 6″×5″ 두께 1″ (크기 2), 곧은 벽 6″×1″ (크기 2), 건물 5″×4″ (크기 3),
- * 보급 상자 2″×2″ (크기 1), 부쉬 3″×1″ 두 개를 X자로 겹침 (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
+ * 보급 상자 2″×2″ (크기 1), 부쉬 3″×1″ 안의 얇은 X자 (시야만 가림). 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다.
  */
 export function defaultTerrain(board: { w: number; h: number }, markers: Pt[], seed = 7): Terrain[] {
   const { w, h } = board
