@@ -65,7 +65,7 @@ function safeSpot(g: Game, side: Side, d: number, near?: { x: number; y: number 
 }
 
 /** 구조물·드론 소환: 예비 병력에 같은 카드가 있으면 그 유닛을, 없으면 새로 */
-function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number }, timed = false): Game {
+function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number }, timed = false, within = 3): Game {
   const reserve = g.units.find((u) => u.side === side && !u.onField && alive(u) && u.card.id === cardId)
   let g1: Game
   let uid: string
@@ -75,7 +75,7 @@ function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number
     uid = reserve.uid
   } else {
     const before = g.units.length
-    g1 = summonUnit(g, cardId, side, at, 3)
+    g1 = summonUnit(g, cardId, side, at, within)
     if (g1.units.length === before) return g
     uid = g1.units[g1.units.length - 1].uid
   }
@@ -94,6 +94,7 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
           const p = safeSpot(g0, u.side, 10)
           return p ? setUnit(g0, u.side, cardId, p) : g0
         },
+        pick: { cardId, awayFrom: 10, groundOnly: true, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, cardId, p, false, 0) },
       },
     ]
   }
@@ -192,12 +193,12 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Rapid Ingress': (g, u) => {
     const ally = [...friends(g, u)].filter((f) => threatNear(g, f, 12)).sort((p, q) => currentSupply(q) - currentSupply(p))[0]
     if (!ally) return []
-    return [{ summary: { ko: `${ally.card.name.ko} 옆에 점 방어 드론 (라운드 종료 시 제거)`, en: `Point Defense Drone next to ${ally.card.name.en} (removed at End of Round)` }, weight: 0.8, apply: (g0: Game) => setUnit(g0, u.side, 'Point Defense Drone', ally.models[0], true) }]
+    return [{ summary: { ko: `${ally.card.name.ko} 옆에 점 방어 드론 (라운드 종료 시 제거)`, en: `Point Defense Drone next to ${ally.card.name.en} (removed at End of Round)` }, weight: 0.8, apply: (g0: Game) => setUnit(g0, u.side, 'Point Defense Drone', ally.models[0], true), pick: { cardId: 'Point Defense Drone', apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Point Defense Drone', p, true, 0) } }]
   },
   'Griffin Support': (g, u) => {
     const ally = [...friends(g, u)].filter((f) => threatNear(g, f, 12))[0]
     if (!ally) return []
-    return [{ summary: { ko: `${ally.card.name.ko} 12″ 안에 사보타주 드론 (라운드 종료 시 제거)`, en: `Sabotage Drone within 12″ of ${ally.card.name.en}` }, weight: 0.7, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', ally.models[0], true) }]
+    return [{ summary: { ko: `${ally.card.name.ko} 12″ 안에 사보타주 드론 (라운드 종료 시 제거)`, en: `Sabotage Drone within 12″ of ${ally.card.name.en}` }, weight: 0.7, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', ally.models[0], true), pick: { cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
   },
   'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
   'Tactical Retreat': (g, u) => (isEngaged(g, u) ? [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(g0, u.uid, 'noDisengagePenalty') }] : []),

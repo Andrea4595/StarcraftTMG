@@ -227,6 +227,18 @@ function scarabActive(cardId: string): ActiveHandler {
           if (sc) g1 = lungeMove(g1, sc.uid, foe.uid)
           return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') })
         },
+        pick: {
+          cardId,
+          near: { units: [u.uid], within: 2 },
+          apply: (g0: Game, p: { x: number; y: number }) => {
+            const before = new Set(g0.units.map((x) => x.uid))
+            let g1 = summonUnit(g0, cardId, u.side, p, 0, u.uid)
+            const sc = g1.units.find((x) => !before.has(x.uid))
+            if (!sc) return g0
+            g1 = lungeMove(g1, sc.uid, foe.uid)
+            return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') })
+          },
+        },
       },
     ]
   }

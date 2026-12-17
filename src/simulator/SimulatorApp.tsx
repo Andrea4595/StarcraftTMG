@@ -24,7 +24,14 @@ import {
   engagedWith,
   getUnit,
   immobile,
+  pickProblem,
+  cardById,
+  type SummonPick,
   impactOf,
+  routeToward,
+  routeLength,
+  alongRoute,
+  travel,
   isEngaged,
   modelsInRange,
   newGame,
@@ -106,7 +113,7 @@ import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpe
 import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -151,6 +158,8 @@ export function SimulatorApp() {
   const [selected, setSelected] = useState<string | null>(null)
   /** 행동을 마친 뒤 능력을 고르는 중인 유닛 (2.7.1) */
   const [afterAct, setAfterAct] = useState<string | null>(null)
+  /** 판 위 마우스 자리 (이동·전개 고스트) */
+  const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [cardsOpen, setCardsOpen] = useState<Side | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
@@ -392,6 +401,14 @@ export function SimulatorApp() {
   /** 활성 능력 사용 (10.2) */
   async function triggerActive(g0: Game, o: ActiveOption) {
     setActing(o.unit)
+    // 소환·설치: 비용·기록은 먼저 처리하고, 자리는 사람이 판에서 고른다
+    if (o.pick && !isAi(getUnit(g0, o.unit).side)) {
+      const r = await run((h) => activateAbility(h, g0, { ...o, apply: (x) => x, ends: false }, false))
+      commit(r.game)
+      setSelected(o.unit)
+      setMode({ kind: 'summon', pick: o.pick, ends: o.ends })
+      return
+    }
     const r = await run((h) => activateAbility(h, g0, o, isAi(getUnit(g0, o.unit).side)))
     commit(r.game)
     if (r.needsPlace) {
@@ -483,9 +500,97 @@ export function SimulatorApp() {
     return { ...m, x: Math.min(w - ex, Math.max(ex, m.x)), y: Math.min(h - ey, Math.max(ey, m.y)) }
   }
 
+  /** 이 자리를 누르면 대표 모형이 놓일 곳 (누를 때와 마우스 고스트가 같은 계산) */
+  function leadAt(x: number, y: number): Model {
+    if (!sel || !placeKind) return { id: 0, x, y }
+    const speed = speedOf(sel, g)
+    const { w, h } = g.config.board
+    let lead: Model
+    if (placeKind === 'deploy') {
+      // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
+      const rot = nextRot ?? facingOf(sel.side)
+      const { ex, ey } = extent({ x, y, rot }, sel.base)
+      if (gateUnit) {
+        // 아군 베이스가 진입 경계: 그 베이스에서 속도만큼
+        const c = gateUnit.models[0]
+        const reach = speed + gateUnit.base.a + Math.max(ex, ey)
+        const d = Math.hypot(x - c.x, y - c.y)
+        const k = d > reach ? reach / d : 1
+        lead = inBoard({ id: sel.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
+      } else if (route.kind === 'flank') {
+        const xx = route.edge === 'L' ? Math.max(ex, Math.min(x, speed - ex)) : Math.min(w - ex, Math.max(x, w - speed + ex))
+        lead = { id: sel.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
+      } else {
+        // 가장 가까운 진입 경계 선분에서 depth 안으로 당긴다 (전개 카드의 진입 경계)
+        const depth = route.kind === 'ambush' ? 18 : speed
+        const p0 = { x: Math.min(w - ex, Math.max(ex, x)), y: Math.min(h - ey, Math.max(ey, y)) }
+        let best: { q: { x: number; y: number }; d: number; pad: number } | null = null
+        for (const s of entryEdges(g, sel.side)) {
+          const q = nearestOnSeg(p0, s)
+          const pad = s.n.x ? ex : ey
+          const d = Math.hypot(p0.x - q.x, p0.y - q.y)
+          if (!best || d + pad < best.d + best.pad) best = { q, d, pad }
+        }
+        const lim = best ? Math.max(0, depth - best.pad) : Infinity
+        const k = best && best.d > lim ? lim / best.d : 1
+        const pp = best && k < 1 ? { x: best.q.x + (p0.x - best.q.x) * k, y: best.q.y + (p0.y - best.q.y) * k } : p0
+        lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, pp.x)), y: Math.min(h - ey, Math.max(ey, pp.y)), rot }
+      }
+    } else {
+      // 벽에 막히면 돌아가는 길을 따라 속도만큼 (마우스 고스트와 같은 자리)
+      const from = sel.models[0]
+      const path = routeToward(g, sel, from, { x, y })
+      const p = routeLength(path) > speed ? alongRoute(path, speed).p : path[path.length - 1]
+      lead = inBoard({ ...from, x: p.x, y: p.y, rot: nextRot ?? from.rot })
+    }
+    return lead
+  }
+
+  /** 나머지 모형: 대표 모형의 대형 거리 쪽으로 당긴 자리 */
+  function restAt(x: number, y: number, placed: Model[]): Model {
+    const lead = placed[0]
+    // 원 밖을 누르면 원 쪽으로 당긴다 (타원형은 긴 쪽만큼 여유를 두고, 정확한 판정은 검사에 맡긴다)
+    const reach = cohesionOf(sel!) + (isRound(sel!.base) ? 0 : sel!.base.a)
+    const d = Math.hypot(x - lead.x, y - lead.y)
+    const k = d > reach ? reach / d : 1
+    const rot = nextRot ?? placed[placed.length - 1].rot
+    return inBoard({ id: sel!.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
+  }
+
+  /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
+  const hoverGhost = (() => {
+    if (!hoverAt || !sel || !placeKind || pending || needLead || running) return null
+    const placed = preview?.models ?? []
+    if (placed.length >= sel.models.length) return null
+    if (placed.length === 0) {
+      const lead = leadAt(hoverAt.x, hoverAt.y)
+      const check = checkLead(g, sel, lead, placeKind, route)
+      if (placeKind === 'deploy') return { unit: sel, m: lead, ok: check.ok }
+      const from = sel.models[0]
+      const dist = travel(g, sel, from, lead)
+      const path = routeToward(g, sel, from, lead)
+      const speed = speedOf(sel, g)
+      return { unit: sel, m: lead, ok: check.ok, path, label: `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″` }
+    }
+    const m = restAt(hoverAt.x, hoverAt.y, placed)
+    return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
+  })()
+
   function onTapBoard(x: number, y: number) {
     if (running && !pending) return
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
+    if (sel && mode?.kind === 'summon' && !pending) {
+      const bad = pickProblem(g, sel.side, mode.pick, { x, y })
+      if (bad) return setPreview({ models: [], ok: false, reason: msg(bad) })
+      const next = mode.pick.apply(g, { x, y })
+      if (next === g) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
+      setPreview(null)
+      const ends = mode.ends
+      setMode(null)
+      if (ends) finish(next, sel.uid, true)
+      else commit(next)
+      return
+    }
     if (sel && mode?.kind === 'place' && !pending) {
       const models = placeTo(g, sel.uid, x, y, mode.range)
       if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
@@ -501,55 +606,14 @@ export function SimulatorApp() {
     if (placed.length >= sel.models.length) return
     if (placed.length === 0) {
       // 1단계: 대표 모형 (8.5.3 / 8.5.5)
-      const speed = speedOf(sel, g)
-      const { w, h } = g.config.board
-      let lead: Model
-      if (placeKind === 'deploy') {
-        // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
-        const rot = nextRot ?? facingOf(sel.side)
-        const { ex, ey } = extent({ x, y, rot }, sel.base)
-        if (gateUnit) {
-          // 아군 베이스가 진입 경계: 그 베이스에서 속도만큼
-          const c = gateUnit.models[0]
-          const reach = speed + gateUnit.base.a + Math.max(ex, ey)
-          const d = Math.hypot(x - c.x, y - c.y)
-          const k = d > reach ? reach / d : 1
-          lead = inBoard({ id: sel.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
-        } else if (route.kind === 'flank') {
-          const xx = route.edge === 'L' ? Math.max(ex, Math.min(x, speed - ex)) : Math.min(w - ex, Math.max(x, w - speed + ex))
-          lead = { id: sel.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
-        } else {
-          // 가장 가까운 진입 경계 선분에서 depth 안으로 당긴다 (전개 카드의 진입 경계)
-          const depth = route.kind === 'ambush' ? 18 : speed
-          const p0 = { x: Math.min(w - ex, Math.max(ex, x)), y: Math.min(h - ey, Math.max(ey, y)) }
-          let best: { q: { x: number; y: number }; d: number; pad: number } | null = null
-          for (const s of entryEdges(g, sel.side)) {
-            const q = nearestOnSeg(p0, s)
-            const pad = s.n.x ? ex : ey
-            const d = Math.hypot(p0.x - q.x, p0.y - q.y)
-            if (!best || d + pad < best.d + best.pad) best = { q, d, pad }
-          }
-          const lim = best ? Math.max(0, depth - best.pad) : Infinity
-          const k = best && best.d > lim ? lim / best.d : 1
-          const pp = best && k < 1 ? { x: best.q.x + (p0.x - best.q.x) * k, y: best.q.y + (p0.y - best.q.y) * k } : p0
-          lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, pp.x)), y: Math.min(h - ey, Math.max(ey, pp.y)), rot }
-        }
-      } else {
-        const { dx, dy } = clampMove(sel, x, y, speed)
-        lead = inBoard({ ...sel.models[0], x: sel.models[0].x + dx, y: sel.models[0].y + dy, rot: nextRot ?? sel.models[0].rot })
-      }
+      const lead = leadAt(x, y)
       const check = checkLead(g, sel, lead, placeKind, route)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
       return setPlaced([lead])
     }
     // 2단계: 나머지 모형을 대표 모형의 대형 거리 안에 하나씩 (4.4)
     const lead = placed[0]
-    // 원 밖을 누르면 원 쪽으로 당긴다 (타원형은 긴 쪽만큼 여유를 두고, 정확한 판정은 검사에 맡긴다)
-    const reach = cohesionOf(sel) + (isRound(sel.base) ? 0 : sel.base.a)
-    const d = Math.hypot(x - lead.x, y - lead.y)
-    const k = d > reach ? reach / d : 1
-    const rot = nextRot ?? placed[placed.length - 1].rot
-    const m = inBoard({ id: sel.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
+    const m = restAt(x, y, placed)
     const check = checkModelSpot(g, sel, placed, m, lead)
     if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
     setPlaced([...placed, m])
@@ -741,12 +805,14 @@ export function SimulatorApp() {
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'deploy'
       ? gateUnit
-        ? { kind: 'move', unit: gateUnit, radius: speedOf(sel, g) }
+        ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)
+          { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g) }
         : route.kind === 'flank'
           ? null
           : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
       : sel && pickLead && !needLead
-        ? { kind: 'move', unit: sel, radius: mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g) }
+        ? // 원은 대표 모형 베이스 가장자리가 닿는 곳 (중심은 속도만큼 가고, 베이스 반지름만큼 더 나간다)
+          { kind: 'move', unit: sel, radius: (mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g)) + Math.max(sel.base.a, sel.base.b) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
           ? { kind: 'range', unit: sel, range: mode.weapon.stat.rng }
           : null
@@ -890,6 +956,15 @@ export function SimulatorApp() {
       }
     if (!sel || !mode) return null
     switch (mode.kind) {
+      case 'summon': {
+        const name = localize(cardById(mode.pick.cardId)?.name ?? { ko: mode.pick.cardId, en: mode.pick.cardId })
+        const near = mode.pick.near ? t(` ${mode.pick.near.within}″ 안,`, ` within ${mode.pick.near.within}″,`) : ''
+        return {
+          ko: `${name}을(를) 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
+          en: `Tap where to set the ${name}:${near} more than ${mode.pick.awayFrom ?? 1}″ from enemy models${mode.pick.groundOnly ? ', ground level only' : ''}.`,
+          ref: '11',
+        }
+      }
       case 'place':
         return {
           ko: `배치(${mode.range}): 대표 모형을 ${mode.range}″ 안 어디든 눌러 내려놓으세요. 경로는 상관없고, 나머지 모형은 대형 안에 놓여요.`,
@@ -1484,6 +1559,8 @@ export function SimulatorApp() {
             targetable={pending ? [] : targetable}
             showControl
             onTapBoard={onTapBoard}
+            onHoverBoard={placeKind ? (p) => setHoverAt(p) : undefined}
+            hover={hoverGhost}
             lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}

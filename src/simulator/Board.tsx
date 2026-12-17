@@ -25,6 +25,17 @@ export interface BoardPreview {
   bad?: Model
 }
 
+/** 마우스를 올린 자리에 미리 보이는 모형 (놓을 자리, 이동 경로·거리) */
+export interface HoverGhost {
+  unit: Unit
+  m: Model
+  ok: boolean
+  /** 대표 모형이 지나갈 길 (처음은 지금 자리) */
+  path?: Pt[]
+  /** 모형 옆에 붙는 짧은 글 (거리 등) */
+  label?: string
+}
+
 /** 예비 병력 칸에서는 큰 베이스를 줄여 그린다 (칸이 넘치거나 이름을 가리지 않게) */
 /** 라벨 글자 폭 어림 (글자 크기 0.8): 한글은 넓고 나머지는 좁다 */
 function labelWidth(text: string): number {
@@ -222,6 +233,8 @@ export function Board({
   targeting,
   templates,
   onTapBoard,
+  onHoverBoard,
+  hover,
   onTapUnit,
   recent,
 }: {
@@ -236,6 +249,9 @@ export function Board({
   targetable: string[]
   showControl?: boolean
   onTapBoard?: (x: number, y: number) => void
+  /** 마우스가 판 위에서 움직일 때 (null이면 판 밖으로 나감) */
+  onHoverBoard?: (p: { x: number; y: number } | null) => void
+  hover?: HoverGhost | null
   /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
   lead?: { uid: string; id: number } | null
   /** 대상을 고르는 중이면 true: 대상이 될 수 있는 유닛과 고른 유닛만 밝게 두고 나머지는 어둡게 */
@@ -282,6 +298,8 @@ export function Board({
         const p = toBoard(e)
         if (p && onTapBoard) onTapBoard(p.x, p.y)
       }}
+      onMouseMove={onHoverBoard ? (e) => onHoverBoard(toBoard(e)) : undefined}
+      onMouseLeave={onHoverBoard ? () => onHoverBoard(null) : undefined}
       role="img"
       aria-label={t('전장', 'Battlefield')}
     >
@@ -518,6 +536,17 @@ export function Board({
         ),
       )}
       {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
+      {hover && (
+        <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
+          {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
+          <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
+          {hover.label && (
+            <text className="sim-hover-label" x={hover.m.x} y={hover.m.y - hover.unit.r - 0.35} textAnchor="middle">
+              {hover.label}
+            </text>
+          )}
+        </g>
+      )}
       {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
     </svg>
   )

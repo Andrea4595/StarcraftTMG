@@ -10,7 +10,7 @@ import { terran } from '../data/terran'
 import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
 import { baseOf } from './shape'
-import { highGroundCover } from './terrain'
+import { highGroundCover, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
@@ -294,6 +294,38 @@ export function removeTimedLife(game: Game): Game {
   return { ...game, units: game.units.filter((u) => !((hasAbility(u, 'Timed Life') || hasFlag(u, 'timedLife')) && u.onField)) }
 }
 
+/** 소환·설치할 자리 조건과, 고른 자리에 놓는 효과 */
+export interface SummonPick {
+  cardId: string
+  /** 이 유닛(들) 중 하나에서 within″ 안 (없으면 판 어디든) */
+  near?: { units: string[]; within: number }
+  /** 적 모형에서 이보다 멀리 (기본 1″) */
+  awayFrom?: number
+  /** 지면에만 (지붕 위 금지) */
+  groundOnly?: boolean
+  apply: (g: Game, p: { x: number; y: number }) => Game
+}
+
+/** 고른 자리가 조건에 맞지 않는 이유 (맞으면 null) */
+export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): Rule | null {
+  const card = cardById(pk.cardId)
+  if (!card) return { ko: '카드를 찾을 수 없어요.', en: 'Card not found.' }
+  const b = baseOf(card)
+  const m = { id: 0, x: p.x, y: p.y, rot: facingOf(side) }
+  if (pk.near) {
+    const ok = pk.near.units.some((uid) => {
+      const u = g.units.find((x) => x.uid === uid)
+      return u?.onField && u.models.some((n) => baseDist(n, u.base, m, b) <= pk.near!.within + 1e-6)
+    })
+    if (!ok) return { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
+  }
+  const away = pk.awayFrom ?? 1
+  if (g.units.some((e) => e.side !== side && e.onField && alive(e) && e.models.some((n) => baseDist(n, e.base, m, b) <= away + 1e-6)))
+    return { ko: `적 모형에서 ${away}″보다 멀리 놓아야 해요.`, en: `Must be more than ${away}″ from enemy models.` }
+  if (pk.groundOnly && standOn(g, p)) return { ko: '지면에만 놓을 수 있어요.', en: 'Ground level only.' }
+  return null
+}
+
 export interface ActiveOption {
   id: string
   unit: string
@@ -311,6 +343,8 @@ export interface ActiveOption {
   place?: { unit: string; range: number; toward?: string; at?: { x: number; y: number } }
   /** 쓰면 활성화가 끝난다 */
   ends?: boolean
+  /** 소환·설치: 사람이 놓을 자리를 고른다 (AI는 apply가 자리를 정한다) */
+  pick?: SummonPick
   /** 카드에 적힌 능력이면 그 카드 (쓰면 소모) */
   card?: string
   sourceName?: Rule
@@ -503,6 +537,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
             summary: { ko: '홀로 미끼 소환 (주변 아군 무기에 정밀(1))', en: 'SUMMON (Holo Decoy)' },
             weight: threatNear(g, u, 16) ? 1.3 : 0.3,
             apply: (g0: Game) => summonUnit(g0, 'Holo Decoy', u.side, u.models[0], 3, u.uid),
+            pick: { cardId: 'Holo Decoy', near: { units: [u.uid], within: 3 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Holo Decoy', u.side, p, 0, u.uid) },
           },
         ],
   'Deploy Auto-Turret': (g, u) => [
@@ -510,6 +545,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
       summary: { ko: '6″ 안에 자동 포탑 설치', en: 'Set an Auto-Turret within 6″' },
       weight: threatNear(g, u, 14) ? 1.4 : 0.3,
       apply: (g0: Game) => summonUnit(g0, 'Auto-Turret', u.side, u.models[0], 6, u.uid),
+      pick: { cardId: 'Auto-Turret', near: { units: [u.uid], within: 6 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Auto-Turret', u.side, p, 0, u.uid) },
     },
   ],
   'Incinerator Gauntlets': (g, u) => [
