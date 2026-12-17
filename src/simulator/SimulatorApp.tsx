@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Columns3, Settings } from 'lucide-react'
 import type { WeaponProfile } from '../types'
 import {
   addLog,
@@ -113,6 +113,7 @@ import { useLang, useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { StatBoxes } from '../components/card/StatBoxes'
+import { PhaseBadge } from '../components/card/PhaseBadge'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
 import { DieFace } from '../roster/components/DiceHelperModal'
@@ -338,7 +339,15 @@ export function SimulatorApp() {
   }, [game, pending])
   const sideColors = { A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }
   // 넓은 화면: 양쪽 로스터(게임 모드 화면)를 지도 양옆에 늘 띄우고, 결정·기록은 지도 아래에 둔다
-  const sideRosters = useMediaQuery('(min-width: 1400px)')
+  // 넓은 화면: 지도 양옆 로스터 열. 버튼으로 켜고 끈다 (기본은 꺼 두고 지금 할 일만, 사용자 2026-12-18)
+  const wideLayout = useMediaQuery('(min-width: 1400px)')
+  const [rostersOn, setRostersOn] = useState(() => localStorage.getItem('sim.rosters') === '1')
+  const toggleRosters = () =>
+    setRostersOn((on) => {
+      localStorage.setItem('sim.rosters', on ? '0' : '1')
+      return !on
+    })
+  const sideRosters = wideLayout && rostersOn
 
   const clearSelection = () => {
     setSelected(null)
@@ -937,6 +946,7 @@ export function SimulatorApp() {
               {i > 0 && <ChevronRight className="sim-phase-sep" size={16} aria-hidden />}
               {/* 단계가 바뀌면 새 단계가 반짝인다: 켜진 칸은 라운드마다 새로 그려 애니메이션을 다시 튼다 */}
               <span key={cur === idx ? `on-${g.round}` : 'off'} className={`sim-phase ${cur === idx ? 'is-on' : cur > idx ? 'is-done' : ''}`}>
+                {p !== 'control' && <PhaseBadge phase={p === 'movement' ? 'Movement' : p === 'assault' ? 'Assault' : 'Combat'} />}
                 {t(PHASE_LABEL[p][0], PHASE_LABEL[p][1])}
               </span>
             </Fragment>
@@ -958,7 +968,12 @@ export function SimulatorApp() {
   // 상단 한 줄 왼쪽: 로스터(좁은 화면)·임무·전장 카드 보기
   const topLeft = (
     <>
-      {!sideRosters && (
+      {wideLayout ? (
+        <button type="button" className={`sim-cardbar-side sim-roster-btn ${rostersOn ? 'is-on' : ''}`} aria-pressed={rostersOn} onClick={toggleRosters}>
+          <Columns3 size={14} aria-hidden />
+          {t('로스터', 'Rosters')}
+        </button>
+      ) : (
         <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
           {t('로스터', 'Rosters')}
         </button>
@@ -2052,7 +2067,7 @@ export function SimulatorApp() {
       />
       {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
       {cardBar}
-      <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
+      <div className={`sim-layout ${wideLayout ? 'has-rosters' : ''} ${wideLayout && !rostersOn ? 'rosters-off' : ''}`}>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} pick={rosterPick?.side === 'B' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'B' ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
