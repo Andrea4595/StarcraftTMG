@@ -72,7 +72,8 @@
 .sim-phasebar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 10px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
@@ -82,20 +83,33 @@
   color: var(--text-h);
   font-size: 12px;
   white-space: nowrap;
-  margin-right: 2px;
+}
+
+/* 단계 줄: 둥근 틀 하나에 > 로 나눈 단계 */
+.sim-phase-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 6px;
+  min-width: 0;
 }
 
 .sim-phase {
-  flex: 1;
-  text-align: center;
   font-size: 12px;
-  padding: 5px 0;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.sim-phase-sep {
+  flex: none;
+  color: var(--text);
+  opacity: 0.5;
 }
 
 .sim-phase.is-on {
-  border-color: var(--sim-ok);
   color: var(--sim-ok);
   background: var(--sim-ok-bg);
   font-weight: 700;
@@ -105,10 +119,18 @@
   opacity: 0.45;
 }
 
+@media (max-width: 420px) {
+  .sim-phase {
+    padding: 3px 6px;
+  }
+  .sim-phase-sep {
+    width: 12px;
+  }
+}
+
 .sim-vp {
   font-size: 13px;
   white-space: nowrap;
-  margin-left: 4px;
 }
 
 .sim-vp-A {
@@ -2853,4 +2875,10 @@
   .sim-roster-side .game-ref-page {
     padding: 0;
   }
+}
+.sim-supply-chip {
+  cursor: default;
+}
+.sim-supply-chip b {
+  color: var(--text-h);
 }
