@@ -43,6 +43,7 @@ import {
   advance,
   placeUnit,
   rangedTargetProblem,
+  maxRange,
   resolveMarkers,
   specialWinLead,
   markerColor,
@@ -59,7 +60,6 @@ import {
   supplyLimit,
   updateUnit,
   weaponsFor,
-  weaponCanTarget,
   effectiveWeapon,
   aiReaction,
   activeOptions,
@@ -229,8 +229,6 @@ export function SimulatorApp() {
   const [vpStep, setVpStep] = useState(0)
   /** 라운드 종료 시 표지 옆 전개를 사람에게 묻는 중 (드롭십·대군주·차원 분광기) */
   const [dropStage, setDropStage] = useState(false)
-  /** 이동할 때 적 사거리 보이기 (판 오른쪽 위에서 켜고 끔, 기억함) */
-  const [threatOn, setThreatOn] = useState(() => localStorage.getItem('sim.threat') !== '0')
   /** 능력 선택지에 마우스를 올렸을 때 보여 줄 사거리 */
   const [hoverRange, setHoverRange] = useState<number | null>(null)
   /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
@@ -431,6 +429,24 @@ export function SimulatorApp() {
     return () => window.clearInterval(iv)
   }, [spectate, phase, aiSpeed])
 
+  /** 지금 쓸 수 있는 회전 도구 (아래에서 매 렌더마다 채운다) */
+  const rotateRef = useRef<{ deg: number; onRotate: (delta: number) => void } | null>(null)
+  // Q: 왼쪽으로 15°, E: 오른쪽으로 15° (글자를 입력하는 칸에서는 무시)
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const r = rotateRef.current
+      if (!r || e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      const k = e.key.toLowerCase()
+      if (k !== 'q' && k !== 'e') return
+      e.preventDefault()
+      r.onRotate(k === 'q' ? -Math.PI / 12 : Math.PI / 12)
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [])
+
   if (!game) {
     return (
       <div className="sim-app" style={themeVars}>
@@ -532,6 +548,8 @@ export function SimulatorApp() {
       if (x !== undefined && y !== undefined) onTapBoard(x, y)
       return
     }
+    // 이동·질주·이탈·전개 중에는 다른 유닛을 눌러도 선택을 바꾸지 않는다 (그 자리를 고른 것으로도 보지 않는다)
+    if (sel && placeKind && uid !== sel.uid) return
     if (sel && pickLead && uid === sel.uid) {
       // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
       if (needLead) {
@@ -835,6 +853,15 @@ export function SimulatorApp() {
     return placeKind === 'deploy' ? facingOf(sel.side) : (sel.models[0].rot ?? facingOf(sel.side))
   }
   const rotateNext = (delta: number) => setNextRot(currentRot() + delta)
+  /** 타원형 베이스를 놓는 동안 지도 오른쪽 아래 ↺ ↻ (Q·E): 다 놓았으면 방금 놓은 모형, 아니면 놓을 모형 방향 */
+  const rotateTool =
+    sel && placeKind && !isRound(sel.base) && !needLead && !pending
+      ? {
+          deg: facingDeg(currentRot()),
+          onRotate: (preview?.models.length ?? 0) >= sel.models.length ? rotateLast : rotateNext,
+        }
+      : null
+  rotateRef.current = rotateTool
 
   const undoPlace = () => {
     const placed = preview?.models ?? []
@@ -979,7 +1006,7 @@ export function SimulatorApp() {
 
   const highlight: BoardHighlight = relicDrop
     ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
-    : sel && placeKind && preview?.models.length
+    : sel && placeKind && preview?.models.length && sel.models.length > 1
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'deploy'
       ? gateUnit
@@ -999,21 +1026,22 @@ export function SimulatorApp() {
               ? { kind: 'range', unit: sel, range: hoverRange }
               : null
 
-  /** 이동·질주·이탈·전개 중: 적 유닛마다 이 유닛을 쏠 수 있는 가장 긴 사거리 */
-  const moving = !!sel && myTurn && (mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'deploy')
-  const threats: BoardThreat[] = moving && sel
-    ? g.units
-        .filter((u) => u.side !== sel.side && u.onField && alive(u))
-        .map((u) => {
-          const ranges = weaponsFor(u, 'Assault')
-            .map((w) => effectiveWeapon(g, u, null, w).weapon)
-            .filter((w) => w.stat.rng !== 'E' && weaponCanTarget(w, sel))
-            .map((w) => Number(w.stat.rng))
-            .filter((r) => r > 0)
-          return { unit: u, range: ranges.length ? Math.max(...ranges) : 0 }
-        })
-        .filter((x) => x.range > 0)
-    : []
+  /** 이동·질주·이탈·전개 중: 고스트(마우스 자리, 없으면 놓은 대표 모형)를 칠 수 있는 적 무기마다 사거리 테두리 */
+  const ghostLead = placeKind && !pending ? (hoverGhost && !(preview?.models.length) ? hoverGhost.m : preview?.models[0]) : undefined
+  const threats: BoardThreat[] = (() => {
+    if (!sel || !myTurn || !ghostLead) return []
+    const ghost: Unit = { ...sel, onField: true, models: [{ ...ghostLead, id: sel.models[0].id }] }
+    const g2 = { ...g, units: g.units.map((u) => (u.uid === sel.uid ? ghost : u)) }
+    const out: BoardThreat[] = []
+    for (const u of g2.units) {
+      if (u.side === sel.side || !u.onField || !alive(u)) continue
+      for (const w of weaponsFor(u, 'Assault')) {
+        if (w.stat.rng === 'E' || rangedTargetProblem(g2, u, ghost, w)) continue
+        out.push({ unit: u, range: maxRange(effectiveWeapon(g2, u, ghost, w).weapon), label: localize(w.name) })
+      }
+    }
+    return out
+  })()
 
   const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: true, bad: preview.bad } : null
 
@@ -2039,18 +2067,8 @@ export function SimulatorApp() {
                 : null
             }
             onTapUnit={onTapUnit}
-            threats={!pending && threatOn ? threats : null}
-            threatToggle={
-              !pending && threats.length > 0
-                ? {
-                    on: threatOn,
-                    onToggle: () => {
-                      localStorage.setItem('sim.threat', threatOn ? '0' : '1')
-                      setThreatOn(!threatOn)
-                    },
-                  }
-                : null
-            }
+            threats={threats}
+            rotate={rotateTool}
           />
         </div>
         <div className="sim-panel">
@@ -2185,19 +2203,6 @@ function Header({
 /** 위쪽을 0°로, 시계 방향 각도 */
 const facingDeg = (rot: number) => ((Math.round((rot * 180) / Math.PI + 90) % 360) + 360) % 360
 
-/** 방향을 보여 주는 작은 타원 */
-function FacingIcon({ base, rot, side }: { base: { a: number; b: number }; rot: number; side: Side }) {
-  const k = 10 / Math.max(base.a, base.b)
-  const deg = (rot * 180) / Math.PI
-  return (
-    <svg className="sim-facing-icon" style={{ color: `var(--sim-${side})` }} viewBox="-12 -12 24 24" width={28} height={28} aria-hidden>
-      <g transform={`rotate(${deg})`}>
-        <ellipse rx={base.a * k} ry={base.b * k} fill="var(--sim-base)" stroke="currentColor" strokeWidth={1.2} />
-        <circle cx={base.a * k * 0.6} r={2} fill="currentColor" />
-      </g>
-    </svg>
-  )
-}
 
 /** 모형 놓기 단계 안내: 대표 모형 먼저, 나머지는 대형 거리 안에 하나씩 (8.5.3, 8.5.5, 4.4) */
 function PlacementSteps(props: {
@@ -2281,39 +2286,12 @@ function PlacementSteps(props: {
         )}
       </ol>
       {props.onRotateNext && (
-        <div className="sim-facing">
-          {!complete && (
-            <div className="sim-facing-row">
-              <FacingIcon base={unit.base} rot={props.nextRot} side={unit.side} />
-              <span>
-                {step1 ? t('대표 모형 방향', 'Leading model facing') : t('다음 모형 방향', 'Next model facing')} {facingDeg(props.nextRot)}°
-              </span>
-              <button type="button" className="btn" onClick={() => props.onRotateNext?.(-Math.PI / 12)} aria-label={t('왼쪽으로 15° 돌리기', 'Rotate 15° left')}>
-                ↺
-              </button>
-              <button type="button" className="btn" onClick={() => props.onRotateNext?.(Math.PI / 12)} aria-label={t('오른쪽으로 15° 돌리기', 'Rotate 15° right')}>
-                ↻
-              </button>
-            </div>
+        <p className="sim-note">
+          {t(
+            `타원형 베이스예요. 지도 오른쪽 아래 ↺ ↻ 단추나 Q·E 키로 ${complete ? '방금 놓은 모형을' : '놓을 모형 방향을'} 15°씩 돌려요 (지금 ${facingDeg(props.nextRot)}°). 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.`,
+            `Oval base: turn ${complete ? 'the model just placed' : 'the next model'} 15° with ↺ ↻ at the map's bottom right or the Q·E keys (now ${facingDeg(props.nextRot)}°). Turning the leading model while moving counts the distance its base edge travels against Speed.`,
           )}
-          {!step1 && props.onRotate && (
-            <div className="sim-facing-row">
-              <span className="sim-facing-label">{t('방금 놓은 모형 돌리기', 'Turn the model just placed')}</span>
-              <button type="button" className="btn" onClick={() => props.onRotate?.(-Math.PI / 12)} aria-label={t('방금 놓은 모형 왼쪽으로 15°', 'Turn last model 15° left')}>
-                ↺
-              </button>
-              <button type="button" className="btn" onClick={() => props.onRotate?.(Math.PI / 12)} aria-label={t('방금 놓은 모형 오른쪽으로 15°', 'Turn last model 15° right')}>
-                ↻
-              </button>
-            </div>
-          )}
-          <p className="sim-note">
-            {t(
-              '타원형 베이스예요. 방향을 먼저 정하고 누르면 그 방향으로 놓여요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.',
-              'Oval base: set the facing first, then tap to place it that way. Turning the leading model while moving counts the distance its base edge travels against Speed.',
-            )}
-          </p>
-        </div>
+        </p>
       )}
       {reason && <p className="sim-bad">{reason}</p>}
       {complete && ok && !reason && <p className="sim-good">{t('모든 모형이 대형을 유지해요.', 'All models are in coherency.')}</p>}
