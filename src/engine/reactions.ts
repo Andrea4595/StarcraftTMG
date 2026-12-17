@@ -9,7 +9,7 @@
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
 import { addFlag, hasStatus, sizeOf, withStatus } from './abilities'
-import { distFrom, lungeMove, tokenDist } from './zerg'
+import { distFrom, lungeMove, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered } from './protoss'
 import { currentSupply, returnToReserves } from './game'
 import { expectedDamage } from './ai'
@@ -76,6 +76,10 @@ export interface ReactionEffect {
   toReserves?: string
   /** 표시를 붙인다 (번개 질주: 두 번째 돌격 준비) */
   flags?: { unit: string; add: string[] }
+  /** 명중 X(Y) (광자 과충전) */
+  hits?: { unit: string; n: number; dmg: number }
+  /** 잠복을 얻거나 잃는다 (야수의 본능) */
+  burrow?: { unit: string; on: boolean }
   /** 붙어서 근접 공격한 뒤 사라진다 (근접 폭발) */
   explode?: { unit: string; target: string }
 }
@@ -429,6 +433,11 @@ const HANDLERS: Record<string, Handler> = {
     return [{ about: hit.uid, summary: { ko: `${hit.card.name.ko} 쪽으로 이동`, en: `Move towards ${hit.card.name.en}` }, effect: { lunge: { unit: unit.uid, toward: hit.uid } }, weight: near ? 1.2 : 0.3 }]
   },
 
+  "Dae'Uhl": ({ side, trig, game }) => {
+    if (trig.kind !== 'damage' || getUnit(game, trig.roll.target).side !== side || trig.roll.totalDamage <= 1) return []
+    return [{ about: trig.roll.target, summary: { ko: '받는 피해 -2 (최소 1)', en: 'Reduce Total Damage by 2 (min 1)' }, effect: { mods: { reduce: Math.min(2, trig.roll.totalDamage - 1) } }, weight: damageReduce(trig.roll, Math.min(2, trig.roll.totalDamage - 1)) * 1.2 }]
+  },
+
   /* ── 돌격 ── */
   'Lightning Dash': ({ game, side, trig }) => {
     if (trig.kind !== 'chargeDone') return []
@@ -492,6 +501,28 @@ const HANDLERS: Record<string, Handler> = {
 
   /* ── 활성화를 마쳤을 때 ── */
   Overwatch: overwatch(8, false),
+  'Photon Overcharge': ({ game, side, trig }) => {
+    if (trig.kind !== 'activationEnded' || game.phase !== 'movement') return []
+    const e = getUnit(game, trig.unit)
+    if (e.side === side || !e.onField || !alive(e) || !(e.flags ?? []).includes('offEdge')) return []
+    return [{ about: e.uid, summary: { ko: `${e.card.name.ko}에 명중 3(1)`, en: `HITS 3 (1) on ${e.card.name.en}` }, effect: { hits: { unit: e.uid, n: 3, dmg: 1 } }, weight: 1.5 }]
+  },
+  'Brutal Instinct': ({ game, side, trig }) => {
+    if (trig.kind !== 'activationEnded') return []
+    const e = getUnit(game, trig.unit)
+    if (e.side === side || !e.onField || !alive(e)) return []
+    const f = game.units.find((x) => x.side === side && x.onField && alive(x) && hasTag(x, 'Ground') && !hasStatus(x, 'BURROWED') && unitDist(x, e) <= 12 && x.card.abilities.every((a) => a.kind !== 'rule' || a.id !== 'Biological Structure'))
+    if (!f) return []
+    return [{ about: f.uid, summary: { ko: `${f.card.name.ko} 잠복`, en: `${f.card.name.en} gains BURROWED` }, effect: { burrow: { unit: f.uid, on: true } }, weight: unitDist(f, e) <= 8 ? 0.8 : 0.2 }]
+  },
+  'Parasitic Bio-Toxins': ({ game, side, trig }) => {
+    if (trig.kind !== 'activationEnded') return []
+    const f = getUnit(game, trig.unit)
+    if (f.side !== side || !f.onField || !hasTag(f, 'Infested')) return []
+    const e = game.units.filter((x) => x.side !== side && x.onField && alive(x) && !hasStatus(x, 'INFESTATION') && unitDist(f, x) <= 8)[0]
+    if (!e) return []
+    return [{ about: e.uid, summary: { ko: `${e.card.name.ko}에 감염 상태 (약화)`, en: `INFESTATION on ${e.card.name.en} (DEBUFF)` }, effect: { status: { unit: e.uid, add: 'INFESTATION' } }, weight: 1 }]
+  },
   'Proximity Detonation': ({ game, side, trig, unit }) => {
     if (trig.kind !== 'activationEnded' || !unit || !unit.onField || !alive(unit)) return []
     const e = getUnit(game, trig.unit)
@@ -701,6 +732,11 @@ export function applyReaction(game: Game, opt: ReactionOption): Game {
   if (e.toReserves) g = returnToReserves(g, e.toReserves)
   if (e.lunge) g = lungeMove(g, e.lunge.unit, e.lunge.toward)
   if (e.flags) for (const f of e.flags.add) g = addFlag(g, e.flags.unit, f)
+  if (e.hits) {
+    const r = resolveHits(g, e.hits.unit, e.hits.n, e.hits.dmg, false)
+    g = addLog(r.game, opt.side, `${opt.ability.name.ko}: ${r.text.ko}`, `${opt.ability.name.en}: ${r.text.en}`)
+  }
+  if (e.burrow) g = setBurrowed(g, e.burrow.unit, e.burrow.on)
   if (e.explode) {
     const c = contactFor(g, e.explode.unit, e.explode.target)
     if (c) g = addFlag(c, e.explode.unit, 'explode')

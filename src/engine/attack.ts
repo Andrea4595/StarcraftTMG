@@ -19,6 +19,7 @@ import { currentSupply as currentSupplyOf, d6, getUnit, updateUnit, weaponCanTar
 import { placeBlast, placeFlamer, type TemplateShape } from './template'
 import { impactBonus } from './zerg'
 import { extraImpactDice, guardianShield } from './protoss'
+import { cardDodge, cardImpactBonus } from './cards'
 import { hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
@@ -155,7 +156,8 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   const crit = head.weapon ? Math.min(head.hits - head.surged, keywordNums(head.weapon, 'CRITICAL HIT')?.[0] ?? 0) : 0
   if (crit) head = { ...head, surged: head.surged + crit, critical: crit }
   // 경감 (DODGE X): 옮긴 주사위 X개를 방어 굴림으로 되돌린다
-  const dodged = mods.dodge ? Math.min(mods.dodge, head.surged) : 0
+  const dodgeX = (mods.dodge ?? 0) + cardDodge(game, target)
+  const dodged = dodgeX ? Math.min(dodgeX, head.surged) : 0
   if (dodged) head = { ...head, surged: head.surged - dodged }
   const defDice = Array.from({ length: head.hits - head.surged }, () => d6(rng))
   // 강인함 (TOUGH X): 실패 X개를 성공으로
@@ -380,7 +382,7 @@ export function rollImpact(
   const perModel = impact.x + extra.perModel
   const hitDice = Array.from({ length: models ? models * perModel + extra.flat : 0 }, () => d6(rng))
   // 충격 굴림 보정 (아드레날린 과부하, 무리 어미)
-  const hitT = Math.max(2, impact.y - impactBonus(attacker))
+  const hitT = Math.max(2, impact.y - impactBonus(attacker) - cardImpactBonus(game, attacker))
   const out = finish(
     game,
     {

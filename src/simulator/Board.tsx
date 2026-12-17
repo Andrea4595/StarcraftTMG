@@ -6,7 +6,7 @@ import { useLocalize, useT } from '../LangContext'
 const TRAY = 3
 const PAD = 0.5
 /** 토큰 그림 */
-const TOKEN_ICON: Record<string, string> = { fireWall: '🔥', creepTumor: '🟣', darkSwarm: '🌑', bileBomb: '💣', corrosiveBile: '🟢', ravagerBurrow: '🕳️', shade: '👤', psionicStorm: '⚡', forceField: '🔷', voidPrison: '🌀', shuttle: '🛸' }
+const TOKEN_ICON: Record<string, string> = { fireWall: '🔥', creepTumor: '🟣', darkSwarm: '🌑', bileBomb: '💣', corrosiveBile: '🟢', ravagerBurrow: '🕳️', shade: '👤', psionicStorm: '⚡', forceField: '🔷', voidPrison: '🌀', shuttle: '🛸', scan: '📡', dropPoint: '🎯' }
 
 export type BoardHighlight =
   | { kind: 'deploy'; side: Side; depth: number }
@@ -344,6 +344,7 @@ export function Board({
         <g key={`tk${i}`} className={`sim-token sim-token-${tk.side} sim-token-${tk.kind}`}>
           {tk.kind === 'creepTumor' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={6 + 0.6} />}
           {tk.kind === 'darkSwarm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={4 + 0.6} />}
+          {tk.kind === 'scan' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={6} />}
           {tk.kind === 'psionicStorm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2.5} />}
           {tk.kind === 'voidPrison' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2 + 0.6} />}
           {tk.kind === 'corrosiveBile' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={(tk.aoe ?? 1) + 0.6} />}

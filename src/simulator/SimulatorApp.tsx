@@ -311,7 +311,7 @@ export function SimulatorApp() {
           setGame(advance(pass(game, aiSide)))
           break
         case 'deploy':
-          done(afterDeploy(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개${plan.route?.kind === 'ambush' ? ' (잠복 기습)' : plan.route?.kind === 'gate' ? ` (${name(plan.route.via)}에서)` : ''}`, `${name(plan.unit)} deploys`), plan.unit, plan.route ?? { kind: 'edge' }), plan.unit)
+          done(afterDeploy(addLog(moved(game, plan.unit, plan.models), aiSide, `${name(plan.unit)} 전개${plan.route?.kind === 'ambush' ? ' (잠복 기습)' : plan.route?.kind === 'gate' ? ` (${name(plan.route.via)}에서)` : plan.route?.kind === 'flank' ? ' (옆 경계)' : ''}`, `${name(plan.unit)} deploys`), plan.unit, plan.route ?? { kind: 'edge' }), plan.unit)
           break
         case 'move': {
           const label = game.phase === 'assault' ? ['질주', 'runs'] : ['이동', 'moves']
@@ -505,6 +505,8 @@ export function SimulatorApp() {
   const deployHint =
     route.kind === 'ambush'
       ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model.' }
+      : route.kind === 'flank' && sel
+        ? { ko: `${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 속도 ${speedOf(sel, g)}″만큼 들어와요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.`, en: `Enter up to Speed ${speedOf(sel, g)}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge, no model within 10″ of an enemy model.` }
       : gateUnit && sel
         ? { ko: `${localize(gateUnit.card.name)}의 베이스가 진입 경계예요. 그 베이스에 닿게 둔 뒤 속도 ${speedOf(sel, g)}″만큼 들어와요.`, en: `${localize(gateUnit.card.name)}'s base is the Entry Edge. Move up to Speed ${speedOf(sel, g)}″ from it.` }
         : undefined
@@ -557,6 +559,9 @@ export function SimulatorApp() {
           const d = Math.hypot(x - c.x, y - c.y)
           const k = d > reach ? reach / d : 1
           lead = inBoard({ id: sel.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
+        } else if (route.kind === 'flank') {
+          const xx = route.edge === 'L' ? Math.max(ex, Math.min(x, speed - ex)) : Math.min(w - ex, Math.max(x, w - speed + ex))
+          lead = { id: sel.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
         } else {
           const depth = route.kind === 'ambush' ? 18 : speed
           const yy = sel.side === 'A' ? Math.min(h - ey, Math.max(y, h - depth + ey)) : Math.max(ey, Math.min(y, depth - ey))
@@ -659,7 +664,7 @@ export function SimulatorApp() {
     for (const l of tk.lines) next = addLog(next, sel.side, l.ko, l.en)
     if (mode.kind === 'deploy') {
       next = afterDeploy(next, sel.uid, route)
-      const via = route.kind === 'ambush' ? t(' (잠복 기습)', ' (Burrow Ambush)') : gateUnit ? t(` (${localize(gateUnit.card.name)}에서)`, ` (from ${localize(gateUnit.card.name)})`) : ''
+      const via = route.kind === 'ambush' ? t(' (잠복 기습)', ' (Burrow Ambush)') : route.kind === 'flank' ? t(' (옆 경계)', ' (side edge)') : gateUnit ? t(` (${localize(gateUnit.card.name)}에서)`, ` (from ${localize(gateUnit.card.name)})`) : ''
       next = addLog(next, sel.side, `${name} 전개${via}`, `${name} deploys${via}`)
     }
     if (mode.kind === 'move') next = addLog(next, sel.side, `${name} 이동`, `${name} moves`)
@@ -868,7 +873,9 @@ export function SimulatorApp() {
       : sel && mode?.kind === 'deploy'
       ? gateUnit
         ? { kind: 'move', unit: gateUnit, radius: speedOf(sel, g) }
-        : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
+        : route.kind === 'flank'
+          ? null
+          : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
       : sel && pickLead && !needLead
         ? { kind: 'move', unit: sel, radius: mode?.kind === 'pilein' ? PILE_IN : speedOf(sel, g) }
         : sel && mode?.kind === 'shoot' && mode.weapon.stat.rng !== 'E'
@@ -918,7 +925,9 @@ export function SimulatorApp() {
             ? btn(t('전개', 'Deploy'), { kind: 'deploy', route: r })
             : r.kind === 'ambush'
               ? btn(t('전개: 잠복 기습 (18″)', 'Deploy: Burrow Ambush (18″)'), { kind: 'deploy', route: r })
-              : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
+              : r.kind === 'flank'
+                ? btn(t(`전개: ${r.edge === 'L' ? '왼쪽' : '오른쪽'} 경계 (${localize(g.cards![sel.side].find((c) => c.key === r.card)!.card.name)} 소모)`, `Deploy: ${r.edge === 'L' ? 'left' : 'right'} edge (exhausts ${localize(g.cards![sel.side].find((c) => c.key === r.card)!.card.name)})`), { kind: 'deploy', route: r })
+                : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
         ))
       return withAbilities(
         engaged
