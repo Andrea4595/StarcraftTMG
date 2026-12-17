@@ -96,6 +96,8 @@ import {
   deployRoutes,
   afterDeploy,
   clearDropPoint,
+  modelSees,
+  sizeOf,
   dropChoices,
   type Side,
   type Unit,
@@ -148,6 +150,17 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 }
 
 const ACTIVE_PHASES = ['movement', 'assault', 'combat']
+
+/** 사격하는 유닛의 어느 모형에서도 지형에 가려 보이지 않는 적 모형 (7.1) */
+function unseenModels(g: Game, sel: Unit): Record<string, number[]> {
+  const out: Record<string, number[]> = {}
+  for (const e of g.units) {
+    if (e.side === sel.side || !e.onField || !alive(e)) continue
+    const ids = e.models.filter((n) => !sel.models.some((m) => modelSees(g, sel, m, e, n, sizeOf))).map((n) => n.id)
+    if (ids.length) out[e.uid] = ids
+  }
+  return out
+}
 
 /** 능력의 사거리 (마우스를 올리면 판에 원으로): 놓을 자리 거리, 배치(X), 카드 문구의 'Within N″' 순 */
 function abilityRange(a: { rule: { en: string } }, o?: { pick?: { near?: { within: number } }; place?: { range: number } }): number | null {
@@ -1788,6 +1801,7 @@ export function SimulatorApp() {
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
               leadModel && sel
                 ? { uid: sel.uid, ids: sel.models.filter((m) => m.id !== leadModel.id && !(mode?.kind === 'pilein' && !pileInMovable(g, sel, m))).map((m) => m.id) }
