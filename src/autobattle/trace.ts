@@ -23,6 +23,8 @@ export interface TraceUnit {
   hp?: number
   /** 소환물이면 부른 유닛 uid */
   parent?: string
+  /** 역할 (engine/roles.ts): support, tank, artillery, line */
+  role?: string
 }
 
 export interface TraceAttack {
@@ -124,6 +126,27 @@ export interface TraceCreepRound {
   tumors: number
 }
 
+/**
+ * 역할별 기여 (사용자 2026-12-17: 유닛마다 스탯·능력에 따라 점수 기준을 달리).
+ * minerals: 광물 가치로 바로, cp: 아낀·바친 자원 (지표에서 광물로 바꾼다)
+ * - armour: 방어·회피 굴림으로 막은 피해 (그 유닛의 체력당 가치)
+ * - veteran: 그중 타소니스의 베테랑 방어 +1 덕분에 막은 몫
+ * - detect: 탐지로 은신을 벗긴 적에게 아군이 준 피해
+ * - corvid: 코비드 반응로로 아낀 자원
+ * - decoy: 적이 소환물(애바퀴·자동 포탑 등)에 쓴 공격 (진짜 유닛에 갔다면 냈을 피해)
+ * - infest: 감염시킨 적이 감염 중에 입은 피해의 절반 (도움)
+ * - fodder: 흡수의 먹이가 되어 아낀 자원
+ * - respawn: 되살아난 모형 가치
+ * - protect: 반응으로 줄인 아군 피해 (생명 유지, 수혈 등: 최종 피해 감소, 강인함)
+ */
+export interface TraceCredit {
+  round: number
+  uid: string
+  kind: 'armour' | 'veteran' | 'detect' | 'corvid' | 'decoy' | 'infest' | 'fodder' | 'respawn' | 'protect'
+  minerals: number
+  cp?: number
+}
+
 export interface BattleTrace {
   id: string
   /** 같은 판을 다시 돌릴 때 쓰는 시드 (자동 대전만) */
@@ -142,6 +165,7 @@ export interface BattleTrace {
   blocks?: TraceBlock[]
   cardRounds?: TraceCardRound[]
   creepRounds?: TraceCreepRound[]
+  credits?: TraceCredit[]
   /** 공격 기록으로 설명되지 않는 모형 손실 수 (폭풍·직접 피해 등, 지표에 안 잡힘) */
   lostOther?: number
   vp: Record<Side, number>

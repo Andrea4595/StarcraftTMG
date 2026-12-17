@@ -2,6 +2,7 @@
  * 시뮬레이터가 Firebase Storage에 올린 게임 기록(engine-logs/…json)을 BattleTrace로 바꾼다.
  * 실제로 사람이 둔 판도 자동 대전과 같은 지표로 볼 수 있게 한다.
  */
+import { roleOf } from '../engine/roles'
 import type { UnitCard } from '../types'
 import type { Side } from '../engine/types'
 import { squadTierIndex } from '../engine/game'
@@ -36,6 +37,7 @@ export function traceUnit(uid: string, side: Side, card: UnitCard, models: numbe
     actives: card.abilities.filter((a) => a.kind === 'rule' && a.type === 'Active').map((a) => a.id),
     weapons: card.abilities.filter((a) => a.kind === 'weapon').map((a) => a.id),
     hp: card.stat.hp,
+    role: roleOf(card).role,
   }
 }
 

@@ -30,6 +30,7 @@ import {
   unitDist,
 } from './geometry'
 import { forceFieldBlocks } from './protoss'
+import { roleOf } from './roles'
 import { cardPressure } from './reactions'
 import { alongRoute, pathClear, routeLength, routeToward } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
@@ -231,6 +232,33 @@ function bestPlace(game: Game, unit: Unit, range: number): { at: { x: number; y:
 }
 
 /**
+ * 역할별 자리 (사용자 2026-12-17: 의무관은 유닛 뒤에 숨겨 보호, 역할에 따라 위치를 달리).
+ * 지원형: 보호할 아군(가장 가까운 지원형 아닌 아군) 지원 사거리 안, 그리고 적에게서 그 아군보다 뒤.
+ * 탱커: 아군 중 적에게 가장 가까운 자리. 포격형: 적이 사거리 안이되 6″ 넘게 떨어진 자리.
+ */
+function roleScore(game: Game, unit: Unit, moved: Unit): number {
+  const { role, range } = roleOf(unit.card)
+  if (role === 'line') return 0
+  const foes = enemiesOf(game, unit.side)
+  if (!foes.length) return 0
+  const nearFoe = (u: Unit) => Math.min(...foes.map((e) => unitDist(u, e)))
+  const mine = nearFoe(moved)
+  const allies = game.units.filter((f) => f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f) && roleOf(f.card).role !== 'support')
+  if (role === 'support') {
+    if (!allies.length) return mine < 8 ? -1 : 0
+    const ward = [...allies].sort((a, b) => unitDist(moved, a) - unitDist(moved, b))[0]
+    let s = unitDist(moved, ward) <= range ? 1.2 : -0.5
+    // 보호할 아군보다 적에게 가까우면 깎고, 뒤에 있으면 조금 더 쳐준다
+    const lead = nearFoe(ward) - mine
+    s += lead > 0 ? -Math.min(2, lead * 0.5) : Math.min(0.6, -lead * 0.2)
+    return s
+  }
+  if (role === 'tank') return allies.length && mine <= Math.min(...allies.map(nearFoe)) + 1 ? 0.6 : 0
+  // 포격형
+  return mine <= range && mine > 6 ? 0.6 : mine <= 6 ? -0.4 : 0
+}
+
+/**
  * 점막 (사용자 2026-12-17: 점막은 최대한 넓게 퍼뜨리고 그 이점을 최대한 얻는다).
  * 점막 종양을 놓을 수 있는 유닛(여왕)은 새로 덮을 넓이가 큰 자리(점막 끝, 싸울 곳 쪽)로, 다른 저그 지상 유닛은 점막 위로.
  */
@@ -245,7 +273,7 @@ function creepScore(game: Game, unit: Unit, models: Model[]): number {
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
-  let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models)
+  let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
     const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 : 0)))))
