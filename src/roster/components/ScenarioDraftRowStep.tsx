@@ -2,6 +2,7 @@ import { useT } from '../../LangContext'
 import type { EngagementScale } from '../../data/scenario'
 import type { ScenarioDetail, ScenarioKind } from './ScenarioCardsSection'
 import { ScenarioIcon } from './scenarioIcons'
+import { ScenarioGlance } from './ScenarioViews'
 import { clickDraftCard, isRemoving, keyOf, type DraftRow, type Owner } from '../scenarioDraft'
 
 /**
@@ -67,10 +68,14 @@ export function ScenarioDraftRowStep({
               className={`scenario-draft-item ${isRemoved ? 'scenario-draft-item-removed' : ''} ${isPicked ? 'scenario-draft-item-picked' : ''}`}
             >
               <span className={`scenario-owner-tag scenario-owner-tag-${e.owner}`}>{who(e.owner)}</span>
-              <button type="button" className="scenario-draft-name" onClick={() => onShowDetail({ kind, id: e.id })}>
-                <ScenarioIcon kind={kind} id={e.id} scale={scale} />
-                {nameOf(e.id)}
-              </button>
+              {kind === 'battlefield' && <ScenarioGlance kind={kind} id={e.id} scale={scale} />}
+              <span className="scenario-draft-main">
+                <button type="button" className="scenario-draft-name" onClick={() => onShowDetail({ kind, id: e.id })}>
+                  <ScenarioIcon kind={kind} id={e.id} scale={scale} />
+                  {nameOf(e.id)}
+                </button>
+                {kind === 'mission' && <ScenarioGlance kind={kind} id={e.id} scale={scale} />}
+              </span>
               <button
                 type="button"
                 className={`btn scenario-draft-action ${isPicked ? 'scenario-draft-action-picked' : ''}`}

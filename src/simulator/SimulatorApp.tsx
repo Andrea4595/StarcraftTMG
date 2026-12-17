@@ -118,7 +118,7 @@ import { Recorder } from './gameRecord'
 import { Choice, DecisionCard } from './Decision'
 import { RecentCard } from './recentAction'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
-import { SetupScreen, buildConfig, defaultSetup, type SetupState } from './SetupScreen'
+import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, type SetupState } from './SetupScreen'
 import { RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
@@ -389,6 +389,8 @@ export function SimulatorApp() {
             recorder.current = r
             setGame(g0)
             setRolloff(null)
+            // 다음 판은 다른 지형으로
+            setSetup((s) => ({ ...s, terrainSeed: newTerrainSeed() }))
           }}
         />
       </div>

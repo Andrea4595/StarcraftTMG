@@ -19,6 +19,8 @@ export interface Matchup {
   deploymentId: string
   scale: EngagementScale
   terrain?: boolean
+  /** 지형 배치 시드 (없으면 7: 예전 판 기록 그대로) */
+  terrainSeed?: number
 }
 
 export function matchupConfig(m: Matchup): GameConfig {
@@ -31,7 +33,7 @@ export function matchupConfig(m: Matchup): GameConfig {
   return {
     board,
     markers,
-    terrain: m.terrain === false ? undefined : defaultTerrain(board, markers),
+    terrain: m.terrain === false ? undefined : defaultTerrain(board, markers, m.terrainSeed ?? 7),
     zones: side.zones.map((z) => ({ side: z.color === 'red' ? ('B' as const) : ('A' as const), poly: z.points })),
     deployment: { id: `deploy:${dep.id}`, name: side.name },
     mission: { id: mission.id, name: mission.name, side: mission.sides[m.scale] },
