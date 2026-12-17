@@ -1395,6 +1395,9 @@ export function SimulatorApp() {
           />
         )}
         {sel && <UnitSummary unit={sel} game={g} />}
+        <div className="sim-uses-inpanel">
+          <Uses game={g} />
+        </div>
         <Log game={g} rec={recStatus} />
       </div>
     )
@@ -1406,6 +1409,9 @@ export function SimulatorApp() {
       {phaseBar}
       {cardBar}
       <div className="sim-layout">
+        <aside className="sim-uses-col">
+          <Uses game={g} column />
+        </aside>
         <div className="sim-board-wrap">
           <Board
             game={g}
@@ -1786,6 +1792,48 @@ function Log({ game, rec }: { game: Game; rec: Recorder['status'] }) {
         </div>
       ))}
     </details>
+  )
+}
+
+const USE_LABEL = { card: ['카드', 'Card'], ability: ['능력', 'Ability'], reaction: ['반응', 'Reaction'] } as const
+
+/** 능력·전술 카드·반응을 쓴 기록만 따로: 구경할 때 누가 무엇을 썼는지 (최근 몇 줄만, 나머지는 펼쳐서) */
+function Uses({ game, column }: { game: Game; column?: boolean }) {
+  const t = useT()
+  const { lang } = useLang()
+  const [all, setAll] = useState(false)
+  const uses = game.log.filter((e) => e.use).reverse()
+  if (!uses.length)
+    return column ? <div className="sim-uses-empty">{t('아직 쓴 능력·카드가 없어요', 'No abilities or cards used yet')}</div> : null
+  // 넓은 화면 옆 칸은 전부 (따로 스크롤), 패널 안은 최근 5개만
+  const shown = all || column ? uses : uses.slice(0, 5)
+  return (
+    <section className="sim-uses">
+      <div className="sim-uses-head">{t(`능력·카드 사용 (${uses.length})`, `Abilities & cards used (${uses.length})`)}</div>
+      {shown.map((e, i) => {
+        // '카드: 출처 · 능력 (유닛) — 효과' → 머리말을 떼고 이름과 효과를 나눠 보인다
+        const text = (lang === 'en' ? e.en : e.ko).replace(/^[^:]{1,10}:\s*/, '')
+        const cut = text.indexOf(' — ')
+        const label = USE_LABEL[e.use!]
+        return (
+          <div key={i} className={`sim-use sim-log-line ${e.side ? `sim-log-${e.side}` : ''}`}>
+            <div className="sim-use-top">
+              <span className={`sim-use-chip sim-use-${e.use}`}>{t(label[0], label[1])}</span>
+              <span className="sim-use-name">{cut < 0 ? text : text.slice(0, cut)}</span>
+              <span className="sim-use-when">
+                {t(`${e.round}R ${PHASE_LABEL[e.phase]?.[0] ?? ''}`, `R${e.round} ${PHASE_LABEL[e.phase]?.[1] ?? ''}`)}
+              </span>
+            </div>
+            {cut >= 0 && <div className="sim-use-what">{text.slice(cut + 3)}</div>}
+          </div>
+        )
+      })}
+      {!column && uses.length > 5 && (
+        <button type="button" className="sim-more-btn" onClick={() => setAll(!all)}>
+          {all ? t('최근 5개만', 'Latest 5 only') : t(`모두 보기 (${uses.length})`, `Show all (${uses.length})`)}
+        </button>
+      )}
+    </section>
   )
 }
 

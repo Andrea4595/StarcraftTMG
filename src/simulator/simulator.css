@@ -443,6 +443,61 @@
   margin-bottom: 4px;
 }
 
+.sim-uses {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sim-uses-head {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.sim-use-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.sim-use-chip {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+}
+
+.sim-use-card { color: #d9a420; }
+.sim-use-ability { color: #3fb68b; }
+.sim-use-reaction { color: #c77dff; }
+
+.sim-use-name {
+  font-weight: 600;
+  color: var(--text-h);
+  min-width: 0;
+}
+
+.sim-use-when {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-dim, #888);
+  font-size: 11px;
+}
+
+.sim-use-what {
+  color: var(--text-dim, #888);
+}
+
+.sim-uses .sim-more-btn {
+  align-self: flex-start;
+}
+
 .sim-log-line {
   border-left: 3px solid var(--border);
   padding-left: 7px;
@@ -1791,6 +1846,38 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+}
+
+.sim-uses-col {
+  display: none;
+}
+
+/* 아주 넓은 화면: 능력·카드 사용 기록을 지도 왼쪽 칸에 늘 펼쳐 둔다 */
+@media (min-width: 1400px) {
+  .sim-uses-col {
+    display: block;
+    flex: 0 0 250px;
+    position: sticky;
+    top: 150px;
+    align-self: flex-start;
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sim-uses-col .sim-uses {
+    border-top: none;
+    padding-top: 0;
+  }
+
+  .sim-uses-inpanel {
+    display: none;
+  }
+}
+
+.sim-uses-empty {
+  font-size: 12px;
+  color: var(--text-dim);
 }
 
 .sim-rec {

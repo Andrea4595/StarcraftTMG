@@ -702,8 +702,8 @@ function applyActive0(game: Game, o: ActiveOption): Game {
   const paid = pay.length ? ` (${pay.map((c) => c.card.name.ko).join(', ')} 소모)` : ''
   const paidEn = pay.length ? ` (exhausts ${pay.map((c) => c.card.name.en).join(', ')})` : ''
   if (o.card && o.sourceName)
-    return addLog(g, u.side, `카드: ${o.sourceName.ko} · ${o.ability.name.ko} (${u.card.name.ko}) — ${o.summary.ko} (카드 소모${paid ? `, ${paid.slice(2, -4)} 소모` : ''})`, `Card: ${o.sourceName.en} · ${o.ability.name.en} (${u.card.name.en}) — ${o.summary.en}${paidEn}`)
-  return feedbackAfter(addLog(g, u.side, `능력: ${u.card.name.ko} · ${o.ability.name.ko} — ${o.summary.ko}${paid}`, `Ability: ${u.card.name.en} · ${o.ability.name.en} — ${o.summary.en}${paidEn}`), o.unit)
+    return addLog(g, u.side, `카드: ${o.sourceName.ko} · ${o.ability.name.ko} (${u.card.name.ko}) — ${o.summary.ko} (카드 소모${paid ? `, ${paid.slice(2, -4)} 소모` : ''})`, `Card: ${o.sourceName.en} · ${o.ability.name.en} (${u.card.name.en}) — ${o.summary.en}${paidEn}`, 'card')
+  return feedbackAfter(addLog(g, u.side, `능력: ${u.card.name.ko} · ${o.ability.name.ko} — ${o.summary.ko}${paid}`, `Ability: ${u.card.name.en} · ${o.ability.name.en} — ${o.summary.en}${paidEn}`, 'ability'), o.unit)
 }
 
 /** 운영 효율 (노바 은폐 모드): C-20A 소총 공격으로 대상이 파괴되거나 인구수가 줄면 소모한 비고유 전술 카드 한 장을 준비 상태로 */
