@@ -3,6 +3,7 @@ import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../t
 import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
+import { burrowAfterMove, isBurrowed } from './zerg'
 import type { Game, GameConfig, LogEntry, Model, PlacementCheck, Phase, Rng, Side, Unit, VpLogEntry } from './types'
 
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A')
@@ -61,6 +62,7 @@ export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<
       disengaged: false,
       shielded: card.stat.shld !== null && card.stat.shld > 0,
       weaponModels,
+      maxModels: models,
     }
     unit.roundStartSupply = currentSupply(unit)
     // 정지 상태는 라운드 시작 시 모든 유닛이 얻는다
@@ -184,14 +186,80 @@ function nextPhase(game: Game): Game {
 
 /* ───────── 이동 단계 행동 ───────── */
 
+/**
+ * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
+ */
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'gate'; via: string }
+
+/** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
+const GATES: Record<string, number> = { 'Omega Network': 2, 'Infested Drop': 1 }
+const gateAbility = (u: Unit) => Object.keys(GATES).find((id) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id))
+export function gateLeft(src: Unit): number {
+  const id = gateAbility(src)
+  if (!id) return 0
+  const used = (src.flags ?? []).filter((f) => f.startsWith('gate:')).reduce((n, f) => n + Number(f.slice(5)), 0)
+  return GATES[id] - used
+}
+
+export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
+  const out: DeployRoute[] = [{ kind: 'edge' }]
+  if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Burrow Ambush')) out.push({ kind: 'ambush' })
+  for (const g of game.units)
+    if (g.side === unit.side && g.uid !== unit.uid && g.onField && alive(g) && gateAbility(g) && currentSupply(unit) <= gateLeft(g)) out.push({ kind: 'gate', via: g.uid })
+  return out
+}
+
+/** 잠복 기습: 어떤 모형도 적 모형 10″ 안에 놓을 수 없다 */
+const AMBUSH_RANGE = 18
+const AMBUSH_CLEAR = 10
+function nearEnemy(game: Game, unit: Unit, m: Model, d: number): boolean {
+  return game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && e.models.some((n) => baseDist(m, unit.base, n, e.base) <= d + 1e-6))
+}
+
+function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): PlacementCheck {
+  const speed = speedOf(unit, game)
+  if (route.kind === 'ambush') {
+    if (entryDepth(game, unit.side, lead, unit.base) > AMBUSH_RANGE + 1e-6) return { ok: false, ko: `잠복 기습: 진입 경계에서 ${AMBUSH_RANGE}″ 안에 놓아요.`, en: `Burrow Ambush: within ${AMBUSH_RANGE}″ of the Entry Edge.` }
+    if (nearEnemy(game, unit, lead, AMBUSH_CLEAR)) return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }
+    return { ok: true }
+  }
+  if (route.kind === 'gate') {
+    const src = game.units.find((u) => u.uid === route.via)
+    if (!src || !src.onField) return { ok: false, ko: '그 진입 경계가 전장에 없어요.', en: 'That Entry Edge is not on the battlefield.' }
+    if (currentSupply(unit) > gateLeft(src)) return { ok: false, ko: '이번 라운드에 그쪽으로 전개할 인구수가 모자라요.', en: 'Not enough supply left for that Entry Edge this Round.' }
+    const d = Math.min(...src.models.map((m) => baseDist(lead, unit.base, m, src.base)))
+    if (d > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${src.card.name.ko} 베이스에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from ${src.card.name.en}'s base.` }
+    return { ok: true }
+  }
+  if (entryDepth(game, unit.side, lead, unit.base) > speed + 1e-6)
+    return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+  return { ok: true }
+}
+
 /** 전개 (8.5.5): 대표 모형이 진입 경계 밖에서 들어와 속도만큼만 이동하고, 나머지는 대형 안에 놓는다 */
-export function checkDeploy(game: Game, unit: Unit, models: Model[]): PlacementCheck {
+export function checkDeploy(game: Game, unit: Unit, models: Model[], route: DeployRoute = { kind: 'edge' }): PlacementCheck {
   if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
   if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
-  const speed = speedOf(unit)
-  if (entryDepth(game, unit.side, models[0], unit.base) > speed + 1e-6)
-    return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+  const r = routeLead(game, unit, models[0], route)
+  if (!r.ok) return r
+  if (route.kind === 'ambush' && models.some((m) => nearEnemy(game, unit, m, AMBUSH_CLEAR)))
+    return { ok: false, ko: `잠복 기습: 적 모형 ${AMBUSH_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Burrow Ambush: not within ${AMBUSH_CLEAR}″ of an enemy model.` }
   return checkPlacement(game, unit, models)
+}
+
+/** 전개를 마친 뒤: 아군 베이스 진입 경계를 쓴 인구수를 적어 둔다 */
+export function afterDeploy(game: Game, uid: string, route: DeployRoute): Game {
+  if (route.kind !== 'gate') return game
+  const src = game.units.find((u) => u.uid === route.via)
+  if (!src) return game
+  return updateUnit(game, src.uid, { flags: [...(src.flags ?? []), `gate:${currentSupply(getUnit(game, uid))}`] })
+}
+
+/** 예비 병력으로 복귀 (8.5.5): 피해는 남고, 남긴 토큰은 치운다 */
+export function returnToReserves(game: Game, uid: string): Game {
+  const u = getUnit(game, uid)
+  const g = { ...game, tokens: (game.tokens ?? []).filter((t) => t.owner !== uid) }
+  return updateUnit(g, uid, { onField: false, statuses: withStatus({ ...u, statuses: withStatus({ ...u, statuses: withStatus(u, 'BURROWED', false) }, 'HIDDEN', false) }, 'SIEGE MODE', false) })
 }
 
 /** 이동·질주 (8.5.3, 8.7.1): 대표 모형 베이스의 어느 부분도 속도보다 멀리 가지 않는다 */
@@ -199,21 +267,21 @@ export function checkMove(game: Game, unit: Unit, models: Model[]): PlacementChe
   if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
   if (isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
   const lead = unit.models[0]
-  if (maxTravel(lead, models[0], unit.base) > speedOf(unit) + 1e-6)
-    return { ok: false, ko: `속도 ${speedOf(unit)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit)}″.` }
+  if (maxTravel(lead, models[0], unit.base) > speedOf(unit, game) + 1e-6)
+    return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
   return checkPlacement(game, unit, models)
 }
 
 export type PlaceKind = 'deploy' | 'move' | 'disengage'
 
 /** 대표 모형만 먼저 놓을 때 (8.5.3 1단계, 8.5.5): 거리 제한과 놓을 자리 검사 */
-export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind): PlacementCheck {
-  const speed = speedOf(unit)
+export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind, route: DeployRoute = { kind: 'edge' }): PlacementCheck {
+  const speed = speedOf(unit, game)
   if (kind === 'deploy') {
     if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
     if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
-    if (entryDepth(game, unit.side, lead, unit.base) > speed + 1e-6)
-      return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the entry edge.` }
+    const r = routeLead(game, unit, lead, route)
+    if (!r.ok) return r
   } else {
     if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
     if (kind === 'move' && isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
@@ -231,7 +299,9 @@ export function placeUnit(game: Game, uid: string, models: Model[]): Game {
     const o = u.models.find((x) => x.id === m.id)
     return !o || Math.hypot(o.x - m.x, o.y - m.y) > 1e-6
   })
-  return updateUnit(game, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
+  const g = updateUnit(game, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
+  // 잠복한 유닛은 움직이면 잠복이 풀린다 (굴착 발톱: 교전 중이 아닐 때 이동·질주로는 안 풀림)
+  return moved && u.onField ? burrowAfterMove(g, uid, isEngaged(game, u)) : g
 }
 
 /* ───────── 득점 (8.9) ───────── */
@@ -259,7 +329,7 @@ export function resolveMarkers(game: Game): MarkerResult[] {
   return game.config.markers.map((mk) => {
     const center = { id: -1, x: mk.x, y: mk.y }
     const contest = game.units
-      .filter((u) => u.onField && alive(u) && !isFlying(u) && !isStructure(u) && !neverEngaged(u))
+      .filter((u) => u.onField && alive(u) && !isFlying(u) && !isStructure(u) && !neverEngaged(u) && !isBurrowed(u))
       .filter((u) => u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
       .map((u) => ({ unit: u, supply: controlSupply(game, u, currentSupply(u)), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
     const totals = { A: 0, B: 0 }
@@ -343,6 +413,8 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
   }
   // 정리 및 갱신 (8.9.5): 라운드 종료까지인 효과를 지우고, 소모한 카드를 다시 준비 상태로
   // 시한부 생명 유닛 제거, 토큰 제거 (7.3.1)
+  // 라운드 종료 시 효과 (8.9.4): 깊은 땅굴 등
+  game = resolveDelayed(game, 'roundEnd')
   const units = removeTimedLife(game).units.map((u) => ({
     ...u,
     roundStartSupply: currentSupply(u),
@@ -379,12 +451,14 @@ export function weaponCanTarget(weapon: WeaponProfile, target: Unit): boolean {
 export function checkDisengage(game: Game, unit: Unit, models: Model[]): PlacementCheck {
   if (!isEngaged(game, unit)) return { ok: false, ko: '교전 중이 아니에요.', en: 'Not Engaged.' }
   const lead = unit.models[0]
-  if (maxTravel(lead, models[0], unit.base) > speedOf(unit) + 1e-6)
-    return { ok: false, ko: `속도 ${speedOf(unit)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit)}″.` }
+  if (maxTravel(lead, models[0], unit.base) > speedOf(unit, game) + 1e-6)
+    return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
   return checkPlacement(game, unit, models)
 }
 
 export function disengagePenaltyApplies(game: Game, unit: Unit): boolean {
   const foes = game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && e.models.some((n) => unit.models.some((m) => baseDist(m, unit.base, n, e.base) <= 1 + 1e-6)))
-  return currentSupply(unit) <= foes.reduce((s, e) => s + currentSupply(e), 0)
+  // 잠복한 유닛의 현재 인구수는 이탈 판정에서 0
+  const sup = (u: Unit) => (isBurrowed(u) ? 0 : currentSupply(u))
+  return sup(unit) <= foes.reduce((s, e) => s + sup(e), 0)
 }

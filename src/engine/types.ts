@@ -60,6 +60,10 @@ export interface Unit {
   boosts?: WeaponBoost[]
   /** 라운드 종료까지의 표시 (전투 방패, 표적 고정 대상 등) */
   flags?: string[]
+  /** 처음 모형 수 (되살리기 RESPAWN 한도) */
+  maxModels?: number
+  /** 파괴되기 직전 모형 자리 (파괴된 유닛에서 거리를 잴 때) */
+  lastModels?: Model[]
 }
 
 /** 무기에 붙는 변화 */
@@ -68,6 +72,8 @@ export interface WeaponBoost {
   /** 대상 무기: all, melee(근접 전부), ranged, 또는 무기 id 목록 */
   weapons: 'all' | 'melee' | 'ranged' | string[]
   keyword?: Keyword
+  /** 키워드 여러 개 */
+  keywords?: Keyword[]
   dmg?: number
   sDie?: string
   surge?: SurgeType[]
@@ -83,6 +89,8 @@ export interface UnitMod {
   x: number
   debuff: boolean
   name: Rule
+  /** 명중 약화가 닿는 무기 (기본: 원거리 무기) */
+  weapons?: 'ranged' | 'all'
 }
 
 /** 팩션·전술 카드 한 장의 상태 (10.5.2): 준비(앞면) 또는 소모(뒷면) */
@@ -167,11 +175,19 @@ export interface Game {
 }
 
 export interface Token {
-  kind: 'fireWall'
+  kind: TokenKind
   side: Side
   x: number
   y: number
+  /** 토큰을 놓은 유닛 */
+  owner?: string
+  /** 효과 범위 (부식성 담즙 1″, 부푼 담즙관 2″) */
+  aoe?: number
+  /** 강력한 담즙: 방어 굴림 전에 방어(1) 약화 */
+  potent?: boolean
 }
+
+export type TokenKind = 'fireWall' | 'creepTumor' | 'darkSwarm' | 'bileBomb' | 'corrosiveBile' | 'ravagerBurrow'
 
 export interface DelayedEffect {
   at: 'assaultEnd' | 'roundEnd'

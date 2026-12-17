@@ -38,6 +38,8 @@ function triggerText(trig: Trigger, name: (uid: string) => string): { ko: string
       return { ko: `${josa(name(trig.unit), '이/가')} 활성화를 마쳤어요.`, en: `${name(trig.unit)} ended its Activation.` }
     case 'debuffed':
       return { ko: `${josa(name(trig.unit), '이/가')} 약화 효과를 받았어요.`, en: `${name(trig.unit)} received a DEBUFF.` }
+    case 'moveEnded':
+      return { ko: `${josa(name(trig.unit), '이/가')} 이동을 마쳤어요.`, en: `${name(trig.unit)} finished its move.` }
   }
 }
 

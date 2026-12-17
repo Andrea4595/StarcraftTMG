@@ -15,6 +15,7 @@ import { alive, baseDist, hasTag, isEngaged, unitDist } from './geometry'
 import { chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
 import type { Game, Side, Unit, UnitMod, WeaponBoost } from './types'
+import { DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
 
 /* ───────── 상태 ───────── */
 
@@ -35,7 +36,7 @@ export function isHidden(game: Game, u: Unit): boolean {
 }
 
 /** 크기 (공성 모드 시전차는 3) */
-export const sizeOf = (u: Unit): number => (hasStatus(u, 'SIEGE MODE') && hasAbility(u, 'Mode Transformation') ? 3 : (u.card.stat.siz ?? 1))
+export const sizeOf = (u: Unit): number => (hasStatus(u, 'BURROWED') ? 0 : hasStatus(u, 'SIEGE MODE') && hasAbility(u, 'Mode Transformation') ? 3 : (u.card.stat.siz ?? 1))
 
 /* ───────── 무기 ───────── */
 
@@ -73,11 +74,13 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
   for (const b of att.boosts ?? []) {
     if (!boostHits(b, w) || (b.vs && b.vs !== tgt?.uid)) continue
     if (b.keyword) stat.keyword = addKeyword(stat.keyword, b.keyword)
+    for (const k of b.keywords ?? []) stat.keyword = addKeyword(stat.keyword, k)
     if (b.dmg !== undefined) stat.dmg = b.dmg
     if (b.sDie) stat.sDie = b.sDie
     if (b.surge) stat.surge = [...new Set([...stat.surge, ...b.surge])]
-    const KO: Record<string, string> = { PRECISION: '정밀', 'CRITICAL HIT': '치명타', 'ANTI-EVADE': '회피 억제', 'LONG RANGE': '장거리 사격', PIERCE: '관통' }
-    note(`${b.name.ko}: ${b.keyword ? `${KO[b.keyword.name] ?? b.keyword.name}${b.keyword.suffix ?? ''}` : '강화'}`, `${b.name.en}: ${b.keyword ? `${b.keyword.name} ${b.keyword.suffix ?? ''}`.trim() : 'boost'}`)
+    const KO: Record<string, string> = { PRECISION: '정밀', 'CRITICAL HIT': '치명타', 'ANTI-EVADE': '회피 억제', 'LONG RANGE': '장거리 사격', PIERCE: '관통', PINPOINT: '핀포인트', 'LOCKED IN': '정지 사격', 'INDIRECT FIRE': '간접 사격' }
+    const kws = [...(b.keyword ? [b.keyword] : []), ...(b.keywords ?? [])]
+    note(`${b.name.ko}: ${kws.length ? kws.map((k) => `${KO[k.name] ?? k.name}${k.suffix ?? ''}`).join(', ') : '강화'}`, `${b.name.en}: ${kws.length ? kws.map((k) => `${k.name} ${k.suffix ?? ''}`.trim()).join(', ') : 'boost'}`)
   }
   const ab = (id: string) => hasAbility(att, id)
   if (w.id === 'C-14 Rifle' && near(8)) {
@@ -115,6 +118,7 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     stat.keyword = addKeyword(stat.keyword, { name: 'PRECISION', suffix: '(1)' })
     note('치명적인 홀로그램: 정밀(1)', 'Lethal Hologram: PRECISION (1)')
   }
+  stat = zergWeapon(_game, att, tgt, w, stat, note)
   // 사거리 약화 (광학 섬광탄)와 장거리 사격 금지
   if (!isMelee(w)) {
     const rngMod = (att.mods ?? []).filter((m) => m.stat === 'rng').reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
@@ -137,15 +141,18 @@ export function armourBonus(game: Game, u: Unit): { x: number; why: Rule[] } {
   return { x, why }
 }
 
-/** 지속 능력의 강인함 (중장갑 장판: 공성 모드가 아닐 때 1) */
-export function passiveTough(u: Unit): number {
-  if (hasAbility(u, 'Heavy Plating') && !hasStatus(u, 'SIEGE MODE')) return 1
-  return 0
+/** 지속 능력의 강인함 (중장갑 장판: 공성 모드가 아닐 때 1, 보조 갑피, 무리 어미) */
+export function passiveTough(game: Game, u: Unit): { x: number; why: Rule[] } {
+  const z = zergTough(game, u)
+  if (hasAbility(u, 'Heavy Plating') && !hasStatus(u, 'SIEGE MODE')) return { x: z.x + 1, why: [{ ko: '중장갑 장판: 방어 굴림에 강인함(1)', en: 'Heavy Plating: TOUGH (1) on Armour Rolls' }, ...z.why] }
+  return z
 }
 
 /** 회피 굴림을 할 수 있게 해 주는 지속 능력·상태 */
-export function passiveEvade(game: Game, att: Unit, tgt: Unit, kind: 'ranged' | 'melee' | 'impact'): Rule | null {
+export function passiveEvade(game: Game, att: Unit, tgt: Unit, kind: 'ranged' | 'melee' | 'impact'): (Rule & { mod?: number }) | null {
   if (kind === 'impact') return null
+  const z = zergEvade(game, att, tgt, kind)
+  if (z) return z
   if (isHidden(game, tgt)) return { ko: '은신: 모든 공격에 회피 굴림을 해요.', en: 'HIDDEN: may Evade every attack.' }
   if (kind === 'melee' && hasFlag(tgt, 'Combat Shield')) return { ko: '전투 방패: 근접 공격에 회피 굴림을 해요.', en: 'Combat Shield: may Evade Close Combat Attacks.' }
   if (kind === 'ranged') {
@@ -160,7 +167,7 @@ export function passiveEvade(game: Game, att: Unit, tgt: Unit, kind: 'ranged' | 
 /** 원거리 대상 지정에 끼어드는 지속 능력. undefined면 기본 규칙대로 */
 export function targetingOverride(game: Game, att: Unit, tgt: Unit, w: WeaponProfile): { ok: boolean; ko: string; en: string } | undefined {
   if (!weaponUsable(att, w)) return { ok: false, ko: hasStatus(att, 'SIEGE MODE') ? '공성 모드에서는 공성 무기만 써요.' : '공성 모드일 때만 쓰는 무기예요.', en: 'Siege Mode weapon rules.' }
-  if (isHidden(game, tgt) && !att.models.some((m) => tgt.models.some((n) => baseDist(m, att.base, n, tgt.base) <= 4 + 1e-6)))
+  if (isHidden(game, tgt) && !(w.id === 'Bile Bomb' && bileBombFor(game, att, tgt)) && !att.models.some((m) => tgt.models.some((n) => baseDist(m, att.base, n, tgt.base) <= 4 + 1e-6)))
     return { ok: false, ko: '은신 중인 유닛은 4″ 안에서만 노릴 수 있어요.', en: 'A HIDDEN unit can only be targeted from within 4″.' }
   const engagedWithTgt = game.units.length > 0 && unitDist(att, tgt) <= 1 + 1e-6
   if (hasAbility(att, 'Point Blank') && hasStatus(att, 'SIEGE MODE') && engagedWithTgt) return { ok: false, ko: '영거리 사격: 공성 모드에서는 교전 중인 적을 못 노려요.', en: 'Point Blank: no targeting Engaged enemies in Siege Mode.' }
@@ -172,7 +179,7 @@ export function targetingOverride(game: Game, att: Unit, tgt: Unit, w: WeaponPro
 }
 
 /** 충격(IMPACT)에 면역 (은신) */
-export const impactImmune = (game: Game, tgt: Unit) => isHidden(game, tgt)
+export const impactImmune = (game: Game, tgt: Unit) => isHidden(game, tgt) || hasAbility(tgt, 'Biological Structure')
 
 /* ───────── 인구수 ───────── */
 
@@ -180,6 +187,7 @@ export const impactImmune = (game: Game, tgt: Unit) => isHidden(game, tgt)
 export function controlSupply(game: Game, u: Unit, base: number): number {
   let s = base
   if (hasAbility(u, 'Commander')) s += 1
+  s = zergControl(game, u, s)
   if (s < 1 && game.units.some((r) => r.side === u.side && r.uid !== u.uid && r.onField && alive(r) && hasAbility(r, 'Freedom Fighters') && unitDist(r, u) <= 8 + 1e-6)) s = 1
   return s
 }
@@ -275,34 +283,34 @@ export interface ActiveOption {
 const PHASE_OF: Record<string, string> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
 const repeatable = (a: RuleAbility) => /REPEATABLE/.test(a.rule.en)
 
-function addMod(g: Game, uid: string, mod: UnitMod): Game {
+export function addMod(g: Game, uid: string, mod: UnitMod): Game {
   const u = getUnit(g, uid)
   return updateUnit(g, uid, { mods: [...(u.mods ?? []).filter((m) => m.name.en !== mod.name.en), mod] })
 }
-function addBoost(g: Game, uid: string, b: WeaponBoost): Game {
+export function addBoost(g: Game, uid: string, b: WeaponBoost): Game {
   const u = getUnit(g, uid)
   return updateUnit(g, uid, { boosts: [...(u.boosts ?? []).filter((x) => x.name.en !== b.name.en), b] })
 }
-function addFlag(g: Game, uid: string, f: string): Game {
+export function addFlag(g: Game, uid: string, f: string): Game {
   const u = getUnit(g, uid)
   return updateUnit(g, uid, { flags: [...new Set([...(u.flags ?? []), f])] })
 }
 /** 비살상 피해 (11장): 피해 마커에 더하고 모형은 빼지 않는다 */
-function nonLethal(g: Game, uid: string, x: number): Game {
+export function nonLethal(g: Game, uid: string, x: number): Game {
   return updateUnit(g, uid, { damage: getUnit(g, uid).damage + x })
 }
 /** 치유(X) */
-function heal(g: Game, uid: string, x: number): Game {
+export function heal(g: Game, uid: string, x: number): Game {
   return updateUnit(g, uid, { damage: Math.max(0, getUnit(g, uid).damage - x) })
 }
 
-const enemies = (g: Game, u: Unit) => g.units.filter((e) => e.side !== u.side && e.onField && alive(e))
-const friends = (g: Game, u: Unit) => g.units.filter((e) => e.side === u.side && e.onField && alive(e))
-const within = (a: Unit, b: Unit, d: number) => unitDist(a, b) <= d + 1e-6
+export const enemies = (g: Game, u: Unit) => g.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+export const friends = (g: Game, u: Unit) => g.units.filter((e) => e.side === u.side && e.onField && alive(e))
+export const within = (a: Unit, b: Unit, d: number) => unitDist(a, b) <= d + 1e-6
 /** 적이 공격 거리 안에 있을 것 같은지 (가중치용) */
-const threatNear = (g: Game, u: Unit, d: number) => enemies(g, u).some((e) => within(u, e, d))
+export const threatNear = (g: Game, u: Unit, d: number) => enemies(g, u).some((e) => within(u, e, d))
 
-type ActiveHandler = (g: Game, u: Unit, a: RuleAbility) => Omit<ActiveOption, 'id' | 'unit' | 'ability' | 'cost'>[]
+export type ActiveHandler = (g: Game, u: Unit, a: RuleAbility) => Omit<ActiveOption, 'id' | 'unit' | 'ability' | 'cost'>[]
 
 function stim(speed: number, prec: number, weapons: WeaponBoost['weapons'], selfDamage: number): ActiveHandler {
   return (g, u, a) => {
@@ -491,18 +499,37 @@ export function activeOptions(game: Game, uid: string): ActiveOption[] {
   if (!u.onField || !alive(u)) return []
   const phase = PHASE_OF[game.phase]
   const out: ActiveOption[] = []
+  const ready = resourcesReady(game, u.side)
+  const link = psionicLinkReady(game, u)
+  const fodder = consumeFodder(game, u)
   for (const a of u.card.abilities) {
-    if (a.kind !== 'rule' || a.type !== 'Active') continue
-    const h = ACTIVES[a.id]
+    if (a.kind !== 'rule') continue
+    const h = a.type === 'Active' ? (ACTIVES[a.id] ?? ZERG_ACTIVES[a.id]) : a.type === 'Reaction' ? DECLARE_REACTIONS[a.id] : undefined
     if (!h || !(a.phase === 'Any' || a.phase === phase)) continue
-    if (!repeatable(a) && u.activesUsed?.includes(a.id)) continue
+    if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     for (const o of h(game, u, a)) {
-      const cost = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
-      if (cost > resourcesReady(game, u.side)) continue
-      out.push({ ...o, id: `${u.uid}:${a.id}:${o.target ?? ''}:${o.summary.en}`, unit: u.uid, ability: a, cost })
+      const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
+      // 사이오닉 연결: 비용 -1 (라운드에 한 번)
+      const linked = link && printed > 0
+      const cost = linked ? printed - 1 : printed
+      const base = { ...o, id: `${u.uid}:${a.id}:${o.target ?? ''}:${o.summary.en}`, unit: u.uid, ability: a, cost }
+      const withLink = (x: ActiveOption): ActiveOption =>
+        linked ? { ...x, summary: { ko: `${x.summary.ko} (사이오닉 연결 비용 -1)`, en: `${x.summary.en} (Psionic Link: cost -1)` }, apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') } : x
+      if (cost <= ready) out.push(withLink(base))
+      // 흡수: 4″ 안 아군 모형 1기로 BM 1
+      if (fodder && cost > 0 && cost - 1 <= ready)
+        out.push(
+          withLink({
+            ...base,
+            id: `${base.id}:consume`,
+            cost: cost - 1,
+            summary: { ko: `${o.summary.ko} (흡수: ${fodder.card.name.ko} 1기 제거)`, en: `${o.summary.en} (Consume: remove 1 ${fodder.card.name.en})` },
+            weight: o.weight - 0.3 - fodder.card.stat.hp * 0.2,
+            apply: (g0) => o.apply(removeOneModel(g0, fodder.uid)),
+          }),
+        )
     }
   }
-  // 근접 무기 전부를 뜻하는 표시를 실제 무기 id로
   return out
 }
 
@@ -516,7 +543,7 @@ export function applyActive(game: Game, o: ActiveOption): Game {
     g = { ...g, cards: { ...g.cards, [side]: g.cards[side].map((c) => (pay.some((p) => p.key === c.key) ? { ...c, ready: false } : c)) } }
   }
   const u = getUnit(g, o.unit)
-  g = updateUnit(g, o.unit, { activesUsed: [...(u.activesUsed ?? []), o.ability.id] })
+  g = o.ability.type === 'Reaction' ? updateUnit(g, o.unit, { reactionsUsed: [...(u.reactionsUsed ?? []), o.ability.id] }) : updateUnit(g, o.unit, { activesUsed: [...(u.activesUsed ?? []), o.ability.id] })
   g = o.apply(g)
   // '__melee'를 이 유닛의 근접 무기 id로 바꾼다
   g = {
@@ -545,7 +572,7 @@ export function afterWeaponUsed(game: Game, uid: string, w: WeaponProfile): Game
   const boosts = (u.boosts ?? []).filter((b) => !(b.once && boostHits(b, w)))
   const gameUsed = [...(u.gameUsed ?? [])]
   if (w.id === 'Quad K12' && hasAbility(u, 'Magrail Munitions') && !gameUsed.includes('Magrail Munitions')) gameUsed.push('Magrail Munitions')
-  return updateUnit(game, uid, { boosts: boosts.length ? boosts : undefined, gameUsed: gameUsed.length ? gameUsed : undefined })
+  return afterBileBomb(updateUnit(game, uid, { boosts: boosts.length ? boosts : undefined, gameUsed: gameUsed.length ? gameUsed : undefined }), uid, w)
 }
 
 /** 행동을 마친 뒤의 지속 능력 (전술 은폐복: 은신, 특수작전 장갑: 다른 행동이면 은신 해제) */
@@ -568,6 +595,8 @@ export type { Side }
 /** 나중에 터지는 효과를 처리한다 (추적 미사일: 공세 단계 종료 시) */
 export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game {
   let g: Game = { ...game, delayed: (game.delayed ?? []).filter((d) => d.at !== at) }
+  if (at === 'assaultEnd') g = resolveBile(g)
+  if (at === 'roundEnd') g = resolveTunnels(g)
   for (const d of (game.delayed ?? []).filter((x) => x.at === at)) {
     if (d.kind !== 'seekerMissile') continue
     const src = g.units.find((u) => u.uid === d.source)

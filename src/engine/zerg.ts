@@ -1,0 +1,703 @@
+/**
+ * 저그 능력 (점막, 잠복, 감염, 토큰, 활성·지속 능력). 카드 문장을 능력 id별로 코드로 옮긴다.
+ * - 점막 (11장 ON CREEP): 점막 종양 토큰이나 점막 생성원 6″ 안의 지상 저그 유닛
+ * - 잠복 (11장 BURROWED): 은신, 크기 0, 마커 점령·경합 불가, 이동·질주·이탈·위치 사수만. 이동하면 풀린다
+ * - 감염 (INFESTATION): 약화로 치는 상태
+ */
+import type { Keyword, Rule, WeaponProfile } from '../types'
+import { zerg } from '../data/zerg'
+import { addLog, availableSupply, getUnit, squadTierIndex, updateUnit } from './game'
+import { alive, autoPlaceRest, baseDist, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
+import { resolveHits, applyDirectDamage } from './attack'
+import { coverage } from './template'
+import {
+  addBoost,
+  addFlag,
+  addMod,
+  cardById,
+  enemies,
+  friends,
+  hasAbility,
+  hasFlag,
+  hasStatus,
+  nonLethal,
+  heal,
+  sizeOf,
+  summonUnit,
+  threatNear,
+  TOKEN_R,
+  withStatus,
+  within,
+  type ActiveHandler,
+} from './abilities'
+import type { AttackRoll, Game, Model, Token, Unit } from './types'
+
+type Pt = { x: number; y: number }
+const TB = { a: TOKEN_R, b: TOKEN_R }
+
+const ZERG_IDS = new Set(zerg.units.map((c) => c.id))
+export const isZerg = (u: Unit) => ZERG_IDS.has(u.card.id)
+
+/* ───────── 점막 ───────── */
+
+/** 점막 위 (11장 ON CREEP): 점막 종양 토큰 또는 점막 생성원 모형 6″ 안의 아군·적 지상 저그 유닛 */
+export function onCreep(game: Game, u: Unit): boolean {
+  if (!u.onField || !alive(u) || isFlying(u) || !isZerg(u)) return false
+  if ((game.tokens ?? []).some((t) => t.kind === 'creepTumor' && u.models.some((m) => baseDist(m, u.base, t, TB) <= 6 + 1e-6))) return true
+  return game.units.some((s) => s.onField && alive(s) && hasAbility(s, 'Source of Creep') && unitDist(s, u) <= 6 + 1e-6)
+}
+
+/** 점막 근처 (살아남은 군단을 위해!: 점막 생성원이나 점막 종양 6″ 안) — 저그가 아닌 유닛에도 잰다 */
+function nearCreepSource(game: Game, u: Unit): boolean {
+  if ((game.tokens ?? []).some((t) => t.kind === 'creepTumor' && u.models.some((m) => baseDist(m, u.base, t, TB) <= 6 + 1e-6))) return true
+  return game.units.some((s) => s.onField && alive(s) && hasAbility(s, 'Source of Creep') && unitDist(s, u) <= 6 + 1e-6)
+}
+
+/** 점막 위에서 빨라지는 지속 능력 (점막 이동 속도: +2) */
+export function creepSpeedBonus(game: Game, u: Unit): number {
+  return hasAbility(u, 'Creep Speed') && onCreep(game, u) ? 2 : 0
+}
+
+/* ───────── 잠복 ───────── */
+
+export const isBurrowed = (u: Unit) => hasStatus(u, 'BURROWED')
+export const canBurrow = (u: Unit) => !hasAbility(u, 'Biological Structure') && !hasAbility(u, 'Underdeveloped Claws')
+
+/** 잠복 상태를 얻거나 잃는다. 얻으면 은신도 얻고, 잃으면 은신도 잃는다 */
+export function setBurrowed(game: Game, uid: string, on: boolean): Game {
+  const u = getUnit(game, uid)
+  if (on && !canBurrow(u)) return game
+  let statuses = withStatus(u, 'BURROWED', on)
+  statuses = withStatus({ ...u, statuses }, 'HIDDEN', on)
+  return updateUnit(game, uid, { statuses })
+}
+
+/**
+ * 잠복한 유닛이 움직였을 때: 이동·질주·이탈·대열 정비를 하면 잠복이 풀린다.
+ * 굴착 발톱이 있으면 이동·질주로는 풀리지 않는다 (교전 중에 움직인 것은 이탈·대열 정비로 본다)
+ */
+export function burrowAfterMove(game: Game, uid: string, wasEngaged: boolean): Game {
+  const u = getUnit(game, uid)
+  if (!isBurrowed(u)) return game
+  if (hasAbility(u, 'Tunneling Claws') && !wasEngaged) return game
+  return setBurrowed(game, uid, false)
+}
+
+/* ───────── 감염 ───────── */
+
+export const isInfested = (u: Unit) => hasStatus(u, 'INFESTATION')
+export const setInfested = (game: Game, uid: string, on: boolean) => updateUnit(game, uid, { statuses: withStatus(getUnit(game, uid), 'INFESTATION', on) })
+
+/** 파괴된 유닛도 마지막 자리에서 거리를 잰다 */
+export function distFrom(a: Unit, b: Unit): number {
+  const am = a.models.length ? a : { ...a, models: a.lastModels ?? [] }
+  const bm = b.models.length ? b : { ...b, models: b.lastModels ?? [] }
+  if (!am.models.length || !bm.models.length) return Infinity
+  return unitDist(am, bm)
+}
+
+/* ───────── 토큰 ───────── */
+
+const inBoard = (game: Game, p: Pt) => p.x >= TOKEN_R && p.y >= TOKEN_R && p.x <= game.config.board.w - TOKEN_R && p.y <= game.config.board.h - TOKEN_R
+const freeSpot = (game: Game, p: Pt) =>
+  !game.units.some((o) => o.onField && o.models.some((m) => baseDist(m, o.base, p, TB) < 0)) && !(game.tokens ?? []).some((t) => Math.hypot(t.x - p.x, t.y - p.y) < TOKEN_R * 2)
+/** 유닛 모형에서 토큰 베이스까지 */
+export const tokenDist = (u: Unit, p: Pt) => Math.min(...u.models.map((m) => baseDist(m, u.base, p, TB)))
+
+/** want에 가장 가까운 빈 자리 (ok를 만족하는) */
+function spotNear(game: Game, want: Pt, ok: (p: Pt) => boolean, maxR = 10): Pt | null {
+  for (let r = 0; r <= maxR + 1e-6; r += 0.25) {
+    const n = r === 0 ? 1 : Math.max(8, Math.round(r * 8))
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2
+      const p = { x: want.x + Math.cos(a) * r, y: want.y + Math.sin(a) * r }
+      if (inBoard(game, p) && freeSpot(game, p) && ok(p)) return p
+    }
+  }
+  return null
+}
+
+export function addToken(game: Game, t: Token): Game {
+  return { ...game, tokens: [...(game.tokens ?? []), t] }
+}
+
+/** 유닛 베이스에 닿게 놓을 자리 */
+function contactSpot(game: Game, u: Unit, toward?: Pt): Pt | null {
+  const m = u.models[0]
+  const want = toward ?? { x: m.x, y: m.y }
+  return spotNear(game, want, (p) => tokenDist(u, p) <= 0.1, 12)
+}
+
+/* ───────── 무기 ───────── */
+
+const addKw = (list: Keyword[], k: Keyword): Keyword[] => [...list.filter((x) => x.name !== k.name), k]
+
+/** 저그 지속 능력이 무기에 주는 것 */
+export function zergWeapon(game: Game, att: Unit, tgt: Unit | null, w: WeaponProfile, stat: WeaponProfile['stat'], note: (ko: string, en: string) => void): WeaponProfile['stat'] {
+  let s = stat
+  const ab = (id: string) => hasAbility(att, id)
+  if (ab('Adrenal Glands') && (w.id === 'Claws' || w.id === 'Shredding Claws')) s = { ...s, keyword: addKw(s.keyword, { name: 'PRECISION', suffix: '(2)' }) }
+  if (ab('Grooved Spines') && w.id === 'Needle Spines') s = { ...s, keyword: addKw(s.keyword, { name: 'LONG RANGE', suffix: '(16")' }) }
+  if (ab('Hydriodic Bile') && w.id === 'Acid Saliva') s = { ...s, surge: [...new Set([...s.surge, 'Light' as const])], sDie: 'D3+1' }
+  if (ab('Live for the Swarm!') && tgt && (w.id === 'Infested C-14 Rifle' || w.stat.rng === 'E') && (isInfested(tgt) || nearCreepSource(game, tgt))) {
+    s = { ...s, keyword: addKw(s.keyword, { name: 'PRECISION', suffix: '(2)' }) }
+    note('살아남은 군단을 위해!: 정밀(2)', 'Live for the Swarm!: PRECISION (2)')
+  }
+  // 폭격: 담즙 폭탄 토큰 3″ 안의 적은 사거리를 무시하고 노린다
+  if (w.id === 'Bile Bomb' && tgt && bileBombFor(game, att, tgt)) {
+    s = { ...s, rng: 999, keyword: s.keyword.filter((k) => k.name !== 'LONG RANGE') }
+    note('폭격: 담즙 폭탄 토큰 3″ 안이라 사거리 무시', 'Bombard: within 3″ of the Bile Bomb token, Range ignored')
+  }
+  // 협동 공격: 고른 아군 모형 8″ 안의 적
+  if (w.id === 'Shock Cannon' && tgt) {
+    const spot = (att.flags ?? []).find((f) => f.startsWith('Coordinated Strike:'))?.slice('Coordinated Strike:'.length)
+    const f = spot ? game.units.find((x) => x.uid === spot) : undefined
+    if (f && f.onField && alive(f) && within(f, tgt, 8)) {
+      s = { ...s, rng: 999 }
+      note(`협동 공격: ${f.card.name.ko} 8″ 안이라 사거리 무시`, `Coordinated Strike: within 8″ of ${f.card.name.en}`)
+    }
+  }
+  return s
+}
+
+export function bileBombFor(game: Game, att: Unit, tgt: Unit): Token | undefined {
+  return (game.tokens ?? []).find((t) => t.kind === 'bileBomb' && t.owner === att.uid && tokenDist(tgt, t) <= 3 + 1e-6)
+}
+
+/* ───────── 방어·회피 ───────── */
+
+/** 저그 지속 능력의 강인함 (보조 갑피: 활성화마다 첫 방어 굴림, 무리 어미: 크기 3 이상) */
+export function zergTough(game: Game, u: Unit): { x: number; why: Rule[] } {
+  let x = 0
+  const why: Rule[] = []
+  if (hasAbility(u, 'Ancillary Carapace') && !hasFlag(u, `ac:${game.actSeq ?? 0}`)) {
+    x += 1
+    why.push({ ko: '보조 갑피: 이번 활성화 첫 방어 굴림에 강인함(1)', en: 'Ancillary Carapace: TOUGH (1) on the first Armour Roll this Activation' })
+  }
+  if (hasFlag(u, 'brood3') && sizeOf(u) >= 3) {
+    x += 1
+    why.push({ ko: '무리 어미: 강인함(1)', en: 'Broodmother: TOUGH (1)' })
+  }
+  return { x, why }
+}
+
+/** 회피 굴림을 주는 저그 능력. mod는 회피 굴림 보정 */
+export function zergEvade(game: Game, att: Unit, tgt: Unit, kind: 'ranged' | 'melee' | 'impact'): (Rule & { mod?: number }) | null {
+  if (kind === 'impact') return null
+  if (isBurrowed(tgt)) return { ko: '잠복: 모든 공격에 회피 굴림을 해요.', en: 'BURROWED: may Evade every attack.' }
+  if (hasFlag(tgt, `Mutating Carapace:${att.uid}`)) return { ko: '변이 갑피: 이 적의 공격에 회피 굴림 +2.', en: 'Mutating Carapace: Evade with +2 against this enemy.', mod: 2 }
+  if (kind === 'ranged' && hasAbility(tgt, 'Lurking') && hasStatus(tgt, 'STATIONARY') && !hasFlag(tgt, 'lurked')) {
+    const creep = onCreep(game, tgt)
+    return { ko: `잠복 대기: 정지 상태라 이번 라운드 첫 원거리 공격에 회피 굴림${creep ? ' (점막 위 +1)' : ''}.`, en: `Lurking: Evade the first Ranged Attack this Round${creep ? ' (+1 on creep)' : ''}.`, mod: creep ? 1 : undefined }
+  }
+  return null
+}
+
+/** 충격 굴림 보정 (아드레날린 과부하, 무리 어미 크기 1) */
+export function impactBonus(u: Unit): number {
+  let x = 0
+  if (hasFlag(u, 'Adrenal Overload')) x += 1
+  if (hasFlag(u, 'brood1') && sizeOf(u) === 1) x += 1
+  return x
+}
+
+/* ───────── 인구수 ───────── */
+
+/** 마커 경합 인구수 보정: 위압적인 존재 +1, 역병 감시자 (감염된 적 6″ 안) -1 */
+export function zergControl(game: Game, u: Unit, s: number): number {
+  let x = s
+  if (hasFlag(u, 'Domineering Presence')) x += 1
+  if (isInfested(u) && game.units.some((w) => w.side !== u.side && w.onField && alive(w) && hasAbility(w, 'Plague Warden') && unitDist(w, u) <= 6 + 1e-6)) x = Math.max(0, x - 1)
+  return x
+}
+
+/* ───────── 공격 뒤 ───────── */
+
+/**
+ * 공격을 처리한 뒤의 저그 지속 능력: 역병 탄약(비살상 1), 쇠약 발톱(명중 약화), 잠복 대기·보조 갑피 사용 기록.
+ * debuffed: 약화를 받은 유닛 (회복 반응 시점)
+ */
+export function zergAfterAttack(game: Game, roll: AttackRoll): { game: Game; lines: Rule[]; debuffed: string[] } {
+  let g = game
+  const lines: Rule[] = []
+  const debuffed: string[] = []
+  const tgt = g.units.find((u) => u.uid === roll.target)
+  const att = g.units.find((u) => u.uid === roll.attacker)
+  if (!tgt || !att) return { game, lines, debuffed }
+  if (roll.kind === 'ranged' && hasAbility(tgt, 'Lurking') && hasStatus(tgt, 'STATIONARY')) g = addFlag(g, tgt.uid, 'lurked')
+  if (hasAbility(tgt, 'Ancillary Carapace') && roll.defDice.length) g = addFlag(g, tgt.uid, `ac:${g.actSeq ?? 0}`)
+  const live = g.units.find((u) => u.uid === tgt.uid)!
+  if (roll.totalDamage > 0 && live.onField && alive(live)) {
+    if (roll.baseWeapon?.id === 'Infested C-14 Rifle' && hasAbility(att, 'Plagued Munitions')) {
+      g = nonLethal(g, live.uid, 1)
+      lines.push({ ko: `역병 탄약: ${live.card.name.ko} 비살상 피해(1)`, en: `Plagued Munitions: NON-LETHAL DAMAGE (1) on ${live.card.name.en}` })
+    }
+    if (roll.kind === 'melee' && hasAbility(att, 'Debilitating Claws')) {
+      g = addMod(g, live.uid, { stat: 'hit', x: 1, debuff: true, weapons: 'all', name: { ko: '쇠약 발톱', en: 'Debilitating Claws' } })
+      debuffed.push(live.uid)
+      lines.push({ ko: `쇠약 발톱: ${live.card.name.ko}의 모든 무기에 명중(1) 약화`, en: `Debilitating Claws: DEBUFF Hit (1) on ${live.card.name.en}'s weapons` })
+    }
+  }
+  return { game: g, lines, debuffed }
+}
+
+/** 담즙 폭탄으로 공격한 뒤: 토큰을 치우고 그 자리에 점막 종양 */
+export function afterBileBomb(game: Game, uid: string, w: WeaponProfile): Game {
+  if (w.id !== 'Bile Bomb') return game
+  const t = (game.tokens ?? []).find((x) => x.kind === 'bileBomb' && x.owner === uid)
+  if (!t) return game
+  return addToken({ ...game, tokens: (game.tokens ?? []).filter((x) => x !== t) }, { kind: 'creepTumor', side: t.side, x: t.x, y: t.y })
+}
+
+/* ───────── 활성화 시작 ───────── */
+
+/** 유닛이 활성화될 때 (재생: 잠복 상태면 치유(2)). 활성화마다 한 번 */
+export function beginActivation(game: Game, uid: string): Game {
+  const u = game.units.find((x) => x.uid === uid)
+  if (!u || !u.onField) return game
+  const key = `began:${game.actSeq ?? 0}`
+  if (hasFlag(u, key)) return game
+  let g = addFlag(game, uid, key)
+  if (hasAbility(u, 'Regeneration') && isBurrowed(u) && u.damage > 0) {
+    g = heal(g, uid, 2)
+    g = addLog(g, u.side, `재생력: ${u.card.name.ko} 치유(2)`, `Regeneration: HEAL (2) on ${u.card.name.en}`)
+  }
+  return g
+}
+
+/* ───────── 되살리기 ───────── */
+
+/**
+ * 되살리기 RESPAWN (X) (11장): 파괴된 모형을 X기까지 되돌린다. 현재 인구수 칸을 넘지 않고,
+ * 기존 모형과 베이스를 맞대며, 적 교전 범위 안에는 놓지 않는다.
+ */
+export function respawn(game: Game, uid: string, x: number): { game: Game; n: number } {
+  let u = getUnit(game, uid)
+  const max = u.maxModels ?? u.models.length
+  const tier = u.card.squad[squadTierIndex(u.card.squad, u.models.length)]
+  const cap = Math.min(x, max - u.models.length, (tier?.modelMax ?? u.models.length) - u.models.length)
+  let n = 0
+  const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+  let nextId = Math.max(...game.units.flatMap((v) => v.models.map((m) => m.id)), 0) + 1
+  for (let i = 0; i < cap; i++) {
+    let spot: Model | null = null
+    search: for (const m of u.models)
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2
+        const d = u.base.a + u.base.a + 0.02
+        const c: Model = { id: nextId, x: m.x + Math.cos(a) * d, y: m.y + Math.sin(a) * d, rot: m.rot }
+        if (c.x < u.base.a || c.y < u.base.a || c.x > game.config.board.w - u.base.a || c.y > game.config.board.h - u.base.a) continue
+        if (game.units.some((o) => o.onField && o.models.some((n2) => baseDist(c, u.base, n2, o.base) < 0))) continue
+        if (u.models.some((n2) => baseDist(c, u.base, n2, u.base) < 0)) continue
+        if (foes.some((e) => e.models.some((n2) => baseDist(c, u.base, n2, e.base) <= 1 + 1e-6))) continue
+        spot = c
+        break search
+      }
+    if (!spot) break
+    nextId++
+    u = { ...u, models: [...u.models, spot] }
+    game = updateUnit(game, uid, { models: u.models })
+    n++
+  }
+  return { game, n }
+}
+
+/* ───────── 나중에 처리하는 토큰 ───────── */
+
+/** 공세 단계 종료 시 (8.9.4 순서): 부식성 담즙 토큰마다 1″(2″) 안의 유닛에 명중 5(1). 그 뒤 토큰 제거 */
+export function resolveBile(game: Game): Game {
+  const bile = (game.tokens ?? []).filter((t) => t.kind === 'corrosiveBile')
+  if (!bile.length) return game
+  let g: Game = { ...game, tokens: (game.tokens ?? []).filter((t) => t.kind !== 'corrosiveBile') }
+  for (const t of bile) {
+    for (const u of g.units.filter((x) => x.onField && alive(x) && tokenDist(x, t) <= (t.aoe ?? 1) + 1e-6)) {
+      let g1 = g
+      // 강력한 담즙: 적 유닛은 방어 굴림 전에 방어(1) 약화
+      if (t.potent && u.side !== t.side) g1 = addMod(g1, u.uid, { stat: 'arm', x: 1, debuff: true, name: { ko: '강력한 담즙', en: 'Potent Bile' } })
+      const r = resolveHits(g1, u.uid, 5, 1, false)
+      g = addLog(r.game, t.side, `부식성 담즙: ${r.text.ko}`, `Corrosive Bile: ${r.text.en}`)
+    }
+  }
+  return g
+}
+
+/** 라운드 종료 시: 땅굴 토큰을 대표 모형 자리로 삼아 유닛을 옮긴다 (깊은 땅굴) */
+export function resolveTunnels(game: Game): Game {
+  let g = game
+  for (const t of (game.tokens ?? []).filter((x) => x.kind === 'ravagerBurrow' && x.owner)) {
+    const u = g.units.find((x) => x.uid === t.owner)
+    if (!u || !u.onField || !alive(u)) continue
+    const lead = { ...u.models[0], x: t.x, y: t.y }
+    const tmp = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== t) }
+    const models = autoPlaceRest(tmp, { ...u, models: [lead, ...u.models.slice(1)] }, [lead])
+    if (models.length < u.models.length || !checkPlacement(tmp, u, models).ok) {
+      g = addLog(g, u.side, `깊은 땅굴: ${u.card.name.ko}를 놓을 자리가 없어 그대로`, `Deep Tunnel: no room for ${u.card.name.en}`)
+      continue
+    }
+    g = updateUnit(tmp, u.uid, { models })
+    g = addLog(g, u.side, `깊은 땅굴: ${u.card.name.ko}가 땅굴 토큰 자리로 이동`, `Deep Tunnel: ${u.card.name.en} emerges at the token`)
+  }
+  return g
+}
+
+/* ───────── 돌진 (반응: 아군이 원거리 공격을 받은 뒤 공격한 적 쪽으로 이동) ───────── */
+
+export function lungeMove(game: Game, uid: string, toward: string): Game {
+  const u = getUnit(game, uid)
+  const e = game.units.find((x) => x.uid === toward)
+  if (!e || !e.onField || !alive(e) || isEngaged(game, u)) return game
+  const start = u.models[0]
+  const goal = [...e.models].sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y))[0]
+  const dx = goal.x - start.x
+  const dy = goal.y - start.y
+  const dist = Math.hypot(dx, dy) || 1
+  const step = Math.min(speedOf(u, game), dist)
+  for (let f = 1; f > 0.05; f -= 0.05) {
+    const lead = { ...start, x: start.x + (dx / dist) * step * f, y: start.y + (dy / dist) * step * f }
+    const models = u.models.length > 1 ? autoPlaceRest(game, { ...u, models: [lead, ...u.models.slice(1)] }, [lead]) : [lead]
+    if (models.length < u.models.length) continue
+    if (!checkPlacement(game, u, models).ok) continue
+    return updateUnit(game, uid, { models, statuses: withStatus(u, 'STATIONARY', false) })
+  }
+  return game
+}
+
+/* ───────── 활성 능력 ───────── */
+
+const markerNear = (g: Game, u: Unit, d: number) => g.config.markers.some((mk) => tokenDist(u, mk) <= d)
+const canChargeSoon = (g: Game, u: Unit) => !isEngaged(g, u) && enemies(g, u).some((e) => hasTag(e, 'Ground') && within(u, e, speedOf(u, g) + 8))
+
+/** 유닛이 피해를 덜 받은 정도 (가중치용) */
+const fodderValue = (u: Unit) => (u.card.stat.hp + (u.card.stat.shld ?? 0)) / Math.max(1, u.models.length)
+
+
+const flagSelf = (u: Unit, f: string, summary: Rule, weight: number) => ({ summary, weight, apply: (g0: Game) => addFlag(g0, u.uid, f) })
+
+export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
+  Burrow: (g, u) => {
+    if (!canBurrow(u) || isEngaged(g, u)) return []
+    const b = isBurrowed(u)
+    const shootable = enemies(g, u).some((e) => within(u, e, 12))
+    return [
+      b
+        ? { summary: { ko: '잠복 해제', en: 'Unburrow' }, weight: g.phase === 'assault' && shootable ? 1.5 : g.phase === 'movement' ? 0.3 : 0.1, apply: (g0: Game) => setBurrowed(g0, u.uid, false) }
+        : {
+            summary: { ko: '잠복 (은신, 크기 0, 마커 점령 불가, 이동·질주·이탈·위치 사수만)', en: 'Burrow (HIDDEN, Size 0, no marker control; Move/Run/Disengage/Hold only)' },
+            weight: (hasAbility(u, 'Regeneration') && u.damage > 0 ? 1 : 0) + (threatNear(g, u, 14) && !shootable ? 0.4 : 0.05),
+            apply: (g0: Game) => setBurrowed(g0, u.uid, true),
+          },
+    ]
+  },
+  'Metabolic Boost': (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Metabolic Boost', { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, 1.3)] : []),
+  Leap: (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Leap', { ko: '돌격 거리 +2', en: '+2 Charge Distance' }, 1.3)] : []),
+  'Adrenal Overload': (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Adrenal Overload', { ko: '충격 굴림 +1', en: '+1 to IMPACT Hit Rolls' }, 0.9)] : []),
+  'Glial Reconstitution': (g, u, a) => {
+    const x = onCreep(g, u) ? 2 : 1
+    return [{ summary: { ko: `속도(${x}) 강화`, en: `BUFF Speed (${x})` }, weight: threatNear(g, u, 20) ? 0.9 : 0.4, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'spd', x, debuff: false, name: a.name }) }]
+  },
+  'Roachling Infestation': (g, u, a) => {
+    const card = cardById('Roachling')
+    if (!card || u.gameUsed?.includes(a.id)) return []
+    if ((card.squad[0]?.supply ?? 0) > availableSupply(g, u.side)) return []
+    return [
+      {
+        summary: { ko: '애바퀴 소환 (게임당 1회)', en: 'SUMMON (Roachling), once per game' },
+        weight: threatNear(g, u, 16) ? 1.2 : 0.4,
+        apply: (g0: Game) => {
+          const x = summonUnit(g0, 'Roachling', u.side, u.models[0], 2, u.uid)
+          return updateUnit(x, u.uid, { gameUsed: [...(getUnit(x, u.uid).gameUsed ?? []), a.id] })
+        },
+      },
+    ]
+  },
+  'Gestate Dark Swarm': (g, u) => {
+    const mates = friends(g, u).filter((f) => f.uid !== u.uid && within(u, f, 8) && !isFlying(f))
+    const ally = [...mates].sort((a, b) => b.models.length - a.models.length)[0] ?? u
+    const spot = spotNear(g, ally.models[0], (p) => tokenDist(u, p) <= 4 + 1e-6, 6)
+    if (!spot) return []
+    return [
+      {
+        summary: { ko: '4″ 안에 암흑 구름 토큰 (반응: 그 근처 아군 회피)', en: 'Set a Dark Swarm token within 4″' },
+        weight: threatNear(g, u, 24) ? 1 : 0.2,
+        apply: (g0: Game) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+      },
+    ]
+  },
+  Plague: (g, u) => {
+    const out: ReturnType<ActiveHandler> = []
+    for (const e of enemies(g, u)) {
+      // 템플릿이 통째로 10″ 안: 중심이 10 − 2.5″ 안
+      const centre = e.models.find((m) => tokenDist(u, m) + TOKEN_R <= 7.5 + 1e-6)
+      if (!centre) continue
+      const shape = { kind: 'BT' as const, x: centre.x, y: centre.y }
+      const cover = coverage(g, shape, false)
+      for (const x of [1, 2, 3]) {
+        const need = 6 - x
+        const p = (7 - need) / 6
+        let val = 0
+        for (const c of cover) val += (c.unit.side === u.side ? -1 : 1) * (2 + c.n) * p * 0.6
+        out.push({
+          target: e.uid,
+          summary: { ko: `${e.card.name.ko} 쪽 역병 (BM ${x}: ${need}+마다 비살상 피해 1)`, en: `Plague on ${e.card.name.en} (${x} BM: NON-LETHAL 1 per ${need}+)` },
+          weight: Math.max(0, val - x * 0.6),
+          apply: (g0: Game) => {
+            let g1 = g0
+            for (const c of coverage(g0, shape, false)) {
+              const dice = Array.from({ length: 2 + c.n }, () => Math.floor(Math.random() * 6) + 1)
+              const hits = dice.filter((v) => v >= need).length
+              const cu = getUnit(g1, c.unit.uid)
+              g1 = updateUnit(g1, cu.uid, { statuses: withStatus(cu, 'HIDDEN', false) })
+              if (hits) g1 = nonLethal(g1, cu.uid, hits)
+              g1 = addLog(g1, u.side, `역병 → ${cu.card.name.ko}: 주사위 ${dice.join(' ')} → 비살상 피해 ${hits}, 은신 해제`, `Plague → ${cu.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}, loses HIDDEN`)
+            }
+            return g1
+          },
+          cost1: x,
+          template: shape,
+        } as never)
+      }
+    }
+    return out
+  },
+  'Spread Infestation': (g, u) =>
+    enemies(g, u)
+      .filter((e) => within(u, e, 8) && !isInfested(e))
+      .map((e) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko}에 감염 상태 (약화)`, en: `INFESTATION on ${e.card.name.en} (DEBUFF)` },
+        weight: 0.6 + (g.units.some((f) => f.side === u.side && (hasAbility(f, 'Bio-Kill Switch') || hasAbility(f, 'Live for the Swarm!') || hasAbility(f, 'Plague Warden'))) ? 0.8 : 0),
+        debuffs: e.uid,
+        apply: (g0: Game) => setInfested(g0, e.uid, true),
+      })),
+  'Crushing Grip': (g, u) =>
+    enemies(g, u)
+      .filter((e) => within(u, e, 12) && !e.activated)
+      .map((e) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko}를 이번 단계에 활성화한 것으로`, en: `${e.card.name.en} counts as Activated this Phase` },
+        weight: 0.6 + e.card.squad[0].supply * 0.3,
+        apply: (g0: Game) => updateUnit(g0, e.uid, { activated: true }),
+      })),
+  'Mutating Carapace': (g, u, a) =>
+    enemies(g, u)
+      .filter((e) => within(u, e, 18))
+      .map((e) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko}의 모든 공격에 회피 굴림 +2`, en: `Evade +2 against all attacks by ${e.card.name.en}` },
+        weight: 0.4 + Math.min(1.5, e.models.length * 0.15),
+        apply: (g0: Game) => addFlag(g0, u.uid, `${a.id}:${e.uid}`),
+      })),
+  'Leaping Strike': (g, u) =>
+    isEngaged(g, u) ? [] : [{ summary: { ko: '배치(6)', en: 'PLACE (6)' }, weight: threatNear(g, u, 12) ? 1.1 : 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 6 } }],
+  'Spawn Creep Tumor': (g, u) => {
+    const spot = contactSpot(g, u)
+    if (!spot) return []
+    return [
+      {
+        summary: { ko: '베이스에 닿게 점막 종양 토큰', en: 'Set a Creep Tumor token in base contact' },
+        weight: onCreep(g, u) ? 0.15 : 0.7,
+        apply: (g0: Game) => addToken(g0, { kind: 'creepTumor', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+      },
+    ]
+  },
+  'Domineering Presence': (g, u, a) =>
+    friends(g, u)
+      .filter((f) => f.uid !== u.uid && within(u, f, 6) && !hasFlag(f, a.id))
+      .map((f) => ({
+        target: f.uid,
+        summary: { ko: `${f.card.name.ko}: 마커 점령·목표 인구수 +1`, en: `${f.card.name.en}: +1 Supply for markers and objectives` },
+        weight: markerNear(g, f, 6) ? 1.2 : 0.2,
+        apply: (g0: Game) => addFlag(g0, f.uid, a.id),
+      })),
+  'Corrosive Bile': (g, u) =>
+    enemies(g, u)
+      .filter((e) => u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 14)))
+      .map((e) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko} 쪽에 부식성 담즙 토큰 ${u.models.length}개 (공세 단계 종료 시 명중 5(1))`, en: `${u.models.length} Corrosive Bile token(s) at ${e.card.name.en} (HITS 5 (1) at End of Assault)` },
+        weight: (e.activated || hasStatus(e, 'SIEGE MODE') || isEngaged(g, e) ? 1.6 : 0.8) * Math.min(u.models.length, e.models.length) * 0.7,
+        apply: (g0: Game) => {
+          let g1 = g0
+          const aoe = hasAbility(u, 'Bloated Bile Ducts') ? 2 : 1
+          const used = new Set<number>()
+          for (const m of u.models) {
+            const aim = [...e.models].filter((n) => !used.has(n.id)).sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y))[0] ?? e.models[0]
+            used.add(aim.id)
+            const spot = spotNear(g1, aim, (p) => baseDist(m, u.base, p, TB) <= 14 + 1e-6 && tokenDist(e, p) <= aoe, 4)
+            if (spot) g1 = addToken(g1, { kind: 'corrosiveBile', side: u.side, x: spot.x, y: spot.y, owner: u.uid, aoe, potent: hasAbility(u, 'Potent Bile') })
+          }
+          return g1
+        },
+      })),
+  'Deep Tunnel': (g, u) => {
+    // 목표: 우리가 갖지 않은 가장 가까운 마커, 없으면 가장 가까운 적 쪽
+    const lead = u.models[0]
+    const marks = g.config.markers.filter((mk) => g.markerControl[mk.n] !== u.side)
+    const goal = marks.sort((a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y))[0]
+    if (!goal) return []
+    const dx = goal.x - lead.x
+    const dy = goal.y - lead.y
+    const d = Math.hypot(dx, dy) || 1
+    const step = Math.min(12 - TOKEN_R * 2, Math.max(0, d - 2))
+    const spot = spotNear(g, { x: lead.x + (dx / d) * step, y: lead.y + (dy / d) * step }, (p) => tokenDist(u, p) + TOKEN_R * 2 <= 12 + 1e-6, 4)
+    if (!spot || step < 3) return []
+    return [
+      {
+        summary: { ko: '12″ 안에 땅굴 토큰 (라운드 종료 시 그 자리로 이동)', en: 'Set a Ravager Burrow token within 12″ (move there at End of Round)' },
+        weight: 0.7,
+        apply: (g0: Game) => addToken(g0, { kind: 'ravagerBurrow', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+      },
+    ]
+  },
+  'Bio-Kill Switch': (g, u) => {
+    const hit = g.units.filter((e) => e.side !== u.side && e.onField && alive(e) && isInfested(e))
+    if (!hit.length) return []
+    return [
+      {
+        summary: { ko: `감염된 적 ${hit.length}개 유닛에 피해(2), 감염 제거`, en: `Damage (2) to ${hit.length} infested enemy unit(s), then remove INFESTATION` },
+        weight: hit.length * 1.5,
+        apply: (g0: Game) => {
+          let g1 = g0
+          for (const e of hit) {
+            const r = applyDirectDamage(g1, e.uid, 2)
+            g1 = setInfested(r.game, e.uid, false)
+            g1 = addLog(g1, u.side, `생체 자폭 스위치: ${e.card.name.ko} 피해 2, ${r.removed}기 제거`, `Bio-Kill Switch: ${e.card.name.en} 2 damage, ${r.removed} removed`)
+          }
+          return g1
+        },
+      },
+    ]
+  },
+  'Admiral of the Infested': (g, u) => {
+    const out: ReturnType<ActiveHandler> = []
+    for (const e of enemies(g, u).filter((x) => within(u, x, 8) && isInfested(x))) {
+      const base = (g0: Game) => setInfested(updateUnit(g0, e.uid, { activated: true }), e.uid, false)
+      out.push({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko}를 활성화한 것으로, 감염 제거`, en: `${e.card.name.en} counts as Activated; remove INFESTATION` },
+        weight: e.activated ? 0.1 : 0.9,
+        apply: base,
+      })
+      for (const f of friends(g, u).filter((x) => x.activated && !x.card.isUnique && x.card.id.startsWith('Infested') && within(x, e, 8)))
+        out.push({
+          target: e.uid,
+          summary: { ko: `${e.card.name.ko}를 활성화한 것으로 · ${f.card.name.ko}의 활성화 마커 제거`, en: `${e.card.name.en} counts as Activated; remove ${f.card.name.en}'s Activation Marker` },
+          weight: (e.activated ? 0.1 : 0.9) + 1.2,
+          apply: (g0: Game) => updateUnit(base(g0), f.uid, { activated: false }),
+        })
+    }
+    return out
+  },
+  'Zergling Reconstitution': (g, u) => {
+    const x = onCreep(g, u) ? 3 : 2
+    const n = respawn(g, u.uid, x).n
+    if (!n) return []
+    return [{ summary: { ko: `되살리기(${x}): ${n}기 되돌림`, en: `RESPAWN (${x}): return ${n}` }, weight: n * 0.8, apply: (g0: Game) => respawn(g0, u.uid, x).game }]
+  },
+  Broodmother: (g, u, a) => {
+    const last = (u.gameUsed ?? []).find((s) => s.startsWith(`${a.id}:${g.round - 1}:`))?.split(':')[2]
+    const mine = g.units.filter((f) => f.side === u.side && alive(f))
+    const count = (fn: (f: Unit) => boolean) => mine.filter(fn).reduce((n, f) => n + f.models.length, 0)
+    const opts = [
+      { k: '1', ko: '크기 1 유닛: 충격 굴림 +1', en: 'Size 1 units: +1 to IMPACT Rolls', w: count((f) => sizeOf(f) === 1) * 0.08 },
+      { k: '2', ko: '크기 2 유닛: 모든 무기에 치명타(1)', en: 'Size 2 units: all weapons gain CRITICAL HIT (1)', w: mine.filter((f) => sizeOf(f) === 2).length * 0.6 },
+      { k: '3', ko: '크기 3 이상 유닛: 강인함(1)', en: 'Size 3+ units: TOUGH (1)', w: mine.filter((f) => sizeOf(f) >= 3).length * 0.6 },
+    ]
+    return opts
+      .filter((o) => o.k !== last)
+      .map((o) => ({
+        summary: { ko: o.ko, en: o.en },
+        weight: o.w,
+        apply: (g0: Game) => {
+          let g1 = g0
+          for (const f of g1.units.filter((x) => x.side === u.side)) {
+            g1 = addFlag(g1, f.uid, `brood${o.k}`)
+            if (o.k === '2' && sizeOf(f) === 2) g1 = addBoost(g1, f.uid, { name: a.name, weapons: 'all', keyword: { name: 'CRITICAL HIT', suffix: '(1)' } })
+          }
+          return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), `${a.id}:${g.round}:${o.k}`] })
+        },
+      }))
+  },
+  Bombard: (g, u) =>
+    enemies(g, u)
+      .filter((e) => !isFlying(e) && u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 24 + 3)))
+      .map((e) => {
+        const spot = spotNear(g, e.models[0], (p) => tokenDist(u, p) <= 24 + 1e-6 && tokenDist(e, p) <= 3, 4)
+        return { e, spot }
+      })
+      .filter((x) => x.spot)
+      .map(({ e, spot }) => ({
+        target: e.uid,
+        summary: { ko: `${e.card.name.ko} 옆에 담즙 폭탄 토큰 (그 3″ 안은 사거리·은신 무시)`, en: `Bile Bomb token by ${e.card.name.en} (Range and HIDDEN ignored within 3″)` },
+        weight: within(u, e, 12) ? 0.3 : 1.3,
+        apply: (g0: Game) => addToken({ ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'bileBomb' && t.owner === u.uid)) }, { kind: 'bileBomb', side: u.side, x: spot!.x, y: spot!.y, owner: u.uid }),
+      })),
+  'Coordinated Strike': (g, u, a) => {
+    const w = u.card.abilities.find((x): x is WeaponProfile => x.kind === 'weapon' && x.id === 'Shock Cannon')
+    if (!w || typeof w.stat.rng !== 'number') return []
+    const rng = w.stat.rng
+    return friends(g, u)
+      .filter((f) => f.uid !== u.uid && !isEngaged(g, f))
+      .map((f) => ({ f, n: enemies(g, u).filter((e) => within(f, e, 8) && !within(u, e, rng)).length }))
+      .filter((x) => x.n > 0)
+      .map(({ f, n }) => ({
+        target: f.uid,
+        summary: { ko: `${f.card.name.ko} 8″ 안의 적을 충격포로 노림`, en: `Shock Cannon may target enemies within 8″ of ${f.card.name.en}` },
+        weight: 0.5 + n * 0.4,
+        apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { flags: getUnit(g0, u.uid).flags?.filter((x) => !x.startsWith(`${a.id}:`)) }), u.uid, `${a.id}:${f.uid}`),
+      }))
+  },
+}
+
+/**
+ * '원거리 공격을 선언할 때' 쓰는 반응 (성형 폭발·지능형 포탄). 엔진은 공격을 고르기 직전에 쓰게 한다 (게임당 1회, 공성 모드).
+ */
+export const DECLARE_REACTIONS: Record<string, ActiveHandler> = {
+  'Shaped Blast': (g, u, a) => {
+    if (!hasStatus(u, 'SIEGE MODE') || g.phase !== 'assault' || u.gameUsed?.includes(a.id)) return []
+    const good = enemies(g, u).some((e) => hasStatus(e, 'STATIONARY') || isEngaged(g, e))
+    return [
+      {
+        summary: { ko: '이번 사격에 핀포인트, 정지 사격(4) (게임당 1회)', en: 'This Ranged Attack gains PINPOINT and LOCKED IN (4) (once per game)' },
+        weight: good ? 1.4 : 0.2,
+        apply: (g0: Game) =>
+          updateUnit(addBoost(g0, u.uid, { name: a.name, weapons: 'ranged', keywords: [{ name: 'PINPOINT' }, { name: 'LOCKED IN', suffix: '(4)' }], once: true }), u.uid, { gameUsed: [...(getUnit(g0, u.uid).gameUsed ?? []), a.id] }),
+      },
+    ]
+  },
+  'Smart Shells': (g, u, a) => {
+    if (!hasStatus(u, 'SIEGE MODE') || g.phase !== 'assault' || u.gameUsed?.includes(a.id)) return []
+    const far = enemies(g, u).some((e) => !within(u, e, 16) && within(u, e, 24))
+    return [
+      {
+        summary: { ko: '이번 사격에 간접 사격, 장거리 사격(24″) (게임당 1회)', en: 'This Ranged Attack gains INDIRECT FIRE and LONG RANGE (24″) (once per game)' },
+        weight: far ? 1.4 : 0.1,
+        apply: (g0: Game) =>
+          updateUnit(addBoost(g0, u.uid, { name: a.name, weapons: 'ranged', keywords: [{ name: 'INDIRECT FIRE' }, { name: 'LONG RANGE', suffix: '(24")' }], once: true }), u.uid, { gameUsed: [...(getUnit(g0, u.uid).gameUsed ?? []), a.id] }),
+      },
+    ]
+  },
+}
+
+/* ───────── 비용 ───────── */
+
+/** 사이오닉 연결: 라운드에 한 번, 아군 모형 7기 이상이 6″ 안이면 비용 -1 */
+export function psionicLinkReady(game: Game, u: Unit): boolean {
+  if (!hasAbility(u, 'Psionic Link') || hasFlag(u, 'Psionic Link')) return false
+  const n = game.units.filter((f) => f.side === u.side && f.uid !== u.uid && f.onField && alive(f)).reduce((s, f) => s + f.models.filter((m) => u.models.some((q) => baseDist(q, u.base, m, f.base) <= 6 + 1e-6)).length, 0)
+  return n >= 7
+}
+
+/** 흡수: 4″ 안 아군 유닛 모형 1기를 없애 BM 1 (가장 값싼 모형) */
+export function consumeFodder(game: Game, u: Unit): Unit | null {
+  if (!hasAbility(u, 'Consume')) return null
+  const c = game.units.filter((f) => f.side === u.side && f.uid !== u.uid && f.onField && alive(f) && within(u, f, 4))
+  return [...c].sort((a, b) => fodderValue(a) - fodderValue(b) || b.models.length - a.models.length)[0] ?? null
+}
+
+export function removeOneModel(game: Game, uid: string): Game {
+  const u = getUnit(game, uid)
+  const models = u.models.slice(0, -1)
+  return updateUnit(game, uid, { models, onField: models.length > 0, lastModels: models.length ? undefined : u.models, damage: models.length ? u.damage : 0 })
+}
+
