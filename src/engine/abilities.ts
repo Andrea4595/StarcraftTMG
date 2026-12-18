@@ -1108,7 +1108,8 @@ export function placeTo(game: Game, uid: string, x: number, y: number, range: nu
   const start = u.models[0]
   const d = Math.hypot(x - start.x, y - start.y)
   const k = d > range ? range / d : 1
-  const allow = game.phase === 'assault' ? game.units.filter((e) => e.side !== u.side) : []
+  // 배치(PLACE)는 공세 단계에 적 교전 범위 안에 놓을 수 있다 (11장 PLACE). 배치로 처리하는 질주(대군주의 분노)는 안 된다
+  const allow = game.phase === 'assault' && !hasFlag(u, 'runPlace') ? game.units.filter((e) => e.side !== u.side) : []
   for (let f = k; f > 0.05; f -= 0.1) {
     const lead = { ...start, x: start.x + (x - start.x) * f, y: start.y + (y - start.y) * f }
     const rest = u.models.length > 1 ? autoPlaceRest(game, { ...u, models: [lead, ...u.models.slice(1)] }, [lead]) : [lead]

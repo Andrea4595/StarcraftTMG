@@ -10,14 +10,17 @@
  * - coherency: 움직인 뒤 대형 거리·대형 연결선이 깨짐 (4.4). 사상자로 깨진 것은 규칙상 허용이라 뺀다
  * - doubleActivation: 한 단계에 같은 유닛이 두 번 활성화됨 (명령·카사르 디 템플라리처럼 활성화 마커를 치운 만큼은 허용)
  * - damage: 피해 마커가 음수거나, 모형 없는 유닛에 피해가 남음
+ * - engage: 움직이거나 새로 놓인 유닛이 돌격이 아닌데 적의 교전 범위(1″) 안에서 끝남 (8.5.3, 7.2). 전투 단계의 근접 이동, 돌격 성공·자리 조정은 허용
+ * - supply: 전장의 현재 인구수 합이 보급품 한도를 넘음 (6.2, 8.5.5, 11장 SUMMON)
  */
-import { CONTACT, alive, coherencyLinked, inCoherency, isFlying, onBoard } from '../engine/geometry'
+import { CONTACT, alive, coherencyLinked, engagedWith, inCoherency, isFlying, onBoard } from '../engine/geometry'
+import { availableSupply } from '../engine/game'
 import { baseDist } from '../engine/shape'
 import { overlapsTerrain, standOn } from '../engine/terrain'
-import { hasAbility } from '../engine/abilities'
+import { hasAbility, hasFlag } from '../engine/abilities'
 import type { Game, Unit } from '../engine/types'
 
-export type InvariantKind = 'offBoard' | 'overlap' | 'terrain' | 'elevation' | 'coherency' | 'doubleActivation' | 'damage'
+export type InvariantKind = 'offBoard' | 'overlap' | 'terrain' | 'elevation' | 'coherency' | 'doubleActivation' | 'damage' | 'engage' | 'supply'
 
 export interface Violation {
   kind: InvariantKind
@@ -43,6 +46,9 @@ export function invariantChecker(): (g: Game) => Violation[] {
   const activations = new Map<string, number>()
   const resets = new Map<string, number>()
   const open = new Set<string>()
+  const prevEngaged = new Map<string, Set<string>>()
+  let logLen = 0
+  let lastAbility = ''
   let stage = ''
 
   return (g) => {
@@ -91,6 +97,25 @@ export function invariantChecker(): (g: Game) => Violation[] {
       }
       prevActivated.set(u.uid, u.activated)
     }
+    // 교전 범위: 이번 상태에 움직였거나 새로 놓인 유닛이 새 적과 교전하게 됐는데 돌격이 아니면 위반
+    const fresh = g.log.slice(Math.min(logLen, g.log.length))
+    const charged = fresh.some((l) => / charges |charge position|Explosive Charge|Proximity Detonation/.test(l.en))
+    // 공세 단계의 배치(PLACE)는 교전 범위 안에 놓아도 된다 (11장 PLACE)
+    for (const l of fresh) if (l.use === 'ability' || l.use === 'card') lastAbility = l.en
+    for (const u of units) {
+      const now = new Set(engagedWith(g, u).map((e) => e.uid))
+      const before = prevEngaged.get(u.uid) ?? new Set<string>()
+      const movedNow = !prevPos.has(u.uid) || prevPos.get(u.uid) !== posKey(u)
+      const added = [...now].filter((x) => !before.has(x))
+      const placed = g.phase === 'assault' && lastAbility.includes(u.card.name.en) && /PLACE/.test(lastAbility)
+      if (added.length && movedNow && g.phase !== 'combat' && !charged && !placed && !hasFlag(u, 'explode')) flag('engage', u, `ends within 1″ of ${added.join(', ')}`)
+    }
+    // 보급품 한도
+    for (const side of ['A', 'B'] as const) {
+      const left = availableSupply(g, side)
+      const any = units.find((u) => u.side === side)
+      if (left < 0 && any) flag('supply', any, `side ${side} over by ${-left}`)
+    }
     // 겹침: 판 위 모든 모형 쌍
     const all = units.flatMap((u) => u.models.map((m) => ({ u, m })))
     for (let i = 0; i < all.length; i++)
@@ -103,7 +128,13 @@ export function invariantChecker(): (g: Game) => Violation[] {
     for (const u of units) {
       prevPos.set(u.uid, posKey(u))
       prevIds.set(u.uid, idsKey(u))
+      prevEngaged.set(u.uid, new Set(engagedWith(g, u).map((e) => e.uid)))
     }
+    for (const uid of [...prevPos.keys()]) if (!units.some((u) => u.uid === uid)) {
+      prevPos.delete(uid)
+      prevEngaged.delete(uid)
+    }
+    logLen = g.log.length
     open.clear()
     for (const k of now) open.add(k)
     return out
