@@ -7,7 +7,9 @@ import type { WeaponProfile } from '../types'
 import {
   alive,
   availableSupply,
+  chargeOdds,
   chargeProblem,
+  type ChargeOdds,
   autoPlaceRest,
   stretchRest,
   baseOf,
@@ -1617,6 +1619,12 @@ export function SimulatorApp() {
           )
           .map((u) => u.uid)
       : []
+  /** 돌격 대상 고르는 중: 대상마다 필요 거리·필요 눈·확률 (8.7.7) */
+  const chargeInfo: Map<string, ChargeOdds> | null =
+    sel && !pending && mode?.kind === 'charge' ? new Map(targetable.map((uid) => [uid, chargeOdds(g, sel, getUnit(g, uid))])) : null
+  const oddsTone = (o: ChargeOdds): 'good' | 'mid' | 'hard' => (o.p >= 0.66 ? 'good' : o.p >= 0.34 ? 'mid' : 'hard')
+  const faceText = (o: ChargeOdds) => (o.face <= 1 ? t('무조건', 'any') : `${o.face}+`)
+  const pctText = (o: ChargeOdds) => `${Math.round(o.p * 100)}%`
   /** 지금 고른 무기가 템플릿 무기면 그 종류 (8.7.6) */
   const templateKind = sel && !pending && (mode?.kind === 'shoot' || mode?.kind === 'melee') ? usesTemplate(sel, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee') : null
   /** 가리킨 모형을 목표점으로 놓았을 때의 템플릿 (실제 공격과 같은 계산, 주사위는 버린다) */
@@ -1863,6 +1871,30 @@ export function SimulatorApp() {
       return withAbilities([
         ...shots,
         btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
+        // 돌격 대상 고르는 중: 대상마다 필요 거리와 주사위 (가까운 순)
+        ...(chargeInfo
+          ? [...chargeInfo]
+              .sort((a, b) => a[1].need - b[1].need)
+              .map(([uid, o]) => {
+                const target = getUnit(g, uid)
+                const bonus = o.bonus ? ` + ${o.bonus}` : ''
+                const dice = o.dice === 2 ? t('2D6 중 높은 값', 'higher of 2D6') : 'D6'
+                return (
+                  <Choice
+                    key={`ct-${uid}`}
+                    label={`→ ${localize(target.card.name)} ${target.models.length}`}
+                    cost={pctText(o)}
+                    sub={
+                      o.face <= 1
+                        ? t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus}만으로 닿아요 (무조건 성공)`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} alone reaches (sure)`)
+                        : t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)
+                    }
+                    disabled={gating}
+                    onClick={() => onTapUnit(uid)}
+                  />
+                )
+              })
+          : []),
         btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege || still, still ? stillWhy : siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
@@ -2829,6 +2861,11 @@ export function SimulatorApp() {
             rotate={rotateTool}
             confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place')}
             snapTaps={!pending && (!mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
+            chargeTags={
+              chargeInfo && sel
+                ? { from: sel.uid, tags: [...chargeInfo].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: `${o.need.toFixed(1)}″ · ${faceText(o)} ${pctText(o)}` })) }
+                : null
+            }
           />
         </div>
         <div className="sim-panel">
@@ -3276,7 +3313,17 @@ function ChargeView({ game, roll, onDone, still, busy, autoMs }: { game: Game; r
         {t(
           `대표 모형이 대상의 교전 범위(1″)까지 가려면 ${roll.need.toFixed(1)}″가 필요해요. 돌격 거리는 속도 ${speed} + D6이에요.`,
           `The leading model needs ${roll.need.toFixed(1)}″ to reach Engagement Range (1″). Charge distance is Speed ${speed} + D6.`,
-        )}
+        )}{' '}
+        {(() => {
+          const face = Math.ceil(roll.need - speed - (roll.bonus ?? 0) - 1e-6)
+          return face <= 1 ? (
+            <b>{t('주사위와 상관없이 닿아요.', 'It reaches whatever the die shows.')}</b>
+          ) : face > 6 ? (
+            <b>{t('주사위 6으로도 모자라요.', 'Even a 6 falls short.')}</b>
+          ) : (
+            <b>{t(`주사위 ${face} 이상이면 성공.`, `Needs ${face}+ on the die.`)}</b>
+          )
+        })()}
         {(unit.mods ?? []).filter((m) => m.stat === 'spd').map((m, i) => (
           <span key={i}>
             {' '}
