@@ -28,6 +28,7 @@ import {
   heal,
   sizeOf,
   summonUnit,
+  summonNextTo,
   threatNear,
   TOKEN_R,
   withStatus,
@@ -538,13 +539,14 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
   'Roachling Infestation': (g, u, a) => {
     const card = cardById('Roachling')
     if (!card || u.gameUsed?.includes(a.id)) return []
-    if ((card.squad[0]?.supply ?? 0) > availableSupply(g, u.side)) return []
+    if ((card.squad[0]?.supply ?? 0) > availableSupply(g, u.side) || summonNextTo(g, 'Roachling', u.uid) === g) return []
     return [
       {
         summary: { ko: '애바퀴 소환 (게임당 1회)', en: 'SUMMON (Roachling), once per game' },
         weight: threatNear(g, u, 16) ? 1.2 : 0.4,
         apply: (g0: Game) => {
-          const x = summonUnit(g0, 'Roachling', u.side, u.models[0], 2, u.uid)
+          const x = summonNextTo(g0, 'Roachling', u.uid)
+          if (x === g0) return g0
           return updateUnit(x, u.uid, { gameUsed: [...(getUnit(x, u.uid).gameUsed ?? []), a.id] })
         },
         pick: {

@@ -289,8 +289,12 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   },
   'Pylon Warp-In': structureCard('Pylon', '수정탑', 'a Pylon'),
   'Proxy Pylon': structureCard("Tal'darim Pylon", '탈다림 수정탑', "a Tal'darim Pylon"),
-  'Darkness Descends': (g, u) => (bio(u) && !hasStatus(u, 'HIDDEN') && threatNear(g, u, 14) ? [{ summary: { ko: '라운드 종료까지 은신', en: 'HIDDEN until the End of the Round' }, weight: 0.8, apply: (g0: Game) => updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }) }] : []),
-  'Our Duty is Unending': (g, u) => ((g.cards?.[u.side] ?? []).filter((c) => !c.ready).length >= 2 ? [{ summary: { ko: '소모한 전술 카드 두 장을 준비 상태로', en: 'Return two Exhausted Tactical Cards to Ready' }, weight: 1.2, apply: (g0: Game) => readyCards(g0, u.side, 2) }] : []),
+  'Darkness Descends': (g, u) => (bio(u) && !hasStatus(u, 'HIDDEN') && threatNear(g, u, 14) ? [{ summary: { ko: '라운드 종료까지 은신', en: 'HIDDEN until the End of the Round' }, weight: 0.8, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenRound') }] : []),
+  // 최대 두 장 (한 장만 소모했어도 쓸 수 있다). 이 능력이 적힌 카드는 되돌리지 않는다
+  'Our Duty is Unending': (g, u, a) => {
+    const n = (g.cards?.[u.side] ?? []).filter((c) => !c.ready && !c.card.cardAbilities.some((x) => x.id === a.id)).length
+    return n ? [{ summary: { ko: `소모한 전술 카드 ${Math.min(2, n)}장을 준비 상태로`, en: `Return ${Math.min(2, n)} Exhausted Tactical Card(s) to Ready` }, weight: n >= 2 ? 1.2 : 0.4, apply: (g0: Game) => readyCards(g0, u.side, 2, a.id) }] : []
+  },
   'Khassar de Templari': (g, u) => {
     const t = friends(g, u).filter((f) => f.uid !== u.uid && bio(f) && f.activated && alive(f) && f.card.stat.hp * f.models.length > 3)[0]
     if (!t || g.phase !== 'assault' && g.phase !== 'combat') return []
@@ -319,10 +323,12 @@ function meleeCard(x: number): ActiveHandler {
   return (g, u) => (isEngaged(g, u) && hasWeapon(u, 'melee') ? [{ summary: { ko: `첫 근접 무기 정밀(${x})`, en: `First Close Combat Weapon: PRECISION (${x})` }, weight: 0.8, apply: (g0: Game) => firstWeapon({ ko: '근접 강화', en: 'Melee card' }, 'melee', [kw('PRECISION', x)])(g0, u.uid) }] : [])
 }
 
-function readyCards(g: Game, side: Side, n: number): Game {
+function readyCards(g: Game, side: Side, n: number, except: string): Game {
   if (!g.cards) return g
   let left = n
-  const list = g.cards[side].map((c) => (left > 0 && !c.ready && !c.card.isUnique && c.card.cardAbilities.length >= 0 ? (left--, { ...c, ready: true }) : c))
+  // 자원이 큰 카드부터
+  const order = g.cards[side].filter((c) => !c.ready && !c.card.cardAbilities.some((x) => x.id === except)).sort((a, b) => b.card.resource - a.card.resource).slice(0, n).map((c) => c.key)
+  const list = g.cards[side].map((c) => (left > 0 && order.includes(c.key) ? (left--, { ...c, ready: true }) : c))
   return { ...g, cards: { ...g.cards, [side]: list } }
 }
 

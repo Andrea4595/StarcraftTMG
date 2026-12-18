@@ -526,8 +526,8 @@ export function resolveHits(game: Game, uid: string, x: number, dmg: number, eva
   const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(t, 'arm') - armourBonus(game, t).x))
   let dice = Array.from({ length: x }, () => d6(rng)).filter((v) => v < armT).length
   let ev = 0
-  // 전투 방패: 적 특수 능력의 피해에 늘 회피 굴림 (효과를 낸 유닛이 아군이면 아님)
-  if (!evade && hasFlag(t, 'Combat Shield')) {
+  // 전투 방패·민첩함: 적 특수 능력의 피해에 늘 회피 굴림 (효과를 낸 유닛이 아군이면 아님)
+  if (!evade && (hasFlag(t, 'Combat Shield') || hasAbility(t, 'Nimble'))) {
     const src = currentDamageSource()
     const from = src ? game.units.find((u) => u.uid === src) : undefined
     evade = !from || from.side !== t.side
