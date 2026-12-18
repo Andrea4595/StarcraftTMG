@@ -1468,6 +1468,7 @@ export function SimulatorApp() {
       return
     }
     if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
+      if (lesson?.targetOk && !lesson.targetOk(g, sel, u)) return
       // 템플릿 무기: 누른 모형이 목표점. 터치는 첫 탭에 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 확정
       const aimAt = templateKind && mid !== undefined && targetable.includes(uid) ? mid : undefined
       if (aimAt !== undefined && touch && !(aim?.uid === uid && aim.mid === aimAt)) {
@@ -2089,6 +2090,7 @@ export function SimulatorApp() {
     sel && mode
       ? g.units
           .filter((u) => u.side !== sel.side && u.onField && alive(u))
+          .filter((u) => !lesson?.targetOk || lesson.targetOk(g, sel, u))
           .filter((u) =>
             mode.kind === 'shoot'
               ? !rangedTargetProblem(g, sel, u, mode.weapon)

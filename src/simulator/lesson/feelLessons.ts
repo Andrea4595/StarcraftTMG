@@ -4,7 +4,7 @@
  *
  * 2 누구를 쏠까 (상성) · 3 무엇으로 이기나 (점령·승점) · 4 상대 차례에 끼어들기 (반응형 능력)
  */
-import { addLog, alive, newGame, placeUnit, rollCharge, updateUnit, type Cmd, type Game, type Side, type Unit, type UnitSetup } from '../../engine'
+import { addLog, alive, eligibleUnits, newGame, placeUnit, rollCharge, updateUnit, type Cmd, type Game, type Side, type Unit, type UnitSetup } from '../../engine'
 import { done, kill } from './conceptLessons'
 import { card, placed, rows, smallConfig, type CoachLine, type DiceSummary, type Lesson, type LessonAuto } from './lessons'
 
@@ -41,9 +41,9 @@ const surgeUnits: UnitSetup[] = [
   { side: 'B', card: card('zerg', 'Roach'), models: 2 },
 ]
 const surgeBuild = (g: Game) =>
-  placed(g, [rows(6, 10.4, 6, 1.3, 3), rows(15, 10.3, 2, 2.2), rows(6.5, 3, 8, 1.3, 4, -1.3), rows(14.5, 3.2, 2, 2.2)], { phase: 'assault', round: 1 })
+  placed(g, [rows(6, 10.4, 6, 1.3, 3), rows(15, 10.3, 2, 2.2), rows(14, 3, 8, 1.3, 4, -1.3), rows(6, 3.2, 2, 2.2)], { phase: 'assault', round: 1 })
 
-/** 회차마다 맞는 짝: 1회차는 일부러 엇갈리게 (해병 → 바퀴, 불곰 → 저글링), 2회차는 상성대로 */
+/** 회차마다 맞는 짝: 1회차는 가까운 적 (왼쪽 해병 → 왼쪽 바퀴, 오른쪽 불곰 → 오른쪽 저글링), 2회차는 상성대로 X자로 엇갈려 */
 const surgePair = (g: Game, shooter: string) => (again(g) ? (shooter === 'Marine' ? 'Zergling' : 'Roach') : shooter === 'Marine' ? 'Roach' : 'Zergling')
 const KO_NAME: Record<string, string> = { Marine: '해병', Marauder: '불곰', Zergling: '저글링', Roach: '바퀴' }
 /** 받침 따라 조사: 해병을·바퀴를, 해병이·바퀴가 */
@@ -90,8 +90,8 @@ function surgeAuto(g: Game): LessonAuto | null {
     return {
       line: {
         stage: 1,
-        ko: '두 번 쏴서 저글링 4기만 쓰러뜨렸어요. 바퀴는 멀쩡하고 저글링도 반이 남아 곧 몰려와요. 이번엔 같은 판에서 쏠 상대를 바꿔 볼까요?',
-        en: 'Two volleys, only 4 Zerglings down. The Roaches are fine and half the Zerglings are coming. Same board again, swapping targets?',
+        ko: '두 번 쏴서 저글링 4기만 쓰러뜨렸어요. 바퀴는 피해 3만 입고 한 기도 안 쓰러졌고, 저글링도 반이 남아 곧 몰려와요. 이번엔 같은 판에서 쏠 상대를 바꿔 볼까요?',
+        en: 'Two volleys, only 4 Zerglings down. The Roaches took just 3 damage, none fell, and half the Zerglings are coming. Same board again, swapping targets?',
         ref: '8.7.4',
       },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
@@ -117,29 +117,35 @@ export const FEEL_SURGE: Lesson = {
   summary: { ko: '같은 사격도 상대에 따라 결과가 크게 달라요. 같은 판을 두 번 쏴 봐요.', en: 'The same shot does very different things to different targets. Shoot the same board twice.' },
   goals: [
     { ko: '무기마다 잘 잡는 상대(상성)가 있어요.', en: 'Each weapon has targets it is good against (Surge).' },
-    { ko: '1회차는 엇갈려 쏘고, 2회차는 맞는 상대를 쏴서 비교해요.', en: 'Round one mismatched, round two matched, then compare.' },
+    { ko: '1회차는 가까운 적을, 2회차는 상성이 맞는 적을 쏴서 비교해요.', en: 'Round one: shoot the nearest. Round two: shoot the Surge match. Compare.' },
     { ko: '이 장은 주사위 없이 결과를 정해 두고 보여 줘요.', en: 'This chapter shows fixed results without dice.' },
   ],
   rounds: 1,
   seed: 111,
   stages: [
     { ko: '사격 결과는 상대마다 달라요', en: 'Results depend on the target' },
-    { ko: '엇갈린 짝', en: 'Mismatched' },
+    { ko: '가까운 적부터', en: 'Nearest first' },
     { ko: '상성이 맞는 짝', en: 'Matched (Surge)' },
   ],
   units: surgeUnits,
   config: smallConfig(),
   build: surgeBuild,
   aiPasses: () => true,
+  // 패스 대신 위치 사수: 패스 안내가 시선을 뺏지 않게 (남은 유닛이 없을 때만 패스)
+  aiCmds: (g) => {
+    const u = eligibleUnits(g, 'B')[0]
+    return u ? [{ t: 'hold', side: 'B', unit: u.uid }, { t: 'end', side: 'B', unit: u.uid }] : [{ t: 'pass', side: 'B' }]
+  },
   over: (g) => again(g) && g.phase === 'control',
   auto: surgeAuto,
+  targetOk: (g, me, tgt) => tgt.card.id === surgePair(g, me.card.id),
   intercept: (g, cmd) => {
     if (cmd.t !== 'attack') return null
     const me = g.units.find((u) => u.uid === cmd.unit)!
     const tgt = g.units.find((u) => u.uid === cmd.target)!
     const want = surgePair(g, me.card.id)
     if (tgt.card.id !== want)
-      return { refuse: again(g) ? { ko: `이번엔 ${iga(me.card.id)} 상성이 맞는 ${eul(want)} 쏴 봐요`, en: `This time shoot the ${want} (Surge match)` } : { ko: `1회차는 ${iga(me.card.id)} ${eul(want)} 쏴 봐요 (2회차와 비교해요)`, en: `Round one: shoot the ${want} (to compare later)` } }
+      return { refuse: again(g) ? { ko: `이번엔 ${iga(me.card.id)} 상성이 맞는 ${eul(want)} 쏴 봐요`, en: `This time shoot the ${want} (Surge match)` } : { ko: `1회차는 ${iga(me.card.id)} 가까운 ${eul(want)} 쏴 봐요 (2회차와 비교해요)`, en: `Round one: shoot the ${want} (to compare later)` } }
     const r = SURGE_RESULT[`${me.card.id}>${tgt.card.id}`]
     return { game: shot(g, cmd, r.removed, r.leftover, { ko: `${KO_NAME[me.card.id]} 사격 → ${KO_NAME[tgt.card.id]} ${r.removed}기 쓰러짐`, en: `${me.card.name.en} shoot: ${r.removed} ${tgt.card.name.en} down` }) }
   },
@@ -164,15 +170,15 @@ export const FEEL_SURGE: Lesson = {
     if (twice)
       return {
         stage: 2,
-        ko: '같은 판이에요. 이번엔 맞는 상대를 쏴요. 해병 소총은 경장갑(저글링), 불곰 유탄은 장갑(바퀴)에 상성이 있어요. 상성이 맞으면 명중 일부가 방어 없이 바로 피해가 돼요.',
-        en: 'Same board. This time match targets: Marine rifles Surge vs Light (Zerglings), Marauder grenades vs Armoured (Roaches). Matching Surge sends some hits straight to damage.',
+        ko: '같은 판이에요. 이번엔 멀어도 상성이 맞는 상대를 엇갈려 쏴요. 해병 소총은 경장갑(저글링), 불곰 유탄은 장갑(바퀴)에 상성이 있어요. 상성이 맞으면 명중 일부가 방어 없이 바로 피해가 돼요.',
+        en: 'Same board. This time cross over to the Surge matches, even if farther: Marine rifles Surge vs Light (Zerglings), Marauder grenades vs Armoured (Roaches). Matching Surge sends some hits straight to damage.',
         do: { ko: '해병이나 불곰을 고르세요.', en: 'Pick the Marines or the Marauders.' },
         ref: '8.7.4',
       }
     return {
       stage: 0,
-      ko: '테란이 먼저 쏠 차례예요. 적은 저글링 8기(가볍고 방어 6+)와 바퀴 2기(단단하고 방어 3+)예요. 1회차는 일부러 엇갈려 쏴요: 해병은 바퀴, 불곰은 저글링.',
-      en: 'Terran shoots first. Enemies: 8 Zerglings (Light, Armour 6+) and 2 Roaches (Armoured, Armour 3+). Round one mismatches on purpose: Marines at Roaches, Marauders at Zerglings.',
+      ko: '테란이 먼저 쏠 차례예요. 적은 저글링 8기(가볍고 방어 6+)와 바퀴 2기(단단하고 방어 3+)예요. 1회차는 눈앞의 적을 쏴요: 해병은 가까운 바퀴, 불곰은 가까운 저글링.',
+      en: 'Terran shoots first. Enemies: 8 Zerglings (Light, Armour 6+) and 2 Roaches (Armoured, Armour 3+). Round one shoots whatever is closest: Marines at the Roaches, Marauders at the Zerglings.',
       do: { ko: '해병이나 불곰을 고르세요.', en: 'Pick the Marines or the Marauders.' },
       ref: '8.7.3',
     }
