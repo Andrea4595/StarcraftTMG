@@ -199,7 +199,9 @@ export function passiveEvade(game: Game, att: Unit, tgt: Unit, kind: 'ranged' | 
 export function targetingOverride(game: Game, att: Unit, tgt: Unit, w: WeaponProfile): { ok: boolean; ko: string; en: string } | undefined {
   if (!weaponUsable(att, w)) return { ok: false, ko: hasStatus(att, 'SIEGE MODE') ? '공성 모드에서는 공성 무기만 써요.' : '공성 모드일 때만 쓰는 무기예요.', en: 'Siege Mode weapon rules.' }
   if (isHidden(game, tgt) && !(w.id === 'Bile Bomb' && bileBombFor(game, att, tgt)) && !att.models.some((m) => tgt.models.some((n) => baseDist(m, att.base, n, tgt.base) <= 4 + 1e-6)))
-    return { ok: false, ko: '은신 중인 유닛은 4″ 안에서만 노릴 수 있어요.', en: 'A HIDDEN unit can only be targeted from within 4″.' }
+    return hasStatus(tgt, 'BURROWED')
+      ? { ok: false, ko: '잠복 중이라 은신 상태예요. 4″ 안에서만 노릴 수 있어요 (탐지 능력 유닛이 6″ 안에 오면 풀려요).', en: 'BURROWED, so HIDDEN: targetable only from within 4″ (a Detection unit within 6″ reveals it).' }
+      : { ok: false, ko: '은신 중이라 4″ 안에서만 노릴 수 있어요 (탐지 능력 유닛이 6″ 안에 오면 풀려요).', en: 'HIDDEN: targetable only from within 4″ (a Detection unit within 6″ reveals it).' }
   const engagedWithTgt = game.units.length > 0 && unitDist(att, tgt) <= 1 + 1e-6
   if (hasAbility(att, 'Point Blank') && hasStatus(att, 'SIEGE MODE') && engagedWithTgt) return { ok: false, ko: '영거리 사격: 공성 모드에서는 교전 중인 적을 못 노려요.', en: 'Point Blank: no targeting Engaged enemies in Siege Mode.' }
   const attEng = isEngaged(game, att)
