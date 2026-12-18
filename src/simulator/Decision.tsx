@@ -20,7 +20,8 @@ export interface ChoiceProps {
   on?: boolean
   disabled?: boolean
   title?: string
-  onClick: () => void
+  /** touch: 손가락으로 누른 경우 (터치는 마우스 올리기가 없어서 첫 탭을 미리 보기로 쓸 때) */
+  onClick: (touch: boolean) => void
   /** 마우스를 올리거나 내릴 때 (능력 사거리 미리 보기) */
   onHover?: (on: boolean) => void
   children?: ReactNode
@@ -44,13 +45,22 @@ export function useCostLabel() {
 }
 
 export function Choice({ label, sub, cost, costNote, tone = 'plain', on, disabled, title, onClick, onHover, children }: ChoiceProps) {
+  const touch = useRef(false)
   return (
     <div
       className={`sim-choice sim-choice-${tone} ${on ? 'is-on' : ''} ${disabled ? 'is-off' : ''}`}
-      onMouseEnter={onHover ? () => onHover(true) : undefined}
-      onMouseLeave={onHover ? () => onHover(false) : undefined}
+      // 마우스만: 터치는 손을 떼면 바로 '떠남'이 와서 미리 보기가 사라진다 (터치는 첫 탭으로 미리 본다)
+      onPointerEnter={onHover ? (e) => e.pointerType === 'mouse' && onHover(true) : undefined}
+      onPointerLeave={onHover ? (e) => e.pointerType === 'mouse' && onHover(false) : undefined}
     >
-      <button type="button" className="sim-choice-btn" disabled={disabled} title={title} onClick={onClick}>
+      <button
+        type="button"
+        className="sim-choice-btn"
+        disabled={disabled}
+        title={title}
+        onPointerDown={(e) => (touch.current = e.pointerType === 'touch')}
+        onClick={() => onClick(touch.current)}
+      >
         <span className="sim-choice-head">
           <b>{label}</b>
           {cost && <span className="sim-choice-cost">{cost}</span>}

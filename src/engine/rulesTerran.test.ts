@@ -614,6 +614,15 @@ describe('테란 전술 카드', () => {
     expect(cardDiscount(g, getUnit(g, 'A-Marine'))).toBeNull()
   })
 
+  it('사관학교가 소모 상태면 고급 훈련 과정 할인이 없다', () => {
+    const g = setup([
+      { side: 'A', card: medic, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ], { A: [academy] })
+    const spent: Game = { ...g, cards: { A: g.cards!.A.map((c) => (c.card.id === 'Academy' ? { ...c, ready: false } : c)), B: g.cards!.B } }
+    expect(cardDiscount(spent, getUnit(spent, 'A-Medic'))).toBeNull()
+  })
+
   it('좋은 하루 되세요 (아군 드론)는 전투 방패 회피를 주지 않는다', () => {
     let g = setup([
       { side: 'A', card: marine, models: 5, upgrades: [up(marine, 'Combat Shield')] },

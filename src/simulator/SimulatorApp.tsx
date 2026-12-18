@@ -118,6 +118,7 @@ import {
   seeded,
   setEngineRng,
   setDecisionRng,
+  replayChoices,
   type Cmd,
 } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
@@ -134,6 +135,7 @@ import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
+import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
 import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
@@ -141,6 +143,7 @@ import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/S
 import { BattlefieldIcon, MissionIcon } from '../roster/components/scenarioIcons'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
+import { SupplyBar } from './SupplyBar'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
@@ -230,6 +233,11 @@ export function SimulatorApp() {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [lessonMenu, setLessonMenu] = useState(false)
   const lessonPrev = useRef<SetupState | null>(null)
+  /** 이어 하기: 이 기기에 저장된 진행 중인 판 (시작 화면에 보인다) */
+  const [saved, setSaved] = useState<SavedGame | null>(loadSaved)
+  const [resumeError, setResumeError] = useState(false)
+  /** 지금 판을 저장할 바탕 (처음 설정·로스터). 튜토리얼·친구와 대전·로스터 없는 판은 null */
+  const saveRef = useRef<{ s: SetupState; rosters: SavedGame['rosters']; order: SavedGame['order'] } | null>(null)
   /** 장의 마지막 라운드가 끝났다 (다음 라운드로 넘어가지 않고 장 끝 화면) */
   const lessonOver = !!lesson && !!game && (game.round > lesson.rounds || game.phase === 'gameOver' || !!lesson.over?.(game))
   /** 장 시작 화면 ('이 장에서 배울 것')을 보는 중 */
@@ -325,6 +333,13 @@ export function SimulatorApp() {
   const [hoverRange, setHoverRange] = useState<number | null>(null)
   /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
   const [hoverTerrain, setHoverTerrain] = useState<string | null>(null)
+  /** 대상이 있는 능력 선택지에 마우스를 올리면(터치는 첫 탭) 그 대상 유닛을 판에서 강조 (사용자 요청 2026-12-18) */
+  const [hoverTarget, setHoverTarget] = useState<string | null>(null)
+  const [touchArmed, setTouchArmed] = useState<string | null>(null)
+  useEffect(() => {
+    setHoverTarget(null)
+    setTouchArmed(null)
+  }, [selected, mode, game])
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   /** 반응을 처리하는 동안 (자동 상대가 끼어들지 않게) */
@@ -422,6 +437,31 @@ export function SimulatorApp() {
 
   /** 흐름이 도는 동안 (자동 상대·입력이 끼어들지 않게) */
   const [running, setRunning] = useState(false)
+  // 진행 중인 판 저장: 흐름이 멈춰 선택 기록이 명령 단위로 끝난 때마다 (끝난 판은 지운다)
+  useEffect(() => {
+    const base = saveRef.current
+    const choices = recorder.current?.rec.choices
+    if (!game || !base || !choices || running) return
+    if (game.phase === 'gameOver') {
+      clearSaved()
+      setSaved(null)
+      saveRef.current = null
+      return
+    }
+    const r = recorder.current!.rec
+    storeSaved({
+      v: 1,
+      savedAt: new Date().toISOString(),
+      recId: r.id,
+      startedAt: r.startedAt,
+      seed: choices.seed,
+      entries: choices.entries,
+      setup: { presetId: base.s.presetId, missionId: base.s.missionId, scale: base.s.scale, terrainSeed: base.s.terrainSeed, terrainTheme: base.s.terrainTheme, ai: base.s.ai },
+      rosters: base.rosters,
+      order: base.order,
+      info: { round: game.round, vp: game.vp, names: { A: game.config.players.A.name, B: game.config.players.B.name }, mission: game.config.mission.name },
+    })
+  }, [game, running])
   const hooks = (): FlowHooks => ({
     ask: async (side, trig, options) => {
       const L = lockRef.current
@@ -783,6 +823,7 @@ export function SimulatorApp() {
     setEngineRng(seeded(room.seed))
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: ra.cards, B: rb.cards })
     const r = new Recorder(s, g0, room.seed)
+    saveRef.current = null
     r.onStatus = setRecStatus
     recorder.current = r
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: room.seed, rec: r, game: () => gameRef.current, lock: L }
@@ -908,6 +949,9 @@ export function SimulatorApp() {
     setEngineRng(seeded(seed))
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
     const r = new Recorder(s, g0, seed)
+    const base = saveBase(s)
+    saveRef.current = base && { s, ...base }
+    setResumeError(false)
     // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current, set: (x: Game) => commit(x) }
     r.onStatus = setRecStatus
@@ -916,6 +960,42 @@ export function SimulatorApp() {
     setRolloff(null)
     // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
     setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
+  }
+
+  /** 저장한 판 이어 하기: 같은 처음 상태를 만들고 선택 기록을 다시 돌린다 (주사위 창 없이) */
+  const resumeGame = async (sv: SavedGame) => {
+    const s = restoreSetup(sv)
+    const fail = () => {
+      clearSaved()
+      setSaved(null)
+      setResumeError(true)
+    }
+    if (!s) return fail()
+    setEngineRng(seeded(sv.seed))
+    const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
+    let g: Game
+    try {
+      g = await replayChoices(g0, sv.entries)
+    } catch (e) {
+      // 앱이 바뀌어 기록이 맞지 않으면 이어 할 수 없다
+      console.warn('resume failed', e)
+      return fail()
+    }
+    const r = new Recorder(s, g0, sv.seed)
+    r.rec.id = sv.recId
+    r.rec.startedAt = sv.startedAt
+    r.rec.choices!.entries = [...sv.entries]
+    r.onStatus = setRecStatus
+    recorder.current = r
+    const base = saveBase(s)
+    saveRef.current = base && { s, ...base }
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: sv.seed, rec: r, game: () => gameRef.current, set: (x: Game) => commit(x) }
+    setRandomPicks(null)
+    setRolloff(null)
+    setRoundRoll(null)
+    setResumeError(false)
+    setSetup({ ...s, terrainSeed: newTerrainSeed() })
+    commit(g)
   }
 
   if (!game && netView) {
@@ -945,6 +1025,7 @@ export function SimulatorApp() {
     setLessonMenu(false)
     setEngineRng(seeded(l.seed))
     recorder.current = null
+    saveRef.current = null
     setRecStatus('idle')
     clearSelection()
     setAfterAct(null)
@@ -1008,6 +1089,18 @@ export function SimulatorApp() {
             </button>
           }
         />
+        {(saved || resumeError) && (
+          <ResumeCard
+            saved={saved}
+            error={resumeError}
+            onResume={() => saved && void resumeGame(saved)}
+            onDiscard={() => {
+              clearSaved()
+              setSaved(null)
+              setResumeError(false)
+            }}
+          />
+        )}
         <SetupScreen
           value={setup}
           onChange={setSetup}
@@ -1900,6 +1993,8 @@ export function SimulatorApp() {
     setAim((a) => (a?.uid === next?.uid && a?.mid === next?.mid && a?.key === next?.key ? a : next))
   }
 
+  /** 능력 선택지에서 가리킨 대상 유닛 (판에서 그 유닛만 밝게 테두리) */
+  const shownTarget = !pending && hoverTarget && g.units.some((u) => u.uid === hoverTarget && u.onField && alive(u)) ? hoverTarget : null
   const highlight: BoardHighlight = chargeFix
     ? chargeFix.pick !== null && chargeFix.pick > 0
       ? { kind: 'cohesion', lead: chargeFix.models[0], base: getUnit(g, chargeFix.q.unit).base, dist: cohesionOf(getUnit(g, chargeFix.q.unit)), label: `${t('대형', 'Coherency')} ${cohesionOf(getUnit(g, chargeFix.q.unit))}″` }
@@ -2046,16 +2141,27 @@ export function SimulatorApp() {
         key={o.id}
         tone="ability"
         label={localize(o.ability.name)}
-        sub={localize(o.summary)}
+        sub={touchArmed === o.id ? <>{localize(o.summary)} · <b>{t('한 번 더 누르면 사용', 'Tap again to use')}</b></> : localize(o.summary)}
         cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
         costNote={o.costNote ? localize(o.costNote) : undefined}
-        onHover={(on) => setHoverRange(on ? abilityRange(o.ability, o) : null)}
+        onHover={(on) => {
+          setHoverRange(on ? abilityRange(o.ability, o) : null)
+          if (o.target) setHoverTarget(on ? o.target : null)
+        }}
+        on={!!o.target && hoverTarget === o.target && touchArmed === o.id}
         disabled={gating}
-        onClick={() =>
-          hasPayChoice(g, sel.side, o.cost, o.card)
-            ? setPaying({ side: sel.side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
-            : void triggerActive(g, o)
-        }
+        onClick={(touch) => {
+          // 터치: 대상이 있는 능력은 첫 탭에 대상을 판에서 보여 주고, 한 번 더 누르면 쓴다
+          if (touch && o.target && touchArmed !== o.id) {
+            setTouchArmed(o.id)
+            setHoverTarget(o.target)
+            return
+          }
+          setTouchArmed(null)
+          setHoverTarget(null)
+          if (hasPayChoice(g, sel.side, o.cost, o.card)) setPaying({ side: sel.side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
+          else void triggerActive(g, o)
+        }}
       />
     )
     const abilityBtns = abilityOpts.map(abilityChoice)
@@ -2233,7 +2339,7 @@ export function SimulatorApp() {
         const name = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
         const near = mode.pick.near ? t(` ${mode.pick.near.within}″ 안,`, ` within ${mode.pick.near.within}″,`) : ''
         return {
-          ko: `${name}을(를) 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
+          ko: `${josa(name, '을/를')} 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
           en: `Tap where to set the ${name}:${near} more than ${mode.pick.awayFrom ?? 1}″ from enemy models${mode.pick.groundOnly ? ', ground level only' : ''}.`,
           ref: '11',
         }
@@ -2931,6 +3037,12 @@ export function SimulatorApp() {
     const showHelp = !lesson && (!!mHelp || (myTurn && !g.units.some((u) => u.side === turnSide && u.activated)))
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
+    // 전개 현황: 내 차례 이동 단계, 유닛을 고르거나 예비 유닛을 전개하는 동안 (사용자 2026-12-18)
+    const deploying = !!sel && !sel.onField && sel.side === turnSide
+    const supplyBar =
+      myTurn && g.phase === 'movement' && !sidearm && !acting && (!sel || deploying) ? (
+        <SupplyBar game={g} side={turnSide} nextUid={deploying ? sel.uid : null} />
+      ) : null
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
     const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place')
     const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt
@@ -2947,6 +3059,7 @@ export function SimulatorApp() {
             <div>
               {t('위 로스터에서 테두리가 빛나는 유닛을 누르세요.', 'Tap a highlighted unit in the roster above.')} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
             </div>
+            {supplyBar}
             {tipBox}
             <div className="sim-row">
               {tipButton}
@@ -3017,6 +3130,7 @@ export function SimulatorApp() {
             ) : undefined
           }
         >
+          {supplyBar}
           {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
@@ -3103,6 +3217,7 @@ export function SimulatorApp() {
             </div>
           </div>
         )}
+        {placing && supplyBar}
         {sel && placeKind && !pending && (
           <PlacementSteps
             unit={sel}
@@ -3205,7 +3320,7 @@ export function SimulatorApp() {
             selected={selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : (boardPreview ?? tipPreview)}
-            targetable={pending ? [] : targetable}
+            targetable={pending ? [] : shownTarget ? [shownTarget] : targetable}
             showControl
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
@@ -3214,7 +3329,7 @@ export function SimulatorApp() {
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
-            targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            targeting={!pending && (!!shownTarget || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
@@ -3842,5 +3957,46 @@ function NetWaitLine({ text }: { text: string }) {
     <p className="sim-net-wait" role="status">
       <span className="sim-net-dot" /> {text}
     </p>
+  )
+}
+
+/** 시작 화면 맨 위: 이 기기에 저장된 진행 중인 판 이어 하기 */
+function ResumeCard({ saved, error, onResume, onDiscard }: { saved: SavedGame | null; error: boolean; onResume: () => void; onDiscard: () => void }) {
+  const t = useT()
+  const { lang } = useLang()
+  if (!saved)
+    return (
+      <div className="sim-resume" role="status">
+        <p className="sim-resume-text">{t('저장한 판을 이어 할 수 없어요. 앱이 바뀌어 기록이 맞지 않아요.', "Couldn't resume the saved game: the app has changed since.")}</p>
+        <div className="sim-resume-actions">
+          <button type="button" className="btn" onClick={onDiscard}>
+            {t('닫기', 'Close')}
+          </button>
+        </div>
+      </div>
+    )
+  const { info } = saved
+  const when = new Date(saved.savedAt).toLocaleString(lang === 'en' ? 'en' : 'ko', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return (
+    <div className="sim-resume">
+      <div className="sim-resume-text">
+        <strong>{t('하던 판이 있어요', 'Game in progress')}</strong>
+        <span>
+          {info.names.B} vs {info.names.A} · {t(info.mission.ko, info.mission.en)} · {t(`${info.round}라운드`, `Round ${info.round}`)} · {t('승점', 'VP')} {info.vp.B}:{info.vp.A}
+        </span>
+        <span className="sim-resume-when">
+          {when}
+          {error ? '' : ` · ${t('새 게임을 시작하면 지워져요', 'Starting a new game replaces it')}`}
+        </span>
+      </div>
+      <div className="sim-resume-actions">
+        <button type="button" className="btn sim-primary" onClick={onResume}>
+          {t('이어 하기', 'Resume')}
+        </button>
+        <button type="button" className="btn" onClick={onDiscard}>
+          {t('지우기', 'Discard')}
+        </button>
+      </div>
+    </div>
   )
 }

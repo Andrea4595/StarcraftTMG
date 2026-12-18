@@ -76,7 +76,7 @@ export function matchupGame(m: Matchup): Game {
 
 export const swapSides = (m: Matchup): Matchup => ({ ...m, rosters: { A: m.rosters.B, B: m.rosters.A }, aiParams: m.aiParams && { A: m.aiParams.B, B: m.aiParams.A } })
 
-export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void; override?: FlowHooks['override']; focus?: string } = {}): Promise<BattleTrace> {
+export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void; onDecision?: FlowHooks['onDecision']; override?: FlowHooks['override']; focus?: string } = {}): Promise<BattleTrace> {
   setAiParams(m.aiParams ?? {})
   const setups: UnitSetup[] = []
   const costs: { cost: number; summonedBy?: string }[] = []
@@ -234,6 +234,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
           if (saved > 0 && tgt && tgt.side === used.side) credits.push({ round: g.round, uid: credit(used.unit), kind: 'protect', minerals: Math.min(saved, Math.max(roll.totalDamage, saved)) * perHp(g, tgt.uid) })
         },
         onDecision: (g, side, plan, options) => {
+          opts.onDecision?.(g, side, plan, options)
           // 살펴보는 유닛의 후보와 가중치 (이상한 케이스 분석)
           if (opts.focus && opts.log) {
             const mine = options.filter((o) => {

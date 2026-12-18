@@ -3,6 +3,7 @@
  * '활성 유닛'은 지금 활성화 중인 유닛이다. 진영 카드의 지속 능력은 카드 상태와 관계없이 늘 적용한다.
  */
 import type { Keyword } from '../types'
+import { josa } from '../korean'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
@@ -11,7 +12,6 @@ import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
 
 const kw = (name: string, x?: number): Keyword => (x === undefined ? { name } : { name, suffix: `(${x})` })
-const cardOf = (g: Game, side: Side, id: string) => (g.cards?.[side] ?? []).find((c) => c.card.id === id || c.card.cardAbilities.some((a) => a.id === id))
 /** 진영 카드·전술 카드의 지속 능력을 가졌는지 (상태와 관계없이) */
 export const sideHas = (g: Game, side: Side, abilityId: string) => (g.cards?.[side] ?? []).some((c) => c.card.cardAbilities.some((a) => a.id === abilityId))
 
@@ -88,7 +88,7 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
     if (g.units.some((x) => x.side === u.side && x.onField && alive(x) && x.card.id === cardId)) return []
     return [
       {
-        summary: { ko: `${ko}을(를) 적 10″ 밖에 놓기`, en: `Set ${en} more than 10″ from enemies` },
+        summary: { ko: `${josa(ko, '을/를')} 적 10″ 밖에 놓기`, en: `Set ${en} more than 10″ from enemies` },
         weight: 0.9,
         apply: (g0: Game) => {
           const p = safeSpot(g0, u.side, 10)
@@ -214,16 +214,14 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
   'Tactical Retreat': (g, u) => (isEngaged(g, u) ? [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(g0, u.uid, 'noDisengagePenalty') }] : []),
   'Mark for Death': (g, u) => {
-    const e = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))[0]
-    if (!e) return []
-    return [
-      {
-        target: e.uid,
-        summary: { ko: `${e.card.name.ko}을(를) 노리는 아군 첫 무기: 치명타(1)·정밀(1)`, en: `Friendly first weapon vs ${e.card.name.en}: CRITICAL HIT (1), PRECISION (1)` },
-        weight: 1,
-        apply: (g0: Game) => friends(g0, u).reduce((x, f) => addBoost(x, f.uid, { name: { ko: '죽음의 표식', en: 'Mark for Death' }, weapons: 'all', keywords: [kw('CRITICAL HIT', 1), kw('PRECISION', 1)], vs: e.uid, once: true }), g0),
-      },
-    ]
+    // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 인구수가 가장 큰 적을 우선
+    const foes = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))
+    return foes.map((e, i) => ({
+      target: e.uid,
+      summary: { ko: `${josa(e.card.name.ko, '을/를')} 노리는 아군 첫 무기: 치명타(1)·정밀(1)`, en: `Friendly first weapon vs ${e.card.name.en}: CRITICAL HIT (1), PRECISION (1)` },
+      weight: i === 0 ? 1 : 0.5,
+      apply: (g0: Game) => friends(g0, u).reduce((x, f) => addBoost(x, f.uid, { name: { ko: '죽음의 표식', en: 'Mark for Death' }, weapons: 'all', keywords: [kw('CRITICAL HIT', 1), kw('PRECISION', 1)], vs: e.uid, once: true }), g0),
+    }))
   },
   'Vehicle Weapons': weaponCard(mech, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
   'Infantry Weapons': weaponCard(bio, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
@@ -442,7 +440,8 @@ export function resolveDropPoints(g: Game): Game {
 export function cardDiscount(g: Game, u: Unit): { label: { ko: string; en: string }; apply: (g: Game) => Game } | null {
   if (u.card.type !== 'Support') return null
   for (const id of ['Advanced Training', 'Ancestral Wisdom']) {
-    const c = cardOf(g, u.side, id)
+    // 소모된 카드의 능력은 쓸 수 없다 (사용자 2026-12-19: 소모된 사관학교가 할인을 주던 버그)
+    const c = (g.cards?.[u.side] ?? []).find((k) => k.ready && k.card.cardAbilities.some((a) => a.id === id))
     if (!c || (g.onceUsed ?? []).includes(`${u.side}:${id}:${g.round}`)) continue
     const name = c.card.cardAbilities.find((a) => a.id === id)!.name
     return { label: { ko: `${c.card.name.ko} ${name.ko}`, en: `${c.card.name.en} ${name.en}` }, apply: (g0: Game) => ({ ...g0, onceUsed: [...(g0.onceUsed ?? []), `${u.side}:${id}:${g0.round}`] }) }
