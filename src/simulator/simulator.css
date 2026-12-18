@@ -3464,3 +3464,101 @@ button.sim-settings-item.sim-settings-link:hover {
   font-weight: 700;
   font-size: 12px;
 }
+
+/* 추천: AI라면 고를 행동 한 줄 (사용자 2026-12-18) */
+.sim-tip {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid #facc15;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.08);
+  font-size: 13px;
+  text-align: left;
+}
+.sim-tip-icon {
+  color: #facc15;
+  flex: none;
+}
+.sim-tip-text {
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  color: var(--text-h);
+  font-weight: 600;
+}
+.sim-tip-text small {
+  font-weight: 400;
+  color: var(--text);
+  font-size: 11px;
+}
+.sim-tip-pick {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+}
+.sim-tip-close {
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.sim-tip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sim-tip-btn svg {
+  color: #facc15;
+}
+
+/* 화면 둘러보기: 짚는 부분만 밝게 */
+.sim-tour {
+  position: fixed;
+  inset: 0;
+}
+.sim-tour-hole {
+  position: fixed;
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.62);
+  outline: 2px solid #facc15;
+  pointer-events: none;
+}
+.sim-tour-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+}
+.sim-tour-bubble {
+  position: fixed;
+  background: var(--bg, #16171d);
+  color: var(--text-h);
+  border: 1px solid #facc15;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.sim-tour-bubble p {
+  margin: 0;
+}
+.sim-tour-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.sim-tour-count {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--text);
+}

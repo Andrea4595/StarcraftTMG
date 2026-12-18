@@ -30,6 +30,34 @@ function nextZIndex() {
   return topZIndex
 }
 
+/**
+ * 모달처럼 뜨는 층 하나: 맨 위 층만 Esc로 닫히고, 하나라도 떠 있는 동안 뒤 화면 스크롤을 막는다.
+ * 돌려주는 z-index로 그 층을 그린다 (Modal 말고도 화면 둘러보기 같은 덮개가 같은 규칙을 따르게).
+ */
+export function useModalLayer(onClose: () => void): number {
+  /** 마운트 시점에 한 번만 발급받아 이 층에 고정한다 */
+  const [zIndex] = useState(nextZIndex)
+
+  useEffect(() => {
+    openZIndexes.add(zIndex)
+    if (openZIndexes.size === 1) lockPageScroll()
+    return () => {
+      openZIndexes.delete(zIndex)
+      if (openZIndexes.size === 0) unlockPageScroll()
+    }
+  }, [zIndex])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // 모달 위에 모달(예: 능력 상세 위의 키워드 룰)이 떠 있으면 맨 위 것 하나만 닫는다
+      if (e.key === 'Escape' && zIndex === Math.max(...openZIndexes)) onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose, zIndex])
+  return zIndex
+}
+
 export function Modal({
   title,
   subHeader,
@@ -52,27 +80,8 @@ export function Modal({
   /** 스크롤되는 본문 아래, 모달 맨 밑에 고정으로 붙는 버튼 줄 등 (예: 플레이 모드의 스쿼드·소모 버튼) */
   footer?: ReactNode
 }) {
-  /** 마운트 시점에 한 번만 발급받아 이 모달 인스턴스에 고정한다 */
-  const [zIndex] = useState(nextZIndex)
+  const zIndex = useModalLayer(onClose)
   const t = useT()
-
-  useEffect(() => {
-    openZIndexes.add(zIndex)
-    if (openZIndexes.size === 1) lockPageScroll()
-    return () => {
-      openZIndexes.delete(zIndex)
-      if (openZIndexes.size === 0) unlockPageScroll()
-    }
-  }, [zIndex])
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      // 모달 위에 모달(예: 능력 상세 위의 키워드 룰)이 떠 있으면 맨 위 것 하나만 닫는다
-      if (e.key === 'Escape' && zIndex === Math.max(...openZIndexes)) onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, zIndex])
 
   /**
    * body에 직접 포탈로 렌더링한다. 그렇지 않으면 모달이 sticky 조상(.roster-builder-body 등)의
