@@ -11,7 +11,7 @@ import { zerg } from '../data/zerg'
 import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, updateUnit, weaponsFor } from './game'
 import { markerLive } from './missions'
 import { blocksMove, edgeDist, polyDist, standOn, terrainOf } from './terrain'
-import { alive, autoPlaceRest, baseDist, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
+import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
 import { resolveHits, applyDirectDamage, maxRange } from './attack'
 import { coverage } from './template'
 import {
@@ -346,6 +346,8 @@ export function respawn(game: Game, uid: string, x: number): { game: Game; n: nu
         if (game.units.some((o) => o.onField && o.models.some((n2) => baseDist(c, u.base, n2, o.base) < 0))) continue
         if (u.models.some((n2) => baseDist(c, u.base, n2, u.base) < 0)) continue
         if (foes.some((e) => e.models.some((n2) => baseDist(c, u.base, n2, e.base) <= 1 + 1e-6))) continue
+        // 지형 위·다른 높이·대형 밖에는 놓지 않는다 (8.5.3, 4.4)
+        if (standOn(game, c) !== standOn(game, m) || !checkModelSpot(game, u, u.models, c, u.models[0]).ok) continue
         spot = c
         break search
       }

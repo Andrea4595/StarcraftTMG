@@ -294,7 +294,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Khassar de Templari': (g, u) => {
     const t = friends(g, u).filter((f) => f.uid !== u.uid && bio(f) && f.activated && alive(f) && f.card.stat.hp * f.models.length > 3)[0]
     if (!t || g.phase !== 'assault' && g.phase !== 'combat') return []
-    return [{ target: t.uid, summary: { ko: `${t.card.name.ko}가 한 번 더 행동하고 비살상 피해(3) (이 유닛은 행동 대신)`, en: `${t.card.name.en} performs one more action, then NON-LETHAL (3)` }, weight: 0.4, ends: true, apply: (g0: Game) => nonLethal(updateUnit(g0, t.uid, { activated: false }), t.uid, 3) }]
+    return [{ target: t.uid, summary: { ko: `${t.card.name.ko}가 한 번 더 행동하고 비살상 피해(3) (이 유닛은 행동 대신)`, en: `${t.card.name.en} performs one more action, then NON-LETHAL (3)` }, weight: 0.4, ends: true, apply: (g0: Game) => ({ ...updateUnit(g0, t.uid, { activated: false }), bonusTurn: u.side, forcedNext: { uid: t.uid, nonLethal: 3 } }) }]
   },
   'Zealous Charge': (g, u) => (!isEngaged(g, u) && enemies(g, u).some((e) => unitDist(u, e) <= 16) ? [{ summary: { ko: '속도(2) 강화', en: 'BUFF Speed (2)' }, weight: 0.6, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'spd', x: 2, debuff: false, name: { ko: '광신적 돌진', en: 'Zealous Charge' } }) }] : []),
   'Ancient Pride': weaponCard(() => true, 'all', [kw('INSTANT')], '첫 무기 반응 불가', 'First weapon gains INSTANT', 0.4),

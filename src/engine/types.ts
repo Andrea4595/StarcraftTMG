@@ -196,6 +196,8 @@ export interface Game {
   reactedAt?: Partial<Record<Side, number>>
   /** 집행관의 의지: 이 쪽이 다음 차례에 유닛 둘을 잇달아 활성화 */
   bonusTurn?: Side
+  /** 곧바로 한 번 더 행동할 유닛 (카사르 디 템플라리): 다음 활성화는 이 유닛만. 마치면 비살상 피해 nonLethal */
+  forcedNext?: { uid: string; nonLethal?: number }
   /** 임무 카드별 상태 (마커 활성화, 파괴 공작 수준, 유물 운반, 수확 승점) */
   mission?: MissionState
   /** 테란의 끈기: 이번 단계 선공 마커를 가져간 쪽 */
