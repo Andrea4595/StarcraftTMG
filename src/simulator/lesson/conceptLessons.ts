@@ -111,9 +111,9 @@ function turnsAuto(g: Game): LessonAuto | null {
       }
     if (!M.activated)
       return {
-        line: { stage: 1, ko: '해병 2기가 쓰러졌어요. 이제 테란 차례예요. 해병과 불곰이 저글링을 쏴요.', en: 'Two Marines are down. Now Terran: the Marines and Marauders shoot the Zerglings.', ref: '8.7.3' },
+        line: { stage: 1, ko: '해병 2기가 쓰러졌어요. 이제 테란 차례예요. 붙어 있는 해병이 저글링을 쏴요. 불곰은 못 쏴요: 교전 중이 아닌 유닛은 교전 중인 적을 노릴 수 없어요.', en: 'Two Marines are down. Now Terran: the engaged Marines shoot the Zerglings. The Marauders cannot: an unengaged unit cannot target an Engaged unit.', ref: '8.7.3' },
         button: { ko: '사격 보기', en: 'Watch the shooting' },
-        next: (x) => done(addLog(kill(x, L.uid, 1), 'A', '해병·불곰 사격: 저글링 1기만 쓰러짐', 'Marines and Marauders shoot: only 1 Zergling down'), 'A', ['Marine', 'Marauder'], 'B'),
+        next: (x) => done(addLog(addLog(kill(x, L.uid, 1), 'A', '해병 사격: 저글링 1기만 쓰러짐', 'Marines shoot: only 1 Zergling down'), 'A', '불곰: 교전 중인 적은 노릴 수 없어 사격 못 함', 'Marauders: cannot target an Engaged unit'), 'A', ['Marine', 'Marauder'], 'B'),
       }
     return {
       line: { stage: 1, ko: '저글링은 1기만 쓰러졌어요. 적과 붙어 있는(교전 중인) 유닛은 사격을 회피로 쉽게 막아요. 그래서 먼저 붙는 쪽이 유리해요.', en: 'Only one Zergling fell. Engaged units easily Evade shooting, so getting in first pays off.', ref: '8.7.4' },
