@@ -12,6 +12,7 @@ import { card, placed, rows, smallConfig, type CoachLine, type DiceSummary, type
 const ME: Side = 'A'
 const AGAIN = 'tut:again'
 const LAST_SHOT = 'tut:lastShot'
+const PAID_SEEN = 'tut:paidSeen'
 const unitOf = (g: Game, side: Side, id: string) => g.units.find((u) => u.side === side && u.card.id === id)!
 const again = (g: Game) => g.units.some((u) => (u.flags ?? []).includes(AGAIN))
 const hasFlag = (u: Unit | undefined, f: string) => !!u && (u.flags ?? []).includes(f)
@@ -413,6 +414,18 @@ function reactAuto(g: Game): LessonAuto | null {
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
       next: () => restart({ config: () => smallConfig(), units: reactUnits, build: reactBuild, cards: reactCards }),
     }
+  const Mr = unitOf(g, ME, 'Marauder')
+  if (!hasFlag(Mr, PAID_SEEN))
+    return {
+      line: {
+        stage: 2,
+        ko: '충격탄 비용은 1 CP예요. 테란은 전술 카드를 소모해서 CP를 만들어요. 그래서 병영 카드 한 장이 소모(뒷면)됐어요. 소모한 카드는 라운드 끝 정리 및 갱신 때 다시 준비돼요. 그리고 한 활성화 동안 반응형 능력은 하나만 쓸 수 있어요.',
+        en: 'Concussive Shells costs 1 CP. Terran makes CP by exhausting tactical cards, so one Barracks card is now exhausted (face down). It readies again at Cleanup. Also, each player may use only one Reaction per activation.',
+        ref: '10.5.2',
+      },
+      button: { ko: '돌격 결과 보기', en: 'See the charge' },
+      next: (x) => flag(x, Mr.uid, PAID_SEEN),
+    }
   return {
     line: {
       stage: 2,
@@ -456,5 +469,7 @@ export const FEEL_REACT: Lesson = {
     { ko: '반응형 능력은 카드에 적힌 순간(돌격 선언, 공격 대상 지정 등)에만, 상대 차례에도 써요.', en: 'Reactions fire only at their trigger (charge declared, targeted…), even on the opponent’s turn.', ref: '2.7.3' },
     { ko: '충격탄: 8″ 안의 아군에게 적이 돌격을 선언하면, 그 적에게 속도(2) 약화.', en: 'Concussive Shells: when an enemy declares a charge on a friendly unit within 8″, it gets Speed (2) weakened.', ref: '2.7.3' },
     { ko: '실제 게임에서 놓치기 쉬우니, 시뮬레이터가 물어볼 때마다 어떤 능력을 쓸 수 있는지 익혀 두세요.', en: 'They are easy to miss in real games; learn them as the simulator prompts you.', ref: '2.7.3' },
+    { ko: '능력은 세 가지예요: 발동형(내 유닛 활성화 중에 골라 씀), 반응형(정해진 순간에 끼어듦), 지속형(늘 적용).', en: 'Abilities come in three kinds: Active (used during your activation), Reaction (at a trigger), Passive (always on).', ref: '2.7' },
+    { ko: '비용은 카드를 소모해 만든 자원(테란 CP, 저그 BM, 프로토스 PE)으로 내요. 소모한 카드는 정리 및 갱신 때 다시 준비돼요.', en: 'Costs are paid with resources made by exhausting cards (Terran CP, Zerg BM, Protoss PE). Exhausted cards ready again at Cleanup.', ref: '10.5.2' },
   ],
 }
