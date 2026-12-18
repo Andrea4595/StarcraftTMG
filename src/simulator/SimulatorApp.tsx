@@ -156,6 +156,7 @@ import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 import { LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
+import { entryRoute } from './entryPath'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
@@ -476,6 +477,11 @@ export function SimulatorApp() {
       return new Promise<Model[] | null>((done) => setChargeFix({ q, models: auto, pick: null, done }))
     },
     onChoice: (e) => {
+      // 전개 연출: 어느 길로 들어왔는지 기억해 판에서 진입 지점부터 걸어 들어오게 (고스트로 놓은 내 전개는 그 자리에 그대로)
+      if ('c' in e && e.c.t === 'deploy') {
+        deployedVia.current.set(e.c.unit, { route: e.c.route, quiet: quietDeploy.current === e.c.unit, t: Date.now() })
+        quietDeploy.current = null
+      }
       recorder.current?.choice(e)
       lockRef.current?.choice(e)
     },
@@ -494,6 +500,9 @@ export function SimulatorApp() {
     }
   }
 
+  /** 막 전개한 유닛이 들어온 길 (판 연출용). quiet = 고스트로 이미 놓아 보여 줘서 다시 날아오지 않는다 */
+  const deployedVia = useRef(new Map<string, { route: DeployRoute; quiet: boolean; t: number }>())
+  const quietDeploy = useRef<string | null>(null)
   /** 명령 하나를 실행한다 (선택 기록에 남는다: commands.ts). 화면의 모든 진행은 이것으로 */
   const exec = (g0: Game, cmd: Cmd, fromNet = false): Promise<Game> => {
     // 친구와 대전: 다른 명령이 도는 중이거나 상대 기록을 아직 따라가는 중이면 이 기기의 새 명령은 받지 않는다 (기록 순서가 어긋나지 않게)
@@ -1681,6 +1690,7 @@ export function SimulatorApp() {
         setPreview(null)
         setSelected(null)
       }
+      quietDeploy.current = uid
       void exec(g, { t: 'deploy', side, unit: uid, models, route }).then((next) => (drop ? closeRound(next) : finish(next, uid)))
       return
     }
@@ -3194,6 +3204,12 @@ export function SimulatorApp() {
             rotateDrag={rotateDrag}
             confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
+            entering={(u, m) => {
+              const d = deployedVia.current.get(u.uid)
+              if (!d || Date.now() - d.t > 8000) return null
+              return d.quiet ? [] : entryRoute(g, u, d.route, u.models[0], m)
+            }}
+            previewEntry={mode?.kind === 'deploy' && sel && !pending ? (m, lead) => entryRoute(g, sel, route, lead, m) : null}
             chargeTags={
               chargeReach && sel
                 ? { from: sel.uid, tags: [...chargeReach].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: faceText(o), route: o.route, endRot: o.endRot })) }
