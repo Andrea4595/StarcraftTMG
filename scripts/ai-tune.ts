@@ -21,7 +21,7 @@ import { RACE_DATA } from '../src/simulator/races'
 import { randomRoster } from '../src/autobattle/rosterGen'
 import { pick, seededRng } from '../src/autobattle/rng'
 import { runBattle, swapSides, type Matchup } from '../src/autobattle/runner'
-import { AI_PARAM_KEYS, DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
+import { TUNE_KEYS, DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
 
 const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`)
@@ -98,7 +98,7 @@ function mutate(p: AiParams): AiParams {
   const c = { ...p }
   const n = 1 + Math.floor(rng() * 3)
   for (let i = 0; i < n; i++) {
-    const k = AI_PARAM_KEYS[Math.floor(rng() * AI_PARAM_KEYS.length)]
+    const k = TUNE_KEYS[Math.floor(rng() * TUNE_KEYS.length)]
     // 기본 0(꺼짐)인 손잡이는 곱해서는 못 움직이니 작은 값에서 켜 본다
     const from = c[k] === 0 ? 0.5 : c[k]
     c[k] = Math.round(Math.min(3, Math.max(0.2, from * Math.exp((rng() * 2 - 1) * 0.5))) * 100) / 100

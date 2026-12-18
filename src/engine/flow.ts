@@ -17,12 +17,15 @@ import {
   finishActivation,
   getUnit,
   placeUnit,
+  resolveMarkers,
   updateUnit,
 } from './game'
+import { aiParam } from './aiParams'
+import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
 import { aiReaction, cardPressure, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
-import { decisionRng, engineRng } from './rng'
+import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Side } from './types'
@@ -628,6 +631,75 @@ export function dashTargets(g: Game, uid: string): { game: Game; targets: string
 
 /* ───────── 자동 상대의 한 활성화 ───────── */
 
+const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
+
+/**
+ * 판세: side 쪽에서 본 점수 (높을수록 유리). 한 수 앞 보기가 행동 뒤 판을 비교할 때 쓴다.
+ * 유닛 가치 = 남은 모형 − 피해 비율 + 인구수 + 2 (damageValue로 전멸시킬 때 얻는 값과 같은 단위),
+ * 지금 점령할 마커 하나 2, 승점 1점 3.
+ */
+export function boardEval(g: Game, side: Side): number {
+  let s = 0
+  for (const u of g.units) {
+    if (!alive(u)) continue
+    const v = u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
+    s += u.side === side ? v : -v
+  }
+  for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2
+  const other: Side = side === 'A' ? 'B' : 'A'
+  return s + 3 * (g.vp[side] - g.vp[other])
+}
+
+/** 한 수 앞 보기 판 복사본을 돌리는 중 (그 안에서 다시 앞을 보지 않는다) */
+let simulating = false
+/** 같은 후보끼리 같은 주사위로 비교하는 표본 수 */
+const LOOK_SAMPLES = 2
+
+/**
+ * 한 수 앞 보기 (aiParam look = 후보 수, 0이면 끔): 가중치 상위 후보마다 판 복사본에서 이 활성화를 끝까지 돌리고,
+ * 상대가 이어서 한 번 활성화한 뒤 판세(boardEval)를 잰다. 후보끼리 같은 주사위(표본마다 같은 시드)를 써서 운이 아니라 선택을 비교한다.
+ * 진짜 판의 주사위·지표 듣기는 건드리지 않는다 (무작위 함수와 피해 듣기를 잠시 바꿨다 되돌린다).
+ */
+async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPlan): Promise<AiPlan> {
+  const n = Math.round(aiParam(side, 'look'))
+  if (n < 2 || simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
+  const top = [...options].sort((a, b) => b.weight - a.weight).slice(0, n)
+  if (top.length < 2) return picked
+  const wMax = top[0].weight
+  const base = Math.floor(decisionRng() * 1e9)
+  simulating = true
+  const prevE = setEngineRng(Math.random)
+  const prevD = setDecisionRng(Math.random)
+  const prevL = setDamageListener(null)
+  try {
+    let best = picked
+    let bestScore = -Infinity
+    for (const o of top) {
+      let tot = 0
+      for (let i = 0; i < LOOK_SAMPLES; i++) {
+        setEngineRng(seeded(base + i))
+        setDecisionRng(seeded(base + 1000 + i))
+        let first = true
+        const forced: FlowHooks = { override: () => (first ? ((first = false), o.plan) : null) }
+        let x = await aiActivation(forced, g, side)
+        if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+        tot += boardEval(x, side)
+      }
+      // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
+      const score = tot / LOOK_SAMPLES + 0.3 * (o.weight / wMax)
+      if (score > bestScore) [best, bestScore] = [o.plan, score]
+    }
+    return best
+  } catch {
+    return picked
+  } finally {
+    setEngineRng(prevE)
+    setDecisionRng(prevD)
+    setDamageListener(prevL)
+    simulating = false
+  }
+}
+
 /** 공격한 뒤 남은 무기(보조 무기)로 이어서 공격 */
 async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first: WeaponProfile): Promise<Game> {
   let g = g0
@@ -653,7 +725,8 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
   const exec = (x: Game, c: Cmd) => applyCommand(h, x, c)
   for (let guard = 0; guard < 12; guard++) {
     const trace: { options: AiOption[] } = { options: [] }
-    const picked = aiPlan(g, side, decisionRng, focus, trace)
+    const sampled = aiPlan(g, side, decisionRng, focus, trace)
+    const picked = focus ? sampled : await lookAhead(g, side, trace.options, sampled)
     const plan = h.override?.(g, side, picked, trace.options) ?? picked
     h.onDecision?.(g, side, plan, trace.options)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
@@ -707,7 +780,6 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
   return focus ? exec(g, { t: 'end', side, unit: focus }) : exec(g, { t: 'pass', side })
 }
 
-const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
 
 /** 이번 라운드 시작에 쓸지 아직 묻지 않았는지 (이동 단계, 아무도 활성화하기 전) */
 export const needsRoundStart = (g: Game) => g.phase === 'movement' && g.roundAsked !== g.round && !g.passed.length
