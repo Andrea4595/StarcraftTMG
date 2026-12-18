@@ -1,9 +1,45 @@
-import { getUnit, resourcesReady, type Game, type ReactionOption, type Side, type Trigger } from '../engine'
+import { addMod, chargeOdds, getUnit, resourcesReady, type ChargeOdds, type Game, type ReactionOption, type Side, type Trigger } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
 import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { RACE_DATA } from './races'
+
+/** 돌격 선언 반응: 지금 돌격이 닿을 확률 (대상이 여럿이면 함께). 돌격 선언이 아니면 null */
+export function declaredChargeOdds(game: Game, trig: Trigger, g2: Game = game): ChargeOdds | null {
+  if (trig.kind !== 'chargeDeclared') return null
+  const unit = g2.units.find((u) => u.uid === trig.unit)
+  if (!unit) return null
+  const targets = (trig.targets ?? [trig.target]).map((t) => getUnit(g2, t))
+  return chargeOdds(g2, unit, targets.length > 1 ? targets : targets[0])
+}
+
+/** 이 반응을 쓰면 돌격하는 유닛의 속도가 줄어드는지: 줄면 그 뒤의 확률 */
+function oddsAfter(game: Game, trig: Trigger, o: ReactionOption): ChargeOdds | null {
+  const m = o.effect.addMod
+  if (trig.kind !== 'chargeDeclared' || !m || m.unit !== trig.unit || m.mod.stat !== 'spd' || !m.mod.debuff) return null
+  return declaredChargeOdds(game, trig, addMod(game, m.unit, m.mod))
+}
+
+const pct = (p: number) => `${Math.round(p * 100)}%`
+
+/** 돌격 거리 설명 한 줄: 몇 인치, 주사위 몇 이상 */
+function chargeLine(o: ChargeOdds): { ko: string; en: string } {
+  if (!Number.isFinite(o.need)) return { ko: '닿을 길이 없어요.', en: 'There is no path to reach.' }
+  const need = o.need.toFixed(1)
+  const base = { ko: `대표 모형이 ${need}″ 가야 닿아요 (속도 ${o.speed}″${o.bonus ? ` + 도약 ${o.bonus}″` : ''} + 돌격 주사위${o.dice === 2 ? ' 2개 중 높은 눈' : ''}).`, en: `Lead model must move ${need}″ (Speed ${o.speed}″${o.bonus ? ` + Leap ${o.bonus}″` : ''} + Charge die${o.dice === 2 ? ', best of 2' : ''}).` }
+  if (o.face <= 1) return { ko: `${base.ko} 주사위와 상관없이 닿아요.`, en: `${base.en} Reaches whatever the roll.` }
+  if (o.face > 6) return { ko: `${base.ko} 6이 나와도 못 닿아요.`, en: `${base.en} Cannot reach even on a 6.` }
+  return { ko: `${base.ko} 주사위 ${o.face}+ 나오면 성공 (약 ${pct(o.p)}).`, en: `${base.en} Succeeds on ${o.face}+ (about ${pct(o.p)}).` }
+}
+
+/** 반응을 쓴 뒤의 돌격: 짧게 */
+function afterLine(now: ChargeOdds, after: ChargeOdds): { ko: string; en: string } {
+  if (after.face > 6) return { ko: `맞히면 속도 ${after.speed}″ → 돌격이 못 닿아요`, en: `If used: Speed ${after.speed}″ → charge can't reach` }
+  if (after.face === now.face) return { ko: `맞혀도 필요한 눈은 그대로 ${Math.max(1, after.face)}+`, en: `Still needs ${Math.max(1, after.face)}+ if used` }
+  const from = now.face <= 1 ? { ko: '무조건 닿음', en: 'auto' } : { ko: `${now.face}+`, en: `${now.face}+` }
+  return { ko: `맞히면 속도 ${after.speed}″ → ${from.ko}에서 ${after.face}+ (${pct(now.p)} → ${pct(after.p)})`, en: `If used: Speed ${after.speed}″ → ${from.en} to ${after.face}+ (${pct(now.p)} → ${pct(after.p)})` }
+}
 
 /** 반응 시점을 한 줄로 */
 function triggerText(trig: Trigger, name: (uid: string) => string, round = 0): { ko: string; en: string } {
@@ -87,6 +123,7 @@ export function ReactionPrompt({
   const race = RACE_DATA.find((r) => r.race === game.config.players[side].race)
   const res = race?.resourceLabel.abbr ?? 'CP'
   const ready = resourcesReady(game, side)
+  const odds = declaredChargeOdds(game, trig)
   // 다중 대상 돌격의 충격 나누기: 반응이 아니라 돌격한 쪽의 선택 (8.7.7)
   if (trig.kind === 'impactSplit')
     return (
@@ -122,6 +159,15 @@ export function ReactionPrompt({
       hint={
         <>
           <b>{t(what.ko, what.en)}</b>{' '}
+          {odds && (
+            <span className="sim-react-charge">
+              {(() => {
+                const l = chargeLine(odds)
+                return t(l.ko, l.en)
+              })()}{' '}
+              {t('판의 점선이 돌격하는 길이에요.', 'The dashed line on the board is the charge path.')}
+            </span>
+          )}{' '}
           {t(`이 순간에만 쓸 수 있어요. 준비된 카드 자원 ${ready} ${res}.`, `Only usable right now. Ready resources: ${ready} ${res}.`)} <RuleRefButton num="10.4">10.4</RuleRefButton>
         </>
       }
@@ -136,7 +182,18 @@ export function ReactionPrompt({
           key={o.id}
           tone="reaction"
           label={localize(o.ability.name)}
-          sub={o.card ? localize(o.summary) : `${localize(o.summary)} · ${localize(o.sourceName)}`}
+          sub={(() => {
+            const base = o.card ? localize(o.summary) : `${localize(o.summary)} · ${localize(o.sourceName)}`
+            const after = odds && oddsAfter(game, trig, o)
+            if (!after) return base
+            const l = afterLine(odds, after)
+            return (
+              <>
+                {base}
+                <span className="sim-react-after">{t(l.ko, l.en)}</span>
+              </>
+            )
+          })()}
           cost={cardCost(o.card ? o.sourceName : undefined, o.cost, res)}
           onClick={() => onPick(o)}
         >
