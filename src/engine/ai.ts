@@ -33,6 +33,7 @@ import {
 } from './geometry'
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
+import { aiParam } from './aiParams'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
@@ -156,7 +157,7 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
       }
   }
   // 돌격해 올 적은 일부만 잡아도 충격·근접 피해가 줄고 다음 사격으로 이어서 끊는다: 잡는 비율이 작아도 30%는 쳐준다
-  return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge
+  return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge * aiParam(attacker.side, 'chargeThreat')
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
@@ -168,7 +169,7 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const near = models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
     if (!near) continue
     const held = game.markerControl[mk.n]
-    s += held === unit.side ? 2 : 4
+    s += (held === unit.side ? 2 : 4) * aiParam(unit.side, 'marker')
   }
   return s + relicScore(game, unit, models)
 }
@@ -285,8 +286,8 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
   if (need) {
     const mates = game.units.filter((f) => isPartner(unit, f, need.tag))
     const d = mates.length ? Math.min(...mates.map((f) => unitDist(moved, f))) : Infinity
-    if (d <= need.range) s += 1.5
-    else if (mates.length) s -= 4 + 0.5 * (d - need.range)
+    if (d <= need.range) s += 1.5 * aiParam(unit.side, 'partner')
+    else if (mates.length) s -= (4 + 0.5 * (d - need.range)) * aiParam(unit.side, 'partner')
   }
   for (const h of game.units) {
     if (h.uid === unit.uid || h.side !== unit.side || !h.onField || !alive(h)) continue
@@ -455,12 +456,12 @@ function roleScore(game: Game, unit: Unit, moved: Unit): number {
     // 위험: 이 자리에서 받을 기대 손실. 지킬 아군이 내 몸값보다 귀할수록 위험을 더 감수한다
     const worth = (u: Unit) => damageValue(u, u.models.length * u.card.stat.hp)
     const ratio = Math.min(1.5, Math.max(0.3, worth(unit) / Math.max(0.1, worth(ward))))
-    s -= Math.min(3, exposure(game, unit, moved.models) * ratio)
+    s -= Math.min(3, exposure(game, unit, moved.models) * ratio) * aiParam(unit.side, 'exposure')
     return s
   }
   if (role === 'tank') return allies.length && mine <= Math.min(...allies.map(nearFoe)) + 1 ? 0.6 : 0
   // 물렁한 사격형: 사거리 안에 적이 있으면 좋고, 이 자리에서 받을 기대 손실만큼 깎는다 (거리 조절)
-  if (role === 'skirmisher') return ((mine <= range ? 0.6 : 0) - Math.min(3, exposure(game, unit, moved.models))) * (creepDuty(game, unit) ? 0.3 : 1)
+  if (role === 'skirmisher') return ((mine <= range ? 0.6 : 0) - Math.min(3, exposure(game, unit, moved.models)) * aiParam(unit.side, 'exposure')) * (creepDuty(game, unit) ? 0.3 : 1)
   // 포격형
   return mine <= range && mine > 6 ? 0.6 : mine <= 6 ? -0.4 : 0
 }
@@ -493,13 +494,13 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
   let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
-    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 : 0)))))
+    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 * aiParam(unit.side, 'rangedPos') : 0)))))
     s += best
   }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {
     const d = Math.min(...enemies.map((e) => unitDist(moved, e)))
     // 근접형은 적에게 다가가고, 원거리형은 적 근접 사거리(약 3″) 안으로 들어가지 않으려 한다
-    if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4)
+    if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4) * aiParam(unit.side, 'meleePos')
     else if (d < 3) s -= (3 - d) * 0.7
   }
   // 아직 점령하지 못한 가장 가까운 마커 쪽으로 조금씩
@@ -762,7 +763,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     // 활성 능력: 행동하기 전에 쓴다 (쓴 뒤에도 같은 유닛이 행동을 이어 간다)
     // 자원을 쓰는 능력: 카드는 라운드마다 다시 준비되니 남긴 자원은 버린 것이다 (사용자 요청 2026-12-17: 적절한 곳에 최대한 다 쓴다).
     // 능력을 쓴 뒤에도 그 유닛은 행동을 이어 가므로 이동·전개와 경쟁하지 않을 만큼 쳐주고, 남을 자원이 많을수록 더 쳐준다
-    const spend = 2.5 * (1 + 2 * Math.min(1.5, cardPressure(game, side)))
+    const spend = 2.5 * (1 + 2 * Math.min(1.5, cardPressure(game, side))) * aiParam(side, 'spend')
     // 움직이지 못하는 유닛(부패주둥이 등)에는 이동·돌격·충격·속도 효과가 쓸모없다
     const still = immobile(unit)
     const useless = (o: ActiveOption) => still && /\b(Speed|Charge|IMPACT|Move|Run|PLACE)\b/i.test(o.summary.en + ' ' + o.ability.rule.en.split('.')[0])
@@ -807,7 +808,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const pn = partnerNeed(unit)
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
           const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1)
-          if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v })
+          if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * aiParam(unit.side, 'charge') })
         }
       if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
