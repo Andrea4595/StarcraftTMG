@@ -415,8 +415,8 @@ function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed:
     return rank * 1000 + Math.max(0, e) * 10 + centerDist(m, newLead)
   }
   const fixedIds = new Set(fixed.map((m) => m.id))
-  for (const m of unit.models.slice(1)) {
-    if (fixedIds.has(m.id)) continue
+  for (const m of unit.models) {
+    if (m.id === newLead.id || fixedIds.has(m.id)) continue
     // 이미 놓은 모형에 붙는 자리도 후보에 넣는다 (지원열을 만들 수 있게)
     const all = [...candidates, ...placed.flatMap((p) => contactSpots(p, unit.base, 24))]
     // 대열 정비는 지금 자리에 그대로 두는 것도 (대형 안이면) 고를 수 있다
