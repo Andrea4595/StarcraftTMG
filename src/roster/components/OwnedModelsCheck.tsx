@@ -11,6 +11,7 @@ import {
 import { useOwnedModels } from '../ownedModelsStore'
 import { Modal } from '../../components/Modal'
 import { Stepper } from '../../components/Stepper'
+import { OwnedModelsExportModal } from './OwnedModelsLink'
 import '../ownedModels.css'
 
 /**
@@ -49,6 +50,7 @@ export function OwnedModelsCheck({ race, roster }: { race: RaceData; roster: Ros
 
 function OwnedModelsModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
   const t = useT()
+  const [exportOpen, setExportOpen] = useState(false)
   const localize = useLocalize()
   const { counts, setCount } = useOwnedModels()
   const kinds = raceModelKinds(race)
@@ -148,6 +150,12 @@ function OwnedModelsModal({ race, roster, onClose }: { race: RaceData; roster: R
           'Cards with a base unit in brackets count as that unit’s models. Counts are shared by all rosters.',
         )}
       </p>
+      <div className="owned-models-link-row">
+        <button type="button" className="btn" onClick={() => setExportOpen(true)}>
+          {t('🔗 링크로 내보내기', '🔗 Export as link')}
+        </button>
+      </div>
+      {exportOpen && <OwnedModelsExportModal onClose={() => setExportOpen(false)} />}
     </Modal>
   )
 }
