@@ -86,6 +86,19 @@ service cloud.firestore {
           && request.resource.data.e is string && request.resource.data.e.size() <= 20000
           && request.resource.data.keys().hasOnly(['i', 'by', 'e', 'at']);
       }
+      // 게임 채팅: 두 플레이어만 읽고 쓴다. 한 줄 300자, 고치기·지우기 없음
+      match /chat/{msg} {
+        allow read: if request.auth != null
+          && request.auth.uid in [simPlayers(room).A, simPlayers(room).B];
+        allow create: if request.auth != null
+          && request.auth.uid in [simPlayers(room).A, simPlayers(room).B]
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 300
+          && request.resource.data.n is int
+          && request.resource.data.at == request.time
+          && request.resource.data.keys().hasOnly(['by', 'text', 'n', 'at']);
+      }
     }
   }
 }

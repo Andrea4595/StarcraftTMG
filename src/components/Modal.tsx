@@ -14,6 +14,9 @@ const openZIndexes = new Set<number>()
  * 목록이 같이 움직이던 문제). 스크롤바가 사라지며 데스크톱 레이아웃이 옆으로 밀리지 않도록 그 폭만큼
  * 오른쪽 여백을 채운다. 모달 본문 끝에서 스크롤이 뒤로 넘어가는 것은 CSS overscroll-behavior가 막는다.
  */
+/** 모달 층이 하나라도 떠 있나 (모달이 아닌 떠 있는 창이 Esc를 모달에 양보할 때) */
+export const anyModalOpen = () => openZIndexes.size > 0
+
 function lockPageScroll() {
   const scrollbar = window.innerWidth - document.documentElement.clientWidth
   document.body.style.overflow = 'hidden'
