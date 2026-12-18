@@ -14,7 +14,7 @@ import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
-import { exposure } from './ai'
+import { exposure, prismCounter } from './ai'
 import { alive, baseDist, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
@@ -644,11 +644,16 @@ const ACTIVES: Record<string, ActiveHandler> = {
       })),
   'Mode Transformation': (g, u) => {
     const siege = hasStatus(u, 'SIEGE MODE')
-    const far = !threatNear(g, u, 12)
+    // 공성 전차는 자리를 잡으면 게임 끝까지 공성 모드로 버티며 멀리서 견제한다 (사용자 2026-12-19).
+    // 붙들렸을 때(영거리 사격: 교전 중인 적은 못 노림)만 푼다. 자원 소모 압박으로 풀지 않게 아예 선택지에서 뺀다
+    if (siege && !isEngaged(g, u)) return []
+    // 공성 무기 사거리(+6) 안에 적이 있으면 바로 자리 잡는다
+    const siegeRange = Math.max(0, ...u.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && isSiegeWeapon(a) && typeof a.stat.rng === 'number').map((a) => a.stat.rng as number))
+    const inReach = siegeRange > 0 && threatNear(g, u, siegeRange + 6)
     return [
       {
         summary: siege ? { ko: '공성 모드 해제', en: 'Leave Siege Mode' } : { ko: '공성 모드 전환 (이동·질주·돌격 불가, 크기 3)', en: 'Enter Siege Mode (no Move/Run/Charge, Size 3)' },
-        weight: siege ? (isEngaged(g, u) ? 1 : 0.1) : far || threatNear(g, u, 18) ? 1.4 : 0.3,
+        weight: siege ? 1 : inReach ? 6 : 2.5,
         apply: (g0: Game) => updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'SIEGE MODE', !siege) }),
       },
     ]
@@ -848,6 +853,8 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       // 진가는 죽어 가는 아군을 빼내고 단단한 아르타니스가 그 자리를 맡을 때 (사용자 2026-12-19):
       // 그 아군이 맞을 기대 피해 가치(노출)만큼 쳐주고, 이미 다쳤으면 더. 안전한 아군과는 거의 바꾸지 않는다
       const risk = exposure(game, f, f.models)
+      // 상성 역전: 그 자리 적들에게 덜 맞고 더 때리는 만큼
+      const counter = Math.max(0, prismCounter(game, u, f, spot))
       out.push({
         id: `${u.uid}:Phase Prism:${f.uid}`,
         unit: u.uid,
@@ -855,7 +862,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
         cost: 0,
         target: f.uid,
         summary: { ko: `${f.card.name.ko} 자리에 배치(0), ${f.card.name.ko}는 예비 병력으로`, en: `PLACE (0) at ${f.card.name.en}; it returns to Reserves` },
-        weight: 0.1 + 1.2 * risk + (f.damage > 0 && risk > 0.3 ? 0.5 : 0),
+        weight: 0.1 + 1.2 * risk + 0.8 * counter + (f.damage > 0 && risk > 0.3 ? 0.5 : 0),
         ends: true,
         apply: (g0: Game) => {
           const g1 = returnToReserves(g0, f.uid)
