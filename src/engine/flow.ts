@@ -10,29 +10,19 @@ import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyAc
 import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
 import {
   addLog,
-  advance,
-  afterDeploy,
-  applyMarkerControl,
   currentSupply,
   d6,
-  rollOff,
   finishActivation,
   getUnit,
-  nextRound,
-  pass,
   placeUnit,
-  resolveMarkers,
-  scoreRound,
-  startFirstRound,
   updateUnit,
 } from './game'
 import { alive, unitDist } from './geometry'
-import { missionActions } from './missions'
 import { removeExploded } from './protoss'
 import { aiReaction, cardPressure, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
-import { engineRng } from './rng'
-import { roundScore } from './scoring'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Side } from './types'
+import { decisionRng, engineRng } from './rng'
+import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Side } from './types'
 import { beginActivation, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
@@ -73,6 +63,8 @@ export interface FlowHooks {
   onReaction?: (game: Game, used: ReactionOption, trig: Trigger) => void
   /** 자동 상대가 고른 행동을 바꾼다 (자동 대전의 반사실 실험용: 같은 시드로 다른 선택을 강제). null이면 그대로 */
   override?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => AiPlan | null
+  /** 명령·반응 답을 고를 때마다 (선택 기록: commands.ts) */
+  onChoice?: (e: ChoiceEntry) => void
 }
 
 const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLog(g, side, l.ko, l.en)
@@ -87,8 +79,9 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
     const options = reactionOptions(g, side, trig)
     if (!options.length) continue
     h.busy?.(true)
-    const pick = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, engineRng, cardPressure(g, side))
+    const pick = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, decisionRng, cardPressure(g, side))
     h.busy?.(false)
+    h.onChoice?.({ r: reactAnswer(side, pick) })
     if (!pick) continue
     g = applyReaction(g, pick)
     used.push(pick)
@@ -388,42 +381,32 @@ export function dashTargets(g: Game, uid: string): { game: Game; targets: string
 
 /* ───────── 자동 상대의 한 활성화 ───────── */
 
-const nameOf = (g: Game, uid: string) => getUnit(g, uid).card.name
-
-/** 자리로 옮기고 토큰(화염 벽 등)을 처리 */
-function moveTo(g0: Game, side: Side, uid: string, models: Model[]): Game {
-  const before = getUnit(g0, uid)
-  const tk = triggerTokens(placeUnit(g0, uid, models), uid, before.onField ? before.models : [])
-  let x = tk.game
-  for (const l of tk.lines) x = say(x, side, l)
-  return x
-}
-
 /** 공격한 뒤 남은 무기(보조 무기)로 이어서 공격 */
-async function followUps(h: FlowHooks, g0: Game, uid: string, first: WeaponProfile): Promise<Game> {
+async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first: WeaponProfile): Promise<Game> {
   let g = g0
   const used = [first.id]
   for (let i = 0; i < 6; i++) {
     const me = g.units.find((u) => u.uid === uid)
     if (!me || !me.onField || !alive(me)) break
-    const plan = aiFollowUpAttack(g, uid, used, engineRng)
+    const plan = aiFollowUpAttack(g, uid, used, decisionRng)
     if (!plan || (plan.kind !== 'shoot' && plan.kind !== 'melee')) break
     used.push(plan.weapon.id)
-    g = await attack(h, g, uid, plan.target, plan.weapon, plan.kind === 'shoot' ? 'ranged' : 'melee')
+    g = await applyCommand(h, g, { t: 'attack', side, unit: uid, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee' })
   }
   return g
 }
 
 /**
  * 자동 상대가 한 번 활성화한다 (능력 → 행동 → 보조 무기 → 번개 질주 → 활성화 끝).
- * 패스하면 차례만 넘긴다. 끝난 뒤의 게임을 돌려준다.
+ * 고른 것은 모두 명령(commands.ts)으로 실행해 기록에 남는다. 패스하면 차례만 넘긴다.
  */
 export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promise<Game> {
   let g = game
   let focus: string | undefined
+  const exec = (x: Game, c: Cmd) => applyCommand(h, x, c)
   for (let guard = 0; guard < 12; guard++) {
     const trace: { options: AiOption[] } = { options: [] }
-    const picked = aiPlan(g, side, engineRng, focus, trace)
+    const picked = aiPlan(g, side, decisionRng, focus, trace)
     const plan = h.override?.(g, side, picked, trace.options) ?? picked
     h.onDecision?.(g, side, plan, trace.options)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
@@ -431,98 +414,50 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
       const o = x.phase === 'assault' || x.phase === 'movement' ? aiAfterAction(x, uid) : null
       if (o) {
         h.onDecision?.(x, side, { kind: 'ability', option: o }, [{ plan: { kind: 'ability', option: o }, weight: 1 }])
-        x = (await activateAbility(h, x, o, true)).game
+        x = await exec(x, abilityCmd(side, o))
       }
-      return endActivation(h, x, uid)
+      return exec(x, { t: 'end', side, unit: uid })
     }
     switch (plan.kind) {
-      case 'pass': {
-        const x = advance(pass(g, side))
-        h.onGame?.(x)
-        return x
-      }
+      case 'pass':
+        return exec(g, { t: 'pass', side })
       case 'ability': {
-        const r = await activateAbility(h, g, plan.option, true)
-        g = r.game
+        g = await exec(g, abilityCmd(side, plan.option))
         // 배치(도약 공격 등)는 다음 행동과 한 번에 그려지지 않게 한 박자 쉰다
         if (plan.option.place) await h.beat?.()
         if (plan.option.ends) return done(g, plan.option.unit)
         focus = plan.option.unit
         continue
       }
-      case 'deploy': {
-        const route = plan.route ?? { kind: 'edge' as const }
-        const nm = nameOf(g, plan.unit)
-        const via = route.kind === 'gate' ? nameOf(g, route.via) : null
-        const x = addLog(
-          moveTo(g, side, plan.unit, plan.models),
-          side,
-          `${nm.ko} 전개${route.kind === 'ambush' ? ' (잠복 기습)' : via ? ` (${via.ko}에서)` : route.kind === 'flank' ? ' (옆 경계)' : ''}`,
-          `${nm.en} deploys${route.kind === 'ambush' ? ' (Burrow Ambush)' : via ? ` (from ${via.en})` : route.kind === 'flank' ? ' (flank)' : ''}`,
-        )
-        return done(afterDeploy(x, plan.unit, route), plan.unit)
-      }
-      case 'move': {
-        const nm = nameOf(g, plan.unit)
-        const run = g.phase === 'assault'
-        const x = addLog(moveTo(g, side, plan.unit, plan.models), side, `${nm.ko} ${run ? '질주' : '이동'}`, `${nm.en} ${run ? 'runs' : 'moves'}`)
-        h.onGame?.(x)
-        return done(await afterMove(h, x, plan.unit), plan.unit)
-      }
-      case 'mission': {
-        const a = missionActions(g, getUnit(g, plan.unit)).find((m) => m.id === plan.action)
-        return done(a ? a.apply(g) : g, plan.unit)
-      }
-      case 'hold': {
-        const nm = nameOf(g, plan.unit)
-        return done(addLog(g, side, `${nm.ko} 위치 사수`, `${nm.en} holds`), plan.unit)
-      }
+      case 'deploy':
+        return done(await exec(g, { t: 'deploy', side, unit: plan.unit, models: plan.models, route: plan.route ?? { kind: 'edge' } }), plan.unit)
+      case 'move':
+        return done(await exec(g, { t: 'move', side, unit: plan.unit, models: plan.models, how: g.phase === 'assault' ? 'run' : 'move' }), plan.unit)
+      case 'mission':
+        return done(await exec(g, { t: 'mission', side, unit: plan.unit, action: plan.action }), plan.unit)
+      case 'hold':
+        return done(await exec(g, { t: 'hold', side, unit: plan.unit }), plan.unit)
       case 'shoot':
       case 'melee': {
-        g = await attack(h, g, plan.unit, plan.target, plan.weapon, plan.kind === 'shoot' ? 'ranged' : 'melee')
-        g = await followUps(h, g, plan.unit, plan.weapon)
+        g = await exec(g, { t: 'attack', side, unit: plan.unit, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee' })
+        g = await followUps(h, g, side, plan.unit, plan.weapon)
         return done(g, plan.unit)
       }
       case 'charge': {
-        g = (await charge(h, g, plan.unit, plan.target)).game
+        g = await exec(g, { t: 'charge', side, unit: plan.unit, target: plan.target })
         // 번개 질주: 가장 가까운 다른 적에게 두 번째 돌격
-        const dash = dashTargets(g, plan.unit)
-        if (dash.targets.length) {
-          const me = getUnit(dash.game, plan.unit)
-          const tgt = [...dash.targets].map((t) => getUnit(dash.game, t)).sort((a, b) => unitDist(me, a) - unitDist(me, b))[0]
-          g = (await charge(h, dash.game, plan.unit, tgt.uid)).game
+        const dash = pendingDash(g, plan.unit)
+        if (dash.length) {
+          const me = getUnit(g, plan.unit)
+          const tgt = dash.map((t) => getUnit(g, t)).sort((a, b) => unitDist(me, a) - unitDist(me, b))[0]
+          g = await exec(g, { t: 'charge', side, unit: plan.unit, target: tgt.uid })
         }
         return done(g, plan.unit)
       }
     }
   }
   // 능력만 계속 고르는 일을 막는다
-  return focus ? endActivation(h, g, focus) : advance(pass(g, side))
-}
-
-/* ───────── 굴림 대결과 득점 ───────── */
-
-/** 첫 라운드 굴림 대결 (3.2, 2D6): 이긴 쪽이 선공 마커를 줄 쪽을 정한다 */
-export function autoRolloff(g: Game, goFirst?: (winner: Side) => Side): Game {
-  const { a, b, winner } = rollOff(engineRng)
-  const first = goFirst ? goFirst(winner) : winner
-  const x = addLog(g, winner, `굴림 대결 승리 (${a} : ${b}), ${g.config.players[first].name}부터 활성화`, `Wins the roll-off (${a}:${b}); ${g.config.players[first].name} activates first`)
-  return startFirstRound(x, winner, first)
-}
-
-/** 점령 결정 → 승점 → 정리 및 갱신 → 다음 라운드 (8.9) */
-export function autoScoreRound(g: Game): Game {
-  let next = applyMarkerControl(g, resolveMarkers(g))
-  const score = roundScore(next)
-  next = addLog(scoreRound(next, score.total, score.lines), null, `${g.round}라운드 승점 +${score.total.A} : +${score.total.B}`, `Round ${g.round} VPs +${score.total.A} : +${score.total.B}`)
-  if (next.phase === 'gameOver') return next
-  const r = nextRound(next, engineRng)
-  return addLog(
-    r.game,
-    r.game.firstPlayer,
-    r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
-    r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
-  )
+  return focus ? exec(g, { t: 'end', side, unit: focus }) : exec(g, { t: 'pass', side })
 }
 
 const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
@@ -535,15 +470,21 @@ export async function roundStart(h: FlowHooks, g: Game): Promise<Game> {
   return (await gate(h, { ...g, roundAsked: g.round }, { kind: 'roundStart' })).game
 }
 
-/** AI 대 AI로 한 판을 끝까지 (브라우저 없이). 단계 수 상한으로 멈춤을 막는다 */
+/**
+ * AI 대 AI로 한 판을 끝까지 (브라우저 없이). 단계 수 상한으로 멈춤을 막는다.
+ * 굴림 대결·득점·다음 라운드도 명령으로 실행하니, h.onChoice로 모으면 판 전체의 선택 기록이 된다
+ */
 export async function playGame(h: FlowHooks, g0: Game, maxSteps = 4000): Promise<Game> {
   let g = g0
   for (let i = 0; i < maxSteps && g.phase !== 'gameOver'; i++) {
-    if (g.phase === 'rolloff') g = autoRolloff(g)
-    else if (needsRoundStart(g)) g = await roundStart(h, g)
-    else if (ACTIVE.includes(g.phase)) g = g.passed.includes(g.turn) ? advance(g) : await aiActivation(h, g, g.turn)
-    else if (g.phase === 'control' || g.phase === 'vp') g = autoScoreRound(g)
-    else break
+    if (g.phase === 'rolloff') g = await applyCommand(h, g, g.rolled ? { t: 'first', side: g.rolled.winner, goFirst: g.rolled.winner } : { t: 'rollOff' })
+    else if (needsRoundStart(g)) g = await applyCommand(h, g, { t: 'roundStart' })
+    else if (ACTIVE.includes(g.phase)) g = g.passed.includes(g.turn) ? await applyCommand(h, g, { t: 'pass', side: g.turn }) : await aiActivation(h, g, g.turn)
+    else if (g.phase === 'control') g = await applyCommand(h, g, { t: 'control' })
+    else if (g.phase === 'vp') {
+      g = await applyCommand(h, g, { t: 'score' })
+      if (g.phase !== 'gameOver') g = await applyCommand(h, g, { t: 'nextRound' })
+    } else break
     h.onGame?.(g)
   }
   return g

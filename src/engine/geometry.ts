@@ -244,9 +244,13 @@ function candidateSets(unit: Unit, lead: Model): Model[][] {
 }
 
 /** placed 뒤에 남은 모형을 accept를 통과하는 가까운 자리부터 채운다 (넉넉한 간격 먼저, 모자라면 놓은 만큼만) */
-function packRest(unit: Unit, placed: Model[], accept: (m: Model, chosen: Model[]) => boolean): Model[] {
+function packRest(unit: Unit, placed: Model[], accept: (m: Model, chosen: Model[]) => boolean, toward?: { x: number; y: number }): Model[] {
   const lead = placed[0]
-  const sets = candidateSets(unit, lead)
+  const sets0 = candidateSets(unit, lead)
+  // toward를 주면 그쪽에 가까운 자리부터 (멀리 누른 쪽으로 최대한 나가게)
+  const sets = toward
+    ? sets0.map((spots) => [...spots].sort((p, q) => Math.hypot(p.x - toward.x, p.y - toward.y) - Math.hypot(q.x - toward.x, q.y - toward.y) || centerDist(p, lead) - centerDist(q, lead)))
+    : sets0
   const passes = isRound(unit.base) ? sets.map((spots) => ({ spots, pad: 0 })) : [0.15, 0].map((pad) => ({ spots: sets[0], pad }))
   let best = placed
   for (const { spots, pad } of passes) {
@@ -580,7 +584,7 @@ export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: 
 }
 
 /** 남은 모형을 대표 모형 가까운 적법한 자리부터 채운다. 자리가 모자라면 놓은 만큼만 돌려준다 */
-export function autoPlaceRest(game: Game, unit: Unit, placed: Model[]): Model[] {
+export function autoPlaceRest(game: Game, unit: Unit, placed: Model[], toward?: { x: number; y: number }): Model[] {
   if (!placed[0]) return placed
-  return packRest(unit, placed, (m, chosen) => checkModelSpot(game, unit, chosen, m, placed[0]).ok)
+  return packRest(unit, placed, (m, chosen) => checkModelSpot(game, unit, chosen, m, placed[0]).ok, toward)
 }
