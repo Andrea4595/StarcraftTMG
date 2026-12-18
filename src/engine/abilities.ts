@@ -12,7 +12,7 @@ import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
 import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
-import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
+import { autoPlaceRest, baseRadius, checkPlacement, displaceable, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
 import { exposure, prismCounter } from './ai'
 import { alive, baseDist, CONTACT, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
@@ -22,7 +22,7 @@ import { parseTarget } from '../roster/combatCalc'
 import { engineRng } from './rng'
 import { fireWallSpot } from './barrierAi'
 import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
-import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
+import type { Game, Model, Side, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
@@ -1130,13 +1130,6 @@ export function fireWallDist(m: Model, base: Base, t: { x: number; y: number; ro
     for (let k = 0; k <= n; k++) d = Math.min(d, sdPoint(p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n, m, base))
   }
   return d
-}
-
-/** 위치 변환(DISPLACEMENT)을 가진 토큰: 어둠의 떼, 담즙 폭탄, 궤멸충 땅굴, (카드가 주면) 점막 종양 */
-function displaceable(g: Game, t: Token): boolean {
-  if (t.kind === 'darkSwarm' || t.kind === 'bileBomb' || t.kind === 'ravagerBurrow') return true
-  if (t.kind !== 'creepTumor') return false
-  return (g.cards?.[t.side] ?? []).some((c) => c.card.cardAbilities.some((a) => /Creep Tumor tokens have[^.]*DISPLACEMENT/.test(JSON.stringify(a))))
 }
 
 /**

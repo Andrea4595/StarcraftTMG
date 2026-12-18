@@ -4,7 +4,7 @@ import { voidPrisonSlow } from './protoss'
 import { cardSpeedBonus } from './cards'
 import { alongRoute, engageable, linkTerrainClear, overlapsTerrain, pathClear, routeLength, standOn } from './terrain'
 import type { UnitCard } from '../types'
-import type { Game, Model, PlacementCheck, Side, Unit } from './types'
+import type { Game, Model, PlacementCheck, Side, Token, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, innerR, isRound, maxTravel, rimPoint, type Base } from './shape'
 import { chargeLead, chargePoses, chargeTargets, type ChargeTarget } from './charge'
 import { tokenEdgeDist } from './tokenShape'
@@ -309,12 +309,20 @@ export function onBoard(game: Game, m: Model, base: Base) {
  */
 /** 물체가 아닌 진영 표시 마커로 놓는 것 (모형이 그 위에 서도 된다) */
 const MARKER_TOKENS = new Set(['scan', 'dropPoint', 'shuttle'])
+/** 위치 변환(DISPLACEMENT)을 가진 토큰: 어둠의 떼, 담즙 폭탄, 궤멸충 땅굴, (카드가 주면) 점막 종양 */
+export function displaceable(g: Game, t: Token): boolean {
+  if (t.kind === 'darkSwarm' || t.kind === 'bileBomb' || t.kind === 'ravagerBurrow') return true
+  if (t.kind !== 'creepTumor') return false
+  return (g.cards?.[t.side] ?? []).some((c) => c.card.cardAbilities.some((a) => /Creep Tumor tokens have[^.]*DISPLACEMENT/.test(JSON.stringify(a))))
+}
+
 export function checkPlacement(game: Game, unit: Unit, models: Model[], allowEngage: Unit[] = []): PlacementCheck {
   for (const m of models) if (!onBoard(game, m, unit.base)) return { ok: false, ko: '모형이 판 밖으로 나가요.', en: 'A model would be off the table.' }
   if (!inCoherency(unit, models)) return { ok: false, ko: '대형을 유지할 수 없어요.', en: 'Coherency would break.' }
   if (models.some((m) => overlapsTerrain(game, unit, m))) return { ok: false, ko: '지형 위에는 놓을 수 없어요 (크기 0·1 지형, 지나갈 수 없는 지형, 지붕 가장자리).', en: 'Cannot be set on that terrain (Size 0-1, impassable, or a roof edge).' }
   // 토큰은 크기 0 지형: 지나갈 수 있지만 겹친 채 끝날 수 없다 (7.3.1). 진영 표시 마커(스캔·표지)는 물체가 아니다 (7.3.2)
-  if (!isFlying(unit) && models.some((m) => (game.tokens ?? []).some((t) => !MARKER_TOKENS.has(t.kind) && tokenEdgeDist(t, m) < innerR(unit.base) - CONTACT)))
+  // 위치 변환(DISPLACEMENT) 토큰은 대표 모형이 겹친 채 끝내도 된다 (그 뒤 토큰을 대표 모형 옆으로 옮긴다)
+  if (!isFlying(unit) && models.some((m, i) => (game.tokens ?? []).some((t) => !MARKER_TOKENS.has(t.kind) && !(i === 0 && displaceable(game, t)) && tokenEdgeDist(t, m) < innerR(unit.base) - CONTACT)))
     return { ok: false, ko: '토큰과 겹친 채 끝낼 수 없어요 (7.3.1).', en: 'Cannot end overlapping a token (7.3.1).' }
   if (!coherencyLinked(game, unit, models)) return { ok: false, ko: '대형 연결선이 지형이나 다른 유닛 모형에 막혀요 (4.4).', en: 'A Coherency Link would pass through terrain or another unit (4.4).' }
   for (let i = 0; i < models.length; i++)
