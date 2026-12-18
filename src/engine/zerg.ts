@@ -10,7 +10,7 @@ import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
 import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, updateUnit, weaponsFor } from './game'
 import { markerLive } from './missions'
-import { blocksMove, edgeDist, polyDist, standOn, terrainOf } from './terrain'
+import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
 import { resolveHits, applyDirectDamage, maxRange } from './attack'
 import { coverage } from './template'
@@ -618,7 +618,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     const out: ReturnType<ActiveHandler> = []
     for (const e of enemies(g, u)) {
       // 템플릿이 통째로 10″ 안: 중심이 10 − 2.5″ 안
-      const centre = e.models.find((m) => tokenDist(u, m) + TOKEN_R <= 7.5 + 1e-6)
+      // 이 유닛의 시야 안 (11장 Plague: Line of Sight of this Unit)
+      const centre = e.models.find((m) => tokenDist(u, m) + TOKEN_R <= 7.5 + 1e-6 && u.models.some((a) => modelSees(g, u, a, e, m, sizeOf)))
       if (!centre) continue
       const shape = { kind: 'BT' as const, x: centre.x, y: centre.y }
       const cover = coverage(g, shape, false)
