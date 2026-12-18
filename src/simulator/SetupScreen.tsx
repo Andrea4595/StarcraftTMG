@@ -323,16 +323,6 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const canStart = !!value.rosters?.A && !!value.rosters?.B && value.units.some((u) => u.side === 'A') && value.units.some((u) => u.side === 'B')
   return (
     <div className="sim-setup">
-      <div className="sim-quick">
-        <button
-          type="button"
-          className="btn sim-quick-btn"
-          title={t('연습용 테란 로스터로 AI 저그와 바로 한 판', 'Play a practice Terran roster against the AI Zerg')}
-          onClick={() => onStart(quickSetup(value, 'terran'))}
-        >
-          {t('튜토리얼', 'Tutorial')}
-        </button>
-      </div>
       <div className="sim-setup-sides">
         {side('B')}
         {side('A')}
