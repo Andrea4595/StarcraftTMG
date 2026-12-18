@@ -15,7 +15,7 @@ on:
         default: '16'
 
 permissions:
-  contents: read
+  contents: write # 결과 요약만 ai-nightly-results 브랜치에 쌓는다 (main은 건드리지 않음)
 
 concurrency:
   group: ai-nightly
@@ -45,6 +45,21 @@ jobs:
           if [ -f scripts/bench/baseline-v1.json ]; then COMPARE="--compare scripts/bench/baseline-v1.json"; fi
           npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v1.json --cand out/tune/best.json --jobs "$(nproc)" $COMPARE --out out/bench
           cat out/bench/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save summary to ai-nightly-results branch
+        if: always()
+        run: |
+          DIR="runs/$(date -u +%Y-%m-%d)-${{ github.run_number }}"
+          mkdir -p "/tmp/res/$DIR"
+          cp out/tune/best.json out/tune/tune.jsonl out/bench/summary.json out/bench/summary.md "/tmp/res/$DIR/" 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin ai-nightly-results >/dev/null; then
+            git fetch -q origin ai-nightly-results && git checkout -q -B res FETCH_HEAD
+          else
+            git checkout -q --orphan res && git rm -rq --cached . && git clean -fdq -e out
+          fi
+          mkdir -p "$DIR" && cp -r "/tmp/res/$DIR/." "$DIR/"
+          git add runs && git commit -qm "AI nightly $DIR" && git push -q origin HEAD:ai-nightly-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
