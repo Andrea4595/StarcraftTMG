@@ -21,6 +21,7 @@ import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
 import { aiReaction, cardPressure, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng } from './rng'
+import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Side } from './types'
 import { beginActivation, zergAfterAttack } from './zerg'
@@ -80,6 +81,8 @@ export interface ChargeFixAsk {
   game: Game
   unit: string
   target: string
+  /** 다중 대상 돌격이면 대상 모두 (target이 첫 대상) */
+  targets?: string[]
   distance: number
 }
 
@@ -265,13 +268,19 @@ export async function resolveRolled(h: FlowHooks, g: Game, roll: AttackRoll): Pr
 
 /* ───────── 돌격 ───────── */
 
-/** 돌격 선언 → 굴림 → 반응 → 성공하면 배치·충격까지. 성공 여부를 함께 돌려준다 */
-export async function charge(h: FlowHooks, g00: Game, uid: string, target: string): Promise<{ game: Game; success: boolean }> {
+/**
+ * 돌격 선언 → 굴림 → 반응 → 성공하면 배치·충격까지. 성공 여부를 함께 돌려준다.
+ * targets: 다중 대상 돌격 (8.7.7 1단계, 대상 모두. 첫 대상이 target)
+ */
+export async function charge(h: FlowHooks, g00: Game, uid: string, target: string, targets?: string[]): Promise<{ game: Game; success: boolean }> {
+  const ids = targets && targets.length > 1 ? targets : [target]
+  const multi = ids.length > 1 ? { targets: ids } : {}
+  target = ids[0]
   const g0 = markCreepCharge(beginActivation(g00, uid), uid)
-  const d = await gate(h, g0, { kind: 'chargeDeclared', unit: uid, target })
+  const d = await gate(h, g0, { kind: 'chargeDeclared', unit: uid, target, ...multi })
   let g = d.game
   h.onGame?.(g)
-  let roll = rollCharge(g, uid, target, engineRng)
+  let roll = rollCharge(g, uid, ids.length > 1 ? ids : target, engineRng)
   if (h.showCharge) await h.showCharge(g, roll, false)
   // 돌격 거리 주사위를 굴린 뒤의 반응 (거리 +1, 주사위 하나 더)
   const r = await gate(h, g, { kind: 'chargeRolled', roll })
@@ -293,7 +302,8 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
     if (h.showCharge) await h.showCharge(g, roll, true)
   }
   const unit = getUnit(g, uid)
-  const tu = getUnit(g, target)
+  const names = (lang: 'ko' | 'en') => ids.map((t) => getUnit(g, t).card.name[lang]).join(lang === 'ko' ? '·' : ' & ')
+  const tu = { card: { name: { ko: names('ko'), en: names('en') } } }
   if (!roll.success || !roll.models) {
     g = addLog(g, unit.side, `${unit.card.name.ko} → ${tu.card.name.ko} 돌격 실패`, `${unit.card.name.en} fails to charge ${tu.card.name.en}`)
     h.onGame?.(g)
@@ -303,7 +313,7 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   g = addLog(placeUnit(g, uid, roll.models), unit.side, `${unit.card.name.ko} → ${tu.card.name.ko} 돌격 성공`, `${unit.card.name.en} charges ${tu.card.name.en}`)
   if (h.placeCharge) {
     h.onGame?.(g)
-    const fixed = await h.placeCharge(unit.side, { before, game: g, unit: uid, target, distance: roll.distance })
+    const fixed = await h.placeCharge(unit.side, { before, game: g, unit: uid, target, ...multi, distance: roll.distance })
     // 고치지 않아도 한 줄 남긴다: 친구와 대전에서 상대 기기가 이 답을 기다릴 수 있게
     h.onChoice?.({ p: { side: unit.side, models: fixed } })
     if (fixed) {
@@ -317,7 +327,7 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   h.onGame?.(g)
   await h.afterChargeMove?.(g)
   // 돌격 성공 직후의 반응 (테란 돌격: 충격(1) 4+)
-  const c = await gate(h, g, { kind: 'chargeDone', unit: uid, target })
+  const c = await gate(h, g, { kind: 'chargeDone', unit: uid, target, ...multi })
   g = c.game
   // 폭발 돌격 (갑충탄): 돌격 대상에게 근접 공격한 뒤 사라진다
   const exw = hasAbility(unit, 'Explosive Charge') ? unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E') : undefined
@@ -328,13 +338,53 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   }
   // 번개 질주의 두 번째 돌격은 충격을 다시 하지 않는다
   const impacts = tk.noImpact || hasFlag(unit, 'dashing') || !getUnit(g, uid).onField ? [] : [impactOf(unit), ...c.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
-  for (const imp of impacts) {
-    const me = getUnit(g, uid)
-    const foe = g.units.find((u) => u.uid === target)
-    if (!me.onField || !alive(me) || !foe || !foe.onField || !alive(foe)) break
-    g = await resolveRolled(h, g, rollImpact(g, uid, target, imp, engineRng))
+  if (ids.length === 1) {
+    for (const imp of impacts) {
+      const me = getUnit(g, uid)
+      const foe = g.units.find((u) => u.uid === target)
+      if (!me.onField || !alive(me) || !foe || !foe.onField || !alive(foe)) break
+      g = await resolveRolled(h, g, rollImpact(g, uid, target, imp, engineRng))
+    }
+    return { game: g, success: true }
   }
+  if (impacts.length) g = await splitImpacts(h, g, uid, ids, impacts)
   return { game: g, success: true }
+}
+
+/**
+ * 다중 대상 돌격의 충격 (8.7.7 예시): 여러 대상과 교전한 모형의 충격을 나눈 뒤 대상마다 굴린다.
+ * 나눌 모형이 있으면 돌격한 쪽에 묻는다 (반응 답 한 줄로 기록). 쓰지 않기를 고르면 자동으로 나눈다.
+ */
+async function splitImpacts(h: FlowHooks, g0: Game, uid: string, ids: string[], impacts: ImpactAbility[]): Promise<Game> {
+  let g = g0
+  const side = getUnit(g, uid).side
+  const live = ids.filter((t) => g.units.some((u) => u.uid === t && u.onField && alive(u)))
+  const options = impactSplitOptions(g, side, uid, live, impacts)
+  let split: ImpactSplit
+  if (options.length) {
+    const trig: Trigger = { kind: 'impactSplit', unit: uid, targets: live }
+    h.busy?.(true)
+    const pick = h.ask ? await h.ask(side, trig, options, g) : options.reduce((a, b) => (b.weight > a.weight ? b : a))
+    h.busy?.(false)
+    h.onChoice?.({ r: reactAnswer(side, pick) })
+    split = pick?.effect.impactSplit ?? bestImpactSplit(g, uid, live, impacts)
+  } else split = bestImpactSplit(g, uid, live, impacts)
+  const parts = live.filter((t) => (split[t] ?? 0) > 0)
+  if (parts.length > 1) {
+    const me = getUnit(g, uid)
+    const line = (lang: 'ko' | 'en') => parts.map((t) => `${getUnit(g, t).card.name[lang]} ${split[t]}`).join(', ')
+    g = addLog(g, side, `${me.card.name.ko} 충격 나누기: ${line('ko')}`, `${me.card.name.en} splits IMPACT: ${line('en')}`)
+    h.onGame?.(g)
+  }
+  for (const imp of impacts)
+    for (const [k, t] of parts.entries()) {
+      const me = getUnit(g, uid)
+      const foe = g.units.find((u) => u.uid === t)
+      if (!me.onField || !alive(me)) return g
+      if (!foe || !foe.onField || !alive(foe)) continue
+      g = await resolveRolled(h, g, rollImpact(g, uid, t, imp, engineRng, { impactSplit: { models: split[t], noFlat: k > 0 } }))
+    }
+  return g
 }
 
 /* ───────── 활성 능력 ───────── */
@@ -476,7 +526,7 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promis
         return done(g, plan.unit)
       }
       case 'charge': {
-        g = await exec(g, { t: 'charge', side, unit: plan.unit, target: plan.target })
+        g = await exec(g, { t: 'charge', side, unit: plan.unit, target: plan.target, ...(plan.targets ? { targets: plan.targets } : {}) })
         // 번개 질주: 가장 가까운 다른 적에게 두 번째 돌격
         const dash = pendingDash(g, plan.unit)
         if (dash.length) {
