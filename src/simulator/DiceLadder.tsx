@@ -143,18 +143,25 @@ export function DiceLadder({ data, upTo, prev, animate = true }: { data: LadderD
         const from = ci * per
         const to = Math.min(n, from + per)
         return (
-          <div key={ci} className="sim-ladder-block" style={{ ['--cols' as string]: to - from }}>
+          <div key={ci} className="sim-ladder-block" style={{ ['--cols' as string]: to - from + (data.surge ? 1 : 0) }}>
             {rows.map((r) => (
               <div key={r.step} className={`sim-ladder-row${r.evade ? ' is-evade' : ''}${r.step === 'damage' ? ' is-dmg' : ''}`}>
                 <span className="sim-ladder-label">
                   {r.label}
-                  {r.step === 'hit' && ci === 0 && data.surge && (
-                    <span className={`sim-die sim-die-surge sim-ladder-surge${surgeRolling ? ' is-rolling' : ''}${upTo !== 'hit' && !data.surge.applies ? ' is-miss' : ''}`}>
-                      <DieFace value={surgeRolling ? ((tick * 5) % 3) + 1 : Math.min(6, Math.max(1, data.surge.value))} />
+                </span>
+                <span className="sim-ladder-cells">
+                  {/* 상성 주사위: 명중 줄 맨 왼쪽 칸. 다른 줄은 그 칸을 비워 열을 맞춘다 */}
+                  {data.surge && (
+                    <span className="sim-ladder-cell">
+                      {r.step === 'hit' && ci === 0 && (
+                        <span className={`sim-die sim-die-surge${surgeRolling ? ' is-rolling' : ''}${upTo !== 'hit' && !data.surge.applies ? ' is-miss' : ''}`}>
+                          <DieFace value={surgeRolling ? ((tick * 5) % 3) + 1 : Math.min(6, Math.max(1, data.surge.value))} />
+                        </span>
+                      )}
                     </span>
                   )}
+                  {r.cells.slice(from, to).map((c, i) => cellEl(r, c, from + i))}
                 </span>
-                <span className="sim-ladder-cells">{r.cells.slice(from, to).map((c, i) => cellEl(r, c, from + i))}</span>
                 {r.evade && ci === chunks - 1 && data.evade?.why && <span className="sim-ladder-why">{t(`회피하는 이유: ${data.evade.why.ko}`, `Evade: ${data.evade.why.en}`)}</span>}
               </div>
             ))}
