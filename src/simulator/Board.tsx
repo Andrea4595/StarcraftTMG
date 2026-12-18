@@ -13,6 +13,8 @@ export type BoardHighlight =
   | { kind: 'deploy'; side: Side; depth: number }
   | { kind: 'move'; unit: Unit; radius: number }
   | { kind: 'range'; unit: Unit; range: number }
+  /** 이 유닛들 베이스에서 pad만큼 넓힌 영역 (소환 자리 범위): 사거리처럼 한 덩어리로, 글자 하나 */
+  | { kind: 'near'; units: Unit[]; pad: number; label: string }
   | { kind: 'cohesion'; lead: Model; base: Base; dist: number; label: string }
   /** 이 지형 하나를 강조 (잔해 부수기 버튼에 마우스를 올렸을 때) */
   | { kind: 'terrain'; id: string }
@@ -417,6 +419,15 @@ export function Board({
   /** 판 좌표(인치)로 그리는 층. 뒤집으면 이 층만 돌린다 */
   const rootRef = useRef<SVGGElement>(null)
   const { w, h } = game.config.board
+  /* 사거리(무기) · 소환 자리 범위: 모형마다 넓힌 베이스를 합친 한 덩어리 */
+  const area = (() => {
+    if (highlight?.kind === 'range') return { near: false, pad: highlight.range, shapes: highlight.unit.models.map((m) => ({ m, base: highlight.unit.base })), label: '', top: null }
+    if (highlight?.kind !== 'near') return null
+    const shapes = highlight.units.flatMap((u) => u.models.map((m) => ({ m, base: u.base })))
+    const s0 = shapes.reduce((a, b) => (b.m.y - Math.max(b.base.a, b.base.b) < a.m.y - Math.max(a.base.a, a.base.b) ? b : a), shapes[0])
+    const top = s0 ? { x: s0.m.x, y: s0.m.y - Math.max(s0.base.a, s0.base.b) - highlight.pad } : null
+    return { near: true, pad: highlight.pad, shapes, label: highlight.label, top }
+  })()
   const trays = { A: trayModels(game, 'A'), B: trayModels(game, 'B') }
   // 전개 고스트: 이번에 새로 나타난 모형끼리 줄지어 들어오게 (먼저 놓은 고스트는 그대로)
   const ghostSeen = useRef<{ uid: string; ids: Set<number> }>({ uid: '', ids: new Set() })
@@ -789,27 +800,32 @@ export function Board({
         </g>
       )}
       {/* 사거리: 모형마다 그린 원을 합친 한 덩어리 (옅은 면 + 바깥 테두리만), 판 밖은 자른다 (UI/UX 평가 2026-12-18) */}
-      {highlight?.kind === 'range' && (
-        <g className="sim-range" pointerEvents="none" clipPath="url(#sim-range-clip)">
+      {area && (
+        <g className={`sim-range ${area.near ? 'sim-near' : ''}`} pointerEvents="none" clipPath="url(#sim-range-clip)">
           <clipPath id="sim-range-clip">
             <rect x={0} y={0} width={w} height={h} />
           </clipPath>
           <g className="sim-range-fill">
-            {highlight.unit.models.map((m) => (
-              <BaseShape key={m.id} m={m} base={highlight.unit.base} pad={highlight.range} />
+            {area.shapes.map((s, i) => (
+              <BaseShape key={i} m={s.m} base={s.base} pad={area.pad} />
             ))}
           </g>
           <mask id="sim-range-m">
-            <rect x={-PAD - highlight.range} y={-PAD - highlight.range} width={w + (PAD + highlight.range) * 2} height={h + (PAD + highlight.range) * 2} fill="white" />
-            {highlight.unit.models.map((m) => (
-              <BaseShape key={m.id} m={m} base={highlight.unit.base} pad={highlight.range} fill="black" />
+            <rect x={-PAD - area.pad} y={-PAD - area.pad} width={w + (PAD + area.pad) * 2} height={h + (PAD + area.pad) * 2} fill="white" />
+            {area.shapes.map((s, i) => (
+              <BaseShape key={i} m={s.m} base={s.base} pad={area.pad} fill="black" />
             ))}
           </mask>
           <g mask="url(#sim-range-m)">
-            {highlight.unit.models.map((m) => (
-              <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />
+            {area.shapes.map((s, i) => (
+              <BaseShape key={i} className="sim-range-ring" m={s.m} base={s.base} pad={area.pad} />
             ))}
           </g>
+          {area.label && area.top && (
+            <text className="sim-hl-text" x={area.top.x} y={Math.max(0.8, area.top.y - 0.2)} textAnchor="middle">
+              {area.label}
+            </text>
+          )}
         </g>
       )}
 

@@ -4239,3 +4239,13 @@ button.sim-settings-item.sim-settings-link:hover {
     --sim-tag: #94a3b8;
   }
 }
+
+/* 소환 자리 범위 (홀로그램 분신 등): 놓을 수 있는 곳이라 초록 */
+.sim-near .sim-range-ring {
+  stroke: var(--sim-ok);
+  stroke-dasharray: 0.35 0.2;
+}
+.sim-near .sim-range-fill {
+  fill: var(--sim-ok);
+  opacity: 0.1;
+}

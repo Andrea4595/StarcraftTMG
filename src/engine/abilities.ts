@@ -391,6 +391,48 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   return null
 }
 
+/** 고른 자리가 맞지 않으면 그 근처에서 놓을 수 있는 가장 가까운 자리 (범위 밖이면 범위 끝으로 당긴다). 없으면 null */
+export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): { x: number; y: number } | null {
+  const fits = (q: { x: number; y: number }) => !pickProblem(g, side, pk, q) && pk.apply(g, q) !== g
+  if (!pickProblem(g, side, pk, p) && fits(p)) return p
+  const card = pk.cardId ? cardById(pk.cardId) : undefined
+  const b = card ? baseOf(card) : { a: pk.token!.r, b: pk.token!.r }
+  const r = Math.max(b.a, b.b)
+  // 1) 범위 밖이면 가장 가까운 기준 모형 쪽으로 범위 끝까지 당긴다
+  let c = p
+  if (pk.near) {
+    let best: { d: number; q: { x: number; y: number } } | null = null
+    for (const uid of pk.near.units) {
+      const u = g.units.find((x) => x.uid === uid)
+      if (!u?.onField) continue
+      const ur = Math.max(u.base.a, u.base.b)
+      for (const n of u.models) {
+        const d = Math.hypot(p.x - n.x, p.y - n.y)
+        const reach = ur + r + pk.near.within - 0.02
+        const q = d <= reach ? p : { x: n.x + ((p.x - n.x) * reach) / d, y: n.y + ((p.y - n.y) * reach) / d }
+        const moved = Math.hypot(q.x - p.x, q.y - p.y)
+        if (!best || moved < best.d) best = { d: moved, q }
+      }
+    }
+    if (best) c = best.q
+  }
+  const { w, h } = g.config.board
+  c = { x: Math.min(w - b.a - 0.01, Math.max(b.a + 0.01, c.x)), y: Math.min(h - b.b - 0.01, Math.max(b.b + 0.01, c.y)) }
+  if (fits(c)) return c
+  // 2) 그래도 안 되면 (적·지형·다른 모형) 당긴 자리 둘레를 넓혀 가며 누른 곳에 가장 가까운 빈자리
+  const tries: { x: number; y: number; d: number }[] = []
+  for (let rad = 0.25; rad <= 4; rad += 0.25) {
+    const n = Math.max(8, Math.round((2 * Math.PI * rad) / 0.25))
+    for (let i = 0; i < n; i++) {
+      const q = { x: c.x + rad * Math.cos((2 * Math.PI * i) / n), y: c.y + rad * Math.sin((2 * Math.PI * i) / n) }
+      if (!pickProblem(g, side, pk, q)) tries.push({ ...q, d: Math.hypot(q.x - p.x, q.y - p.y) })
+    }
+  }
+  tries.sort((a, z) => a.d - z.d)
+  for (const q of tries.slice(0, 40)) if (pk.apply(g, q) !== g) return { x: q.x, y: q.y }
+  return null
+}
+
 export interface ActiveOption {
   id: string
   unit: string
