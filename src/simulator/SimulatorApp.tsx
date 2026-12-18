@@ -1026,6 +1026,8 @@ export function SimulatorApp() {
   }
 
   const startGame = (quick?: SetupState) => {
+    // 튜토리얼에서 바로 넘어와도 이전 판의 흔적('방금'·쓰러진 모형 X)은 지운다
+    clearTrail()
     const chosen = quick ?? setup
     // '무작위'로 둔 판·임무·지형 테마는 지금 정한다. 기록에는 정해진 값이 들어가 다시 돌려도 같은 판이 나온다
     const { setup: s, picks } = resolveRandom(chosen)
