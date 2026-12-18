@@ -73,9 +73,20 @@ export class Recorder {
   private lastRound = 0
   status: 'idle' | 'saving' | 'saved' | 'signedOut' | 'error' = 'idle'
   onStatus?: (s: Recorder['status']) => void
+  /** 처음 상태 (리플레이·텍스트 기록: 여기서부터 선택 기록을 다시 돌린다). 올리지는 않는다 */
+  readonly start: Game
+  /** 업그레이드 이름 (유닛 uid → 이름) */
+  readonly upgrades: Record<string, { ko: string; en: string }[]>
 
   constructor(setup: SetupState, game: Game, seed?: number) {
     const now = new Date()
+    this.start = game
+    this.upgrades = {}
+    // newGame은 setup.units 순서대로 유닛을 만든다
+    setup.units.forEach((u, k) => {
+      const g = game.units[k]
+      if (g && g.card.id === u.card.id && u.upgrades?.length) this.upgrades[g.uid] = u.upgrades.map((x) => x.ability.name)
+    })
     this.rec = {
       version: 1,
       id: Math.random().toString(36).slice(2, 10),

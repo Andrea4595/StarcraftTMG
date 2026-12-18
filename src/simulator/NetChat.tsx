@@ -30,7 +30,10 @@ export function NetChat({
   moveCount,
   sideName,
   style,
+  onMessages,
 }: {
+  /** 받은 말 전체 (리플레이·텍스트 기록에 끼운다) */
+  onMessages?: (msgs: ChatMsg[]) => void
   /** 진영 색 (--sim-A·--sim-B). 주사위 창 위에도 뜨게 body에 따로 그린다 */
   style?: CSSProperties
   room: string
@@ -60,6 +63,7 @@ export function NetChat({
   const prevLen = useRef<number | null>(null)
 
   useEffect(() => watchChat(room, players, setMsgs, (e) => console.warn('chat listen failed', e)), [room, players])
+  useEffect(() => onMessages?.(msgs), [msgs, onMessages])
 
   // 새 말: 창이 닫혀 있으면 단추 옆에 잠깐 보여 준다 (처음 불러온 지난 말은 빼고)
   useEffect(() => {

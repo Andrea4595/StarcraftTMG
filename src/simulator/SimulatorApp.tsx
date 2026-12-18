@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Columns3, Compass, Lightbulb, MessageSquareWarning, Settings } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipText } from './tip'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
@@ -126,6 +126,9 @@ import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, res
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { NetChat } from './NetChat'
+import { ReplayView } from './ReplayView'
+import { buildReplay, downloadText, replayText, type Replay, type ReplayChat } from './replay'
+import type { ChatMsg } from './net'
 import { importRoster } from './rosterImport'
 import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
@@ -289,6 +292,41 @@ export function SimulatorApp() {
   }, [])
   /** 게임 기록 (서버에 JSON으로 올림) */
   const recorder = useRef<Recorder | null>(null)
+  /* ───────── 리플레이·텍스트 기록 (멀티 플레이 4단계) ───────── */
+  const chatRef = useRef<ChatMsg[]>([])
+  const onChatMessages = useCallback((m: ChatMsg[]) => {
+    chatRef.current = m
+  }, [])
+  const [replayOpen, setReplayOpen] = useState<{ replay: Replay | null } | null>(null)
+  const replayChat = (): ReplayChat[] => chatRef.current.map((c) => ({ side: c.side, text: c.text, n: c.n }))
+  /** 지금까지의 기록을 처음부터 다시 돌린다 (끝난 판이면 판 전체) */
+  const makeReplay = async (): Promise<Replay | null> => {
+    const r = recorder.current
+    const log = r?.rec.choices
+    if (!r || !log) return null
+    return buildReplay(r.start, log.seed, [...log.entries])
+  }
+  const openReplay = () => {
+    setReplayOpen({ replay: null })
+    void makeReplay().then((rp) => (rp ? setReplayOpen((o) => (o ? { replay: rp } : o)) : setReplayOpen(null)))
+  }
+  const downloadRecord = async (have?: Replay | null) => {
+    const rp = have ?? (await makeReplay())
+    const r = recorder.current
+    if (!rp || !r) return
+    const L = (x: { ko: string; en: string }) => (lang === 'en' ? x.en : x.ko)
+    const text = replayText(rp, replayChat(), {
+      lang: lang === 'en' ? 'en' : 'ko',
+      sideName,
+      rosters: r.rec.setup.rosters,
+      upgrades: Object.fromEntries(Object.entries(r.upgrades).map(([k, v]) => [k, v.map(L)])),
+      date: new Date(r.rec.startedAt),
+      seed: r.rec.choices?.seed,
+      error: rp.error,
+    })
+    const stamp = r.rec.startedAt.slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
+    downloadText(`sctmg-game-${stamp}.txt`, text)
+  }
   const [recStatus, setRecStatus] = useState<Recorder['status']>('idle')
   useEffect(() => {
     if (game) recorder.current?.update(game)
@@ -1753,7 +1791,7 @@ export function SimulatorApp() {
   /* ───────── 롤오프 ───────── */
   // 친구와 대전: 판 내내 (선공 정하기부터) 오른쪽 아래 채팅
   const netChat = netRoom && (
-    <NetChat room={netRoom.id} uid={netRoom.uid} me={netRoom.me} players={netRoom.players} moveCount={() => lockRef.current?.applied ?? 0} sideName={sideName} style={themeVars} />
+    <NetChat room={netRoom.id} uid={netRoom.uid} me={netRoom.me} players={netRoom.players} moveCount={() => lockRef.current?.applied ?? 0} sideName={sideName} style={themeVars} onMessages={onChatMessages} />
   )
 
   if (g.phase === 'rolloff') {
@@ -2312,6 +2350,16 @@ export function SimulatorApp() {
             </p>
           )
         })()}
+        {recorder.current?.rec.choices && (
+          <div className="sim-replay-actions">
+            <button type="button" className="btn" onClick={openReplay}>
+              <History size={16} aria-hidden /> {t('다시 보기', 'Replay')}
+            </button>
+            <button type="button" className="btn" onClick={() => void downloadRecord()}>
+              <Download size={16} aria-hidden /> {t('기록 내려받기 (텍스트)', 'Download record (text)')}
+            </button>
+          </div>
+        )}
         <button type="button" className="btn sim-primary" onClick={() => { if (lockRef.current) leaveRoom(); setGame(null); clearSelection() }}>
           {t('새 게임', 'New game')}
         </button>
@@ -2515,6 +2563,7 @@ export function SimulatorApp() {
         left={topLeft}
         center={phaseBar}
         onTour={() => setTour(true)}
+        onReplay={recorder.current?.rec.choices ? openReplay : undefined}
         settings={
           (setup.ai.A || setup.ai.B) && (
             <AiSpeedControl
@@ -2623,6 +2672,17 @@ export function SimulatorApp() {
             </DiceOverlay>
           )}
           {roundRoll && <RoundRollOff autoMs={autoDiceMs} roll={roundRoll} names={{ A: sideName('A'), B: sideName('B') }} style={themeVars} onClose={() => setRoundRoll(null)} />}
+          {replayOpen && (
+            <ReplayView
+              replay={replayOpen.replay}
+              chat={replayChat()}
+              sideName={sideName}
+              flip={flipBoard}
+              style={themeVars}
+              onDownload={() => void downloadRecord(replayOpen.replay)}
+              onClose={() => setReplayOpen(null)}
+            />
+          )}
         </div>
         </div>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side={bottomSide} colors={sideColors} pick={rosterPick?.side === bottomSide ? rosterPick.pick : undefined} footer={rosterPick?.side === bottomSide ? rosterPick.footer : undefined} />}
@@ -2660,7 +2720,10 @@ function Header({
   center,
   settings,
   onTour,
+  onReplay,
 }: {
+  /** 다시 보기·기록 내려받기 (게임 중에만) */
+  onReplay?: () => void
   /** 화면 둘러보기 다시 보기 (게임 중에만) */
   onTour?: () => void
   lang: string
@@ -2720,6 +2783,19 @@ function Header({
                 }}
               >
                 <Compass size={16} aria-hidden /> {t('화면 둘러보기', 'Screen tour')}
+              </button>
+            )}
+            {onReplay && (
+              <button
+                type="button"
+                className="sim-settings-item sim-settings-link"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onReplay()
+                }}
+              >
+                <History size={16} aria-hidden /> {t('다시 보기 · 기록 내려받기', 'Replay · download record')}
               </button>
             )}
             <button
