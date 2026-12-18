@@ -431,7 +431,8 @@ export function SimulatorApp() {
   const roundAskedRef = useRef<string | null>(null)
   useEffect(() => {
     if (!game) roundAskedRef.current = null
-    if (!game || running || pending || gating || prompt || !needsRoundStart(game)) return
+    // 새 라운드 선공 굴림 대결 창을 닫은 뒤에 묻는다
+    if (!game || running || pending || gating || prompt || roundRoll || !needsRoundStart(game)) return
     // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
     if (roundAskedRef.current === `${game.round}`) return
     roundAskedRef.current = `${game.round}`
@@ -441,12 +442,13 @@ export function SimulatorApp() {
       return next
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt])
+  }, [game, running, pending, gating, prompt, roundRoll])
 
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
-    if (!game || running || pending || gating || prompt || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    // 새 라운드 선공 굴림 대결 창이 떠 있는 동안은 기다린다 (창 뒤에서 먼저 움직이지 않게)
+    if (!game || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
     if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
     const aiSide = game.turn
@@ -457,7 +459,7 @@ export function SimulatorApp() {
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt, setup.ai, aiSpeed, aiWait])
+  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
