@@ -234,6 +234,14 @@
   background: rgba(5, 8, 15, 0.38);
   animation: sim-lcard-fade 0.18s ease-out;
 }
+.sim-lcard-back.is-below {
+  align-items: flex-start;
+  padding-bottom: 8px;
+  background: none;
+}
+.sim-lcard-back.is-below .sim-lcard {
+  max-height: 100%;
+}
 .sim-lcard {
   width: min(440px, 100%);
   max-height: calc(100dvh - 32px);
