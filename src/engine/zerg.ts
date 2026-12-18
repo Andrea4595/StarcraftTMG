@@ -12,7 +12,7 @@ import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTier
 import { markerLive } from './missions'
 import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
-import { resolveHits, applyDirectDamage, maxRange } from './attack'
+import { damageLogged, hitsLogged, maxRange } from './attack'
 import { coverage } from './template'
 import {
   addBoost,
@@ -425,8 +425,7 @@ export function resolveBile(game: Game): Game {
       let g1 = g
       // 강력한 담즙: 적 유닛은 방어 굴림 전에 방어(1) 약화
       if (t.potent && u.side !== t.side) g1 = addMod(g1, u.uid, { stat: 'arm', x: 1, debuff: true, name: { ko: '강력한 담즙', en: 'Potent Bile' } })
-      const r = withDamageSource(t.owner, () => resolveHits(g1, u.uid, 5, 1, false))
-      g = addLog(r.game, t.side, `부식성 담즙: ${r.text.ko}`, `Corrosive Bile: ${r.text.en}`)
+      g = withDamageSource(t.owner, () => hitsLogged(g1, u.uid, 5, 1, false, { ko: '부식성 담즙', en: 'Corrosive Bile' }, t.side))
     }
   }
   return g
@@ -786,9 +785,9 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => {
           let g1 = g0
           for (const e of hit) {
-            const r = applyDirectDamage(g1, e.uid, 2)
-            g1 = setInfested(r.game, e.uid, false)
-            g1 = addLog(g1, u.side, `생체 자폭 스위치: ${e.card.name.ko} 피해 2, ${r.removed}기 제거`, `Bio-Kill Switch: ${e.card.name.en} 2 damage, ${r.removed} removed`)
+            // 피해를 모두 처리한 뒤 감염을 없앤다 (명령 안에서는 flow.ts hitsFlow가 uninfest로)
+            g1 = damageLogged(g1, e.uid, 2, { ko: '감염체 폭발', en: 'Bio-Kill Switch' }, u.side, { uninfest: true })
+            if (!g1.deferHits && getUnit(g1, e.uid).models.length) g1 = setInfested(g1, e.uid, false)
           }
           return g1
         },

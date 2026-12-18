@@ -668,10 +668,10 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
   it('광자 과충전: 자기 진입 경계가 아닌 곳으로 들어온 적에 명중 3(1)', () => {
     let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 2 }], { A: [overchargedNexus] })
     g = put(put(g, 'A-Stalker', 15, 24), 'B-Marine', 15, 10)
-    const trig = { kind: 'activationEnded', unit: 'B-Marine' } as never
-    expect(reactionOptions(g, 'A', trig).some((o) => o.ability.id === 'Photon Overcharge')).toBe(false)
+    // 활성화를 마칠 때가 아니라 들어온 즉시 (commands.ts deploy가 offEdge 전개 직후 'entered'로 묻는다)
     g = updateUnit(g, 'B-Marine', { flags: ['offEdge'] })
-    const o = reactionOptions(g, 'A', trig).find((x) => x.ability.id === 'Photon Overcharge')
+    expect(reactionOptions(g, 'A', { kind: 'activationEnded', unit: 'B-Marine' }).some((o) => o.ability.id === 'Photon Overcharge')).toBe(false)
+    const o = reactionOptions(g, 'A', { kind: 'entered', unit: 'B-Marine' }).find((x) => x.ability.id === 'Photon Overcharge')
     expect(o?.effect.hits).toEqual({ unit: 'B-Marine', n: 3, dmg: 1 })
     // 라운드 종료 시 표지로 들어온 유닛도 (들어온 즉시)
     const g2 = { ...updateUnit(g, 'B-Marine', { flags: [] }), phase: 'vp' as const }
