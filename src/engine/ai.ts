@@ -36,7 +36,7 @@ import { cardPressure } from './reactions'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { CHARGE_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
@@ -763,6 +763,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
+      chargeCommit(out, start, unit)
       // 감염체 폭발(스투코프): 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다 (사용자 2026-12-18)
       if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && units.length > 1) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
@@ -789,6 +790,31 @@ function chargeBuffs(mine: AiOption[]): void {
     const share = /Charge Distance/i.test(rule) ? 1 : /IMPACT/i.test(rule) ? 0.8 : 0
     if (share) o.weight = Math.max(o.weight, best * share)
   }
+}
+
+/** 돌격만 돕는 능력이면 (펼쳐진 발톱, 대사촉진 등) */
+const chargeBuff = (o: AiOption) => o.plan.kind === 'ability' && CHARGE_ONLY.has(o.plan.option.ability.id)
+
+/**
+ * 돌격을 돕는 능력은 돌격할 때만 쓴다 (사용자 2026-12-18: 돌격하지도 않을 케리건이 펼쳐진 발톱을 썼다).
+ * 아직 안 썼으면: 돌격이 이 유닛의 가장 나은 행동의 절반 이상으로 쓸 만할 때만 남긴다.
+ * 이미 썼으면 (이번 라운드 표시가 남아 있으면): 돌격할 수 있는 한 돌격만 고른다.
+ */
+function chargeCommit(out: AiOption[], start: number, unit: Unit): void {
+  const mine = out.slice(start)
+  const charges = mine.filter((o) => o.plan.kind === 'charge')
+  const committed = [...CHARGE_ONLY].some((id) => hasFlag(unit, id))
+  let keep: (o: AiOption) => boolean
+  if (committed && charges.length) keep = (o) => o.plan.kind === 'charge' || (o.plan.kind === 'ability' && !chargeBuff(o))
+  else {
+    // 돌격이 다른 행동만큼 (가장 나은 행동의 절반 이상) 쓸 만할 때만: 쓰고 나면 돌격하기로 정한 것이다
+    const best = Math.max(0, ...mine.filter((o) => o.plan.kind !== 'ability').map((o) => o.weight))
+    const bestCharge = Math.max(0, ...charges.map((o) => o.weight))
+    if (bestCharge > 0 && bestCharge >= best * 0.5) return
+    keep = (o) => !chargeBuff(o)
+  }
+  const kept = mine.filter(keep)
+  out.splice(start, mine.length, ...kept)
 }
 
 /**
