@@ -490,6 +490,18 @@ export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind, 
   return checkModelSpot(game, unit, [], lead)
 }
 
+/**
+ * 높이가 다른 자리(고지대 지붕 ↔ 지면)를 눌렀는데 속도가 모자라 닿지 않을 때, 접근 지점을 거쳐 그 자리까지 가는 거리 (8.5.3).
+ * 닿거나, 높이가 같거나, 공중이거나, 길이 없으면 null
+ */
+export function elevationShort(game: Game, unit: Unit, to: Model): number | null {
+  if (isFlying(unit) || !unit.models.length) return null
+  const from = unit.models[0]
+  if (standOn(game, from) === standOn(game, to)) return null
+  const need = travel(game, unit, from, to)
+  return Number.isFinite(need) && need > speedOf(unit, game) + 1e-6 ? need : null
+}
+
 /** 모형을 옮긴다. 움직이면 정지 상태를 잃는다 (11장 STATIONARY) */
 export function placeUnit(game: Game, uid: string, models: Model[]): Game {
   const u = getUnit(game, uid)

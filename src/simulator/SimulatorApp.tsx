@@ -40,6 +40,7 @@ import {
   routeLength,
   alongRoute,
   travel,
+  elevationShort,
   isEngaged,
   modelsInRange,
   newGame,
@@ -302,6 +303,8 @@ export function SimulatorApp() {
   const [chargeFix, setChargeFix] = useState<{ q: ChargeFixAsk; models: Model[]; pick: number | null; reason?: string; bad?: Model; done: (m: Model[] | null) => void } | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
+  /** 대표 모형을 고지대 쪽으로 눌렀는데 속도가 모자라 당겨 놓았을 때의 안내 (놓는 동안만 보인다) */
+  const [reachNote, setReachNote] = useState<string | null>(null)
   /** 다음에 놓을 모형의 방향 (타원형 베이스: 돌린 뒤 놓는다). null이면 기본 방향 */
   const [nextRot, setNextRot] = useState<number | null>(null)
   /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
@@ -1466,6 +1469,8 @@ export function SimulatorApp() {
     const u = tl ? withLead(rawSel!, tl) : sel!
     let lead = leadAt(x, y, u)
     let check = checkLead(g, u, lead, placeKind!, route)
+    // 고지대(높이가 다른 자리)를 눌렀는데 속도가 모자라면: 접근 지점을 거쳐 누른 자리까지 필요한 거리 (안내용)
+    const short = placeKind !== 'deploy' ? elevationShort(g, u, inBoard({ ...u.models[0], x, y })) : null
     if (!check.ok && placeKind !== 'deploy') {
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })
@@ -1481,7 +1486,7 @@ export function SimulatorApp() {
         }
       }
     }
-    return { u, lead, check, tl }
+    return { u, lead, check, tl, short }
   }
 
   /** 나머지 모형: 대표 모형의 대형 거리 쪽으로 당긴 자리 */
@@ -1529,13 +1534,14 @@ export function SimulatorApp() {
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return null
     if (placed.length === 0) {
-      const { u, lead, check } = firstLead(hoverAt.x, hoverAt.y)
+      const { u, lead, check, short } = firstLead(hoverAt.x, hoverAt.y)
       if (placeKind === 'deploy') return { unit: u, m: lead, ok: check.ok }
       const from = u.models[0]
       const dist = travel(g, u, from, lead)
       const path = fireWallRoute(g, u, from, lead)
       const speed = speedOf(u, g)
-      return { unit: u, m: lead, ok: check.ok, path, label: `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″` }
+      const label = `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″`
+      return { unit: u, m: lead, ok: check.ok, path, label: short ? `${label} · ${t(`고지대 ${short.toFixed(1)}″ 필요`, `High ground needs ${short.toFixed(1)}″`)}` : label }
     }
     const m = restAt(hoverAt.x, hoverAt.y, placed)
     return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
@@ -1658,7 +1664,15 @@ export function SimulatorApp() {
     if (placed.length >= sel.models.length) return
     if (placed.length === 0) {
       // 1단계: 대표 모형 (8.5.3 / 8.5.5)
-      const { u, lead, check, tl } = firstLead(x, y)
+      const { u, lead, check, tl, short } = firstLead(x, y)
+      setReachNote(
+        short
+          ? t(
+              `고지대는 접근 지점으로만 오르내려요. 누른 자리까지 약 ${short.toFixed(1)}″라 속도 ${speedOf(u, g)}″로는 닿지 않아서, 갈 수 있는 끝까지 옮겼어요. 나머지 모형은 연결선이 접근 지점을 지나면 대표 모형 ${cohesionOf(u)}″ 안의 지붕 위에도 놓을 수 있어요.`,
+              `High ground is reached only through an Access Point. That spot is about ${short.toFixed(1)}″ away, beyond Speed ${speedOf(u, g)}″, so the model goes as far as it can. Other models can still be set on the roof within ${cohesionOf(u)}″ if their Coherency Link passes through the Access Point.`,
+            )
+          : null,
+      )
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
       if (tl) setLeadId(tl.id)
       // 닿지 못하는 먼 곳을 누르면: 대표 모형은 갈 수 있는 끝까지, 나머지도 그쪽으로 최대한 앞에 한 번에 놓는다
@@ -2620,6 +2634,7 @@ export function SimulatorApp() {
                   placed={preview?.models ?? []}
                   ok={!!preview?.ok}
                   reason={preview?.reason}
+                  note={preview?.models.length ? (reachNote ?? undefined) : undefined}
                   onAuto={autoRest}
                   onUndo={undoPlace}
                   onRotate={isRound(sel.base) ? undefined : rotateLast}
@@ -3192,6 +3207,7 @@ export function SimulatorApp() {
             placed={preview?.models ?? []}
             ok={!!preview?.ok}
             reason={preview?.reason}
+            note={preview?.models.length ? (reachNote ?? undefined) : undefined}
             onAuto={autoRest}
             onUndo={undoPlace}
             onRotate={isRound(sel.base) ? undefined : rotateLast}
@@ -3560,6 +3576,8 @@ function PlacementSteps(props: {
   placed: Model[]
   ok: boolean
   reason?: string
+  /** 이유 안내 (오류가 아닌 참고) */
+  note?: string
   onAuto: () => void
   onUndo: () => void
   onRotate?: (delta: number) => void
@@ -3647,6 +3665,11 @@ function PlacementSteps(props: {
               ? `Oval base: to change its facing, undo and place it again (now ${facingDeg(props.nextRot)}°).`
               : `Oval base: press where it goes and drag toward where it should face, then release to place it (now ${facingDeg(props.nextRot)}°). The facing carries over to the next models. Turning the leading model while moving counts the distance its base edge travels against Speed.`,
           )}
+        </p>
+      )}
+      {props.note && (
+        <p className="sim-note">
+          {props.note} <RuleRefButton num="8.5.3">8.5.3</RuleRefButton>
         </p>
       )}
       {reason && <p className="sim-bad">{reason}</p>}

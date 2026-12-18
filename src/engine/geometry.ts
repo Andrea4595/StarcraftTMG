@@ -2,7 +2,7 @@
 import { creepSpeedBonus } from './zerg'
 import { voidPrisonSlow } from './protoss'
 import { cardSpeedBonus } from './cards'
-import { alongRoute, engageable, overlapsTerrain, pathClear, routeLength, standOn } from './terrain'
+import { alongRoute, engageable, linkTerrainClear, overlapsTerrain, pathClear, routeLength, standOn } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, innerR, isRound, maxTravel, rimPoint, type Base } from './shape'
@@ -92,11 +92,12 @@ const segDist = (a: Model, b: Model, p: Model) => {
 
 /**
  * 대형 연결선 (4.4): 두 모형 사이 선이 지형(대표 모형이 못 지나는 곳)과 다른 유닛의 모형을 지나지 않는지.
- * 교전 중인 적 모형은 지나도 된다. 공중 유닛은 모두 무시한다
+ * 교전 중인 적 모형과 접근 지점은 지나도 된다. 공중 유닛은 모두 무시한다
  */
 export function linkClear(game: Game, unit: Unit, a: Model, b: Model): boolean {
   if (isFlying(unit)) return true
-  if (!pathClear(game, unit, a, b)) return false
+  // 높이가 다르면 연결선은 접근 지점을 지나야 한다 (8.5.3 ELEVATION)
+  if (!linkTerrainClear(game, unit, a, b)) return false
   const engaged = new Set(engagedWith(game, unit).map((e) => e.uid))
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o) || engaged.has(o.uid)) continue
