@@ -5,7 +5,7 @@
  */
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
-import { universalCarrier } from './cards'
+import { markCreepCharge, universalCarrier } from './cards'
 import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
 import {
@@ -267,7 +267,7 @@ export async function resolveRolled(h: FlowHooks, g: Game, roll: AttackRoll): Pr
 
 /** 돌격 선언 → 굴림 → 반응 → 성공하면 배치·충격까지. 성공 여부를 함께 돌려준다 */
 export async function charge(h: FlowHooks, g00: Game, uid: string, target: string): Promise<{ game: Game; success: boolean }> {
-  const g0 = beginActivation(g00, uid)
+  const g0 = markCreepCharge(beginActivation(g00, uid), uid)
   const d = await gate(h, g0, { kind: 'chargeDeclared', unit: uid, target })
   let g = d.game
   h.onGame?.(g)

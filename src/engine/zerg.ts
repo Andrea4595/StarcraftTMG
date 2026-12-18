@@ -726,7 +726,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         weight: e.activated ? 0.1 : 0.9,
         apply: base,
       })
-      for (const f of friends(g, u).filter((x) => x.activated && !x.card.isUnique && x.card.id.startsWith('Infested') && within(x, e, 8)))
+      for (const f of friends(g, u).filter((x) => x.activated && !x.card.isUnique && hasTag(x, 'Infested') && within(x, e, 8)))
         out.push({
           target: e.uid,
           summary: { ko: `${e.card.name.ko}를 활성화한 것으로 · ${f.card.name.ko}의 활성화 마커 제거`, en: `${e.card.name.en} counts as Activated; remove ${f.card.name.en}'s Activation Marker` },
