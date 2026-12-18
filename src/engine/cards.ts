@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
-import { addToken, distFrom, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
+import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
 
@@ -285,13 +285,23 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
 
   /* ── 프로토스 ── */
   'Mass Recall': (g, u) => {
-    const hurt = friends(g, u).filter((f) => hasTag(f, 'Protoss') && isEngaged(g, f) && f.damage > 0)
-    if (!hurt.length) return []
+    // 규칙상 표지는 전장 어디든. AI는 교전 중 다친 아군 프로토스 옆을 고르고, 그런 아군이 없으면 거의 쓰지 않는다
+    const hurt = friends(g, u).filter((f) => isEngaged(g, f) && f.damage > 0)
+    const at = hurt[0] ?? u
     // 표지는 모형과 겹치지 않게 그 유닛 옆 빈자리에
-    const spot = spotNear(g, hurt[0].models[0], (q) => tokenDist(hurt[0], q) <= 1, 3)
+    const spot = spotNear(g, at.models[0], (q) => tokenDist(at, q) <= 1, 3)
     if (!spot) return []
-    const c = { ...hurt[0].models[0], x: spot.x, y: spot.y }
-    return [{ summary: { ko: `${hurt[0].card.name.ko} 옆 표지 6″ 안 아군 프로토스를 예비 병력으로`, en: 'Friendly Protoss within 6″ of the indicator return to Reserves' }, weight: 0.2, apply: (g0: Game) => friends(g0, u).filter((f) => hasTag(f, 'Protoss') && distFrom(f, { ...f, models: [{ ...c, id: -1 }] } as Unit) <= 6).reduce((x, f) => returnToReserves(x, f.uid), g0) }]
+    // 아군 프로토스 유닛 모두 (구조물은 예비 병력으로 돌아갈 수 없다)
+    const recall = (g0: Game, p: { x: number; y: number }) =>
+      friends(g0, u).filter((f) => !f.card.abilities.some((a) => a.id === 'Structure') && tokenDist(f, p) <= 6 + 1e-6).reduce((x, f) => returnToReserves(x, f.uid), g0)
+    return [
+      {
+        summary: { ko: `${at.card.name.ko} 옆 표지 6″ 안 아군 프로토스를 예비 병력으로`, en: 'Friendly Protoss within 6″ of the indicator return to Reserves' },
+        weight: hurt.length ? 0.2 : 0.01,
+        apply: (g0: Game) => recall(g0, spot),
+        pick: { token: { r: 0.5, name: { ko: '표지', en: 'Indicator' } }, apply: recall },
+      },
+    ]
   },
   'Pylon Warp-In': structureCard('Pylon', '수정탑', 'a Pylon'),
   'Proxy Pylon': structureCard("Tal'darim Pylon", '탈다림 수정탑', "a Tal'darim Pylon"),
@@ -306,13 +316,13 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     if (!t || g.phase !== 'assault' && g.phase !== 'combat') return []
     return [{ target: t.uid, summary: { ko: `${t.card.name.ko}가 한 번 더 행동하고 비살상 피해(3) (이 유닛은 행동 대신)`, en: `${t.card.name.en} performs one more action, then NON-LETHAL (3)` }, weight: 0.4, ends: true, apply: (g0: Game) => ({ ...updateUnit(g0, t.uid, { activated: false }), bonusTurn: u.side, forcedNext: { uid: t.uid, nonLethal: 3 } }) }]
   },
-  'Zealous Charge': (g, u) => (!isEngaged(g, u) && enemies(g, u).some((e) => unitDist(u, e) <= 16) ? [{ summary: { ko: '속도(2) 강화', en: 'BUFF Speed (2)' }, weight: 0.6, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'spd', x: 2, debuff: false, name: { ko: '광신적 돌진', en: 'Zealous Charge' } }) }] : []),
+  'Zealous Charge': (g, u) => [{ summary: { ko: '속도(2) 강화', en: 'BUFF Speed (2)' }, weight: !isEngaged(g, u) && enemies(g, u).some((e) => unitDist(u, e) <= 16) ? 0.6 : 0.05, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'spd', x: 2, debuff: false, name: { ko: '광신적 돌진', en: 'Zealous Charge' } }) }],
   'Ancient Pride': weaponCard(() => true, 'all', [kw('INSTANT')], '첫 무기 반응 불가', 'First weapon gains INSTANT', 0.4),
   'Ground Weapons': weaponCard(ground, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
   'Weapons of the Firstborn': (g, u) =>
     ground(u) && hasWeapon(u, 'ranged') && enemies(g, u).some((e) => unitDist(u, e) <= 30) ? [{ summary: { ko: '첫 원거리 무기 사거리(4) 강화', en: 'First Ranged Weapon BUFF Range (4)' }, weight: 0.5, apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '첫 번째 자손의 무기', en: 'Weapons of the Firstborn' }, weapons: 'ranged', rng: 4, once: true }) }] : [],
-  'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) && threatNear(g, u, 10) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: 0.3, apply: (g0: Game) => returnToReserves(g0, u.uid) }] : []),
-  "Anakh Su'n": (g, u) => (!hasStatus(u, 'HIDDEN') && threatNear(g, u, 14) ? [{ summary: { ko: '다른 행동을 할 때까지 은신', en: 'HIDDEN until it performs another action' }, weight: 0.6, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh') }] : []),
+  'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: threatNear(g, u, 10) ? 0.3 : 0.05, apply: (g0: Game) => returnToReserves(g0, u.uid) }] : []),
+  "Anakh Su'n": (g, u) => (!hasStatus(u, 'HIDDEN') ? [{ summary: { ko: '다른 행동을 할 때까지 은신', en: 'HIDDEN until it performs another action' }, weight: threatNear(g, u, 14) ? 0.6 : 0.05, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh') }] : []),
   Phase: (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(3)', en: 'PLACE (3)' }, weight: 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 3 } }]),
   'Warp Conduit': dropPoint(),
 }
