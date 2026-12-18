@@ -122,7 +122,8 @@ import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
-import { Board, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
+import { Board, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
+import { movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
@@ -602,6 +603,73 @@ export function SimulatorApp() {
     phaseRef.current = game.phase
   }, [game])
   const phaseRef = useRef<string | null>(null)
+
+  /* ───────── 지도 포커스: 돌격·공격·상대 이동을 판에서 크게 비춘다 ───────── */
+  const [focus, setFocus] = useState<BoardFocus | null>(null)
+  const focusTimer = useRef(0)
+  const focusSeq = useRef(0)
+  /** 주사위를 굴린 돌격: 이 유닛이 움직이면 돌격 이동으로 보고 대상과 함께 비춘다 */
+  const chargeWatch = useRef<{ unit: string; target: string } | null>(null)
+  const chargeFixOn = useRef(false)
+  chargeFixOn.current = !!chargeFix
+  /** pts를 비춘다. holdMs 뒤에 원래 보기로 (null이면 다음 포커스까지 그대로) */
+  const aimAt = (pts: { x: number; y: number }[], holdMs: number | null) => {
+    window.clearTimeout(focusTimer.current)
+    if (!pts.length) return
+    setFocus({ key: ++focusSeq.current, pts })
+    if (holdMs !== null) focusTimer.current = window.setTimeout(releaseFocus, holdMs)
+  }
+  const releaseFocus = () => {
+    window.clearTimeout(focusTimer.current)
+    // 돌격 자리 조정 중에는 그 자리를 계속 비춘다
+    if (chargeFixOn.current) return
+    setFocus(null)
+  }
+  useEffect(() => () => window.clearTimeout(focusTimer.current), [])
+  const fixing = !!chargeFix
+  useEffect(() => {
+    if (!fixing) focusTimer.current = window.setTimeout(releaseFocus, 900)
+  }, [fixing])
+  // 돌격·공격 주사위 창: 누가 누구에게 하는지 비춘다. 창이 닫히면 잠깐 더 (돌격 이동·제거되는 모형)
+  useEffect(() => {
+    const g0 = gameRef.current
+    if (!pending || !g0) return
+    if (pending.kind === 'charge') {
+      chargeWatch.current = { unit: pending.roll.unit, target: pending.roll.target }
+      aimAt(unitPts(g0, [pending.roll.unit, pending.roll.target]), null)
+    } else if (pending.kind === 'attack') {
+      chargeWatch.current = null
+      aimAt(unitPts(g0, [pending.roll.attacker, pending.roll.target]), null)
+    }
+    return () => {
+      window.clearTimeout(focusTimer.current)
+      focusTimer.current = window.setTimeout(releaseFocus, 1400)
+    }
+  }, [pending?.id])
+  // 모형이 움직이면: 돌격 이동은 늘, 상대(AI·친구) 쪽 이동·전개는 빠르게 보기가 아닐 때 비춘다
+  const prevGame = useRef<Game | null>(null)
+  useEffect(() => {
+    const prev = prevGame.current
+    prevGame.current = game
+    if (!game) {
+      chargeWatch.current = null
+      releaseFocus()
+      return
+    }
+    if (!prev || prev === game || prev.config !== game.config || lockRef.current?.catchingUp) return
+    const moved = movedUnits(prev, game)
+    if (!moved.length) return
+    const cw = chargeWatch.current
+    const charge = cw && moved.find((m) => m.uid === cw.unit)
+    if (cw && charge) {
+      chargeWatch.current = null
+      aimAt([...charge.pts, ...unitPts(game, [cw.target])], 2600)
+      return
+    }
+    if (aiSpeed === 'fast') return
+    const theirs = moved.filter((m) => !isLocal(m.side))
+    if (theirs.length) aimAt(theirs.flatMap((m) => m.pts), aiSpeed === 'slow' ? 2600 : 1900)
+  }, [game])
 
   /* ───────── 라운드 시작: 테란의 끈기처럼 라운드 처음에 쓰는 능력 ───────── */
   const roundAskedRef = useRef<string | null>(null)
@@ -2964,6 +3032,7 @@ export function SimulatorApp() {
           <Board
             game={fixGame}
             flip={flipBoard}
+            focus={focus}
             recent={pending ? null : recent}
             selected={selected}
             highlight={pending ? null : highlight}
