@@ -575,7 +575,6 @@ export function SimulatorApp() {
       if (aiSpeed === 'step' && setup.ai[game.turn]) setAiWait(true)
     }
     phaseRef.current = game.phase
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game])
   const phaseRef = useRef<string | null>(null)
 
@@ -591,7 +590,6 @@ export function SimulatorApp() {
     if (roundAskedRef.current === `${game.round}`) return
     roundAskedRef.current = `${game.round}`
     void exec(game, { t: 'roundStart' }).then(commit)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, running, pending, gating, prompt, roundRoll, lessonWait])
 
   /* ───────── 친구와 대전: 상대가 보낸 기록을 차례로 실행한다 (다시 들어오면 처음부터 빨리 따라간다) ───────── */
@@ -610,7 +608,6 @@ export function SimulatorApp() {
     }
     const cmd = e.c
     void exec(game, cmd, true).then((next) => afterNetCmd(cmd, next))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, running, pending, gating, prompt, roundRoll, netNext])
 
   /* ───────── 친구와 대전: 주소의 방을 연다 (방장 대기·참가·게임 시작·다시 들어오기) ───────── */
@@ -643,7 +640,6 @@ export function SimulatorApp() {
       alive = false
       unsub?.()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId])
 
   /** 두 사람이 앉은 방: 같은 처음 상태·시드로 판을 열고, 지난 기록이 있으면 따라간다 */
@@ -719,7 +715,6 @@ export function SimulatorApp() {
     }, AI_DELAY[aiSpeed])
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonWait])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
@@ -734,6 +729,13 @@ export function SimulatorApp() {
 
   /** 지금 쓸 수 있는 회전 도구 (아래에서 매 렌더마다 채운다) */
   const rotateRef = useRef<{ deg: number; onRotate: (delta: number) => void } | null>(null)
+  /** 타원형 베이스를 누른 채 끌어 돌린 뒤 손을 뗀 자리: 마지막 방향이 반영된 다음 렌더에서 놓는다 */
+  const [dropAt, setDropAt] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!dropAt) return
+    setDropAt(null)
+    onTapBoard(dropAt.x, dropAt.y)
+  }, [dropAt]) // oxlint-disable-line react-hooks/exhaustive-deps
   // Q: 왼쪽으로 15°, E: 오른쪽으로 15° (글자를 입력하는 칸에서는 무시)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -1458,7 +1460,7 @@ export function SimulatorApp() {
     return placeKind === 'deploy' ? facingOf(sel.side) : (sel.models[0].rot ?? facingOf(sel.side))
   }
   const rotateNext = (delta: number) => setNextRot(currentRot() + delta)
-  /** 타원형 베이스를 놓는 동안 지도 오른쪽 아래 ↺ ↻ (Q·E): 다 놓았으면 방금 놓은 모형, 아니면 놓을 모형 방향 */
+  /** 타원형 베이스를 놓는 동안 Q·E 키: 다 놓았으면 방금 놓은 모형, 아니면 놓을 모형 방향 */
   const rotateTool =
     sel && placeKind && !isRound(sel.base) && !needLead && !pending
       ? {
@@ -1467,6 +1469,14 @@ export function SimulatorApp() {
         }
       : null
   rotateRef.current = rotateTool
+  /**
+   * 타원형 베이스: 판을 누른 채 끌면 놓을 모형이 끄는 쪽을 본다. 손을 떼면 누른 자리에 놓는다.
+   * 정한 방향(nextRot)은 이 이동이 끝날 때까지 다음 모형에도 그대로 쓴다
+   */
+  const rotateDrag =
+    rotateTool && sel && (preview?.models.length ?? 0) < sel.models.length
+      ? { onTurn: (rot: number) => setNextRot(rot), onDrop: (p: { x: number; y: number }) => setDropAt(p) }
+      : null
 
   const undoPlace = () => {
     const placed = preview?.models ?? []
@@ -2858,7 +2868,7 @@ export function SimulatorApp() {
             }
             onTapUnit={onTapUnit}
             threats={threats}
-            rotate={rotateTool}
+            rotateDrag={rotateDrag}
             confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place')}
             snapTaps={!pending && (!mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             chargeTags={
@@ -3190,8 +3200,12 @@ function PlacementSteps(props: {
       {props.onRotateNext && (
         <p className="sim-note">
           {t(
-            `타원형 베이스예요. 지도 오른쪽 아래 ↺ ↻ 단추나 Q·E 키로 ${complete ? '방금 놓은 모형을' : '놓을 모형 방향을'} 15°씩 돌려요 (지금 ${facingDeg(props.nextRot)}°). 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.`,
-            `Oval base: turn ${complete ? 'the model just placed' : 'the next model'} 15° with ↺ ↻ at the map's bottom right or the Q·E keys (now ${facingDeg(props.nextRot)}°). Turning the leading model while moving counts the distance its base edge travels against Speed.`,
+            complete
+              ? `타원형 베이스예요. 방향을 바꾸려면 되돌리기로 빼고 다시 놓아요 (지금 ${facingDeg(props.nextRot)}°).`
+              : `타원형 베이스예요. 놓을 자리를 누른 채 보고 싶은 쪽으로 끌면 방향이 돌아가고, 손을 떼면 놓여요 (지금 ${facingDeg(props.nextRot)}°). 정한 방향은 다음 모형에도 그대로 써요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.`,
+            complete
+              ? `Oval base: to change its facing, undo and place it again (now ${facingDeg(props.nextRot)}°).`
+              : `Oval base: press where it goes and drag toward where it should face, then release to place it (now ${facingDeg(props.nextRot)}°). The facing carries over to the next models. Turning the leading model while moving counts the distance its base edge travels against Speed.`,
           )}
         </p>
       )}
