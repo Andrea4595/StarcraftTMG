@@ -4,7 +4,7 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { setAiParams, type AiParams, alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
+import { chargeNeed, expectedDamage, expectedMeleeIfEngaged, speedOf, weaponsFor, setAiParams, type AiParams, alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
@@ -260,6 +260,38 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
               const by = credit(b.blocker.owner)
               blocks.push({ round: g.round, blocker: by, via: by !== b.blocker.owner ? b.blocker.owner : undefined, unit: b.unit, kind: b.kind, target: b.target, minerals: b.kind === 'charge' ? hpValue(g, b.target, b.hp) : 0, vp: b.vp })
             }
+          // 사이오닉 번개 견제 (사용자 2026-12-18): 번개를 아직 안 친 태사다르의 방벽 2″ 안 적이 공세 단계에 공격 대신 이동으로 빠지면,
+          // 그 유닛이 포기한 공격(가장 큰 기대 피해)의 광물 가치를 태사다르 차단 기여로
+          if (g.phase === 'assault' && plan.kind === 'move') {
+            const mover = g.units.find((x) => x.uid === plan.unit)
+            const walls = (g.tokens ?? []).filter((t) => {
+              if (t.kind !== 'forceField' || !mover || t.side === mover.side) return false
+              const o = g.units.find((x) => x.uid === t.owner)
+              return !!o && o.onField && alive(o) && hasAbility(o, 'Psi Lightning') && !o.activesUsed?.includes('Psi Lightning') && !o.activated
+            })
+            const near = (models: { x: number; y: number }[]) => !!mover && walls.some((t) => models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - mover.r - 0.6 <= 2))
+            if (mover && !mover.activated && near(mover.models) && !near(plan.models)) {
+              let best = { hp: 0, target: '' }
+              for (const o of options) {
+                const pl = o.plan
+                if ((pl.kind !== 'shoot' && pl.kind !== 'charge') || pl.unit !== mover.uid) continue
+                const tgt = g.units.find((x) => x.uid === pl.target)
+                if (!tgt) continue
+                let hp = 0
+                if (pl.kind === 'shoot') hp = expectedDamage(g, mover, tgt, pl.weapon, 'ranged')
+                else {
+                  const melee = weaponsFor(mover, 'Combat')[0]
+                  const sp = speedOf(mover, g)
+                  const need = Math.ceil(chargeNeed(g, mover, tgt, sp + 6) - sp - 1e-6)
+                  const p = need >= 7 ? 0 : need <= 1 ? 1 : (7 - need) / 6
+                  hp = melee ? p * expectedMeleeIfEngaged(mover, tgt, melee, g) : 0
+                }
+                if (hpValue(g, tgt.uid, hp) > hpValue(g, best.target, best.hp)) best = { hp, target: tgt.uid }
+              }
+              const owner = walls[0].owner!
+              if (best.target) blocks.push({ round: g.round, blocker: credit(owner), unit: mover.uid, kind: 'deter', target: best.target, minerals: hpValue(g, best.target, best.hp), vp: 0 })
+            }
+          }
           // 감염을 건 능력, 흡수의 먹이
           if (plan.kind === 'ability') {
             const op = plan.option

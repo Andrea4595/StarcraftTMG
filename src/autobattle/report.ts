@@ -5,6 +5,9 @@
 import type { BattleTrace } from './trace'
 import { aggregate, unitGameStats, vpValue, type UnitAggregate, type UnitGameStats } from './metrics'
 
+/** 견제가 본래 쓰임이라 '거의 안 써요'로 꼽지 않는 능력 */
+const DETERRENTS = new Set(['Psi Lightning'])
+
 export interface Notable {
   /** unit: 유닛 성능 / ai: AI가 유닛을 제대로 못 씀 */
   kind: 'unit' | 'ai'
@@ -53,6 +56,8 @@ export function findNotables(aggs: UnitAggregate[], minN = 5): Notable[] {
     if (a.deployRate < 0.8)
       flag('전개', { kind: 'ai', cardId: a.cardId, ko: `${name}: AI가 전장에 안 내보낸 판이 많아요`, detail: `전개한 판 ${pct(a.deployRate)} (${a.n}판)`, score: (1 - a.deployRate) * 3, example: ex(a.games.find((g) => !g.deployed)) })
     for (const [id, ab] of Object.entries(a.abilities)) {
+      // 견제가 본래 쓰임인 능력: 안 쓰게 만드는 것 자체가 효과 (사이오닉 번개는 방벽 곁에서 버틴 적에게 내리는 징벌, 사용자 2026-12-18)
+      if (DETERRENTS.has(id)) continue
       if (ab.offeredIn >= 0.3 && ab.usedIn < 0.15)
         flag(id, { kind: 'ai', cardId: a.cardId, ko: `${name}: 쓸 수 있었는데도 '${id}'을(를) 거의 안 써요`, detail: `후보로 나온 판 ${pct(ab.offeredIn)}, 실제로 쓴 판 ${pct(ab.usedIn)}`, score: 1.5 + ab.offeredIn - ab.usedIn, example: ex(a.games.find((g) => (g.abilityOffered[id] ?? 0) > 0 && !(g.abilityUses[id] ?? 0))) })
       else if (ab.offeredIn === 0 && a.deployRate > 0.5)
@@ -167,7 +172,8 @@ export function buildReport(traces: BattleTrace[], opts: { top?: number; minN?: 
   const blocks = traces.flatMap((t) => t.blocks ?? [])
   if (blocks.length) {
     const ch = blocks.filter((b) => b.kind === 'charge')
-    lines.push('', `차단 ${blocks.length}건: 돌격 ${ch.length}건 (기대 피해 ${Math.round(ch.reduce((n, b) => n + b.minerals, 0))}광물), 마커 진입 ${blocks.length - ch.length}건.`)
+    const de = blocks.filter((b) => b.kind === 'deter')
+    lines.push('', `차단 ${blocks.length}건: 돌격 ${ch.length}건 (기대 피해 ${Math.round(ch.reduce((n, b) => n + b.minerals, 0))}광물), 마커 진입 ${blocks.length - ch.length - de.length}건, 사이오닉 번개 견제 ${de.length}건 (포기시킨 공격 ${Math.round(de.reduce((n, b) => n + b.minerals, 0))}광물).`)
   }
   return { games: traces.length, aggregates: aggs, notables, markdown: lines.join('\n') }
 }

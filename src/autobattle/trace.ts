@@ -99,7 +99,8 @@ export interface TraceBlock {
   via?: string
   /** 막힌 적 유닛 */
   unit: string
-  kind: 'charge' | 'marker'
+  /** deter: 사이오닉 번개가 걸린 방벽 곁의 적이 공세 단계에 공격 대신 빠져나감 (그 공격 가치만큼) */
+  kind: 'charge' | 'marker' | 'deter'
   /** 돌격 대상 uid 또는 marker:n */
   target: string
   /** 막은 가치: 돌격은 광물, 마커는 승점 */
