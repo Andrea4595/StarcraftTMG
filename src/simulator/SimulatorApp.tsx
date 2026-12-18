@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipText } from './tip'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
@@ -443,6 +443,34 @@ export function SimulatorApp() {
   /** 굴림 대결·득점·다음 라운드처럼 고를 것 없는 진행은 한쪽(방을 만든 사람)만 실행해 기록한다. 따라갈 기록이 남았으면 기다린다 */
   const canSys = () => !lockRef.current || (lockRef.current.me === 'A' && !lockRef.current.next)
   const spectate = setup.ai.A && setup.ai.B
+  /* ───────── AI 대전 일시정지 (사용자 2026-12-18): AI가 새 행동을 시작하지 않고, 하던 행동은 다음 걸음에서 멈추며, 주사위 창도 저절로 넘어가지 않는다 ───────── */
+  const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(false)
+  pausedRef.current = paused
+  /** 일시정지가 풀릴 때까지 기다린다 (AI 활성화 안의 걸음 사이) */
+  const untilResumed = () =>
+    new Promise<void>((r) => {
+      const tick = () => (pausedRef.current ? window.setTimeout(tick, 150) : r())
+      tick()
+    })
+  /** 일시정지 버튼을 보일 판: AI가 한쪽이라도 두고, 친구와 대전·따라 하기가 아닐 때 */
+  const canPause = !!game && (setup.ai.A || setup.ai.B) && !lockRef.current && !lesson && game.phase !== 'gameOver'
+  useEffect(() => {
+    if (!canPause) setPaused(false)
+  }, [canPause])
+  // PC: 스페이스로 일시정지·계속 (입력 칸·버튼에 초점이 있으면 그쪽 동작을 둔다)
+  useEffect(() => {
+    if (!canPause) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement | null
+      if (el?.closest('input, textarea, select, button, [contenteditable="true"], [role="dialog"]')) return
+      e.preventDefault()
+      setPaused((v) => !v)
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [canPause])
 
   /* ───────── 반응형 능력 (10.4)과 게임 흐름: 흐름은 엔진(flow.ts)이 맡고, 화면은 묻기·주사위 보여 주기만 ───────── */
   const askSide = (side: Side, trig: Trigger, options: ReactionOption[]) =>
@@ -500,12 +528,12 @@ export function SimulatorApp() {
     },
     onGame: commit,
     busy: setGating,
-    beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)).then(boardSettled),
+    beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)).then(boardSettled).then(untilResumed),
     // 다시 들어와 지난 기록을 따라가는 동안은 주사위 창 없이 바로
     showAttack: (_g, roll, step) =>
       lockRef.current?.catchingUp ? autoAttackSteps(roll, step) : new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
     // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
-    afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled)),
+    afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled).then(untilResumed)),
     showCharge: (_g, roll, again) =>
       lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
     onAttack: (e, roll) => {
@@ -886,6 +914,7 @@ export function SimulatorApp() {
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
+    if (paused) return
     // 새 라운드 선공 굴림 대결 창이 떠 있는 동안은 기다린다 (창 뒤에서 먼저 움직이지 않게)
     if (!game || lessonWait || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
@@ -913,17 +942,17 @@ export function SimulatorApp() {
       window.clearTimeout(timer)
     }
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
-  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonWait])
+  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonWait, paused])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
   useEffect(() => {
-    if (!spectate || !phase || phase === 'gameOver') return
+    if (!spectate || !phase || phase === 'gameOver' || paused) return
     const iv = window.setInterval(() => {
       document.querySelector<HTMLButtonElement>('.sim-dice-actions .sim-primary:not([disabled]), .sim-panel .sim-primary:not([disabled]), .sim-center .sim-primary:not([disabled])')?.click()
     }, aiSpeed === 'fast' ? 500 : aiSpeed === 'slow' ? 2600 : 1600)
     return () => window.clearInterval(iv)
-  }, [spectate, phase, aiSpeed])
+  }, [spectate, phase, aiSpeed, paused])
 
   /** 지금 쓸 수 있는 회전 도구 (아래에서 매 렌더마다 채운다) */
   const rotateRef = useRef<{ deg: number; onRotate: (delta: number) => void } | null>(null)
@@ -1940,6 +1969,18 @@ export function SimulatorApp() {
           {t('보급품 한도', 'Supply')} <b>{supplyLimit(g) === Infinity ? '∞' : supplyLimit(g)}</b>
         </span>
       )}
+      {canPause && (
+        <button
+          type="button"
+          className={`btn sim-pause-btn ${paused ? 'is-paused' : ''}`}
+          aria-pressed={paused}
+          title={paused ? t('계속 (스페이스)', 'Resume (Space)') : t('일시정지 (스페이스)', 'Pause (Space)')}
+          onClick={() => setPaused((v) => !v)}
+        >
+          {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
+          <span className="sim-pause-label">{paused ? t('계속', 'Resume') : t('일시정지', 'Pause')}</span>
+        </button>
+      )}
     </div>
   )
   /** 준비된 카드 자원 (10.5) */
@@ -2719,7 +2760,7 @@ export function SimulatorApp() {
   const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
 
   // 자동 대 자동이면 주사위 창은 버튼 게이지가 차면 저절로 넘어간다 (한 단계씩 보기면 직접 누른다)
-  const autoDiceMs = setup.ai.A && setup.ai.B && aiSpeed !== 'step' ? (aiSpeed === 'fast' ? 1200 : aiSpeed === 'slow' ? 4500 : 2500) : undefined
+  const autoDiceMs = setup.ai.A && setup.ai.B && aiSpeed !== 'step' && !paused ? (aiSpeed === 'fast' ? 1200 : aiSpeed === 'slow' ? 4500 : 2500) : undefined
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
   let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null
@@ -3271,7 +3312,9 @@ export function SimulatorApp() {
             !myTurn
               ? isRemote(g.turn)
                 ? t('상대가 고르는 중…', 'opponent is choosing…')
-                : t('자동으로 고르는 중…', 'thinking…')
+                : paused && canPause
+                  ? t('일시정지 중 · 계속을 누르면 이어서 해요', 'Paused · press Resume to continue')
+                  : t('자동으로 고르는 중…', 'thinking…')
               : sel && mode?.kind === 'summon'
                 ? (() => {
                     const nm = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
@@ -3512,6 +3555,11 @@ export function SimulatorApp() {
         {sideRosters && <RosterSideColumn game={g} setup={setup} side={topSide} colors={sideColors} pick={rosterPick?.side === topSide ? rosterPick.pick : undefined} footer={rosterPick?.side === topSide ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
+          {paused && canPause && (
+            <div className="sim-paused-pill" role="status">
+              <Pause size={14} aria-hidden /> {t('일시정지 중', 'Paused')}
+            </div>
+          )}
           <Board
             game={fixGame}
             flip={flipBoard}
