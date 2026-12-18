@@ -2545,6 +2545,7 @@
 .sim-choice-btn small.sim-choice-costnote {
   color: #ca8a04;
   font-weight: 600;
+  word-break: keep-all;
 }
 
 /* 처리 중인 공격: 공격 유닛 → 대상 */
