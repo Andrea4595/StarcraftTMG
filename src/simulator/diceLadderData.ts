@@ -8,6 +8,12 @@ export interface LadderRoll {
   ok: boolean[]
   /** n 이상이면 성공 (줄 이름 옆에 표시) */
   target: number
+  /** 눈이 모자라도 능력으로 성공이 된 위치 (정밀·강인함): 금색 테두리 */
+  forced?: number[]
+  /** 성공 기준이 더 높은 위치 (장거리 사격): 점선 테두리 */
+  harder?: number[]
+  /** 줄 아래 작은 글씨: 위 표시가 왜 그런지 */
+  notes?: { ko: string; en: string }[]
 }
 
 export interface LadderData {
@@ -35,11 +41,23 @@ export function ladderFromRoll(roll: AttackRoll): LadderData {
   const armN = roll.defDice.length
   // 방어 굴림은 앞쪽 명중 열부터, 상성·치명타로 바로 피해가 되는 건 뒤쪽 열
   const skip = hitCols.slice(armN, armN + Math.max(0, roll.surged))
+  const harder = (roll.hitTargets ?? []).flatMap((x, i) => (x > roll.hitTarget ? [i] : []))
+  const hitNotes: { ko: string; en: string }[] = []
+  if (harder.length) {
+    const ht = Math.min(6, roll.hitTarget + 1)
+    hitNotes.push({ ko: `장거리 사격: 점선 주사위 ${harder.length}개는 ${ht}+ 이상이어야 명중`, en: `LONG RANGE: ${harder.length} dashed dice need ${ht}+` })
+  }
+  if (roll.precisionIdx?.length) hitNotes.push({ ko: `정밀(${roll.precisionIdx.length}): 금색 테두리 실패 주사위를 명중으로`, en: `PRECISION: gold-framed misses count as hits` })
+  const toughN = roll.toughIdx?.length ?? 0
   return {
-    hit: { dice: roll.hitDice, ok: hitOk, target: roll.hitTarget, label: roll.kind === 'impact' ? { ko: '충격', en: 'Impact' } : undefined },
+    hit: { dice: roll.hitDice, ok: hitOk, target: roll.hitTarget, forced: roll.precisionIdx, harder, notes: hitNotes, label: roll.kind === 'impact' ? { ko: '충격', en: 'Impact' } : undefined },
     surge: roll.surge ? { value: roll.surge.value, applies: roll.surge.applies } : undefined,
     skip,
-    armour: { dice: roll.defDice, ok: roll.defDice.map((v, i) => v >= roll.armTarget || !!roll.toughIdx?.includes(i)), target: roll.armTarget },
+    armour: { dice: roll.defDice, ok: roll.defDice.map((v, i) => v >= roll.armTarget || !!roll.toughIdx?.includes(i)),
+      target: roll.armTarget,
+      forced: roll.toughIdx,
+      notes: toughN ? [{ ko: `강인함(${toughN}): 금색 테두리 주사위는 눈이 모자라도 막음`, en: `TOUGH (${toughN}): gold-framed dice count as saves` }] : [],
+    },
     evade:
       roll.evade && roll.evade.dice.length
         ? { dice: roll.evade.dice, ok: roll.evade.dice.map((v) => v >= roll.evade!.target), target: roll.evade.target, why: roll.evadeWhy }

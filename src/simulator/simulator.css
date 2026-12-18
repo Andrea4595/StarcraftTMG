@@ -4470,6 +4470,17 @@ button.sim-settings-item.sim-settings-link:hover {
   outline-offset: -1px;
 }
 
+.sim-die.is-forced {
+  outline: 2px solid #eab308;
+  outline-offset: -1px;
+  opacity: 0.75;
+}
+
+.sim-die.is-harder {
+  border-style: dashed;
+  border-color: #a1a1aa;
+}
+
 .sim-die-evade {
   background: #ccfbf1;
   border-color: #14b8a6;
