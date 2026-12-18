@@ -223,6 +223,30 @@ export interface Game {
   /** 지금까지 소환·설치한 유닛 수 (소환 uid 번호) */
   summons?: number
   rolled?: { round: number; A: [number, number]; B: [number, number]; winner: Side }
+  /**
+   * 명령 하나를 처리하는 동안 true: 능력·카드·토큰의 명중 X(Y)·피해를 바로 굴리지 않고 pendingHits에 쌓는다.
+   * 흐름(flow.ts drainHits)이 쌓인 것을 하나씩 꺼내 방어 굴림 전·피해 배분 전 반응을 묻고 굴린다 (11장 HITS X (Y): 8.7.4 3~4단계)
+   */
+  deferHits?: boolean
+  pendingHits?: PendingHit[]
+}
+
+/** 아직 굴리지 않은 명중 X(Y) 또는 공격이 아닌 피해 (deferHits) */
+export interface PendingHit {
+  uid: string
+  /** 명중 X(Y)의 X. 없으면 direct (방어 굴림 없이 피해 dmg) */
+  x?: number
+  dmg: number
+  evade?: boolean
+  /** 효과를 낸 유닛 (피해 기록·전투 방패 판단) */
+  src: string | null
+  /** 효과가 난 단계 (반응의 단계 제한을 그 단계로 본다: 공세 단계 종료 시 효과 등) */
+  phase: Phase
+  /** 기록 앞머리 ('파괴의 파동') */
+  label: Rule
+  side: Side | null
+  /** 처리한 뒤 이 유닛의 감염 상태를 없앤다 (감염체 폭발: 능력이 끝난 직후) */
+  uninfest?: true
 }
 
 export interface Token {
@@ -356,6 +380,8 @@ export interface AttackRoll {
   /** 정지 사격(X)으로 더한 주사위 */
   lockedIn?: number
   /** 템플릿 공격: 덮인 모형 수 */
+  /** 공격이 아닌 명중 X(Y)·피해를 반응에 물을 때 (flow.ts hitsFlow): 효과 이름. 있으면 kind는 뜻이 없다 */
+  hitsOf?: Rule
   template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: SpillGroup[] }
   /** 능력·상태가 바꾼 것 (주사위 화면 안내) */
   notes?: Rule[]

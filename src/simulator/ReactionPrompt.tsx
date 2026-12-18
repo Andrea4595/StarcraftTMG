@@ -7,6 +7,12 @@ import { RACE_DATA } from './races'
 
 /** 반응 시점을 한 줄로 */
 function triggerText(trig: Trigger, name: (uid: string) => string, round = 0): { ko: string; en: string } {
+  const t = triggerText0(trig, name, round)
+  // 공격이 아닌 명중 X(Y)·피해: 어디서 온 피해인지 앞에 붙인다
+  const of = 'roll' in trig && 'hitsOf' in trig.roll ? trig.roll.hitsOf : undefined
+  return of ? { ko: `${of.ko}: ${t.ko}`, en: `${of.en}: ${t.en}` } : t
+}
+function triggerText0(trig: Trigger, name: (uid: string) => string, round: number): { ko: string; en: string } {
   switch (trig.kind) {
     case 'targeted':
       return trig.attack === 'ranged'
@@ -24,7 +30,9 @@ function triggerText(trig: Trigger, name: (uid: string) => string, round = 0): {
     case 'attackDone':
       return { ko: `${name(trig.roll.attacker)}의 공격을 모두 처리했어요.`, en: `${name(trig.roll.attacker)}'s attack is fully resolved.` }
     case 'supplyReduced':
-      return { ko: `${name(trig.unit)}의 현재 인구수가 줄었어요.`, en: `${name(trig.unit)}'s Current Supply was reduced.` }
+      return trig.destroyedOnly
+        ? { ko: `${josa(name(trig.unit), '이/가')} 파괴됐어요.`, en: `${name(trig.unit)} was destroyed.` }
+        : { ko: `${name(trig.unit)}의 현재 인구수가 줄었어요.`, en: `${name(trig.unit)}'s Current Supply was reduced.` }
     case 'chargeDeclared':
       return { ko: `${josa(name(trig.unit), '이/가')} ${name(trig.target)}에게 돌격을 선언했어요.`, en: `${name(trig.unit)} declares a Charge on ${name(trig.target)}.` }
     case 'chargeRolled':

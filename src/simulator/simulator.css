@@ -4595,3 +4595,48 @@ button.sim-settings-item.sim-settings-link:hover {
     border-top: 0;
   }
 }
+
+/* 사격·돌격 대상을 고를 때 노릴 수 없는 적과 이유 */
+.sim-target-blocks {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted, #94a3b8);
+}
+.sim-target-blocks > b {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.sim-target-blocks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sim-target-blocks li {
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.sim-target-blocks-who {
+  font-weight: 600;
+  color: inherit;
+}
+.sim-target-blocks-flash {
+  color: var(--sim-bad);
+  animation: sim-target-flash 0.6s ease-out 2;
+}
+@keyframes sim-target-flash {
+  50% { opacity: 0.35; }
+}
+.sim-target-why {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--sim-bad-bg);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: sim-target-flash 0.6s ease-out 1;
+}

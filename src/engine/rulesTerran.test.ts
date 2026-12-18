@@ -386,7 +386,7 @@ describe('테란 기계·영웅', () => {
 })
 
 describe('테란 노바·밤까마귀·특수작전 불곰', () => {
-  it('유령 시야경·탐지: 6″ 안의 적은 은신을 잃는다', () => {
+  it('keywords-5 / 유령 시야경·탐지: 6″ 안의 적은 은신을 잃는다', () => {
     expect(has(novaAssaultMode, 'Ghost Visor') && has(raven, 'Detection')).toBe(true)
     let g = setup([
       { side: 'A', card: novaAssaultMode, models: 1 },
@@ -727,7 +727,7 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(o[0].cost).toBe(Math.max(0, (printed as { cost: number }).cost - 1))
   })
 
-  it('신속 증원: 다른 아군에서 배치(10), 적 8″ 밖, 구조물은 안 됨, 활성화 종료', () => {
+  it('abilities-20 / 신속 증원: 다른 아군에서 배치(10), 적 8″ 밖, 구조물은 안 됨, 활성화 종료', () => {
     expect(has(raynorsRaiderMarine, 'Rapid Reinforcements')).toBe(true)
     let g = setup([{ side: 'A', card: raynorsRaiderMarine, models: 3 }, { side: 'A', card: goliath, models: 1 }, { side: 'B', card: zergling, models: 2 }])
     const uid = 'A-' + raynorsRaiderMarine.id

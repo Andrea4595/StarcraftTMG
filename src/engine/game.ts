@@ -1,13 +1,13 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, facingOf, formation, checkModelSpot, checkPlacement, entryDepth, inZone, hasTag, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, facingOf, formation, checkModelSpot, checkPlacement, entryDepth, entryEdges, inZone, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
 import { crushForceFields, forceFieldBlocks, resolveStorms } from './protoss'
 import { creepRemoval, flankCards, tumorsStay } from './cards'
-import { elevationPath, modelBlockers, pathClear, pathLength, removeTerrain, standOn, trampledGrass } from './terrain'
-import { afterMissionScore, initMission, markerLive, missionRoundStart, relicUpkeep, type RelicPicks } from './missions'
+import { elevationPath, modelBlockers, pathClear, pathLength, pointInPoly, polyDist, removeTerrain, standOn, trampledGrass } from './terrain'
+import { afterMissionScore, initMission, missionRoundStart, relicUpkeep, type RelicPicks } from './missions'
 
 /** 대표 모형이 실제로 움직이는 거리: 지나갈 수 없는 지형이 가로막으면 돌아가는 길 (4.6) */
 export function travel(game: Game, unit: Unit, from: Model, to: Model): number {
@@ -411,12 +411,26 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
   }
   // 지붕 위로 바로 전개하려면 접근 지점을 지난다
   const roof = !isFlying(unit) ? standOn(game, lead) : null
-  const depth = roof
+  // 진입 경계에 맞닿은 고지대에는 바로 전개할 수 있다 (FAQ deployment-1)
+  const depth = roof && !edgeTouches(game, unit.side, roof.poly)
     ? elevationPath(game, unit, { x: -99, y: -99 }, lead, (_a, b) => entryDepth(game, unit.side, { ...lead, x: b.x, y: b.y }, unit.base))
     : entryDepth(game, unit.side, lead, unit.base)
   if (depth > speed + 1e-6)
     return { ok: false, ko: `대표 모형은 진입 경계에서 ${speed}″까지만 들어와요${roof ? ' (지붕은 접근 지점을 지나서)' : ''}.`, en: `The leading model may enter only ${speed}″ from the entry edge${roof ? ' (onto a roof via an Access Point)' : ''}.` }
   return { ok: true }
+}
+
+/** 지형 다각형이 이 쪽 진입 경계에 물리적으로 맞닿는지 */
+function edgeTouches(game: Game, side: Side, poly: { x: number; y: number }[]): boolean {
+  return entryEdges(game, side).some((s) => {
+    const L = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y)
+    const n = Math.max(1, Math.ceil(L / 0.25))
+    for (let i = 0; i <= n; i++) {
+      const p = { x: s.a.x + ((s.b.x - s.a.x) * i) / n, y: s.a.y + ((s.b.y - s.a.y) * i) / n }
+      if (pointInPoly(p, poly) || polyDist(p, poly) <= 0.05) return true
+    }
+    return false
+  })
 }
 
 /** 전개 (8.5.5): 대표 모형이 진입 경계 밖에서 들어와 속도만큼만 이동하고, 나머지는 대형 안에 놓는다 */
@@ -556,8 +570,8 @@ export interface MarkerResult {
  * 이 엔진은 대형을 유지할 때만 모형을 놓게 하므로 전장의 유닛은 늘 대형 유지 상태다.
  */
 export function resolveMarkers(game: Game): MarkerResult[] {
-  // 비활성·운반 중인 마커는 점령 판정을 하지 않는다 (임무 카드)
-  return game.config.markers.filter((mk) => markerLive(game, mk.n)).map((mk) => {
+  // 운반 중인 마커는 점령 판정을 하지 않는다 (유물 사냥). 비활성 마커도 정상적으로 점령한다 (FAQ battlefield-2)
+  return game.config.markers.filter((mk) => !game.mission?.carried?.[mk.n]).map((mk) => {
     const center = { id: -1, x: mk.x, y: mk.y }
     const contest = game.units
       .filter((u) => u.onField && alive(u) && !isFlying(u) && !isStructure(u) && !neverEngaged(u) && !isBurrowed(u))
@@ -633,6 +647,8 @@ export function specialWinLead(game: Game): number | null {
 export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: number; B: number; dice: { A: [number, number]; B: [number, number] } } | null } {
   let first: Side
   let rolloff: { A: number; B: number; dice: { A: [number, number]; B: [number, number] } } | null = null
+  // 보급품 투하: 임무 마커 활성화 굴림을 우선권 굴림보다 먼저 한다 (FAQ battlefield-6)
+  const actRoll = game.config.mission?.id === 'supply-drop' ? rng() : null
   if (game.vp.A !== game.vp.B) first = game.vp.A < game.vp.B ? 'A' : 'B'
   else {
     const r = rollOff(rng)
@@ -660,7 +676,7 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
   // 점막 종양이 남는 카드 (살아 있는 조직 덩어리 등)
   const kept = (game.tokens ?? []).filter((t) => t.kind === 'creepTumor' && tumorsStay(game, t.side))
   const g = startPhase({ ...game, round: game.round + 1, units, cards, tokens: kept.length ? kept : undefined, comsat: undefined }, 'movement', first)
-  return { game: advance(missionRoundStart(g, rng)), rolloff }
+  return { game: advance(missionRoundStart(g, actRoll === null ? rng : () => actRoll)), rolloff }
 }
 
 /* ───────── 무기 ───────── */

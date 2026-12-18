@@ -1,12 +1,13 @@
 /**
  * 프로토스 능력 (그림자·사이오닉 폭풍·역장·공허의 감옥 토큰, 갑충탄, 대군주 알라라크 등). 카드 문장을 능력 id별로 코드로 옮긴다.
  */
+import { carriesRelic } from './missions'
 import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
 import { addLog, currentSupply, getUnit, indicatorDeploy, updateUnit } from './game'
 import { alive, chargePlacement, hasTag, isEngaged, isFlying, unitDist, engagedWith } from './geometry'
-import { applyDirectDamage, resolveHits } from './attack'
+import { applyDirectDamage, damageLogged, hitsLogged } from './attack'
 import { coverage } from './template'
 import {
   addBoost,
@@ -16,7 +17,7 @@ import {
   friends,
   hasAbility,
   hasFlag,
-  nonLethal,
+  enemyNonLethal,
   pickProblem,
   sizeOf,
   summonUnit,
@@ -164,11 +165,11 @@ export function resolveStorms(game: Game, phase: 'movement' | 'assault'): Game {
         continue
       }
       if (phase === 'movement') {
-        g = nonLethal(g, c.unit.uid, hits)
-        g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 비살상 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}`)
+        const r = enemyNonLethal(g, c.unit.uid, hits, t.side)
+        g = addLog(r.game, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 비살상 피해 ${r.x}${r.note.ko}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${r.x}${r.note.en}`)
       } else {
-        const r = withDamageSource(src, () => applyDirectDamage(g, c.unit.uid, hits))
-        g = addLog(r.game, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 피해 ${hits}, ${r.removed}기 제거`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → ${hits} damage, ${r.removed} removed`)
+        g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → ${hits} damage`)
+        g = withDamageSource(src, () => damageLogged(g, c.unit.uid, hits, { ko: '사이오닉 폭풍', en: 'Psionic Storm' }, t.side))
       }
     }
   }
@@ -345,6 +346,8 @@ function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: st
 
 export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Psionic Transfer': (g, u) => {
+    // 유물을 든 동안은 쓸 수 없다 (FAQ abilities-19)
+    if (carriesRelic(g, u.uid)) return []
     const auto = shadeSpot(g, u, 12)
     const spot = auto ?? spotNear(g, u.models[0], (p) => tokenDist(u, p) + TOKEN_R * 2 <= 12 + 1e-6, 6)
     if (!spot) return []
@@ -371,8 +374,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       en: `${foe.card.name.en} suffers HITS ${n} (1)`,
       weight: 1.2,
       apply: (x) => {
-        const r = resolveHits(x, foe.uid, n, 1, false)
-        return addLog(r.game, u.side, `파괴의 파동: ${r.text.ko}`, `Destruction Wave: ${r.text.en}`)
+        return hitsLogged(x, foe.uid, n, 1, false, { ko: '파괴의 파동', en: 'Destruction Wave' }, u.side)
       },
     }
   }),
@@ -541,7 +543,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: `역장 방벽 2″ 안 유닛 ${hit.length}개에 피해 1`, en: `${hit.length} unit(s) within 2″ of Force Walls suffer 1 Damage` },
         // 비용 없는 피해: 적이 더 많이 걸리면 늘 친다
         weight: val > 0 ? 2 + Math.min(3, val) : 0,
-        apply: (g0: Game) => hit.reduce((x, h) => addLog(applyDirectDamage(x, h.uid, 1).game, u.side, `사이오닉 번개: ${h.card.name.ko} 피해 1`, `Psi Lightning: ${h.card.name.en} 1 damage`), g0),
+        apply: (g0: Game) => hit.reduce((x, h) => damageLogged(x, h.uid, 1, { ko: '사이오닉 번개', en: 'Psi Lightning' }, u.side), g0),
       },
     ]
   },
@@ -577,10 +579,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       {
         summary: { ko: `교전 중인 적 ${foes.length}개 유닛에 명중 4(1)`, en: `Engaged enemies suffer HITS 4 (1)` },
         weight: foes.length * 1.2,
-        apply: (g0: Game) => foes.reduce((x, f) => {
-          const r = resolveHits(x, f.uid, 4, 1, false)
-          return addLog(r.game, u.side, `그림자 일격: ${r.text.ko}`, `Shadow Strike: ${r.text.en}`)
-        }, g0),
+        apply: (g0: Game) => foes.reduce((x, f) => hitsLogged(x, f.uid, 4, 1, false, { ko: '그림자 일격', en: 'Shadow Strike' }, u.side), g0),
       },
     ]
   },
@@ -642,7 +641,9 @@ export function protossDiscount(game: Game, u: Unit): { label: Rule; apply: (g: 
 export function feedbackAfter(game: Game, uid: string): Game {
   const u = game.units.find((x) => x.uid === uid)
   if (!u || !hasFlag(u, 'Feedback')) return game
-  return addLog(nonLethal(game, uid, 3), null, `되먹임: ${u.card.name.ko} 비살상 피해(3)`, `Feedback: ${u.card.name.en} NON-LETHAL DAMAGE (3)`)
+  // 되먹임 표지는 적(황혼 기사단)이 붙인다
+  const r = enemyNonLethal(game, uid, 3, null)
+  return addLog(r.game, null, `되먹임: ${u.card.name.ko} 비살상 피해(${r.x})${r.note.ko}`, `Feedback: ${u.card.name.en} NON-LETHAL DAMAGE (${r.x})${r.note.en}`)
 }
 
 /** 근접 공격을 하러 대상과 붙인 임시 상태 (근접 폭발: 2″ 안이면 붙어서 공격) */

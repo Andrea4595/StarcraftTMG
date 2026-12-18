@@ -34,7 +34,7 @@ import { engineRng } from './rng'
 import { respawnAt } from './zerg'
 import { roundScore } from './scoring'
 import type { Game, Model, Side } from './types'
-import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, endActivation, gate, needsRoundStart, roundStart, type FlowHooks } from './flow'
+import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, drainHits, endActivation, gate, needsRoundStart, roundStart, type FlowHooks } from './flow'
 import type { ReactionOption } from './reactions'
 
 export interface XY {
@@ -156,7 +156,10 @@ function placeAndTokens(g0: Game, side: Side, uid: string, models: Model[]): Gam
 /** 명령 하나를 실행한다. 기록(h.onChoice)도 여기서 남긴다 */
 export async function applyCommand(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
   h.onChoice?.({ c: cmd })
-  const next = await run(h, g, cmd)
+  // 명령 안에서 능력·카드·토큰이 낸 명중 X(Y)·피해는 쌓았다가 반응을 물으며 굴린다 (단계 종료 시 담즙·폭풍·추적 미사일 등은 명령 끝에)
+  const ran = await drainHits(h, await run(h, { ...g, deferHits: true }, cmd))
+  const next = { ...ran }
+  delete next.deferHits
   h.onGame?.(next)
   return next
 }
@@ -259,6 +262,11 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
         `${n.ko} 전개${route.kind === 'ambush' ? ' (잠복 기습)' : route.kind === 'reinforce' && via ? ` (신속 증원: ${via.ko}에서)` : via ? ` (${via.ko}에서)` : route.kind === 'flank' ? ' (옆 경계)' : ''}`,
         `${n.en} deploys${route.kind === 'ambush' ? ' (Burrow Ambush)' : route.kind === 'reinforce' && via ? ` (Rapid Reinforcements from ${via.en})` : via ? ` (from ${via.en})` : route.kind === 'flank' ? ' (flank)' : ''}`,
       )
+      // 자기 진입 경계가 아닌 곳으로 들어왔다 (광자 과충전: 들어온 즉시)
+      if (getUnit(x, cmd.unit).flags?.includes('offEdge')) {
+        h.onGame?.(x)
+        x = (await gate(h, x, { kind: 'entered', unit: cmd.unit })).game
+      }
       return x
     }
     case 'move': {

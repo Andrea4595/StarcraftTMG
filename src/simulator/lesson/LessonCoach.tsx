@@ -10,6 +10,7 @@ import { RuleRefButton } from '../../components/RuleRefButton'
 import { useLang, useT } from '../../LangContext'
 import type { Game, Phase } from '../../engine'
 import { DiceLadder } from '../DiceLadder'
+import { DieFace } from '../../components/DieFace'
 import { summaryLadder, type CoachLine, type Lesson } from './lessons'
 import { LESSONS, PARTS } from './registry'
 import './lesson.css'
@@ -297,6 +298,24 @@ export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Le
       }
     >
       <h3 className="sim-lcard-title">{t(stage.ko, stage.en)}</h3>
+      {line.charge && (
+        <div className="sim-lcard-dice">
+          <span className="sim-lcard-dice-what">{t('돌격 굴림', 'Charge roll')}</span>
+          <span className="sim-lcard-charge">
+            <span className="sim-die">
+              <DieFace value={line.charge.die} />
+            </span>
+            <span>
+              {t(`주사위 ${line.charge.die} + 속도 ${line.charge.speed} = `, `${line.charge.die} + Speed ${line.charge.speed} = `)}
+              <b>{line.charge.die + line.charge.speed}″</b>
+              {t(` · 필요 약 ${line.charge.need}″ → `, ` · need ~${line.charge.need}″ → `)}
+              <b className={line.charge.die + line.charge.speed >= line.charge.need ? 'sim-lcard-ok' : 'sim-lcard-dice-dmg'}>
+                {line.charge.die + line.charge.speed >= line.charge.need ? t('닿음', 'reached') : t('못 닿음', 'short')}
+              </b>
+            </span>
+          </span>
+        </div>
+      )}
       {line.dice && (
         <div className="sim-lcard-dice">
           <span className="sim-lcard-dice-what">{t(line.dice.what.ko, line.dice.what.en)}</span>
