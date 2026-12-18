@@ -216,6 +216,8 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const [drafting, setDrafting] = useState(false)
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
   const [picking, setPicking] = useState<Side | null>(null)
+  // 좁은 화면: 로스터 내용은 접어 두고 요약만 (넓은 화면은 CSS가 늘 펼친다)
+  const [sheetOpen, setSheetOpen] = useState<Record<Side, boolean>>({ A: false, B: false })
   const theme = themeOf(themeFor(value))
 
   const applyRoster = (s: Side, r: ImportedRoster | null) => r && onChange(withRoster(value, s, r))
@@ -287,7 +289,20 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
         )}
         {fromRoster && race ? (
           <>
-            <SetupRosterSheet race={race} roster={fromRoster.roster} />
+            <button
+              type="button"
+              className="sim-setup-sheet-toggle"
+              aria-expanded={sheetOpen[s]}
+              onClick={() => setSheetOpen({ ...sheetOpen, [s]: !sheetOpen[s] })}
+            >
+              <span>
+                {raceLabel(race.id)} · {t('유닛', 'Units')} {fromRoster.roster.units.length} · {t('전술 카드', 'Tactical cards')} {fromRoster.roster.tacticalCardIds.length}
+              </span>
+              <span className="sim-setup-sheet-caret">{sheetOpen[s] ? t('접기 ▴', 'Hide ▴') : t('자세히 ▾', 'Details ▾')}</span>
+            </button>
+            <div className={`sim-setup-sheet-wrap${sheetOpen[s] ? ' is-open' : ''}`}>
+              <SetupRosterSheet race={race} roster={fromRoster.roster} />
+            </div>
             {left.length > 0 && (
               <p className="sim-note">
                 {t('아직 못 쓰는 유닛', 'Not supported yet')}: {left.map((c) => localize(c.name)).join(', ')}
