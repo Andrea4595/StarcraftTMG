@@ -68,6 +68,9 @@ import {
   aiReaction,
   activeOptions,
   blockedActives,
+  ATTACK_ONLY,
+  CHARGE_ONLY,
+  RANGED_ONLY,
   remainingWeapons,
   placeTo,
   entryEdges,
@@ -1189,10 +1192,10 @@ export function SimulatorApp() {
     const stillWhy = t('속도가 없는 구조물이라 움직일 수 없어요.', 'A structure with no Speed cannot move.')
     // 사람이 자리를 고르는 능력 (토큰·소환)은 대상별로 나누지 않고 하나로
     const pickedOnce = new Set<string>()
-    const abilityBtns = activeOptions(g, sel.uid, afterAct === sel.uid)
+    const abilityOpts = activeOptions(g, sel.uid, afterAct === sel.uid)
       .filter((o) => !o.pick || isAi(sel.side) || (!pickedOnce.has(o.ability.id) && !!pickedOnce.add(o.ability.id)))
       .map((o) => o.pick && !isAi(sel.side) ? { ...o, summary: { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o)
-      .map((o) => (
+    const abilityChoice = (o: ActiveOption) => (
       <Choice
         key={o.id}
         tone="ability"
@@ -1208,7 +1211,8 @@ export function SimulatorApp() {
             : void triggerActive(g, o)
         }
       />
-    ))
+    )
+    const abilityBtns = abilityOpts.map(abilityChoice)
     const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid)
       // 다른 단계에 쓰는 능력은 아예 보이지 않는다 (사용자 요청)
       .filter((b) => b.why !== 'phase')
@@ -1233,7 +1237,14 @@ export function SimulatorApp() {
       />
     ))
     // 행동(이동·전개·사격 등)을 고른 뒤 진행하는 동안에는 능력 목록을 숨긴다 (행동만 보이게)
-    const withAbilities = (list: React.ReactNode[]) => (mode ? list : [...abilityBtns, ...list, ...blockedBtns])
+    // 단, 공격·돌격에 거는 능력 (오늘 딱 걸렸어!, 전투 자극제, 대사 촉진 등)은 대상을 고르는 동안에도 남긴다
+    const forMode = (id: string) =>
+      !!mode &&
+      ((mode.kind === 'shoot' && (RANGED_ONLY.has(id) || ATTACK_ONLY.has(id))) ||
+        (mode.kind === 'melee' && ATTACK_ONLY.has(id)) ||
+        (mode.kind === 'charge' && CHARGE_ONLY.has(id)))
+    const withAbilities = (list: React.ReactNode[]) =>
+      mode ? [...abilityOpts.filter((o) => forMode(o.ability.id)).map(abilityChoice), ...list] : [...abilityBtns, ...list, ...blockedBtns]
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
     if (afterAct === sel.uid) {
       return [
