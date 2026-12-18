@@ -300,6 +300,8 @@ export interface VpLogEntry {
   ko: string
   en: string
   vp: number
+  /** kill: 파괴한 적 인구수, marker: 임무 마커 점수, wipe: 상대 전멸 (연습 판 돌아보기에서 나눠 센다). 예전 기록에는 없다 */
+  kind?: 'kill' | 'marker' | 'wipe'
 }
 
 export interface PlacementCheck {
