@@ -67,7 +67,13 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
     for (const n of target.models) if (Math.hypot(m.x - n.x, m.y - n.y) - R0 - boundR(target.base) < best) best = Math.min(best, baseDist(m, base, n, target.base))
     return best
   }
-  const legalEnd = (m: Model) => clear(m) && !overlapsTerrain(game, unit, m) && nonTargets.every((o) => o.models.every((n) => apart(m, n, o.base, ENGAGE)))
+  // 공중·지상은 서로 지나갈 수 있지만 겹친 채 끝낼 수는 없다
+  const crossing = game.units.filter((o) => o.uid !== unit.uid && o.onField && alive(o) && isFlying(o) !== isFlying(unit))
+  const legalEnd = (m: Model) =>
+    clear(m) &&
+    !overlapsTerrain(game, unit, m) &&
+    nonTargets.every((o) => o.models.every((n) => apart(m, n, o.base, ENGAGE))) &&
+    crossing.every((o) => o.models.every((n) => apart(m, n, o.base, -CONTACT / 2)))
 
   // 1) 격자 위 최단 경로 (대표 모형 방향은 그대로)
   const R = Math.ceil(maxDist / STEP) + 1

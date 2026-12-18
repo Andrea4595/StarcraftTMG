@@ -683,14 +683,17 @@ export function carriersForward(game: Game, unit: Unit, models: Model[]): Model[
     const w = unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.id === wid)
     return w ? (w.stat.rng === 'E' ? 0 : maxRange(w)) : 99
   }
-  const carriers = [...new Set(Object.entries(sp).sort((a, b) => range(a[0]) - range(b[0])).map(([, id]) => id))].filter((id) => models.some((m) => m.id === id))
+  // 대표 모형은 그 자리에 둔다: 대형 거리(4.4)와 이동 거리(8.5.3)는 대표 모형 기준이라, 자리를 바꾸면 대형이 깨질 수 있다
+  const lead = models[0]
+  const rest = models.slice(1)
+  const carriers = [...new Set(Object.entries(sp).sort((a, b) => range(a[0]) - range(b[0])).map(([, id]) => id))].filter((id) => rest.some((m) => m.id === id))
   if (!carriers.length) return models
-  const spots = [...models].sort((a, b) => Math.hypot(a.x - goal.x, a.y - goal.y) - Math.hypot(b.x - goal.x, b.y - goal.y))
-  const others = models.filter((m) => !carriers.includes(m.id))
+  const spots = [...rest].sort((a, b) => Math.hypot(a.x - goal.x, a.y - goal.y) - Math.hypot(b.x - goal.x, b.y - goal.y))
+  const others = rest.filter((m) => !carriers.includes(m.id))
   const ids = [...carriers, ...others.map((m) => m.id)]
   const byId = new Map(models.map((m) => [m.id, m]))
   const placed = new Map(spots.map((p, i) => [ids[i], { ...byId.get(ids[i])!, x: p.x, y: p.y }]))
-  return models.map((m) => placed.get(m.id)!)
+  return [lead, ...rest.map((m) => placed.get(m.id)!)]
 }
 
 function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
