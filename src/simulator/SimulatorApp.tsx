@@ -31,7 +31,7 @@ import {
   cardById,
   type SummonPick,
   impactOf,
-  routeToward,
+  fireWallRoute,
   routeLength,
   alongRoute,
   travel,
@@ -702,7 +702,7 @@ export function SimulatorApp() {
     } else {
       // 벽에 막히면 돌아가는 길을 따라 속도만큼 (마우스 고스트와 같은 자리)
       const from = sel.models[0]
-      const path = routeToward(g, sel, from, { x, y })
+      const path = fireWallRoute(g, sel, from, { x, y })
       const p = routeLength(path) > speed ? alongRoute(path, speed).p : path[path.length - 1]
       lead = inBoard({ ...from, x: p.x, y: p.y, rot: nextRot ?? from.rot })
     }
@@ -739,7 +739,7 @@ export function SimulatorApp() {
       if (placeKind === 'deploy') return { unit: sel, m: lead, ok: check.ok }
       const from = sel.models[0]
       const dist = travel(g, sel, from, lead)
-      const path = routeToward(g, sel, from, lead)
+      const path = fireWallRoute(g, sel, from, lead)
       const speed = speedOf(sel, g)
       return { unit: sel, m: lead, ok: check.ok, path, label: `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″` }
     }

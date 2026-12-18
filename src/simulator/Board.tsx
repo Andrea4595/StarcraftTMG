@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { fireWallCorners, hasStatus, isHidden, routeToward, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -524,7 +524,7 @@ export function Board({
           >
             {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m) => (
-              <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : routeToward(game, u, a, b)) : undefined}>
+              <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : fireWallRoute(game, u, a, b)) : undefined}>
                 {/* 고스트로 옮겨 보는 모형은 손에 들고 있는 셈이라 원래 자리에서 사라진다 */}
                 <g opacity={moved(m) ? 0 : undefined}>
                   <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
@@ -573,8 +573,8 @@ export function Board({
           {tk.kind === 'psionicStorm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2.5} />}
           {tk.kind === 'voidPrison' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2 + 0.6} />}
           {tk.kind === 'corrosiveBile' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={(tk.aoe ?? 1) + 0.6} />}
-          {tk.kind === 'fireWall' ? (
-            // 화염 벽: 40×100mm 직사각형
+          {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? (
+            // 화염 벽·역장 방벽: 40×100mm 직사각형
             <polygon points={fireWallCorners(tk).map((c) => `${c.x},${c.y}`).join(' ')} />
           ) : (
             <circle cx={tk.x} cy={tk.y} r={0.6} />

@@ -31,13 +31,13 @@ import {
   wholeInZone,
   zonesOf,
 } from './geometry'
-import { forceFieldBlocks } from './protoss'
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
-import { alongRoute, modelBlockers, pathClear, polyDist, routeLength, routeToward } from './terrain'
+import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { activeOptions, effectiveWeapon, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
 export type AiPlan =
@@ -113,7 +113,7 @@ export function surgeMatches(weapon: WeaponProfile, target: Unit): boolean {
 }
 
 /** 피해의 가치: 빼앗을 인구수 비율을 더해 준다 (작은 유닛을 끝내는 것도 이득) */
-function damageValue(target: Unit, dmg: number): number {
+export function damageValue(target: Unit, dmg: number): number {
   const hp = target.card.stat.hp
   const kills = Math.min(target.models.length, dmg / hp)
   const supply = Math.max(1, currentSupply(target))
@@ -261,7 +261,7 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
 }
 
 /**
- * 사거리·시야 없이 맞는 자리 (이번 라운드에 놓인 적 담즙 폭탄 3″ 안): 들어가면 깎는다.
+ * 사거리·시야 없이 맞는 자리 (이번 라운드에 놓인 적 담즙 폭탄 3″ 안), 화염 벽: 들어가면 깎는다.
  * 깎는 만큼이 마커 점수(2~4)보다 작아서, 꼭 필요한 마커면 그래도 들어간다.
  */
 function dangerZones(game: Game, unit: Unit, models: Model[]): number {
@@ -273,12 +273,19 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
     if (!owner || !alive(owner) || (game.phase !== 'movement' && owner.activated)) continue
     if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r <= 3)) s += 1.5
   }
+  // 화염 벽 (누가 놓았든): 지나가거나 1″ 안에 끝나면 명중 5(1). 받을 피해 가치만큼 깎아, 꼭 필요한 마커가 아니면 돌아간다
+  const from = unit.models[0]
+  for (const t of game.tokens ?? []) {
+    if (t.kind !== 'fireWall' || !from || !unit.onField) continue
+    const near = models.some((m) => fireWallDist(m, unit.base, t) <= 1)
+    if (near || segTokenDist(t, from, models[0]) < unit.r) s += damageValue(unit, 5 * (1 - pAtLeast(parseTarget(unit.card.stat.arm) ?? 7))) + 0.5
+  }
   // 역장 방벽 2″ 안: 이번 라운드에 사이오닉 번개를 아직 안 친 태사다르가 있으면 피해 1 (아군·적 모두 피한다)
   for (const t of game.tokens ?? []) {
     if (t.kind !== 'forceField') continue
     const owner = game.units.find((x) => x.uid === t.owner)
     if (!owner || !alive(owner) || !owner.onField || !hasAbility(owner, 'Psi Lightning') || owner.activesUsed?.includes('Psi Lightning') || (game.phase === 'assault' && owner.activated)) continue
-    if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r - 0.6 <= 2)) { s += 1.5; break }
+    if (models.some((m) => tokenEdgeDist(t, m) - unit.r <= 2)) { s += 1.5; break }
   }
   return s
 }
@@ -470,11 +477,14 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
  * 대형을 통째로 옮기는 것보다 대형 거리만큼 더 나아가고, 다음 이동도 앞줄에서 시작한다.
  */
 /**
- * 이 자리까지 이번 이동으로 갈 수 있는지 (지형은 돌아가고, 역장은 못 지난다).
+ * 이 자리까지 이번 이동으로 갈 수 있는지 (지형과 역장은 돌아간다: modelBlockers에 역장이 들어 있다).
  * 지형을 돌아가는 길 찾기는 비싸서, 곧장 못 가는 자리는 판단 하나에 몇 번만 따져 본다 (budget).
  */
+/** 화염 벽 1″ 안에 끝나는 자리 (밟으면 명중 5(1)): 길을 따라 가다 그 앞에서 멈춘다 */
+const nearFireWall = (game: Game, unit: Unit, models: Model[]) =>
+  (game.tokens ?? []).some((t) => t.kind === 'fireWall' && models.some((m) => fireWallDist(m, unit.base, t) <= 1 + 1e-6))
+
 function canTravel(game: Game, unit: Unit, from: Model, to: Model, max: number, budget: { n: number }): boolean {
-  if (forceFieldBlocks(game, unit, from, to)) return false
   if (pathClear(game, unit, from, to, undefined, modelBlockers(game, unit, from))) return true
   if (budget.n <= 0) return false
   budget.n--
@@ -487,7 +497,7 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
   const front = [...unit.models].sort((a, b) => proj(b) - proj(a))[0]
   if (Math.hypot(target.x - front.x, target.y - front.y) < 0.01) return null
   // 벽에 막히면 돌아가는 길을 따라 간다
-  const route = routeToward(game, unit, front, target)
+  const route = fireWallRoute(game, unit, front, target)
   const d = routeLength(route)
   const led: Unit = { ...unit, models: [front, ...unit.models.filter((m) => m.id !== front.id)] }
   const budget = { n: 3 }
@@ -496,7 +506,7 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
     const lead: Model = { ...front, x: p.x, y: p.y }
     if (!canTravel(game, led, front, lead, max, budget)) continue
     const models = forwardFormation(game, led, lead, dir)
-    if (models && checkPlacement(game, led, models).ok) return models
+    if (models && !nearFireWall(game, unit, models) && checkPlacement(game, led, models).ok) return models
   }
   return null
 }
@@ -504,13 +514,14 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
 function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   const lead = unit.models[0]
   if (Math.hypot(target.x - lead.x, target.y - lead.y) < 0.01) return null
-  const route = routeToward(game, unit, lead, target)
+  const route = fireWallRoute(game, unit, lead, target)
   const d = routeLength(route)
   const budget = { n: 3 }
   for (let s = Math.min(max, d); s > 0.2; s -= 0.25) {
     const { p } = alongRoute(route, s)
     const { dx, dy } = clampMove(unit, p.x, p.y, max)
     const models = translate(unit, dx, dy)
+    if (nearFireWall(game, unit, models)) continue
     // 지형은 돌아가야 하고 (8.5.3), 크기 2 이하는 역장을 못 지난다
     if (!canTravel(game, unit, lead, models[0], max, budget)) continue
     if (checkPlacement(game, unit, models).ok) return models

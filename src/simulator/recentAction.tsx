@@ -2,7 +2,7 @@
  * 직전 활성화 보이기: 누가 어디서 어디로 움직였고, 누구를 공격해 무엇이 사라졌는지.
  * 판에는 흔적(이전 자리 그림자, 이동 화살표, 공격선, 사라진 모형 ×)을, 패널에는 '방금' 카드를 그린다.
  */
-import { routeToward, type Pt, type Game, type Model, type Side, type Unit } from '../engine'
+import { fireWallRoute, type Pt, type Game, type Model, type Side, type Unit } from '../engine'
 import type { AiSpeed, RecentAction } from './recent'
 import { useT } from '../LangContext'
 import { BaseShape } from './Board'
@@ -43,7 +43,7 @@ export function RecentTrail({ game, recent }: { game: Game; recent: RecentAction
         const mv = recent.moves.find((x) => x.uid === uid)!
         let bend = bends.get(mv)
         if (!bend) {
-          bend = lead && start && u.onField ? routeToward(game, u, start, lead).slice(1, -1) : []
+          bend = lead && start && u.onField ? fireWallRoute(game, u, start, lead).slice(1, -1) : []
           bends.set(mv, bend)
         }
         const pts = [a, ...bend, b]

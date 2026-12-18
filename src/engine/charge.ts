@@ -8,7 +8,8 @@ import { alive, CONTACT, ENGAGE, isFlying } from './geometry'
 import { baseDist, boundR, extent, isRound, maxTravel, type Base } from './shape'
 import type { Game, Model, Unit } from './types'
 import { overlapsTerrain } from './terrain'
-import { sizeOf, TOKEN_R } from './abilities'
+import { sizeOf } from './abilities'
+import { tokenEdgeDist } from './tokenShape'
 
 /** 경로 격자 간격(인치) */
 const STEP = 0.2
@@ -60,7 +61,7 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
     onBoard(m) &&
     (isFlying(unit) || !overlapsTerrain(game, unit, m)) &&
     block.every((o) => o.models.every((n) => apart(m, n, o.base, -CONTACT / 2))) &&
-    fields.every((t) => Math.hypot(m.x - t.x, m.y - t.y) >= base.a + TOKEN_R)
+    fields.every((t) => tokenEdgeDist(t, m) >= base.a)
   const targetGap = (m: Model) => {
     let best = Infinity
     for (const n of target.models) if (Math.hypot(m.x - n.x, m.y - n.y) - R0 - boundR(target.base) < best) best = Math.min(best, baseDist(m, base, n, target.base))

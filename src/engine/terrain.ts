@@ -7,6 +7,7 @@
  */
 import type { Game, Model, Unit } from './types'
 import { boundR as baseR } from './shape'
+import { tokenCircles } from './tokenShape'
 const boundR = (_m: Model, b: { a: number; b: number }) => baseR(b)
 
 export interface Pt {
@@ -224,6 +225,12 @@ export function modelBlockers(g: Game, unit: Unit, from?: Pt): Blocker[] {
     const r = own + Math.min(o.base.a, o.base.b) - 0.05
     for (const n of o.models) if (!from || Math.hypot(from.x - n.x, from.y - n.y) >= r) out.push({ x: n.x, y: n.y, r })
   }
+  // 역장·역장 방벽: 크기 2 이하 지상 유닛은 지나갈 수 없어 돌아간다
+  if (!flying(unit) && (unit.card.stat.siz ?? 1) <= 2)
+    for (const t of g.tokens ?? []) {
+      if (t.kind !== 'forceField') continue
+      for (const c of tokenCircles(t, own)) if (!from || Math.hypot(from.x - c.x, from.y - c.y) >= c.r) out.push(c)
+    }
   return out
 }
 
