@@ -1,5 +1,5 @@
 /**
- * 멀티 플레이 (2단계): 링크로 들어온 지인과 실시간 대전.
+ * 멀티 플레이 (2·3단계): 링크로 들어온 지인과 실시간 대전 + 게임 채팅.
  *
  * 방식: 두 기기가 같은 처음 상태 + 같은 주사위 시드로 엔진을 돌리고, 고른 것(명령·반응 답, commands.ts)만 주고받는다.
  * - 방 문서 simRooms/{id}: 판 설정, 양쪽 로스터, 시드, 두 플레이어 uid (A = 방을 만든 사람, B = 링크로 들어온 사람)
@@ -8,7 +8,7 @@
  * 로그인 화면은 없다: 구글 로그인을 안 했으면 보이지 않게 익명 로그인한다 (보안 규칙용 uid).
  */
 import { signInAnonymously, signInWithCustomToken } from 'firebase/auth'
-import { collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc, type Unsubscribe } from 'firebase/firestore'
+import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, type Timestamp, type Unsubscribe } from 'firebase/firestore'
 import { auth, db } from '../firebase'
 import type { ChoiceEntry, Side } from '../engine'
 import type { Roster } from '../types'
@@ -206,4 +206,42 @@ export class Lockstep {
     })
     this.onChange?.()
   }
+}
+
+/* ───────── 게임 채팅 (3단계) ───────── */
+
+/** 채팅 한 줄. n = 보낼 때까지 실행한 선택 기록 줄 수 (리플레이·텍스트 기록에서 그 자리에 끼워 넣는다) */
+export interface ChatMsg {
+  id: string
+  by: string
+  side: Side | null
+  text: string
+  n: number
+  /** 서버 시각 (ms). 막 보낸 줄은 서버에 닿기 전이라 이 기기 시각 */
+  at: number
+}
+
+export const CHAT_MAX = 300
+
+/** 채팅 보내기: 두 플레이어만 쓸 수 있다 (보안 규칙) */
+export async function sendChat(room: string, uid: string, text: string, n: number) {
+  const body = text.trim().slice(0, CHAT_MAX)
+  if (!body) return
+  await addDoc(collection(db, 'simRooms', room, 'chat'), { by: uid, text: body, n, at: serverTimestamp() })
+}
+
+/** 채팅 듣기: 보낸 순서대로 (같은 시각이면 기록 줄 수 순) */
+export function watchChat(room: string, players: { A: string; B: string | null }, cb: (msgs: ChatMsg[]) => void, onError?: (e: unknown) => void): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, 'simRooms', room, 'chat'), orderBy('at'), limit(500)),
+    { includeMetadataChanges: false },
+    (snap) => {
+      const msgs = snap.docs.map((d) => {
+        const x = d.data({ serverTimestamps: 'estimate' }) as { by: string; text: string; n: number; at?: Timestamp | null }
+        return { id: d.id, by: x.by, side: x.by === players.A ? 'A' : x.by === players.B ? 'B' : null, text: x.text, n: x.n, at: x.at?.toMillis() ?? Date.now() } as ChatMsg
+      })
+      cb(msgs)
+    },
+    onError,
+  )
 }

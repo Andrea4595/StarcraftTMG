@@ -124,6 +124,7 @@ import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpe
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
+import { NetChat } from './NetChat'
 import { importRoster } from './rosterImport'
 import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
@@ -204,10 +205,13 @@ export function SimulatorApp() {
   const [netWait, setNetWait] = useState(false)
   const { signIn } = useAuth()
   const netStarted = useRef<string | null>(null)
+  /** 친구와 대전 중인 방 (채팅·판 뒤집기용) */
+  const [netRoom, setNetRoom] = useState<{ id: string; uid: string; me: Side; players: RoomDoc['players'] } | null>(null)
   const leaveRoom = () => {
     lockRef.current?.stop()
     lockRef.current = null
     netStarted.current = null
+    setNetRoom(null)
     setNetView(null)
     setNetWait(false)
     history.replaceState(null, '', location.pathname)
@@ -592,6 +596,7 @@ export function SimulatorApp() {
     recorder.current = r
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: room.seed, rec: r, game: () => gameRef.current, lock: L }
     lockRef.current = L
+    setNetRoom({ id, uid, me, players: room.players })
     setSetup(s)
     setRolloff(null)
     setNetView(null)
@@ -1688,6 +1693,11 @@ export function SimulatorApp() {
   const fmt = (n: number) => (n === Infinity ? '∞' : String(n))
 
   /* ───────── 롤오프 ───────── */
+  // 친구와 대전: 판 내내 (선공 정하기부터) 오른쪽 아래 채팅
+  const netChat = netRoom && (
+    <NetChat room={netRoom.id} uid={netRoom.uid} me={netRoom.me} players={netRoom.players} moveCount={() => lockRef.current?.applied ?? 0} sideName={sideName} style={themeVars} />
+  )
+
   if (g.phase === 'rolloff') {
     // 주사위는 명령('rollOff')이 굴려 게임에 남긴다 (g.rolled). 화면은 잠깐 굴리는 모습을 보여 준 뒤 그 값을 편다
     const roll = () => {
@@ -1706,6 +1716,7 @@ export function SimulatorApp() {
     return (
       <div className="sim-app" style={themeVars}>
         <Header lang={lang} setLang={setLang} center={phaseBar} />
+        {netChat}
         <div className="sim-center">
           {randomPicks && (
             <section className="sim-random-reveal" aria-label={t('무작위로 정해진 것', 'Decided at random')}>
@@ -2416,6 +2427,11 @@ export function SimulatorApp() {
     )
   }
 
+  // 친구와 대전에서 적색(링크로 들어온 사람)은 판을 뒤집어 자기 진입 경계가 아래에 오게 본다
+  const flipBoard = netRoom?.me === 'B'
+  const topSide: Side = flipBoard ? 'A' : 'B'
+  const bottomSide: Side = flipBoard ? 'B' : 'A'
+
   const reactionPrompt = prompt && (
             <ReactionPrompt
           game={gameRef.current ?? g}
@@ -2468,14 +2484,16 @@ export function SimulatorApp() {
           <span className="sim-net-dot" /> {t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}
         </div>
       )}
+      {netChat}
       {cardBar}
       {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} pick={rosterPick?.side === 'B' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'B' ? rosterPick.footer : undefined} />}
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side={topSide} colors={sideColors} pick={rosterPick?.side === topSide ? rosterPick.pick : undefined} footer={rosterPick?.side === topSide ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
           <Board
             game={g}
+            flip={flipBoard}
             recent={pending ? null : recent}
             selected={selected}
             highlight={pending ? null : highlight}
@@ -2549,7 +2567,7 @@ export function SimulatorApp() {
           {roundRoll && <RoundRollOff autoMs={autoDiceMs} roll={roundRoll} names={{ A: sideName('A'), B: sideName('B') }} style={themeVars} onClose={() => setRoundRoll(null)} />}
         </div>
         </div>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side="A" colors={sideColors} pick={rosterPick?.side === 'A' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'A' ? rosterPick.footer : undefined} />}
+        {sideRosters && <RosterSideColumn game={g} setup={setup} side={bottomSide} colors={sideColors} pick={rosterPick?.side === bottomSide ? rosterPick.pick : undefined} footer={rosterPick?.side === bottomSide ? rosterPick.footer : undefined} />}
         {paying && (
           <PayPicker
             game={gameRef.current ?? g}

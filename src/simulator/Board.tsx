@@ -307,7 +307,10 @@ export function Board({
   rotate,
   confirmTaps,
   snapTaps,
+  flip,
 }: {
+  /** 판을 180° 돌려 본다 (친구와 대전에서 적색 쪽: 자기 진입 경계가 아래). 글씨는 바로 선다 */
+  flip?: boolean
   /** 터치: 자리를 놓는 중이면 첫 탭은 미리보기, 같은 자리 두 번째 탭에 놓는다 */
   confirmTaps?: boolean
   /** 터치: 모형을 살짝 빗나가게 눌러도 가장 가까운 모형을 누른 것으로 본다 */
@@ -348,6 +351,8 @@ export function Board({
   const t = useT()
   const localize = useLocalize()
   const svgRef = useRef<SVGSVGElement>(null)
+  /** 판 좌표(인치)로 그리는 층. 뒤집으면 이 층만 돌린다 */
+  const rootRef = useRef<SVGGElement>(null)
   const { w, h } = game.config.board
   const trays = { A: trayModels(game, 'A'), B: trayModels(game, 'B') }
   const full = { x: -PAD, y: -PAD, w: w + PAD * 2, h: h + PAD * 2 }
@@ -432,7 +437,7 @@ export function Board({
   /** 화면 px를 판 인치로 */
   const pxToIn = (px: number) => {
     const ctm = svgRef.current?.getScreenCTM()
-    return ctm ? px / ctm.a : px / 10
+    return ctm ? px / Math.hypot(ctm.a, ctm.b) : px / 10
   }
   const tapBoard = (p: { x: number; y: number }) => {
     if (!onTapBoard) return
@@ -454,7 +459,8 @@ export function Board({
 
   const toBoard = (e: MouseEvent) => {
     const svg = svgRef.current
-    const ctm = svg?.getScreenCTM()
+    // 뒤집힌 판이면 돌린 층의 좌표로 (판 인치)
+    const ctm = (rootRef.current ?? svg)?.getScreenCTM()
     if (!svg || !ctm) return null
     const pt = svg.createSVGPoint()
     pt.x = e.clientX
@@ -497,7 +503,7 @@ export function Board({
     <>
     <svg
       ref={svgRef}
-      className={`sim-board sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
+      className={`sim-board ${flip ? 'is-flipped' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       onPointerDown={(e) => {
         touchRef.current = e.pointerType === 'touch'
@@ -525,6 +531,7 @@ export function Board({
       role="img"
       aria-label={t('전장', 'Battlefield')}
     >
+      <g ref={rootRef} className="sim-board-root" transform={flip ? `rotate(180 ${w / 2} ${h / 2})` : undefined}>
       <rect className="sim-field" x={0} y={0} width={w} height={h} />
       {/* 도로 (코프룰루 폐허): 지형이 없는 넓은 길 */}
       {(game.config.roads ?? []).map((r, i) => (
@@ -867,14 +874,20 @@ export function Board({
         </g>
       )}
       {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
-      {tapMark && (
-        <g className="sim-tap-mark" pointerEvents="none">
-          <circle cx={tapMark.x} cy={tapMark.y} r={pxToIn(14)} />
-          <text x={Math.min(Math.max(tapMark.x, view.x + pxToIn(75)), view.x + view.w - pxToIn(75))} y={tapMark.y - pxToIn(20)} fontSize={pxToIn(12)} textAnchor="middle">
-            {t('한 번 더 누르면 놓여요', 'Tap again to place')}
-          </text>
-        </g>
-      )}
+      </g>
+      {tapMark && (() => {
+        // 화면 쪽 좌표 (뒤집힌 판이면 돌린 자리)로 그려 글씨가 늘 탭한 자리 위에 바로 선다
+        const sx = flip ? w - tapMark.x : tapMark.x
+        const sy = flip ? h - tapMark.y : tapMark.y
+        return (
+          <g className="sim-tap-mark" pointerEvents="none">
+            <circle cx={sx} cy={sy} r={pxToIn(14)} />
+            <text x={Math.min(Math.max(sx, view.x + pxToIn(75)), view.x + view.w - pxToIn(75))} y={sy - pxToIn(20)} fontSize={pxToIn(12)} textAnchor="middle">
+              {t('한 번 더 누르면 놓여요', 'Tap again to place')}
+            </text>
+          </g>
+        )
+      })()}
     </svg>
     {zoom && (
       <button type="button" className="sim-zoom-reset" onClick={() => setZoom(null)} aria-label={t('판 전체 보기', 'Show whole board')}>
