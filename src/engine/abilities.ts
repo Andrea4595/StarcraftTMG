@@ -247,8 +247,6 @@ export const isStructure = (u: Unit) => hasAbility(u, 'Structure')
 /** 미끼: 교전하지 않는다 */
 export const neverEngaged = (u: Unit) => hasAbility(u, 'Decoy')
 
-let summonSeq = 1
-
 /**
  * 유닛을 전장에 새로 놓는다 (소환·설치). near 둘레에서 놓을 수 있는 첫 자리 (교전 범위 밖).
  * at이 있으면 거기서 within″ 안, 적에게 가장 가까운 자리를 고른다.
@@ -256,7 +254,9 @@ let summonSeq = 1
 export function summonUnit(game: Game, cardId: string, side: Side, near: { x: number; y: number }, within: number, parent?: string): Game {
   const card = cardById(cardId)
   if (!card) return game
-  const uid = `${side}-${card.id}-s${summonSeq++}`
+  // 번호는 게임 안에 둔다: 같은 기록이면 어느 기기에서든 같은 uid (멀티 플레이·리플레이)
+  const summonSeq = (game.summons ?? 0) + 1
+  const uid = `${side}-${card.id}-s${summonSeq}`
   const base = baseOf(card)
   const proto: Unit = {
     uid,
@@ -288,7 +288,7 @@ export function summonUnit(game: Game, cardId: string, side: Side, near: { x: nu
     }
   if (!best) return game
   const unit = { ...proto, models: best.models }
-  return addLog({ ...game, units: [...game.units, unit] }, side, `${card.name.ko} 소환`, `${card.name.en} summoned`)
+  return addLog({ ...game, units: [...game.units, unit], summons: summonSeq }, side, `${card.name.ko} 소환`, `${card.name.en} summoned`)
 }
 
 /** 시한부 생명: 라운드 종료 시 제거 */
