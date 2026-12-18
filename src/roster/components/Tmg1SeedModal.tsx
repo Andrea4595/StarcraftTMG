@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { Modal } from '../../components/Modal'
 import { buildTmg1Seed, type Tmg1Note } from '../tmg1Seed'
 import { useLocalize, useT } from '../../LangContext'
+import { CopyShareBox } from './CopyShareBox'
 import './tmg1Seed.css'
 
 /**
@@ -13,16 +14,6 @@ export function Tmg1SeedModal({ race, roster, onClose }: { race: RaceData; roste
   const t = useT()
   const loc = useLocalize()
   const result = useMemo(() => buildTmg1Seed(race, roster), [race, roster])
-  const [copied, setCopied] = useState(false)
-
-  const copy = async (seed: string) => {
-    try {
-      await navigator.clipboard.writeText(seed)
-      setCopied(true)
-    } catch (err) {
-      console.error(err)
-    }
-  }
 
   const noteText = (n: Tmg1Note) => {
     switch (n.kind) {
@@ -57,18 +48,16 @@ export function Tmg1SeedModal({ race, roster, onClose }: { race: RaceData; roste
       <div className="roster-share">
         {result.ok ? (
           <>
-            <p className="roster-share-desc">
-              {t(
+            <CopyShareBox
+              desc={t(
                 'scarmybuilder.kr 아미 빌더의 로스터 보관함에서 시드 가져오기에 붙여 넣으세요.',
                 "Paste this into Import seed in scarmybuilder.kr's roster library.",
               )}
-            </p>
-            <textarea className="roster-share-url tmg1-seed-text" readOnly rows={4} value={result.seed} onFocus={(e) => e.currentTarget.select()} />
-            <div className="roster-export-result-actions">
-              <button type="button" className="btn" onClick={() => copy(result.seed)}>
-                {copied ? t('복사됨 ✓', 'Copied ✓') : t('시드 복사', 'Copy seed')}
-              </button>
-            </div>
+              value={result.seed}
+              rows={4}
+              fieldClassName="tmg1-seed-text"
+              copyLabel={t('시드 복사', 'Copy seed')}
+            />
           </>
         ) : (
           <div className="roster-export-status roster-export-status-error">{failText(result.reason)}</div>
