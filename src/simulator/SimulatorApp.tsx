@@ -1002,12 +1002,12 @@ export function SimulatorApp() {
       )}
       {g.config.mission.id && (
         <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}>
-          {t('임무', 'Mission')} · {localize(g.config.mission.name)}
+          {t('임무', 'Mission')}<span className="sim-topleft-name"> · {localize(g.config.mission.name)}</span>
         </button>
       )}
       {g.config.deployment && (
         <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}>
-          {t('전장', 'Deployment')} · {localize(g.config.deployment.name)}
+          {t('전장', 'Deployment')}<span className="sim-topleft-name"> · {localize(g.config.deployment.name)}</span>
         </button>
       )}
     </>
