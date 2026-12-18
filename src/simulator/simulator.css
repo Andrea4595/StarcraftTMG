@@ -4240,6 +4240,14 @@ button.sim-settings-item.sim-settings-link:hover {
   }
 }
 
+/* 소환 자리 범위 (홀로그램 분신 등): 놓을 수 있는 곳이라 초록 */
+.sim-near .sim-range-ring {
+  stroke: var(--sim-ok);
+  stroke-dasharray: 0.35 0.2;
+}
+.sim-near .sim-range-fill {
+  fill: var(--sim-ok);
+  opacity: 0.1;
 /* 전개 현황 (사용자 2026-12-18): ■ 전장 · 깜빡이는 ■ 지금 전개할 유닛 · □ 예비 병력, 보급품 한도를 넘는 칸은 회색. 5칸마다 틈 */
 .sim-supply-bar {
   --sim-sq: var(--sim-A);

@@ -31,6 +31,7 @@ import {
   getUnit,
   immobile,
   pickProblem,
+  snapPick,
   respawnAt,
   respawnCap,
   respawnSpotAt,
@@ -1515,8 +1516,11 @@ export function SimulatorApp() {
       const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
       const base = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
       const ghost: Unit = { ...sel, card: card ?? sel.card, base, r: Math.max(base.a, base.b), models: [] }
-      const bad = pickProblem(g, sel.side, mode.pick, hoverAt)
-      return { unit: ghost, m: { id: -1, x: hoverAt.x, y: hoverAt.y, rot: facingOf(sel.side) }, ok: !bad, label: bad ? localize(bad) : localize(mode.pick.token?.name ?? card?.name ?? { ko: '', en: '' }) }
+      // 범위 밖·겹치는 자리를 가리키면 놓일 수 있는 가장 가까운 자리로 당겨서 보여 준다 (누르면 거기 놓인다)
+      const at = snapPick(g, sel.side, mode.pick, hoverAt)
+      const bad = at ? null : pickProblem(g, sel.side, mode.pick, hoverAt)
+      const p = at ?? hoverAt
+      return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: facingOf(sel.side) }, ok: !!at, label: at ? localize(mode.pick.token?.name ?? card?.name ?? { ko: '', en: '' }) : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
     }
     // 재생성: 누르면 되돌릴 모형이 붙을 자리
     if (hoverAt && sel && mode?.kind === 'respawn' && !pending) {
@@ -1634,9 +1638,13 @@ export function SimulatorApp() {
     }
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'summon' && !pending) {
-      const bad = pickProblem(g, sel.side, mode.pick, { x, y })
-      if (bad) return setPreview({ models: [], ok: false, reason: msg(bad) })
-      if (mode.pick.apply(g, { x, y }) === g) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
+      // 범위 밖을 눌러도 범위 끝(또는 가장 가까운 빈자리)으로 당겨 놓는다
+      const at = snapPick(g, sel.side, mode.pick, { x, y })
+      if (!at) {
+        const bad = pickProblem(g, sel.side, mode.pick, { x, y })
+        return setPreview({ models: [], ok: false, reason: bad ? msg(bad) : t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
+      }
+      ;({ x, y } = at)
       setPreview(null)
       const ends = mode.ends
       const uid = sel.uid
@@ -1998,6 +2006,15 @@ export function SimulatorApp() {
       : sel && mode?.kind === 'place' && !pending
       ? // 배치(X): 대표 모형 중심이 X″ 안 → 베이스 가장자리가 닿는 곳까지 테두리
         { kind: 'move', unit: sel, radius: mode.range + Math.max(sel.base.a, sel.base.b) }
+      : sel && mode?.kind === 'summon' && mode.pick.near && !pending
+      ? // 소환 자리 (홀로그램 분신 등): 놓을 베이스가 통째로 들어가는 영역 (기준 베이스 가장자리에서 within″ + 놓을 베이스 지름)
+        (() => {
+          const near = mode.pick.near!
+          const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
+          const b = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
+          const units = near.units.map((uid) => g.units.find((x) => x.uid === uid)).filter((u): u is Unit => !!u?.onField)
+          return units.length ? { kind: 'near' as const, units, pad: near.within + 2 * Math.max(b.a, b.b), label: t(`${near.within}″ 안`, `within ${near.within}″`) } : null
+        })()
       : sel && mode?.kind === 'deploy'
       ? gateUnit
         ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)

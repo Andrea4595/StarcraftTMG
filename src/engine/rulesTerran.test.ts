@@ -57,6 +57,7 @@ import {
   newGame,
   passiveEvade,
   passiveTough,
+  pickProblem,
   placeUnit,
   reactionOptions,
   removeTimedLife,
@@ -65,6 +66,7 @@ import {
   resolveMarkers,
   rollAttack,
   seeded,
+  snapPick,
   speedOf,
   targetingOverride,
   updateUnit,
@@ -689,6 +691,22 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     g = applyActive(g, o[0])
     const d = g.units.find((u) => u.card.id === 'Holo Decoy' && u.onField)
     expect(d).toBeTruthy()
+  })
+
+  it('홀로 미끼 자리 고르기: 3″ 밖을 누르면 3″ 끝으로 당겨 놓는다 (snapPick)', () => {
+    let g = setup([{ side: 'A', card: novaAssaultMode, models: 1 }, { side: 'B', card: zergling, models: 1 }])
+    g = put(put(g, 'A-Nova Assault Mode', 15, 20), 'B-Zergling', 2, 2)
+    const pk = opt(g, 'A-Nova Assault Mode', 'Holo Decoy')[0].pick!
+    const far = { x: 15, y: 8 }
+    expect(pickProblem(g, 'A', pk, far)).not.toBeNull()
+    const at = snapPick(g, 'A', pk, far)!
+    expect(at).toBeTruthy()
+    expect(pickProblem(g, 'A', pk, at)).toBeNull()
+    // 노바 쪽으로 곧게 당긴 자리 (x는 그대로, 노바 위쪽)
+    expect(at.x).toBeCloseTo(15, 1)
+    expect(at.y).toBeLessThan(20)
+    const ok = { x: 15, y: 17 }
+    if (!pickProblem(g, 'A', pk, ok)) expect(snapPick(g, 'A', pk, ok)).toEqual(ok)
   })
 
   it('운영 효율: 캐니스터 소총으로 인구수를 줄이면 소모한 비유일 전술 카드 하나를 준비', () => {
