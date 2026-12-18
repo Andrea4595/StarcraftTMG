@@ -160,7 +160,7 @@ import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
-import { LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote } from './lesson/LessonCoach'
+import { LessonCard, LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 import { entryRoute } from './entryPath'
@@ -260,7 +260,10 @@ export function SimulatorApp() {
   /** 튜토리얼: 주사위 없이 정해 둔 장면 (Lesson.auto). 있으면 고르기 창 대신 코치 상자 버튼으로 넘어간다 */
   const lessonAuto = lesson && game && !lessonOver ? (lesson.auto?.(game) ?? null) : null
   /** 튜토리얼 시작 전·끝난 뒤·단계 안내·정해 둔 장면 중에는 상대가 움직이지 않는다 */
-  const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote || !!lessonAuto))
+  /** 튜토리얼: 가운데 설명 카드가 떠 있다 (본 설명은 cardSeen에 적어 두고 다시 띄우지 않는다) */
+  const [cardOpen, setCardOpen] = useState(false)
+  const [cardSeen, setCardSeen] = useState<string | null>(null)
+  const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote || !!lessonAuto || cardOpen))
   /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
@@ -1075,6 +1078,7 @@ export function SimulatorApp() {
     lessonFought.current = false
     setDecisionRng(seeded(l.seed + 1))
     clearTrail()
+    setCardSeen(null)
     const g1 = newGame(l.config, l.units, l.cards?.())
     const g0 = l.build ? l.build(g1) : g1
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current }
@@ -1181,10 +1185,8 @@ export function SimulatorApp() {
     const why = lesson ? lesson.block(g, 'A', u, act) : null
     return why ? t(why.ko, why.en) : null
   }
-  const lessonCoach = lesson && !lessonOver && (
-    <LessonCoach
-      lesson={lesson}
-      action={lessonAuto ? { label: t(lessonAuto.button.ko, lessonAuto.button.en), onClick: () => {
+  const lessonLine = lesson && !lessonOver ? (lessonAuto ? lessonAuto.line : lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null, prompt: prompt ? { kind: prompt.trig.kind, abilities: prompt.options.map((o) => o.ability.id) } : null })) : null
+  const lessonAction = lesson && lessonAuto ? { label: t(lessonAuto.button.ko, lessonAuto.button.en), onClick: () => {
             clearSelection()
             const n = lessonAuto.next(g)
             // 같은 판을 처음부터 다시 하면 흔적을 지우고, 아니면 한 장면을 한 행동으로 쳐서 판에 흔적(이동·쓰러진 모형)을 남긴다
@@ -1192,11 +1194,27 @@ export function SimulatorApp() {
               clearTrail()
               setGame(n)
             } else setGame({ ...n, actSeq: (n.actSeq ?? 0) + 1 })
-          } } : undefined}
-      line={lessonAuto ? lessonAuto.line : lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null, prompt: prompt ? { kind: prompt.trig.kind, abilities: prompt.options.map((o) => o.ability.id) } : null })}
-      onExit={() => leaveLesson()}
+          } } : undefined
+  // 설명 글은 새로 나올 때마다 판 가운데 카드로 (유닛을 고르거나 행동 중일 때의 짧은 안내·주사위 창 안은 옆 상자에 그대로). 정해 둔 장면은 카드 버튼이 다음 장면
+  const cardKey = lessonLine && lessonLine.ko ? `${lessonLine.stage}|${lessonLine.ko}` : null
+  const showCard = !!lesson && !!lessonLine && !lessonOver && !lessonIntro && !phaseNote && !pending && !!cardKey && (!!lessonAction || (cardKey !== cardSeen && !sel && !mode))
+  if (showCard !== cardOpen) setCardOpen(showCard)
+  const lessonCard = showCard && lesson && lessonLine && (
+    <LessonCard
+      lesson={lesson}
+      line={lessonLine}
+      button={lessonAction?.label}
+      esc={!lessonAction}
+      onButton={() => {
+        setCardSeen(cardKey)
+        lessonAction?.onClick()
+      }}
     />
   )
+  const lessonCoach = lesson && lessonLine && (
+    <LessonCoach lesson={lesson} line={lessonLine} compact={cardKey === cardSeen} onReopen={() => setCardSeen(null)} onExit={() => leaveLesson()} />
+  )
+  const lessonCoachFull = lesson && lessonLine && <LessonCoach lesson={lesson} line={lessonLine} action={lessonAction} onExit={() => leaveLesson()} />
   if (lesson && lessonIntro && !lessonOver)
     return (
       <div className="sim-app" style={themeVars}>
@@ -2605,6 +2623,7 @@ export function SimulatorApp() {
         {netChat}
         <div className="sim-center">
           {lessonCoach}
+          {lessonCard}
           {randomPicks && (
             <section className="sim-random-reveal" aria-label={t('무작위로 정해진 것', 'Decided at random')}>
               <h3>🎲 {t('무작위로 정했어요', 'Decided at random')}</h3>
@@ -3478,6 +3497,7 @@ export function SimulatorApp() {
         }
       />
       {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
+      {lessonCard}
       {phaseNote && lesson && !lessonOver && <PhaseNote game={g} from={phaseNote.from} to={phaseNote.to} onClose={() => setPhaseNote(null)} />}
       {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
       {netWait && (
@@ -3575,7 +3595,7 @@ export function SimulatorApp() {
           {!(prompt && !pending) && !pending && !lessonAuto && panel}
           {pending && (
             <DiceOverlay style={themeVars} fixed>
-              {lessonCoach}
+              {lessonCoachFull}
               {prompt && reactionPrompt}
               {panel}
             </DiceOverlay>

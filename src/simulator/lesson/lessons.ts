@@ -162,6 +162,18 @@ export interface CoachLine {
   /** 지금 누를 것 한 줄 (굵게) */
   do?: { ko: string; en: string }
   ref?: string
+  /** 주사위 없이 보여 주는 장면: 대충 몇 개 굴려 몇 개가 어떻게 됐는지 한 줄 (가운데 카드) */
+  dice?: DiceSummary
+}
+
+export interface DiceSummary {
+  /** 무엇을 굴렸나 (예: 해병 사격) */
+  what: { ko: string; en: string }
+  n: number
+  hit: number
+  blocked: number
+  evaded?: number
+  dmg: number
 }
 
 const STAGES: { ko: string; en: string }[] = [
