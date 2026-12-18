@@ -5,7 +5,7 @@
  * 재생 속도는 0.5×·1×·2×·4× 중에서 고르고, 다음에 열 때도 그대로 쓴다.
  * 키보드: ← → 한 단계, 스페이스 재생/멈춤, Home·End 처음·끝, + − 속도.
  */
-import { ChevronLeft, ChevronRight, Download, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Link2, Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Modal } from '../components/Modal'
 import { useLang, useT } from '../LangContext'
@@ -36,6 +36,9 @@ export function ReplayView({
   flip,
   style,
   onDownload,
+  onShare,
+  full,
+  autoPlay,
   onClose,
 }: {
   /** null이면 아직 기록을 다시 돌리는 중 */
@@ -46,6 +49,12 @@ export function ReplayView({
   /** 진영 색 (--sim-A·--sim-B) */
   style?: CSSProperties
   onDownload: () => void
+  /** 다시 보기 링크 만들기 (기록을 올리고 주소를 돌려준다). 없으면 공유 단추를 숨긴다 */
+  onShare?: () => Promise<string>
+  /** 받은 링크로 연 다시 보기: 화면을 꽉 채우고 전체 화면 단추를 보인다 */
+  full?: boolean
+  /** 열리면 바로 재생 */
+  autoPlay?: boolean
   onClose: () => void
 }) {
   const t = useT()
@@ -54,6 +63,44 @@ export function ReplayView({
   const last = Math.max(0, frames.length - 1)
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
+  // 받은 링크로 열면 기록을 다 돌리는 대로 바로 재생
+  const [autoStarted, setAutoStarted] = useState(false)
+  if (autoPlay && !autoStarted && frames.length > 1) {
+    setAutoStarted(true)
+    setPlaying(true)
+  }
+  const [share, setShare] = useState<{ kind: 'busy' } | { kind: 'done'; url: string; copied: boolean } | { kind: 'error' } | null>(null)
+  const doShare = async () => {
+    if (!onShare || share?.kind === 'busy') return
+    setShare({ kind: 'busy' })
+    let url: string
+    try {
+      url = await onShare()
+    } catch (e) {
+      console.warn('replay share failed', e)
+      setShare({ kind: 'error' })
+      return
+    }
+    let copied = false
+    try {
+      await navigator.clipboard.writeText(url)
+      copied = true
+    } catch {
+      /* 복사를 못 하면 주소 칸에서 직접 복사 */
+    }
+    setShare({ kind: 'done', url, copied })
+  }
+  const [isFs, setIsFs] = useState(() => !!document.fullscreenElement)
+  useEffect(() => {
+    const on = () => setIsFs(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const canFs = full && !!document.documentElement.requestFullscreen
+  const toggleFs = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    else void document.documentElement.requestFullscreen?.().catch(() => {})
+  }
   const [speed, setSpeedState] = useState(() => {
     const v = Number(localStorage.getItem(SPEED_KEY))
     return SPEEDS.includes(v) ? v : 1
@@ -141,15 +188,43 @@ export function ReplayView({
   return (
     <Modal
       title={t('다시 보기', 'Replay')}
-      className="sim-replay-modal"
+      className={`sim-replay-modal ${full ? 'sim-replay-full' : ''}`}
       onClose={onClose}
       headerActions={
-        <button type="button" className="btn sim-replay-dl" onClick={onDownload} disabled={!replay}>
-          <Download size={16} aria-hidden /> {t('텍스트로 내려받기', 'Download text')}
-        </button>
+        <>
+          {onShare && (
+            <button type="button" className="btn sim-replay-dl" onClick={() => void doShare()} disabled={!replay || share?.kind === 'busy'}>
+              <Link2 size={16} aria-hidden /> <span className="sim-replay-btn-text">{t('링크 공유', 'Share link')}</span>
+            </button>
+          )}
+          <button type="button" className="btn sim-replay-dl" onClick={onDownload} disabled={!replay} aria-label={t('텍스트로 내려받기', 'Download text')}>
+            <Download size={16} aria-hidden /> <span className="sim-replay-btn-text">{full ? t('텍스트', 'Text') : t('텍스트로 내려받기', 'Download text')}</span>
+          </button>
+          {canFs && (
+            <button type="button" className="btn sim-replay-dl" onClick={toggleFs} aria-label={isFs ? t('전체 화면 끝내기', 'Exit full screen') : t('전체 화면', 'Full screen')}>
+              {isFs ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
+            </button>
+          )}
+        </>
       }
     >
       <div className="sim-app sim-in-modal sim-replay" style={style}>
+        {share && (
+          <div className="sim-replay-share" role="status">
+            {share.kind === 'busy' && <span>{t('링크를 만드는 중…', 'Making the link…')}</span>}
+            {share.kind === 'error' && <span>{t('링크를 만들지 못했어요. 잠시 뒤 다시 해 보세요.', 'Could not make the link. Try again in a moment.')}</span>}
+            {share.kind === 'done' && (
+              <>
+                <span>
+                  {share.copied
+                    ? t('링크를 복사했어요. 받은 사람은 누르면 바로 이 다시 보기를 봐요.', 'Link copied. Anyone who opens it sees this replay right away.')
+                    : t('이 링크를 복사해 보내세요. 받은 사람은 누르면 바로 이 다시 보기를 봐요.', 'Copy and send this link. Anyone who opens it sees this replay right away.')}
+                </span>
+                <input className="sim-replay-share-url" readOnly value={share.url} onFocus={(e) => e.currentTarget.select()} aria-label={t('다시 보기 링크', 'Replay link')} />
+              </>
+            )}
+          </div>
+        )}
         {!replay || !g ? (
           <p className="sim-help">{t('기록을 처음부터 다시 돌리는 중…', 'Replaying the record…')}</p>
         ) : (
