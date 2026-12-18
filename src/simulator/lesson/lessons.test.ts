@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { currentSupply, newGame, rollOff, seeded } from '../../engine'
+import { currentSupply, newGame, rollOff, seeded, type Cmd, type Game } from '../../engine'
 import { LESSONS } from './registry'
 
 describe('튜토리얼 장', () => {
@@ -111,5 +111,55 @@ describe('5장 은신·잠복·공중', () => {
     expect(rangedTargetProblem(g2, g2.units[0], g2.units[2], rifle)).toBeFalsy()
     // 잠복한 바퀴는 마커 위에 있어도 점령 못 한다
     expect(resolveMarkers(g2).find((r) => r.n === 5)!.totals.B).toBe(0)
+  })
+})
+
+describe('1장 선공권: 같은 판 두 번', () => {
+  test('1회차는 저그가 먼저 패스해 해병이 쓸려 나가고, 2회차는 테란이 먼저 패스해 저글링을 모두 잡는다', async () => {
+    const { applyCommand, alive } = await import('../../engine')
+    const l = LESSONS.find((x) => x.id === 'turns')!
+    const uid = (g: Game, id: string) => g.units.find((u) => u.card.id === id)!.uid
+    const a = async (g: Game, c: Cmd) => applyCommand({}, g, c)
+    const ai = async (g: Game) => {
+      for (const c of l.aiCmds!(g)!) g = await a(g, c)
+      return g
+    }
+    const autoAll = (g: Game) => {
+      for (let i = 0; i < 10 && l.auto!(g) && !l.over!(g); i++) g = l.auto!(g)!.next(g)
+      return g
+    }
+    // 1회차: 해병 → 저글링 → 불곰 → 저그 패스 → 테란 패스
+    let g = l.build!(newGame(l.config, l.units))
+    g = await a(g, { t: 'hold', side: 'A', unit: uid(g, 'Marine') })
+    g = await a(g, { t: 'end', side: 'A', unit: uid(g, 'Marine') })
+    g = await ai(g)
+    const lings = g.units.find((u) => u.card.id === 'Zergling')!
+    expect(lings.models[0].y).toBeGreaterThan(3)
+    g = await a(g, { t: 'hold', side: 'A', unit: uid(g, 'Marauder') })
+    g = await a(g, { t: 'end', side: 'A', unit: uid(g, 'Marauder') })
+    g = await ai(g)
+    expect(g.passed).toEqual(['B'])
+    g = await a(g, { t: 'pass', side: 'A' })
+    expect(g.phase).toBe('assault')
+    expect(g.turn).toBe('B')
+    // 돌격 뒤 교전, 사격 뒤에도 교전, 전투에서 해병 전멸 → 다시 해볼까요?
+    for (let i = 0; i < 4; i++) g = l.auto!(g)!.next(g)
+    expect(alive(g.units.find((u) => u.card.id === 'Marine')!)).toBe(false)
+    expect(l.auto!(g)!.button.ko).toBe('다시 해볼까요?')
+    g = l.auto!(g)!.next(g)
+    // 2회차: 해병 → 저글링 → 테란 먼저 패스 → 저그 패스
+    expect(g.phase).toBe('movement')
+    expect(l.block(g, 'A', g.units.find((u) => u.card.id === 'Marauder')!, 'move')).not.toBeNull()
+    g = await a(g, { t: 'hold', side: 'A', unit: uid(g, 'Marine') })
+    g = await a(g, { t: 'end', side: 'A', unit: uid(g, 'Marine') })
+    g = await ai(g)
+    expect(l.block(g, 'A', null, 'pass')).toBeNull()
+    g = await a(g, { t: 'pass', side: 'A' })
+    g = await ai(g)
+    expect(g.phase).toBe('assault')
+    expect(g.turn).toBe('A')
+    g = autoAll(g)
+    expect(alive(g.units.find((u) => u.card.id === 'Zergling')!)).toBe(false)
+    expect(l.over!(g)).toBe(true)
   })
 })

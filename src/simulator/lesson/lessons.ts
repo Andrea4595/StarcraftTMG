@@ -6,7 +6,7 @@
  * 처음 하는 사람이 한 번에 하나만 배우게, 설명은 짧게 하고 할 일은 따로 한 줄로 보여 준다.
  */
 import { MISSION_CARDS } from '../../data/scenario'
-import { alive, eligibleUnits, type AttackRoll, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type Side, type Unit, type UnitSetup } from '../../engine'
+import { alive, eligibleUnits, type AttackRoll, type Cmd, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type Side, type Unit, type UnitSetup } from '../../engine'
 import { RACE_DATA } from '../races'
 import type { TacticalCard, UnitCard } from '../../types'
 
@@ -65,6 +65,17 @@ export interface Lesson {
   noSkip?: boolean
   /** 단계가 바뀔 때마다 '○○ 단계 끝 → 다음 단계' 안내를 띄우고 기다린다 */
   phaseNotes?: boolean
+  /** 정해 둔 상대 행동 (차례대로 실행할 명령들). null이면 보통 자동 상대 */
+  aiCmds?: (g: Game) => Cmd[] | null
+  /** 주사위 없이 결과만 보여 주는 정해진 장면: 이게 있으면 고르기 창 대신 코치 상자의 버튼 하나로 넘어간다 */
+  auto?: (g: Game) => LessonAuto | null
+}
+
+/** 정해진 장면 한 칸 */
+export interface LessonAuto {
+  line: CoachLine
+  button: { ko: string; en: string }
+  next: (g: Game) => Game
 }
 
 export const card = (race: string, id: string): UnitCard => {
@@ -92,6 +103,11 @@ export const zergVsTerran = (): GameConfig['players'] => {
 export const smallConfig = (players: GameConfig['players'] = terranVsZerg(), marker: { x: number; y: number } = { x: 12, y: 6 }): GameConfig => ({
   board: { w: 24, h: 12 },
   markers: [{ n: 5, x: marker.x, y: marker.y }],
+  // 영향권 (8.3.3): 12″ 판을 반씩 나누면 전개한 나머지 모형이 판 가운데를 넘자마자 상대 영향권에 걸린다. 양쪽 4″씩만 두어 가운데를 비운다
+  zones: [
+    { side: 'A', poly: [[0, 8], [24, 8], [24, 12], [0, 12]] },
+    { side: 'B', poly: [[0, 0], [24, 0], [24, 4], [0, 4]] },
+  ],
   terrain: [],
   mission: { id: frontlines.id, name: frontlines.name, side: frontlines.sides.skirmish },
   players,

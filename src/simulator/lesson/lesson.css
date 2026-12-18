@@ -215,3 +215,10 @@
     color: #0f766e;
   }
 }
+
+/* 정해 둔 장면: 코치 상자 안의 '계속' 버튼 */
+.sim-lesson-action {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
