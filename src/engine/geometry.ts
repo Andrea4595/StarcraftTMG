@@ -2,7 +2,7 @@
 import { creepSpeedBonus } from './zerg'
 import { voidPrisonSlow } from './protoss'
 import { cardSpeedBonus } from './cards'
-import { engageable, overlapsTerrain, pathClear, standOn } from './terrain'
+import { alongRoute, engageable, overlapsTerrain, pathClear, routeLength, standOn } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, rimPoint, type Base } from './shape'
@@ -584,6 +584,33 @@ export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: 
 }
 
 /** 남은 모형을 대표 모형 가까운 적법한 자리부터 채운다. 자리가 모자라면 놓은 만큼만 돌려준다 */
+/**
+ * 멀리 누른 쪽으로 유닛을 최대한 펼친다: 맨 앞 모형을 대표 모형의 대형 거리 끝(toward 쪽)에 두고,
+ * 나머지는 대표 모형과 맨 앞 모형 사이 가운데에 가까운 자리부터 놓는다. 다 못 놓으면 null
+ */
+export function stretchRest(game: Game, unit: Unit, lead: Model, toward: { x: number; y: number }, route?: { x: number; y: number }[]): Model[] | null {
+  if (unit.models.length < 2) return [lead]
+  const d0 = Math.hypot(toward.x - lead.x, toward.y - lead.y)
+  if (d0 < EPS) return null
+  const accept = (m: Model, chosen: Model[]) => checkModelSpot(game, unit, chosen, m, lead).ok
+  // 나머지를 다 못 놓으면 맨 앞 모형을 조금씩 당겨 다시 (몇 번만)
+  let tries = 0
+  // 맨 앞 모형은 대표 모형에서 누른 곳으로 지형을 돌아가는 길 위에 (대형 연결선이 막히면 아래에서 당겨진다)
+  const path = route ?? [lead, toward]
+  for (let d = cohesionOf(unit) + boundR(unit.base); d > 2 * unit.r && tries < 6; d -= 0.05) {
+    const at = alongRoute(path, Math.min(d, routeLength(path)))
+    if (Math.hypot(at.p.x - lead.x, at.p.y - lead.y) < 2 * unit.r) break
+    const front: Model = { id: unit.models[1].id, x: at.p.x, y: at.p.y, rot: lead.rot }
+    if (!withinCohesion(unit, lead, front) || !accept(front, [lead])) continue
+    const mid = { x: (lead.x + front.x) / 2, y: (lead.y + front.y) / 2 }
+    const out = packRest(unit, [lead, front], accept, mid)
+    if (out.length >= unit.models.length) return out
+    tries++
+    d -= 0.25
+  }
+  return null
+}
+
 export function autoPlaceRest(game: Game, unit: Unit, placed: Model[], toward?: { x: number; y: number }): Model[] {
   if (!placed[0]) return placed
   return packRest(unit, placed, (m, chosen) => checkModelSpot(game, unit, chosen, m, placed[0]).ok, toward)

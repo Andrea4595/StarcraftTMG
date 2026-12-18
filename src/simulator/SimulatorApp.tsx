@@ -9,6 +9,7 @@ import {
   availableSupply,
   chargeProblem,
   autoPlaceRest,
+  stretchRest,
   baseOf,
   extent,
   facingOf,
@@ -1063,8 +1064,11 @@ export function SimulatorApp() {
       if (x !== undefined && y !== undefined) onTapBoard(x, y)
       return
     }
-    // 이동·질주·이탈·전개 중에는 다른 유닛을 눌러도 선택을 바꾸지 않는다 (그 자리를 고른 것으로도 보지 않는다)
-    if (sel && placeKind && uid !== sel.uid) return
+    // 이동·질주·이탈·전개 중에는 다른 유닛을 눌러도 선택을 바꾸지 않고, 그 자리를 누른 것으로 본다 (멀리 눌러 한 번에 놓기)
+    if (sel && placeKind && uid !== sel.uid) {
+      if (x !== undefined && y !== undefined) onTapBoard(x, y)
+      return
+    }
     if (sel && pickLead && uid === sel.uid) {
       // 대표 모형 고르기. 고른 뒤에는 자기 모형 위를 눌러도 그 자리에 놓는 것으로 본다
       if (needLead) {
@@ -1172,8 +1176,9 @@ export function SimulatorApp() {
           if (!best || d + pad < best.d + best.pad) best = { q, d, pad }
         }
         const lim = best ? Math.max(0, depth - best.pad) : Infinity
-        const k = best && best.d > lim ? lim / best.d : 1
-        const pp = best && k < 1 ? { x: best.q.x + (p0.x - best.q.x) * k, y: best.q.y + (p0.y - best.q.y) * k } : p0
+        // 경계에서 누른 곳까지 지형을 돌아가는 길을 따라 depth만큼 (잠복 기습은 곧장)
+        const path = best && route.kind !== 'ambush' ? fireWallRoute(g, u, best.q, p0) : best ? [best.q, p0] : [p0]
+        const pp = best && routeLength(path) > lim ? alongRoute(path, lim).p : path[path.length - 1]
         lead = { id: u.models[0].id, x: Math.min(w - ex, Math.max(ex, pp.x)), y: Math.min(h - ey, Math.max(ey, pp.y)), rot }
       }
     } else {
@@ -1351,7 +1356,9 @@ export function SimulatorApp() {
       if (tl) setLeadId(tl.id)
       // 닿지 못하는 먼 곳을 누르면: 대표 모형은 갈 수 있는 끝까지, 나머지도 그쪽으로 최대한 앞에 한 번에 놓는다
       if (u.models.length > 1 && Math.hypot(x - lead.x, y - lead.y) > FAR_TAP) {
-        // 그쪽으로 다 못 놓으면 대표 모형 둘레 가까운 자리부터 (나머지 자동으로 놓기와 같게)
+        // 맨 앞 모형은 대형 거리 끝, 나머지는 둘 사이 가운데부터. 안 되면 그쪽으로 붙여서, 그래도 안 되면 대표 모형 둘레부터
+        const stretched = stretchRest(g, u, lead, { x, y }, fireWallRoute(g, u, lead, { x, y }))
+        if (stretched) return setPlaced(stretched, undefined, u)
         for (const toward of [{ x, y }, undefined]) {
           const all = autoPlaceRest(g, u, [lead], toward)
           if (all.length >= u.models.length) return setPlaced(all, undefined, u)
