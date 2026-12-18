@@ -1154,26 +1154,21 @@ export function SimulatorApp() {
     const sign = mode?.kind === 'disengage' ? -1 : 1
     return pool.reduce((best, m) => (sign * near(m) < sign * near(best) ? m : best))
   })()
-  const leadModel = rawSel && pickLead ? (leadId !== null ? rawSel.models.find((m) => m.id === leadId) : autoLead) : undefined
+  /** 마우스(폰은 탭) 자리에서 가장 가까운 모형 (대표 모형을 직접 고르지 않은 이동·질주·이탈) */
+  const tapLead = (x: number, y: number): Model | null => {
+    if (!rawSel || leadManual || rawSel.models.length < 2) return null
+    if (mode?.kind !== 'move' && mode?.kind !== 'run' && mode?.kind !== 'disengage') return null
+    const dist = (m: Model) => Math.hypot(m.x - x, m.y - y)
+    return rawSel.models.reduce((a, m) => (dist(m) < dist(a) - 1e-6 ? m : a))
+  }
+  const withLead = (u: Unit, m: Model): Unit => ({ ...u, models: [m, ...u.models.filter((o) => o.id !== m.id)] })
+  // 아직 놓기 전이면 마우스 자리로 정한 대표 모형 기준으로 (이동 범위 원·고스트가 같은 모형을 쓴다)
+  const hoverLead = !preview?.models.length && hoverAt ? tapLead(hoverAt.x, hoverAt.y) : null
+  const leadModel = rawSel && pickLead ? (hoverLead ?? (leadId !== null ? rawSel.models.find((m) => m.id === leadId) : autoLead)) : undefined
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
   // 이동·질주·이탈은 직접 고르지 않았으면 누른 쪽에서 정한다 (tapLead). 직접 고를 때와 대열 정비만 먼저 고른다
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1 && (leadManual || mode?.kind === 'pilein')
-  /** 누른 쪽으로 가장 앞에 있는 모형 (대표 모형을 직접 고르지 않은 이동·질주·이탈). 그래야 유닛이 가장 멀리 간다 */
-  const tapLead = (x: number, y: number): Model | null => {
-    if (!rawSel || leadManual || rawSel.models.length < 2) return null
-    if (mode?.kind !== 'move' && mode?.kind !== 'run' && mode?.kind !== 'disengage') return null
-    const n = rawSel.models.length
-    const cx = rawSel.models.reduce((a, m) => a + m.x, 0) / n
-    const cy = rawSel.models.reduce((a, m) => a + m.y, 0) / n
-    const d = Math.hypot(x - cx, y - cy)
-    if (d < 1e-6) return null
-    const ux = (x - cx) / d
-    const uy = (y - cy) / d
-    const front = (m: Model) => (m.x - cx) * ux + (m.y - cy) * uy
-    return rawSel.models.reduce((a, m) => (front(m) > front(a) + 1e-6 ? m : a))
-  }
-  const withLead = (u: Unit, m: Model): Unit => ({ ...u, models: [m, ...u.models.filter((o) => o.id !== m.id)] })
   /** 튜토리얼: 지금 막은 행동이면 그 까닭 */
   const lessonBlock = (act: LessonAction, u: Unit | null = sel) => {
     const why = lesson ? lesson.block(g, 'A', u, act) : null
@@ -1393,6 +1388,13 @@ export function SimulatorApp() {
         setLeadId(mid)
         return
       }
+      // 아직 놓기 전에 자기 모형을 누르면 그 모형을 대표 모형으로 직접 고른다
+      if (mid !== undefined && mode?.kind !== 'pilein' && !preview?.models.length) {
+        setPreview(null)
+        setLeadId(mid)
+        setLeadManual(true)
+        return
+      }
       if (x !== undefined && y !== undefined) onTapBoard(x, y)
       return
     }
@@ -1558,7 +1560,7 @@ export function SimulatorApp() {
   }
 
   /** 판에 흰 테두리로 보일 대표 모형: 아직 안 놓았으면 누를(가리킨) 쪽 맨 앞 모형 */
-  const shownLead = (!preview?.models.length && hoverAt && tapLead(hoverAt.x, hoverAt.y)) || leadModel
+  const shownLead = leadModel
 
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
@@ -3785,8 +3787,8 @@ function PlacementSteps(props: {
               : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
             : props.autoLead
               ? t(
-                  `누른 쪽으로 가장 앞에 있는 모형(흰 테두리)이 대표 모형이 돼요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
-                  `The model farthest forward toward where you tap (white ring) becomes the leading model. Tap a spot within Speed ${speed}″.`,
+                  `마우스(폰은 탭) 자리에서 가장 가까운 모형(흰 테두리)이 대표 모형이 돼요. 직접 고르려면 PC는 그 모형을, 폰은 '대표 모형 다시 고르기'를 누르세요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
+                  `The model nearest the pointer (white ring) becomes the leading model; tap a model to choose it yourself. Tap a spot within Speed ${speed}″.`,
                 )
               : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           {n > 1 && step1 && t('갈 수 있는 거리보다 먼 곳을 누르면 그쪽 끝까지 나머지 모형도 한 번에 놓여요.', 'Tap beyond its reach to place the whole unit as far as it can go in one go.')}{' '}
