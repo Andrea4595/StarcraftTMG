@@ -178,11 +178,12 @@ export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
   return (
     terrainOf(g).find((t) => {
       // 지붕 위: 베이스가 지붕 안에 다 들어와야 한다
-      if (t === on && !raptor(unit)) return edgeDist(m, t.poly) < r - 0.02
+      if (t === on) return edgeDist(m, t.poly) < r - 0.02
       // 크기 0·1 지형 위에서는 멈출 수 없다 (8.5.3). 풀숲은 위에 끝나도 된다 (밟으면 없어진다).
       // 거대(LARGE): 크기 0·1 지형 위에 끝나면 그 지형이 없어지므로 끝나도 된다
       if (t.kind !== 'grass' && t.size < 2) return !hasRule(unit, 'Large') && polyDist(m, t.poly) < r - 0.02
-      return blocksUnit(t, unit) && polyDist(m, t.poly) < r - 0.02
+      // 랩터 변종도 지나갈 수만 있고 그 위에 끝날 수는 없다
+      return blocksMove(t) && polyDist(m, t.poly) < r - 0.02
     }) ?? null
   )
 }

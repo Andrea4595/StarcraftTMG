@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
+import { raptorZergling } from '../data/zerg/units/raptorZergling'
 import { MISSION_CARDS } from '../data/scenario'
 import { chargePlacement, routeToward, checkMove, checkPlacement, linkClear, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
 
@@ -201,6 +202,27 @@ describe('고지대 (11장 ELEVATION LEVEL)', () => {
     const g = game([crate])
     const m = getUnit(g, 'A-Marine')
     expect(checkPlacement(g, m, [{ ...m.models[0], x: 4, y: 4 }]).ok).toBe(false)
+  })
+})
+
+describe('랩터 변종', () => {
+  it('벽을 넘어갈 수는 있지만 벽 위에 멈출 수는 없다', () => {
+    const config: GameConfig = {
+      board: { w: 24, h: 24 },
+      markers: [{ n: 5, x: 22, y: 2 }],
+      terrain: [wall],
+      mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
+      players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
+    }
+    let g = newGame(config, [{ side: 'B', card: raptorZergling, models: 1 }])
+    const id = 'B-' + raptorZergling.id
+    g = placeUnit(g, id, formation(getUnit(g, id), 12, 9, g.config.board))
+    g = { ...g, phase: 'movement', turn: 'B' }
+    const r = getUnit(g, id)
+    // 벽을 곧장 넘는다
+    expect(travel(g, r, r.models[0], { ...r.models[0], x: 12, y: 15 })).toBeCloseTo(6, 1)
+    // 벽 위에는 놓을 수 없다
+    expect(checkPlacement(g, r, [{ ...r.models[0], x: 12, y: 12 }]).ok).toBe(false)
   })
 })
 
