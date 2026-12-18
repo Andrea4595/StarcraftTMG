@@ -326,7 +326,7 @@ export function Board({
   /** 지도 포커스 (null이면 원래 보기로 돌아간다) */
   focus?: BoardFocus | null
   /** 돌격 대상 고르는 중: 대상마다 필요 거리와 필요 눈 (고른 유닛 → 대상 점선 + 가운데 표) */
-  chargeTags?: { from: string; tags: { uid: string; text: string; tone: 'good' | 'mid' | 'hard' }[] } | null
+  chargeTags?: { from: string; tags: { uid: string; text: string; tone: 'good' | 'mid' | 'hard' | 'far' }[] } | null
   /** 판을 180° 돌려 본다 (친구와 대전에서 적색 쪽: 자기 진입 경계가 아래). 글씨는 바로 선다 */
   flip?: boolean
   /** 터치: 자리를 놓는 중이면 첫 탭은 미리보기, 같은 자리 두 번째 탭에 놓는다 */

@@ -9,6 +9,7 @@ import {
   availableSupply,
   chargeOdds,
   chargeProblem,
+  chargeRuleProblem,
   type ChargeOdds,
   autoPlaceRest,
   stretchRest,
@@ -172,6 +173,8 @@ interface Prompt {
 let pendingSeq = 1
 
 /** 시험용: ?askReact=A 면 자동으로 두는 쪽이라도 반응은 사람에게 묻는다 */
+/** 돌격 거리를 늘리는 능력까지 생각해 판에 보여 줄 필요 눈의 끝 (케리건 도약 같은 큰 보너스) */
+const CHARGE_SHOW_MAX = 13
 const ASK_REACT: string[] = (new URLSearchParams(window.location.search).get('askReact') ?? '').split(',')
 
 const PHASE_LABEL: Record<string, [string, string, string]> = {
@@ -1797,10 +1800,19 @@ export function SimulatorApp() {
           )
           .map((u) => u.uid)
       : []
-  /** 돌격 대상 고르는 중: 대상마다 필요 거리·필요 눈·확률 (8.7.7) */
-  const chargeInfo: Map<string, ChargeOdds> | null =
-    sel && !pending && mode?.kind === 'charge' ? new Map(targetable.map((uid) => [uid, chargeOdds(g, sel, getUnit(g, uid))])) : null
-  const oddsTone = (o: ChargeOdds): 'good' | 'mid' | 'hard' => (o.p >= 0.66 ? 'good' : o.p >= 0.34 ? 'mid' : 'hard')
+  /** 돌격 대상 고르는 중: 대상마다 필요 눈 (8.7.7). 판에는 돌격 거리를 늘리는 능력(케리건 도약 등)을 생각해 13+까지 */
+  const chargeReach: Map<string, ChargeOdds> | null =
+    sel && !pending && mode?.kind === 'charge'
+      ? new Map(
+          g.units
+            .filter((u) => u.side !== sel.side && u.onField && alive(u) && !chargeRuleProblem(g, sel, u))
+            .map((u) => [u.uid, chargeOdds(g, sel, u, CHARGE_SHOW_MAX)] as const)
+            .filter(([, o]) => o.face <= CHARGE_SHOW_MAX),
+        )
+      : null
+  /** 지금 돌격할 수 있는 대상만 (눈 6 이하) */
+  const chargeInfo = chargeReach ? new Map([...chargeReach].filter(([uid]) => targetable.includes(uid))) : null
+  const oddsTone = (o: ChargeOdds): 'good' | 'mid' | 'hard' | 'far' => (o.face > 6 ? 'far' : o.p >= 0.66 ? 'good' : o.p >= 0.34 ? 'mid' : 'hard')
   const faceText = (o: ChargeOdds) => `${Math.max(1, o.face)}+`
   /** 지금 고른 무기가 템플릿 무기면 그 종류 (8.7.6) */
   const templateKind = sel && !pending && (mode?.kind === 'shoot' || mode?.kind === 'melee') ? usesTemplate(sel, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee') : null
@@ -2081,8 +2093,8 @@ export function SimulatorApp() {
                     cost={faceText(o)}
                     sub={
                       o.face <= 1
-                        ? t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus}만으로 닿아요`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} alone reaches`)
-                        : t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)
+                        ? t(`속도 ${o.speed}${bonus}만으로 닿아요`, `Speed ${o.speed}${bonus} alone reaches`)
+                        : t(`속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)
                     }
                     disabled={gating}
                     onClick={() => onTapUnit(uid)}
@@ -3135,8 +3147,8 @@ export function SimulatorApp() {
             confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             chargeTags={
-              chargeInfo && sel
-                ? { from: sel.uid, tags: [...chargeInfo].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: `${o.need.toFixed(1)}″ · ${faceText(o)}` })) }
+              chargeReach && sel
+                ? { from: sel.uid, tags: [...chargeReach].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: faceText(o) })) }
                 : null
             }
           />

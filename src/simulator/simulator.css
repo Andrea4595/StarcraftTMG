@@ -4209,6 +4209,13 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-charge-tag.is-hard {
   --sim-tag: #dc2626;
 }
+/* 6을 넘는 눈: 지금은 못 닿지만 돌격 거리 보너스가 있으면 (흐리게) */
+.sim-charge-tag.is-far {
+  --sim-tag: #64748b;
+}
+.sim-charge-tag.is-far line {
+  opacity: 0.5;
+}
 @media (prefers-color-scheme: dark) {
   .sim-charge-tag.is-good {
     --sim-tag: #34d399;
@@ -4218,5 +4225,8 @@ button.sim-settings-item.sim-settings-link:hover {
   }
   .sim-charge-tag.is-hard {
     --sim-tag: #f87171;
+  }
+  .sim-charge-tag.is-far {
+    --sim-tag: #94a3b8;
   }
 }
