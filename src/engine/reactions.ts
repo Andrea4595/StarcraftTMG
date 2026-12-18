@@ -535,13 +535,14 @@ const HANDLERS: Record<string, Handler> = {
     if (trig.kind !== 'chargeRolled' || trig.roll.success) return []
     const unit = getUnit(game, trig.roll.unit)
     if (unit.side !== side) return []
-    const enough = trig.roll.distance + 1 + 1e-6 >= trig.roll.need
+    // +1로 닿을 때(1″ 이하 모자랄 때)만 묻는다: 더 모자라면 써도 실패한다
+    if (trig.roll.distance + 1 + 1e-6 < trig.roll.need) return []
     return [
       {
         about: unit.uid,
-        summary: { ko: '돌격 거리 +1', en: '+1 Charge Distance' },
+        summary: { ko: '돌격 거리 +1 → 돌격 성공', en: '+1 Charge Distance → Charge succeeds' },
         effect: { charge: { bonus: 1 } },
-        weight: enough ? 4 : 0,
+        weight: 20,
       },
     ]
   },

@@ -365,6 +365,12 @@ describe('프로토스 전술 카드', () => {
     const roll = { unit: 'A-Zealot', target: 'B-Marine', die: 3, distance: 9, need: 10, success: false, models: null }
     const o = reactionOptions(g, 'A', { kind: 'chargeRolled', roll: roll as never }).find((x) => x.ability.id === 'Gravitic Boosters')
     expect(o?.effect.charge?.bonus).toBe(1)
+    // 2″ 이상 모자라면 +1로도 실패하니 묻지 않는다
+    const far = { ...roll, distance: 8 }
+    expect(reactionOptions(g, 'A', { kind: 'chargeRolled', roll: far as never }).some((x) => x.ability.id === 'Gravitic Boosters')).toBe(false)
+    // 이미 성공했으면 묻지 않는다
+    const ok = { ...roll, distance: 10, success: true }
+    expect(reactionOptions(g, 'A', { kind: 'chargeRolled', roll: ok as never }).some((x) => x.ability.id === 'Gravitic Boosters')).toBe(false)
     void applyReaction
     void addFlag
   })
