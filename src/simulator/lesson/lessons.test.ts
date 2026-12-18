@@ -33,3 +33,15 @@ describe('2장 주사위와 피해', () => {
     expect(rangedTargetProblem(g, marine, lings, rifle)).toBeFalsy()
   })
 })
+
+describe('3장 점령과 승점', () => {
+  test('처음엔 마커 5가 1:1 동점이라 저그가 그대로 점령, 저글링이 6기가 되면 테란으로 넘어간다', async () => {
+    const { CONTROL_LESSON, controlStart } = await import('./controlLesson')
+    const g = CONTROL_LESSON.build!(newGame(CONTROL_LESSON.config, CONTROL_LESSON.units))
+    const r = controlStart(g)!
+    expect(r.totals).toEqual({ A: 1, B: 1 })
+    expect(r.after).toBe('B')
+    const g2 = { ...g, units: g.units.map((u) => (u.card.id === 'Zergling' ? { ...u, models: u.models.slice(1) } : u)) }
+    expect(controlStart(g2)!.after).toBe('A')
+  })
+})
