@@ -613,7 +613,8 @@ export function nextRound(game: Game, rng: Rng): { game: Game; rolloff: { A: num
     activesUsed: undefined,
     boosts: undefined,
     flags: u.flags?.filter((f) => f === 'hiddenUntilAction' || f === 'hiddenFresh').length ? u.flags.filter((f) => f === 'hiddenUntilAction' || f === 'hiddenFresh') : undefined,
-    statuses: withStatus(u, 'STATIONARY', true),
+    // 어둠이 내린다: 라운드 끝까지인 은신은 여기서 풀린다
+    statuses: withStatus({ ...u, statuses: u.flags?.includes('hiddenRound') ? withStatus(u, 'HIDDEN', false) : u.statuses }, 'STATIONARY', true),
   }))
   const cards = game.cards && { A: game.cards.A.map((c) => ({ ...c, ready: true })), B: game.cards.B.map((c) => ({ ...c, ready: true })) }
   // 점막 종양이 남는 카드 (살아 있는 조직 덩어리 등)

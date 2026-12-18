@@ -11,8 +11,8 @@ import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
 import { baseOf, boundR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
-import { autoPlaceRest, baseRadius, checkPlacement, facingOf } from './geometry'
-import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, returnToReserves, updateUnit } from './game'
+import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
+import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
@@ -291,6 +291,46 @@ export function summonUnit(game: Game, cardId: string, side: Side, near: { x: nu
   return addLog({ ...game, units: [...game.units, unit], summons: summonSeq }, side, `${card.name.ko} 소환`, `${card.name.en} summoned`)
 }
 
+/**
+ * 소환 SUMMON (11장): 대표 모형을 부모 유닛 모형과 베이스를 맞대어 놓는다. 적 교전 범위·상대 영향권 안은 안 되고,
+ * 잔여 보급품이 모자라면 소환하지 못한다. 놓을 자리가 없으면 게임을 그대로 돌려준다.
+ * 자리는 toward 쪽(없으면 가장 가까운 적 쪽)에 가까운 곳부터.
+ */
+export function summonNextTo(game: Game, cardId: string, parentUid: string, toward?: { x: number; y: number }): Game {
+  const card = cardById(cardId)
+  const parent = game.units.find((x) => x.uid === parentUid)
+  if (!card || !parent || !parent.onField) return game
+  if ((card.squad[0]?.supply ?? 0) > availableSupply(game, parent.side)) return game
+  const base = baseOf(card)
+  const r = baseRadius(card)
+  const foes = game.units.filter((e) => e.side !== parent.side && e.onField && alive(e))
+  const aim = toward ?? (foes.length ? [...foes].sort((a, b) => unitDist(parent, a) - unitDist(parent, b))[0].models[0] : undefined)
+  const cands: { x: number; y: number; d: number }[] = []
+  for (const pm of parent.models)
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2
+      const R = boundR(parent.base) + r + 0.05
+      const p = { x: pm.x + Math.cos(a) * R, y: pm.y + Math.sin(a) * R }
+      // 타원 베이스: 맞닿을 때까지 안쪽으로 당긴다
+      let q = p
+      for (let t = 0; t < 12; t++) {
+        const gap = baseDist(q, base, pm, parent.base)
+        if (gap <= 0.08) break
+        q = { x: q.x - Math.cos(a) * (gap - 0.04), y: q.y - Math.sin(a) * (gap - 0.04) }
+      }
+      cands.push({ ...q, d: aim ? Math.hypot(q.x - aim.x, q.y - aim.y) : 0 })
+    }
+  cands.sort((a, b) => a.d - b.d)
+  for (const c of cands) {
+    const g1 = summonUnit(game, cardId, parent.side, c, 0, parentUid)
+    if (g1 === game) continue
+    const u = g1.units[g1.units.length - 1]
+    if (u.models.some((m) => inZone(game, other(parent.side), m, u.base))) continue
+    return g1
+  }
+  return game
+}
+
 /** 시한부 생명: 라운드 종료 시 제거 */
 export function removeTimedLife(game: Game): Game {
   return { ...game, units: game.units.filter((u) => !((hasAbility(u, 'Timed Life') || hasFlag(u, 'timedLife')) && u.onField)) }
@@ -565,13 +605,13 @@ const ACTIVES: Record<string, ActiveHandler> = {
           },
         ],
   'Holo Decoy': (g, u) =>
-    g.units.some((x) => x.side === u.side && x.card.id === 'Holo Decoy' && x.onField)
+    g.units.some((x) => x.side === u.side && x.card.id === 'Holo Decoy' && x.onField) || summonNextTo(g, 'Holo Decoy', u.uid) === g
       ? []
       : [
           {
             summary: { ko: '홀로 미끼 소환 (주변 아군 무기에 정밀(1))', en: 'SUMMON (Holo Decoy)' },
             weight: threatNear(g, u, 16) ? 1.3 : 0.3,
-            apply: (g0: Game) => summonUnit(g0, 'Holo Decoy', u.side, u.models[0], 3, u.uid),
+            apply: (g0: Game) => summonNextTo(g0, 'Holo Decoy', u.uid),
             pick: { cardId: 'Holo Decoy', near: { units: [u.uid], within: 3 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Holo Decoy', u.side, p, 0, u.uid) },
           },
         ],

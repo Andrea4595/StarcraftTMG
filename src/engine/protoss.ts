@@ -20,6 +20,7 @@ import {
   pickProblem,
   sizeOf,
   summonUnit,
+  summonNextTo,
   threatNear,
   TOKEN_R,
   withStatus,
@@ -217,14 +218,17 @@ function scarabActive(cardId: string): ActiveHandler {
     if (hasAbility(u, 'Limited Artificial Intelligence') && g.units.some((x) => x.onField && alive(x) && x.flags?.includes(`parent:${u.uid}`))) return []
     const foe = [...enemies(g, u).filter((e) => !isFlying(e))].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
     if (!foe || !within(u, foe, 14)) return []
+    // 놓을 자리·보급품이 없으면 내놓지 않는다
+    if (summonNextTo(g, cardId, u.uid, foe.models[0]) === g) return []
     return [
       {
         summary: { ko: `${cardById(cardId)!.name.ko} 소환 후 ${foe.card.name.ko} 쪽으로 이동`, en: `SUMMON (${cardId}), then it moves towards ${foe.card.name.en}` },
         weight: 1.4,
         apply: (g0: Game) => {
           const before = new Set(g0.units.map((x) => x.uid))
-          let g1 = summonUnit(g0, cardId, u.side, u.models[0], 2, u.uid)
+          let g1 = summonNextTo(g0, cardId, u.uid, foe.models[0])
           const sc = g1.units.find((x) => !before.has(x.uid))
+          if (!sc) return g0
           if (sc) g1 = lungeMove(g1, sc.uid, foe.uid)
           return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') })
         },

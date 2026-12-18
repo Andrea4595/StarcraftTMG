@@ -10,9 +10,9 @@ import { withDamageSource } from './damageLog'
 import { decisionRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
-import { addBoost, addFlag, hasStatus, heal, isStructure, sizeOf, withStatus } from './abilities'
+import { addBoost, addFlag, hasStatus, heal, isStructure, passiveEvade, sizeOf, withStatus } from './abilities'
 import { CHEAP_FODDER_PTS, canBurrow, consumeFodder, distFrom, lungeMove, modelPts, removeOneModel, setBurrowed, tokenDist } from './zerg'
-import { contactFor, empowered, applyZealousRound, zealousRoundOk } from './protoss'
+import { contactFor, empowered, applyZealousRound, feedbackAfter, zealousRoundOk } from './protoss'
 import { currentSupply, returnToReserves } from './game'
 import { expectedDamage } from './ai'
 import { addLog, getUnit, other, updateUnit } from './game'
@@ -298,8 +298,8 @@ const HANDLERS: Record<string, Handler> = {
   },
   'Prophetic Vision': ({ game, trig, unit }) => {
     if (trig.kind !== 'targeted' || !unit || trig.target !== unit.uid) return []
-    // 회피 굴림을 할 때만 의미가 있다 (교전 중인 대상에 원거리 공격)
-    if (!(trig.attack === 'ranged' && engagedNow(game, unit))) return []
+    // 회피 굴림을 할 때만 의미가 있다: 교전 중인 대상에 원거리 공격, 또는 은신 같은 능력·상태로 회피 굴림을 할 수 있을 때
+    if (!((trig.attack === 'ranged' && engagedNow(game, unit)) || passiveEvade(game, getUnit(game, trig.attacker), unit, trig.attack))) return []
     const base = parseTarget(unit.card.stat.eva) ?? 7
     if (base <= 4) return []
     return [
@@ -928,6 +928,8 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   }
   const paid = pay.length ? ` (${pay.map((c) => c.card.name.ko).join(', ')} 소모)` : opt.card ? ' (카드 소모)' : ''
   const paidEn = pay.length ? ` (exhausts ${pay.map((c) => c.card.name.en).join(', ')})` : opt.card ? ' (card exhausted)' : ''
+  // 되먹임: 유닛 자신의 반응을 쓰면 비살상 피해(3) (카드 능력은 제외)
+  if (opt.unit && !opt.card && !passive) g = feedbackAfter(g, opt.unit)
   return addLog(g, opt.side, `반응: ${opt.sourceName.ko} · ${opt.ability.name.ko} — ${opt.summary.ko}${paid}`, `Reaction: ${opt.sourceName.en} · ${opt.ability.name.en} — ${opt.summary.en}${paidEn}`, opt.card ? 'card' : 'reaction')
 }
 
