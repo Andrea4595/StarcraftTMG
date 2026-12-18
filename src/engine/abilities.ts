@@ -24,7 +24,7 @@ import { fireWallSpot } from './barrierAi'
 import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
-import { CARD_ACTIVES, infestedBy, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
+import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
 
 /* ───────── 상태 ───────── */
@@ -131,7 +131,8 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     stat.keyword = addKeyword(stat.keyword, { name: 'CONCENTRATED FIRE', suffix: '(1)' })
   }
   // 표적 고정 (골리앗): 표시한 적을 자동포로 노리면 상성 경장갑·중장갑, D3+1
-  if (tgt && w.id === 'Autocannon' && att.card.id === 'Goliath' && hasFlag(tgt, `Target Lock:${att.side}`)) {
+  // '아군 골리앗 유닛': 감염된 골리앗 카드에도 같은 문장이 있으니 감염된 골리앗도 골리앗이다 (이름 = 키워드, 사용자 2026-12-19)
+  if (tgt && w.id === 'Autocannon' && (isKind(att, 'Goliath') || att.card.id === 'Infested Goliath') && hasFlag(tgt, `Target Lock:${att.side}`)) {
     stat.surge = [...new Set([...stat.surge, 'Light', 'Armoured'] as const)]
     stat.sDie = 'D3+1'
     note('표적 고정: 상성 경장갑·중장갑, D3+1', 'Target Lock: Surge Light/Armoured, D3+1')
