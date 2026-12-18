@@ -7,6 +7,7 @@
  */
 import { MISSION_CARDS } from '../../data/scenario'
 import { alive, eligibleUnits, type AttackRoll, type Cmd, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type Side, type Unit, type UnitSetup } from '../../engine'
+import type { LadderData } from '../diceLadderData'
 import { RACE_DATA } from '../races'
 import type { TacticalCard, UnitCard } from '../../types'
 
@@ -183,6 +184,12 @@ export interface DiceSummary {
   blocked: number
   evaded?: number
   dmg: number
+  /** 주사위 사다리에 그릴 목표 눈: 명중 n+, 방어 n+, 회피 n+ (회피 굴림이 있을 때) */
+  hitOn: number
+  armOn: number
+  evadeOn?: number
+  /** 회피 굴림을 하는 까닭 (작게) */
+  why?: { ko: string; en: string }
 }
 
 const STAGES: { ko: string; en: string }[] = [
@@ -359,3 +366,27 @@ export const BASICS_LESSON: Lesson = {
   config: basicsConfig(),
 }
 
+
+/** 요약 숫자 → 주사위 사다리 값 (눈은 정해진 규칙으로 지어낸다: 성공 열은 목표 이상, 실패 열은 목표 미만) */
+export function summaryLadder(d: DiceSummary): LadderData {
+  const roll = (n: number, ok: number, target: number, seed: number) => {
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => ((a * 5 + seed) % 7) - ((b * 5 + seed) % 7) || a - b)
+    const good = new Set(order.slice(0, ok))
+    const dice = Array.from({ length: n }, (_, i) =>
+      good.has(i) ? Math.min(6, target + ((i * 3 + seed) % Math.max(1, 7 - target))) : 1 + ((i * 5 + seed) % Math.max(1, target - 1)),
+    )
+    return { dice, ok: dice.map((_, i) => good.has(i)), target }
+  }
+  const surge = d.surge ?? 0
+  const hit = roll(d.n, d.hit, d.hitOn, 1)
+  const hitCols = hit.ok.flatMap((ok, i) => (ok ? [i] : []))
+  const through = d.hit - d.blocked
+  const evaded = d.evadeOn ? (d.evaded ?? 0) : 0
+  return {
+    hit,
+    skip: hitCols.slice(d.hit - surge),
+    armour: roll(d.hit - surge, d.blocked, d.armOn, 2),
+    evade: d.evadeOn ? { ...roll(through, evaded, d.evadeOn, 3), why: d.why } : undefined,
+    damagePer: Math.max(1, Math.round(d.dmg / Math.max(1, through - evaded))),
+  }
+}

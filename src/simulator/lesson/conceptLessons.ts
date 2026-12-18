@@ -111,12 +111,12 @@ function turnsAuto(g: Game): LessonAuto | null {
       }
     if (!M.activated)
       return {
-        line: { dice: { what: { ko: '파괴적인 돌진: 충격(1) 5+', en: 'Devastating Charge: IMPACT (1) 5+' }, n: 8, hit: 4, blocked: 0, dmg: 4 }, stage: 1, ko: '해병 2기가 쓰러졌어요. 이제 테란 차례예요. 붙어 있는 해병이 저글링을 쏴요. 불곰은 못 쏴요: 교전 중이 아닌 유닛은 교전 중인 적을 노릴 수 없어요.', en: 'Two Marines are down. Now Terran: the engaged Marines shoot the Zerglings. The Marauders cannot: an unengaged unit cannot target an Engaged unit.', ref: '8.7.3' },
+        line: { dice: { what: { ko: '파괴적인 돌진: 충격(1) 5+', en: 'Devastating Charge: IMPACT (1) 5+' }, n: 8, hit: 4, blocked: 0, dmg: 4, hitOn: 5, armOn: 5 }, stage: 1, ko: '해병 2기가 쓰러졌어요. 이제 테란 차례예요. 붙어 있는 해병이 저글링을 쏴요. 불곰은 못 쏴요: 교전 중이 아닌 유닛은 교전 중인 적을 노릴 수 없어요.', en: 'Two Marines are down. Now Terran: the engaged Marines shoot the Zerglings. The Marauders cannot: an unengaged unit cannot target an Engaged unit.', ref: '8.7.3' },
         button: { ko: '사격 보기', en: 'Watch the shooting' },
         next: (x) => done(addLog(addLog(kill(x, L.uid, 1), 'A', '해병 사격: 저글링 1기만 쓰러짐', 'Marines shoot: only 1 Zergling down'), 'A', '불곰: 교전 중인 적은 노릴 수 없어 사격 못 함', 'Marauders: cannot target an Engaged unit'), 'A', ['Marine', 'Marauder'], 'B'),
       }
     return {
-      line: { dice: { what: { ko: '해병 사격', en: 'Marines shoot' }, n: 8, hit: 6, blocked: 1, evaded: 4, dmg: 1 }, stage: 1, ko: '저글링은 1기만 쓰러졌어요. 적과 붙어 있는(교전 중인) 유닛은 사격을 회피로 쉽게 막아요. 그래서 먼저 붙는 쪽이 유리해요.', en: 'Only one Zergling fell. Engaged units easily Evade shooting, so getting in first pays off.', ref: '8.7.4' },
+      line: { dice: { what: { ko: '해병 사격', en: 'Marines shoot' }, n: 8, hit: 6, blocked: 1, evaded: 4, dmg: 1, hitOn: 3, armOn: 6, evadeOn: 4, why: { ko: '교전 중이라 사격을 회피할 수 있어요', en: 'Engaged, so it may Evade shooting' } }, stage: 1, ko: '저글링은 1기만 쓰러졌어요. 적과 붙어 있는(교전 중인) 유닛은 사격을 회피로 쉽게 막아요. 그래서 먼저 붙는 쪽이 유리해요.', en: 'Only one Zergling fell. Engaged units easily Evade shooting, so getting in first pays off.', ref: '8.7.4' },
       button: { ko: '전투 단계로', en: 'On to Combat' },
       next: (x) => ({ ...x, phase: 'combat', firstPlayer: 'B', turn: 'B', passed: [], units: x.units.map((u) => ({ ...u, activated: false })) }),
     }
@@ -129,7 +129,7 @@ function turnsAuto(g: Game): LessonAuto | null {
         next: (x) => done(addLog(kill(x, M.uid, M.models.length), 'B', '저글링 근접 공격: 해병 모두 쓰러짐', 'Zerglings fight: all Marines down'), 'B', ['Zergling'], 'A'),
       }
     return {
-      line: { dice: { what: { ko: '저글링 근접 공격', en: 'Zerglings fight' }, n: 14, hit: 10, blocked: 2, dmg: 8 }, stage: 1, ko: '해병이 모두 쓰러졌어요. 저그가 먼저 패스해서 공세 단계를 먼저 시작한 덕이에요. 이번엔 테란이 먼저 패스해 볼까요?', en: 'All Marines are gone, because Zerg passed first and started the Assault. This time, let Terran pass first.', ref: '8.4.2' },
+      line: { dice: { what: { ko: '저글링 근접 공격', en: 'Zerglings fight' }, n: 14, hit: 10, blocked: 2, dmg: 8, hitOn: 4, armOn: 5 }, stage: 1, ko: '해병이 모두 쓰러졌어요. 저그가 먼저 패스해서 공세 단계를 먼저 시작한 덕이에요. 이번엔 테란이 먼저 패스해 볼까요?', en: 'All Marines are gone, because Zerg passed first and started the Assault. This time, let Terran pass first.', ref: '8.4.2' },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
       next: () => {
         const y = turnsBuild(newGame(smallConfig(), turnsUnits))
@@ -145,7 +145,7 @@ function turnsAuto(g: Game): LessonAuto | null {
         next: (x) => done(addLog(kill(x, L.uid, L.models.length), 'A', '해병 사격: 저글링 모두 쓰러짐', 'Marines shoot: all Zerglings down'), 'A', ['Marine'], 'B'),
       }
     return {
-      line: { dice: { what: { ko: '해병 사격', en: 'Marines shoot' }, n: 12, hit: 9, blocked: 1, evaded: 0, dmg: 8 }, stage: 2, ko: '저글링이 모두 쓰러졌어요! 아까와 달리 해병과 붙어 있지 않아서 회피 굴림을 못 했어요. 저글링은 방어(6+)는 약하고 회피(4+)는 높은 유닛이라, 붙기 전에 먼저 맞으면 약해요. 판도 유닛도 같은데 먼저 패스한 쪽이 바뀌자 결과가 뒤집혔어요. 대신 불곰은 이동 단계에서 쉬었어요. 먼저 패스하면 남은 유닛은 그 단계에 더 못 움직여요.', en: 'All Zerglings are gone! Unlike before, they were not Engaged, so they could not Evade. Zerglings have weak Armour (6+) but high Evade (4+), so getting shot first hurts them. Same board, same units, but passing first flipped the result. The cost: the Marauders sat out the Movement phase.', ref: '8.7.4' },
+      line: { dice: { what: { ko: '해병 사격', en: 'Marines shoot' }, n: 12, hit: 9, blocked: 1, evaded: 0, dmg: 8, hitOn: 3, armOn: 6 }, stage: 2, ko: '저글링이 모두 쓰러졌어요! 아까와 달리 해병과 붙어 있지 않아서 회피 굴림을 못 했어요. 저글링은 방어(6+)는 약하고 회피(4+)는 높은 유닛이라, 붙기 전에 먼저 맞으면 약해요. 판도 유닛도 같은데 먼저 패스한 쪽이 바뀌자 결과가 뒤집혔어요. 대신 불곰은 이동 단계에서 쉬었어요. 먼저 패스하면 남은 유닛은 그 단계에 더 못 움직여요.', en: 'All Zerglings are gone! Unlike before, they were not Engaged, so they could not Evade. Zerglings have weak Armour (6+) but high Evade (4+), so getting shot first hurts them. Same board, same units, but passing first flipped the result. The cost: the Marauders sat out the Movement phase.', ref: '8.7.4' },
       button: { ko: '정리 보기', en: 'Wrap up' },
       next: (x) => ({ ...x, phase: 'control' }),
     }

@@ -32,6 +32,12 @@ function shot(g: Game, cmd: Extract<Cmd, { t: 'attack' }>, removed: number, left
   return done(x, ME, [me.card.id], x.passed.includes('B') ? ME : 'B')
 }
 
+/** 저그는 패스 대신 위치 사수 (패스 안내가 시선을 뺏지 않게). 남은 유닛이 없을 때만 패스 */
+function holdFirst(g: Game): Cmd[] {
+  const u = eligibleUnits(g, 'B')[0]
+  return u ? [{ t: 'hold', side: 'B', unit: u.uid }, { t: 'end', side: 'B', unit: u.uid }] : [{ t: 'pass', side: 'B' }]
+}
+
 /* ───────── 2. 누구를 쏠까 (상성) ───────── */
 
 const surgeUnits: UnitSetup[] = [
@@ -55,28 +61,28 @@ const SURGE_RESULT: Record<string, { removed: number; leftover: number; dice: Di
   'Marine>Roach': {
     removed: 0,
     leftover: 3,
-    dice: dice('해병 사격 → 바퀴', 'Marines → Roaches', { n: 12, hit: 9, blocked: 6, dmg: 3 }),
+    dice: dice('해병 사격 → 바퀴', 'Marines → Roaches', { n: 12, hit: 9, blocked: 6, dmg: 3, hitOn: 3, armOn: 3 }),
     ko: '바퀴는 방어(3+)가 단단해서 명중 대부분을 막았어요. 한 기도 못 쓰러뜨렸어요.',
     en: 'Roaches have tough Armour (3+) and blocked most hits. None fell.',
   },
   'Marauder>Zergling': {
     removed: 4,
     leftover: 0,
-    dice: dice('불곰 사격 → 저글링', 'Marauders → Zerglings', { n: 6, hit: 5, blocked: 1, dmg: 4 }),
+    dice: dice('불곰 사격 → 저글링', 'Marauders → Zerglings', { n: 6, hit: 5, blocked: 1, dmg: 4, hitOn: 3, armOn: 6 }),
     ko: '불곰은 주사위가 6개뿐이라 저글링 8기 가운데 4기만 쓰러뜨렸어요.',
     en: 'The Marauders roll only 6 dice, so just 4 of 8 Zerglings fell.',
   },
   'Marine>Zergling': {
     removed: 8,
     leftover: 0,
-    dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 12, hit: 9, surge: 3, blocked: 1, dmg: 8 }),
+    dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 12, hit: 9, surge: 3, blocked: 1, dmg: 8, hitOn: 3, armOn: 6 }),
     ko: '해병 소총의 상성은 경장갑이에요. 저글링은 경장갑이라 명중 일부가 방어 없이 바로 피해가 됐어요. 저글링 8기가 모두 쓰러졌어요.',
     en: 'The Marine rifle Surges against Light. Zerglings are Light, so some hits went straight to damage. All 8 Zerglings fell.',
   },
   'Marauder>Roach': {
     removed: 1,
     leftover: 1,
-    dice: dice('불곰 사격 → 바퀴', 'Marauders → Roaches', { n: 6, hit: 5, surge: 3, blocked: 0, dmg: 5 }),
+    dice: dice('불곰 사격 → 바퀴', 'Marauders → Roaches', { n: 6, hit: 5, surge: 3, blocked: 0, dmg: 5, hitOn: 3, armOn: 3 }),
     ko: '불곰 유탄의 상성은 장갑이에요. 단단한 바퀴도 상성 명중은 막지 못해 1기가 쓰러졌어요.',
     en: 'The Marauder grenades Surge against Armoured. Even Roaches cannot block Surge hits: one fell.',
   },
@@ -132,10 +138,7 @@ export const FEEL_SURGE: Lesson = {
   build: surgeBuild,
   aiPasses: () => true,
   // 패스 대신 위치 사수: 패스 안내가 시선을 뺏지 않게 (남은 유닛이 없을 때만 패스)
-  aiCmds: (g) => {
-    const u = eligibleUnits(g, 'B')[0]
-    return u ? [{ t: 'hold', side: 'B', unit: u.uid }, { t: 'end', side: 'B', unit: u.uid }] : [{ t: 'pass', side: 'B' }]
-  },
+  aiCmds: holdFirst,
   over: (g) => again(g) && g.phase === 'control',
   auto: surgeAuto,
   targetOk: (g, me, tgt) => tgt.card.id === surgePair(g, me.card.id),
@@ -195,29 +198,34 @@ export const FEEL_SURGE: Lesson = {
 
 const scoreUnits: UnitSetup[] = [
   { side: 'A', card: card('terran', 'Marine'), models: 6 },
-  { side: 'B', card: card('zerg', 'Zergling'), models: 7 },
   { side: 'B', card: card('zerg', 'Roach'), models: 2 },
+  { side: 'B', card: card('zerg', 'Zergling'), models: 7 },
 ]
-/** 2라운드 공세: 마커 5(가운데)는 저그 것. 해병 6(인구수 1)·저글링 7(인구수 1)이 마커 근처에서 맞서고, 바퀴는 왼쪽 멀리 */
-const scoreBuild = (g: Game) => ({
-  ...placed(g, [rows(10.7, 9.6, 6, 1.3, 3), rows(10.1, 3.6, 7, 1.3, 4, -1.3), rows(2.5, 4.2, 2, 2.2)], { phase: 'assault', round: 2 }),
-  markerControl: { ...g.markerControl, 5: 'B' as Side },
-})
+/** 2라운드 공세: 마커 5(가운데)는 저그 것. 해병 6(인구수 1)과 피해 3을 입은 바퀴 2(인구수 1, 1기만 더 잃으면 0)가 마커에서 맞서고,
+ *  활성화를 마친 저글링 7은 왼쪽 옆 (마커 3″ 밖) */
+const scoreBuild = (g: Game) => {
+  const x = placed(g, [rows(10.7, 9.6, 6, 1.3, 3), rows(10.9, 3.6, 2, 2.2), rows(2.5, 6.2, 7, 1.3, 4, -1.3)], { phase: 'assault', round: 2 })
+  const R = unitOf(x, 'B', 'Roach')
+  const L = unitOf(x, 'B', 'Zergling')
+  return { ...done(updateUnit(x, R.uid, { damage: 3 }), 'B', [L.card.id], ME), markerControl: { ...g.markerControl, 5: 'B' as Side } }
+}
+/** 1회차는 가깝고 많은 저글링, 2회차는 마커를 막고 있는 다친 바퀴 */
+const scoreWant = (g: Game) => (again(g) ? 'Roach' : 'Zergling')
 
 const SCORE_SHOT: Record<string, { removed: number; leftover: number; dice: DiceSummary; ko: string; en: string }> = {
   Roach: {
     removed: 1,
     leftover: 1,
-    dice: dice('해병 사격 → 바퀴', 'Marines → Roaches', { n: 12, hit: 9, blocked: 4, dmg: 5 }),
-    ko: '바퀴 1기가 쓰러졌어요. 바퀴 인구수가 1 → 0으로 떨어져, 쓰러뜨린 인구수 1이에요.',
-    en: 'One Roach fell: Roach supply drops 1 → 0, so you destroyed 1 supply.',
+    dice: dice('해병 사격 → 바퀴', 'Marines → Roaches', { n: 12, hit: 9, blocked: 7, dmg: 2, hitOn: 3, armOn: 3 }),
+    ko: '다친 바퀴가 쓰러져 1기만 남았어요. 바퀴 인구수가 1 → 0으로 떨어져, 쓰러뜨린 인구수 1이에요. 이제 마커 근처 저그 인구수는 0이에요.',
+    en: 'The wounded Roach fell, leaving one. Roach supply drops 1 → 0: 1 supply destroyed, and Zerg has no supply near the marker.',
   },
   Zergling: {
     removed: 7,
     leftover: 0,
-    dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 12, hit: 9, surge: 3, blocked: 1, dmg: 8 }),
-    ko: '마커 곁 저글링 7기가 모두 쓰러졌어요. 쓰러뜨린 인구수 1, 그리고 마커 근처에는 이제 해병만 남았어요.',
-    en: 'All 7 Zerglings by the marker fell: 1 supply destroyed, and only the Marines are left near the marker.',
+    dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 12, hit: 9, surge: 3, blocked: 1, dmg: 8, hitOn: 3, armOn: 6 }),
+    ko: '저글링 7기가 모두 쓰러졌어요. 쓰러뜨린 인구수 1이에요. 하지만 마커 곁 바퀴는 그대로예요.',
+    en: 'All 7 Zerglings fell: 1 supply destroyed. But the Roaches by the marker are untouched.',
   },
 }
 
@@ -233,7 +241,7 @@ function scoreAuto(g: Game): LessonAuto | null {
       line: { stage: twice ? 2 : 1, ko: `${r.ko} 이제 라운드 끝 득점을 볼까요?`, en: `${r.en} Now the end-of-round scoring.`, dice: r.dice, ref: '8.9' },
       button: { ko: '득점 보기', en: 'See scoring' },
       next: (x) => {
-        const terranMarker = target === 'Zergling'
+        const terranMarker = target === 'Roach'
         const vp = terranMarker ? { A: x.vp.A + 4, B: x.vp.B } : { A: x.vp.A + 1, B: x.vp.B + 1 }
         const y = { ...x, vp, markerControl: { ...x.markerControl, 5: (terranMarker ? 'A' : 'B') as Side } }
         return flag(addLog(y, null, `2라운드 승점 +${vp.A - x.vp.A} : +${vp.B - x.vp.B}`, `Round 2 VP +${vp.A - x.vp.A} : +${vp.B - x.vp.B}`), M.uid, 'tut:scored')
@@ -244,8 +252,8 @@ function scoreAuto(g: Game): LessonAuto | null {
     return {
       line: {
         stage: 1,
-        ko: '마커 근처 인구수가 해병 1 : 저글링 1로 같아서, 원래 주인인 저그가 마커를 지켰어요. 테란은 바퀴를 잡아 1점(쓰러뜨린 인구수 1), 저그는 마커 점령 1점. 1 : 1이에요. 이번엔 마커 곁 저글링을 쏴 볼까요?',
-        en: 'Supply near the marker is tied 1 : 1, so Zerg keeps it. Terran scores 1 for the Roach, Zerg scores 1 for the marker: 1 : 1. Try shooting the Zerglings by the marker?',
+        ko: '저글링을 잔뜩 잡았지만, 마커 근처 인구수는 해병 1 : 바퀴 1로 같아서 원래 주인인 저그가 마커를 지켰어요. 테란은 저글링을 잡아 1점(쓰러뜨린 인구수 1), 저그는 마커 점령 1점. 1 : 1이에요. 이번엔 마커를 막고 있는 다친 바퀴를 쏴 볼까요?',
+        en: 'Lots of Zerglings down, but supply near the marker is tied 1 : 1, so Zerg keeps it. Terran scores 1 for the Zerglings, Zerg 1 for the marker: 1 : 1. Try the wounded Roaches blocking the marker?',
         ref: '8.9.1',
       },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
@@ -254,8 +262,8 @@ function scoreAuto(g: Game): LessonAuto | null {
   return {
     line: {
       stage: 2,
-      ko: '마커 근처에 저그 인구수가 없어 테란이 마커를 빼앗았어요. 최전선 임무는 이번 라운드에 빼앗은 마커가 3점이라, 쓰러뜨린 인구수 1점까지 4 : 0이에요. 적을 많이 잡는 것보다 임무 카드가 주는 점수를 노리는 게 이기는 길이에요.',
-      en: 'No Zerg supply near the marker, so Terran takes it. In Frontlines a marker taken this round is worth 3, plus 1 for destroyed supply: 4 : 0. Chasing the mission card beats chasing kills.',
+      ko: '바퀴 1기만 잡았는데, 마커 근처에 저그 인구수가 없어 테란이 마커를 빼앗았어요. 최전선 임무는 이번 라운드에 빼앗은 마커가 3점이라, 쓰러뜨린 인구수 1점까지 4 : 0이에요. 적을 많이 잡는 것보다 임무 카드가 주는 점수를 노리는 게 이기는 길이에요.',
+      en: 'Just one Roach down, but no Zerg supply is near the marker, so Terran takes it. In Frontlines a marker taken this round is worth 3, plus 1 for destroyed supply: 4 : 0. Chasing the mission card beats chasing kills.',
       ref: '8.9.2',
     },
     button: { ko: '정리 보기', en: 'Wrap up' },
@@ -285,32 +293,34 @@ export const FEEL_SCORE: Lesson = {
   config: smallConfig(),
   build: scoreBuild,
   aiPasses: () => true,
+  aiCmds: holdFirst,
   over: (g) => again(g) && g.phase === 'control',
   auto: scoreAuto,
+  targetOk: (g, _me, tgt) => tgt.card.id === scoreWant(g),
   intercept: (g, cmd) => {
     if (cmd.t !== 'attack') return null
     const tgt = g.units.find((u) => u.uid === cmd.target)!
-    const want = again(g) ? 'Zergling' : 'Roach'
-    if (tgt.card.id !== want) return { refuse: again(g) ? { ko: '이번엔 마커 곁 저글링을 쏴 봐요', en: 'This time shoot the Zerglings by the marker' } : { ko: '1회차는 멀리 있는 바퀴를 쏴 봐요 (2회차와 비교해요)', en: 'Round one: shoot the far Roaches (to compare later)' } }
+    const want = scoreWant(g)
+    if (tgt.card.id !== want) return { refuse: again(g) ? { ko: '이번엔 마커 곁 바퀴를 쏴 봐요', en: 'This time shoot the Roaches by the marker' } : { ko: '1회차는 가까운 저글링을 쏴 봐요 (2회차와 비교해요)', en: 'Round one: shoot the nearby Zerglings (to compare later)' } }
     const r = SCORE_SHOT[want]
     return { game: shot(g, cmd, r.removed, r.leftover, { ko: `해병 사격 → ${KO_NAME[want]} ${r.removed}기 쓰러짐`, en: `Marines shoot: ${r.removed} ${tgt.card.name.en} down` }) }
   },
   coach: (g, ui) => {
     const twice = again(g)
-    if (ui.mode === 'shoot') return { stage: twice ? 2 : 1, ko: '', en: '', do: { ko: twice ? '마커 곁 저글링을 누르세요.' : '왼쪽 멀리 있는 바퀴를 누르세요.', en: twice ? 'Tap the Zerglings by the marker.' : 'Tap the far-left Roaches.' }, ref: '8.7.3' }
+    if (ui.mode === 'shoot') return { stage: twice ? 2 : 1, ko: '', en: '', do: { ko: twice ? '마커 곁 바퀴를 누르세요.' : '왼쪽 저글링을 누르세요.', en: twice ? 'Tap the Roaches by the marker.' : 'Tap the Zerglings on the left.' }, ref: '8.7.3' }
     if (ui.selected) return { stage: twice ? 2 : 1, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
     if (twice)
       return {
         stage: 2,
-        ko: '같은 판이에요. 이번엔 마커 곁 저글링을 쏴요. 저글링이 6기 이하로 줄면 인구수가 0이 돼서, 마커 근처 인구수는 테란이 더 많아져요.',
-        en: 'Same board. Shoot the Zerglings by the marker this time. At 6 or fewer their supply drops to 0, so Terran has more supply near the marker.',
+        ko: '같은 판이에요. 이번엔 마커 곁 다친 바퀴를 쏴요. 바퀴가 1기만 남으면 인구수가 0이 돼서, 마커 근처 인구수는 테란이 더 많아져요.',
+        en: 'Same board. Shoot the wounded Roaches by the marker. Down to one model, their supply drops to 0, so Terran has more supply near the marker.',
         do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' },
         ref: '8.9.1',
       }
     return {
       stage: 0,
-      ko: '2라운드예요. 마커 5는 지금 저그 것이에요. 라운드가 끝날 때 마커 근처(3″) 인구수가 많은 쪽이 점령하고, 같으면 원래 주인이 지켜요. 지금은 해병 1 : 저글링 1이에요. 1회차는 멀리 있는 바퀴를 쏴 봐요.',
-      en: 'Round 2. Marker 5 is Zerg’s. At round end, more supply within 3″ controls it; on a tie the owner keeps it. Now Marines 1 : Zerglings 1. Round one: shoot the far Roaches.',
+      ko: '2라운드예요. 마커 5는 지금 저그 것이에요. 라운드가 끝날 때 마커 근처(3″) 인구수가 많은 쪽이 점령하고, 같으면 원래 주인이 지켜요. 지금은 해병 1 : 바퀴 1이에요. 바퀴는 피해를 많이 입어 1기만 더 잃으면 인구수가 0이 돼요. 왼쪽 저글링은 이미 활성화를 마쳤어요. 1회차는 가깝고 많은 저글링을 쏴 봐요.',
+      en: 'Round 2. Marker 5 is Zerg’s. At round end, more supply within 3″ controls it; on a tie the owner keeps it. Now Marines 1 : Roaches 1. The Roaches are badly hurt: lose one more and their supply is 0. The Zerglings on the left have already activated. Round one: shoot the many, nearby Zerglings.',
       do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' },
       ref: '8.9.1',
     }
@@ -372,7 +382,7 @@ function reactAuto(g: Game): LessonAuto | null {
         stage: 1,
         ko: '돌격 거리는 속도 4 + 주사위 4 = 8″라, 약 7″ 떨어진 해병에게 닿았어요. 파괴적인 돌진으로 해병 2기가 쓰러졌고, 전투 단계에서 저글링에게 더 밀릴 거예요. 이번엔 충격탄을 써 볼까요?',
         en: 'Charge distance 4 + 4 = 8″ reached the Marines about 7″ away. Devastating Charge took down 2, and Combat will be rough. Try Concussive Shells?',
-        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 4, blocked: 0, dmg: 4 }),
+        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 4, blocked: 0, dmg: 4, hitOn: 5, armOn: 5 }),
         ref: '8.7.7',
       },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
