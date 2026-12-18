@@ -13,6 +13,9 @@ const ME: Side = 'A'
 const AGAIN = 'tut:again'
 const LAST_SHOT = 'tut:lastShot'
 const PAID_SEEN = 'tut:paidSeen'
+const IMPACT_DONE = 'tut:impact'
+const COUNTER = 'tut:counter'
+const FAIL_SEEN = 'tut:failSeen'
 const unitOf = (g: Game, side: Side, id: string) => g.units.find((u) => u.side === side && u.card.id === id)!
 const again = (g: Game) => g.units.some((u) => (u.flags ?? []).includes(AGAIN))
 const hasFlag = (u: Unit | undefined, f: string) => !!u && (u.flags ?? []).includes(f)
@@ -395,19 +398,30 @@ function reactAuto(g: Game): LessonAuto | null {
           const r = rollCharge(x, L.uid, M.uid, () => 0.55)
           let y = r.models ? placeUnit(x, L.uid, r.models) : x
           y = addLog(y, 'B', '저글링 → 해병 돌격 성공 (4 + 4 = 8″)', 'Zerglings charge the Marines (4 + 4 = 8″)')
-          y = addLog(kill(y, M.uid, 2), 'B', '파괴적인 돌진: 해병 2기 쓰러짐', 'Devastating Charge: 2 Marines down')
+          // 파괴적인 돌진(충격)은 다음 장면에서 따로
           return { game: done(y, 'B', ['Zergling'], ME) }
         },
       },
     }
   }
+  if (!twice && !hasFlag(L, IMPACT_DONE))
+    return {
+      line: {
+        stage: 1,
+        ko: '돌격 굴림: 주사위 4 + 속도 4 = 8″라, 약 7″ 떨어진 해병에게 닿았어요. 저글링이 해병에게 붙었어요.',
+        en: 'Charge roll: 4 + Speed 4 = 8″, enough to reach the Marines about 7″ away. The Zerglings are in.',
+        charge: { die: 4, speed: 4, need: 7 },
+        ref: '8.7.7',
+      },
+      button: { ko: '파괴적인 돌진 보기', en: 'See Devastating Charge' },
+      next: (x) => flag(addLog(kill(x, M.uid, 2), 'B', '파괴적인 돌진: 해병 2기 쓰러짐', 'Devastating Charge: 2 Marines down'), L.uid, IMPACT_DONE),
+    }
   if (!twice)
     return {
       line: {
         stage: 1,
-        ko: '돌격 거리가 8″라 약 7″ 떨어진 해병에게 닿았어요. 파괴적인 돌진으로 해병 2기가 쓰러졌어요. 이번엔 충격탄을 써 볼까요?',
-        en: 'An 8″ charge reached the Marines about 7″ away, and Devastating Charge took down 2. Try Concussive Shells?',
-        charge: { die: 4, speed: 4, need: 7 },
+        ko: '저글링의 파괴적인 돌진: 돌격에 성공하면 바로 충격 굴림을 해요. 해병 2기가 쓰러졌어요. 이번엔 충격탄을 써 볼까요?',
+        en: 'Zergling Devastating Charge: a successful charge triggers an IMPACT roll right away. Two Marines fell. Try Concussive Shells?',
         dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 4, blocked: 0, dmg: 4, hitOn: 5, armOn: 5 }),
         ref: '8.7.7',
       },
@@ -426,13 +440,40 @@ function reactAuto(g: Game): LessonAuto | null {
       button: { ko: '돌격 결과 보기', en: 'See the charge' },
       next: (x) => flag(x, Mr.uid, PAID_SEEN),
     }
+  if (!hasFlag(Mr, FAIL_SEEN))
+    return {
+      line: {
+        stage: 2,
+        ko: '속도가 2로 줄어 같은 주사위 4로도 6″, 해병까지 약 7″라 돌격이 실패했어요. 저글링은 해병에게 붙지 못하고 멈췄어요.',
+        en: 'With Speed 2 the same roll of 4 gives only 6″, short of the ~7″ needed: the charge fails and the Zerglings stop short.',
+        charge: { die: 4, speed: 2, need: 7 },
+        ref: '2.7.3',
+      },
+      button: { ko: '해병 차례 보기', en: 'Marines’ turn' },
+      next: (x) => flag(x, Mr.uid, FAIL_SEEN),
+    }
+  if (!hasFlag(M, COUNTER))
+    return {
+      line: {
+        stage: 2,
+        ko: '이제 테란 차례예요. 해병이 멀쩡히 남아, 멈춰 선 저글링을 쏴요.',
+        en: 'Terran’s turn. The Marines are untouched and shoot the stalled Zerglings.',
+        ref: '8.7.3',
+      },
+      button: { ko: '해병 사격', en: 'Marines shoot' },
+      next: (x) => {
+        let y = kill(x, L.uid, 8)
+        y = addLog(y, ME, '해병 → 저글링 사격: 저글링 8기 쓰러짐', 'Marines shoot the Zerglings: all 8 down')
+        return flag(done(y, ME, ['Marine'], ME), M.uid, COUNTER)
+      },
+    }
   return {
     line: {
       stage: 2,
-      ko: '속도가 2로 줄어 같은 주사위 4로도 6″, 해병까지 약 7″라 돌격이 실패했어요. 이제 테란이 먼저 쏠 수 있어요.',
-      en: 'With Speed 2 the same roll of 4 gives only 6″, short of the ~7″ needed: the charge fails, and Terran shoots first.',
-      charge: { die: 4, speed: 2, need: 7 },
-      ref: '2.7.3',
+      ko: '저글링 8기가 모두 쓰러졌어요. 충격탄 한 번(1 CP)으로 해병 2기를 지키고, 거꾸로 저글링을 쓸어 버렸어요.',
+      en: 'All 8 Zerglings fell. One Concussive Shells (1 CP) saved two Marines and turned the fight around.',
+      dice: SURGE_RESULT['Marine>Zergling'].dice,
+      ref: '8.7.3',
     },
     button: { ko: '정리 보기', en: 'Wrap up' },
     next: (x) => ({ ...x, phase: 'control' }),
