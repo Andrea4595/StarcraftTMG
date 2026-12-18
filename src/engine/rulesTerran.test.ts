@@ -597,6 +597,16 @@ describe('테란 전술 카드', () => {
     expect(disengagePenaltyApplies(g, getUnit(g, 'A-Marine'))).toBe(true)
     const g1 = applyActive(g, opt(g, 'A-Marine', 'Tactical Retreat')[0])
     expect(disengagePenaltyApplies(g1, getUnit(g1, 'A-Marine'))).toBe(false)
+    expect(opt(g1, 'A-Marine', 'Tactical Retreat')).toHaveLength(0)
+  })
+
+  it('전술적 후퇴: 교전 중이 아닌 유닛에는 뜨지 않는다', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 6 },
+    ], { A: [terranArmedForces] })
+    g = put(put(g, 'B-Zergling', 15, 4), 'A-Marine', 15, 24)
+    expect(opt(g, 'A-Marine', 'Tactical Retreat')).toHaveLength(0)
   })
 
   it('고등 훈련: 지원 유닛의 CP 능력 비용 -1, 라운드에 한 번', () => {

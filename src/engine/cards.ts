@@ -243,7 +243,8 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     return [{ summary: { ko: `${ally.card.name.ko} 12″ 안에 사보타주 드론 (라운드 종료 시 제거)`, en: `Sabotage Drone within 12″ of ${ally.card.name.en}` }, weight: threatened ? 0.7 : 0.05, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', ally.models[0], true), pick: { cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
   },
   'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
-  'Tactical Retreat': (g, u) => [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: u.disengaged || isEngaged(g, u) ? 0.9 : 0.02, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }],
+  // 활성화된 유닛 하나에만 쓴다. 지금 교전 중이거나 이번 활성화에 이미 이탈한 유닛에만 띄운다 (그 밖에는 효과가 없다)
+  'Tactical Retreat': (g, u) => (hasFlag(u, 'noDisengagePenalty') || !(u.disengaged || isEngaged(g, u)) ? [] : [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }]),
   'Mark for Death': (g, u) => {
     // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 인구수가 가장 큰 적을 우선
     const foes = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))
