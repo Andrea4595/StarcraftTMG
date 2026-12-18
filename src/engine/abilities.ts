@@ -9,7 +9,7 @@ import type { Keyword, Rule, RuleAbility, UnitCard, WeaponProfile } from '../typ
 import { terran } from '../data/terran'
 import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
-import { baseOf, boundR, sdPoint, type Base } from './shape'
+import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
@@ -1058,7 +1058,7 @@ export function fireWallRoute(g: Game, u: Unit, from: { x: number; y: number }, 
   const normal = routeToward(g, u, from, to)
   const walls = (g.tokens ?? []).filter((t) => t.kind === 'fireWall')
   if (!walls.length) return normal
-  const own = Math.min(u.base.a, u.base.b)
+  const own = innerR(u.base)
   const bl = [...modelBlockers(g, u, from), ...walls.flatMap((t) => tokenCircles(t, own + 0.05)).filter((c) => Math.hypot(from.x - c.x, from.y - c.y) >= c.r)]
   const avoid = routeToward(g, u, from, to, bl)
   const end = avoid[avoid.length - 1]

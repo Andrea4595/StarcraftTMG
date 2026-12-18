@@ -5,7 +5,7 @@ import { cardSpeedBonus } from './cards'
 import { alongRoute, engageable, overlapsTerrain, pathClear, routeLength, standOn } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
-import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, rimPoint, type Base } from './shape'
+import { baseDist, baseOf, boundR, extent, farthestFrom, innerR, isRound, maxTravel, rimPoint, type Base } from './shape'
 import { chargeLead, chargePoses } from './charge'
 export { baseDist } from './shape'
 
@@ -76,7 +76,7 @@ export function withinCohesion(unit: Unit, lead: Model, m: Model): boolean {
   // 감싸는 원·안쪽 원으로 먼저 가른다 (타원 계산이 비싸다)
   const c = Math.hypot(m.x - lead.x, m.y - lead.y)
   const R = boundR(unit.base)
-  const r = Math.min(unit.base.a, unit.base.b)
+  const r = innerR(unit.base)
   if (c + R - r <= cohesionOf(unit) + EPS) return true
   if (c + r - R > cohesionOf(unit) + EPS) return false
   return farthestFrom(m, unit.base, lead, unit.base) <= cohesionOf(unit) + EPS
@@ -100,7 +100,7 @@ export function linkClear(game: Game, unit: Unit, a: Model, b: Model): boolean {
   const engaged = new Set(engagedWith(game, unit).map((e) => e.uid))
   for (const o of game.units) {
     if (o.uid === unit.uid || !o.onField || !alive(o) || engaged.has(o.uid)) continue
-    for (const n of o.models) if (n !== a && n !== b && segDist(a, b, n) < Math.min(o.base.a, o.base.b) - 0.02) return false
+    for (const n of o.models) if (n !== a && n !== b && segDist(a, b, n) < innerR(o.base) - 0.02) return false
   }
   return true
 }
@@ -371,7 +371,7 @@ function closeInProblem(game: Game, unit: Unit, placed: Model[], targets: Unit[]
   if (!others.every((o) => o.side === unit.side || isTarget(o) || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE)))
     return { ok: false, ko: '돌격 대상이 아닌 적의 교전 범위(1″) 안에는 놓을 수 없어요.', en: 'Cannot end within 1″ of an enemy unit that was not a charge target.' }
   // 대형 연결선 (4.4): 이미 놓은 모형 하나와 지형·다른 유닛 모형(붙을 적 제외)에 막히지 않는 선으로 이어진다
-  if (!isFlying(unit) && !placed.some((p) => pathClear(game, unit, p, m) && others.every((o) => isTarget(o) || o.models.every((n) => segDist(p, m, n) >= Math.min(o.base.a, o.base.b) - 0.02))))
+  if (!isFlying(unit) && !placed.some((p) => pathClear(game, unit, p, m) && others.every((o) => isTarget(o) || o.models.every((n) => segDist(p, m, n) >= innerR(o.base) - 0.02))))
     return { ok: false, ko: '지형이나 다른 유닛에 막혀 같은 유닛 모형과 대형으로 이어지지 않아요.', en: 'Blocked by terrain or another unit from linking to the rest of the unit.' }
   return null
 }
@@ -624,7 +624,7 @@ export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: 
   const L = Math.hypot(dir.x, dir.y) || 1
   const ux = dir.x / L
   const uy = dir.y / L
-  const row = 2 * Math.min(unit.base.a, unit.base.b) * 0.5
+  const row = 2 * innerR(unit.base) * 0.5
   // 대형 거리 안인지는 대표 모형과의 상대 위치로만 정해지니, 상대 자리 목록을 한 번만 만들어 둔다
   const ck = `${unit.base.a},${unit.base.b},${cohesionOf(unit)},${(lead.rot ?? 0).toFixed(4)}`
   let sets = cohesionSpots.get(ck)
