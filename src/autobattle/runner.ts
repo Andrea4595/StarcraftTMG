@@ -6,7 +6,7 @@ import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
 import { chargeNeed, expectedDamage, expectedMeleeIfEngaged, speedOf, weaponsFor, setAiParams, type AiParams, alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
-import { RACE_DATA, supported } from '../simulator/races'
+import { RACE_DATA, isSummon, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
 import type { BattleTrace, TraceBlock, TraceCardRound, TraceCredit, TraceCreepRound, TraceDecision, TraceEffect, TraceMarkerRound, TraceUnit } from './trace'
 import { findBlocks } from './blocking'
@@ -54,7 +54,7 @@ function entryCosts(r: Roster): { cost: number; summonedBy?: string }[] {
   const race = RACE_DATA.find((x) => x.id === r.raceId)!
   return r.units.flatMap((e) => {
     const card = findUnit(race, e.unitId)
-    return card && card.squad[e.squadTierIndex] && supported(card) ? [{ cost: unitEntryMineralCost(card, e), summonedBy: e.summonedBy }] : []
+    return card && card.squad[e.squadTierIndex] && !isSummon(card) && supported(card) ? [{ cost: unitEntryMineralCost(card, e), summonedBy: e.summonedBy }] : []
   })
 }
 
