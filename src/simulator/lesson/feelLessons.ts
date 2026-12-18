@@ -4,8 +4,9 @@
  *
  * 2 누구를 쏠까 (상성) · 3 무엇으로 이기나 (점령·승점) · 4 상대 차례에 끼어들기 (반응형 능력)
  */
-import { addLog, alive, applyReaction, eligibleUnits, newGame, placeUnit, reactionOptions, rollCharge, updateUnit, type Cmd, type Game, type Side, type Trigger, type Unit, type UnitSetup } from '../../engine'
+import { addLog, alive, applyReaction, eligibleUnits, newGame, placeUnit, reactionOptions, rollCharge, updateUnit, type AttackRoll, type Cmd, type Game, type Side, type Trigger, type Unit, type UnitSetup } from '../../engine'
 import { done, kill } from './conceptLessons'
+import type { WeaponProfile } from '../../types'
 import { RACE_DATA } from '../races'
 import { card, placed, rows, smallConfig, type CoachLine, type DiceSummary, type Lesson, type LessonAuto } from './lessons'
 
@@ -13,8 +14,6 @@ const ME: Side = 'A'
 const AGAIN = 'tut:again'
 const LAST_SHOT = 'tut:lastShot'
 const PAID_SEEN = 'tut:paidSeen'
-const IMPACT_DONE = 'tut:impact'
-const COUNTER = 'tut:counter'
 const FAIL_SEEN = 'tut:failSeen'
 const unitOf = (g: Game, side: Side, id: string) => g.units.find((u) => u.side === side && u.card.id === id)!
 const again = (g: Game) => g.units.some((u) => (u.flags ?? []).includes(AGAIN))
@@ -349,38 +348,50 @@ export const FEEL_SCORE: Lesson = {
 /* ───────── 4. 상대 차례에 끼어들기 (반응형 능력) ───────── */
 
 const reactUnits: UnitSetup[] = [
+  { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
+  { side: 'B', card: card('zerg', 'Zergling'), models: 6 },
   { side: 'A', card: card('terran', 'Marine'), models: 6 },
   { side: 'A', card: card('terran', 'Marauder'), models: 2 },
-  { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
 ]
-/** 공세 단계, 저그 먼저. 저글링과 해병 사이는 7″쯤: 속도 4 + 주사위 4면 닿고, 충격탄(속도 −2)이면 못 닿는다 */
+/**
+ * 공세 단계, 저그 먼저. 먼 저글링(8)과 해병 사이는 7″쯤: 속도 4 + 주사위 4면 닿고, 충격탄(속도 −2)이면 못 닿는다.
+ * 가까운 저글링(6)은 3″쯤이라 주사위 2로도 닿는다.
+ */
 const reactBuild = (g: Game) => ({
-  ...placed(g, [rows(6.5, 11.3, 6, 1.3, 6), rows(15.5, 10.6, 2, 2.2), rows(7.6, 0.8, 8, 1.3, 4, 1.3)], { phase: 'assault', round: 1 }),
+  ...placed(g, [rows(7.6, 0.8, 8, 1.3, 4, 1.3), rows(1.2, 6.6, 6, 1.3, 3, 1.3), rows(6.5, 11.3, 6, 1.3, 6), rows(15.5, 10.6, 2, 2.2)], { phase: 'assault', round: 1 }),
   turn: 'B' as Side,
   firstPlayer: 'B' as Side,
 })
 
-/** 충격탄 비용(1)을 낼 병영 한 장 */
-const reactCards = () => ({ A: [RACE_DATA.find((r) => r.id === 'terran')!.tacticalCards.find((c) => c.id === 'Barracks')!] })
+const tactical = (race: 'terran' | 'zerg', id: string) => RACE_DATA.find((r) => r.id === race)!.tacticalCards.find((c) => c.id === id)!
+/** 테란: 충격탄 비용(1 CP)을 낼 병영 + 보병 장갑이 적힌 공학 연구소. 저그: 갑피가 적힌 진화장 */
+const reactCards = () => ({ A: [tactical('terran', 'Barracks'), tactical('terran', 'Engineering Bay')], B: [tactical('zerg', 'Evolution Chamber')] })
+const cardKey = (g: Game, side: Side, id: string) => (g.cards?.[side] ?? []).find((c) => c.card.id === id)!.key
+
+/** 대본용 방어 굴림 직전 트리거 (반응 고르는 창에 띄울 만큼만) */
+function armourTrig(attacker: Unit, target: Unit, hits: number, surged: number): Trigger {
+  const weapon = attacker.card.abilities.find((x): x is WeaponProfile => x.kind === 'weapon') ?? null
+  const roll = { attacker: attacker.uid, target: target.uid, weapon, hits, surged, armTarget: parseInt(target.card.stat.arm) || 6, damagePer: 1, totalDamage: hits - surged } as unknown as AttackRoll
+  return { kind: 'beforeArmour', roll }
+}
+
+const IMPACT_SEEN = 'tut:impactSeen'
+const SHOT_SEEN = 'tut:shotSeen'
 
 function reactAuto(g: Game): LessonAuto | null {
-  const L = unitOf(g, 'B', 'Zergling')
+  const [far, near] = g.units.filter((u) => u.side === 'B' && u.card.id === 'Zergling')
   const M = unitOf(g, ME, 'Marine')
-  const twice = again(g)
-  if (!L.activated) {
-    // 실제 게임처럼 반응 묻는 창으로: 저글링이 돌격을 선언한 순간
-    const trig: Trigger = { kind: 'chargeDeclared', unit: L.uid, target: M.uid }
+  const Mr = unitOf(g, ME, 'Marauder')
+  // ① 먼 저글링 돌격 선언 → 충격탄
+  if (!far.activated) {
+    const trig: Trigger = { kind: 'chargeDeclared', unit: far.uid, target: M.uid }
     const options = reactionOptions(g, ME, trig).filter((o) => o.ability.id === 'Concussive Shells')
     return {
       line: {
-        stage: twice ? 2 : 0,
-        ko: twice
-          ? '같은 판이에요. 저글링이 다시 돌격을 선언했어요. 이번엔 충격탄을 써요: 돌격하는 저글링이 속도(2) 약화를 얻어요.'
-          : '저그 차례: 저글링이 해병에게 돌격을 선언했어요. 바로 이 순간, 불곰은 반응형 능력 충격탄을 쓸 수 있어요. 시뮬레이터는 이렇게 쓸 수 있는 순간마다 물어봐요. 1회차는 그냥 넘겨 볼게요.',
-        en: twice
-          ? 'Same board. The Zerglings declare a charge again. This time fire Concussive Shells: the charging Zerglings get Speed (2) weakened.'
-          : 'Zerg turn: the Zerglings declare a charge on the Marines. Right now the Marauders may use the Reaction Concussive Shells. The simulator asks you at every such moment. Round one: let it pass.',
-        do: twice ? { ko: "'충격탄'을 누르세요.", en: 'Press Concussive Shells.' } : { ko: "'쓰지 않기'를 누르세요.", en: "Press Don't use." },
+        stage: 0,
+        ko: '저그 차례: 멀리 있는 저글링이 해병에게 돌격을 선언했어요. 바로 이 순간, 불곰은 반응형 능력 충격탄을 쓸 수 있어요. 시뮬레이터는 이렇게 쓸 수 있는 순간마다 물어봐요.',
+        en: 'Zerg turn: the far Zerglings declare a charge on the Marines. Right now the Marauders may use the Reaction Concussive Shells. The simulator asks you at every such moment.',
+        do: { ko: "'충격탄'을 누르세요.", en: 'Press Concussive Shells.' },
         ref: '2.7.3',
       },
       button: { ko: '알겠어요', en: 'Got it' },
@@ -389,52 +400,19 @@ function reactAuto(g: Game): LessonAuto | null {
         trig,
         options,
         pick: (x, o) => {
-          if (twice) {
-            if (!o) return { refuse: { ko: '이번엔 충격탄을 써 봐요', en: 'Use Concussive Shells this time' } }
-            const y = addLog(applyReaction(x, o), 'B', '저글링 → 해병 돌격 실패 (2 + 4 = 6″, 약 7″ 필요)', 'Zerglings fail to charge (2 + 4 = 6″, about 7″ needed)')
-            return { game: done(y, 'B', ['Zergling'], ME) }
-          }
-          if (o) return { refuse: { ko: "1회차는 '쓰지 않기'로 넘겨 봐요 (2회차와 비교해요)", en: "Round one: press Don't use (to compare later)" } }
-          const r = rollCharge(x, L.uid, M.uid, () => 0.55)
-          let y = r.models ? placeUnit(x, L.uid, r.models) : x
-          y = addLog(y, 'B', '저글링 → 해병 돌격 성공 (4 + 4 = 8″)', 'Zerglings charge the Marines (4 + 4 = 8″)')
-          // 파괴적인 돌진(충격)은 다음 장면에서 따로
-          return { game: done(y, 'B', ['Zergling'], ME) }
+          if (!o) return { refuse: { ko: '충격탄을 써 봐요', en: 'Use Concussive Shells' } }
+          const y = addLog(applyReaction(x, { ...o, payWith: [cardKey(x, ME, 'Barracks')] }), 'B', '저글링 → 해병 돌격 실패 (2 + 4 = 6″, 약 7″ 필요)', 'Zerglings fail to charge (2 + 4 = 6″, about 7″ needed)')
+          return { game: { ...y, units: y.units.map((u) => (u.uid === far.uid ? { ...u, activated: true } : u)), turn: 'B' } }
         },
       },
     }
   }
-  if (!twice && !hasFlag(L, IMPACT_DONE))
-    return {
-      line: {
-        stage: 1,
-        ko: '돌격 굴림: 주사위 4 + 속도 4 = 8″라, 약 7″ 떨어진 해병에게 닿았어요. 저글링이 해병에게 붙었어요.',
-        en: 'Charge roll: 4 + Speed 4 = 8″, enough to reach the Marines about 7″ away. The Zerglings are in.',
-        charge: { die: 4, speed: 4, need: 7 },
-        ref: '8.7.7',
-      },
-      button: { ko: '파괴적인 돌진 보기', en: 'See Devastating Charge' },
-      next: (x) => flag(addLog(kill(x, M.uid, 2), 'B', '파괴적인 돌진: 해병 2기 쓰러짐', 'Devastating Charge: 2 Marines down'), L.uid, IMPACT_DONE),
-    }
-  if (!twice)
-    return {
-      line: {
-        stage: 1,
-        ko: '저글링의 파괴적인 돌진: 돌격에 성공하면 바로 충격 굴림을 해요. 해병 2기가 쓰러졌어요. 이번엔 충격탄을 써 볼까요?',
-        en: 'Zergling Devastating Charge: a successful charge triggers an IMPACT roll right away. Two Marines fell. Try Concussive Shells?',
-        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 4, blocked: 0, dmg: 4, hitOn: 5, armOn: 5 }),
-        ref: '8.7.7',
-      },
-      button: { ko: '다시 해볼까요?', en: 'Try again?' },
-      next: () => restart({ config: () => smallConfig(), units: reactUnits, build: reactBuild, cards: reactCards }),
-    }
-  const Mr = unitOf(g, ME, 'Marauder')
   if (!hasFlag(Mr, PAID_SEEN))
     return {
       line: {
-        stage: 2,
-        ko: '충격탄 비용은 1 CP예요. 테란은 전술 카드를 소모해서 CP를 만들어요. 그래서 병영 카드 한 장이 소모(뒷면)됐어요. 소모한 카드는 라운드 끝 정리 및 갱신 때 다시 준비돼요. 그리고 한 활성화 동안 반응형 능력은 하나만 쓸 수 있어요.',
-        en: 'Concussive Shells costs 1 CP. Terran makes CP by exhausting tactical cards, so one Barracks card is now exhausted (face down). It readies again at Cleanup. Also, each player may use only one Reaction per activation.',
+        stage: 0,
+        ko: '충격탄 비용은 1 CP예요. 테란은 전술 카드를 소모해서 CP를 만들어요. 그래서 병영 카드가 소모(뒷면)됐어요. 소모한 카드는 라운드 끝 정리 및 갱신 때 다시 준비돼요.',
+        en: 'Concussive Shells costs 1 CP. Terran makes CP by exhausting tactical cards, so the Barracks card is now exhausted (face down). It readies again at Cleanup.',
         ref: '10.5.2',
       },
       button: { ko: '돌격 결과 보기', en: 'See the charge' },
@@ -443,41 +421,107 @@ function reactAuto(g: Game): LessonAuto | null {
   if (!hasFlag(Mr, FAIL_SEEN))
     return {
       line: {
-        stage: 2,
-        ko: '속도가 2로 줄어 같은 주사위 4로도 6″, 해병까지 약 7″라 돌격이 실패했어요. 저글링은 해병에게 붙지 못하고 멈췄어요.',
-        en: 'With Speed 2 the same roll of 4 gives only 6″, short of the ~7″ needed: the charge fails and the Zerglings stop short.',
+        stage: 0,
+        ko: '속도가 2로 줄어 주사위 4로도 6″, 해병까지 약 7″라 돌격이 실패했어요. 충격탄이 없었다면 4 + 4 = 8″로 닿았을 거예요.',
+        en: 'With Speed 2 a roll of 4 gives only 6″, short of the ~7″ needed: the charge fails. Without the shells, 4 + 4 = 8″ would have reached.',
         charge: { die: 4, speed: 2, need: 7 },
         ref: '2.7.3',
       },
-      button: { ko: '해병 차례 보기', en: 'Marines’ turn' },
+      button: { ko: '다음 저글링', en: 'Next Zerglings' },
       next: (x) => flag(x, Mr.uid, FAIL_SEEN),
     }
-  if (!hasFlag(M, COUNTER))
+  // ② 가까운 저글링 돌격 성공 → 파괴적인 돌진 충격 → 보병 장갑
+  if (!near.activated) {
+    const engaged = g.units.find((u) => u.uid === near.uid)!.models.some((m) => M.models.some((n) => Math.hypot(m.x - n.x, m.y - n.y) < 1.6))
+    if (!engaged)
+      return {
+        line: {
+          stage: 1,
+          ko: '이번엔 가까운 저글링이 해병에게 돌격해요. 충격탄은 한 라운드에 유닛마다 한 번이라 다시 쓸 수 없어요. 주사위 2 + 속도 4 = 6″, 약 3″만 필요해서 닿았어요.',
+          en: 'Now the near Zerglings charge the Marines. Concussive Shells works once per round per unit, so it is spent. 2 + Speed 4 = 6″, only ~3″ needed: they reach.',
+          charge: { die: 2, speed: 4, need: 3 },
+          ref: '2.7.3',
+        },
+        button: { ko: '파괴적인 돌진', en: 'Devastating Charge' },
+        next: (x) => {
+          const r = rollCharge(x, near.uid, M.uid, () => 0.2)
+          const y = r.models ? placeUnit(x, near.uid, r.models) : x
+          return addLog(y, 'B', '저글링 → 해병 돌격 성공 (2 + 4 = 6″)', 'Zerglings charge the Marines (2 + 4 = 6″)')
+        },
+      }
+    const trig = armourTrig(near, M, 4, 0)
+    const options = reactionOptions(g, ME, trig).filter((o) => o.ability.id === 'Infantry Armor')
+    return {
+      line: {
+        stage: 1,
+        ko: '파괴적인 돌진: 돌격에 성공해 바로 충격(1) 5+ 굴림, 명중 4개예요. 해병이 방어 굴림을 하기 직전, 공학 연구소의 보병 장갑을 쓸 수 있어요. 방어 주사위 중 실패 1개를 성공으로 바꿔 줘요(강인함 1).',
+        en: 'Devastating Charge: IMPACT (1) 5+ right after the charge, 4 hits. Just before the Marines’ Armour Roll, Engineering Bay’s Infantry Armor can turn one failed save into a success (TOUGH 1).',
+        do: { ko: "'보병 장갑'을 누르세요.", en: 'Press Infantry Armor.' },
+        ref: '8.7.7',
+      },
+      button: { ko: '알겠어요', en: 'Got it' },
+      next: (x) => x,
+      ask: {
+        trig,
+        options,
+        pick: (x, o) => {
+          if (!o) return { refuse: { ko: '보병 장갑을 써 봐요', en: 'Use Infantry Armor' } }
+          let y = applyReaction(x, o)
+          y = kill(y, M.uid, 1)
+          y = updateUnit(y, M.uid, { damage: 1 })
+          y = addLog(y, 'B', '파괴적인 돌진: 해병 1기 쓰러짐, 1기 부상', 'Devastating Charge: 1 Marine down, 1 wounded')
+          return { game: done(y, 'B', ['Zergling'], ME) }
+        },
+      },
+    }
+  }
+  if (!hasFlag(M, IMPACT_SEEN))
+    return {
+      line: {
+        stage: 1,
+        ko: '방어 5+는 하나도 안 나왔지만, 보병 장갑으로 1개를 막았어요. 피해 3: 해병 1기가 쓰러지고 1기는 부상이에요. 안 썼다면 2기가 쓰러졌어요. 공학 연구소도 소모됐어요(이 카드 능력은 카드 소모가 비용이에요).',
+        en: 'No 5+ saves, but Infantry Armor blocked one. 3 damage: one Marine down, one wounded. Without it, two would have fallen. Engineering Bay is exhausted (exhausting it is the cost).',
+        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 6, hit: 4, blocked: 1, tough: 1, impact: true, dmg: 3, hitOn: 5, armOn: 5 }),
+        ref: '2.7.3',
+      },
+      button: { ko: '해병 차례', en: 'Marines’ turn' },
+      next: (x) => flag(x, M.uid, IMPACT_SEEN),
+    }
+  // ③ 해병 반격 사격 → 저그가 갑피
+  if (!hasFlag(M, SHOT_SEEN)) {
+    const used = (g.cards?.B ?? []).every((c) => !c.ready)
+    if (!used)
+      return {
+        line: {
+          stage: 2,
+          ko: '테란 차례: 해병이 붙어 온 저글링을 쏴요. 명중 7개(상성 3개는 바로 피해). 그런데 이번엔 저그가 끼어들어요: 진화장의 갑피로 저글링 방어 굴림에 강인함(1)을 얻어요.',
+          en: 'Terran turn: the Marines shoot the Zerglings on them. 7 hits (3 Surge straight to damage). Now Zerg interrupts: Evolution Chamber’s Carapace gives the Zerglings TOUGH (1) for the Armour Roll.',
+          ref: '2.7.3',
+        },
+        button: { ko: '결과 보기', en: 'See the result' },
+        next: (x) => {
+          const trig = armourTrig(M, near, 7, 3)
+          const o = reactionOptions(x, 'B', trig).find((r) => r.ability.id === 'Carapace')
+          let y = o ? applyReaction(x, o) : x
+          y = addLog(y, 'B', '갑피: 저글링 강인함(1)', 'Carapace: Zerglings TOUGH (1)')
+          y = kill(y, near.uid, 4)
+          y = addLog(y, ME, '해병 → 저글링 사격: 저글링 4기 쓰러짐', 'Marines shoot the Zerglings: 4 down')
+          return done(y, ME, ['Marine'], ME)
+        },
+      }
     return {
       line: {
         stage: 2,
-        ko: '이제 테란 차례예요. 해병이 멀쩡히 남아, 멈춰 선 저글링을 쏴요.',
-        en: 'Terran’s turn. The Marines are untouched and shoot the stalled Zerglings.',
-        ref: '8.7.3',
+        ko: '갑피로 1개를 더 막고, 붙어 있어서 회피도 2개 했어요. 저글링 4기가 쓰러지고 2기가 남았어요. 이렇게 한 번 부딪히는 동안 양쪽이 반응형 능력을 세 번 썼어요.',
+        en: 'Carapace blocked one more, and being engaged they Evaded two. Four Zerglings fell, two remain. One clash, three Reactions from both sides.',
+        dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 10, hit: 7, surge: 3, blocked: 1, tough: 1, evaded: 2, dmg: 4, hitOn: 3, armOn: 6, evadeOn: 4, why: { ko: '교전 중이라 사격을 회피할 수 있어요', en: 'Engaged, so it may Evade shooting' } }),
+        ref: '8.7.4',
       },
-      button: { ko: '해병 사격', en: 'Marines shoot' },
-      next: (x) => {
-        let y = kill(x, L.uid, 8)
-        y = addLog(y, ME, '해병 → 저글링 사격: 저글링 8기 쓰러짐', 'Marines shoot the Zerglings: all 8 down')
-        return flag(done(y, ME, ['Marine'], ME), M.uid, COUNTER)
-      },
+      button: { ko: '정리 보기', en: 'Wrap up' },
+      next: (x) => ({ ...flag(x, M.uid, SHOT_SEEN), phase: 'control' }),
     }
-  return {
-    line: {
-      stage: 2,
-      ko: '저글링 8기가 모두 쓰러졌어요. 충격탄 한 번(1 CP)으로 해병 2기를 지키고, 거꾸로 저글링을 쓸어 버렸어요.',
-      en: 'All 8 Zerglings fell. One Concussive Shells (1 CP) saved two Marines and turned the fight around.',
-      dice: SURGE_RESULT['Marine>Zergling'].dice,
-      ref: '8.7.3',
-    },
-    button: { ko: '정리 보기', en: 'Wrap up' },
-    next: (x) => ({ ...x, phase: 'control' }),
   }
+  return null
 }
 
 export const FEEL_REACT: Lesson = {
@@ -485,30 +529,32 @@ export const FEEL_REACT: Lesson = {
   no: 0,
   part: 1,
   title: { ko: '상대 차례에 끼어들기', en: 'Interrupting the opponent' },
-  summary: { ko: '반응형 능력은 상대 차례에도 정해진 순간에 써요. 같은 돌격을 두 번 받아 봐요.', en: 'Reactions fire at set moments, even on the opponent’s turn. Take the same charge twice.' },
+  summary: { ko: '반응형 능력은 상대 차례에도 정해진 순간에 써요. 한 번의 교전에서 반응 세 번을 봐요.', en: 'Reactions fire at set moments, even on the opponent’s turn. See three in one clash.' },
   goals: [
     { ko: '반응형 능력은 상대 차례라도 정해진 순간(돌격 선언 등)에 끼어들어 써요.', en: 'Reactions interrupt at set moments (a charge declaration…), even on the opponent’s turn.' },
-    { ko: '1회차는 넘기고, 2회차는 충격탄을 써서 결과를 비교해요.', en: 'Let it pass once, then use Concussive Shells, and compare.' },
+    { ko: '충격탄(돌격 선언), 보병 장갑(내 방어 직전), 갑피(상대 방어 직전)를 차례로 봐요.', en: 'Concussive Shells (charge declared), Infantry Armor (before my save), Carapace (before their save).' },
     { ko: '이 장은 주사위 없이 결과를 정해 두고 보여 줘요.', en: 'This chapter shows fixed results without dice.' },
   ],
   rounds: 1,
   seed: 113,
   stages: [
-    { ko: '반응형 능력을 쓸 수 있는 순간', en: 'When a Reaction is usable' },
-    { ko: '넘겼을 때', en: 'Letting it pass' },
-    { ko: '끼어들었을 때', en: 'Interrupting' },
+    { ko: '돌격을 막는 반응', en: 'Stopping a charge' },
+    { ko: '피해를 막는 반응', en: 'Saving against damage' },
+    { ko: '상대도 반응해요', en: 'The opponent reacts too' },
   ],
   units: reactUnits,
   config: smallConfig(),
   build: reactBuild,
   cards: reactCards,
-  over: (g) => again(g) && g.phase === 'control',
+  over: (g) => g.phase === 'control',
   auto: reactAuto,
   coach: () => ({ stage: 0, ko: '', en: '' }),
   block: () => ({ ko: '버튼을 눌러 장면을 넘겨 보세요', en: 'Use the button to go on' }),
   recap: [
     { ko: '반응형 능력은 카드에 적힌 순간(돌격 선언, 공격 대상 지정 등)에만, 상대 차례에도 써요.', en: 'Reactions fire only at their trigger (charge declared, targeted…), even on the opponent’s turn.', ref: '2.7.3' },
     { ko: '충격탄: 8″ 안의 아군에게 적이 돌격을 선언하면, 그 적에게 속도(2) 약화.', en: 'Concussive Shells: when an enemy declares a charge on a friendly unit within 8″, it gets Speed (2) weakened.', ref: '2.7.3' },
+    { ko: '보병 장갑·갑피 같은 전술 카드 반응은 카드를 소모하는 것이 비용이에요. 방어 굴림 직전에 강인함(1)을 줘요.', en: 'Tactical-card Reactions like Infantry Armor and Carapace cost exhausting the card; they give TOUGH (1) before an Armour Roll.', ref: '10.5' },
+    { ko: '한 활성화에 플레이어마다 반응은 하나, 같은 유닛의 같은 반응은 라운드에 한 번이에요.', en: 'One Reaction per player per Activation; a unit uses a named Reaction once per Round.', ref: '2.7.3' },
     { ko: '실제 게임에서 놓치기 쉬우니, 시뮬레이터가 물어볼 때마다 어떤 능력을 쓸 수 있는지 익혀 두세요.', en: 'They are easy to miss in real games; learn them as the simulator prompts you.', ref: '2.7.3' },
     { ko: '능력은 세 가지예요: 발동형(내 유닛 활성화 중에 골라 씀), 반응형(정해진 순간에 끼어듦), 지속형(늘 적용).', en: 'Abilities come in three kinds: Active (used during your activation), Reaction (at a trigger), Passive (always on).', ref: '2.7' },
     { ko: '비용은 카드를 소모해 만든 자원(테란 CP, 저그 BM, 프로토스 PE)으로 내요. 소모한 카드는 정리 및 갱신 때 다시 준비돼요.', en: 'Costs are paid with resources made by exhausting cards (Terran CP, Zerg BM, Protoss PE). Exhausted cards ready again at Cleanup.', ref: '10.5.2' },

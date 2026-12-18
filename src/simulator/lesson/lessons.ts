@@ -188,6 +188,10 @@ export interface DiceSummary {
   /** 상성이 맞아 방어 없이 바로 피해가 된 명중 */
   surge?: number
   blocked: number
+  /** blocked 가운데 강인함으로 막은 수 (금색 테두리) */
+  tough?: number
+  /** 충격 굴림이면 첫 줄 이름을 '충격'으로 */
+  impact?: boolean
   evaded?: number
   dmg: number
   /** 주사위 사다리에 그릴 목표 눈: 명중 n+, 방어 n+, 회피 n+ (회피 굴림이 있을 때) */
@@ -394,10 +398,17 @@ export function summaryLadder(d: DiceSummary): LadderData {
   const hitCols = hit.ok.flatMap((ok, i) => (ok ? [i] : []))
   const through = d.hit - d.blocked
   const evaded = d.evadeOn ? (d.evaded ?? 0) : 0
+  const tough = d.tough ?? 0
+  const arm = roll(d.hit - surge, d.blocked - tough, d.armOn, 2)
+  // 강인함: 실패한 방어 주사위 몇 개를 성공으로 (금색 테두리)
+  const forced = arm.ok.flatMap((ok, i) => (ok ? [] : [i])).slice(0, tough)
+  const armour = tough
+    ? { ...arm, ok: arm.ok.map((ok, i) => ok || forced.includes(i)), forced, notes: [{ ko: `강인함(${tough}): 금색 테두리 주사위는 눈이 모자라도 막음`, en: `TOUGH (${tough}): gold-framed dice count as saves` }] }
+    : arm
   return {
-    hit,
+    hit: d.impact ? { ...hit, label: { ko: '충격', en: 'Impact' } } : hit,
     skip: hitCols.slice(d.hit - surge),
-    armour: roll(d.hit - surge, d.blocked, d.armOn, 2),
+    armour,
     evade: d.evadeOn ? { ...roll(through, evaded, d.evadeOn, 3), why: d.why } : undefined,
     damagePer: Math.max(1, Math.round(d.dmg / Math.max(1, through - evaded))),
   }
