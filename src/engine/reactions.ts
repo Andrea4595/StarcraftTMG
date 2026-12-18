@@ -11,7 +11,7 @@ import { engineRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
 import { addBoost, addFlag, hasStatus, heal, isStructure, sizeOf, withStatus } from './abilities'
-import { distFrom, lungeMove, setBurrowed, tokenDist } from './zerg'
+import { CHEAP_FODDER_PTS, consumeFodder, distFrom, lungeMove, modelPts, removeOneModel, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered, applyZealousRound, zealousRoundOk } from './protoss'
 import { currentSupply, returnToReserves } from './game'
 import { expectedDamage } from './ai'
@@ -55,6 +55,8 @@ export type Trigger =
   | { kind: 'hiddenLost'; unit: string }
 
 export interface ReactionEffect {
+  /** 흡수(파멸충): 비용 1을 이 아군 유닛 모형 1기로 낸다 */
+  consume?: string
   /** 선공 마커를 가져온다 (테란의 끈기) */
   firstClaim?: Side
   /** 공격 계산에 더할 것 */
@@ -817,10 +819,28 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
       if (!h || !phaseOk(ability)) continue
       if (!repeatable(ability) && unit.reactionsUsed?.includes(ability.id)) continue
       const cost = typeof ability.cost === 'number' ? ability.cost : 0
-      if (cost > budget) continue
-      for (const o of h({ game, side, trig, unit, ability }))
-        if (!blocked(o, ability, unit.uid))
-          out.push({ ...o, id: `${unit.uid}:${ability.id}:${o.about ?? ''}`, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
+      // 흡수(파멸충): BM이 드는 특수 능력이면 4″ 안 아군 모형 1기로 BM 1 (공격 대상 유닛은 먹지 않는다)
+      const fodder = cost > 0 ? consumeFodder(game, unit) : null
+      const eat = fodder && !('target' in trig && trig.target === fodder.uid) ? fodder : null
+      if (cost > budget && !(eat && cost - 1 <= budget)) continue
+      for (const o of h({ game, side, trig, unit, ability })) {
+        if (blocked(o, ability, unit.uid)) continue
+        if (cost <= budget) out.push({ ...o, id: `${unit.uid}:${ability.id}:${o.about ?? ''}`, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
+        if (eat)
+          out.push({
+            ...o,
+            id: `${unit.uid}:${ability.id}:${o.about ?? ''}:consume`,
+            summary: { ko: `${o.summary.ko} (흡수: ${eat.card.name.ko} 1기)`, en: `${o.summary.en} (Consume: 1 ${eat.card.name.en})` },
+            effect: { ...o.effect, consume: eat.uid },
+            // 모형 1기가 BM 1개보다 싼 먹이면 늘 흡수한다 (사용자 2026-12-18)
+            weight: !isStructure(eat) && modelPts(eat) <= CHEAP_FODDER_PTS ? o.weight + 0.5 : o.weight - 0.3,
+            side,
+            ability,
+            unit: unit.uid,
+            sourceName: unit.card.name,
+            cost: cost - 1,
+          })
+      }
     }
   }
   for (const card of game.cards?.[side] ?? []) {
@@ -856,6 +876,7 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   if (!passive) g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
   if (/Once per Game/i.test(opt.ability.rule.en)) g = { ...g, onceUsed: [...(g.onceUsed ?? []), `${opt.side}:${opt.ability.id}`] }
   const e = opt.effect
+  if (e.consume) g = removeOneModel(g, e.consume)
   // 테란의 끈기: 선공 마커를 바로 가져온다. 아직 아무도 활성화하지 않았으면 이 단계도 먼저 활성화한다
   if (e.firstClaim) g = { ...g, firstClaim: e.firstClaim, firstPlayer: e.firstClaim, ...(g.units.some((u) => u.activated) ? {} : { turn: e.firstClaim }) }
   if (e.addMod) {

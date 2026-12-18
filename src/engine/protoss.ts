@@ -27,7 +27,7 @@ import {
   type ActiveHandler,
   type SummonPick,
 } from './abilities'
-import { addToken, lungeMove, spotNear, tokenDist } from './zerg'
+import { addToken, lungeMove, modelPts, spotNear, tokenDist } from './zerg'
 import type { Game, Unit } from './types'
 
 const isMelee = (w: WeaponProfile) => w.stat.rng === 'E'
@@ -254,15 +254,27 @@ function forceField(n: number): ActiveHandler {
     const a = u.models[0]
     const b = foe.models[0]
     const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const at = { x: a.x + ((b.x - a.x) / d) * Math.min(6, d / 2), y: a.y + ((b.y - a.y) / d) * Math.min(6, d / 2) }
+    const ux = (b.x - a.x) / d
+    const uy = (b.y - a.y) / d
+    const fits = (q: { x: number; y: number }) => tokenDist(u, q) + TOKEN_R * 2 <= 8 + 1e-6
+    // 사이오닉 번개(태사다르, 사용자 2026-12-18): 방벽을 적에게 바짝 붙여 깔고 공세 단계에 번개를 친다
+    const lightning = hasAbility(u, 'Psi Lightning')
+    const touch = lightning ? spotNear(g, { x: b.x - ux * (foe.base.a + TOKEN_R + 0.4), y: b.y - uy * (foe.base.a + TOKEN_R + 0.4) }, (q) => fits(q) && tokenDist(foe, q) <= 1.5, 3) : null
+    // 이미 이 유닛이 깐 역장이 있으면 그 옆에 이어 깔아 벽을 넓힌다 (파수기 역장 투사기: 두 개로 접근로·사선 차단)
+    const mine = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.owner === u.uid)
+    const last = mine[mine.length - 1]
+    const chain = !touch && last ? last : null
+    const at = touch ?? (chain ? { x: chain.x - uy * (TOKEN_R * 2 + 0.3), y: chain.y + ux * (TOKEN_R * 2 + 0.3) } : { x: a.x + ux * Math.min(6, d / 2), y: a.y + uy * Math.min(6, d / 2) })
+    const where = touch ? '바로 앞' : chain ? '앞 (앞서 깐 역장 옆)' : '앞'
     return [
       {
-        summary: { ko: `${foe.card.name.ko} 앞에 역장 토큰 ${n}개 (크기 2 이하는 못 지나감)`, en: `${n} Force Field token(s) before ${foe.card.name.en}` },
-        weight: foe.activated ? 0.2 : 0.8,
+        summary: { ko: `${foe.card.name.ko} ${where}에 역장 토큰 ${n}개 (크기 2 이하는 못 지나감)`, en: `${n} Force Field token(s) ${touch ? 'against' : 'before'} ${foe.card.name.en}` },
+        weight: touch ? 1.4 : foe.activated ? 0.2 : chain ? 1.1 : 0.8,
         apply: (g0: Game) => {
           let g1 = g0
           for (let i = 0; i < n; i++) {
-            const p = spotNear(g1, { x: at.x + (i ? (b.y - a.y) / d : 0) * 1.3, y: at.y - (i ? (b.x - a.x) / d : 0) * 1.3 }, (q) => tokenDist(u, q) + (n > 1 ? TOKEN_R * 2 : 0) <= 8 + 1e-6, 3)
+            const want = i ? { x: at.x - uy * 1.3, y: at.y + ux * 1.3 } : at
+            const p = spotNear(g1, want, (q) => fits(q) && (!touch || tokenDist(foe, q) <= 2), 3) ?? (touch ? spotNear(g1, want, fits, 3) : null)
             if (p) g1 = addToken(g1, { kind: 'forceField', side: u.side, x: p.x, y: p.y, owner: u.uid })
           }
           return g1
@@ -461,7 +473,8 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     return [
       {
         summary: { ko: '역장 방벽을 6″ 안에서 적 쪽으로', en: 'Move Force Walls up to 6″ towards the enemy' },
-        weight: 0.5,
+        // 번개를 아직 안 쳤으면 방벽을 적에게 붙이는 값어치가 크다 (사용자 2026-12-18)
+        weight: hasAbility(u, 'Psi Lightning') && !u.activesUsed?.includes('Psi Lightning') && !walls.some((t) => tokenDist(foe, t) <= 2) ? 1.3 : 0.5,
         apply: (g0: Game) => {
           let g1: Game = { ...g0, tokens: (g0.tokens ?? []).filter((t) => !walls.includes(t)) }
           for (const t of walls) {
@@ -477,14 +490,17 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     ]
   },
   'Psi Lightning': (g, u) => {
-    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.side === u.side)
+    // 역장 방벽만 (파수기 역장은 아니다): 역장 방벽을 가진 아군이 깐 토큰
+    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.side === u.side && g.units.some((o) => o.uid === t.owner && hasAbility(o, 'Force Wall')))
     const hit = g.units.filter((x) => x.onField && alive(x) && walls.some((t) => tokenDist(x, t) <= 2 + 1e-6))
-    const val = hit.reduce((n, x) => n + (x.side === u.side ? -1 : 1), 0)
+    // 피해 1의 값어치 = 모형 1기 값 ÷ 모형 체력(보호막 포함): 1체력 모형이 많은 유닛은 크게, 영웅은 작게
+    const val = hit.reduce((n, x) => n + (x.side === u.side ? -1 : 1) * (modelPts(x) / Math.max(1, x.card.stat.hp + (x.card.stat.shld ?? 0))), 0) / 25
     if (!hit.length) return []
     return [
       {
         summary: { ko: `역장 방벽 2″ 안 유닛 ${hit.length}개에 피해 1`, en: `${hit.length} unit(s) within 2″ of Force Walls suffer 1 Damage` },
-        weight: Math.max(0, val),
+        // 비용 없는 피해: 적이 더 많이 걸리면 늘 친다
+        weight: val > 0 ? 2 + Math.min(3, val) : 0,
         apply: (g0: Game) => hit.reduce((x, h) => addLog(applyDirectDamage(x, h.uid, 1).game, u.side, `사이오닉 번개: ${h.card.name.ko} 피해 1`, `Psi Lightning: ${h.card.name.en} 1 damage`), g0),
       },
     ]

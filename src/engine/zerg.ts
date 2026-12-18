@@ -92,6 +92,13 @@ export function creepGain(game: Game, side: Side, p: Pt): number {
   return gain
 }
 
+/** 점막 밖에 있는 아군 저그 지상 유닛 중 p에서 r″ 안에 모형이 있는 것 (여왕이 점막을 대 줄 전열, 사용자 2026-12-18) */
+export function uncreepedAllies(game: Game, side: Side, p: Pt, r: number, except?: string): Unit[] {
+  return game.units.filter(
+    (f) => f.side === side && f.uid !== except && f.onField && alive(f) && isZerg(f) && !isFlying(f) && !hasAbility(f, 'Structure') && !f.models.some((m) => creepAt(game, m)) && f.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= r),
+  )
+}
+
 /** 점막 근처 (살아남은 군단을 위해!: 점막 생성원이나 점막 종양 6″ 안) — 저그가 아닌 유닛에도 잰다 */
 function nearCreepSource(game: Game, u: Unit): boolean {
   if ((game.tokens ?? []).some((t) => t.kind === 'creepTumor' && u.models.some((m) => baseDist(m, u.base, t, TB) <= 6 + 1e-6))) return true
@@ -419,6 +426,14 @@ const canChargeSoon = (g: Game, u: Unit) => !isEngaged(g, u) && enemies(g, u).so
 /** 유닛이 피해를 덜 받은 정도 (가중치용) */
 const fodderValue = (u: Unit) => (u.card.stat.hp + (u.card.stat.shld ?? 0)) / Math.max(1, u.models.length)
 
+/** 모형 1기 값 (분대 등급 점수 ÷ 그 등급 최대 모형 수). 카드로 불려 온 유닛(점수 0)은 0 */
+export function modelPts(u: Unit): number {
+  const tier = u.card.squad.find((t) => u.models.length <= t.modelMax) ?? u.card.squad[u.card.squad.length - 1]
+  return tier ? tier.pts / Math.max(1, tier.modelMax) : 0
+}
+/** 흡수 먹이로 아깝지 않은 모형: 모형 1기 값이 BM 1개보다 싸다 (사용자 2026-12-18: 저글링·군단충은 무조건 먹고 쓴다) */
+export const CHEAP_FODDER_PTS = 20
+
 
 const flagSelf = (u: Unit, f: string, summary: Rule, weight: number) => ({ summary, weight, apply: (g0: Game) => addFlag(g0, u.uid, f) })
 
@@ -578,7 +593,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       .map((k) => contactSpot(g, u, { x: m.x + Math.cos((k * Math.PI) / 4) * 3, y: m.y + Math.sin((k * Math.PI) / 4) * 3 }))
       .filter((p): p is Pt => !!p)
     if (!spots.length) return []
-    const best = spots.map((p) => ({ p, gain: creepGain(g, u.side, p) })).sort((a, b) => b.gain - a.gain)[0]
+    // 점막 밖 아군 전열에 곧바로 점막을 대 주는 자리를 크게 쳐준다
+    const best = spots.map((p) => ({ p, gain: creepGain(g, u.side, p) + 40 * uncreepedAllies(g, u.side, p, 6 + TOKEN_R, u.uid).length })).sort((a, b) => b.gain - a.gain)[0]
     const spot = best.p
     // 반지름 6″ 원 넓이 약 113: 절반 넘게 새로 덮으면 1 안팎
     const weight = best.gain < 20 ? 0.03 : Math.min(2.2, 0.2 + best.gain / 60)
@@ -645,7 +661,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     return [
       {
         summary: { ko: `감염된 적 ${hit.length}개 유닛에 피해(2), 감염 제거`, en: `Damage (2) to ${hit.length} infested enemy unit(s), then remove INFESTATION` },
-        weight: hit.length * 1.5,
+        // 비용 없는 일제 폭파: 행동보다 먼저 꼭 쓴다 (스투코프는 맨 마지막에 활성화해 감염을 모아 터뜨린다, 사용자 2026-12-18)
+        weight: 2 + hit.length * 1.5,
         apply: (g0: Game) => {
           let g1 = g0
           for (const e of hit) {
@@ -803,7 +820,9 @@ export function psionicLinkReady(game: Game, u: Unit): boolean {
 export function consumeFodder(game: Game, u: Unit): Unit | null {
   if (!hasAbility(u, 'Consume')) return null
   const c = game.units.filter((f) => f.side === u.side && f.uid !== u.uid && f.onField && alive(f) && within(u, f, 4))
-  return [...c].sort((a, b) => fodderValue(a) - fodderValue(b) || b.models.length - a.models.length)[0] ?? null
+  // 구조물(점수 0)은 먹이로 마지막에
+  const rank = (x: Unit) => (hasAbility(x, 'Structure') ? 999 : modelPts(x))
+  return [...c].sort((a, b) => rank(a) - rank(b) || fodderValue(a) - fodderValue(b) || b.models.length - a.models.length)[0] ?? null
 }
 
 export function removeOneModel(game: Game, uid: string): Game {

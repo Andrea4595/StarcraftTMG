@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { engineRng } from './rng'
-import { creepAt, creepGain, isBurrowed, isZerg } from './zerg'
+import { creepAt, creepGain, isBurrowed, isZerg, uncreepedAllies } from './zerg'
 import { markerLive, missionActions } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -273,6 +273,13 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
     if (!owner || !alive(owner) || (game.phase !== 'movement' && owner.activated)) continue
     if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r <= 3)) s += 1.5
   }
+  // 역장 방벽 2″ 안: 이번 라운드에 사이오닉 번개를 아직 안 친 태사다르가 있으면 피해 1 (아군·적 모두 피한다)
+  for (const t of game.tokens ?? []) {
+    if (t.kind !== 'forceField') continue
+    const owner = game.units.find((x) => x.uid === t.owner)
+    if (!owner || !alive(owner) || !owner.onField || !hasAbility(owner, 'Psi Lightning') || owner.activesUsed?.includes('Psi Lightning') || (game.phase === 'assault' && owner.activated)) continue
+    if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r - 0.6 <= 2)) { s += 1.5; break }
+  }
   return s
 }
 
@@ -410,7 +417,7 @@ function roleScore(game: Game, unit: Unit, moved: Unit): number {
   }
   if (role === 'tank') return allies.length && mine <= Math.min(...allies.map(nearFoe)) + 1 ? 0.6 : 0
   // 물렁한 사격형: 사거리 안에 적이 있으면 좋고, 이 자리에서 받을 기대 손실만큼 깎는다 (거리 조절)
-  if (role === 'skirmisher') return (mine <= range ? 0.6 : 0) - Math.min(3, exposure(game, unit, moved.models))
+  if (role === 'skirmisher') return ((mine <= range ? 0.6 : 0) - Math.min(3, exposure(game, unit, moved.models))) * (creepDuty(game, unit) ? 0.3 : 1)
   // 포격형
   return mine <= range && mine > 6 ? 0.6 : mine <= 6 ? -0.4 : 0
 }
@@ -422,9 +429,19 @@ function roleScore(game: Game, unit: Unit, moved: Unit): number {
 function creepScore(game: Game, unit: Unit, models: Model[]): number {
   if (!isZerg(unit) || isFlying(unit)) return 0
   let s = models.some((m) => creepAt(game, m)) ? 0.4 : 0
-  const spreads = unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Spawn Creep Tumor') && !unit.activesUsed?.includes('Spawn Creep Tumor')
-  if (spreads) s += Math.min(1.5, creepGain(game, unit.side, models[0]) / 80)
+  if (spreadsCreep(unit)) {
+    // 여왕 (사용자 2026-12-18): 받치는 전열이 점막 밖이면 그 곁으로 가 점막부터 대 주고, 다 점막 위면 견제형으로 싸운다
+    const need = uncreepedAllies(game, unit.side, models[0], 9, unit.uid).length
+    s += need ? Math.min(2.4, 0.8 * need) + Math.min(1.5, creepGain(game, unit.side, models[0]) / 80) : 0.3 * Math.min(1.5, creepGain(game, unit.side, models[0]) / 80)
+  }
   return s
+}
+
+const spreadsCreep = (unit: Unit) => unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Spawn Creep Tumor') && !unit.activesUsed?.includes('Spawn Creep Tumor')
+
+/** 점막을 퍼뜨리는 유닛 근처(12″)에 점막 밖 아군 전열이 있다: 견제보다 점막이 먼저 */
+function creepDuty(game: Game, unit: Unit): boolean {
+  return isZerg(unit) && spreadsCreep(unit) && unit.onField && uncreepedAllies(game, unit.side, unit.models[0], 12, unit.uid).length > 0
 }
 
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
@@ -725,6 +742,8 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
+      // 감염체 폭발(스투코프): 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다 (사용자 2026-12-18)
+      if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && units.length > 1) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')

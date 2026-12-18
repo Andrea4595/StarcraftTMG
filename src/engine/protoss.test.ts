@@ -89,6 +89,30 @@ describe('프로토스 능력', () => {
     if (Math.hypot(dx, dy) < 6) expect(chk.ok).toBe(false)
   })
 
+  it('역장 두 번째: 앞서 깐 역장 옆에 이어 깐다 (역장 투사기)', () => {
+    let g = game()
+    g = applyActive(g, opt(g, 'B-Sentry', 'Force Field')!)
+    const first = g.tokens!.find((t) => t.kind === 'forceField')!
+    // 같은 능력을 한 번 더 (역장 투사기와 같은 처리)
+    g = updateUnit(g, 'B-Sentry', { activesUsed: [] })
+    const o = opt(g, 'B-Sentry', 'Force Field')!
+    expect(o.summary.ko).toContain('앞서 깐 역장 옆')
+    g = applyActive(g, o)
+    const both = g.tokens!.filter((t) => t.kind === 'forceField')
+    expect(both.length).toBe(2)
+    expect(Math.hypot(both[1].x - first.x, both[1].y - first.y)).toBeLessThan(2.5)
+  })
+
+  it('사이오닉 번개는 역장 방벽만 센다 (파수기 역장은 아니다)', () => {
+    let g = game()
+    g = applyActive(g, opt(g, 'B-Sentry', 'Force Field')!)
+    const ff = g.tokens!.find((t) => t.kind === 'forceField')!
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), ff.x, ff.y + 2.5, g.config.board))
+    const tas = { ...getUnit(g, 'B-Sentry'), card: { ...getUnit(g, 'B-Sentry').card, abilities: [...getUnit(g, 'B-Sentry').card.abilities.filter((a) => a.id !== 'Force Field'), { kind: 'rule', id: 'Psi Lightning', name: { ko: '사이오닉 번개', en: 'Psi Lightning' }, phase: 'Assault', type: 'Active', cost: 0, rule: { ko: '', en: 'Each Unit Within 2" of one or more Friendly Force Wall tokens suffers 1 Damage.' } }] } }
+    g = { ...updateUnit(g, 'B-Sentry', tas as never), phase: 'assault' }
+    expect(opt(g, 'B-Sentry', 'Psi Lightning')).toBeUndefined()
+  })
+
   it('사이오닉 폭풍: 이동 단계가 끝나면 덮인 유닛에 비살상 피해', () => {
     let g = game()
     g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 6, 14, g.config.board))
