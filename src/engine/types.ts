@@ -115,7 +115,8 @@ export interface CardState {
 /** 반응형 능력이 공격에 준 변화. 같은 주사위 흐름으로 다시 계산한다 */
 export interface AttackMods {
   /** 회피 굴림 허용 / 회피 수치 고정 / 회피 굴림 보정(+면 쉬워짐) */
-  evade?: { allowed?: boolean; fixed?: number; mod?: number }
+  /** by: 회피를 준 반응 (출처 · 능력 이름, 주사위 화면 안내) */
+  evade?: { allowed?: boolean; fixed?: number; mod?: number; by?: Rule }
   /** 무기 피해 특성 상한 */
   damageCap?: number
   /** 강인함(X): 방어 굴림 실패 X개를 성공으로 */
