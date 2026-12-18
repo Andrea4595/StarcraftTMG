@@ -1,0 +1,179 @@
+/* 단계별 튜토리얼 (LessonCoach.tsx) */
+
+.sim-lesson-modal {
+  max-width: 520px !important;
+}
+.sim-lesson-lead {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+.sim-lesson-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sim-lesson-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.sim-lesson-item:hover,
+.sim-lesson-item:focus-visible {
+  border-color: #2dd4bf;
+}
+.sim-lesson-no {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(45, 212, 191, 0.15);
+  color: #2dd4bf;
+  font-weight: 700;
+}
+.sim-lesson-item.is-practice .sim-lesson-no {
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text);
+}
+.sim-lesson-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sim-lesson-body b {
+  color: var(--text-h);
+}
+.sim-lesson-body small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 코치 상자: 결정 카드 위, 판 옆(좁으면 판 아래) */
+.sim-lesson-coach {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid #2dd4bf;
+  border-radius: 10px;
+  background: rgba(45, 212, 191, 0.08);
+  font-size: 13px;
+  text-align: left;
+}
+.sim-lesson-coach-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sim-lesson-cap {
+  color: #2dd4bf;
+  flex: none;
+}
+.sim-lesson-coach-title {
+  color: var(--text-h);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sim-lesson-stages {
+  display: flex;
+  gap: 3px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+}
+.sim-lesson-stages li {
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--text);
+  opacity: 0.55;
+  white-space: nowrap;
+}
+.sim-lesson-stages li.is-done {
+  opacity: 0.85;
+}
+.sim-lesson-stages li.is-done::before {
+  content: '✓ ';
+  color: #2dd4bf;
+}
+.sim-lesson-stages li.is-on {
+  opacity: 1;
+  background: #2dd4bf;
+  color: #062a26;
+  font-weight: 700;
+}
+.sim-lesson-exit {
+  flex: none;
+  display: inline-flex;
+  border: none;
+  background: none;
+  color: var(--text);
+  padding: 2px;
+  cursor: pointer;
+}
+.sim-lesson-now {
+  margin: 0;
+  color: var(--text-h);
+  font-weight: 600;
+  line-height: 1.55;
+}
+.sim-lesson-now small {
+  display: block;
+  font-weight: 400;
+  font-size: 11px;
+  color: #2dd4bf;
+}
+/* 좁은 화면: 진행 칸은 지금 칸만 */
+@media (max-width: 520px) {
+  .sim-lesson-stages li:not(.is-on) {
+    display: none;
+  }
+}
+
+/* 굴림 대결 화면에서는 가운데 열 폭에 맞춘다 */
+.sim-center .sim-lesson-coach {
+  width: 100%;
+  margin: 0;
+}
+
+.sim-lesson-end .sim-lesson-recap {
+  margin: 0;
+  padding-left: 20px;
+  text-align: left;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sim-lesson-end .sim-row {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.sim-lesson-note {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  font-size: 13px;
+}
+@media (prefers-color-scheme: light) {
+  .sim-lesson-now small,
+  .sim-lesson-cap,
+  .sim-lesson-no {
+    color: #0f766e;
+  }
+}

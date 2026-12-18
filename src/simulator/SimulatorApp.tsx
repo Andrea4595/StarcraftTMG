@@ -125,6 +125,8 @@ import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
+import { LessonCoach, LessonEnd, LessonPicker } from './lesson/LessonCoach'
+import { LESSONS, blockBasics, coachBasics, type Lesson, type LessonAction } from './lesson/lessons'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
@@ -189,6 +191,17 @@ export function SimulatorApp() {
   }, [lang])
   const [setup, setSetup] = useState<SetupState>(defaultSetup)
   const [game, setGame] = useState<Game | null>(null)
+  /** 단계별 튜토리얼 중인 장 (lesson/). 끝나면 시작 화면 설정을 되돌린다 */
+  const [lesson, setLesson] = useState<Lesson | null>(null)
+  const [lessonMenu, setLessonMenu] = useState(false)
+  const lessonPrev = useRef<SetupState | null>(null)
+  /** 장의 마지막 라운드가 끝났다 (다음 라운드로 넘어가지 않고 장 끝 화면) */
+  const lessonOver = !!lesson && !!game && (game.round > lesson.rounds || game.phase === 'gameOver')
+  /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
+  const lessonFought = useRef(false)
+  useEffect(() => {
+    if (lesson && game?.phase === 'combat' && game.units.some((u) => u.onField && alive(u) && isEngaged(game, u))) lessonFought.current = true
+  }, [lesson, game])
   const [selected, setSelected] = useState<string | null>(null)
   /** 행동을 마친 뒤 능력을 고르는 중인 유닛 (2.7.1) */
   const [afterAct, setAfterAct] = useState<string | null>(null)
@@ -437,19 +450,19 @@ export function SimulatorApp() {
   useEffect(() => {
     if (!game) roundAskedRef.current = null
     // 새 라운드 선공 굴림 대결 창을 닫은 뒤에 묻는다
-    if (!game || running || pending || gating || prompt || roundRoll || !needsRoundStart(game)) return
+    if (!game || lessonOver || running || pending || gating || prompt || roundRoll || !needsRoundStart(game)) return
     // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
     if (roundAskedRef.current === `${game.round}`) return
     roundAskedRef.current = `${game.round}`
     void exec(game, { t: 'roundStart' }).then(commit)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt, roundRoll])
+  }, [game, running, pending, gating, prompt, roundRoll, lessonOver])
 
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
     // 새 라운드 선공 굴림 대결 창이 떠 있는 동안은 기다린다 (창 뒤에서 먼저 움직이지 않게)
-    if (!game || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    if (!game || lessonOver || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
     if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
     const aiSide = game.turn
@@ -460,7 +473,7 @@ export function SimulatorApp() {
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait])
+  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonOver])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
@@ -496,14 +509,14 @@ export function SimulatorApp() {
   const [tour, setTour] = useState(false)
   const humanTurnNow = !!game && ACTIVE_PHASES.includes(game.phase) && !setup.ai[game.turn]
   useEffect(() => {
-    if (!humanTurnNow || tour) return
+    if (!humanTurnNow || tour || lesson) return
     try {
       if (localStorage.getItem(TOUR_KEY)) return
     } catch {
       return
     }
     setTour(true)
-  }, [humanTurnNow, tour])
+  }, [humanTurnNow, tour, lesson])
   const endTour = () => {
     setTour(false)
     try {
@@ -530,6 +543,51 @@ export function SimulatorApp() {
     setSetup({ ...s, terrainSeed: newTerrainSeed() })
   }
 
+  /** 단계별 튜토리얼 시작: 정해진 판·유닛·주사위 시드 (기록은 남기지 않는다) */
+  const startLesson = (l: Lesson) => {
+    if (!lesson) lessonPrev.current = setup
+    setLessonMenu(false)
+    setEngineRng(seeded(l.seed))
+    recorder.current = null
+    setRecStatus('idle')
+    clearSelection()
+    setAfterAct(null)
+    setActing(null)
+    setSidearm(null)
+    setPileDone(null)
+    setRolloff(null)
+    setRoundRoll(null)
+    setVpGain(null)
+    setSetup((s) => ({ ...s, races: { A: 'terran', B: 'zerg' }, units: l.units, rosters: {}, ai: { A: false, B: true } }))
+    setLesson(l)
+    lessonFought.current = false
+    const g0 = newGame(l.config, l.units)
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current }
+    setGame(g0)
+  }
+  /** 튜토리얼을 마치면 시작 화면 설정을 되돌린다 */
+  const leaveLesson = (then?: (s: SetupState) => void) => {
+    const prev = lessonPrev.current ?? defaultSetup()
+    lessonPrev.current = null
+    setLesson(null)
+    setGame(null)
+    clearSelection()
+    setRoundRoll(null)
+    setSetup(prev)
+    then?.(prev)
+  }
+  const lessonPicker = lessonMenu && (
+    <LessonPicker
+      onLesson={startLesson}
+      onPractice={() => {
+        setLessonMenu(false)
+        if (lesson) leaveLesson((prev) => startGame(quickSetup(prev, 'terran')))
+        else startGame(quickSetup(setup, 'terran'))
+      }}
+      onClose={() => setLessonMenu(false)}
+    />
+  )
+
   if (!game) {
     return (
       <div className="sim-app" style={themeVars}>
@@ -540,8 +598,8 @@ export function SimulatorApp() {
             <button
               type="button"
               className="btn sim-tutorial-btn"
-              title={t('연습용 테란 로스터로 AI 저그와 바로 한 판', 'Play a practice Terran roster against the AI Zerg')}
-              onClick={() => startGame(quickSetup(setup, 'terran'))}
+              title={t('처음 하는 사람용 단계별 튜토리얼, 연습용 로스터로 AI와 한 판', 'Step-by-step tutorial for new players, or a practice game against the AI')}
+              onClick={() => setLessonMenu(true)}
             >
               {t('튜토리얼', 'Tutorial')}
             </button>
@@ -552,6 +610,7 @@ export function SimulatorApp() {
           onChange={setSetup}
           onStart={startGame}
         />
+        {lessonPicker}
       </div>
     )
   }
@@ -577,6 +636,36 @@ export function SimulatorApp() {
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
+  /** 튜토리얼: 지금 막은 행동이면 그 까닭 */
+  const lessonBlock = (act: LessonAction, u: Unit | null = sel) => {
+    const why = lesson ? blockBasics(g, 'A', u, act) : null
+    return why ? t(why.ko, why.en) : null
+  }
+  const lessonCoach = lesson && !lessonOver && (
+    <LessonCoach
+      lesson={lesson}
+      line={coachBasics(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling })}
+      onExit={() => leaveLesson()}
+    />
+  )
+  if (lesson && lessonOver) {
+    const i = LESSONS.indexOf(lesson)
+    const next = LESSONS[i + 1]
+    return (
+      <div className="sim-app" style={themeVars}>
+        <Header lang={lang} setLang={setLang} />
+        <LessonEnd
+          lesson={lesson}
+          game={g}
+          fought={lessonFought.current}
+          onNext={next ? () => startLesson(next) : undefined}
+          onRetry={() => startLesson(lesson)}
+          onPractice={() => leaveLesson((prev) => startGame(quickSetup(prev, 'terran')))}
+          onExit={() => leaveLesson()}
+        />
+      </div>
+    )
+  }
   const myTurn = ACTIVE_PHASES.includes(g.phase) && !isAi(g.turn)
   const turnSide = g.turn
   const tip = tipState && tipState.g === g && myTurn ? tipState : null
@@ -1164,7 +1253,12 @@ export function SimulatorApp() {
     const engaged = isEngaged(g, sel)
     const isOn = (m: Mode | 'hold') =>
       !!mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) && (!('route' in m) || JSON.stringify(m.route) === JSON.stringify('route' in mode ? mode.route : undefined))
-    const btn = (label: string, m: Mode | 'hold', disabled = false, why?: string, sub?: string) => (
+    const btn = (label: string, m: Mode | 'hold', disabled0 = false, why0?: string, sub?: string) => {
+      // 튜토리얼: 정해진 행동만 누를 수 있게
+      const blocked = !disabled0 && lessonBlock(m === 'hold' ? 'hold' : (m.kind as LessonAction))
+      const disabled = disabled0 || !!blocked
+      const why = blocked || why0
+      return (
       <Choice
         key={label}
         label={label}
@@ -1180,7 +1274,8 @@ export function SimulatorApp() {
           else setMode(m)
         }}
       />
-    )
+      )
+    }
     const rangeOf = (w: WeaponProfile) => (w.stat.rng === 'E' ? '' : t(`사거리 ${w.stat.rng}″`, `Range ${w.stat.rng}″`))
     const siege = hasStatus(sel, 'SIEGE MODE')
     const burrowed = isBurrowed(sel)
@@ -1190,7 +1285,7 @@ export function SimulatorApp() {
     const stillWhy = t('속도가 없는 구조물이라 움직일 수 없어요.', 'A structure with no Speed cannot move.')
     // 사람이 자리를 고르는 능력 (토큰·소환)은 대상별로 나누지 않고 하나로
     const pickedOnce = new Set<string>()
-    const abilityOpts = activeOptions(g, sel.uid, afterAct === sel.uid)
+    const abilityOpts = (lesson ? [] : activeOptions(g, sel.uid, afterAct === sel.uid))
       .filter((o) => !o.pick || isAi(sel.side) || (!pickedOnce.has(o.ability.id) && !!pickedOnce.add(o.ability.id)))
       .map((o) => o.pick && !isAi(sel.side) ? { ...o, summary: { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o)
     const abilityChoice = (o: ActiveOption) => (
@@ -1211,7 +1306,7 @@ export function SimulatorApp() {
       />
     )
     const abilityBtns = abilityOpts.map(abilityChoice)
-    const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid)
+    const blockedBtns = afterAct === sel.uid || lesson ? [] : blockedActives(g, sel.uid)
       // 다른 단계에 쓰는 능력은 아예 보이지 않는다 (사용자 요청)
       .filter((b) => b.why !== 'phase')
       .map((b) => (
@@ -1311,7 +1406,7 @@ export function SimulatorApp() {
         btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege || still, still ? stillWhy : siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
-        ...missionActions(g, sel).map((a) => (
+        ...(lesson ? [] : missionActions(g, sel)).map((a) => (
           <Choice
             key={a.id}
             tone="mission"
@@ -1448,14 +1543,15 @@ export function SimulatorApp() {
       <div className="sim-app" style={themeVars}>
         <Header lang={lang} setLang={setLang} center={phaseBar} />
         <div className="sim-center">
+          {lessonCoach}
           <h2>{t('선공 마커 정하기', 'First Player Marker')}</h2>
-          <p>
+          {!lesson && <p>
             {t(
               '굴림 대결: 두 플레이어가 주사위 2개(2D6)를 굴려 합이 높은 쪽이 이겨요. 이긴 쪽이 1라운드 선공 마커를 누구에게 줄지 정하고, 선공 마커를 가진 쪽이 이동 단계에서 먼저 활성화해요.',
               'Roll-off: each player rolls 2D6 and the higher total wins. The winner decides who gets the First Player Marker for round 1; its holder activates first in the Movement Phase.',
             )}{' '}
             <RuleRefButton num="3.2">3.2</RuleRefButton>
-          </p>
+          </p>}
           <div className="sim-rolloff">
             {(['A', 'B'] as Side[]).map((s) => (
               <div key={s} className={`sim-rolloff-side ${winner === s ? 'is-winner' : ''}`}>
@@ -1948,7 +2044,7 @@ export function SimulatorApp() {
     const mHelp = modeHelp()
     const help = mHelp ?? phaseHelp()
     // 단계 설명은 내 차례에 이 단계 첫 활성화 전까지만 (같은 설명을 매번 되풀이하지 않는다). 행동 중 안내는 늘 보인다
-    const showHelp = !!mHelp || (myTurn && !g.units.some((u) => u.side === turnSide && u.activated))
+    const showHelp = !lesson && (!!mHelp || (myTurn && !g.units.some((u) => u.side === turnSide && u.activated)))
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
@@ -2011,7 +2107,7 @@ export function SimulatorApp() {
           footer={
             (sel && !sidearm && !acting) || (myTurn && eligible.length > 0 && !sidearm && !acting) ? (
               <>
-                {myTurn && eligible.length > 0 && !sidearm && !acting && tipButton}
+                {myTurn && eligible.length > 0 && !sidearm && !acting && !lesson && tipButton}
                 {sel && !sidearm && !acting && (
                   <button type="button" className="btn" onClick={clearSelection}>
                     {t('선택 취소', 'Deselect')}
@@ -2021,6 +2117,8 @@ export function SimulatorApp() {
                   <button
                     type="button"
                     className="btn"
+                    disabled={!!lessonBlock('pass', null)}
+                    title={lessonBlock('pass', null) ?? undefined}
                     onClick={() => {
                       void exec(g, { t: 'pass', side: turnSide }).then(commit)
                       clearSelection()
@@ -2193,6 +2291,7 @@ export function SimulatorApp() {
           />
         </div>
         <div className="sim-panel">
+          {lessonCoach}
           {notice && (
             <div key={notice.seq} className={`sim-notice ${notice.side ? `sim-notice-${notice.side}` : ''}`} role="status">
               <div className="sim-notice-line">
@@ -2231,6 +2330,7 @@ export function SimulatorApp() {
           {!(prompt && !pending) && !pending && panel}
           {pending && (
             <DiceOverlay style={themeVars} fixed>
+              {lessonCoach}
               {prompt && reactionPrompt}
               {panel}
             </DiceOverlay>
