@@ -111,7 +111,7 @@ function turnsAuto(g: Game): LessonAuto | null {
       }
     if (!M.activated)
       return {
-        line: { dice: { what: { ko: '파괴적인 돌진: 충격(1) 5+', en: 'Devastating Charge: IMPACT (1) 5+' }, n: 8, hit: 3, blocked: 1, dmg: 2 }, stage: 1, ko: '해병 2기가 쓰러졌어요. 이제 테란 차례예요. 붙어 있는 해병이 저글링을 쏴요. 불곰은 못 쏴요: 교전 중이 아닌 유닛은 교전 중인 적을 노릴 수 없어요.', en: 'Two Marines are down. Now Terran: the engaged Marines shoot the Zerglings. The Marauders cannot: an unengaged unit cannot target an Engaged unit.', ref: '8.7.3' },
+        line: { dice: { what: { ko: '파괴적인 돌진: 충격(1) 5+', en: 'Devastating Charge: IMPACT (1) 5+' }, n: 8, hit: 4, blocked: 0, dmg: 4 }, stage: 1, ko: '해병 2기가 쓰러졌어요. 이제 테란 차례예요. 붙어 있는 해병이 저글링을 쏴요. 불곰은 못 쏴요: 교전 중이 아닌 유닛은 교전 중인 적을 노릴 수 없어요.', en: 'Two Marines are down. Now Terran: the engaged Marines shoot the Zerglings. The Marauders cannot: an unengaged unit cannot target an Engaged unit.', ref: '8.7.3' },
         button: { ko: '사격 보기', en: 'Watch the shooting' },
         next: (x) => done(addLog(addLog(kill(x, L.uid, 1), 'A', '해병 사격: 저글링 1기만 쓰러짐', 'Marines shoot: only 1 Zergling down'), 'A', '불곰: 교전 중인 적은 노릴 수 없어 사격 못 함', 'Marauders: cannot target an Engaged unit'), 'A', ['Marine', 'Marauder'], 'B'),
       }
@@ -129,7 +129,7 @@ function turnsAuto(g: Game): LessonAuto | null {
         next: (x) => done(addLog(kill(x, M.uid, M.models.length), 'B', '저글링 근접 공격: 해병 모두 쓰러짐', 'Zerglings fight: all Marines down'), 'B', ['Zergling'], 'A'),
       }
     return {
-      line: { dice: { what: { ko: '저글링 근접 공격', en: 'Zerglings fight' }, n: 14, hit: 7, blocked: 3, dmg: 4 }, stage: 1, ko: '해병이 모두 쓰러졌어요. 저그가 먼저 패스해서 공세 단계를 먼저 시작한 덕이에요. 이번엔 테란이 먼저 패스해 볼까요?', en: 'All Marines are gone, because Zerg passed first and started the Assault. This time, let Terran pass first.', ref: '8.4.2' },
+      line: { dice: { what: { ko: '저글링 근접 공격', en: 'Zerglings fight' }, n: 14, hit: 10, blocked: 2, dmg: 8 }, stage: 1, ko: '해병이 모두 쓰러졌어요. 저그가 먼저 패스해서 공세 단계를 먼저 시작한 덕이에요. 이번엔 테란이 먼저 패스해 볼까요?', en: 'All Marines are gone, because Zerg passed first and started the Assault. This time, let Terran pass first.', ref: '8.4.2' },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
       next: () => {
         const y = turnsBuild(newGame(smallConfig(), turnsUnits))

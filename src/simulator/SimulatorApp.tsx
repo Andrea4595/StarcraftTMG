@@ -3468,7 +3468,7 @@ export function SimulatorApp() {
               ))
             : acts}
         </DecisionCard>}
-        {myTurn && eligible.length === 0 && (
+        {myTurn && eligible.length === 0 && !lessonWait && (
           <AutoPass
             key={`${g.round}-${g.phase}-${g.log.length}`}
             text={onlyPassReason(g, turnSide)}
