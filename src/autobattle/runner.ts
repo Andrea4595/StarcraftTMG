@@ -203,6 +203,8 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
         override: opts.override,
         // 반응으로 아군 피해를 줄였으면 (생명 유지·수혈·강인함 등) 반응한 유닛 몫
         onReaction: (g, used, trig) => {
+          // 흡수(파멸충)로 반응 비용을 낸 먹이
+          if (used.effect.consume) credits.push({ round: g.round, uid: credit(used.effect.consume), kind: 'fodder', minerals: 0, cp: 1 })
           const roll = trig.kind === 'damage' || trig.kind === 'beforeArmour' || trig.kind === 'beforeEvade' ? trig.roll : null
           const mods = used.effect.mods
           if (!roll || !mods || !used.unit) return
