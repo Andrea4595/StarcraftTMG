@@ -358,6 +358,13 @@ function Arriving({ x, y, enter, delay, children }: { x: number; y: number; ente
  * 판과 판 밖의 예비 병력 칸. 모형 하나하나를 카드의 베이스 크기대로 그린다.
  * A의 진입 경계는 아래, B는 위. 판을 누르면 그 자리(인치)를, 유닛을 누르면 그 유닛을 알려 준다.
  */
+/** 비추는 유닛 아래 이름표. cls 'side'면 그 유닛 쪽 색 테두리 */
+export interface SpotTag {
+  uid: string
+  text: string
+  cls: 'side' | 'sim-spot-tag-def' | 'sim-spot-tag-help'
+}
+
 export function Board({
   game,
   selected,
@@ -418,9 +425,10 @@ export function Board({
   /** 지금 공격의 템플릿 (8.7.6) */
   templates?: TemplateShape[]
   /** 지금 처리 중인 공격: 누가 누구를 (공격 유닛·대상 유닛 둘레와 화살표) */
-  attackLine?: { from: string; to: string } | null
-  /** 상대(AI·친구)가 공격을 시작할 때 주사위 전에 잠깐: 공격자·방어자만 밝히고 나머지는 어둡게 (둘레·화살표는 attackLine) */
-  spotlight?: { attacker: string; target: string } | null
+  /** support: 반응으로 아군을 돕는 선 (받는 쪽 둘레도 쓴 쪽 색) */
+  attackLine?: { from: string; to: string; support?: boolean } | null
+  /** 상대(AI·친구)가 공격을 시작하거나 반응·카드를 쓸 때 잠깐: 그 유닛들만 밝히고 나머지는 어둡게, 유닛 아래에 이름표 (둘레·화살표는 attackLine) */
+  spotlight?: { tags: SpotTag[] } | null
   game: Game
   selected: string | null
   highlight: BoardHighlight
@@ -1148,8 +1156,8 @@ export function Board({
       {/* 상대 공격 직전: 공격자·방어자 둘레만 남기고 판을 어둡게 (화살표·둘레·이름표는 이 위에) */}
       {spotlight &&
         (() => {
-          const us = [spotlight.attacker, spotlight.target].map((id) => game.units.find((u) => u.uid === id)).filter((u): u is Unit => !!u && u.models.length > 0)
-          if (us.length < 2) return null
+          const us = spotlight.tags.map((tg) => game.units.find((u) => u.uid === tg.uid)).filter((u): u is Unit => !!u && u.models.length > 0)
+          if (!us.length) return null
           return (
             <g pointerEvents="none">
               <defs>
@@ -1182,7 +1190,7 @@ export function Board({
           const ey = best.n.y - uy * (b.r + 0.15)
           const head = 0.7
           return (
-            <g className={`sim-attack-line sim-attack-${a.side}`} pointerEvents="none">
+            <g className={`sim-attack-line sim-attack-${a.side}${attackLine.support ? ' is-support' : ''}`} pointerEvents="none">
               {a.models.map((m) => <circle key={`a${m.id}`} className="sim-attack-from" cx={m.x} cy={m.y} r={a.r + 0.25} />)}
               {b.models.map((m) => <circle key={`b${m.id}`} className="sim-attack-to" cx={m.x} cy={m.y} r={b.r + 0.25} />)}
               {L > a.r + b.r + 0.4 && (
@@ -1287,9 +1295,8 @@ export function Board({
       })()}
       {spotlight &&
         (() => {
-          const a = game.units.find((u) => u.uid === spotlight.attacker)
-          const b = game.units.find((u) => u.uid === spotlight.target)
-          if (!a || !b || !a.models.length || !b.models.length) return null
+          const us = spotlight.tags.map((tg) => ({ tg, u: game.units.find((u) => u.uid === tg.uid) })).filter((x): x is { tg: SpotTag; u: Unit } => !!x.u && x.u.models.length > 0)
+          if (!us.length) return null
           // 화면 쪽 좌표 (뒤집힌 판이면 돌린 자리): 글씨가 늘 바로 선다
           const sp = (m: Pt) => (flip ? { x: w - m.x, y: h - m.y } : { x: m.x, y: m.y })
           const fs = pxToIn(13)
@@ -1303,7 +1310,7 @@ export function Board({
             const x = Math.min(Math.max(cx, view.x + wd / 2 + fs * 0.3), view.x + view.w - wd / 2 - fs * 0.3)
             const y = Math.min(low.y + u.r + fs * 0.5, view.y + view.h - ht - fs * 0.3)
             return (
-              <g className={`sim-spot-tag ${cls}`}>
+              <g key={u.uid} className={`sim-spot-tag ${cls}`}>
                 <rect x={x - wd / 2} y={y} width={wd} height={ht} rx={ht / 2} />
                 <text x={x} y={y + ht / 2 + fs * 0.36} fontSize={fs} textAnchor="middle">
                   {text}
@@ -1313,8 +1320,7 @@ export function Board({
           }
           return (
             <g className="sim-spotlight" pointerEvents="none">
-              {tag(a, t('공격자', 'Attacker'), `sim-spot-tag-${a.side}`)}
-              {tag(b, t('방어자', 'Defender'), 'sim-spot-tag-def')}
+              {us.map(({ tg, u }) => tag(u, tg.text, tg.cls === 'side' ? `sim-spot-tag-${u.side}` : tg.cls))}
             </g>
           )
         })()}

@@ -8,7 +8,8 @@ import { DieFace } from '../components/DieFace'
  * 주사위 굴림 창: 화면 가운데에 띄운다 (사용자 2026-12-18: 굴림 대결·돌격 굴림·공격 굴림 모두).
  * 굴림은 끝까지 진행해야 하므로 닫기 버튼·Esc가 없다. 떠 있는 동안 뒤 화면은 스크롤되지 않는다.
  */
-export function DiceOverlay({ children, style, fixed }: { children: ReactNode; style?: CSSProperties; fixed?: boolean }) {
+/** peek: 잠깐 걷어 판을 보여 준다 (상대가 반응을 쓴 순간). 창은 그대로 남아 있다 */
+export function DiceOverlay({ children, style, fixed, peek }: { children: ReactNode; style?: CSSProperties; fixed?: boolean; peek?: boolean }) {
   useEffect(() => {
     const scrollbar = window.innerWidth - document.documentElement.clientWidth
     const prev = { o: document.body.style.overflow, p: document.body.style.paddingRight }
@@ -20,7 +21,7 @@ export function DiceOverlay({ children, style, fixed }: { children: ReactNode; s
     }
   }, [])
   return createPortal(
-    <div className="sim-app sim-dice-overlay" style={style}>
+    <div className={`sim-app sim-dice-overlay${peek ? ' is-peek' : ''}`} style={style} aria-hidden={peek || undefined}>
       <div className={`sim-dice-modal ${fixed ? 'is-fixed' : ''}`} role="dialog" aria-modal="true">
         {children}
       </div>

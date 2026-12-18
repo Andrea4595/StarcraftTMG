@@ -124,6 +124,8 @@ import {
   replayChoices,
   type Cmd,
 } from '../engine'
+import type { UseShow } from '../engine'
+import { UseCallout } from './UseCallout'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
 import { RuleRefButton } from '../components/RuleRefButton'
@@ -136,7 +138,7 @@ import { keywordEntryForName } from '../components/card/keywordHighlight'
 import type { KeywordEntry } from '../data/keywords'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
-import { Board, boardSettled, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
+import { Board, boardSettled, type SpotTag, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
 import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
@@ -189,6 +191,7 @@ interface Prompt {
 }
 
 let pendingSeq = 1
+let useSeq = 1
 
 /** 시험용: ?askReact=A 면 자동으로 두는 쪽이라도 반응은 사람에게 묻는다 */
 /** 돌격 거리를 늘리는 능력까지 생각해 판에 보여 줄 필요 눈의 끝 (케리건 도약 같은 큰 보너스) */
@@ -275,7 +278,10 @@ export function SimulatorApp() {
   /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 상대 공격 직전: 공격자·방어자 비추기 */
-  const [spotlight, setSpotlight] = useState<{ attacker: string; target: string } | null>(null)
+  /** 상대의 공격·반응·카드 사용 순간: 판에서 그 유닛들만 비춘다 (line: 둘을 잇는 화살표) */
+  const [spotlight, setSpotlight] = useState<{ tags: SpotTag[]; line?: { from: string; to: string; support?: boolean } } | null>(null)
+  /** 상대가 반응·카드 능력을 쓴 순간의 알림 (판 위 작은 창, 소모된 카드) */
+  const [useCallout, setUseCallout] = useState<{ key: number; use: UseShow } | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
   const lessonFought = useRef(false)
   useEffect(() => {
@@ -615,7 +621,7 @@ export function SimulatorApp() {
       // 상대(AI·친구)가 공격을 시작하면 주사위 전에 공격자·방어자를 판에서 잠깐 비춘다 (충격은 돌격 이동 때 이미 비춤)
       const side = g0.units.find((u) => u.uid === roll.attacker)?.side
       if (side && !isLocal(side) && roll.kind !== 'impact') {
-        setSpotlight({ attacker: roll.attacker, target: roll.target })
+        setSpotlight({ tags: [{ uid: roll.attacker, text: t('공격자', 'Attacker'), cls: 'side' }, { uid: roll.target, text: t('방어자', 'Defender'), cls: 'sim-spot-tag-def' }], line: { from: roll.attacker, to: roll.target } })
         aimAt(unitPts(g0, [roll.attacker, roll.target]), null)
         await new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 700 : aiSpeed === 'slow' ? 1900 : 1300)).then(boardSettled).then(untilResumed)
       }
@@ -623,6 +629,25 @@ export function SimulatorApp() {
         setSpotlight(null)
         setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })
       })
+    },
+    // 상대(AI·친구)가 반응·카드 능력을 쓴 순간: 따로 한 행동처럼 판에서 쓴 유닛·받는 유닛을 비추고, 판 위 작은 창에 효과와 소모된 카드
+    showUse: async (g0, use) => {
+      if (lockRef.current?.catchingUp || isLocal(use.side)) return
+      const uids = [use.unit, use.about].filter((x, i, a): x is string => !!x && a.indexOf(x) === i && !!g0.units.find((u) => u.uid === x && u.onField && u.models.length))
+      const name = t(use.name.ko, use.name.en)
+      const tags: SpotTag[] = uids.map((uid) => ({ uid, text: uid === use.unit || !use.unit ? name : t('받는 쪽', 'Affected'), cls: uid === use.unit || !use.unit ? 'side' : 'sim-spot-tag-help' }))
+      const helps = use.unit && use.about && use.unit !== use.about && uids.length === 2
+      const prev = focusRef.current
+      setSpotlight(tags.length ? { tags, ...(helps ? { line: { from: use.unit!, to: use.about!, support: getUnit(g0, use.about!).side === use.side } } : {}) } : null)
+      setUseCallout({ key: ++useSeq, use })
+      if (uids.length) aimAt(unitPts(g0, uids), null)
+      const ms = (aiSpeed === 'fast' ? 900 : aiSpeed === 'slow' ? 2400 : 1600) + (use.spent.length ? 300 : 0)
+      await new Promise<void>((r) => setTimeout(r, ms)).then(boardSettled).then(untilResumed)
+      setSpotlight(null)
+      setUseCallout(null)
+      // 공격 중이었으면 원래 비추던 곳으로
+      if (prev) setFocus({ ...prev, key: ++focusSeq.current })
+      else releaseFocus()
     },
     // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
     afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled).then(untilResumed)),
@@ -671,6 +696,7 @@ export function SimulatorApp() {
     } finally {
       runningRef.current = false
       setSpotlight(null)
+      setUseCallout(null)
       setPending(null)
       setRunning(false)
     }
@@ -827,6 +853,8 @@ export function SimulatorApp() {
 
   /* ───────── 지도 포커스: 돌격·공격·상대 이동을 판에서 크게 비춘다 ───────── */
   const [focus, setFocus] = useState<BoardFocus | null>(null)
+  const focusRef = useRef(focus)
+  focusRef.current = focus
   const focusTimer = useRef(0)
   const focusSeq = useRef(0)
   /** 주사위를 굴린 돌격: 이 유닛이 움직이면 돌격 이동으로 보고 대상과 함께 비춘다 */
@@ -3871,6 +3899,7 @@ export function SimulatorApp() {
               <Pause size={14} aria-hidden /> {t('일시정지 중', 'Paused')}
             </div>
           )}
+          {useCallout && <UseCallout key={useCallout.key} use={useCallout.use} sideName={sideName(useCallout.use.side)} />}
           <Board
             unitTips={targetTips}
             game={fixGame}
@@ -3890,7 +3919,7 @@ export function SimulatorApp() {
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : (aimPreview?.template?.shapes ?? pickTemplate)}
             spotlight={spotlight}
-            attackLine={spotlight ? { from: spotlight.attacker, to: spotlight.target } : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
+            attackLine={spotlight ? (spotlight.line ?? null) : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
@@ -3971,7 +4000,7 @@ export function SimulatorApp() {
             />
           )}
           {pending && (
-            <DiceOverlay style={themeVars} fixed>
+            <DiceOverlay style={themeVars} fixed peek={!!useCallout}>
               {lessonCoachFull}
               {prompt && reactionPrompt}
               {panel}
