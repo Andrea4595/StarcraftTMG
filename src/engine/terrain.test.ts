@@ -40,14 +40,14 @@ describe('지형', () => {
     expect(z.x).toBe(12)
   })
 
-  it('크기 2 벽은 크기 1·2 모형 사이 시야를 막는다 (완전 엄폐)', () => {
+  it('7.1·7.1.1: 크기 2 벽은 크기 1·2 모형 사이 시야를 막는다 (완전 엄폐)', () => {
     const g = game([wall])
     expect(rangedTargetProblem(g, getUnit(g, 'A-Marine'), getUnit(g, 'B-Zergling'), rifle as never)?.en).toMatch(/Line of Sight/)
     const open = game([])
     expect(rangedTargetProblem(open, getUnit(open, 'A-Marine'), getUnit(open, 'B-Zergling'), rifle as never)).toBeNull()
   })
 
-  it('벽 위에는 못 서고, 벽을 돌아가면 거리가 늘어난다', () => {
+  it('8.5.2·8.5.3: 벽 위에는 못 서고, 벽을 돌아가면 거리가 늘어난다', () => {
     const g = game([wall])
     const m = getUnit(g, 'A-Marine')
     expect(checkMove(g, m, [{ ...m.models[0], x: 12, y: 12 }]).ok).toBe(false)
@@ -163,14 +163,14 @@ describe('고지대 (11장 ELEVATION LEVEL)', () => {
     expect(checkPlacement(g, m, [{ ...m.models[0], x: 8.1, y: 12 }]).ok).toBe(false)
   })
 
-  it('고지대 엄폐: 아래에서 쏘면 회피 굴림', async () => {
+  it('7.1.3 고지대 엄폐: 아래에서 쏘면 회피 굴림', async () => {
     const { passiveEvade } = await import('.')
     let g = onRoof(game([roof]))
     g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 3, g.config.board))
     expect(passiveEvade(g, getUnit(g, 'B-Zergling'), getUnit(g, 'A-Marine'), 'ranged')?.en).toMatch(/High Ground/)
   })
 
-  it('높이가 다르면 붙어 있어도 교전이 아니다', async () => {
+  it('7.2·7.2.1: 높이가 다르면 붙어 있어도 교전이 아니다', async () => {
     const { isEngaged } = await import('.')
     let g = onRoof(game([roof]))
     // 지붕 위 해병 (12,12)과 건물 바로 옆 지면 저글링
@@ -179,7 +179,7 @@ describe('고지대 (11장 ELEVATION LEVEL)', () => {
     expect(isEngaged(g, getUnit(g, 'A-Marine'))).toBe(false)
   })
 
-  it('고지대 유효 크기: 지붕 위에서는 크기 2 벽 너머를 본다', () => {
+  it('7.1.2 고지대 유효 크기: 지붕 위에서는 크기 2 벽 너머를 본다', () => {
     const lowWall: Terrain = { id: 'w2', kind: 'wall', size: 2, poly: [{ x: 6, y: 7 }, { x: 18, y: 7 }, { x: 18, y: 8 }, { x: 6, y: 8 }] }
     let g = onRoof(game([roof, lowWall]))
     g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 3, g.config.board))
@@ -197,7 +197,7 @@ describe('고지대 (11장 ELEVATION LEVEL)', () => {
     expect(routeToward(g, m, { x: 12, y: 7 }, { x: 12, y: 12 }).some((p) => p.y > 14)).toBe(true)
   })
 
-  it('나머지 모형은 접근 지점을 지나는 대형 연결선으로 다른 높이(지붕)에 놓을 수 있다 (4.4, 8.5.3)', () => {
+  it('movement-5: 나머지 모형은 접근 지점을 지나는 대형 연결선으로 다른 높이(지붕)에 놓을 수 있다 (4.4, 8.5.3)', () => {
     const g = game([roof])
     const m = getUnit(g, 'A-Marine')
     const r = m.base.a
