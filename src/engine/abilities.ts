@@ -87,9 +87,10 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     if (b.sDie) stat.sDie = b.sDie
     if (b.surge) stat.surge = [...new Set([...stat.surge, ...b.surge])]
     if (b.roa && typeof stat.roa === 'number') stat.roa = stat.roa + b.roa
+    if (b.rng && typeof stat.rng === 'number') stat.rng = stat.rng + b.rng
     const KO: Record<string, string> = { PRECISION: '정밀', 'CRITICAL HIT': '치명타', 'ANTI-EVADE': '회피 억제', 'LONG RANGE': '장거리 사격', PIERCE: '관통', PINPOINT: '핀포인트', 'LOCKED IN': '정지 사격', 'INDIRECT FIRE': '간접 사격' }
     const kws = [...(b.keyword ? [b.keyword] : []), ...(b.keywords ?? [])]
-    note(`${b.name.ko}: ${kws.length ? kws.map((k) => `${KO[k.name] ?? k.name}${k.suffix ?? ''}`).join(', ') : b.roa ? `타수 +${b.roa}` : '강화'}`, `${b.name.en}: ${kws.length ? kws.map((k) => `${k.name} ${k.suffix ?? ''}`.trim()).join(', ') : b.roa ? `RoA +${b.roa}` : 'boost'}`)
+    note(`${b.name.ko}: ${kws.length ? kws.map((k) => `${KO[k.name] ?? k.name}${k.suffix ?? ''}`).join(', ') : b.roa ? `타수 +${b.roa}` : b.rng ? `사거리 +${b.rng}″` : '강화'}`, `${b.name.en}: ${kws.length ? kws.map((k) => `${k.name} ${k.suffix ?? ''}`.trim()).join(', ') : b.roa ? `RoA +${b.roa}` : b.rng ? `Range +${b.rng}″` : 'boost'}`)
   }
   const ab = (id: string) => hasAbility(att, id)
   if (w.id.toLowerCase() === 'c-14 rifle' && near(8)) {

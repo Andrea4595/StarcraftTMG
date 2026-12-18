@@ -252,11 +252,13 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
       ? [{ summary: { ko: '속도(1) 강화, 첫 무기 정밀(1)', en: 'BUFF Speed (1), first weapon PRECISION (1)' }, weight: 0.7, apply: (g0: Game) => firstWeapon({ ko: '야생 변이', en: 'Wild Mutation' }, 'all', [kw('PRECISION', 1)])(addMod(g0, u.uid, { stat: 'spd', x: 1, debuff: false, name: { ko: '야생 변이', en: 'Wild Mutation' } }), u.uid) }]
       : [],
   'Rapid Burrowing': (g, u) => {
-    const t = friends(g, u).filter((f) => isZerg(f) && ground(f) && !isEngaged(g, f) && !isBurrowed(f) && f.activated && threatNear(g, f, 10))[0]
-    return t ? [{ target: t.uid, summary: { ko: `${t.card.name.ko} 잠복`, en: `${t.card.name.en} gains BURROWED` }, weight: 0.6, apply: (g0: Game) => setBurrowed(g0, t.uid, true) }] : []
+    // 규칙상 조건에 맞는 아군 누구든 고를 수 있다. AI는 이미 활성화했고 위협받는 유닛을 높게 본다
+    return friends(g, u)
+      .filter((f) => isZerg(f) && ground(f) && !isEngaged(g, f) && !isBurrowed(f))
+      .map((t) => ({ target: t.uid, summary: { ko: `${t.card.name.ko} 잠복`, en: `${t.card.name.en} gains BURROWED` }, weight: t.activated && threatNear(g, t, 10) ? 0.6 : 0.05, apply: (g0: Game) => setBurrowed(g0, t.uid, true) }))
   },
-  'Lie in Wait': (g, u) => (ground(u) && !isEngaged(g, u) && !isBurrowed(u) && threatNear(g, u, 10) ? [{ summary: { ko: '잠복', en: 'Gains BURROWED' }, weight: 0.5, apply: (g0: Game) => setBurrowed(g0, u.uid, true) }] : []),
-  'Nasty Surprise': (g, u) => (isBurrowed(u) && enemies(g, u).some((e) => unitDist(u, e) <= 12) ? [{ summary: { ko: '잠복 해제', en: 'Loses BURROWED' }, weight: 0.8, apply: (g0: Game) => setBurrowed(g0, u.uid, false) }] : []),
+  'Lie in Wait': (g, u) => (ground(u) && !isEngaged(g, u) && !isBurrowed(u) ? [{ summary: { ko: '잠복', en: 'Gains BURROWED' }, weight: threatNear(g, u, 10) ? 0.5 : 0.05, apply: (g0: Game) => setBurrowed(g0, u.uid, true) }] : []),
+  'Nasty Surprise': (g, u) => (ground(u) && isBurrowed(u) ? [{ summary: { ko: '잠복 해제', en: 'Loses BURROWED' }, weight: enemies(g, u).some((e) => unitDist(u, e) <= 12) ? 0.8 : 0.05, apply: (g0: Game) => setBurrowed(g0, u.uid, false) }] : []),
   'Scourge Queen': (g, u) => {
     const eng = enemies(g, u).filter((e) => e.models.some((n) => u.models.some((m) => baseDist(m, u.base, n, e.base) <= 1 + 1e-6)))
     if (!eng.length || u.models.length <= eng.reduce((n, e) => n + e.models.length, 0)) return []
@@ -268,7 +270,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     const max = u.maxModels ?? u.models.length
     return max > u.models.length ? [{ summary: { ko: '재생성(2)', en: 'RESPAWN (2)' }, weight: 1, apply: (g0: Game) => respawn(g0, u.uid, 2).game, respawn: { unit: u.uid, x: 2 } }] : []
   },
-  'Poisonous Essence': (g, u) => (enemies(g, u).some((e) => bio(e) && unitDist(u, e) <= 10) ? [{ summary: { ko: '공세 단계 끝에 교전 중인 생체 적에게 비살상 피해(2)', en: 'Assault end: Engaged Biological enemies suffer NON-LETHAL (2)' }, weight: 0.6, apply: (g0: Game) => addFlag(g0, u.uid, `poison:${u.side}`) }] : []),
+  'Poisonous Essence': (g, u) => [{ summary: { ko: '공세 단계 끝에 교전 중인 생체 적에게 비살상 피해(2)', en: 'Assault end: Engaged Biological enemies suffer NON-LETHAL (2)' }, weight: enemies(g, u).some((e) => bio(e) && unitDist(u, e) <= 10) ? 0.6 : 0.05, apply: (g0: Game) => addFlag(g0, u.uid, `poison:${u.side}`) }],
   'Extended Claws': (g, u) => (!isEngaged(g, u) && enemies(g, u).some((e) => ground(e) && unitDist(u, e) <= 12) ? [{ summary: { ko: '충격 명중 굴림 +1', en: '+1 to IMPACT Hit Rolls' }, weight: 0.6, apply: (g0: Game) => addFlag(g0, u.uid, 'Extended Claws') }] : []),
   'Creep Spread': creepSpread,
   'Excrete Creep': creepSpread,
@@ -304,7 +306,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Ancient Pride': weaponCard(() => true, 'all', [kw('INSTANT')], '첫 무기 반응 불가', 'First weapon gains INSTANT', 0.4),
   'Ground Weapons': weaponCard(ground, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
   'Weapons of the Firstborn': (g, u) =>
-    ground(u) && hasWeapon(u, 'ranged') && enemies(g, u).some((e) => unitDist(u, e) <= 30) ? [{ summary: { ko: '원거리 무기 사거리(4) 강화', en: 'Ranged Weapon BUFF Range (4)' }, weight: 0.5, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'rng', x: 4, debuff: false, name: { ko: '선조의 무기', en: 'Weapons of the Firstborn' } }) }] : [],
+    ground(u) && hasWeapon(u, 'ranged') && enemies(g, u).some((e) => unitDist(u, e) <= 30) ? [{ summary: { ko: '첫 원거리 무기 사거리(4) 강화', en: 'First Ranged Weapon BUFF Range (4)' }, weight: 0.5, apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '첫 번째 자손의 무기', en: 'Weapons of the Firstborn' }, weapons: 'ranged', rng: 4, once: true }) }] : [],
   'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) && threatNear(g, u, 10) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: 0.3, apply: (g0: Game) => returnToReserves(g0, u.uid) }] : []),
   "Anakh Su'n": (g, u) => (!hasStatus(u, 'HIDDEN') && threatNear(g, u, 14) ? [{ summary: { ko: '다른 행동을 할 때까지 은신', en: 'HIDDEN until it performs another action' }, weight: 0.6, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh') }] : []),
   Phase: (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(3)', en: 'PLACE (3)' }, weight: 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 3 } }]),

@@ -28,6 +28,7 @@ import { daelaam } from '../data/protoss/tactical/daelaam'
 import { nerazim } from '../data/protoss/tactical/nerazim'
 import { templarCaste } from '../data/protoss/tactical/templarCaste'
 import { observer } from '../data/protoss/tactical/observer'
+import { twilightCouncil } from '../data/protoss/tactical/twilightCouncil'
 import { MISSION_CARDS } from '../data/scenario'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
@@ -57,6 +58,7 @@ import {
   type UnitSetup,
 } from '.'
 import { extraImpactDice, lostSupply } from './protoss'
+import { afterWeaponUsed } from './abilities'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -357,6 +359,19 @@ describe('프로토스 전술 카드', () => {
     expect(g2.cards!.A.find((c) => c.card.id === forge.id)!.ready).toBe(true)
     // 이 카드 자신은 소모된 채로 남는다
     expect(g2.cards!.A.find((c) => c.card.id === templarCaste.id)!.ready).toBe(false)
+  })
+
+  it('첫 번째 자손의 무기: 처음 쓰는 원거리 무기만 사거리(4) 강화', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 3 }], { A: [twilightCouncil] })
+    g = { ...put(put(g, 'A-Stalker', 15, 24), 'B-Marine', 15, 12), phase: 'assault' }
+    const w = ranged(stalker)
+    const base = effectiveWeapon(g, getUnit(g, 'A-Stalker'), null, w).weapon.stat.rng as number
+    const o = opt(g, 'A-Stalker', 'Weapons of the Firstborn')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    expect(effectiveWeapon(g, getUnit(g, 'A-Stalker'), null, w).weapon.stat.rng).toBe(base + 4)
+    g = afterWeaponUsed(g, 'A-Stalker', w)
+    expect(effectiveWeapon(g, getUnit(g, 'A-Stalker'), null, w).weapon.stat.rng).toBe(base)
   })
 
   it('중력 가속기 (관측선): 돌격 주사위 뒤 거리 +1', () => {

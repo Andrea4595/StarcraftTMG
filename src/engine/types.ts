@@ -84,6 +84,8 @@ export interface WeaponBoost {
   keywords?: Keyword[]
   /** 타수 강화 */
   roa?: number
+  /** 사거리 강화 (원거리 무기) */
+  rng?: number
   dmg?: number
   sDie?: string
   surge?: SurgeType[]
