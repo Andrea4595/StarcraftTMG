@@ -1409,6 +1409,18 @@
   cursor: default;
 }
 
+/* 폰: 전이 탭까지 7개가 한 줄에 들어가게 */
+@media (max-width: 420px) {
+  .sim-dice-tab {
+    min-width: 0;
+    padding: 5px 1px;
+    font-size: 12.5px;
+  }
+  .sim-dice-tab small {
+    font-size: 10.5px;
+  }
+}
+
 /* 이번 공격에 없던 단계: 자리만 지키고 점선 */
 .sim-dice-tab.is-skip {
   border-style: dashed;
@@ -1903,9 +1915,44 @@
   stroke-width: 0.12;
 }
 .sim-template-hit.spill {
-  stroke: #8b95a7;
-  stroke-width: 0.12;
-  stroke-dasharray: 0.25 0.18;
+  /* 전이로 따로 맞는 모형: 대상(주황)과 구분되는 노란 점선. 판 위에서 잘 보이게 굵게 (사용자 2026-12-19: 회색 점선은 티가 안 남) */
+  stroke: #facc15;
+  stroke-width: 0.18;
+  stroke-dasharray: 0.3 0.16;
+}
+.sim-board.is-aiming .sim-template-hit.spill {
+  stroke-width: 0.2;
+}
+/* 주사위 창 전이 단계 */
+.sim-spill {
+  border: 1px solid var(--border, #334155);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  display: grid;
+  gap: 6px;
+}
+.sim-spill-name {
+  font-size: 14px;
+}
+.sim-spill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.sim-spill-label {
+  min-width: 64px;
+  font-size: 13px;
+  color: var(--muted, #94a3b8);
+}
+.sim-spill-none {
+  font-size: 13px;
+  color: var(--muted, #94a3b8);
+}
+.sim-spill-sum {
+  margin: 0;
+  font-weight: 700;
 }
 .sim-token circle,
 .sim-token-fireWall polygon {

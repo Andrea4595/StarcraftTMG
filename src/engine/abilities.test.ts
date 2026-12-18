@@ -20,6 +20,7 @@ import {
   placeUnit,
   rangedTargetProblem,
   rollAttack,
+  resolveSpillover,
   speedOf,
   weaponsFor,
   summonUnit,
@@ -125,6 +126,24 @@ describe('템플릿·소환·토큰·배치 (8.7.6, 11장)', () => {
     expect(r.template?.kind).toBe('BT')
     expect(r.hitDice.length).toBe(r.template!.covered + 4)
     expect(r.surge?.value).toBe(r.template!.covered)
+  })
+  it('8.7.6 전이: 함께 덮인 다른 유닛 굴림은 공격 굴림과 함께 미리 굴려 주사위 화면에 보이고, 그대로 적용된다', () => {
+    let g = game()
+    g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 12, g.config.board))
+    const ling = getUnit(g, 'B-Zergling').models[0]
+    g = placeUnit(g, 'B-Roach', [{ ...getUnit(g, 'B-Roach').models[0], x: ling.x + 1.7, y: ling.y }, { ...getUnit(g, 'B-Roach').models[1], x: ling.x + 30, y: ling.y + 20 }])
+    g = applyActive(g, activeOptions(g, 'A-Siege Tank').find((o) => o.ability.id === 'Mode Transformation')!)
+    const w = weaponsFor(getUnit(g, 'A-Siege Tank'), 'Assault')[0]
+    // 명중은 모두 성공, 방어는 모두 실패
+    let k = 0
+    const r = rollAttack({ ...g, phase: 'assault' }, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => (k++ < 40 ? 0.99 : 0.01), { aim: ling.id })
+    const sp = r.template!.spill.find((x) => x.uid === 'B-Roach')!
+    expect(sp.hitDice?.length).toBe(sp.n)
+    expect(sp.damage).toBeGreaterThanOrEqual(0)
+    const out = resolveSpillover(g, r, () => {
+      throw new Error('전이는 다시 굴리지 않는다')
+    })
+    expect(out.lines.find((l) => l.en.includes('Roach'))?.en).toContain(`${sp.damage} damage`)
   })
   it('폭발 템플릿: 사람이 고른 대상 모형(aim)이 목표점이 된다', () => {
     let g = game()
