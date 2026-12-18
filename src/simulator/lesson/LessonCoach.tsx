@@ -11,6 +11,16 @@ import { type CoachLine, type Lesson } from './lessons'
 import { LESSONS } from './registry'
 import './lesson.css'
 
+/** 키워드 장(11장) 항목은 언어마다 열쇠가 달라요: '11:HIDDEN' → 한국어 '11:은신 - HIDDEN' */
+const KEYWORD_KO: Record<string, string> = { HIDDEN: '은신', BURROWED: '잠복', FLYING: '공중' }
+function LessonRef({ refNum }: { refNum: string }) {
+  const { lang } = useLang()
+  const kw = /^11:(.+)$/.exec(refNum)?.[1]
+  if (!kw) return <RuleRefButton num={refNum}>{refNum}</RuleRefButton>
+  const ko = KEYWORD_KO[kw] ?? kw
+  return <RuleRefButton num={lang === 'en' ? refNum : `11:${ko} - ${kw}`}>{lang === 'en' ? `11 ${kw}` : `11장 ${ko}`}</RuleRefButton>
+}
+
 /** 튜토리얼 버튼을 누르면: 장 목록 + 연습 로스터로 AI와 한 판 */
 export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: Lesson) => void; onPractice: () => void; onClose: () => void }) {
   const t = useT()
@@ -64,7 +74,7 @@ export function LessonCoach({ lesson, line, onExit }: { lesson: Lesson; line: Co
       </div>
       <p className="sim-lesson-now">
         <small>{t('지금 할 일', 'Now')}</small>
-        {lang === 'en' ? line.en : line.ko} {line.ref && <RuleRefButton num={line.ref}>{line.ref}</RuleRefButton>}
+        {lang === 'en' ? line.en : line.ko} {line.ref && <LessonRef refNum={line.ref} />}
       </p>
     </div>
   )
@@ -92,7 +102,7 @@ export function LessonEnd({ lesson, game, fought, onRetry, onNext, onPractice, o
       <ol className="sim-lesson-recap">
         {lesson.recap.map((r, i) => (
           <li key={i}>
-            {t(r.ko, r.en)} <RuleRefButton num={r.ref}>{r.ref}</RuleRefButton>
+            {t(r.ko, r.en)} <LessonRef refNum={r.ref} />
           </li>
         ))}
       </ol>

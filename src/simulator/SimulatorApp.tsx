@@ -698,7 +698,8 @@ export function SimulatorApp() {
     const aiSide = game.turn
     const timer = window.setTimeout(() => {
       setActing(null)
-      void run((h) => aiActivation(h, game, aiSide)).then((next) => commit(next))
+      // 튜토리얼 장에 따라 상대는 아무것도 하지 않고 패스만 한다 (예: 잠복한 바퀴가 질주해 잠복을 풀지 않게)
+      void run((h) => (lesson?.aiPasses?.(game) ? applyCommand(h, game, { t: 'pass', side: aiSide }) : aiActivation(h, game, aiSide))).then((next) => commit(next))
     }, AI_DELAY[aiSpeed])
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
