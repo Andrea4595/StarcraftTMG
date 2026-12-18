@@ -22,7 +22,7 @@ import { removeExploded } from './protoss'
 import { aiReaction, cardPressure, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng } from './rng'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Side } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Side } from './types'
 import { beginActivation, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
@@ -67,6 +67,20 @@ export interface FlowHooks {
   override?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => AiPlan | null
   /** 명령·반응 답을 고를 때마다 (선택 기록: commands.ts) */
   onChoice?: (e: ChoiceEntry) => void
+  /**
+   * 돌격 이동을 자동으로 마친 뒤 사람이 모형 자리를 직접 고칠 기회 (8.7.7 4단계). 고친 자리를 돌려주면 그 자리로, null이면 자동 자리 그대로.
+   * 이 훅이 있으면 답(고친 자리 또는 null)을 기록에 { p } 한 줄로 남긴다 (다시 돌릴 때는 다음 줄이 { p }면 그것을 쓴다).
+   */
+  placeCharge?: (side: Side, q: ChargeFixAsk) => Promise<Model[] | null> | Model[] | null
+}
+
+/** 돌격 뒤 자리 조정에 필요한 것: before는 돌격 이동 전 판, game은 자동 자리로 옮긴 판 */
+export interface ChargeFixAsk {
+  before: Game
+  game: Game
+  unit: string
+  target: string
+  distance: number
 }
 
 const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLog(g, side, l.ko, l.en)
@@ -285,7 +299,17 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
     h.onGame?.(g)
     return { game: g, success: false }
   }
+  const before = g
   g = addLog(placeUnit(g, uid, roll.models), unit.side, `${unit.card.name.ko} → ${tu.card.name.ko} 돌격 성공`, `${unit.card.name.en} charges ${tu.card.name.en}`)
+  if (h.placeCharge) {
+    h.onGame?.(g)
+    const fixed = await h.placeCharge(unit.side, { before, game: g, unit: uid, target, distance: roll.distance })
+    // 고치지 않아도 한 줄 남긴다: 친구와 대전에서 상대 기기가 이 답을 기다릴 수 있게
+    h.onChoice?.({ p: { side: unit.side, models: fixed } })
+    if (fixed) {
+      g = addLog(placeUnit(g, uid, fixed), unit.side, `${unit.card.name.ko} 돌격 자리 조정`, `${unit.card.name.en} adjusts its charge position`)
+    }
+  }
   // 화염 벽을 지나거나 옆에 끝나면 명중, 충격은 못 한다
   const tk = triggerTokens(g, uid, unit.models)
   g = tk.game

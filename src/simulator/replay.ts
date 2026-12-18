@@ -61,6 +61,14 @@ export async function buildReplay(g0: Game, seed: number, entries: ChoiceEntry[]
       if (!e || !('r' in e) || e.r.side !== side) throw new Error(`reaction expected at ${i - 1}`)
       return findReaction(options, e.r)
     },
+    placeCharge: () => {
+      const e = entries[i]
+      if (e && 'p' in e) {
+        i++
+        return e.p.models
+      }
+      return null
+    },
     onAttack: (e, roll) => cur.attacks.push({ e, roll }),
     showCharge: async (_g, roll) => {
       cur.charges.push(roll)
