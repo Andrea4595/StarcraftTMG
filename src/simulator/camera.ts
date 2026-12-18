@@ -26,3 +26,11 @@ export function movedUnits(prev: Game, next: Game): { uid: string; side: Side; p
   }
   return out
 }
+
+/** 점마다 r″ 둘레까지 담는 칸의 모서리 점들 (원 범위를 포커스 칸에 담을 때) */
+export function aroundPts(pts: Pt[], r: number): Pt[] {
+  return pts.flatMap((p) => [
+    { x: p.x - r, y: p.y - r },
+    { x: p.x + r, y: p.y + r },
+  ])
+}
