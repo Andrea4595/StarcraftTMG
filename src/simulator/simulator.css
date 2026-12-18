@@ -4396,20 +4396,6 @@ button.sim-settings-item.sim-settings-link:hover {
   background: rgba(0, 0, 0, 0.7);
   pointer-events: none;
 }
-@media (max-width: 1099px) {
-  .sim-header.has-center .sim-pause-btn {
-    order: 3;
-  }
-}
-@media (max-width: 699px) {
-  .sim-header.has-center .sim-pause-btn {
-    order: 22;
-    padding: 3px 8px;
-  }
-  .sim-header.has-center .sim-pause-label {
-    display: none;
-  }
-}
 
 /* 공격 주사위 사다리: 한 줄씩 아래로 내려가며 굴린다 (DiceLadder) */
 .sim-ladder {
