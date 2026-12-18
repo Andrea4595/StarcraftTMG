@@ -8,8 +8,7 @@ import { useRosterStore } from '../RosterContext'
 import { Modal } from '../../components/Modal'
 import { GameReferenceItemModal } from './GameReferenceItemModal'
 import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
-import { AbilityDetailModal } from './AbilityDetailModal'
-import { WeaponSummaryModal } from './WeaponSummaryModal'
+import { AbilitySelectionModal } from './AbilitySelectionModal'
 import { DiceHelperModal, DiceIcon } from './DiceHelperModal'
 import { RosterMemoButton } from './RosterMemo'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
@@ -212,24 +211,14 @@ function GameReferencePane({
         </Modal>
       )}
 
-      {abilityDetail?.kind === 'ability' && (
-        <AbilityDetailModal
-          detail={abilityDetail}
+      {abilityDetail && (
+        <AbilitySelectionModal
+          selection={abilityDetail}
+          onSelect={setAbilityDetail}
           onClose={() => setAbilityDetail(null)}
           roster={roster}
           race={race}
-          resourceLabel={race.resourceLabel.abbr}
-          readOnly
-          onSelectAbility={setAbilityDetail}
-        />
-      )}
-      {abilityDetail?.kind === 'weapon-summary' && (
-        <WeaponSummaryModal
-          detail={abilityDetail}
-          onClose={() => setAbilityDetail(null)}
-          roster={roster}
-          race={race}
-          onSelectAbility={setAbilityDetail}
+          editable={false}
         />
       )}
     </div>
