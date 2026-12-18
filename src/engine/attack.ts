@@ -29,7 +29,7 @@ import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
 import { modelSees, seeingModels } from './terrain'
 import { sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, SpillGroup, Unit } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
 function recorder(rng: Rng, stream: number[] = []): { rng: Rng; stream: number[] } {
@@ -283,6 +283,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
 export function rerollWith(game: Game, roll: AttackRoll, mods: AttackMods, target = roll.target): AttackRoll {
   const fresh = engineRng
   const replay = recorder(fresh, target === roll.target ? roll.stream : [])
+  if (roll.spill) return rollSpillAttack(game, { ...roll, target: roll.spill.of }, roll.target, roll.spill.n, replay.rng, mods, replay.stream)
   if (roll.kind === 'impact' && roll.impact) return rollImpact(game, roll.attacker, target, roll.impact, replay.rng, mods, replay.stream)
   return rollAttack(game, roll.attacker, target, roll.baseWeapon ?? roll.weapon!, roll.kind as 'ranged' | 'melee', replay.rng, mods, replay.stream)
 }
@@ -421,25 +422,57 @@ export function rollAttack(
     rng,
     mods,
   )
-  // 전이 (8.7.6): 주사위 화면에 보이도록 공격 굴림과 함께 미리 굴린다. 적용은 resolveSpillover
-  if (out.template?.spill.length && out.weapon) out.template = { ...out.template, spill: out.template.spill.map((sp) => rollSpill(game, out, sp, rng)) }
   return { ...out, stream: rec.stream }
 }
 
-/** 전이 묶음 하나 굴리기: 덮인 모형마다 1개, 무기 명중. 타수 수정치·상성·무기 키워드 없음 (FAQ templates-4), 수호 방패는 따로 (FAQ templates-3) */
-function rollSpill(game: Game, roll: AttackRoll, sp: SpillGroup, rng: Rng): SpillGroup {
-  const u = game.units.find((x) => x.uid === sp.uid)
-  if (!u || !u.onField || !alive(u) || !roll.weapon) return sp
-  const shield = roll.kind === 'ranged' && guardianShield(game, u) ? 1 : 0
-  const n = Math.max(0, Math.min(sp.n, u.models.length) - shield)
-  const hitTarget = parseTarget(roll.weapon.stat.hit) ?? 4
-  const hitDice = Array.from({ length: n }, () => d6(rng))
+/**
+ * 전이 (8.7.6 4·5단계): 덮인 다른 유닛 하나를 따로 굴리는 공격 묶음. 덮인 모형마다 주사위 1개, 무기 명중.
+ * 타수 수정치·상성 없음, 무기 키워드도 쓰지 않는다 (FAQ templates-4). 수호 방패는 따로 1개 적게 (FAQ templates-3).
+ * 그 밖에는 평소 공격처럼: 방어·회피 굴림, 반응형 능력(방어 굴림 앞·피해를 받을 때)을 쓸 수 있다.
+ */
+export function rollSpillAttack(
+  game: Game,
+  parent: Pick<AttackRoll, 'attacker' | 'kind' | 'target' | 'baseWeapon' | 'weapon'>,
+  uid: string,
+  n: number,
+  baseRng: Rng = engineRng,
+  mods: AttackMods = {},
+  recorded?: number[],
+): AttackRoll {
+  const rec = recorded ? { rng: baseRng, stream: recorded } : recorder(baseRng)
+  const rng = rec.rng
+  const u = getUnit(game, uid)
+  const src = parent.weapon!
+  const weapon: WeaponProfile = { ...src, stat: { ...src.stat, keyword: [] } }
+  const shield = parent.kind === 'ranged' && guardianShield(game, u) ? 1 : 0
+  const dice = Math.max(0, Math.min(n, u.models.length) - shield)
+  const hitTarget = parseTarget(weapon.stat.hit) ?? 4
+  const hitDice = Array.from({ length: dice }, () => d6(rng))
   const hits = hitDice.filter((v) => v >= hitTarget).length
-  const arm = parseTarget(u.card.stat.arm) ?? 7
-  const armTarget = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(u, 'arm') - armourBonus(game, u).x))
-  const armDice = Array.from({ length: hits }, () => d6(rng))
-  const damage = armDice.filter((v) => v < armTarget).length * roll.weapon.stat.dmg
-  return { ...sp, shield: shield || undefined, hitTarget, hitDice, armTarget, armDice, damage, removed: allocateDamage(u, damage).removed }
+  const out = finish(
+    game,
+    {
+      kind: parent.kind,
+      attacker: parent.attacker,
+      target: uid,
+      weapon,
+      models: dice,
+      perModel: 1,
+      hitTarget,
+      hitDice,
+      surge: null,
+      hits,
+      surged: 0,
+      damagePer: weapon.stat.dmg,
+      pierce: false,
+      baseWeapon: parent.baseWeapon,
+      spill: { of: parent.target, n, shield: shield || undefined },
+    },
+    u,
+    rng,
+    mods,
+  )
+  return { ...out, stream: rec.stream }
 }
 
 /** 카드 능력 문장에서 충격(X) Y를 읽는다 (예: 저글링·바퀴의 파괴적인 돌진) */
@@ -573,22 +606,23 @@ function spillover(game: Game, roll: AttackRoll, rng: Rng): { game: Game; lines:
   let g = game
   const lines: { ko: string; en: string }[] = []
   if (!roll.template || !roll.weapon) return { game, lines }
-  for (const sp0 of roll.template.spill) {
-    const u = g.units.find((x) => x.uid === sp0.uid)
+  for (const sp of roll.template.spill) {
+    const u = g.units.find((x) => x.uid === sp.uid)
     if (!u || !u.onField || !alive(u)) continue
-    // 미리 굴린 결과가 없으면 (예전 굴림) 지금 굴린다
-    const sp = sp0.hitDice ? sp0 : rollSpill(g, roll, sp0, rng)
-    const hits = (sp.hitDice ?? []).filter((v) => v >= (sp.hitTarget ?? 4)).length
-    const dmg = sp.damage ?? 0
-    const r = applyDirectDamage(g, u.uid, dmg)
-    g = r.game
-    const n = sp.hitDice?.length ?? 0
-    lines.push({
-      ko: `전이 → ${u.card.name.ko}: 주사위 ${n}, 명중 ${hits}, 피해 ${dmg}, ${r.removed}기 제거`,
-      en: `Spillover → ${u.card.name.en}: ${n} dice, ${hits} hits, ${dmg} damage, ${r.removed} removed`,
-    })
+    const r = rollSpillAttack(g, roll, sp.uid, sp.n, rng)
+    g = applyAttack(g, r)
+    lines.push(spillLine(g, r))
   }
   return { game: g, lines }
+}
+
+/** 전이 묶음 결과 한 줄 (전체 기록) */
+export function spillLine(game: Game, r: AttackRoll): { ko: string; en: string } {
+  const u = getUnit(game, r.target)
+  return {
+    ko: `전이 → ${u.card.name.ko}: 주사위 ${r.hitDice.length}, 명중 ${r.hits}, 피해 ${r.totalDamage}, ${r.removed}기 제거`,
+    en: `Spillover → ${u.card.name.en}: ${r.hitDice.length} dice, ${r.hits} hits, ${r.totalDamage} damage, ${r.removed} removed`,
+  }
 }
 
 /** 명중 X(Y) (11장): X개를 바로 방어 주사위 풀로. 피해는 Y. 상성 없음 */

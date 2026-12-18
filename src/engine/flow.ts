@@ -7,7 +7,7 @@ import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { markCreepCharge, universalCarrier } from './cards'
 import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
-import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
+import { adjustCharge, applyAttack, chargeProblem, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import {
   addLog,
   currentSupply,
@@ -217,10 +217,6 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   const za = zergAfterAttack(next, roll)
   next = za.game
   for (const l of za.lines) next = say(next, att.side, l)
-  // 템플릿 전이 (8.7.6)
-  const spill = resolveSpillover(next, roll)
-  next = spill.game
-  for (const l of spill.lines) next = addLog(next, att.side, l.ko, l.en, 'spill')
   next = addLog(
     next,
     att.side,
@@ -249,6 +245,39 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   const reduced = currentSupply(getUnit(next, roll.target)) < supplyBefore
   if (reduced) next = universalCarrier((await gate(h, next, { kind: 'supplyReduced', unit: roll.target })).game, roll.target)
   if (roll.kind === 'ranged') next = operationalEfficiency(next, roll.attacker, roll.baseWeapon?.id, reduced)
+  h.onGame?.(next)
+  // 템플릿 전이 (8.7.6): 덮인 다른 유닛마다 따로 굴린다. 평소 공격처럼 주사위 창을 보여 주고, 그 유닛 쪽 반응형 능력도 쓸 수 있다
+  for (const sp of roll.template?.spill ?? []) next = await resolveSpill(h, next, roll, sp.uid, sp.n)
+  return next
+}
+
+/** 전이 묶음 하나: 굴림 → (반응) → 적용 → 인구수가 줄었을 때의 반응 */
+async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: string, n: number): Promise<Game> {
+  const u = g.units.find((x) => x.uid === uid)
+  if (!u || !u.onField || !alive(u) || !parent.weapon) return g
+  const s = await runSteps(h, g, rollSpillAttack(g, parent, uid, n))
+  const roll = s.roll
+  const supplyBefore = currentSupply(getUnit(s.game, uid))
+  let next = applyAttack(s.game, roll)
+  const l = spillLine(s.game, roll)
+  next = addLog(next, getUnit(next, roll.attacker).side, l.ko, l.en, 'spill')
+  h.onAttack?.(
+    {
+      round: g.round,
+      phase: g.phase,
+      kind: roll.kind,
+      attacker: roll.attacker,
+      target: uid,
+      weapon: roll.weapon?.id ?? null,
+      damage: roll.totalDamage,
+      removed: roll.removed,
+      supplyBefore,
+      supplyAfter: currentSupply(getUnit(next, uid)),
+    },
+    roll,
+  )
+  h.onGame?.(next)
+  if (currentSupply(getUnit(next, uid)) < supplyBefore) next = universalCarrier((await gate(h, next, { kind: 'supplyReduced', unit: uid })).game, uid)
   h.onGame?.(next)
   return next
 }

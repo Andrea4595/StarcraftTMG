@@ -20,13 +20,15 @@ import {
   placeUnit,
   rangedTargetProblem,
   rollAttack,
-  resolveSpillover,
+  resolveAttack,
+  autoAttackSteps,
   speedOf,
   weaponsFor,
   summonUnit,
   eligibleUnits,
   nextRound,
   placeTo,
+  type AttackRoll,
   type Game,
   type GameConfig,
 } from '.'
@@ -127,23 +129,40 @@ describe('템플릿·소환·토큰·배치 (8.7.6, 11장)', () => {
     expect(r.hitDice.length).toBe(r.template!.covered + 4)
     expect(r.surge?.value).toBe(r.template!.covered)
   })
-  it('8.7.6 전이: 함께 덮인 다른 유닛 굴림은 공격 굴림과 함께 미리 굴려 주사위 화면에 보이고, 그대로 적용된다', () => {
+  it('8.7.6 전이: 함께 덮인 다른 유닛은 따로 주사위 창을 거치고, 그 유닛 쪽 반응(방어 굴림 앞·피해)도 묻는다', async () => {
     let g = game()
     g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 12, g.config.board))
     const ling = getUnit(g, 'B-Zergling').models[0]
     g = placeUnit(g, 'B-Roach', [{ ...getUnit(g, 'B-Roach').models[0], x: ling.x + 1.7, y: ling.y }, { ...getUnit(g, 'B-Roach').models[1], x: ling.x + 30, y: ling.y + 20 }])
     g = applyActive(g, activeOptions(g, 'A-Siege Tank').find((o) => o.ability.id === 'Mode Transformation')!)
+    g = { ...g, phase: 'assault' }
     const w = weaponsFor(getUnit(g, 'A-Siege Tank'), 'Assault')[0]
-    // 명중은 모두 성공, 방어는 모두 실패
-    let k = 0
-    const r = rollAttack({ ...g, phase: 'assault' }, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => (k++ < 40 ? 0.99 : 0.01), { aim: ling.id })
-    const sp = r.template!.spill.find((x) => x.uid === 'B-Roach')!
-    expect(sp.hitDice?.length).toBe(sp.n)
-    expect(sp.damage).toBeGreaterThanOrEqual(0)
-    const out = resolveSpillover(g, r, () => {
-      throw new Error('전이는 다시 굴리지 않는다')
-    })
-    expect(out.lines.find((l) => l.en.includes('Roach'))?.en).toContain(`${sp.damage} damage`)
+    const r = rollAttack(g, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => 0.99, { aim: ling.id })
+    expect(r.template!.spill.some((x) => x.uid === 'B-Roach')).toBe(true)
+    const shown: AttackRoll[] = []
+    const steps: string[] = []
+    await resolveAttack(
+      {
+        showAttack: async (_g, roll, gate) => {
+          shown.push(roll)
+          return autoAttackSteps(roll, async (st, rr) => {
+            if (rr.spill) steps.push(st)
+            return gate(st, rr)
+          })
+        },
+        ask: () => null,
+      },
+      g,
+      r,
+    )
+    const sp = shown.find((x) => x.spill)!
+    expect(sp.target).toBe('B-Roach')
+    expect(sp.spill?.of).toBe('B-Zergling')
+    // 덮인 모형마다 1개, 상성 없음, 무기 키워드 없음
+    expect(sp.hitDice.length).toBe(sp.spill!.n)
+    expect(sp.surge).toBeNull()
+    expect(sp.weapon?.stat.keyword.length).toBe(0)
+    if (sp.hits > 0) expect(steps).toContain('defense')
   })
   it('폭발 템플릿: 사람이 고른 대상 모형(aim)이 목표점이 된다', () => {
     let g = game()
