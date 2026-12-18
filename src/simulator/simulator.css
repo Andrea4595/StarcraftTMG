@@ -3005,23 +3005,72 @@
   color: var(--text-h);
   font-size: 14px;
 }
-/* 좁은 화면: 첫 줄은 제목·속도·언어, 둘째 줄 라운드·단계, 셋째 줄 로스터·임무·전장 */
+/* 좁은 화면 게임 중 (UI/UX 평가 2026-12-18): 제목은 숨기고 두 줄로.
+   첫 줄 = 라운드 · 단계, 둘째 줄 = 승점 · 보급품 한도 · 로스터/임무/전장 · ⚙. 폰에서는 고정하지 않아 판을 가리지 않는다 */
 @media (max-width: 1099px) {
   .sim-header.has-center {
     flex-wrap: wrap;
-    row-gap: 8px;
+    gap: 6px 8px;
+    padding: 8px 10px;
   }
-  .sim-header.has-center .sim-title {
-    flex: 1;
+  .sim-header.has-center .sim-title,
+  .sim-header.has-center .sim-beta {
+    display: none;
   }
-  .sim-header.has-center .sim-header-center {
-    order: 20;
+  .sim-header.has-center .sim-header-center,
+  .sim-header.has-center .sim-header-center .sim-phasebar {
+    display: contents;
+  }
+  .sim-header.has-center .sim-round {
+    order: 1;
+    margin-left: auto;
+  }
+  .sim-header.has-center .sim-phase-steps {
+    order: 2;
+    flex: 0 1 auto;
+    margin-right: auto;
+  }
+  .sim-header.has-center .sim-settings {
+    order: 14;
+  }
+  .sim-header.has-center .sim-settings-btn {
+    padding: 4px 8px;
+  }
+  /* 줄 바꿈 */
+  .sim-header.has-center::after {
+    content: '';
+    order: 5;
     flex-basis: 100%;
+    height: 0;
+  }
+  .sim-header.has-center .sim-vp {
+    order: 10;
+  }
+  .sim-header.has-center .sim-supply-chip {
+    order: 11;
   }
   .sim-header.has-center .sim-header-left {
-    order: 21;
-    flex-basis: 100%;
-    flex-wrap: wrap;
+    order: 12;
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sim-header.has-center > :not(.sim-header-left):not(.sim-header-center):not(.sim-settings):not(.sim-title):not(.sim-beta) {
+    order: 13;
+  }
+}
+@media (max-width: 699px) {
+  .sim-header.has-center {
+    position: static;
+  }
+  /* 폰: 임무·전장은 이름 없이 버튼만 (누르면 카드) */
+  .sim-header.has-center .sim-topleft-name {
+    display: none;
+  }
+  .sim-header.has-center .sim-header-left .sim-cardbar-side {
+    flex: none;
   }
 }
 @media (min-width: 1100px) and (max-width: 1599px) {
