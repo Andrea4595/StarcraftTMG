@@ -304,7 +304,7 @@ export function Board({
   onTapUnit,
   recent,
   threats,
-  rotate,
+  rotateDrag,
   confirmTaps,
   snapTaps,
   flip,
@@ -315,8 +315,11 @@ export function Board({
   confirmTaps?: boolean
   /** 터치: 모형을 살짝 빗나가게 눌러도 가장 가까운 모형을 누른 것으로 본다 */
   snapTaps?: boolean
-  /** 타원형 베이스 돌리기 (지도 오른쪽 아래, Q·E) */
-  rotate?: { deg: number; onRotate: (delta: number) => void } | null
+  /**
+   * 타원형 베이스: 누른 채 끌어 방향 돌리기. 누른 자리에 놓을 모형이 끄는 쪽을 보고,
+   * 손을 떼면 그 자리에 놓는다 (onDrop). 끄는 동안 onTurn(방향, 라디안)
+   */
+  rotateDrag?: { onTurn: (rot: number) => void; onDrop: (p: Pt) => void } | null
   /** 적 사거리 (이동 중 위협 범위) */
   threats?: BoardThreat[] | null
   /** 직전 활성화의 흔적 */
@@ -366,6 +369,9 @@ export function Board({
     return { x, y, w: vw, h: vh }
   }
   const view = zoom ? clampView(zoom.z, zoom.cx, zoom.cy) : full
+  // 한 손가락 끌기는 돌리기에 쓴다 (판 옮기기는 두 손가락으로)
+  const rotateDragRef = useRef(rotateDrag)
+  rotateDragRef.current = rotateDrag
   const viewRef = useRef(view)
   viewRef.current = view
   useEffect(() => {
@@ -384,7 +390,7 @@ export function Board({
         const { fx, fy } = frac((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
         pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: full.w / v.w, bx: v.x + fx * v.w, by: v.y + fy * v.h }
         pan = null
-      } else if (e.touches.length === 1 && v.w < full.w) {
+      } else if (e.touches.length === 1 && v.w < full.w && !rotateDragRef.current) {
         pan = { sx: e.touches[0].clientX, sy: e.touches[0].clientY, cx: v.x + v.w / 2, cy: v.y + v.h / 2, moved: false }
       }
     }
@@ -469,6 +475,20 @@ export function Board({
     return { x: p.x, y: p.y }
   }
 
+  /** 누른 채 끌어 돌리기: 누른 곳(판 인치)·화면 px, 끄는 중이면 지금 끝 */
+  const drag = useRef<{ id: number; at: Pt; sx: number; sy: number; on: boolean } | null>(null)
+  const [dragLine, setDragLine] = useState<{ a: Pt; b: Pt } | null>(null)
+  /** 끌기가 끝난 직후의 click은 무시한다 (놓기는 onDrop이 했다) */
+  const skipClick = useRef(false)
+  const endDrag = () => {
+    drag.current = null
+    setDragLine(null)
+  }
+  const turnable = !!rotateDrag
+  useEffect(() => {
+    if (!turnable) endDrag()
+  }, [turnable])
+
   const unitModels = (u: Unit): Model[] => (u.onField ? u.models : (trays[u.side].get(u.uid) ?? []))
   const grid = []
   for (let i = 2; i < w; i += 2) grid.push(<line key={`v${i}`} x1={i} y1={0} x2={i} y2={h} />)
@@ -503,12 +523,33 @@ export function Board({
     <>
     <svg
       ref={svgRef}
-      className={`sim-board ${flip ? 'is-flipped' : ''} ${templates?.length && targetable.length ? 'is-aiming' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
+      className={`sim-board ${flip ? 'is-flipped' : ''} ${templates?.length && targetable.length ? 'is-aiming' : ''} ${rotateDrag ? 'is-turnable' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       onPointerDown={(e) => {
         touchRef.current = e.pointerType === 'touch'
+        skipClick.current = false
+        // 두 번째 손가락이면 (확대) 돌리기를 그만둔다
+        if (drag.current) return endDrag()
+        if (!rotateDrag || !e.isPrimary || e.button !== 0) return
+        const p = toBoard(e)
+        if (p) drag.current = { id: e.pointerId, at: p, sx: e.clientX, sy: e.clientY, on: false }
       }}
+      onPointerUp={(e) => {
+        const d = drag.current
+        if (!d || d.id !== e.pointerId) return
+        endDrag()
+        if (!d.on || !rotateDrag) return
+        skipClick.current = true
+        firstTap.current = null
+        setTapMark(null)
+        rotateDrag.onDrop(d.at)
+      }}
+      onPointerCancel={endDrag}
       onClick={(e) => {
+        if (skipClick.current) {
+          skipClick.current = false
+          return
+        }
         const p = toBoard(e)
         if (!p) return
         // 넓은 판정: 손가락 끝(약 14px) 안에 모형이 있으면 그 모형을 누른 것으로
@@ -527,7 +568,24 @@ export function Board({
         tapBoard(p)
       }}
       // 손가락으로 끄는 것은 가리키기가 아니다 (터치는 두 번 탭으로 미리 보고 확정)
-      onPointerMove={onHoverBoard ? (e) => e.pointerType !== 'touch' && !(touchRef.current && confirmTaps) && onHoverBoard(toBoard(e)) : undefined}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (d && d.id === e.pointerId && rotateDrag) {
+          // 조금(10px) 움직여야 끌기로 본다 (그냥 누르기와 구분)
+          if (!d.on && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 10) return
+          const p = toBoard(e)
+          if (!p) return
+          if (!d.on) {
+            d.on = true
+            e.currentTarget.setPointerCapture(e.pointerId)
+            onHoverBoard?.(d.at)
+          }
+          setDragLine({ a: d.at, b: p })
+          rotateDrag.onTurn(Math.atan2(p.y - d.at.y, p.x - d.at.x))
+          return
+        }
+        if (onHoverBoard && e.pointerType !== 'touch' && !(touchRef.current && confirmTaps)) onHoverBoard(toBoard(e))
+      }}
       onPointerLeave={onHoverBoard ? (e) => e.pointerType !== 'touch' && onHoverBoard(null) : undefined}
       role="img"
       aria-label={t('전장', 'Battlefield')}
@@ -741,7 +799,7 @@ export function Board({
             pointerEvents={u0.onField ? undefined : 'none'}
             className={`sim-unit ${isSel ? 'is-selected' : ''} ${canTarget ? 'is-targetable' : ''}`}
             onClick={(e) => {
-              if (!onTapUnit) return
+              if (!onTapUnit || skipClick.current) return
               // 터치로 자리를 놓는 중이면 모형 위를 눌러도 판을 누른 것처럼 (두 번 탭 확정)
               if (touchRef.current && confirmTaps) return
               e.stopPropagation()
@@ -893,6 +951,13 @@ export function Board({
         </g>
       )}
       {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
+      {/* 누른 채 끄는 중: 놓을 자리에서 끄는 쪽으로 (모형이 볼 방향) */}
+      {dragLine && (
+        <g className="sim-turn-line" pointerEvents="none">
+          <line x1={dragLine.a.x} y1={dragLine.a.y} x2={dragLine.b.x} y2={dragLine.b.y} />
+          <circle cx={dragLine.b.x} cy={dragLine.b.y} r={0.3} />
+        </g>
+      )}
       </g>
       {tapMark && (() => {
         // 화면 쪽 좌표 (뒤집힌 판이면 돌린 자리)로 그려 글씨가 늘 탭한 자리 위에 바로 선다
@@ -913,81 +978,6 @@ export function Board({
         {t('전체 보기', 'Fit')} ×{zoom.z.toFixed(1)}
       </button>
     )}
-    {rotate && <RotateTools svg={svgRef} view={full} board={{ w, h }} deg={rotate.deg} onRotate={rotate.onRotate} />}
     </>
-  )
-}
-
-/**
- * 타원형 베이스 돌리기 (↺ ↻, Q·E). 지도 오른쪽 바깥 아래에 붙인다.
- * 오른쪽에 자리가 없으면 (좁은 화면) 지도 바로 아래 오른쪽에 둔다.
- * 위치는 판을 감싼 칸(.sim-board-wrap, position: relative) 기준
- */
-function RotateTools({
-  svg,
-  view,
-  board,
-  deg,
-  onRotate,
-}: {
-  svg: React.RefObject<SVGSVGElement | null>
-  view: { x: number; y: number; w: number; h: number }
-  board: { w: number; h: number }
-  deg: number
-  onRotate: (delta: number) => void
-}) {
-  const t = useT()
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ left: number; top: number; inside: boolean } | null>(null)
-  useEffect(() => {
-    const el = svg.current
-    const box = ref.current
-    const wrap = box?.offsetParent as HTMLElement | null
-    if (!el || !box || !wrap) return
-    const place = () => {
-      // 확대해도 자리가 그대로이게 판의 화면 칸(확대 전 viewBox)으로 잰다
-      const r = el.getBoundingClientRect()
-      const wr = wrap.getBoundingClientRect()
-      const k = r.width / view.w
-      const right = r.left + (board.w - view.x) * k - wr.left
-      const bottom = r.top + (board.h - view.y) * k - wr.top
-      // 아래에 둘 때는 가로 한 줄 (각도 34px + 단추 2개)
-      const bw = 34 + 2 * 44
-      const bh = 36
-      // 오른쪽 바깥에는 세로로 쌓는다 (단추 폭 40px + 여유)
-      const SIDE_W = 44
-      const SIDE_H = 18 + 2 * 40 + 8
-      if (right + 8 + SIDE_W <= wr.width) {
-        wrap.style.paddingBottom = ''
-        setPos({ left: right + 8, top: bottom - SIDE_H, inside: false })
-      } else {
-        // 오른쪽에 자리가 없으면 지도 바로 아래 오른쪽 (그만큼 아래 칸을 띄운다)
-        wrap.style.paddingBottom = `${bh + 8}px`
-        setPos({ left: right - bw, top: bottom + 4, inside: true })
-      }
-    }
-    place()
-    const ro = new ResizeObserver(place)
-    ro.observe(el)
-    ro.observe(wrap)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      ro.disconnect()
-      window.removeEventListener('scroll', place, true)
-      wrap.style.paddingBottom = ''
-    }
-  }, [svg, view.x, view.y, view.w, view.h, board.w, board.h])
-  const btn = (d: number, glyph: string, key: string, label: string) => (
-    <button type="button" className="sim-rotate-btn" onClick={() => onRotate(d)} aria-label={label} title={label}>
-      <span aria-hidden>{glyph}</span>
-      <kbd>{key}</kbd>
-    </button>
-  )
-  return (
-    <div ref={ref} className={`sim-rotate ${pos && !pos.inside ? 'is-side' : ''}`} style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}>
-      <span className="sim-rotate-deg">{deg}°</span>
-      {btn(-Math.PI / 12, '↺', 'Q', t('왼쪽으로 15° 돌리기 (Q)', 'Turn 15° left (Q)'))}
-      {btn(Math.PI / 12, '↻', 'E', t('오른쪽으로 15° 돌리기 (E)', 'Turn 15° right (E)'))}
-    </div>
   )
 }

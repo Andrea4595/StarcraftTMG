@@ -274,55 +274,17 @@
   stroke-width: 0.12;
 }
 
-/* 타원형 베이스 돌리기: 지도 오른쪽 바깥 아래 (좁으면 지도 안 구석) */
-.sim-rotate {
-  position: absolute;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 4px;
+/* 타원형 베이스: 누른 채 끌어 방향 돌리기 (손가락 끌기가 화면 스크롤이 되지 않게) */
+.sim-board.is-turnable {
+  touch-action: none;
 }
-.sim-rotate.is-side {
-  flex-direction: column;
-  width: 44px;
+.sim-turn-line line {
+  stroke: var(--sim-ok);
+  stroke-width: 0.15;
+  stroke-dasharray: 0.4 0.25;
 }
-.sim-rotate.is-side .sim-rotate-deg {
-  min-width: 0;
-  text-align: center;
-}
-.sim-rotate-deg {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text);
-  min-width: 34px;
-  text-align: right;
-}
-.sim-rotate-btn {
-  position: relative;
-  width: 40px;
-  height: 36px;
-  border-radius: 8px;
-  border: 1px solid var(--sim-ok);
-  background: var(--bg);
-  color: var(--sim-ok);
-  font-size: 20px;
-  font-weight: 800;
-  line-height: 1;
-  cursor: pointer;
-}
-.sim-rotate-btn:hover {
-  background: var(--sim-ok-bg);
-}
-.sim-rotate-btn kbd {
-  position: absolute;
-  right: 3px;
-  bottom: 2px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  font-family: inherit;
-  color: var(--text);
-  opacity: 0.7;
+.sim-turn-line circle {
+  fill: var(--sim-ok);
 }
 
 .sim-range-ring {
