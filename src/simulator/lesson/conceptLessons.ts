@@ -26,7 +26,7 @@ function diceStepLine(stage: number, ui: LessonUi, surge?: { ko: string; en: str
     case 'hit':
       return { stage, ko: `명중 수치${r ? `(${r.hitTarget}+)` : ''} 이상이 나온 주사위만 맞아요. 빗나간 주사위는 버려요.`, en: `Dice at or above the Hit value${r ? ` (${r.hitTarget}+)` : ''} hit; misses are discarded.`, do: NEXT, ref: '8.7.4' }
     case 'surge':
-      return { stage, ...(surge ?? { ko: '상성은 ⑨장에서 봐요. 지금은 넘어가요.', en: 'Surge comes in a later chapter. Skip it for now.' }), do: NEXT, ref: '8.7.4' }
+      return { stage, ...(surge ?? { ko: '상성은 ‘상성’ 장에서 봐요. 지금은 넘어가요.', en: 'Surge comes in a later chapter. Skip it for now.' }), do: NEXT, ref: '8.7.4' }
     case 'defense':
       return { stage, ko: `맞는 쪽이 방어 굴림을 해요. 방어 수치${r?.armTarget ? `(${r.armTarget}+)` : ''} 이상이면 그 명중을 막아요.`, en: `The target rolls Armour; at or above${r?.armTarget ? ` ${r.armTarget}+` : ''} blocks a hit.`, do: NEXT, ref: '8.7.4' }
     case 'evade':
@@ -76,14 +76,14 @@ function approach(g: Game): Model[] | null {
   return best < 0.5 ? null : L.models.map((m) => ({ ...m, x: m.x + dx * best, y: m.y + dy * best }))
 }
 /** n기를 쓰러뜨린다: 적에게서 가장 먼 모형부터 (붙어 있는 모형은 남아 교전이 이어진다) */
-function kill(g: Game, uid: string, n: number): Game {
+export function kill(g: Game, uid: string, n: number): Game {
   const u = getUnit(g, uid)
   const foes = g.units.filter((o) => o.side !== u.side && o.onField && alive(o)).flatMap((o) => o.models)
   const near = (m: Model) => Math.min(...foes.map((f) => Math.hypot(f.x - m.x, f.y - m.y)))
   const gone = new Set([...u.models].sort((a, b) => near(b) - near(a)).slice(0, n).map((m) => m.id))
   return updateUnit(g, uid, { models: u.models.filter((m) => !gone.has(m.id)), damage: 0 })
 }
-const done = (g: Game, side: Side, ids: string[], turn: Side): Game => ({ ...g, turn, units: g.units.map((u) => (u.side === side && ids.includes(u.card.id) ? { ...u, activated: true } : u)) })
+export const done = (g: Game, side: Side, ids: string[], turn: Side): Game => ({ ...g, turn, units: g.units.map((u) => (u.side === side && ids.includes(u.card.id) ? { ...u, activated: true } : u)) })
 
 const turnsUnits: UnitSetup[] = [
   { side: 'A', card: card('terran', 'Marine'), models: 6 },
@@ -230,7 +230,7 @@ export const TURNS_LESSON: Lesson = {
 export const DEPLOY_LESSON: Lesson = {
   id: 'deploy',
   no: 0,
-  part: 1,
+  part: 2,
   title: { ko: '전개', en: 'Deploying' },
   summary: { ko: '판 밖에 있는 유닛을 내 가장자리로 들여보내요.', en: 'Bring a unit onto the board from your edge.' },
   goals: [
@@ -278,7 +278,7 @@ export const DEPLOY_LESSON: Lesson = {
 export const MOVE_LESSON: Lesson = {
   id: 'move',
   no: 0,
-  part: 1,
+  part: 2,
   title: { ko: '이동', en: 'Moving' },
   summary: { ko: '해병을 속도만큼 옮겨 마커 쪽으로 가요.', en: 'Move the Marines up to their Speed toward the marker.' },
   goals: [
@@ -322,7 +322,7 @@ export const MOVE_LESSON: Lesson = {
 export const SHOOT_LESSON: Lesson = {
   id: 'shoot',
   no: 0,
-  part: 1,
+  part: 2,
   title: { ko: '사격', en: 'Shooting' },
   summary: { ko: '사거리 안의 적을 골라 쏴요.', en: 'Pick an enemy in range and shoot.' },
   goals: [
@@ -363,7 +363,7 @@ export const SHOOT_LESSON: Lesson = {
 export const DICE_LESSON: Lesson = {
   id: 'dice',
   no: 0,
-  part: 2,
+  part: 3,
   title: { ko: '주사위: 명중·방어·피해', en: 'Dice: hit, armour, damage' },
   summary: { ko: '사격 한 번의 주사위를 한 단계씩 따라가요.', en: 'Follow one attack’s dice step by step.' },
   goals: [
@@ -391,7 +391,7 @@ export const DICE_LESSON: Lesson = {
   coach: (_g, ui) => {
     if (ui.pending === 'attack') {
       const st = ({ hit: 1, surge: 1, defense: 2, evade: 2, damage: 3 } as Record<string, number>)[ui.diceStep ?? ''] ?? 0
-      return diceStepLine(st, ui, { ko: '해병 총은 바퀴(중장갑)와 상성이 안 맞아서 이 단계는 건너뛰어요. 상성은 ⑨장에서 봐요.', en: "The Marines' rifle doesn't match the Armoured Roaches, so this step is skipped (Surge: later chapter)." })
+      return diceStepLine(st, ui, { ko: '해병 총은 바퀴(장갑)와 상성이 안 맞아서 이 단계는 건너뛰어요. 상성은 ‘상성’ 장에서 봐요.', en: "The Marines' rifle doesn't match the Armoured Roaches, so this step is skipped (Surge: later chapter)." })
     }
     if (ui.mode === 'shoot') return { stage: 0, ko: '', en: '', do: { ko: '바퀴를 누르세요.', en: 'Tap the Roaches.' }, ref: '8.7.3' }
     if (ui.selected) return { stage: 0, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
@@ -410,7 +410,7 @@ export const DICE_LESSON: Lesson = {
 export const CHARGE_LESSON: Lesson = {
   id: 'charge',
   no: 0,
-  part: 2,
+  part: 3,
   title: { ko: '돌격과 충격', en: 'Charge and Impact' },
   summary: { ko: '이번엔 저그예요. 저글링으로 해병에게 돌격해요.', en: 'You play Zerg: charge the Marines with Zerglings.' },
   goals: [
@@ -461,7 +461,7 @@ const contact = (g: Game) => placed(g, [rows(5.6, 7.2, 6, 1.3, 6), rows(5, 5.9, 
 export const MELEE_LESSON: Lesson = {
   id: 'melee',
   no: 0,
-  part: 2,
+  part: 3,
   title: { ko: '근접 전투', en: 'Close combat' },
   summary: { ko: '붙어 있는 저글링과 근접 공격을 주고받아요.', en: 'Trade melee attacks with the Zerglings in contact.' },
   goals: [
@@ -503,7 +503,7 @@ export const MELEE_LESSON: Lesson = {
 export const EVADE_LESSON: Lesson = {
   id: 'evade',
   no: 0,
-  part: 2,
+  part: 3,
   title: { ko: '회피', en: 'Evading' },
   summary: { ko: '붙어 있는 저글링을 쏘면 저글링이 회피 굴림을 해요.', en: 'Shoot Zerglings in contact and they get to Evade.' },
   goals: [
@@ -543,7 +543,7 @@ export const EVADE_LESSON: Lesson = {
 export const SURGE_LESSON: Lesson = {
   id: 'surge',
   no: 0,
-  part: 2,
+  part: 3,
   title: { ko: '상성', en: 'Surge' },
   summary: { ko: '해병 총은 경장갑인 저글링에 잘 들어요.', en: "The Marines' rifle is strong against Light Zerglings." },
   goals: [

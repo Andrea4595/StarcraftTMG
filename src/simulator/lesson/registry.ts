@@ -3,10 +3,14 @@ import { CHARGE_LESSON, DEPLOY_LESSON, DICE_LESSON, EVADE_LESSON, MELEE_LESSON, 
 import { CONTROL_LESSON, VP_LESSON } from './controlLesson'
 import { BASICS_LESSON, type Lesson } from './lessons'
 import { STEALTH_LESSON } from './stealthLesson'
+import { FEEL_REACT, FEEL_SCORE, FEEL_SURGE } from './feelLessons'
 
-/** 튜토리얼 장 목록 (차례대로, 장 번호는 여기서 매긴다). 한 장에 개념 하나 */
+/** 튜토리얼 장 목록 (차례대로, 장 번호는 여기서 매긴다). 앞 네 장은 감 잡기 (같은 판 두 번), 그다음은 한 장에 개념 하나 */
 export const LESSONS: Lesson[] = [
   TURNS_LESSON,
+  FEEL_SURGE,
+  FEEL_SCORE,
+  FEEL_REACT,
   DEPLOY_LESSON,
   MOVE_LESSON,
   SHOOT_LESSON,
@@ -24,8 +28,9 @@ export const LESSONS: Lesson[] = [
 
 /** 장 고르기 창의 갈래 이름 */
 export const PARTS: Record<Lesson['part'], { ko: string; en: string }> = {
-  1: { ko: '기초', en: 'Basics' },
-  2: { ko: '공격과 주사위', en: 'Attacks and dice' },
-  3: { ko: '흐름과 점수', en: 'Flow and scoring' },
-  4: { ko: '심화', en: 'More rules' },
+  1: { ko: '감 잡기', en: 'Get the feel' },
+  2: { ko: '기초', en: 'Basics' },
+  3: { ko: '공격과 주사위', en: 'Attacks and dice' },
+  4: { ko: '흐름과 점수', en: 'Flow and scoring' },
+  5: { ko: '심화', en: 'More rules' },
 }

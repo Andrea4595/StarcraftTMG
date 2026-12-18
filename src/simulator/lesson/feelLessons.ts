@@ -1,0 +1,417 @@
+/**
+ * 감 잡기 장: 1장(번갈아 하기와 선공)처럼 같은 판을 두 번 하고, 선택 하나만 바꿔 결과가 뒤집히는 걸 본다.
+ * 주사위는 굴리지 않고 정해 둔 결과를 보여 준다 (Lesson.intercept·auto, 카드에 주사위 요약).
+ *
+ * 2 누구를 쏠까 (상성) · 3 무엇으로 이기나 (점령·승점) · 4 상대 차례에 끼어들기 (반응형 능력)
+ */
+import { addLog, alive, newGame, placeUnit, rollCharge, updateUnit, type Cmd, type Game, type Side, type Unit, type UnitSetup } from '../../engine'
+import { done, kill } from './conceptLessons'
+import { card, placed, rows, smallConfig, type CoachLine, type DiceSummary, type Lesson, type LessonAuto } from './lessons'
+
+const ME: Side = 'A'
+const AGAIN = 'tut:again'
+const unitOf = (g: Game, side: Side, id: string) => g.units.find((u) => u.side === side && u.card.id === id)!
+const again = (g: Game) => g.units.some((u) => (u.flags ?? []).includes(AGAIN))
+const hasFlag = (u: Unit | undefined, f: string) => !!u && (u.flags ?? []).includes(f)
+const flag = (g: Game, uid: string, f: string): Game => updateUnit(g, uid, { flags: [...(g.units.find((u) => u.uid === uid)!.flags ?? []), f] })
+/** 같은 판으로 처음부터 (2회차 표시를 붙여서) */
+function restart(l: { config: () => Lesson['config']; units: UnitSetup[]; build: (g: Game) => Game }): Game {
+  const g = l.build(newGame(l.config(), l.units))
+  return flag(g, g.units[0].uid, AGAIN)
+}
+const shotAt = (g: Game, side: Side, id: string, target: string) => hasFlag(unitOf(g, side, id), `tut:shot:${target}`)
+const dice = (ko: string, en: string, d: Omit<DiceSummary, 'what'>): DiceSummary => ({ what: { ko, en }, ...d })
+/** 사격 명령을 정해 둔 결과로: 대상 모형 n기 제거(+ 남는 피해), 쏜 유닛은 활성화 끝, 차례는 넘긴다 */
+function shot(g: Game, cmd: Extract<Cmd, { t: 'attack' }>, removed: number, leftover: number, log: { ko: string; en: string }): Game {
+  const tgt = g.units.find((u) => u.uid === cmd.target)!
+  const me = g.units.find((u) => u.uid === cmd.unit)!
+  let x = kill(g, tgt.uid, removed)
+  if (leftover && alive(x.units.find((u) => u.uid === tgt.uid)!)) x = updateUnit(x, tgt.uid, { damage: leftover })
+  x = flag(addLog(x, ME, log.ko, log.en), me.uid, `tut:shot:${tgt.card.id}`)
+  // 번갈아 하기: 상대가 아직 패스하지 않았으면 상대 차례 (이 장들의 상대는 패스만 한다)
+  return done(x, ME, [me.card.id], x.passed.includes('B') ? ME : 'B')
+}
+
+/* ───────── 2. 누구를 쏠까 (상성) ───────── */
+
+const surgeUnits: UnitSetup[] = [
+  { side: 'A', card: card('terran', 'Marine'), models: 6 },
+  { side: 'A', card: card('terran', 'Marauder'), models: 2 },
+  { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
+  { side: 'B', card: card('zerg', 'Roach'), models: 2 },
+]
+const surgeBuild = (g: Game) =>
+  placed(g, [rows(6, 10.4, 6, 1.3, 3), rows(15, 10.3, 2, 2.2), rows(6.5, 3, 8, 1.3, 4, -1.3), rows(14.5, 3.2, 2, 2.2)], { phase: 'assault', round: 1 })
+
+/** 회차마다 맞는 짝: 1회차는 일부러 엇갈리게 (해병 → 바퀴, 불곰 → 저글링), 2회차는 상성대로 */
+const surgePair = (g: Game, shooter: string) => (again(g) ? (shooter === 'Marine' ? 'Zergling' : 'Roach') : shooter === 'Marine' ? 'Roach' : 'Zergling')
+const KO_NAME: Record<string, string> = { Marine: '해병', Marauder: '불곰', Zergling: '저글링', Roach: '바퀴' }
+/** 받침 따라 조사: 해병을·바퀴를, 해병이·바퀴가 */
+const batchim = (w: string) => (w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0
+const eul = (id: string) => KO_NAME[id] + (batchim(KO_NAME[id]) ? '을' : '를')
+const iga = (id: string) => KO_NAME[id] + (batchim(KO_NAME[id]) ? '이' : '가')
+
+const SURGE_RESULT: Record<string, { removed: number; leftover: number; dice: DiceSummary; ko: string; en: string }> = {
+  'Marine>Roach': {
+    removed: 0,
+    leftover: 3,
+    dice: dice('해병 사격 → 바퀴', 'Marines → Roaches', { n: 12, hit: 9, blocked: 6, dmg: 3 }),
+    ko: '바퀴는 방어(3+)가 단단해서 명중 대부분을 막았어요. 한 기도 못 쓰러뜨렸어요.',
+    en: 'Roaches have tough Armour (3+) and blocked most hits. None fell.',
+  },
+  'Marauder>Zergling': {
+    removed: 4,
+    leftover: 0,
+    dice: dice('불곰 사격 → 저글링', 'Marauders → Zerglings', { n: 6, hit: 5, blocked: 1, dmg: 4 }),
+    ko: '불곰은 주사위가 6개뿐이라 저글링 8기 가운데 4기만 쓰러뜨렸어요.',
+    en: 'The Marauders roll only 6 dice, so just 4 of 8 Zerglings fell.',
+  },
+  'Marine>Zergling': {
+    removed: 8,
+    leftover: 0,
+    dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 12, hit: 9, surge: 3, blocked: 1, dmg: 8 }),
+    ko: '해병 소총의 상성은 경장갑이에요. 저글링은 경장갑이라 명중 일부가 방어 없이 바로 피해가 됐어요. 저글링 8기가 모두 쓰러졌어요.',
+    en: 'The Marine rifle Surges against Light. Zerglings are Light, so some hits went straight to damage. All 8 Zerglings fell.',
+  },
+  'Marauder>Roach': {
+    removed: 1,
+    leftover: 1,
+    dice: dice('불곰 사격 → 바퀴', 'Marauders → Roaches', { n: 6, hit: 5, surge: 3, blocked: 0, dmg: 5 }),
+    ko: '불곰 유탄의 상성은 장갑이에요. 단단한 바퀴도 상성 명중은 막지 못해 1기가 쓰러졌어요.',
+    en: 'The Marauder grenades Surge against Armoured. Even Roaches cannot block Surge hits: one fell.',
+  },
+}
+
+function surgeAuto(g: Game): LessonAuto | null {
+  const both = ['Marine', 'Marauder'].every((id) => unitOf(g, ME, id).activated)
+  if (!both) return null
+  const twice = again(g)
+  if (!twice)
+    return {
+      line: {
+        stage: 1,
+        ko: '두 번 쏴서 저글링 4기만 쓰러뜨렸어요. 바퀴는 멀쩡하고 저글링도 반이 남아 곧 몰려와요. 이번엔 같은 판에서 쏠 상대를 바꿔 볼까요?',
+        en: 'Two volleys, only 4 Zerglings down. The Roaches are fine and half the Zerglings are coming. Same board again, swapping targets?',
+        ref: '8.7.4',
+      },
+      button: { ko: '다시 해볼까요?', en: 'Try again?' },
+      next: () => restart({ config: () => smallConfig(), units: surgeUnits, build: surgeBuild }),
+    }
+  return {
+    line: {
+      stage: 2,
+      ko: '같은 주사위 수로 저글링 8기와 바퀴 1기를 쓰러뜨렸어요. 무기마다 상성 유형(경장갑, 장갑 등)이 있어서, 맞는 상대를 쏘면 훨씬 세요. 쏘기 전에 무기의 상성 유형과 상대의 특성을 맞춰 보세요.',
+      en: 'Same dice, but 8 Zerglings and a Roach fell. Each weapon has a Surge type (Light, Armoured…); hitting the right target is far stronger. Match the weapon’s Surge type to the target’s tags.',
+      ref: '8.7.4',
+    },
+    button: { ko: '정리 보기', en: 'Wrap up' },
+    next: (x) => ({ ...x, phase: 'control' }),
+  }
+}
+
+export const FEEL_SURGE: Lesson = {
+  id: 'feelSurge',
+  no: 0,
+  part: 1,
+  title: { ko: '누구를 쏠까', en: 'Who to shoot' },
+  summary: { ko: '같은 사격도 상대에 따라 결과가 크게 달라요. 같은 판을 두 번 쏴 봐요.', en: 'The same shot does very different things to different targets. Shoot the same board twice.' },
+  goals: [
+    { ko: '무기마다 잘 잡는 상대(상성)가 있어요.', en: 'Each weapon has targets it is good against (Surge).' },
+    { ko: '1회차는 엇갈려 쏘고, 2회차는 맞는 상대를 쏴서 비교해요.', en: 'Round one mismatched, round two matched, then compare.' },
+    { ko: '이 장은 주사위 없이 결과를 정해 두고 보여 줘요.', en: 'This chapter shows fixed results without dice.' },
+  ],
+  rounds: 1,
+  seed: 111,
+  stages: [
+    { ko: '사격 결과는 상대마다 달라요', en: 'Results depend on the target' },
+    { ko: '엇갈린 짝', en: 'Mismatched' },
+    { ko: '상성이 맞는 짝', en: 'Matched (Surge)' },
+  ],
+  units: surgeUnits,
+  config: smallConfig(),
+  build: surgeBuild,
+  aiPasses: () => true,
+  over: (g) => again(g) && g.phase === 'control',
+  auto: surgeAuto,
+  intercept: (g, cmd) => {
+    if (cmd.t !== 'attack') return null
+    const me = g.units.find((u) => u.uid === cmd.unit)!
+    const tgt = g.units.find((u) => u.uid === cmd.target)!
+    const want = surgePair(g, me.card.id)
+    if (tgt.card.id !== want)
+      return { refuse: again(g) ? { ko: `이번엔 ${iga(me.card.id)} 상성이 맞는 ${eul(want)} 쏴 봐요`, en: `This time shoot the ${want} (Surge match)` } : { ko: `1회차는 ${iga(me.card.id)} ${eul(want)} 쏴 봐요 (2회차와 비교해요)`, en: `Round one: shoot the ${want} (to compare later)` } }
+    const r = SURGE_RESULT[`${me.card.id}>${tgt.card.id}`]
+    return { game: shot(g, cmd, r.removed, r.leftover, { ko: `${KO_NAME[me.card.id]} 사격 → ${KO_NAME[tgt.card.id]} ${r.removed}기 쓰러짐`, en: `${me.card.name.en} shoot: ${r.removed} ${tgt.card.name.en} down` }) }
+  },
+  coach: (g, ui) => {
+    const twice = again(g)
+    const stage = twice ? 2 : 1
+    const last = (['Marine', 'Marauder'] as const).find((id) => unitOf(g, ME, id).activated && !['Marine', 'Marauder'].every((x) => unitOf(g, ME, x).activated))
+    const lastLine = (): CoachLine | null => {
+      if (!last) return null
+      const target = surgePair(g, last)
+      const r = SURGE_RESULT[`${last}>${target}`]
+      const next = last === 'Marine' ? 'Marauder' : 'Marine'
+      return { stage, ko: r.ko, en: r.en, dice: r.dice, do: { ko: `이제 ${eul(next)} 골라 ${eul(surgePair(g, next))} 쏘세요.`, en: `Now pick the ${next}s and shoot the ${surgePair(g, next)}.` }, ref: '8.7.4' }
+    }
+    if (ui.mode === 'shoot') {
+      const id = ui.selected?.card.id ?? 'Marine'
+      return { stage, ko: '', en: '', do: { ko: `${eul(surgePair(g, id))} 누르세요.`, en: `Tap the ${surgePair(g, id)}.` }, ref: '8.7.3' }
+    }
+    if (ui.selected) return { stage, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
+    const l = lastLine()
+    if (l) return l
+    if (twice)
+      return {
+        stage: 2,
+        ko: '같은 판이에요. 이번엔 맞는 상대를 쏴요. 해병 소총은 경장갑(저글링), 불곰 유탄은 장갑(바퀴)에 상성이 있어요. 상성이 맞으면 명중 일부가 방어 없이 바로 피해가 돼요.',
+        en: 'Same board. This time match targets: Marine rifles Surge vs Light (Zerglings), Marauder grenades vs Armoured (Roaches). Matching Surge sends some hits straight to damage.',
+        do: { ko: '해병이나 불곰을 고르세요.', en: 'Pick the Marines or the Marauders.' },
+        ref: '8.7.4',
+      }
+    return {
+      stage: 0,
+      ko: '테란이 먼저 쏠 차례예요. 적은 저글링 8기(가볍고 방어 6+)와 바퀴 2기(단단하고 방어 3+)예요. 1회차는 일부러 엇갈려 쏴요: 해병은 바퀴, 불곰은 저글링.',
+      en: 'Terran shoots first. Enemies: 8 Zerglings (Light, Armour 6+) and 2 Roaches (Armoured, Armour 3+). Round one mismatches on purpose: Marines at Roaches, Marauders at Zerglings.',
+      do: { ko: '해병이나 불곰을 고르세요.', en: 'Pick the Marines or the Marauders.' },
+      ref: '8.7.3',
+    }
+  },
+  block: (_g, _me, _sel, act) => (act === 'shoot' ? null : { ko: '이 장에서는 사격만 해 봐요', en: 'Only shoot in this chapter' }),
+  recap: [
+    { ko: '무기마다 상성 유형이 있어요 (해병: 경장갑, 불곰: 장갑).', en: 'Each weapon has a Surge type (Marine: Light, Marauder: Armoured).', ref: '8.7.4' },
+    { ko: '상성이 맞으면 명중 일부가 방어 굴림 없이 바로 피해가 돼요.', en: 'With a Surge match, some hits skip Armour and go straight to damage.', ref: '8.7.4' },
+    { ko: '방어가 단단한 적은 상성 무기로, 많고 가벼운 적은 주사위 많은 무기로 쏘세요.', en: 'Use Surge weapons on tough targets and high-volume weapons on swarms.', ref: '8.7.4' },
+  ],
+}
+
+/* ───────── 3. 무엇으로 이기나 (점령·승점) ───────── */
+
+const scoreUnits: UnitSetup[] = [
+  { side: 'A', card: card('terran', 'Marine'), models: 6 },
+  { side: 'B', card: card('zerg', 'Zergling'), models: 7 },
+  { side: 'B', card: card('zerg', 'Roach'), models: 2 },
+]
+/** 2라운드 공세: 마커 5(가운데)는 저그 것. 해병 6(인구수 1)·저글링 7(인구수 1)이 마커 근처에서 맞서고, 바퀴는 왼쪽 멀리 */
+const scoreBuild = (g: Game) => ({
+  ...placed(g, [rows(10.7, 9.6, 6, 1.3, 3), rows(10.1, 3.6, 7, 1.3, 4, -1.3), rows(2.5, 4.2, 2, 2.2)], { phase: 'assault', round: 2 }),
+  markerControl: { ...g.markerControl, 5: 'B' as Side },
+})
+
+const SCORE_SHOT: Record<string, { removed: number; leftover: number; dice: DiceSummary; ko: string; en: string }> = {
+  Roach: {
+    removed: 1,
+    leftover: 1,
+    dice: dice('해병 사격 → 바퀴', 'Marines → Roaches', { n: 12, hit: 9, blocked: 4, dmg: 5 }),
+    ko: '바퀴 1기가 쓰러졌어요. 바퀴 인구수가 1 → 0으로 떨어져, 쓰러뜨린 인구수 1이에요.',
+    en: 'One Roach fell: Roach supply drops 1 → 0, so you destroyed 1 supply.',
+  },
+  Zergling: {
+    removed: 7,
+    leftover: 0,
+    dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 12, hit: 9, surge: 3, blocked: 1, dmg: 8 }),
+    ko: '마커 곁 저글링 7기가 모두 쓰러졌어요. 쓰러뜨린 인구수 1, 그리고 마커 근처에는 이제 해병만 남았어요.',
+    en: 'All 7 Zerglings by the marker fell: 1 supply destroyed, and only the Marines are left near the marker.',
+  },
+}
+
+function scoreAuto(g: Game): LessonAuto | null {
+  const M = unitOf(g, ME, 'Marine')
+  if (!M.activated) return null
+  const twice = again(g)
+  const scored = hasFlag(M, 'tut:scored')
+  const target = shotAt(g, ME, 'Marine', 'Roach') ? 'Roach' : 'Zergling'
+  if (!scored) {
+    const r = SCORE_SHOT[target]
+    return {
+      line: { stage: twice ? 2 : 1, ko: `${r.ko} 이제 라운드 끝 득점을 볼까요?`, en: `${r.en} Now the end-of-round scoring.`, dice: r.dice, ref: '8.9' },
+      button: { ko: '득점 보기', en: 'See scoring' },
+      next: (x) => {
+        const terranMarker = target === 'Zergling'
+        const vp = terranMarker ? { A: x.vp.A + 4, B: x.vp.B } : { A: x.vp.A + 1, B: x.vp.B + 1 }
+        const y = { ...x, vp, markerControl: { ...x.markerControl, 5: (terranMarker ? 'A' : 'B') as Side } }
+        return flag(addLog(y, null, `2라운드 승점 +${vp.A - x.vp.A} : +${vp.B - x.vp.B}`, `Round 2 VP +${vp.A - x.vp.A} : +${vp.B - x.vp.B}`), M.uid, 'tut:scored')
+      },
+    }
+  }
+  if (!twice)
+    return {
+      line: {
+        stage: 1,
+        ko: '마커 근처 인구수가 해병 1 : 저글링 1로 같아서, 원래 주인인 저그가 마커를 지켰어요. 테란은 바퀴를 잡아 1점(쓰러뜨린 인구수 1), 저그는 마커 점령 1점. 1 : 1이에요. 이번엔 마커 곁 저글링을 쏴 볼까요?',
+        en: 'Supply near the marker is tied 1 : 1, so Zerg keeps it. Terran scores 1 for the Roach, Zerg scores 1 for the marker: 1 : 1. Try shooting the Zerglings by the marker?',
+        ref: '8.9.1',
+      },
+      button: { ko: '다시 해볼까요?', en: 'Try again?' },
+      next: () => restart({ config: () => smallConfig(), units: scoreUnits, build: scoreBuild }),
+    }
+  return {
+    line: {
+      stage: 2,
+      ko: '마커 근처에 저그 인구수가 없어 테란이 마커를 빼앗았어요. 최전선 임무는 이번 라운드에 빼앗은 마커가 3점이라, 쓰러뜨린 인구수 1점까지 4 : 0이에요. 적을 많이 잡는 것보다 임무 카드가 주는 점수를 노리는 게 이기는 길이에요.',
+      en: 'No Zerg supply near the marker, so Terran takes it. In Frontlines a marker taken this round is worth 3, plus 1 for destroyed supply: 4 : 0. Chasing the mission card beats chasing kills.',
+      ref: '8.9.2',
+    },
+    button: { ko: '정리 보기', en: 'Wrap up' },
+    next: (x) => ({ ...x, phase: 'control' }),
+  }
+}
+
+export const FEEL_SCORE: Lesson = {
+  id: 'feelScore',
+  no: 0,
+  part: 1,
+  title: { ko: '무엇으로 이기나', en: 'How you win' },
+  summary: { ko: '적을 잡는 것보다 임무 카드의 점수가 승패를 가려요. 같은 판을 두 번 쏴 봐요.', en: 'Mission points, not kills, decide games. Shoot the same board twice.' },
+  goals: [
+    { ko: '승점은 임무 카드대로 받아요 (최전선: 마커 점령, 쓰러뜨린 인구수).', en: 'VP come from the mission card (Frontlines: markers, destroyed supply).' },
+    { ko: '마커는 근처(3″)에 인구수가 더 많은 쪽이 점령해요.', en: 'Whoever has more supply within 3″ controls a marker.' },
+    { ko: '이 장은 주사위 없이 결과를 정해 두고 보여 줘요.', en: 'This chapter shows fixed results without dice.' },
+  ],
+  rounds: 2,
+  seed: 112,
+  stages: [
+    { ko: '마커와 인구수', en: 'Markers and supply' },
+    { ko: '적을 잡아서 얻는 점수', en: 'Points for kills' },
+    { ko: '마커를 빼앗아 얻는 점수', en: 'Points for markers' },
+  ],
+  units: scoreUnits,
+  config: smallConfig(),
+  build: scoreBuild,
+  aiPasses: () => true,
+  over: (g) => again(g) && g.phase === 'control',
+  auto: scoreAuto,
+  intercept: (g, cmd) => {
+    if (cmd.t !== 'attack') return null
+    const tgt = g.units.find((u) => u.uid === cmd.target)!
+    const want = again(g) ? 'Zergling' : 'Roach'
+    if (tgt.card.id !== want) return { refuse: again(g) ? { ko: '이번엔 마커 곁 저글링을 쏴 봐요', en: 'This time shoot the Zerglings by the marker' } : { ko: '1회차는 멀리 있는 바퀴를 쏴 봐요 (2회차와 비교해요)', en: 'Round one: shoot the far Roaches (to compare later)' } }
+    const r = SCORE_SHOT[want]
+    return { game: shot(g, cmd, r.removed, r.leftover, { ko: `해병 사격 → ${KO_NAME[want]} ${r.removed}기 쓰러짐`, en: `Marines shoot: ${r.removed} ${tgt.card.name.en} down` }) }
+  },
+  coach: (g, ui) => {
+    const twice = again(g)
+    if (ui.mode === 'shoot') return { stage: twice ? 2 : 1, ko: '', en: '', do: { ko: twice ? '마커 곁 저글링을 누르세요.' : '왼쪽 멀리 있는 바퀴를 누르세요.', en: twice ? 'Tap the Zerglings by the marker.' : 'Tap the far-left Roaches.' }, ref: '8.7.3' }
+    if (ui.selected) return { stage: twice ? 2 : 1, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
+    if (twice)
+      return {
+        stage: 2,
+        ko: '같은 판이에요. 이번엔 마커 곁 저글링을 쏴요. 저글링이 6기 이하로 줄면 인구수가 0이 돼서, 마커 근처 인구수는 테란이 더 많아져요.',
+        en: 'Same board. Shoot the Zerglings by the marker this time. At 6 or fewer their supply drops to 0, so Terran has more supply near the marker.',
+        do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' },
+        ref: '8.9.1',
+      }
+    return {
+      stage: 0,
+      ko: '2라운드예요. 마커 5는 지금 저그 것이에요. 라운드가 끝날 때 마커 근처(3″) 인구수가 많은 쪽이 점령하고, 같으면 원래 주인이 지켜요. 지금은 해병 1 : 저글링 1이에요. 1회차는 멀리 있는 바퀴를 쏴 봐요.',
+      en: 'Round 2. Marker 5 is Zerg’s. At round end, more supply within 3″ controls it; on a tie the owner keeps it. Now Marines 1 : Zerglings 1. Round one: shoot the far Roaches.',
+      do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' },
+      ref: '8.9.1',
+    }
+  },
+  block: (_g, _me, _sel, act) => (act === 'shoot' ? null : { ko: '이 장에서는 사격만 해 봐요', en: 'Only shoot in this chapter' }),
+  recap: [
+    { ko: '승점은 임무 카드대로 받아요. 적을 많이 잡는다고 이기는 게 아니에요.', en: 'VP follow the mission card; kills alone do not win.', ref: '8.9.2' },
+    { ko: '마커는 근처(3″) 인구수가 더 많은 쪽이 점령하고, 같으면 원래 주인이 지켜요.', en: 'More supply within 3″ controls a marker; ties stay with the owner.', ref: '8.9.1' },
+    { ko: '모형 수가 줄어 인구수 단계가 떨어지면, 그만큼 쓰러뜨린 인구수로 쳐요.', en: 'Dropping a squad tier counts as destroyed supply.', ref: '8.9.2' },
+  ],
+}
+
+/* ───────── 4. 상대 차례에 끼어들기 (반응형 능력) ───────── */
+
+const reactUnits: UnitSetup[] = [
+  { side: 'A', card: card('terran', 'Marine'), models: 6 },
+  { side: 'A', card: card('terran', 'Marauder'), models: 2 },
+  { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
+]
+/** 공세 단계, 저그 먼저. 저글링과 해병 사이는 7″쯤: 속도 4 + 주사위 4면 닿고, 충격탄(속도 −2)이면 못 닿는다 */
+const reactBuild = (g: Game) => ({
+  ...placed(g, [rows(6.5, 11.3, 6, 1.3, 6), rows(15.5, 10.6, 2, 2.2), rows(7.6, 0.8, 8, 1.3, 4, 1.3)], { phase: 'assault', round: 1 }),
+  turn: 'B' as Side,
+  firstPlayer: 'B' as Side,
+})
+
+function reactAuto(g: Game): LessonAuto | null {
+  const L = unitOf(g, 'B', 'Zergling')
+  const M = unitOf(g, ME, 'Marine')
+  const twice = again(g)
+  if (!L.activated)
+    return {
+      line: {
+        stage: twice ? 2 : 0,
+        ko: twice
+          ? '같은 판이에요. 저글링이 다시 돌격을 선언했어요. 이번엔 충격탄을 써요: 돌격하는 저글링이 속도(2) 약화를 얻어요.'
+          : '저그 차례: 저글링이 해병에게 돌격을 선언했어요. 바로 이 순간, 8″ 안의 아군이 돌격 대상이 되면 불곰은 반응형 능력 충격탄(비용 1)을 쓸 수 있어요. 1회차는 그냥 넘겨 볼게요.',
+        en: twice
+          ? 'Same board. The Zerglings declare a charge again. This time fire Concussive Shells: the charging Zerglings get Speed (2) weakened.'
+          : 'Zerg turn: the Zerglings declare a charge on the Marines. Right now, with a friendly unit within 8″ being charged, the Marauders may use the Reaction Concussive Shells (cost 1). Round one: let it pass.',
+        ref: '2.7.3',
+      },
+      button: twice ? { ko: '충격탄 쓰기', en: 'Use Concussive Shells' } : { ko: '쓰지 않고 넘기기', en: 'Let it pass' },
+      next: (x) => {
+        if (twice) {
+          const y = addLog(addLog(x, ME, '불곰 · 충격탄: 저글링 속도(2) 약화', 'Marauders · Concussive Shells: Zerglings Speed (2) weakened'), 'B', '저글링 → 해병 돌격 실패 (2 + 4 = 6″, 약 7″ 필요)', 'Zerglings fail to charge (2 + 4 = 6″, about 7″ needed)')
+          return done(y, 'B', ['Zergling'], ME)
+        }
+        const r = rollCharge(x, L.uid, M.uid, () => 0.55)
+        let y = r.models ? placeUnit(x, L.uid, r.models) : x
+        y = addLog(y, 'B', '저글링 → 해병 돌격 성공 (4 + 4 = 8″)', 'Zerglings charge the Marines (4 + 4 = 8″)')
+        y = addLog(kill(y, M.uid, 2), 'B', '파괴적인 돌진: 해병 2기 쓰러짐', 'Devastating Charge: 2 Marines down')
+        return done(y, 'B', ['Zergling'], ME)
+      },
+    }
+  if (!twice)
+    return {
+      line: {
+        stage: 1,
+        ko: '돌격 거리는 속도 4 + 주사위 4 = 8″라, 약 7″ 떨어진 해병에게 닿았어요. 파괴적인 돌진으로 해병 2기가 쓰러졌고, 전투 단계에서 저글링에게 더 밀릴 거예요. 이번엔 충격탄을 써 볼까요?',
+        en: 'Charge distance 4 + 4 = 8″ reached the Marines about 7″ away. Devastating Charge took down 2, and Combat will be rough. Try Concussive Shells?',
+        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 3, blocked: 1, dmg: 2 }),
+        ref: '8.7.7',
+      },
+      button: { ko: '다시 해볼까요?', en: 'Try again?' },
+      next: () => restart({ config: () => smallConfig(), units: reactUnits, build: reactBuild }),
+    }
+  return {
+    line: {
+      stage: 2,
+      ko: '속도가 2로 줄어 같은 주사위 4에도 돌격 거리는 2 + 4 = 6″, 해병까지 약 7″라 돌격이 실패했어요. 이제 테란이 저글링을 쏠 차례예요. 반응형 능력은 상대 차례의 정해진 순간에만 쓸 수 있어 실제 게임에서는 놓치기 쉬워요. 시뮬레이터는 쓸 수 있는 순간마다 물어보니, 어느 순간에 어떤 능력을 쓸 수 있는지 여기서 익혀 두세요.',
+      en: 'With Speed 2 the same roll of 4 gives 2 + 4 = 6″, short of the ~7″ needed: it fails, and now Terran gets to shoot. Reactions only work at set moments on the opponent’s turn, so they are easy to miss in real games. The simulator asks you every time one is usable, so learn here which abilities fit which moments.',
+      ref: '2.7.3',
+    },
+    button: { ko: '정리 보기', en: 'Wrap up' },
+    next: (x) => ({ ...x, phase: 'control' }),
+  }
+}
+
+export const FEEL_REACT: Lesson = {
+  id: 'feelReact',
+  no: 0,
+  part: 1,
+  title: { ko: '상대 차례에 끼어들기', en: 'Interrupting the opponent' },
+  summary: { ko: '반응형 능력은 상대 차례에도 정해진 순간에 써요. 같은 돌격을 두 번 받아 봐요.', en: 'Reactions fire at set moments, even on the opponent’s turn. Take the same charge twice.' },
+  goals: [
+    { ko: '반응형 능력은 상대 차례라도 정해진 순간(돌격 선언 등)에 끼어들어 써요.', en: 'Reactions interrupt at set moments (a charge declaration…), even on the opponent’s turn.' },
+    { ko: '1회차는 넘기고, 2회차는 충격탄을 써서 결과를 비교해요.', en: 'Let it pass once, then use Concussive Shells, and compare.' },
+    { ko: '이 장은 주사위 없이 결과를 정해 두고 보여 줘요.', en: 'This chapter shows fixed results without dice.' },
+  ],
+  rounds: 1,
+  seed: 113,
+  stages: [
+    { ko: '반응형 능력을 쓸 수 있는 순간', en: 'When a Reaction is usable' },
+    { ko: '넘겼을 때', en: 'Letting it pass' },
+    { ko: '끼어들었을 때', en: 'Interrupting' },
+  ],
+  units: reactUnits,
+  config: smallConfig(),
+  build: reactBuild,
+  over: (g) => again(g) && g.phase === 'control',
+  auto: reactAuto,
+  coach: () => ({ stage: 0, ko: '', en: '' }),
+  block: () => ({ ko: '버튼을 눌러 장면을 넘겨 보세요', en: 'Use the button to go on' }),
+  recap: [
+    { ko: '반응형 능력은 카드에 적힌 순간(돌격 선언, 공격 대상 지정 등)에만, 상대 차례에도 써요.', en: 'Reactions fire only at their trigger (charge declared, targeted…), even on the opponent’s turn.', ref: '2.7.3' },
+    { ko: '충격탄: 8″ 안의 아군에게 적이 돌격을 선언하면, 그 적에게 속도(2) 약화.', en: 'Concussive Shells: when an enemy declares a charge on a friendly unit within 8″, it gets Speed (2) weakened.', ref: '2.7.3' },
+    { ko: '실제 게임에서 놓치기 쉬우니, 시뮬레이터가 물어볼 때마다 어떤 능력을 쓸 수 있는지 익혀 두세요.', en: 'They are easy to miss in real games; learn them as the simulator prompts you.', ref: '2.7.3' },
+  ],
+}

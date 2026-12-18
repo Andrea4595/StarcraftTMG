@@ -12,6 +12,9 @@ import type { TacticalCard, UnitCard } from '../../types'
 
 export type LessonId =
   | 'turns'
+  | 'feelSurge'
+  | 'feelScore'
+  | 'feelReact'
   | 'deploy'
   | 'move'
   | 'shoot'
@@ -32,7 +35,7 @@ export interface Lesson {
   /** 몇 장 (registry가 차례대로 매긴다) */
   no: number
   /** 장 고르기 창에서 묶는 갈래: 1 기초, 2 공격과 주사위, 3 흐름과 점수, 4 심화 */
-  part: 1 | 2 | 3 | 4
+  part: 1 | 2 | 3 | 4 | 5
   title: { ko: string; en: string }
   summary: { ko: string; en: string }
   /** 이 라운드까지 하고 끝낸다 */
@@ -69,6 +72,8 @@ export interface Lesson {
   aiCmds?: (g: Game) => Cmd[] | null
   /** 주사위 없이 결과만 보여 주는 정해진 장면: 이게 있으면 고르기 창 대신 코치 상자의 버튼 하나로 넘어간다 */
   auto?: (g: Game) => LessonAuto | null
+  /** 사람의 명령을 가로채 주사위 없이 정해 둔 결과로 바꾼다 (game). refuse면 그 명령은 받지 않고 까닭을 보여 준다. null이면 보통대로 */
+  intercept?: (g: Game, cmd: Cmd) => { game: Game } | { refuse: { ko: string; en: string } } | null
 }
 
 /** 정해진 장면 한 칸 */
@@ -171,6 +176,8 @@ export interface DiceSummary {
   what: { ko: string; en: string }
   n: number
   hit: number
+  /** 상성이 맞아 방어 없이 바로 피해가 된 명중 */
+  surge?: number
   blocked: number
   evaded?: number
   dmg: number
@@ -212,7 +219,7 @@ export function diceLine(stage: number, ui: LessonUi): CoachLine {
     case 'hit':
       return { stage, ko: `${kind.ko}: 명중 수치${r ? `(${r.hitTarget}+)` : ''} 이상이 나온 주사위만 맞아요.`, en: `${kind.en}: dice at or above the Hit value${r ? ` (${r.hitTarget}+)` : ''} hit.`, do: next, ref: '8.7.4' }
     case 'surge':
-      return { stage, ko: '상성: 무기와 대상이 맞으면 일부 명중이 방어를 건너뛰어요. 자세한 건 2장에서 봐요.', en: 'Surge: when weapon and target match, some hits skip armour. Chapter 2 covers it.', do: next, ref: '8.7.4' }
+      return { stage, ko: '상성: 무기와 대상이 맞으면 일부 명중이 방어를 건너뛰어요. 자세한 건 ‘누구를 쏠까’와 ‘상성’ 장에서 봐요.', en: 'Surge: when weapon and target match, some hits skip armour. See the “Who to shoot” and “Surge” chapters.', do: next, ref: '8.7.4' }
     case 'defense':
       return { stage, ko: `방어: 맞는 쪽이 굴려서 방어 수치${r?.armTarget ? `(${r.armTarget}+)` : ''} 이상이면 그 명중을 막아요.`, en: `Armour: the target rolls; at or above Armour${r?.armTarget ? ` (${r.armTarget}+)` : ''} blocks a hit.`, do: next, ref: '8.7.4' }
     case 'evade':
@@ -286,7 +293,7 @@ export function coachBasics(g: Game, ui: LessonUi): CoachLine {
   if (g.phase === 'control')
     return { stage: 5, ko: '라운드 끝: 마커 가까이(3″) 더 많이 있는 쪽이 마커를 점령해요.', en: 'Round end: whoever has more near a marker (3″) Controls it.', do: { ko: '아래 버튼을 누르세요.', en: 'Press the button below.' }, ref: '8.9.1' }
   if (g.phase === 'vp')
-    return { stage: 5, ko: '승점은 임무 카드대로 받아요. 1라운드는 쓰러뜨린 적만큼만 받아요. (3장에서 자세히)', en: 'VP follow the mission card. In round 1 you score only for enemies destroyed (chapter 3).', do: { ko: '아래 버튼을 누르세요.', en: 'Press the button below.' }, ref: '8.9.2' }
+    return { stage: 5, ko: '승점은 임무 카드대로 받아요. 1라운드는 쓰러뜨린 적만큼만 받아요. (‘승점’ 장에서 자세히)', en: 'VP follow the mission card. In round 1 you score only for enemies destroyed (chapter 3).', do: { ko: '아래 버튼을 누르세요.', en: 'Press the button below.' }, ref: '8.9.2' }
   return { stage: 5, ko: '', en: '' }
 }
 
@@ -302,7 +309,7 @@ export function blockBasics(g: Game, me: Side, sel: Unit | null, act: LessonActi
   const left = eligibleUnits(g, me)
   if (g.phase === 'movement') {
     const waiting = left.filter((u) => !u.onField)
-    if ((act === 'hold' || act === 'pass') && waiting.length) return { ko: '1장에서는 먼저 모든 유닛을 전개해 봐요', en: 'Deploy every unit first in this chapter' }
+    if ((act === 'hold' || act === 'pass') && waiting.length) return { ko: '이 장에서는 먼저 모든 유닛을 전개해 봐요', en: 'Deploy every unit first in this chapter' }
     return null
   }
   if (g.phase === 'assault') {
@@ -318,7 +325,7 @@ export function blockBasics(g: Game, me: Side, sel: Unit | null, act: LessonActi
 export const BASICS_LESSON: Lesson = {
   id: 'basics',
   no: 0,
-  part: 3,
+  part: 4,
   phaseNotes: true,
   title: { ko: '한 라운드 흐름', en: 'One round' },
   summary: {
