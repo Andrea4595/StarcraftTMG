@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { josa } from '../korean'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
+import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
@@ -100,16 +100,19 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
   }
 }
 
-/** 은신 탐지 표지 (6″) */
+/** 은신 탐지 표지 (6″): 전장 아무 곳에. 사람은 자리를 직접 고른다 */
 function scanner(): ActiveHandler {
   return (g, u) => {
+    const put = (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'scan', side: u.side, x: p.x, y: p.y })
+    const pick = { token: { r: TOKEN_R, name: { ko: '진영 표시 마커', en: 'Faction Indicator' } }, awayFrom: -1, apply: put }
     const hidden = g.units.filter((e) => e.side !== u.side && e.onField && alive(e) && hasStatus(e, 'HIDDEN'))
-    if (!hidden.length) return []
     const e = hidden.sort((p, q) => q.models.length - p.models.length)[0]
-    // 표지는 모형 베이스와 겹치지 않게, 그 유닛 옆 빈자리에 (6″ 안)
-    const p = spotNear(g, e.models[0], (q) => tokenDist(e, q) <= 6 + 1e-6, 6)
+    // 표지는 모형 베이스와 겹치지 않게, 그 유닛 옆 빈자리에 (6″ 안). 은신한 적이 없으면 판 가운데 (AI는 거의 안 쓴다)
+    const mid = { x: g.config.board.w / 2, y: g.config.board.h / 2 }
+    const p = e ? spotNear(g, e.models[0], (q) => tokenDist(e, q) <= 6 + 1e-6, 6) : spotNear(g, mid, () => true, 6)
     if (!p) return []
-    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 옆에 표지: 6″ 안의 적은 은신을 잃음`, en: `Indicator by ${e.card.name.en}: enemies within 6″ lose HIDDEN` }, weight: 1.2, apply: (g0: Game) => addToken(g0, { kind: 'scan', side: u.side, x: p.x, y: p.y }) }]
+    if (!e) return [{ summary: { ko: '전장 아무 곳에 표지: 6″ 안의 적은 은신을 잃음', en: 'Indicator anywhere: enemies within 6″ lose HIDDEN' }, weight: 0.03, apply: (g0: Game) => put(g0, p), pick }]
+    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 옆에 표지: 6″ 안의 적은 은신을 잃음`, en: `Indicator by ${e.card.name.en}: enemies within 6″ lose HIDDEN` }, weight: 1.2, apply: (g0: Game) => put(g0, p), pick }]
   }
 }
 /** 탐지 표지 6″ 안이면 은신을 잃는다 */
@@ -163,9 +166,34 @@ const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
   }
   return null
 }
+/** 점막 종양 자리 조건: 아군 진입 경계나 아군 점막 종양에서 6″ 안 (시야 필요 없음) */
+export function creepSpreadProblem(g: Game, side: Side, p: { x: number; y: number }) {
+  const ok =
+    entryEdges(g, side).some((s) => {
+      const q = nearestOnSeg(p, s)
+      return Math.hypot(q.x - p.x, q.y - p.y) - TOKEN_R <= 6 + 1e-6
+    }) || (g.tokens ?? []).some((t) => t.kind === 'creepTumor' && t.side === side && Math.hypot(t.x - p.x, t.y - p.y) - 2 * TOKEN_R <= 6 + 1e-6)
+  return ok ? null : { ko: '아군 진입 경계나 점막 종양에서 6″ 안이어야 해요.', en: 'Must be within 6″ of your Entry Edge or a friendly Creep Tumor.' }
+}
 const creepSpread: ActiveHandler = (g, u) => {
   const p = creepSpot(g, u)
-  return p ? [{ summary: { ko: '진입 경계나 점막 종양 6″ 안에 점막 종양 토큰', en: 'Creep Tumor within 6″ of your Entry Edge or a Creep Tumor' }, weight: 0.5, apply: (g0: Game) => addToken(g0, { kind: 'creepTumor', side: u.side, x: p.x, y: p.y }) }] : []
+  const put = (g0: Game, q: { x: number; y: number }) => addToken(g0, { kind: 'creepTumor', side: u.side, x: q.x, y: q.y })
+  return p
+    ? [
+        {
+          summary: { ko: '진입 경계나 점막 종양 6″ 안에 점막 종양 토큰', en: 'Creep Tumor within 6″ of your Entry Edge or a Creep Tumor' },
+          weight: 0.5,
+          apply: (g0: Game) => put(g0, p),
+          pick: {
+            token: { r: TOKEN_R, name: { ko: '점막 종양', en: 'Creep Tumor' } },
+            awayFrom: -1,
+            check: (g0: Game, q: { x: number; y: number }) => creepSpreadProblem(g0, u.side, q),
+            hint: { ko: '아군 진입 경계나 점막 종양에서 6″ 안', en: 'within 6″ of your Entry Edge or a Creep Tumor' },
+            apply: put,
+          },
+        },
+      ]
+    : []
 }
 
 const lowHp = (u: Unit) => u.damage > 0
