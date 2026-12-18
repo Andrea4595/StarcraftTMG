@@ -3314,7 +3314,7 @@ a.sim-settings-item:hover {
   .sim-setup {
     display: grid;
     grid-template-columns: minmax(300px, 1fr) minmax(520px, 1.5fr) minmax(300px, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
     align-items: start;
     max-width: 1760px;
   }
@@ -3323,11 +3323,11 @@ a.sim-settings-item:hover {
   }
   .sim-setup-side-B {
     grid-column: 1;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
   }
   .sim-setup-side-A {
     grid-column: 3;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
   }
   .sim-setup-game {
     grid-column: 2;
@@ -3336,6 +3336,11 @@ a.sim-settings-item:hover {
   .sim-setup > .sim-start {
     grid-column: 2;
     grid-row: 2;
+    align-self: start;
+  }
+  .sim-setup > .sim-invite {
+    grid-column: 2;
+    grid-row: 3;
     align-self: start;
   }
 }
@@ -3679,4 +3684,101 @@ button.sim-settings-item.sim-settings-link:hover {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+/* 친구와 대전 (멀티 플레이): 방 대기·참가 화면 */
+.sim-net {
+  max-width: 560px;
+  margin: 16px auto;
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sim-net h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.sim-net p {
+  margin: 0;
+  line-height: 1.5;
+}
+.sim-net-link {
+  display: flex;
+  gap: 6px;
+}
+.sim-net-link input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.sim-net-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.sim-net-card .sim-preview-map {
+  width: 120px;
+  flex: none;
+}
+.sim-net-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.sim-net-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.sim-net-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: sim-net-pulse 1.2s ease-in-out infinite;
+  flex: none;
+}
+@keyframes sim-net-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.sim-net-picked {
+  font-weight: 600;
+}
+.sim-net-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* 게임 중: 상대가 고르는 동안 (반응 등) 위쪽 띠 */
+.sim-net-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  color: var(--text-h);
+  pointer-events: none;
+}
+
+/* 친구와 대전 버튼: 게임 시작 아래 */
+.sim-invite {
+  padding: 10px !important;
 }

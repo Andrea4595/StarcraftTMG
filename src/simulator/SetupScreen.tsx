@@ -145,7 +145,7 @@ function rosterScale(rosters: SetupState['rosters']): EngagementScale | null {
   return caps.length ? scaleForMineralCap(Math.max(...caps)) : null
 }
 
-function withRoster(v: SetupState, s: Side, r: ImportedRoster): SetupState {
+export function withRoster(v: SetupState, s: Side, r: ImportedRoster): SetupState {
   const rosters = { ...v.rosters, [s]: r }
   const scale = rosterScale(rosters) ?? v.scale
   return { ...v, races: { ...v.races, [s]: r.raceId }, units: [...v.units.filter((u) => u.side !== s), ...r.units], rosters, scale }
@@ -197,7 +197,7 @@ export function sideColorVars(races: Record<Side, string>): CSSProperties {
 }
 
 /** 판 미리 보기: 실제 지도와 같은 테마 색·지형 모양, 플레이어 색 영향권, 친화도 색 마커 */
-function BoardPreview({ value }: { value: SetupState }) {
+export function BoardPreview({ value }: { value: SetupState }) {
   // 무작위 판은 아직 모르니 빈 판(?)만, 무작위 테마는 지형 없이 판·영향권·마커만 그린다
   if (value.presetId === RANDOM) {
     return (
@@ -258,7 +258,18 @@ export function quickSetup(v: SetupState, mine: 'terran' | 'zerg'): SetupState {
   return withRoster(withRoster(base, 'A', a), 'B', b)
 }
 
-export function SetupScreen({ value, onChange, onStart }: { value: SetupState; onChange: (v: SetupState) => void; onStart: (v?: SetupState) => void }) {
+export function SetupScreen({
+  value,
+  onChange,
+  onStart,
+  onInvite,
+}: {
+  value: SetupState
+  onChange: (v: SetupState) => void
+  onStart: (v?: SetupState) => void
+  /** 친구와 대전: 청색 로스터로 방을 만들고 링크를 보낸다 */
+  onInvite?: () => void
+}) {
   const t = useT()
   const localize = useLocalize()
   const [linkFor, setLinkFor] = useState<Side | null>(null)
@@ -504,6 +515,17 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
       <button type="button" className="btn sim-primary sim-start" disabled={!canStart} onClick={() => onStart()}>
         {t('게임 시작', 'Start game')}
       </button>
+      {onInvite && (
+        <button
+          type="button"
+          className="btn sim-invite"
+          disabled={!value.rosters?.A}
+          title={value.rosters?.A ? t('청색 로스터로 방을 만들고 친구에게 링크를 보내요', 'Make a room with the Blue roster and send a link') : t('청색 로스터를 먼저 고르세요', 'Pick the Blue roster first')}
+          onClick={onInvite}
+        >
+          {t('친구와 대전 (청색으로, 링크 보내기)', 'Play a friend (as Blue, send a link)')}
+        </button>
+      )}
     </div>
   )
 }
