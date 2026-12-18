@@ -169,7 +169,7 @@ import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 import { entryRoute } from './entryPath'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -1669,10 +1669,12 @@ export function SimulatorApp() {
   /** 판에 흰 테두리로 보일 대표 모형: 아직 안 놓았으면 누를(가리킨) 쪽 맨 앞 모형 */
   const shownLead = leadModel
 
+  /** 여러 개를 차례로 놓는 능력(부식성 담즙): 이미 고른 토큰을 놓은 판에서 다음 자리를 고른다 */
+  const pickG = mode?.kind === 'summon' && mode.partial ? mode.partial : g
   /** 템플릿을 놓을 자리 고르기 (역병): 마우스 자리에 템플릿 모양 */
   const pickTemplate = (() => {
     if (!hoverAt || !sel || mode?.kind !== 'summon' || !mode.pick.template || pending) return undefined
-    const at = snapPick(g, sel.side, mode.pick, hoverAt)
+    const at = snapPick(pickG, sel.side, mode.pick, hoverAt)
     return at ? [{ kind: 'BT' as const, x: at.x, y: at.y }] : undefined
   })()
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
@@ -1683,8 +1685,8 @@ export function SimulatorApp() {
       const base = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
       const ghost: Unit = { ...sel, card: card ?? sel.card, base, r: Math.max(base.a, base.b), models: [] }
       // 범위 밖·겹치는 자리를 가리키면 놓일 수 있는 가장 가까운 자리로 당겨서 보여 준다 (누르면 거기 놓인다)
-      const at = snapPick(g, sel.side, mode.pick, hoverAt)
-      const bad = at ? null : pickProblem(g, sel.side, mode.pick, hoverAt)
+      const at = snapPick(pickG, sel.side, mode.pick, hoverAt)
+      const bad = at ? null : pickProblem(pickG, sel.side, mode.pick, hoverAt)
       const p = at ?? hoverAt
       // 템플릿(역병): 놓일 자리는 템플릿 모양으로 보여 주고(pickTemplate), 고스트는 놓을 수 없을 때만
       if (mode.pick.template && at) return null
@@ -1810,17 +1812,22 @@ export function SimulatorApp() {
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'summon' && !pending) {
       // 범위 밖을 눌러도 범위 끝(또는 가장 가까운 빈자리)으로 당겨 놓는다
-      const at = snapPick(g, sel.side, mode.pick, { x, y })
+      const at = snapPick(pickG, sel.side, mode.pick, { x, y })
       if (!at) {
-        const bad = pickProblem(g, sel.side, mode.pick, { x, y })
+        const bad = pickProblem(pickG, sel.side, mode.pick, { x, y })
         return setPreview({ models: [], ok: false, reason: bad ? msg(bad) : t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
       }
       ;({ x, y } = at)
       setPreview(null)
+      // 다음에 놓을 것이 있으면 (모형마다 토큰 하나) 고른 자리를 모아 두고 계속 고른다
+      const pts = [...(mode.pts ?? []), { x, y }]
+      const partial = mode.pick.apply(pickG, { x, y })
+      const more = mode.pick.more?.(partial)
+      if (more) return setMode({ ...mode, pick: more, pts, partial })
       const ends = mode.ends
       const uid = sel.uid
       setMode(null)
-      void exec(g, { ...mode.cmd, pickAt: { x, y } }).then((next) => (ends ? finish(next, uid, true) : commit(next)))
+      void exec(g, { ...mode.cmd, ...(pts.length > 1 ? { pickAts: pts } : { pickAt: { x, y } }) }).then((next) => (ends ? finish(next, uid, true) : commit(next)))
       return
     }
     if (sel && mode?.kind === 'respawn' && !pending) {
@@ -2257,7 +2264,10 @@ export function SimulatorApp() {
           const near = mode.pick.near!
           const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
           const b = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
-          const units = near.units.map((uid) => g.units.find((x) => x.uid === uid)).filter((u): u is Unit => !!u?.onField)
+          const units = near.units
+            .map((uid) => g.units.find((x) => x.uid === uid))
+            .filter((u): u is Unit => !!u?.onField)
+            .map((u) => (near.models ? { ...u, models: u.models.filter((m) => near.models!.includes(m.id)) } : u))
           return units.length ? { kind: 'near' as const, units, pad: near.within + (near.wholly ? 0 : 2 * Math.max(b.a, b.b)), label: t(`${near.within}″ 안`, `within ${near.within}″`) } : null
         })()
       : sel && mode?.kind === 'deploy'
@@ -2332,10 +2342,10 @@ export function SimulatorApp() {
   // 기준점만 고르는 능력(염동력 밀치기): 마우스 자리로 옮긴 방벽을 판에 미리 보여 준다
   const freePreview = (() => {
     if (!hoverAt || !sel || mode?.kind !== 'summon' || !mode.pick.free || pending) return null
-    const at = snapPick(g, sel.side, mode.pick, hoverAt)
-    return at ? mode.pick.apply(g, at) : null
+    const at = snapPick(pickG, sel.side, mode.pick, hoverAt)
+    return at ? mode.pick.apply(pickG, at) : null
   })()
-  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : (freePreview ?? g)
+  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : (freePreview ?? pickG)
   const fixUnit = chargeFix ? getUnit(fixGame, chargeFix.q.unit) : null
   const boardPreview: BoardPreview | null = fixUnit
     ? chargeFix?.bad
@@ -2553,8 +2563,9 @@ export function SimulatorApp() {
       ]
     }
     if (g.phase === 'movement') {
+      // 개인 수송선으로 돌아온 유닛은 바로 전개만 한다 (다른 능력 없이)
       if (!sel.onField)
-        return withAbilities(deployRoutes(g, sel).map((r) =>
+        return (sel.flags?.includes('transport') ? (list: React.ReactNode[]) => list : withAbilities)(deployRoutes(g, sel).map((r) =>
           r.kind === 'edge'
             ? btn(t('전개', 'Deploy'), { kind: 'deploy', route: r })
             : r.kind === 'ambush'
@@ -2723,6 +2734,7 @@ export function SimulatorApp() {
         const pk = mode.pick
         const away = pk.awayFrom ?? 1
         const parts = [
+          pk.step ? t(`${pk.step.n}개 중 ${pk.step.i}번째`, `${pk.step.i} of ${pk.step.n}`) : '',
           pk.near ? t(`${pk.near.within}″ 안${pk.near.wholly ? '에 통째로' : ''}`, `${pk.near.wholly ? 'wholly ' : ''}within ${pk.near.within}″`) : '',
           pk.hint ? localize(pk.hint) : '',
           pk.los && !pk.hint ? t('시야 안', 'in Line of Sight') : '',

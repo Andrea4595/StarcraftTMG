@@ -349,7 +349,7 @@ export interface SummonPick {
   cardId?: string
   token?: { r: number; name: Rule }
   /** 이 유닛(들) 중 하나에서 within″ 안 (없으면 판 어디든) */
-  near?: { units: string[]; within: number; wholly?: boolean }
+  near?: { units: string[]; within: number; wholly?: boolean; /** 이 모형들에서만 잰다 (모형마다 토큰 하나: 부식성 담즙) */ models?: number[] }
   /** 적 모형에서 이보다 멀리 (기본 1″, 음수면 조건 없음) */
   awayFrom?: number
   /** 지면에만 (지붕 위 금지) */
@@ -365,6 +365,10 @@ export interface SummonPick {
   /** 안내문에 덧붙일 조건 설명 */
   hint?: Rule
   apply: (g: Game, p: { x: number; y: number }) => Game
+  /** 이것을 놓은 판에서 이어서 고를 다음 자리 (모형마다 토큰 하나). 없으면 끝 */
+  more?: (g: Game) => SummonPick | null
+  /** 여러 개 중 몇 번째인지 (안내용) */
+  step?: { i: number; n: number }
 }
 
 /** 유닛의 모형 하나라도 그 자리(반지름 r의 토큰)를 볼 수 있는지 (7.1) */
@@ -388,7 +392,7 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   if (pk.near) {
     const ok = pk.near.units.some((uid) => {
       const u = g.units.find((x) => x.uid === uid)
-      return u?.onField && u.models.some((n) => baseDist(n, u.base, m, b) + (pk.near!.wholly ? 2 * Math.max(b.a, b.b) : 0) <= pk.near!.within + 1e-6)
+      return u?.onField && u.models.some((n) => (!pk.near!.models || pk.near!.models.includes(n.id)) && baseDist(n, u.base, m, b) + (pk.near!.wholly ? 2 * Math.max(b.a, b.b) : 0) <= pk.near!.within + 1e-6)
     })
     if (!ok) return pk.near.wholly ? { ko: `${pk.near.within}″ 안에 통째로 놓아야 해요.`, en: `Must be set wholly within ${pk.near.within}″.` } : { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
   }
@@ -430,6 +434,7 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
       if (!u?.onField) continue
       const ur = Math.max(u.base.a, u.base.b)
       for (const n of u.models) {
+        if (pk.near.models && !pk.near.models.includes(n.id)) continue
         const d = Math.hypot(p.x - n.x, p.y - n.y)
         const reach = ur + r + pk.near.within - (pk.near.wholly ? 2 * r : 0) - 0.02
         const q = d <= reach ? p : { x: n.x + ((p.x - n.x) * reach) / d, y: n.y + ((p.y - n.y) * reach) / d }

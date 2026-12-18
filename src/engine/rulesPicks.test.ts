@@ -111,4 +111,23 @@ describe('토큰 자리 직접 고르기', () => {
     snapPick(g, 'A', { ...pk, apply: (g0) => (called++, g0) }, { x: 15, y: 12 })
     expect(called).toBe(0)
   })
+
+  it('부식성 담즙: 모형마다 토큰 하나를 그 모형 14″ 안에 차례로 놓는다', async () => {
+    let g = setup([{ side: 'A', card: ravager, models: 2 }, { side: 'B', card: marine, models: 1 }])
+    g = placeUnit(g, 'A-Ravager', getUnit(g, 'A-Ravager').models.map((m, i) => ({ ...m, x: 5 + i * 20, y: 25 })))
+    g = put(g, 'B-Marine', 15, 14)
+    const o = activeOptions(g, 'A-Ravager').find((x) => x.ability.id === 'Corrosive Bile')!
+    const pk = o.pick!
+    expect(pk.step).toEqual({ i: 1, n: 2 })
+    // 첫 토큰은 첫 모형(5, 25)에서 14″ 안: 둘째 모형 쪽 자리는 안 된다
+    expect(pickProblem(g, 'A', pk, { x: 6, y: 16 })).toBeNull()
+    expect(pickProblem(g, 'A', pk, { x: 24, y: 16 })).not.toBeNull()
+    const g1 = pk.apply(g, { x: 6, y: 16 })
+    const pk2 = pk.more!(g1)!
+    expect(pickProblem(g1, 'A', pk2, { x: 24, y: 16 })).toBeNull()
+    expect(pk2.more).toBeUndefined()
+    const { applyCommand, abilityCmd } = await import('./commands')
+    const x = await applyCommand({}, g, abilityCmd('A', o, { pickAts: [{ x: 6, y: 16 }, { x: 24, y: 16 }] }))
+    expect((x.tokens ?? []).filter((t) => t.kind === 'corrosiveBile').map((t) => [t.x, t.y])).toEqual([[6, 16], [24, 16]])
+  })
 })

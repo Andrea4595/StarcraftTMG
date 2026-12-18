@@ -739,26 +739,38 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         weight: markerNear(g, f, 6) ? 1.2 : 0.2,
         apply: (g0: Game) => addFlag(g0, f.uid, a.id),
       })),
-  'Corrosive Bile': (g, u) =>
-    enemies(g, u)
+  'Corrosive Bile': (g, u) => {
+    const aoe = hasAbility(u, 'Bloated Bile Ducts') ? 2 : 1
+    const token = (p: Pt) => (g0: Game) => addToken(g0, { kind: 'corrosiveBile', side: u.side, x: p.x, y: p.y, owner: u.uid, aoe, potent: hasAbility(u, 'Potent Bile') })
+    // 사람은 모형마다 토큰 하나를 그 모형 14″ 안에 직접 놓는다 (적과 겹치지 않게, 1″ 조건 없음)
+    const pickFor = (i: number): SummonPick => ({
+      token: { r: TOKEN_R, name: { ko: '부식성 담즙', en: 'Corrosive Bile' } },
+      near: { units: [u.uid], within: 14, models: [u.models[i].id] },
+      awayFrom: -1,
+      step: u.models.length > 1 ? { i: i + 1, n: u.models.length } : undefined,
+      apply: (g0, p) => token(p)(g0),
+      more: i + 1 < u.models.length ? () => pickFor(i + 1) : undefined,
+    })
+    return enemies(g, u)
       .filter((e) => u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 14)))
       .map((e) => ({
         target: e.uid,
+        pick: pickFor(0),
         summary: { ko: `${e.card.name.ko} 쪽에 부식성 담즙 토큰 ${u.models.length}개 (공세 단계 종료 시 명중 5(1))`, en: `${u.models.length} Corrosive Bile token(s) at ${e.card.name.en} (HITS 5 (1) at End of Assault)` },
         weight: (e.activated || hasStatus(e, 'SIEGE MODE') || isEngaged(g, e) ? 1.6 : 0.8) * Math.min(u.models.length, e.models.length) * 0.7,
         apply: (g0: Game) => {
           let g1 = g0
-          const aoe = hasAbility(u, 'Bloated Bile Ducts') ? 2 : 1
           const used = new Set<number>()
           for (const m of u.models) {
             const aim = [...e.models].filter((n) => !used.has(n.id)).sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y))[0] ?? e.models[0]
             used.add(aim.id)
             const spot = spotNear(g1, aim, (p) => baseDist(m, u.base, p, TB) <= 14 + 1e-6 && tokenDist(e, p) <= aoe, 4)
-            if (spot) g1 = addToken(g1, { kind: 'corrosiveBile', side: u.side, x: spot.x, y: spot.y, owner: u.uid, aoe, potent: hasAbility(u, 'Potent Bile') })
+            if (spot) g1 = token(spot)(g1)
           }
           return g1
         },
-      })),
+      }))
+  },
   'Deep Tunnel': (g, u) => {
     // 목표: 우리가 갖지 않은 가장 가까운 마커, 없으면 가장 가까운 적 쪽
     const lead = u.models[0]

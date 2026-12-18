@@ -350,7 +350,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Ground Weapons': weaponCard(ground, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
   'Weapons of the Firstborn': (g, u) =>
     ground(u) && hasWeapon(u, 'ranged') && enemies(g, u).some((e) => unitDist(u, e) <= 30) ? [{ summary: { ko: '첫 원거리 무기 사거리(4) 강화', en: 'First Ranged Weapon BUFF Range (4)' }, weight: 0.5, apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '첫 번째 자손의 무기', en: 'Weapons of the Firstborn' }, weapons: 'ranged', rng: 4, once: true }) }] : [],
-  'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: threatNear(g, u, 10) ? 0.3 : 0.05, apply: (g0: Game) => returnToReserves(g0, u.uid) }] : []),
+  'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: threatNear(g, u, 10) ? 0.3 : 0.05, apply: (g0: Game) => addFlag(returnToReserves(g0, u.uid), u.uid, 'transport') }] : []),
   "Anakh Su'n": (g, u) => (!hasStatus(u, 'HIDDEN') ? [{ summary: { ko: '다른 행동을 할 때까지 은신', en: 'HIDDEN until it performs another action' }, weight: threatNear(g, u, 14) ? 0.6 : 0.05, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh') }] : []),
   Phase: (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(3)', en: 'PLACE (3)' }, weight: 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 3 } }]),
   'Warp Conduit': dropPoint(),
