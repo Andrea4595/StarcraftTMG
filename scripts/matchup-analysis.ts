@@ -13,7 +13,7 @@
  *
  * 2) 보유 모형으로 상대를 이길 로스터 찾기
  *   ... --owned owned.json --race terran --opp <링크> [--mine <지금 내 로스터, 후보에 넣음>] --out /tmp/mu
- *   --owned: 앱 보유 모형 창 '링크로 내보내기' 링크(…#owned=…, 따옴표로 감싸기) 또는 owned.json
+ *   --owned: 앱 보유 모형 창 '텍스트로 내려받기' 파일(.txt) 또는 owned.json
  *   owned.json: 앱 보유 모형과 같은 형식 { "counts": { "Marine": 12, ... } } 또는 { "Marine": 12, ... } (모형 종류 = 영문 기본 유닛 id)
  *   --candidates N  무작위 후보 로스터 수 (기본 12, 보유 모형·편성 규칙·광물 한도 안)
  *   --screen N      후보 거르기 판 조합 수 (기본 2, 한 수 앞 보기 끔)
@@ -33,7 +33,7 @@ import { seededRng, shuffle } from '../src/autobattle/rng'
 import { runBattle, swapSides, type Matchup } from '../src/autobattle/runner'
 import { matchupReport, summarize, type MatchupGame } from '../src/autobattle/matchupReport'
 import { rosterModelShortages, type OwnedCounts } from '../src/roster/ownedModels'
-import { decodeOwnedCounts } from '../src/roster/ownedModelsShare'
+import { parseOwnedModelsText } from '../src/roster/ownedModelsText'
 import { rosterMineralTotal } from '../src/roster/rosterCalc'
 import type { Side } from '../src/engine/types'
 
@@ -188,11 +188,12 @@ if (!ownedFile) {
   process.stdout.write(`\n→ ${out}/report.md\n`)
 } else {
   /* ── 2) 보유 모형으로 후보 로스터 찾기 ── */
-  // 앱 보유 모형 창의 '링크로 내보내기' 링크(#owned=...)를 그대로 받거나, JSON 파일을 읽는다
-  const counts: OwnedCounts = /owned=/.test(ownedFile)
-    ? decodeOwnedCounts(ownedFile)
+  // 앱 보유 모형 창의 '텍스트로 내려받기' 파일(.txt)이나 JSON 파일을 읽는다
+  const ownedText = readFileSync(ownedFile, 'utf8')
+  const counts: OwnedCounts = ownedFile.endsWith('.txt')
+    ? parseOwnedModelsText(ownedText)
     : (() => {
-        const raw = JSON.parse(readFileSync(ownedFile, 'utf8')) as { counts?: OwnedCounts } & OwnedCounts
+        const raw = JSON.parse(ownedText) as { counts?: OwnedCounts } & OwnedCounts
         return (raw.counts && typeof raw.counts === 'object' ? raw.counts : raw) as OwnedCounts
       })()
   const base = arg('mine') ? await loadRoster(arg('mine')) : null
