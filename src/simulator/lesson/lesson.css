@@ -411,3 +411,15 @@
 .sim-lcard-dice-surge {
   color: #fbbf24;
 }
+
+/* 감 잡기 마지막 장: 룰북과 AI 한 판으로 이어 준다 */
+.sim-lesson-finale {
+  max-width: 440px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  background: rgba(45, 212, 191, 0.08);
+  color: var(--text-h);
+  text-align: left;
+  line-height: 1.55;
+}

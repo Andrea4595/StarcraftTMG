@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { currentSupply, newGame, rollOff, seeded, type Cmd, type Game } from '../../engine'
-import { LESSONS } from './registry'
+import { ALL_LESSONS as LESSONS } from './registry'
 
 describe('튜토리얼 장', () => {
   test('1장: 굴림 대결은 저그(B)가 이긴다', () => {
