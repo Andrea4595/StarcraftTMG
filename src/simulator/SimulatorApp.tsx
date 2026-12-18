@@ -154,6 +154,8 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 }
 
 const ACTIVE_PHASES = ['movement', 'assault', 'combat']
+/** 대표 모형이 닿지 못하는 곳을 이만큼(″) 넘게 누르면 나머지 모형까지 한 번에 놓는다 */
+const FAR_TAP = 0.5
 
 /** 사격하는 유닛의 어느 모형에서도 지형에 가려 보이지 않는 적 모형 (7.1) */
 function unseenModels(g: Game, sel: Unit): Record<string, number[]> {
@@ -869,6 +871,14 @@ export function SimulatorApp() {
       const lead = leadAt(x, y)
       const check = checkLead(g, sel, lead, placeKind, route)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
+      // 닿지 못하는 먼 곳을 누르면: 대표 모형은 갈 수 있는 끝까지, 나머지도 그쪽으로 최대한 앞에 한 번에 놓는다
+      if (sel.models.length > 1 && Math.hypot(x - lead.x, y - lead.y) > FAR_TAP) {
+        // 그쪽으로 다 못 놓으면 대표 모형 둘레 가까운 자리부터 (나머지 자동으로 놓기와 같게)
+        for (const toward of [{ x, y }, undefined]) {
+          const all = autoPlaceRest(g, sel, [lead], toward)
+          if (all.length >= sel.models.length) return setPlaced(all)
+        }
+      }
       return setPlaced([lead])
     }
     // 2단계: 나머지 모형을 대표 모형의 대형 거리 안에 하나씩 (4.4)
@@ -2388,6 +2398,7 @@ function PlacementSteps(props: {
               ? t(props.leadHint.ko, props.leadHint.en)
               : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
             : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
+          {n > 1 && step1 && t('갈 수 있는 거리보다 먼 곳을 누르면 그쪽 끝까지 나머지 모형도 한 번에 놓여요.', 'Tap beyond its reach to place the whole unit as far as it can go in one go.')}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
           {props.canRepick && (
             <button type="button" className="btn sim-repick" onClick={props.onRepick}>
