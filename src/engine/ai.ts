@@ -281,7 +281,13 @@ function allyAuraScore(game: Game, unit: Unit, moved: Unit): number {
 function partnerScore(game: Game, unit: Unit, moved: Unit): number {
   let s = allyAuraScore(game, unit, moved)
   const need = partnerNeed(unit)
-  if (need) s += game.units.some((f) => isPartner(unit, f, need.tag) && unitDist(moved, f) <= need.range) ? 1.5 : -1.5
+  // 아군을 자원으로 쓰는 유닛(알라라크): 동료가 곧 자원이자 체력 (사용자 2026-12-18) — 떨어지면 거리만큼 크게 깎는다
+  if (need) {
+    const mates = game.units.filter((f) => isPartner(unit, f, need.tag))
+    const d = mates.length ? Math.min(...mates.map((f) => unitDist(moved, f))) : Infinity
+    if (d <= need.range) s += 1.5
+    else if (mates.length) s -= 4 + 0.5 * (d - need.range)
+  }
   for (const h of game.units) {
     if (h.uid === unit.uid || h.side !== unit.side || !h.onField || !alive(h)) continue
     const n = partnerNeed(h)
@@ -634,8 +640,17 @@ function snipeDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
   })
 }
 
+/** 동료가 필요한 유닛(알라라크): 동료가 아직 전장에 없고 예비 병력에 있으면 먼저 내보내지 않는다 */
+function partnerDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  const need = partnerNeed(unit)
+  if (!need || !opts.length) return opts
+  const ok = (f: Unit) => f.uid !== unit.uid && f.side === unit.side && alive(f) && (!need.tag || f.card.tags.some((t) => t.name === need.tag))
+  if (game.units.some((f) => ok(f) && f.onField)) return opts
+  return game.units.some((f) => ok(f) && !f.onField && f.models.length > 0) ? opts.map((o) => ({ ...o, weight: o.weight * 0.2 })) : opts
+}
+
 function deployOptions(game: Game, unit: Unit): AiOption[] {
-  return snipeDeploy(game, unit, deployOptionsRaw(game, unit)).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
+  return snipeDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
 }
 
 /**
@@ -776,7 +791,10 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const p = hasFlag(unit, 'Charge') || hasFlag(unit, 'Metabolic Boost') ? 1 - (1 - p1) ** 2 : p1
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
           const dmg = expectedMeleeIfEngaged(unit, e, melee, game)
-          const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1)
+          // 동료가 필요한 유닛은 동료 곁의 적에게만 돌격한다 (혼자 뛰어들면 능력을 못 쓴다)
+          const pn = partnerNeed(unit)
+          const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
+          const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v })
         }
       if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
