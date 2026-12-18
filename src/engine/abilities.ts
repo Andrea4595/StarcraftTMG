@@ -654,10 +654,10 @@ export function blockedActives(game: Game, uid: string): BlockedActive[] {
 export const CHARGE_ONLY = new Set(['Charge', 'Metabolic Boost', 'Leap', 'Adrenal Overload', 'Extended Claws'])
 
 /** 원거리 무기만 강화하는 능력: 원거리 공격은 공세 단계에만 하므로 전투 단계에는, 공세 단계에 행동을 마친 뒤에는 쓸모없다 */
-const RANGED_ONLY = new Set(['Vehicle Weapons', 'Infantry Weapons', "Let's Have a Blast!", "Pound 'Em Flat!", 'Missile Attacks', 'Ground Weapons', 'Weapons of the Firstborn'])
+export const RANGED_ONLY = new Set(['Vehicle Weapons', 'Infantry Weapons', "Let's Have a Blast!", "Pound 'Em Flat!", 'Missile Attacks', 'Ground Weapons', 'Weapons of the Firstborn'])
 
 /** 자기 무기만 강화하는 능력: 전투 단계에 행동(근접 공격)을 마친 뒤에는 이번 라운드에 더 공격할 일이 없다 */
-const ATTACK_ONLY = new Set(['Stimpack', 'Commando Stimpack', 'Super Stimpack', 'Ancient Pride', 'Feral Rage', 'Quick Strikes', 'Predation', 'Scourge Queen'])
+export const ATTACK_ONLY = new Set(['Stimpack', 'Commando Stimpack', 'Super Stimpack', 'Ancient Pride', 'Feral Rage', 'Quick Strikes', 'Predation', 'Scourge Queen'])
 
 /** 이 능력이 지금 쓸모없는 '함정 버튼'인지 */
 function pointless(game: Game, u: Unit, id: string, after: boolean): boolean {
