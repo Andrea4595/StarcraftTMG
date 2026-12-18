@@ -1,0 +1,42 @@
+{
+  "suite": "v1 (60)",
+  "games": 120,
+  "cand": {
+    "marker": 0.82,
+    "exposure": 1,
+    "chargeThreat": 1,
+    "spend": 1,
+    "partner": 1,
+    "rangedPos": 0.77,
+    "meleePos": 1,
+    "charge": 0.86
+  },
+  "base": {
+    "marker": 1,
+    "exposure": 1,
+    "chargeThreat": 1,
+    "spend": 1,
+    "partner": 1,
+    "rangedPos": 1,
+    "meleePos": 1,
+    "charge": 1
+  },
+  "wins": 57,
+  "losses": 60,
+  "draws": 3,
+  "margin": -0.2,
+  "marginCI": 1.5,
+  "marginSd": 5.91,
+  "metrics": {
+    "killsPerGame": 19.6,
+    "holdsPerGame": 4.33,
+    "abilitiesPerGame": 18.13,
+    "cardWaste": 0.31,
+    "roundsPerGame": 4.49,
+    "unfinished": 0,
+    "violations": 0,
+    "supportNearWard": 0.91,
+    "partnerNear": 0.94
+  },
+  "sec": 1356
+}
