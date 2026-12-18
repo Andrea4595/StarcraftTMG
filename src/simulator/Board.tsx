@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -162,7 +162,7 @@ function StatusIcons({ x, y, badges }: { x: number; y: number; badges: StatusBad
 
 function trayBase(b: Base): Base {
   const k = Math.min(1, 0.55 / b.b, 0.8 / b.a)
-  return k >= 1 ? b : { ...b, a: b.a * k, b: b.b * k }
+  return k >= 1 ? b : { ...b, a: b.a * k, b: b.b * k, arm: b.arm === undefined ? undefined : b.arm * k }
 }
 
 /**
@@ -183,15 +183,17 @@ function trayModels(game: Game, side: Side): Map<string, Model[]> {
   return out
 }
 
-/** 베이스 모양(원·회전한 타원)을 pad만큼 키워 그린다 */
+/** 베이스 모양(원·회전한 타원·십자)을 pad만큼 키워 그린다 */
 export function BaseShape({ m, base, pad = 0, ...rest }: { m: Model; base: Base; pad?: number } & React.SVGProps<SVGEllipseElement>) {
   const deg = ((m.rot ?? 0) * 180) / Math.PI
+  if (isCross(base))
+    return <path d={crossPath(base, pad)} transform={`translate(${m.x} ${m.y}) rotate(${deg})`} {...(rest as React.SVGProps<SVGPathElement>)} />
   return <ellipse cx={m.x} cy={m.y} rx={base.a + pad} ry={base.b + pad} transform={isRound(base) ? undefined : `rotate(${deg} ${m.x} ${m.y})`} {...rest} />
 }
 
 function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
-  // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b)
-  const r = unit.base.b
+  // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b, 십자는 막대 너비)
+  const r = isCross(unit.base) ? unit.base.arm * 1.8 : unit.base.b
   const color = `var(--sim-${unit.side})`
   const f = m.rot ?? facingOf(unit.side)
   const fx = Math.cos(f)

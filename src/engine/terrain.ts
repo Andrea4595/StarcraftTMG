@@ -6,7 +6,7 @@
  * 고지대: 지붕(top)이 있는 크기 3 이상 지형 위. 높이를 바꾸려면 접근 지점(access)을 지난다. 유효 크기 = 모형 + 지형, 고지대 엄폐, 높이가 다르면 교전 불가, 사각지대.
  */
 import type { Game, Model, Unit } from './types'
-import { boundR as baseR } from './shape'
+import { boundR as baseR, innerR } from './shape'
 import { tokenCircles } from './tokenShape'
 const boundR = (_m: Model, b: { a: number; b: number }) => baseR(b)
 
@@ -143,7 +143,7 @@ function accessSides(t: Terrain, ap: Pt, r: number): { out: Pt; in: Pt } {
  * 지면 길은 groundPath로 잰다. 길이 없으면 Infinity
  */
 export function elevationPath(g: Game, unit: Unit, from: Pt, to: Pt, groundPath: (a: Pt, b: Pt) => number): number {
-  const r = Math.min(unit.base.a, unit.base.b)
+  const r = innerR(unit.base)
   const tf = standOn(g, from)
   const tt = standOn(g, to)
   if (tf === tt) return groundPath(from, to)
@@ -193,7 +193,7 @@ export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
  * 거대는 틈 폭 3″의 절반(1.5″)까지 떨어져야 한다. 다만 이미 그보다 가까이 있던(또는 그만큼 가까이 끝나는) 지형은 그 거리까지만
  */
 function clearances(g: Game, unit: Unit, from: Pt, to: Pt): Map<Terrain, number> {
-  const r = Math.min(unit.base.a, unit.base.b)
+  const r = innerR(unit.base)
   // 틈 통과 (4.6): 크기 3 이상(또는 거대)은 3″, 나머지는 1″ 넘는 틈만
   const gap = hasRule(unit, 'Large') || (unit.card.stat.siz ?? 1) >= 3 ? LARGE_GAP : 1
   const out = new Map<Terrain, number>()
@@ -219,11 +219,11 @@ export interface Blocker {
  * 지상과 공중은 서로 베이스가 없는 것처럼 지나간다. 출발할 때 이미 붙어 있던 모형은 떨어져 나가는 길을 막지 않도록 뺀다.
  */
 export function modelBlockers(g: Game, unit: Unit, from?: Pt): Blocker[] {
-  const own = Math.min(unit.base.a, unit.base.b)
+  const own = innerR(unit.base)
   const out: Blocker[] = []
   for (const o of g.units) {
     if (o.uid === unit.uid || !o.onField || o.models.length === 0 || flying(o) !== flying(unit)) continue
-    const r = own + Math.min(o.base.a, o.base.b) - 0.05
+    const r = own + innerR(o.base) - 0.05
     for (const n of o.models) if (!from || Math.hypot(from.x - n.x, from.y - n.y) >= r) out.push({ x: n.x, y: n.y, r })
   }
   // 역장·역장 방벽: 크기 2 이하 지상 유닛은 지나갈 수 없어 돌아간다
@@ -341,7 +341,7 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]
   const tf = standOn(g, from)
   const tt = standOn(g, to)
   if (!flying(unit) && !raptor(unit) && tf !== tt) {
-    const r = Math.min(unit.base.a, unit.base.b)
+    const r = innerR(unit.base)
     const outs = (t: Terrain | null): (Pt | null)[] => (t ? (t.access ?? []).map((ap) => accessSides(t, ap, r).out) : [null])
     let best: Pt[] = [from]
     let bestLen = Infinity
@@ -369,7 +369,7 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]
   const idx = (i: number, j: number) => j * W + i
   const at = (i: number, j: number) => ({ x: i * STEP, y: j * STEP })
   const free = new Int8Array(W * Hn)
-  const r = Math.min(unit.base.a, unit.base.b)
+  const r = innerR(unit.base)
   const isFree = (i: number, j: number) => {
     const k = idx(i, j)
     if (!free[k]) {
@@ -507,7 +507,7 @@ export function trampledGrass(g: Game, unit: Unit, from: Pt | null, models: Mode
   for (const t of terrainOf(g)) {
     if (t.kind !== 'grass' && !(large && t.size <= 1 && !t.top)) continue
     const on = models.some((m) => polyDist(m, t.poly) < boundR(m, unit.base))
-    const through = !!from && !flying(unit) && segPolyDist(from, models[0], t.poly) < Math.min(unit.base.a, unit.base.b)
+    const through = !!from && !flying(unit) && segPolyDist(from, models[0], t.poly) < innerR(unit.base)
     if (on || through) out.push(t.id)
   }
   return out

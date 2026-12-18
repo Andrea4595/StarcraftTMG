@@ -7,6 +7,8 @@ import type { UnitCard } from '../types'
 export interface Base {
   a: number
   b: number
+  /** 십자(+) 베이스(밤까마귀)의 막대 절반 너비. 있으면 a = b = 막대 절반 길이이고, 네 귀퉁이 빈 곳에는 다른 모형이 들어갈 수 있다 */
+  arm?: number
 }
 
 /** 위치와 방향만 있으면 된다 (Model과 같은 모양) */
@@ -18,16 +20,84 @@ export interface Placed {
 
 const MM = 25.4
 
-/** 카드의 베이스 크기를 인치 반지름으로. 십자 베이스는 아직 바깥 원으로 근사한다 */
+/** 십자 베이스 막대 너비(mm). 카드 데이터에는 바깥 크기만 있다 */
+export const CROSS_ARM_MM = 25
+
+/** 카드의 베이스 크기를 인치 반지름으로 */
 export function baseOf(card: UnitCard): Base {
   const s = card.baseSize
   if (s.shape === 'circle') return { a: s.diameterMm / MM / 2, b: s.diameterMm / MM / 2 }
   if (s.shape === 'oval') return { a: Math.max(s.widthMm, s.lengthMm) / MM / 2, b: Math.min(s.widthMm, s.lengthMm) / MM / 2 }
   const d = Math.max(s.widthMm, s.lengthMm) / MM / 2
-  return { a: d, b: d }
+  return { a: d, b: d, arm: CROSS_ARM_MM / MM / 2 }
 }
 
-export const isRound = (s: Base) => Math.abs(s.a - s.b) < 1e-9
+export const isCross = (s: Base): s is Base & { arm: number } => s.arm !== undefined
+export const isRound = (s: Base) => !isCross(s) && Math.abs(s.a - s.b) < 1e-9
+
+/** 베이스 안에 늘 들어가는 원의 반지름 (지나가는 길을 막는지 어림할 때) */
+export const innerR = (s: Base) => (isCross(s) ? s.arm : Math.min(s.a, s.b))
+
+/** 십자 베이스 외곽선의 꼭짓점 12개 (베이스 좌표계, 반시계 방향, 오른쪽 막대 끝 아래 모서리부터) */
+function crossLocal(s: Base & { arm: number }): [number, number][] {
+  const L = s.a
+  const w = s.arm
+  return [
+    [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w],
+    [-L, w], [-L, -w], [-w, -w], [-w, -L], [w, -L], [w, -w],
+  ]
+}
+
+const toBoard = (m: Placed, lx: number, ly: number) => {
+  const c = Math.cos(m.rot ?? 0)
+  const n = Math.sin(m.rot ?? 0)
+  return { x: m.x + lx * c - ly * n, y: m.y + lx * n + ly * c }
+}
+
+/** 십자 베이스 외곽선 위 점들 (꼭짓점 + 각 변을 per등분) */
+function crossOutline(m: Placed, s: Base & { arm: number }, per = 4): { x: number; y: number }[] {
+  const v = crossLocal(s)
+  const out: { x: number; y: number }[] = []
+  for (let i = 0; i < v.length; i++) {
+    const [ax, ay] = v[i]
+    const [bx, by] = v[(i + 1) % v.length]
+    for (let k = 0; k < per; k++) out.push(toBoard(m, ax + ((bx - ax) * k) / per, ay + ((by - ay) * k) / per))
+  }
+  return out
+}
+
+/**
+ * 그림용: 십자 외곽선을 pad만큼 키운 SVG path (베이스 좌표계, 중심 0,0).
+ * 키운 모양도 중심에서 보이는 모양(별 모양)이라, 각도마다 거리가 pad인 곳을 찾아 잇는다
+ */
+export function crossPath(s: Base & { arm: number }, pad = 0): string {
+  const f = (x: number) => +x.toFixed(3)
+  if (!pad) return crossLocal(s).map(([x, y], i) => `${i ? 'L' : 'M'}${f(x)} ${f(y)}`).join('') + 'Z'
+  const o = { x: 0, y: 0, rot: 0 }
+  const N = 240
+  const parts: string[] = []
+  for (let k = 0; k < N; k++) {
+    const t = (k / N) * Math.PI * 2
+    const c = Math.cos(t)
+    const n = Math.sin(t)
+    let lo = s.arm
+    let hi = Math.hypot(s.a, s.arm) + pad
+    for (let i = 0; i < 22; i++) {
+      const mid = (lo + hi) / 2
+      if (sdPoint(mid * c, mid * n, o, s) < pad) lo = mid
+      else hi = mid
+    }
+    parts.push(`${k ? 'L' : 'M'}${f(lo * c)} ${f(lo * n)}`)
+  }
+  return parts.join('') + 'Z'
+}
+
+/** 상자(반 크기 hx·hy) 부호 있는 거리 */
+function sdBox(lx: number, ly: number, hx: number, hy: number): number {
+  const qx = Math.abs(lx) - hx
+  const qy = Math.abs(ly) - hy
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0)
+}
 
 /** 베이스를 감싸는 원의 반지름 */
 export const boundR = (s: Base) => Math.max(s.a, s.b)
@@ -37,11 +107,33 @@ export function extent(m: Placed, s: Base): { ex: number; ey: number } {
   if (isRound(s)) return { ex: s.a, ey: s.a }
   const c = Math.cos(m.rot ?? 0)
   const n = Math.sin(m.rot ?? 0)
+  if (isCross(s)) {
+    const L = s.a
+    const w = s.arm
+    const ac = Math.abs(c)
+    const an = Math.abs(n)
+    return { ex: Math.max(L * ac + w * an, w * ac + L * an), ey: Math.max(L * an + w * ac, w * an + L * ac) }
+  }
   return { ex: Math.hypot(s.a * c, s.b * n), ey: Math.hypot(s.a * n, s.b * c) }
 }
 
 /** 베이스 테두리 위의 점 (매개변수 t, 라디안) */
 export function rimPoint(m: Placed, s: Base, t: number): { x: number; y: number } {
+  if (isCross(s)) {
+    // 외곽선 둘레를 t에 비례해 걷는다 (t = 0은 오른쪽 막대 끝 가운데)
+    const v = crossLocal(s)
+    const lens = v.map(([ax, ay], i) => Math.hypot(v[(i + 1) % v.length][0] - ax, v[(i + 1) % v.length][1] - ay))
+    const P = lens.reduce((x, y) => x + y, 0)
+    let d = ((((t / (Math.PI * 2)) % 1) + 1) % 1) * P + s.arm
+    for (let i = 0; ; i = (i + 1) % v.length) {
+      if (d <= lens[i]) {
+        const [ax, ay] = v[i]
+        const [bx, by] = v[(i + 1) % v.length]
+        return toBoard(m, ax + ((bx - ax) * d) / lens[i], ay + ((by - ay) * d) / lens[i])
+      }
+      d -= lens[i]
+    }
+  }
   const lx = s.a * Math.cos(t)
   const ly = s.b * Math.sin(t)
   const c = Math.cos(m.rot ?? 0)
@@ -56,6 +148,11 @@ export function sdPoint(px: number, py: number, m: Placed, s: Base): number {
   if (isRound(s)) return Math.hypot(dx, dy) - s.a
   const c = Math.cos(m.rot ?? 0)
   const n = Math.sin(m.rot ?? 0)
+  if (isCross(s)) {
+    const x = dx * c + dy * n
+    const y = -dx * n + dy * c
+    return Math.min(sdBox(x, y, s.a, s.arm), sdBox(x, y, s.arm, s.a))
+  }
   // 베이스 좌표계로 돌린다
   const lx = Math.abs(dx * c + dy * n)
   const ly = Math.abs(-dx * n + dy * c)
@@ -113,15 +210,31 @@ function rimExtreme(m: Placed, s: Base, f: (p: { x: number; y: number }) => numb
 
 /** 두 베이스 가장자리 사이 거리 (4.1). 겹치면 음수 */
 export function baseDist(m: Placed, s: Base, n: Placed, t: Base): number {
+  if (isCross(s) || isCross(t)) return crossDist(m, s, n, t)
   if (isRound(s) && isRound(t)) return Math.hypot(m.x - n.x, m.y - n.y) - s.a - t.a
   if (isRound(s)) return sdPoint(m.x, m.y, n, t) - s.a
   if (isRound(t)) return sdPoint(n.x, n.y, m, s) - t.a
   return rimExtreme(m, s, (p) => sdPoint(p.x, p.y, n, t), 1)
 }
 
+/** 십자 베이스가 낀 거리: 원과는 정확히, 그 밖에는 외곽선 점과 상대 베이스의 거리로 */
+function crossDist(m: Placed, s: Base, n: Placed, t: Base): number {
+  if (isRound(t)) return sdPoint(n.x, n.y, m, s) - t.a
+  if (isRound(s)) return sdPoint(m.x, m.y, n, t) - s.a
+  // 타원 쪽 테두리는 매끄러우니 그쪽을 돌며 십자까지 잰다
+  if (!isCross(t)) return rimExtreme(n, t, (p) => sdPoint(p.x, p.y, m, s), 1)
+  if (!isCross(s)) return rimExtreme(m, s, (p) => sdPoint(p.x, p.y, n, t), 1)
+  // 십자끼리: 서로의 외곽선 점에서 상대까지 (다각형 사이 가장 가까운 곳은 한쪽 꼭짓점에 있다)
+  let best = Infinity
+  for (const p of crossOutline(m, s, 6)) best = Math.min(best, sdPoint(p.x, p.y, n, t))
+  for (const p of crossOutline(n, t, 6)) best = Math.min(best, sdPoint(p.x, p.y, m, s))
+  return best
+}
+
 /** 베이스 m의 가장 먼 지점이 베이스 lead 가장자리에서 떨어진 거리 ('완전히 들어온' 판정, 4.2) */
 export function farthestFrom(m: Placed, s: Base, lead: Placed, ls: Base): number {
   if (isRound(s) && isRound(ls)) return Math.hypot(m.x - lead.x, m.y - lead.y) + s.a - ls.a
+  if (isCross(s)) return Math.max(...crossOutline(m, s).map((p) => sdPoint(p.x, p.y, lead, ls)))
   return rimExtreme(m, s, (p) => sdPoint(p.x, p.y, lead, ls), -1)
 }
 
@@ -130,6 +243,12 @@ export function maxTravel(from: Placed, to: Placed, s: Base): number {
   const straight = Math.hypot(to.x - from.x, to.y - from.y)
   if (isRound(s) || (from.rot ?? 0) === (to.rot ?? 0)) return straight
   let best = straight
+  if (isCross(s)) {
+    const a = crossOutline(from, s, 1)
+    const b = crossOutline(to, s, 1)
+    for (let k = 0; k < a.length; k++) best = Math.max(best, Math.hypot(b[k].x - a[k].x, b[k].y - a[k].y))
+    return best
+  }
   for (let k = 0; k < SAMPLES; k++) {
     const t = (k / SAMPLES) * Math.PI * 2
     const p = rimPoint(from, s, t)
