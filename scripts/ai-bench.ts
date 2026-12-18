@@ -221,8 +221,8 @@ const pm = mean(paired)
 const half = paired.length > 1 ? (1.96 * sd(paired)) / Math.sqrt(paired.length) : 0
 const sum = (f: (r: GameRow) => number) => rows.reduce((n, r) => n + f(r), 0)
 const guard = (k: keyof GuardTally) => {
-  const n = sum((r) => r.guards[k].n)
-  return n ? r2(sum((r) => r.guards[k].ok) / n) : null
+  const n = sum((r) => r.guards[k]?.n ?? 0)
+  return n ? r2(sum((r) => r.guards[k]?.ok ?? 0) / n) : null
 }
 const summary = {
   suite: `${suite.version} (${suite.matchups.length})`,
@@ -255,6 +255,7 @@ const summary = {
     meleeKillsPerGame: r2(sum((r) => r.meleeKills ?? 0) / rows.length),
     supportNearWard: guard('supportNearWard'),
     partnerNear: guard('partnerNear'),
+    siegeHeld: guard('siegeHeld'),
   },
   sec: Math.round((Date.now() - t0) / 1000),
 }
