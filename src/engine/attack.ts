@@ -209,6 +209,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   let damageDice = head.surged + defDice.filter((v, i) => v < armTarget && !toughIdx.includes(i)).length
   let evade: AttackRoll['evade'] = null
   let evadeReason: AttackRoll['evadeReason']
+  let evadeWhy: AttackRoll['evadeWhy']
   // 회피 (8.7.4 4단계): 원거리 공격에서 대상이 교전 중일 때. 근접전은 능력·키워드가 허용할 때만
   const engagedRanged = head.kind === 'ranged' && isEngaged(game, target)
   const passive =
@@ -224,6 +225,12 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
     evade = { target: t, dice }
     damageDice -= dice.filter((v) => v >= t).length
     const ev = target.card.stat.eva
+    const head2 = (r: string) => r.split(/[:：]/)[0].trim()
+    evadeWhy = engagedRanged
+      ? { ko: '교전 중인 대상', en: 'Target Engaged' }
+      : passive
+        ? { ko: head2(passive.ko), en: head2(passive.en) }
+        : { ko: '반응형 능력', en: 'Reaction' }
     evadeReason = engagedRanged
       ? {
           ko: `왜 회피할 수 있나요? 대상이 교전 중인 상태에서 원거리 공격으로 피해를 입으려 하면 회피 굴림을 해요 (8.7.4 4단계). 남은 피해 주사위마다 굴려 ${t >= 7 ? ev : `${t}+`} 이상이면 그 피해를 피해요.`,
@@ -256,6 +263,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
     defDice,
     evade,
     evadeReason,
+    evadeWhy,
     damageDice,
     totalDamage,
     priorMarker: target.damage,

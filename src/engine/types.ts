@@ -328,6 +328,8 @@ export interface AttackRoll {
   defDice: number[]
   evade: { target: number; dice: number[] } | null
   evadeReason: Rule
+  /** 회피 굴림을 하는 이유를 짧게 (주사위 줄 옆 작은 글씨). 회피가 없으면 없음 */
+  evadeWhy?: Rule
   damagePer: number
   pierce: boolean
   damageDice: number
