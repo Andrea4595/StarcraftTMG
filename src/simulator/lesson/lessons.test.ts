@@ -204,34 +204,37 @@ describe('감 잡기 장: 같은 판 두 번', () => {
     g = l.auto!(g)!.next(g)
     expect(l.over!(g)).toBe(true)
   })
-  test('끼어들기: 돌격 필요 거리가 6″보다 길고 8″ 안이다 (주사위 4로 속도 4면 닿고 2면 못 닿는다)', async () => {
+  test('끼어들기: 한 교전에서 반응 세 번 (충격탄 → 보병 장갑 → 갑피)', async () => {
     const { chargeNeed } = await import('../../engine')
     const l = L('feelReact')
     let g = l.build!(newGame(l.config, l.units, l.cards?.()))
-    const lings = g.units.find((u) => u.card.id === 'Zergling')!
-    const need = chargeNeed(g, lings, g.units.find((u) => u.card.id === 'Marine')!)
+    const [far, near] = g.units.filter((u) => u.card.id === 'Zergling')
+    const marine = () => g.units.find((u) => u.card.id === 'Marine')!
+    const need = chargeNeed(g, far, marine())
     expect(need).toBeGreaterThan(6)
     expect(need).toBeLessThanOrEqual(8)
-    const pick = (o: 'use' | 'skip') => {
+    expect(chargeNeed(g, near, marine())).toBeLessThanOrEqual(6)
+    const use = () => {
       const ask = l.auto!(g)!.ask!
       expect(ask.options.length).toBe(1)
-      const r = ask.pick(g, o === 'use' ? ask.options[0] : null)
+      expect('refuse' in ask.pick(g, null)).toBe(true)
+      const r = ask.pick(g, ask.options[0])
       if (!('game' in r)) throw new Error('refused')
-      return r.game
+      g = { ...r.game, actSeq: (r.game.actSeq ?? 0) + 1 }
     }
-    expect('refuse' in l.auto!(g)!.ask!.pick(g, l.auto!(g)!.ask!.options[0])).toBe(true)
-    g = pick('skip')
-    expect(g.units.find((u) => u.card.id === 'Marine')!.models.length).toBe(6)
-    g = l.auto!(g)!.next(g)
-    expect(g.units.find((u) => u.card.id === 'Marine')!.models.length).toBe(4)
-    g = l.auto!(g)!.next(g)
-    g = pick('use')
-    expect(g.units.find((u) => u.card.id === 'Zergling')!.activated).toBe(true)
-    expect(g.cards!.A.every((c) => !c.ready)).toBe(true)
+    const ready = (side: 'A' | 'B') => g.cards![side].filter((c) => c.ready).map((c) => c.card.id)
+    use()
+    expect(ready('A')).toEqual(['Engineering Bay'])
     g = l.auto!(g)!.next(g)
     g = l.auto!(g)!.next(g)
+    g = l.auto!(g)!.next(g) // 가까운 저글링 돌격
+    use() // 보병 장갑
+    expect(ready('A')).toEqual([])
+    expect(marine().models.length).toBe(5)
     g = l.auto!(g)!.next(g)
-    expect(g.units.find((u) => u.card.id === 'Zergling')!.models.length).toBe(0)
+    g = l.auto!(g)!.next(g) // 갑피 + 사격
+    expect(ready('B')).toEqual([])
+    expect(g.units.find((u) => u.uid === near.uid)!.models.length).toBe(2)
     expect(l.over!(g)).toBe(false)
     g = l.auto!(g)!.next(g)
     expect(l.over!(g)).toBe(true)
