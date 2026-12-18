@@ -98,3 +98,45 @@ describe('자, 빨리빨리!', () => {
     expect(g.turn).toBe('A')
   })
 })
+
+describe('자, 빨리빨리! 대형 재배치', () => {
+  async function setup() {
+    const { barracks } = await import('../data/terran/tactical/barracks')
+    let g = newGame(config, [{ side: 'A', card: marine, models: 5 }, { side: 'B', card: kerrigan, models: 1 }], { A: [barracks] })
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 15, 24, g.config.board))
+    g = placeUnit(g, K, formation(getUnit(g, K), 15, 4, g.config.board))
+    return { ...g, phase: 'movement' as const, turn: 'A' as const }
+  }
+
+  it('사람: 대표 모형 2″, 나머지는 대표 모형 앞 대형 거리까지 갈 수 있다', async () => {
+    const { applyCommand, checkMove, autoPlaceRest } = await import('.')
+    let g: Game = await setup()
+    const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Go! Go! Go!')!
+    g = await applyCommand({}, g, { t: 'ability', side: 'A', unit: 'A-Marine', id: o.id, manual: true })
+    const u = getUnit(g, 'A-Marine')
+    const lead = { ...u.models[0], y: u.models[0].y - 2 }
+    // 먼 곳을 누른 것처럼 나머지를 앞쪽으로
+    const all = autoPlaceRest(g, u, [lead], { x: lead.x, y: lead.y - 6 })
+    expect(all.length).toBe(5)
+    expect(checkMove(g, u, all).ok).toBe(true)
+    // 맨 뒤 모형은 2″보다 더 나간다
+    const far = Math.max(...all.map((m) => Math.hypot(m.x - u.models.find((x) => x.id === m.id)!.x, m.y - u.models.find((x) => x.id === m.id)!.y)))
+    expect(far).toBeGreaterThan(3)
+  })
+
+  it('AI: 모형마다 2″가 아니라 대표 모형 2″ + 대형 재배치', async () => {
+    const { applyCommand, abilityCmd } = await import('.')
+    const g = await setup()
+    const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Go! Go! Go!')!
+    const before = getUnit(g, 'A-Marine').models
+    const g2 = await applyCommand({}, g, abilityCmd('A', o))
+    const after = getUnit(g2, 'A-Marine').models
+    const moved = after.map((m) => {
+      const b = before.find((x) => x.id === m.id)!
+      return Math.hypot(m.x - b.x, m.y - b.y)
+    })
+    expect(Math.max(...moved)).toBeGreaterThan(2.2)
+    expect(getUnit(g2, 'A-Marine').freeMove).toBeUndefined()
+    expect(getUnit(g2, 'A-Marine').activated).toBeFalsy()
+  })
+})

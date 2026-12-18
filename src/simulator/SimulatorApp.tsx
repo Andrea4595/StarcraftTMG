@@ -95,6 +95,8 @@ import {
 
   abilityCmd,
   applyCommand,
+  autoAttackSteps,
+  findReaction,
   pendingDash,
   seeded,
   setEngineRng,
@@ -117,9 +119,14 @@ import { Choice, DecisionCard } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
+import { BattlefieldIcon, MissionIcon } from '../roster/components/scenarioIcons'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
-import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
+import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
+import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
+import { NetLobby, type NetView } from './NetLobby'
+import { importRoster } from './rosterImport'
+import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
 import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
@@ -189,6 +196,25 @@ export function SimulatorApp() {
   }, [lang])
   const [setup, setSetup] = useState<SetupState>(defaultSetup)
   const [game, setGame] = useState<Game | null>(null)
+  /* ───────── 친구와 대전 (멀티 플레이): 방·링크·선택 기록 주고받기 (net.ts) ───────── */
+  const [netView, setNetView] = useState<NetView | null>(() => (roomFromUrl() ? { kind: 'loading' } : null))
+  /** 게임 중 선택 기록 (없으면 혼자 하는 판) */
+  const lockRef = useRef<Lockstep | null>(null)
+  const [, setNetTick] = useState(0)
+  /** 상대가 반응을 고르는 중 */
+  const [netWait, setNetWait] = useState(false)
+  const { signIn } = useAuth()
+  const netStarted = useRef<string | null>(null)
+  const leaveRoom = () => {
+    lockRef.current?.stop()
+    lockRef.current = null
+    netStarted.current = null
+    setNetView(null)
+    setNetWait(false)
+    history.replaceState(null, '', location.pathname)
+  }
+  /** 이번 판을 시작할 때 무작위로 정해진 판·임무·지형 테마 (선공 정하기 화면에서 알린다) */
+  const [randomPicks, setRandomPicks] = useState<RandomPicks | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   /** 행동을 마친 뒤 능력을 고르는 중인 유닛 (2.7.1) */
   const [afterAct, setAfterAct] = useState<string | null>(null)
@@ -281,6 +307,12 @@ export function SimulatorApp() {
     return ps.A.name === ps.B.name ? `${ps[s].name} ${s === 'B' ? t('적색', 'Red') : t('청색', 'Blue')}` : ps[s].name
   }
   const isAi = (s: Side) => setup.ai[s]
+  /** 친구와 대전에서 상대 기기가 두는 쪽 */
+  const isRemote = (s: Side) => !!lockRef.current && lockRef.current.me !== s
+  /** 이 기기에서 사람이 두는 쪽 */
+  const isLocal = (s: Side) => !isAi(s) && !isRemote(s)
+  /** 굴림 대결·득점·다음 라운드처럼 고를 것 없는 진행은 한쪽(방을 만든 사람)만 실행해 기록한다. 따라갈 기록이 남았으면 기다린다 */
+  const canSys = () => !lockRef.current || (lockRef.current.me === 'A' && !lockRef.current.next)
   const spectate = setup.ai.A && setup.ai.B
 
   /* ───────── 반응형 능력 (10.4)과 게임 흐름: 흐름은 엔진(flow.ts)이 맡고, 화면은 묻기·주사위 보여 주기만 ───────── */
@@ -291,6 +323,22 @@ export function SimulatorApp() {
   const [running, setRunning] = useState(false)
   const hooks = (): FlowHooks => ({
     ask: async (side, trig, options) => {
+      const L = lockRef.current
+      if (L) {
+        // 친구와 대전: 기록에 이미 있는 답이면 그대로 (다시 들어와 따라가는 중), 상대 몫이면 상대 답을 기다린다
+        const known = L.next
+        if (known) {
+          if (!('r' in known)) throw new Error('net: expected a reaction')
+          return findReaction(options, known.r)
+        }
+        if (side !== L.me) {
+          setNetWait(true)
+          const e = await L.waitFor(L.applied)
+          setNetWait(false)
+          if (!('r' in e)) throw new Error('net: expected a reaction')
+          return findReaction(options, e.r)
+        }
+      }
       if (isAi(side) && !ASK_REACT.includes(side)) return aiReaction(options)
       const pick = await askSide(side, trig, options)
       setPrompt(null)
@@ -299,28 +347,42 @@ export function SimulatorApp() {
     onGame: commit,
     busy: setGating,
     beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)),
-    showAttack: (_g, roll, step) => new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
-    showCharge: (_g, roll, again) => new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
+    // 다시 들어와 지난 기록을 따라가는 동안은 주사위 창 없이 바로
+    showAttack: (_g, roll, step) =>
+      lockRef.current?.catchingUp ? autoAttackSteps(roll, step) : new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
+    showCharge: (_g, roll, again) =>
+      lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
     onAttack: (e, roll) => {
       recorder.current?.attack(gameRef.current ?? game!, roll)
       actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
     },
     onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
-    onChoice: (e) => recorder.current?.choice(e),
+    onChoice: (e) => {
+      recorder.current?.choice(e)
+      lockRef.current?.choice(e)
+    },
   })
   /** 흐름 하나를 돌린다 (돌리는 동안 running) */
+  const runningRef = useRef(false)
   async function run<T>(f: (h: FlowHooks) => Promise<T>): Promise<T> {
     setRunning(true)
+    runningRef.current = true
     try {
       return await f(hooks())
     } finally {
+      runningRef.current = false
       setPending(null)
       setRunning(false)
     }
   }
 
   /** 명령 하나를 실행한다 (선택 기록에 남는다: commands.ts). 화면의 모든 진행은 이것으로 */
-  const exec = (g0: Game, cmd: Cmd) => run((h) => applyCommand(h, g0, cmd))
+  const exec = (g0: Game, cmd: Cmd, fromNet = false): Promise<Game> => {
+    // 친구와 대전: 다른 명령이 도는 중이거나 상대 기록을 아직 따라가는 중이면 이 기기의 새 명령은 받지 않는다 (기록 순서가 어긋나지 않게)
+    const L = lockRef.current
+    if (L && !fromNet && (runningRef.current || L.next)) return new Promise<Game>(() => {})
+    return run((h) => applyCommand(h, g0, cmd))
+  }
   // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)
   const freeMoving = useRef<string | null>(null)
   useEffect(() => {
@@ -417,7 +479,8 @@ export function SimulatorApp() {
         // 이동·질주·위치 사수처럼 판의 화살표로 보이는 행동은 알리지 않고, 공격·능력·카드·모형 제거만 알린다
         const aiGame = setup.ai.A || setup.ai.B
         const notable = r.attacks.length > 0 || r.lost.length > 0 || r.lines.some((l) => l.use)
-        if (notable && r.lines.length && (!aiGame || (r.side && setup.ai[r.side]))) {
+        // 친구와 대전이면 상대 쪽 행동만
+        if (notable && r.lines.length && (lockRef.current ? r.side && isRemote(r.side) : !aiGame || (r.side && setup.ai[r.side]))) {
           // 능력 이름은 초록 밑줄: 누르면 그 능력의 카드 글
           const terms = termIndex(game, lang)
           const txt = (l: { ko: string; en: string }) => linkTerms(lang === 'en' ? l.en : l.ko, terms, setTermOpen)
@@ -428,7 +491,7 @@ export function SimulatorApp() {
           for (const x of r.lost) lostBy.set(x.uid, (lostBy.get(x.uid) ?? 0) + 1)
           const lossParts = [...lostBy]
             .map(([uid, n]) => ({ u: game.units.find((u) => u.uid === uid), n }))
-            .filter((x) => x.u && !setup.ai[x.u.side])
+            .filter((x) => x.u && isLocal(x.u.side))
             .map(({ u, n }) => `${localize(u!.card.name)} ${alive(u!) ? t(`${n}기`, `-${n}`) : t('파괴', 'destroyed')}`)
           showNotice({ side: r.side ?? undefined, lines: lines.map(txt), loss: lossParts.length ? lossParts.join(', ') : undefined })
         }
@@ -447,12 +510,123 @@ export function SimulatorApp() {
     if (!game) roundAskedRef.current = null
     // 새 라운드 선공 굴림 대결 창을 닫은 뒤에 묻는다
     if (!game || running || pending || gating || prompt || roundRoll || !needsRoundStart(game)) return
+    // 친구와 대전: 방을 만든 쪽만 라운드를 시작한다 (상대 기기는 그 기록을 따라간다)
+    if (!canSys()) return
     // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
     if (roundAskedRef.current === `${game.round}`) return
     roundAskedRef.current = `${game.round}`
     void exec(game, { t: 'roundStart' }).then(commit)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, running, pending, gating, prompt, roundRoll])
+
+  /* ───────── 친구와 대전: 상대가 보낸 기록을 차례로 실행한다 (다시 들어오면 처음부터 빨리 따라간다) ───────── */
+  const netNext = lockRef.current?.next
+  useEffect(() => {
+    const L = lockRef.current
+    if (!L || !game || running || pending || gating || prompt) return
+    // 새 라운드 굴림 대결 창은 닫은 뒤에 (따라가는 중이면 창 없이)
+    if (roundRoll && !L.catchingUp) return
+    const e = L.next
+    if (!e) return
+    if (!('c' in e)) {
+      // 명령 자리에 반응 답: 기록이 어긋났다. 처음부터 다시 맞춘다
+      location.reload()
+      return
+    }
+    const cmd = e.c
+    void exec(game, cmd, true).then((next) => afterNetCmd(cmd, next))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, running, pending, gating, prompt, roundRoll, netNext])
+
+  /* ───────── 친구와 대전: 주소의 방을 연다 (방장 대기·참가·게임 시작·다시 들어오기) ───────── */
+  const roomId = netView ? roomFromUrl() : null
+  useEffect(() => {
+    if (!roomId) return
+    let unsub: (() => void) | null = null
+    let alive = true
+    void ensureUid()
+      .then((uid) => {
+        if (!alive) return
+        unsub = watchRoom(
+          roomId,
+          (room) => {
+            if (!room) return setNetView({ kind: 'error', code: 'notFound' })
+            const me = mySide(room, uid)
+            if (me && room.status !== 'waiting' && room.rosterB) return void startNetGame(roomId, room, me, uid)
+            if (me === 'A') return setNetView({ kind: 'host', id: roomId, room })
+            if (!room.players.B) return setNetView((v) => (v?.kind === 'join' ? { ...v, room } : { kind: 'join', id: roomId, room }))
+            setNetView({ kind: 'error', code: 'full' })
+          },
+          () => setNetView({ kind: 'error', code: 'other' }),
+        )
+      })
+      .catch((e: { code?: string }) => {
+        console.warn('net sign-in failed', e)
+        setNetView({ kind: 'error', code: e?.code === 'auth/admin-restricted-operation' || e?.code === 'auth/operation-not-allowed' ? 'auth' : 'other' })
+      })
+    return () => {
+      alive = false
+      unsub?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId])
+
+  /** 두 사람이 앉은 방: 같은 처음 상태·시드로 판을 열고, 지난 기록이 있으면 따라간다 */
+  async function startNetGame(id: string, room: RoomDoc, me: Side, uid: string) {
+    if (netStarted.current === id) return
+    netStarted.current = id
+    const ra = importRoster(unpackRoster(room.rosterA), 'A')
+    const rb = room.rosterB ? importRoster(unpackRoster(room.rosterB), 'B') : null
+    if (!ra || !rb) return setNetView({ kind: 'error', code: 'other' })
+    const base: SetupState = { ...defaultSetup(), ...room.setup, units: [], rosters: {}, ai: { A: false, B: false } }
+    // 규모는 방을 만들 때 고른 그대로 (로스터 광물 한도로 바꾸지 않는다: 두 기기가 같은 판)
+    const s: SetupState = { ...withRoster(withRoster(base, 'A', ra), 'B', rb), scale: room.setup.scale }
+    const L = new Lockstep(id, me, uid)
+    // 기록이 어긋나면 (같은 번호에 다른 줄) 새로 불러와 처음부터 따라간다
+    L.onDesync = () => location.reload()
+    L.onChange = () => setNetTick((n) => n + 1)
+    await L.start()
+    setEngineRng(seeded(room.seed))
+    const g0 = newGame(buildConfig(s, raceName), s.units, { A: ra.cards, B: rb.cards })
+    const r = new Recorder(s, g0, room.seed)
+    r.onStatus = setRecStatus
+    recorder.current = r
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: room.seed, rec: r, game: () => gameRef.current, lock: L }
+    lockRef.current = L
+    setSetup(s)
+    setRolloff(null)
+    setNetView(null)
+    setGame(g0)
+  }
+
+  /** 친구와 대전: 지금 설정(청색 로스터·판·임무·지형)으로 방을 만들고 링크 화면으로 */
+  async function invite() {
+    const a = setup.rosters?.A
+    if (!a) return
+    setNetView({ kind: 'loading' })
+    try {
+      // '무작위'로 둔 판·임무·지형 테마는 방을 만들 때 정한다 (두 기기가 같은 판)
+      const r = resolveRandom(setup).setup
+      const id = await createRoom(
+        { presetId: r.presetId, missionId: r.missionId, scale: r.scale, terrainSeed: r.terrainSeed, terrainTheme: r.terrainTheme ?? 'random' },
+        a.roster,
+      )
+      history.replaceState(null, '', `${location.pathname}?room=${id}`)
+      setNetView({ kind: 'loading' })
+    } catch (e) {
+      const code = (e as { code?: string })?.code
+      console.warn('create room failed', e)
+      setNetView({ kind: 'error', code: code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed' ? 'auth' : 'other' })
+    }
+  }
+
+  // 개발 중 시험용: 친구와 대전에서 이 기기 쪽 차례를 AI 판단으로 한 번 둔다 (두 브라우저 자동 시험)
+  if (import.meta.env.DEV && lockRef.current)
+    (window as unknown as { __simAi?: () => Promise<void> }).__simAi = async () => {
+      const g0 = gameRef.current
+      if (!g0 || runningRef.current || lockRef.current?.next || !ACTIVE_PHASES.includes(g0.phase) || g0.turn !== lockRef.current?.me || needsRoundStart(g0)) return
+      commit(await run((h) => aiActivation(h, g0, g0.turn)))
+    }
 
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
@@ -503,7 +677,7 @@ export function SimulatorApp() {
   const [tipState, setTipState] = useState<{ g: Game; plans: AiPlan[]; i: number } | null>(null)
   // 화면 둘러보기: 이 기기에서 처음 사람이 차례를 받을 때 한 번 (설정에서 다시 보기)
   const [tour, setTour] = useState(false)
-  const humanTurnNow = !!game && ACTIVE_PHASES.includes(game.phase) && !setup.ai[game.turn]
+  const humanTurnNow = !!game && ACTIVE_PHASES.includes(game.phase) && !setup.ai[game.turn] && (!lockRef.current || lockRef.current.me === game.turn)
   useEffect(() => {
     if (!humanTurnNow || tour) return
     try {
@@ -523,7 +697,10 @@ export function SimulatorApp() {
   }
 
   const startGame = (quick?: SetupState) => {
-    const s = quick ?? setup
+    const chosen = quick ?? setup
+    // '무작위'로 둔 판·임무·지형 테마는 지금 정한다. 기록에는 정해진 값이 들어가 다시 돌려도 같은 판이 나온다
+    const { setup: s, picks } = resolveRandom(chosen)
+    setRandomPicks(Object.keys(picks).length ? picks : null)
     // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
     const seed = Math.floor(Math.random() * 2 ** 31)
     setEngineRng(seeded(seed))
@@ -535,8 +712,29 @@ export function SimulatorApp() {
     recorder.current = r
     setGame(g0)
     setRolloff(null)
-    // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다)
-    setSetup({ ...s, terrainSeed: newTerrainSeed() })
+    // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
+    setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
+  }
+
+  if (!game && netView) {
+    return (
+      <div className="sim-app" style={themeVars}>
+        <Header lang={lang} setLang={setLang} />
+        <NetLobby
+          view={netView}
+          onLeave={leaveRoom}
+          onSignIn={() => void signIn().then(() => location.reload())}
+          onJoin={async (roster) => {
+            if (netView.kind !== 'join') return
+            const ok = await joinRoom(netView.id, roster).catch((e) => {
+              console.warn('join failed', e)
+              return false
+            })
+            if (!ok) setNetView({ kind: 'error', code: 'full' })
+          }}
+        />
+      </div>
+    )
   }
 
   if (!game) {
@@ -559,6 +757,7 @@ export function SimulatorApp() {
         <SetupScreen
           value={setup}
           onChange={setSetup}
+          onInvite={() => void invite()}
           onStart={startGame}
         />
       </div>
@@ -567,7 +766,7 @@ export function SimulatorApp() {
 
   const g = game
   /** 유물 사냥: 사람이 놓을 차례인, 떨어진 마커 */
-  const relicDrop = g.mission?.dropped?.find((d) => !setup.ai[d.by]) ?? null
+  const relicDrop = g.mission?.dropped?.find((d) => isLocal(d.by)) ?? null
   const rawSel = selected ? getUnit(g, selected) : null
   /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
   const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'pilein'
@@ -602,7 +801,7 @@ export function SimulatorApp() {
     return rawSel.models.reduce((a, m) => (front(m) > front(a) + 1e-6 ? m : a))
   }
   const withLead = (u: Unit, m: Model): Unit => ({ ...u, models: [m, ...u.models.filter((o) => o.id !== m.id)] })
-  const myTurn = ACTIVE_PHASES.includes(g.phase) && !isAi(g.turn)
+  const myTurn = ACTIVE_PHASES.includes(g.phase) && isLocal(g.turn)
   const turnSide = g.turn
   const tip = tipState && tipState.g === g && myTurn ? tipState : null
   const tipPlan = tip && tip.plans.length ? tip.plans[tip.i % tip.plans.length] : null
@@ -920,12 +1119,44 @@ export function SimulatorApp() {
     }
     setDropStage(false)
     if (next.phase === 'gameOver') return commit(next)
-    const r = await exec(next, { t: 'nextRound' })
-    // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 굴림 대결은 가운데 창으로, 아니면 위쪽 알림
+    // 친구와 대전: 다음 라운드는 방을 만든 쪽이 연다
+    if (!canSys()) return commit(next)
+    announceRound(await exec(next, { t: 'nextRound' }))
+  }
+
+  /** 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 굴림 대결은 가운데 창으로, 아니면 위쪽 알림 */
+  function announceRound(r: Game) {
     const fp = sideName(r.firstPlayer)
-    if (r.rolled) setRoundRoll({ A: r.rolled.A, B: r.rolled.B, first: r.firstPlayer, round: r.round })
+    if (r.rolled && !lockRef.current?.catchingUp) setRoundRoll({ A: r.rolled.A, B: r.rolled.B, first: r.firstPlayer, round: r.round })
     else showNotice({ lines: [t(`${r.round}라운드 선공 마커: ${fp}`, `Round ${r.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
     commit(r)
+  }
+
+  /** 상대 기기(또는 다시 들어와 따라간) 명령 뒤 화면 정리: 득점 창·선공 알림 등 */
+  function afterNetCmd(cmd: Cmd, next: Game) {
+    switch (cmd.t) {
+      case 'rollOff':
+        commit(next)
+        setRolloff(next.rolled ? { A: next.rolled.A, B: next.rolled.B, rolling: false } : null)
+        return
+      case 'control':
+        setVpGain(roundScore(next).total)
+        setVpStep(2)
+        return commit(next)
+      case 'score':
+        setVpGain(null)
+        setVpStep(2)
+        setRelicPicks({})
+        return void closeRound(next)
+      case 'nextRound':
+        return announceRound(next)
+      case 'dropSkip':
+        return void closeRound(next)
+      case 'deploy':
+        return cmd.route.kind === 'drop' ? void closeRound(next) : commit(next)
+      default:
+        return commit(next)
+    }
   }
 
   function onTapBoard(x: number, y: number) {
@@ -1142,13 +1373,25 @@ export function SimulatorApp() {
         </button>
       )}
       {g.config.mission.id && (
-        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}>
-          {t('임무', 'Mission')}<span className="sim-topleft-name"> · {localize(g.config.mission.name)}</span>
+        <button
+          type="button"
+          className="sim-cardbar-side sim-roster-btn sim-scenario-btn"
+          title={t('임무 카드', 'Mission card')}
+          onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}
+        >
+          <MissionIcon id={g.config.mission.id} size={14} />
+          <span className="sim-scenario-name">{localize(g.config.mission.name)}</span>
         </button>
       )}
       {g.config.deployment && (
-        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}>
-          {t('전장', 'Deployment')}<span className="sim-topleft-name"> · {localize(g.config.deployment.name)}</span>
+        <button
+          type="button"
+          className="sim-cardbar-side sim-roster-btn sim-scenario-btn"
+          title={t('전장 카드', 'Deployment card')}
+          onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}
+        >
+          <BattlefieldIcon id={g.config.deployment.id.replace(/^deploy:/, '')} scale={setup.scale} size={14} />
+          <span className="sim-scenario-name">{localize(g.config.deployment.name)}</span>
         </button>
       )}
     </>
@@ -1159,7 +1402,7 @@ export function SimulatorApp() {
           <ScenarioDetailModal
             detail={scenarioOpen}
             scale={setup.scale}
-            myColor={setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined}
+            myColor={lockRef.current ? (lockRef.current.me === 'B' ? 'red' : 'blue') : setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined}
             onClose={() => setScenarioOpen(null)}
           />
         )}
@@ -1167,7 +1410,7 @@ export function SimulatorApp() {
           <RosterViewModal
             game={g}
             setup={setup}
-            first={!setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
+            first={lockRef.current ? lockRef.current.me : !setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
             colors={sideColors}
             onClose={() => setRosterOpen(false)}
           />
@@ -1522,6 +1765,31 @@ export function SimulatorApp() {
       <div className="sim-app" style={themeVars}>
         <Header lang={lang} setLang={setLang} center={phaseBar} />
         <div className="sim-center">
+          {randomPicks && (
+            <section className="sim-random-reveal" aria-label={t('무작위로 정해진 것', 'Decided at random')}>
+              <h3>🎲 {t('무작위로 정했어요', 'Decided at random')}</h3>
+              <dl>
+                {randomPicks.deployment && (
+                  <>
+                    <dt>{t('전장 카드', 'Deployment')}</dt>
+                    <dd>{localize(randomPicks.deployment)}</dd>
+                  </>
+                )}
+                {randomPicks.mission && (
+                  <>
+                    <dt>{t('임무', 'Mission')}</dt>
+                    <dd>{localize(randomPicks.mission)}</dd>
+                  </>
+                )}
+                {randomPicks.theme && (
+                  <>
+                    <dt>{t('지형 테마', 'Terrain theme')}</dt>
+                    <dd>{localize(randomPicks.theme)}</dd>
+                  </>
+                )}
+              </dl>
+            </section>
+          )}
           <h2>{t('선공 마커 정하기', 'First Player Marker')}</h2>
           <p>
             {t(
@@ -1548,9 +1816,15 @@ export function SimulatorApp() {
             ))}
           </div>
           {!winner ? (
-            <button type="button" className="btn sim-primary" onClick={roll} disabled={rolloff?.rolling}>
-              {t('굴림 대결', 'Roll off')}
-            </button>
+            canSys() ? (
+              <button type="button" className="btn sim-primary" onClick={roll} disabled={rolloff?.rolling}>
+                {t('굴림 대결', 'Roll off')}
+              </button>
+            ) : (
+              <NetWaitLine text={t('상대가 주사위를 굴리는 중…', 'Opponent is rolling…')} />
+            )
+          ) : isRemote(winner) ? (
+            <NetWaitLine text={t(`${josa(sideName(winner), '이/가')} 이겼어요. 누가 먼저 움직일지 고르는 중…`, `${sideName(winner)} wins and is choosing who goes first…`)} />
           ) : isAi(winner) ? (
             <>
               <p>{t(`${josa(sideName(winner), '이/가')} 이겨 먼저 움직이기로 했어요.`, `${sideName(winner)} wins and goes first.`)}</p>
@@ -1628,6 +1902,12 @@ export function SimulatorApp() {
         >
           <Choice label={t('이 자리에 둔다', 'Keep it here')} sub={t('자동으로 고른 자리 그대로', 'Keep the auto-picked spot')} onClick={() => { setPreview(null); void exec(g, { t: 'relicDrop', side: relicDrop.by, n: relicDrop.n }).then(commit) }} />
         </DecisionCard>
+      </div>
+    )
+  } else if (dropStage && humanDrop(g) && isRemote(humanDrop(g)!.side)) {
+    panel = (
+      <div className="sim-panel-body">
+        <NetWaitLine text={t('라운드 종료: 상대가 표지 옆 전개를 고르는 중…', 'End of Round: opponent is deciding on the indicator…')} />
       </div>
     )
   } else if (dropStage && humanDrop(g)) {
@@ -1734,19 +2014,23 @@ export function SimulatorApp() {
             ))}
           </div>
         ))}
-        <button
-          type="button"
-          className="btn sim-primary"
-          onClick={() =>
-            void exec(g, { t: 'control' }).then((next) => {
-              setVpGain(roundScore(next).total)
-              setVpStep(2)
-              commit(next)
-            })
-          }
-        >
-          {t('다음: 승점 획득', 'Next: score VPs')}
-        </button>
+        {canSys() ? (
+          <button
+            type="button"
+            className="btn sim-primary"
+            onClick={() =>
+              void exec(g, { t: 'control' }).then((next) => {
+                setVpGain(roundScore(next).total)
+                setVpStep(2)
+                commit(next)
+              })
+            }
+          >
+            {t('다음: 승점 획득', 'Next: score VPs')}
+          </button>
+        ) : (
+          <NetWaitLine text={t('상대가 다음으로 넘기면 승점을 셉니다…', 'Waiting for the opponent to go on…')} />
+        )}
       </div>
     )
   } else if (g.phase === 'vp' && vpGain) {
@@ -1913,7 +2197,7 @@ export function SimulatorApp() {
             </div>
             <p className="sim-help">{t('다른 효과로 승점이 바뀌면 여기서 고치세요.', 'Adjust here if other effects change the VPs.')}</p>
             {relicPickups(g)
-              .filter((pk) => !isAi(pk.side))
+              .filter((pk) => !isAi(pk.side) && canSys())
               .map((pk) => {
                 const taken = new Set(Object.entries(relicPicks).filter(([n, uid]) => Number(n) !== pk.n && uid).map(([, uid]) => uid))
                 const cur = pk.n in relicPicks ? relicPicks[pk.n] : pk.units.find((u) => !taken.has(u.uid))?.uid ?? null
@@ -1953,19 +2237,23 @@ export function SimulatorApp() {
                 </p>
               )
             })()}
-            <button
-              type="button"
-              className="btn sim-primary"
-              onClick={() => {
-                const picks = relicPicks
-                setVpGain(null)
-                setVpStep(2)
-                setRelicPicks({})
-                void exec(g, { t: 'score', picks }).then(closeRound)
-              }}
-            >
-              {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
-            </button>
+            {canSys() ? (
+              <button
+                type="button"
+                className="btn sim-primary"
+                onClick={() => {
+                  const picks = relicPicks
+                  setVpGain(null)
+                  setVpStep(2)
+                  setRelicPicks({})
+                  void exec(g, { t: 'score', picks }).then(closeRound)
+                }}
+              >
+                {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
+              </button>
+            ) : (
+              <NetWaitLine text={t('상대가 승점을 반영하면 다음 라운드로…', 'Waiting for the opponent to apply VPs…')} />
+            )}
           </>
         )}
       </div>
@@ -2013,7 +2301,7 @@ export function SimulatorApp() {
             </p>
           )
         })()}
-        <button type="button" className="btn sim-primary" onClick={() => { setGame(null); clearSelection() }}>
+        <button type="button" className="btn sim-primary" onClick={() => { if (lockRef.current) leaveRoom(); setGame(null); clearSelection() }}>
           {t('새 게임', 'New game')}
         </button>
       </div>
@@ -2068,7 +2356,9 @@ export function SimulatorApp() {
           who={sideName(turnSide)}
           title={
             !myTurn
-              ? t('자동으로 고르는 중…', 'thinking…')
+              ? isRemote(g.turn)
+                ? t('상대가 고르는 중…', 'opponent is choosing…')
+                : t('자동으로 고르는 중…', 'thinking…')
               : sel && acts
                 ? t(`${localize(sel.card.name)} · 무엇을 할까요?`, `${localize(sel.card.name)} · what to do?`)
                 : eligible.length
@@ -2231,6 +2521,11 @@ export function SimulatorApp() {
       />
       {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
       {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
+      {netWait && (
+        <div className="sim-net-banner" role="status">
+          <span className="sim-net-dot" /> {t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}
+        </div>
+      )}
       {cardBar}
       {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
@@ -2794,3 +3089,12 @@ function AutoPass({ text, onPass }: { text: { ko: string; en: string }; onPass: 
   )
 }
 
+
+/** 친구와 대전: 상대를 기다리는 한 줄 */
+function NetWaitLine({ text }: { text: string }) {
+  return (
+    <p className="sim-net-wait" role="status">
+      <span className="sim-net-dot" /> {text}
+    </p>
+  )
+}
