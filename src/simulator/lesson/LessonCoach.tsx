@@ -2,9 +2,9 @@
  * 단계별 튜토리얼 화면 조각: 장 고르기 창, '지금 할 일' 코치 상자, 장 끝 화면.
  * 게임 화면(SimulatorApp)은 이것들을 끼워 넣기만 한다.
  */
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { GraduationCap, Play, Swords, X } from 'lucide-react'
-import { Modal } from '../../components/Modal'
+import { Modal, useModalLayer } from '../../components/Modal'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { useLang, useT } from '../../LangContext'
 import type { Game, Phase } from '../../engine'
@@ -56,7 +56,23 @@ export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: 
 }
 
 /** 코치 상자: 지금 배우는 것 (진행 칸 이름) + 짧은 설명 + 할 일 한 줄 + 규칙서 번호 */
-export function LessonCoach({ lesson, line, onExit, action }: { lesson: Lesson; line: CoachLine; onExit: () => void; action?: { label: string; onClick: () => void } }) {
+export function LessonCoach({
+  lesson,
+  line,
+  onExit,
+  action,
+  compact,
+  onReopen,
+}: {
+  lesson: Lesson
+  line: CoachLine
+  onExit: () => void
+  action?: { label: string; onClick: () => void }
+  /** 설명 글은 가운데 카드(LessonCard)로 보여 주고, 여기엔 배우는 것과 누를 것만 */
+  compact?: boolean
+  /** 가운데 카드 다시 보기 */
+  onReopen?: () => void
+}) {
   const t = useT()
   const { lang } = useLang()
   if (!line.ko && !line.do) return null
@@ -79,7 +95,7 @@ export function LessonCoach({ lesson, line, onExit, action }: { lesson: Lesson; 
       <p className="sim-lesson-topic">
         <small>{t('배우는 것', 'Learning')}</small> {t(stage.ko, stage.en)}
       </p>
-      {text && (
+      {text && !compact && (
         <p className="sim-lesson-now">
           {text} {!line.do && line.ref && <LessonRef refNum={line.ref} />}
         </p>
@@ -88,6 +104,11 @@ export function LessonCoach({ lesson, line, onExit, action }: { lesson: Lesson; 
         <p className="sim-lesson-do">
           <Play size={12} aria-hidden /> {t(line.do.ko, line.do.en)} {line.ref && <LessonRef refNum={line.ref} />}
         </p>
+      )}
+      {compact && text && onReopen && (
+        <button type="button" className="sim-lesson-reopen" onClick={onReopen}>
+          {t('설명 다시 보기', 'Show the explanation again')}
+        </button>
       )}
       {action && (
         <div className="sim-lesson-action">
@@ -187,6 +208,79 @@ const PHASE_DOES: Record<string, [string, string]> = {
   combat: ['서로 붙어 있는(교전 중인) 유닛만 근접 공격을 해요. 그런 유닛이 없으면 바로 넘어가요.', 'Only units in contact (Engaged) fight in melee. With none, it ends at once.'],
   control: ['라운드 끝: 마커 점령을 정하고 임무 카드대로 승점을 받아요.', 'Round end: decide marker Control, then score VP by the mission card.'],
 }
+/** 튜토리얼 가운데 카드: 판 위 가운데에 떠서 설명 한 토막을 보여 주고, 버튼 하나로 넘어간다 (Esc = 버튼, 정해 둔 장면이면 Esc 없음) */
+function LessonCardShell({ head, children, button, onButton, esc }: { head: ReactNode; children: ReactNode; button: string; onButton: () => void; esc: boolean }) {
+  const zIndex = useModalLayer(esc ? onButton : noop)
+  return (
+    <div className="sim-lcard-back" style={{ zIndex }}>
+      <section className="sim-lcard" role="dialog" aria-modal="true">
+        <header className="sim-lcard-head">{head}</header>
+        <div className="sim-lcard-body">{children}</div>
+        <footer className="sim-lcard-foot">
+          <button type="button" className="btn sim-primary sim-lcard-btn" onClick={onButton} autoFocus>
+            {button} →
+          </button>
+        </footer>
+      </section>
+    </div>
+  )
+}
+const noop = () => {}
+
+/** 코치 설명 한 토막 (새 설명이 나올 때마다 가운데에) */
+export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Lesson; line: CoachLine; button?: string; onButton: () => void; esc: boolean }) {
+  const t = useT()
+  const stage = lesson.stages[Math.min(line.stage, lesson.stages.length - 1)]
+  return (
+    <LessonCardShell
+      esc={esc}
+      button={button ?? t('알겠어요', 'Got it')}
+      onButton={onButton}
+      head={
+        <>
+          <GraduationCap size={15} aria-hidden className="sim-lesson-cap" />
+          <span className="sim-lcard-kicker">{t(`${lesson.no}장 · ${lesson.title.ko}`, `Ch. ${lesson.no} · ${lesson.title.en}`)}</span>
+          <span className="sim-lesson-step" aria-hidden>
+            {lesson.stages.map((_, i) => (
+              <i key={i} className={i < line.stage ? 'is-done' : i === line.stage ? 'is-on' : ''} />
+            ))}
+          </span>
+        </>
+      }
+    >
+      <h3 className="sim-lcard-title">{t(stage.ko, stage.en)}</h3>
+      {line.dice && (
+        <div className="sim-lcard-dice">
+          <span className="sim-lcard-dice-what">{t(line.dice.what.ko, line.dice.what.en)}</span>
+          <span className="sim-lcard-dice-row">
+            <b>{t(`주사위 ${line.dice.n}개`, `${line.dice.n} dice`)}</b>
+            <i aria-hidden>→</i>
+            <span>{t(`명중 ${line.dice.hit}`, `${line.dice.hit} hit`)}</span>
+            <i aria-hidden>→</i>
+            <span>{t(`방어로 막음 ${line.dice.blocked}`, `${line.dice.blocked} blocked`)}</span>
+            {line.dice.evaded !== undefined && (
+              <>
+                <i aria-hidden>→</i>
+                <span>{line.dice.evaded ? t(`회피 ${line.dice.evaded}`, `${line.dice.evaded} evaded`) : t('회피 없음', 'no Evade')}</span>
+              </>
+            )}
+            <i aria-hidden>→</i>
+            <b className="sim-lcard-dice-dmg">{t(`피해 ${line.dice.dmg}`, `${line.dice.dmg} damage`)}</b>
+          </span>
+        </div>
+      )}
+      <p className="sim-lcard-text">
+        {t(line.ko, line.en)} {line.ref && <LessonRef refNum={line.ref} />}
+      </p>
+      {line.do && (
+        <p className="sim-lcard-do">
+          <Play size={12} aria-hidden /> {t(line.do.ko, line.do.en)}
+        </p>
+      )}
+    </LessonCardShell>
+  )
+}
+
 export function PhaseNote({ game, from, to, onClose }: { game: Game; from: Phase; to: Phase; onClose: () => void }) {
   const t = useT()
   const name = (p: string) => PHASE_NAME[p] ?? [p, p]
@@ -194,23 +288,26 @@ export function PhaseNote({ game, from, to, onClose }: { game: Game; from: Phase
   const first = game.config.players[game.firstPlayer]?.name ?? game.firstPlayer
   const does = PHASE_DOES[to]
   return (
-    <Modal title={roundEnd ? t('라운드 끝', 'Round over') : t(`${name(from)[0]} 끝`, `${name(from)[1]} over`)} onClose={onClose} className="sim-lesson-modal">
-      <p className="sim-lesson-phase-next">
-        → <b>{t(name(to)[0], name(to)[1])}</b>
+    <LessonCardShell
+      esc
+      button={t('계속', 'Continue')}
+      onButton={onClose}
+      head={<span className="sim-lcard-kicker">{roundEnd ? t('라운드 끝', 'Round over') : t(`${name(from)[0]} 끝`, `${name(from)[1]} over`)}</span>}
+    >
+      <p className="sim-lcard-phases">
+        <span className="sim-lcard-phase is-past">{t(name(from)[0], name(from)[1])}</span>
+        <span aria-hidden>→</span>
+        <span className="sim-lcard-phase is-now">{t(name(to)[0], name(to)[1])}</span>
       </p>
-      {does && <p>{t(does[0], does[1])}</p>}
+      {does && <p className="sim-lcard-text">{t(does[0], does[1])}</p>}
       {(to === 'assault' || to === 'combat' || roundEnd) && (
-        <p className="sim-lesson-note">
+        <p className={`sim-lcard-first sim-lcard-first-${game.firstPlayer}`}>
+          <i aria-hidden />
           {to === 'assault'
             ? t(`이동 단계에서 먼저 패스한 ${first}가 먼저 해요.`, `${first} passed first in Movement, so ${first} goes first.`)
             : t(`${first}가 먼저 해요.`, `${first} goes first.`)}
         </p>
       )}
-      <div className="sim-row">
-        <button type="button" className="btn sim-primary" onClick={onClose}>
-          {t('계속', 'Continue')}
-        </button>
-      </div>
-    </Modal>
+    </LessonCardShell>
   )
 }

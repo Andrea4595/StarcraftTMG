@@ -222,3 +222,189 @@
   justify-content: flex-end;
   margin-top: 8px;
 }
+
+/* 가운데 카드 (LessonCard·PhaseNote): 판이 비쳐 보이게 옅게 덮고 가운데에 띄운다 */
+.sim-lcard-back {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 8, 15, 0.38);
+  animation: sim-lcard-fade 0.18s ease-out;
+}
+.sim-lcard {
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border-radius: 16px;
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  background: linear-gradient(180deg, rgba(45, 212, 191, 0.1), rgba(45, 212, 191, 0) 90px), var(--bg);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  text-align: left;
+  animation: sim-lcard-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.sim-lcard-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 18px 0;
+}
+.sim-lcard-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #2dd4bf;
+}
+.sim-lcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 18px 4px;
+}
+.sim-lcard-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--text-h);
+}
+.sim-lcard-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text-h);
+}
+.sim-lcard-do {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sim-lcard-do svg {
+  color: #2dd4bf;
+  vertical-align: -1px;
+}
+.sim-lcard-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 18px 16px;
+}
+.sim-lcard-btn {
+  min-width: 120px;
+  min-height: 40px;
+  font-size: 15px;
+}
+/* 단계 끝: 지난 단계 → 이번 단계 */
+.sim-lcard-phases {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sim-lcard-phase.is-past {
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.sim-lcard-phase.is-now {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(45, 212, 191, 0.16);
+  color: var(--text-h);
+}
+/* 누가 먼저: 그 쪽 색 점 */
+.sim-lcard-first {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.1);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+.sim-lcard-first i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sim-lcard-first-A i {
+  background: var(--sim-A, #60a5fa);
+}
+.sim-lcard-first-B i {
+  background: var(--sim-B, #c084fc);
+}
+.sim-lesson-reopen {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #2dd4bf;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@keyframes sim-lcard-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sim-lcard-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@media (prefers-color-scheme: light) {
+  .sim-lcard-back {
+    background: rgba(15, 23, 42, 0.18);
+  }
+  .sim-lcard-kicker,
+  .sim-lcard-do svg,
+  .sim-lesson-reopen {
+    color: #0f766e;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-lcard-back,
+  .sim-lcard {
+    animation: none;
+  }
+}
+/* 주사위 요약: 몇 개 굴려 몇 개가 어떻게 됐나 */
+.sim-lcard-dice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.1);
+}
+.sim-lcard-dice-what {
+  font-size: 12px;
+  color: var(--text);
+}
+.sim-lcard-dice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+.sim-lcard-dice-row i {
+  font-style: normal;
+  opacity: 0.5;
+}
+.sim-lcard-dice-dmg {
+  color: #f87171;
+}
