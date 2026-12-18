@@ -2022,18 +2022,6 @@ export function SimulatorApp() {
           {t('보급품 한도', 'Supply')} <b>{supplyLimit(g) === Infinity ? '∞' : supplyLimit(g)}</b>
         </span>
       )}
-      {canPause && (
-        <button
-          type="button"
-          className={`btn sim-pause-btn ${paused ? 'is-paused' : ''}`}
-          aria-pressed={paused}
-          title={paused ? t('계속 (스페이스)', 'Resume (Space)') : t('일시정지 (스페이스)', 'Pause (Space)')}
-          onClick={() => setPaused((v) => !v)}
-        >
-          {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
-          <span className="sim-pause-label">{paused ? t('계속', 'Resume') : t('일시정지', 'Pause')}</span>
-        </button>
-      )}
     </div>
   )
   /** 준비된 카드 자원 (10.5) */
@@ -3400,6 +3388,20 @@ export function SimulatorApp() {
     panel = (
       <div className="sim-panel-body">
         {!placing && !pickInRoster && <DecisionCard
+          action={
+            !myTurn && !isRemote(g.turn) && canPause && (
+              <button
+                type="button"
+                className={`btn sim-pause-btn ${paused ? 'is-paused' : ''}`}
+                aria-pressed={paused}
+                aria-label={paused ? t('계속', 'Resume') : t('일시정지', 'Pause')}
+                title={paused ? t('계속 (스페이스)', 'Resume (Space)') : t('일시정지 (스페이스)', 'Pause (Space)')}
+                onClick={() => setPaused((v) => !v)}
+              >
+                {paused ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}
+              </button>
+            )
+          }
           side={turnSide}
           focus={myTurn}
           who={sideName(turnSide)}
@@ -3408,7 +3410,7 @@ export function SimulatorApp() {
               ? isRemote(g.turn)
                 ? t('상대가 고르는 중…', 'opponent is choosing…')
                 : paused && canPause
-                  ? t('일시정지 중 · 계속을 누르면 이어서 해요', 'Paused · press Resume to continue')
+                  ? t('일시정지 중', 'Paused')
                   : t('자동으로 고르는 중…', 'thinking…')
               : sel && mode?.kind === 'summon'
                 ? (() => {
