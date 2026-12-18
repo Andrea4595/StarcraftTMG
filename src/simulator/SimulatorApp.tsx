@@ -41,7 +41,6 @@ import {
   fireWallRoute,
   routeLength,
   alongRoute,
-  travel,
   elevationShort,
   isEngaged,
   modelsInRange,
@@ -322,6 +321,9 @@ export function SimulatorApp() {
   const [leadId, setLeadId] = useState<number | null>(null)
   /** 놓기 전에 자기 모형을 눌러 대표 모형을 직접 고른 상태 (자동 선택을 끈다) */
   const [leadManual, setLeadManual] = useState(false)
+  /** 다 놓은 뒤 다시 집어 든 모형 (preview.models의 자리). 다음 탭에 그 모형만 다시 놓는다 */
+  const [regrab, setRegrab] = useState<number | null>(null)
+  useEffect(() => setRegrab(null), [mode?.kind, selected])
   useEffect(() => setLeadManual(false), [mode?.kind, selected])
   /** 이번 활성화에 대열 정비를 마친 유닛 (8.8.1 1단계는 한 번만) */
   const [pileDone, setPileDone] = useState<string | null>(null)
@@ -1516,6 +1518,7 @@ export function SimulatorApp() {
   /** 놓은 모형이 다 차면 유닛 전체를 다시 검사한다 */
   const setPlaced = (models: Model[], reason?: string, u: Unit | null = sel) => {
     if (!u || !placeKind) return
+    setRegrab(null)
     if (models.length < u.models.length) return setPreview({ models, ok: false, reason })
     const check = placeKind === 'deploy' ? checkDeploy(g, u, models, route) : placeKind === 'disengage' ? checkDisengage(g, u, models) : checkMove(g, u, models)
     setPreview({ models, ok: check.ok, reason: check.ok ? undefined : msg(check) })
@@ -1605,6 +1608,26 @@ export function SimulatorApp() {
     return { u, lead, check, tl, short }
   }
 
+  /** 다시 집어 든 모형을 (x, y)에 놓을 자리와 검사. 대표 모형이면 이동 거리, 나머지는 대표 모형의 대형 거리 안 */
+  function regrabAt(x: number, y: number, placed: Model[], i: number) {
+    if (i === 0) {
+      const m = leadAt(x, y)
+      return { m, check: checkLead(g, sel!, m, placeKind!, route) }
+    }
+    const others = placed.filter((_, k) => k !== i)
+    const m = { ...restAt(x, y, placed.slice(0, 1)), id: placed[i].id, rot: nextRot ?? placed[i].rot }
+    const check = checkModelSpot(g, sel!, others, m, placed[0])
+    if (check.ok) return { m, check }
+    // 못 놓는 자리면 그 자리에 가장 가까운 놓을 수 있는 자리로
+    const near = autoPlaceRest(g, sel!, others, { x, y })[others.length]
+    if (near && Math.hypot(near.x - m.x, near.y - m.y) <= cohesionOf(sel!)) {
+      const n = { ...near, id: placed[i].id }
+      const c = checkModelSpot(g, sel!, others, n, placed[0])
+      if (c.ok) return { m: n, check: c }
+    }
+    return { m, check }
+  }
+
   /** 나머지 모형: 대표 모형의 대형 거리 쪽으로 당긴 자리 */
   function restAt(x: number, y: number, placed: Model[]): Model {
     const lead = placed[0]
@@ -1651,16 +1674,18 @@ export function SimulatorApp() {
     }
     if (!hoverAt || !sel || !placeKind || pending || needLead || running) return null
     const placed = preview?.models ?? []
-    if (placed.length >= sel.models.length) return null
+    if (placed.length >= sel.models.length) {
+      if (regrab === null) return null
+      const { m, check } = regrabAt(hoverAt.x, hoverAt.y, placed, regrab)
+      return { unit: sel, m, ok: check.ok }
+    }
     if (placed.length === 0) {
       const { u, lead, check, short } = firstLead(hoverAt.x, hoverAt.y)
       if (placeKind === 'deploy') return { unit: u, m: lead, ok: check.ok }
       const from = u.models[0]
-      const dist = travel(g, u, from, lead)
       const path = fireWallRoute(g, u, from, lead)
-      const speed = speedOf(u, g)
-      const label = `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″`
-      return { unit: u, m: lead, ok: check.ok, path, label: short ? `${label} · ${t(`고지대 ${short.toFixed(1)}″ 필요`, `High ground needs ${short.toFixed(1)}″`)}` : label }
+      // 인치 거리는 보여 주지 않는다 (사용자 요청). 고지대에 못 미치면 그것만 알린다
+      return { unit: u, m: lead, ok: check.ok, path, label: short ? t('고지대까지 못 가요', "Can't reach the high ground") : undefined }
     }
     const m = restAt(hoverAt.x, hoverAt.y, placed)
     return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
@@ -1784,7 +1809,23 @@ export function SimulatorApp() {
     }
     if (!sel || !placeKind || pending || needLead) return
     const placed = preview?.models ?? []
-    if (placed.length >= sel.models.length) return
+    if (placed.length >= sel.models.length) {
+      // 다 놓은 뒤: 놓은 모형을 누르면 집어 들고, 다음 탭에 그 모형만 다시 놓는다 (대형 거리 안)
+      if (regrab === null) {
+        const r = sel.r + 0.2
+        let best = -1
+        placed.forEach((m, k) => {
+          const d = Math.hypot(m.x - x, m.y - y)
+          if (d <= r && (best < 0 || d < Math.hypot(placed[best].x - x, placed[best].y - y))) best = k
+        })
+        if (best >= 0) setRegrab(best)
+        return
+      }
+      const { m, check } = regrabAt(x, y, placed, regrab)
+      if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+      setRegrab(null)
+      return setPlaced(placed.map((o, k) => (k === regrab ? m : o)))
+    }
     if (placed.length === 0) {
       // 1단계: 대표 모형 (8.5.3 / 8.5.5)
       const { u, lead, check, tl, short } = firstLead(x, y)
@@ -2247,7 +2288,7 @@ export function SimulatorApp() {
     : sel && mode?.kind === 'respawn' && !pending
       ? { unit: sel, models: respawnModels(mode).slice(sel.models.length), ok: true }
       : sel && preview
-        ? { unit: sel, models: preview.models, ok: true, bad: preview.bad }
+        ? { unit: sel, models: regrab === null ? preview.models : preview.models.filter((_, k) => k !== regrab), ok: true, bad: preview.bad }
         : null
 
   const actionButtons = () => {
@@ -3628,7 +3669,7 @@ export function SimulatorApp() {
             onTapUnit={onTapUnit}
             threats={threats}
             rotateDrag={rotateDrag}
-            confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
+            confirmTaps={!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             entering={(u, m) => {
               const d = deployedVia.current.get(u.uid)
@@ -3975,7 +4016,7 @@ function PlacementSteps(props: {
         </p>
       )}
       {reason && <p className="sim-bad">{reason}</p>}
-      {complete && ok && !reason && <p className="sim-good">{t('모든 모형이 대형을 유지해요.', 'All models are in coherency.')}</p>}
+      {complete && ok && !reason && <p className="sim-good">{t('모든 모형이 대형을 유지해요. 놓은 모형을 누르면 그 모형만 다시 놓을 수 있어요.', 'All models are in coherency. Tap a placed model to set just that one again.')}</p>}
       <div className="sim-row">
         {complete ? (
           <button type="button" className="btn sim-primary" disabled={!ok} onClick={props.onConfirm}>
