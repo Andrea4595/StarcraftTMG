@@ -508,15 +508,53 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     ]
   },
   'Gestate Dark Swarm': (g, u) => {
-    const mates = friends(g, u).filter((f) => f.uid !== u.uid && within(u, f, 8) && !isFlying(f))
-    const ally = [...mates].sort((a, b) => b.models.length - a.models.length)[0] ?? u
-    const spot = spotNear(g, ally.models[0], (p) => tokenDist(u, p) <= 4 + 1e-6, 6)
+    // 사용자 2026-12-18: 근접 아군이 적 사격 유닛에게 다가가는 길목에 깐다 (엄폐 없이도 회피를 받게)
+    const shooters = enemies(g, u).filter((e) => weaponsFor(e, 'Assault').some((w) => typeof w.stat.rng === 'number' && w.stat.rng >= 6))
+    const runners = friends(g, u).filter((f) => !isFlying(f) && !isEngaged(g, f) && !weaponsFor(f, 'Assault').length && weaponsFor(f, 'Combat').length && within(u, f, 12))
+    const lanes = runners.flatMap((f) => {
+      const e = [...shooters].sort((a, b) => unitDist(f, a) - unitDist(f, b))[0]
+      return e && unitDist(f, e) <= speedOf(f, g) + 14 ? [{ f, e }] : []
+    })
+    let spot: Pt | null = null
+    let covered = 0
+    if (lanes.length) {
+      // 파멸충 4″ 안 후보 자리 중, 다가갈 길(근접 아군 → 사격 적)을 가장 많이 덮는 곳. 길에서 아군이 머물 자리(한 번 이동한 거리 앞)에 가까울수록
+      const m0 = u.models[0]
+      const cands: Pt[] = []
+      for (let r = 1.5; r <= 4 + u.r; r += 1.25) for (let k = 0; k < 12; k++) cands.push({ x: m0.x + Math.cos((k * Math.PI) / 6) * r, y: m0.y + Math.sin((k * Math.PI) / 6) * r })
+      const score = (p: Pt) =>
+        lanes.reduce((n, { f, e }) => {
+          const a = f.models[0]
+          const b = e.models[0]
+          const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
+          const k = Math.min(speedOf(f, g), Math.max(0, d - 6)) / d
+          const stop = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }
+          return n + (Math.hypot(p.x - stop.x, p.y - stop.y) <= 3.5 ? f.models.length : 0)
+        }, 0)
+      for (const c of cands) {
+        if (tokenDist(u, c) > 4 + 1e-6) continue
+        const v = score(c)
+        if (v > covered) {
+          const p = spotNear(g, c, (q) => tokenDist(u, q) <= 4 + 1e-6, 1)
+          if (p) {
+            spot = p
+            covered = v
+          }
+        }
+      }
+    }
+    if (!spot) {
+      const mates = friends(g, u).filter((f) => f.uid !== u.uid && within(u, f, 8) && !isFlying(f))
+      const ally = [...mates].sort((a, b) => b.models.length - a.models.length)[0] ?? u
+      spot = spotNear(g, ally.models[0], (p) => tokenDist(u, p) <= 4 + 1e-6, 6)
+    }
     if (!spot) return []
+    const at = spot
     return [
       {
-        summary: { ko: '4″ 안에 암흑 구름 토큰 (반응: 그 근처 아군 회피)', en: 'Set a Dark Swarm token within 4″' },
-        weight: threatNear(g, u, 24) ? 1 : 0.2,
-        apply: (g0: Game) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+        summary: covered ? { ko: '근접 아군이 사격 유닛에게 다가갈 길목에 암흑 구름 토큰', en: 'Set a Dark Swarm token on the melee approach to enemy shooters' } : { ko: '4″ 안에 암흑 구름 토큰 (반응: 그 근처 아군 회피)', en: 'Set a Dark Swarm token within 4″' },
+        weight: covered ? Math.min(2.5, 0.8 + covered * 0.15) : threatNear(g, u, 24) ? 1 : 0.2,
+        apply: (g0: Game) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: at.x, y: at.y, owner: u.uid }),
       },
     ]
   },

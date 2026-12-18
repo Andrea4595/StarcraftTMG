@@ -53,6 +53,56 @@ function labelWidth(text: string): number {
   return w
 }
 
+/** 이름표 한 칸 (판 좌표): 가운데 x, 글자 바닥 y, 폭 */
+interface LabelSpot {
+  x: number
+  y: number
+}
+
+/**
+ * 유닛 이름표 자리 (UI/UX 평가 2026-12-18): 이름표끼리 겹치거나 판 밖으로 나가지 않게.
+ * 기본 자리(청색은 모형 아래, 적색은 위)부터 반대쪽, 위아래로 한 줄씩 밀어 보며 다른 이름표·모형과 덜 겹치는 곳을 고른다.
+ */
+function placeUnitLabels(
+  items: { uid: string; cx: number; top: number; bottom: number; below: boolean; width: number }[],
+  models: { x: number; y: number; r: number }[],
+  board: { w: number; h: number },
+  /** 피해야 할 다른 글씨 (임무 마커 번호·점령 표시 등) */
+  fixed: { x0: number; x1: number; y0: number; y1: number }[] = [],
+): Map<string, LabelSpot> {
+  const H = 0.95
+  const placed: { x0: number; x1: number; y0: number; y1: number }[] = []
+  const out = new Map<string, LabelSpot>()
+  const box = (x: number, y: number, wd: number) => ({ x0: x - wd / 2, x1: x + wd / 2, y0: y - H + 0.15, y1: y + 0.15 })
+  const overlap = (a: { x0: number; x1: number; y0: number; y1: number }, b: { x0: number; x1: number; y0: number; y1: number }) =>
+    Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0))
+  // 위쪽(먼저 그려지는) 유닛부터
+  for (const it of [...items].sort((a, b) => a.top - b.top)) {
+    const half = it.width / 2
+    const x = Math.min(Math.max(it.cx, half + 0.15), board.w - half - 0.15)
+    const under = it.bottom + 0.75
+    const over = it.top - 0.3
+    const first = it.below ? under : over
+    const second = it.below ? over : under
+    const cands: number[] = [first, second]
+    for (let k = 1; k <= 3; k++) cands.push(first + (it.below ? k : -k) * H, second + (it.below ? -k : k) * H)
+    let best: { y: number; score: number } | null = null
+    cands.forEach((y0, i) => {
+      const y = Math.min(Math.max(y0, H - 0.1), board.h - 0.2)
+      const b = box(x, y, it.width)
+      let score = i * 0.05
+      for (const p of placed) score += overlap(b, p) * 10
+      for (const f of fixed) score += overlap(b, f) * 5
+      for (const m of models) score += overlap(b, { x0: m.x - m.r, x1: m.x + m.r, y0: m.y - m.r, y1: m.y + m.r })
+      if (!best || score < best.score) best = { y, score }
+    })
+    const y = best!.y
+    placed.push(box(x, y, it.width))
+    out.set(it.uid, { x, y })
+  }
+  return out
+}
+
 /** 입은 피해 표시: 둥근 빨간 사각형 + 흰 숫자 (유닛 옆에 둔 주사위처럼) */
 function DamageDie({ x, y, n }: { x: number; y: number; n: number }) {
   const s = 1
@@ -313,6 +363,29 @@ export function Board({
   for (let i = 2; i < h; i += 2) grid.push(<line key={`h${i}`} x1={0} y1={i} x2={w} y2={i} />)
   const dimActivated = game.phase === 'movement' || game.phase === 'assault' || game.phase === 'combat'
   const name = (s: Side) => game.config.players[s].name
+  const labelText = (u: Unit) => `${localize(u.card.name)} ${u.models.length}${dimActivated && u.activated ? ' ✓' : ''}`
+  const labelSpots = placeUnitLabels(
+    game.units
+      .filter((u) => alive(u) && u.onField && u.models.length)
+      .map((u) => ({
+        uid: u.uid,
+        cx: u.models.reduce((s, m) => s + m.x, 0) / u.models.length,
+        top: Math.min(...u.models.map((m) => m.y)) - u.r,
+        bottom: Math.max(...u.models.map((m) => m.y)) + u.r,
+        below: u.side === 'A',
+        width: labelWidth(labelText(u)) + 0.4 + (u.damage > 0 ? 1.15 : 0) + statusBadges(game, u).length * 1.1,
+      })),
+    [
+      ...game.units.filter((u) => alive(u) && u.onField).flatMap((u) => u.models.map((m) => ({ x: m.x, y: m.y, r: u.r }))),
+      ...(game.tokens ?? []).map((tk) => ({ x: tk.x, y: tk.y, r: 0.6 })),
+    ],
+    { w, h },
+    game.config.markers.flatMap((mk) => [
+      { x0: mk.x - MARKER_R, x1: mk.x + MARKER_R, y0: mk.y - MARKER_R - 1, y1: mk.y + MARKER_R + 1 },
+      // 점령 표시 글씨 (점령 범위 아래쪽 안)
+      { x0: mk.x - 2.2, x1: mk.x + 2.2, y0: mk.y + MARKER_R + CONTROL_RANGE - 1.1, y1: mk.y + MARKER_R + CONTROL_RANGE },
+    ]),
+  )
 
   return (
     <>
@@ -403,8 +476,30 @@ export function Board({
           </text>
         </g>
       )}
-      {highlight?.kind === 'range' &&
-        highlight.unit.models.map((m) => <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />)}
+      {/* 사거리: 모형마다 그린 원을 합친 한 덩어리 (옅은 면 + 바깥 테두리만), 판 밖은 자른다 (UI/UX 평가 2026-12-18) */}
+      {highlight?.kind === 'range' && (
+        <g className="sim-range" pointerEvents="none" clipPath="url(#sim-range-clip)">
+          <clipPath id="sim-range-clip">
+            <rect x={0} y={0} width={w} height={h} />
+          </clipPath>
+          <g className="sim-range-fill">
+            {highlight.unit.models.map((m) => (
+              <BaseShape key={m.id} m={m} base={highlight.unit.base} pad={highlight.range} />
+            ))}
+          </g>
+          <mask id="sim-range-m">
+            <rect x={-PAD - highlight.range} y={-PAD - highlight.range} width={w + (PAD + highlight.range) * 2} height={h + (PAD + highlight.range) * 2} fill="white" />
+            {highlight.unit.models.map((m) => (
+              <BaseShape key={m.id} m={m} base={highlight.unit.base} pad={highlight.range} fill="black" />
+            ))}
+          </mask>
+          <g mask="url(#sim-range-m)">
+            {highlight.unit.models.map((m) => (
+              <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />
+            ))}
+          </g>
+        </g>
+      )}
 
       {(game.config.terrain ?? []).map((tr) => {
         const cx = tr.poly.reduce((n, p) => n + p.x, 0) / tr.poly.length
@@ -537,24 +632,25 @@ export function Board({
                 .map((m) => <BaseShape key={`l${m.id}`} className="sim-lead-ring" m={m} base={u.base} pad={0.35} />)}
             {u.onField ? (
               <>
-                <text className={`sim-unit-label sim-unit-label-${u.side}`} x={cx} y={ly} textAnchor="middle">
-                  {localize(u.card.name)} {u.models.length}
-                  {dimActivated && u.activated ? ' ✓' : ''}
-                </text>
-                {/* 입은 피해: 이름 옆에 놓은 빨간 주사위처럼 */}
-                {u.damage > 0 && (
-                  <DamageDie
-                    x={cx + labelWidth(`${localize(u.card.name)} ${u.models.length}${dimActivated && u.activated ? ' ✓' : ''}`) / 2 + 0.2}
-                    y={ly}
-                    n={u.damage}
-                  />
-                )}
-                {/* 상태 아이콘: 피해 주사위 다음 */}
-                <StatusIcons
-                  x={cx + labelWidth(`${localize(u.card.name)} ${u.models.length}${dimActivated && u.activated ? ' ✓' : ''}`) / 2 + 0.2 + (u.damage > 0 ? 1.15 : 0)}
-                  y={ly}
-                  badges={statusBadges(game, u)}
-                />
+                {(() => {
+                  const text = labelText(u)
+                  const extra = (u.damage > 0 ? 1.15 : 0) + statusBadges(game, u).length * 1.1
+                  const spot = labelSpots.get(u.uid) ?? { x: cx, y: ly }
+                  // 피해 주사위·상태 아이콘까지 한 덩어리로 가운데 맞춤
+                  const tx = spot.x - extra / 2
+                  const right = tx + labelWidth(text) / 2 + 0.2
+                  return (
+                    <>
+                      <text className={`sim-unit-label sim-unit-label-${u.side}`} x={tx} y={spot.y} textAnchor="middle">
+                        {text}
+                      </text>
+                      {/* 입은 피해: 이름 옆에 놓은 빨간 주사위처럼 */}
+                      {u.damage > 0 && <DamageDie x={right} y={spot.y} n={u.damage} />}
+                      {/* 상태 아이콘: 피해 주사위 다음 */}
+                      <StatusIcons x={right + (u.damage > 0 ? 1.15 : 0)} y={spot.y} badges={statusBadges(game, u)} />
+                    </>
+                  )
+                })()}
               </>
             ) : (
               <text className={`sim-unit-label sim-unit-label-${u.side}`} x={models[models.length - 1].x + u.r + 0.3} y={models[0].y + 0.25}>

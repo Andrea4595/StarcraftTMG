@@ -36,7 +36,7 @@ import { cardPressure } from './reactions'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { CHARGE_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
 
@@ -132,6 +132,7 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
   const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
   if (frac <= 0) return v
   let threat = 0
+  let charge = 0
   if (game.phase === 'combat') {
     for (const mine of engagedWith(game, target))
       for (const tw of weaponsFor(target, 'Combat')) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'melee')))
@@ -139,8 +140,23 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
     for (const mine of game.units.filter((u) => u.side === attacker.side && u.onField && alive(u)))
       for (const tw of weaponsFor(target, 'Assault'))
         if (!rangedTargetProblem(game, target, mine, tw)) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'ranged')))
+    // 돌격 위협 (사용자 2026-12-18: 사격 유닛 운용의 핵심은 차지해 들어오려는 적을 먼저 제지하는 것)
+    // 아직 활성화하지 않은 근접형 적이 우리 유닛에 돌격해 붙을 확률 × 붙어서 줄 피해. 사격형이 붙들리면 사격까지 잃으니 더 크게
+    const melee = weaponsFor(target, 'Combat')[0]
+    if (melee && !prefersRanged(target) && !isEngaged(game, target))
+      for (const mine of game.units.filter((u) => u.side === attacker.side && u.onField && alive(u))) {
+        if (chargeProblem(game, target, mine)) continue
+        const sp = speedOf(target, game)
+        const need = chargeNeed(game, target, mine, sp + 6)
+        if (!Number.isFinite(need)) continue
+        const p = pAtLeast(Math.ceil(need - sp - 1e-6))
+        if (p <= 0) continue
+        const pinned = prefersRanged(mine) ? 1.5 : 1
+        charge = Math.max(charge, p * damageValue(mine, expectedMeleeIfEngaged(target, mine, melee, game)) * pinned)
+      }
   }
-  return v + frac * threat
+  // 돌격해 올 적은 일부만 잡아도 충격·근접 피해가 줄고 다음 사격으로 이어서 끊는다: 잡는 비율이 작아도 30%는 쳐준다
+  return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
@@ -248,7 +264,11 @@ function allyAuraScore(game: Game, unit: Unit, moved: Unit): number {
     const near = moved.models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - moved.r - 0.6 <= 4)
     if (!near) continue
     if (owner.uid === unit.uid) s += 0.8
-    else if (!isFlying(unit) && tokenDist(owner, t) <= 4 + 1e-6) s += 0.5
+    else if (!isFlying(unit) && tokenDist(owner, t) <= 4 + 1e-6) {
+      // 사격 위협 속에서 다가가는 근접 유닛: 엄폐 대신 구름의 회피를 받는다 (사용자 2026-12-18)
+      const shot = !prefersRanged(unit) && game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && weaponsFor(e, 'Assault').some((w) => typeof w.stat.rng === 'number' && unitDist(moved, e) <= w.stat.rng))
+      s += shot ? 1.2 : 0.5
+    }
   }
   const peUser = unit.card.abilities.some((a) => a.kind === 'rule' && typeof a.cost === 'number' && a.cost > 0)
   for (const p of friends) {
@@ -763,6 +783,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
+      chargeCommit(out, start, unit)
       // 감염체 폭발(스투코프): 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다 (사용자 2026-12-18)
       if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && units.length > 1) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
@@ -789,6 +810,31 @@ function chargeBuffs(mine: AiOption[]): void {
     const share = /Charge Distance/i.test(rule) ? 1 : /IMPACT/i.test(rule) ? 0.8 : 0
     if (share) o.weight = Math.max(o.weight, best * share)
   }
+}
+
+/** 돌격만 돕는 능력이면 (펼쳐진 발톱, 대사촉진 등) */
+const chargeBuff = (o: AiOption) => o.plan.kind === 'ability' && CHARGE_ONLY.has(o.plan.option.ability.id)
+
+/**
+ * 돌격을 돕는 능력은 돌격할 때만 쓴다 (사용자 2026-12-18: 돌격하지도 않을 케리건이 펼쳐진 발톱을 썼다).
+ * 아직 안 썼으면: 돌격이 이 유닛의 가장 나은 행동의 절반 이상으로 쓸 만할 때만 남긴다.
+ * 이미 썼으면 (이번 라운드 표시가 남아 있으면): 돌격할 수 있는 한 돌격만 고른다.
+ */
+function chargeCommit(out: AiOption[], start: number, unit: Unit): void {
+  const mine = out.slice(start)
+  const charges = mine.filter((o) => o.plan.kind === 'charge')
+  const committed = [...CHARGE_ONLY].some((id) => hasFlag(unit, id))
+  let keep: (o: AiOption) => boolean
+  if (committed && charges.length) keep = (o) => o.plan.kind === 'charge' || (o.plan.kind === 'ability' && !chargeBuff(o))
+  else {
+    // 돌격이 다른 행동만큼 (가장 나은 행동의 절반 이상) 쓸 만할 때만: 쓰고 나면 돌격하기로 정한 것이다
+    const best = Math.max(0, ...mine.filter((o) => o.plan.kind !== 'ability').map((o) => o.weight))
+    const bestCharge = Math.max(0, ...charges.map((o) => o.weight))
+    if (bestCharge > 0 && bestCharge >= best * 0.5) return
+    keep = (o) => !chargeBuff(o)
+  }
+  const kept = mine.filter(keep)
+  out.splice(start, mine.length, ...kept)
 }
 
 /**

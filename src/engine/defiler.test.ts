@@ -44,6 +44,14 @@ describe('파멸충', () => {
     expect(eat.cost).toBe(0)
     expect(eat.weight).toBeGreaterThan(opts.find((x) => !x.effect.consume)!.weight)
   })
+  it('암흑 구름 배양: 근접 아군이 사격 유닛에게 다가갈 길목에', () => {
+    const g = game()
+    const o = activeOptions(g, 'B-Defiler').find((x) => x.ability.id === 'Gestate Dark Swarm')!
+    expect(o.summary.ko).toContain('길목')
+    const t = applyActive(g, o).tokens!.find((x) => x.kind === 'darkSwarm')!
+    // 저글링(y 9)에서 해병(y 18) 쪽으로
+    expect(t.y).toBeGreaterThan(9)
+  })
   it('역병: 사거리 안 적이 있으면 후보, 흡수 우선', () => {
     let g = game()
     g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 12, 14, g.config.board))

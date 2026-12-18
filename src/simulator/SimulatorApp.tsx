@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Columns3, MessageSquareWarning, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Columns3, Compass, Lightbulb, MessageSquareWarning, Settings } from 'lucide-react'
+import { planTarget, planUnit, tipPlans, tipText } from './tip'
+import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
 import type { WeaponProfile } from '../types'
 import {
@@ -55,6 +57,9 @@ import {
   aiReaction,
   activeOptions,
   blockedActives,
+  ATTACK_ONLY,
+  CHARGE_ONLY,
+  RANGED_ONLY,
   remainingWeapons,
   placeTo,
   entryEdges,
@@ -74,6 +79,7 @@ import {
   type AttackRoll,
   type ChargeRoll,
   type Game,
+  type AiPlan,
   type Model,
   type PlaceKind,
   type DeployRoute,
@@ -111,7 +117,6 @@ import { Choice, DecisionCard } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
-import { showTopToast } from '../components/TopToast'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
@@ -215,7 +220,8 @@ export function SimulatorApp() {
   /** 유물 사냥: 사람이 고른 집을 유닛 (마커 번호 → uid, null = 들지 않음) */
   const [relicPicks, setRelicPicks] = useState<RelicPicks>({})
   /** 승점 획득을 나눠 보여 주는 단계: 0 파괴한 인구수, 1 마커 점수, 2 합계 */
-  const [vpStep, setVpStep] = useState(0)
+  /** 득점 2단계 탭: 처음엔 합계 (반영 버튼이 있는 곳). 파괴한 인구수·마커 점수는 탭으로 자세히 (UI/UX 평가 2026-12-18) */
+  const [vpStep, setVpStep] = useState(2)
   /** 라운드 종료 시 표지 옆 전개를 사람에게 묻는 중 (드롭십·대군주·차원 분광기) */
   const [dropStage, setDropStage] = useState(false)
   /** 능력 선택지에 마우스를 올렸을 때 보여 줄 사거리 */
@@ -367,6 +373,13 @@ export function SimulatorApp() {
   /* ───────── 직전 행동 (판의 흔적, '방금' 카드) ───────── */
   const actStart = useRef<ActivationSnapshot | null>(null)
   const [recent, setRecent] = useState<RecentAction | null>(null)
+  /** 판 옆(좁으면 아래) '방금' 띠: 상대(AI)의 공격·능력·카드, 새 라운드 선공. 판·머리말·창을 가리지 않고 다음 소식까지 남는다 */
+  const [notice, setNotice] = useState<{ seq: number; side?: Side; lines: React.ReactNode[]; loss?: string } | null>(null)
+  const [noticeOpen, setNoticeOpen] = useState(false)
+  const showNotice = (n: { side?: Side; lines: React.ReactNode[]; loss?: string }) => {
+    setNotice((o) => ({ seq: (o?.seq ?? 0) + 1, ...n }))
+    setNoticeOpen(false)
+  }
   const [aiSpeed, setAiSpeed] = useState<AiSpeed>('normal')
   /** '한 행동씩' 보기: 다음 AI 활성화를 기다리는 중 */
   const [aiWait, setAiWait] = useState(false)
@@ -374,6 +387,7 @@ export function SimulatorApp() {
     if (!game) {
       actStart.current = null
       setRecent(null)
+      setNotice(null)
       return
     }
     const s = actStart.current
@@ -394,18 +408,15 @@ export function SimulatorApp() {
           const terms = termIndex(game, lang)
           const txt = (l: { ko: string; en: string }) => linkTerms(lang === 'en' ? l.en : l.ko, terms, setTermOpen)
           const lines = r.lines.slice(-4)
-          showTopToast({
-            // 한 번에 하나만: 새 행동이 오면 앞 알림을 바꾼다 (지난 행동은 전체 기록에)
-            key: 'sim-recent',
-            ms: 12000,
-            lines: [
-              <>
-                {r.side && <b style={{ color: (themeVars as Record<string, string>)[`--sim-${r.side}`] }}>{sideName(r.side)} · </b>}
-                {txt(lines[0])}
-              </>,
-              ...lines.slice(1).map(txt),
-            ],
-          })
+          // 한 번에 하나만: 새 행동이 오면 앞 소식을 바꾼다 (지난 행동은 전체 기록에)
+          // 사람 쪽이 잃은 모형은 따로 빨간 줄로 (UI/UX 평가 2026-12-18: 내 유닛이 죽은 걸 놓치지 않게)
+          const lostBy = new Map<string, number>()
+          for (const x of r.lost) lostBy.set(x.uid, (lostBy.get(x.uid) ?? 0) + 1)
+          const lossParts = [...lostBy]
+            .map(([uid, n]) => ({ u: game.units.find((u) => u.uid === uid), n }))
+            .filter((x) => x.u && !setup.ai[x.u.side])
+            .map(({ u, n }) => `${localize(u!.card.name)} ${alive(u!) ? t(`${n}기`, `-${n}`) : t('파괴', 'destroyed')}`)
+          showNotice({ side: r.side ?? undefined, lines: lines.map(txt), loss: lossParts.length ? lossParts.join(', ') : undefined })
         }
       }
       actStart.current = snapshot(game)
@@ -420,18 +431,20 @@ export function SimulatorApp() {
   const roundAskedRef = useRef<string | null>(null)
   useEffect(() => {
     if (!game) roundAskedRef.current = null
-    if (!game || running || pending || gating || prompt || !needsRoundStart(game)) return
+    // 새 라운드 선공 굴림 대결 창을 닫은 뒤에 묻는다
+    if (!game || running || pending || gating || prompt || roundRoll || !needsRoundStart(game)) return
     // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
     if (roundAskedRef.current === `${game.round}`) return
     roundAskedRef.current = `${game.round}`
     void exec(game, { t: 'roundStart' }).then(commit)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt])
+  }, [game, running, pending, gating, prompt, roundRoll])
 
   /* ───────── 자동 상대 ───────── */
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
-    if (!game || running || pending || gating || prompt || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    // 새 라운드 선공 굴림 대결 창이 떠 있는 동안은 기다린다 (창 뒤에서 먼저 움직이지 않게)
+    if (!game || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
     if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
     const aiSide = game.turn
@@ -442,7 +455,7 @@ export function SimulatorApp() {
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt, setup.ai, aiSpeed, aiWait])
+  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
@@ -472,6 +485,29 @@ export function SimulatorApp() {
     return () => document.removeEventListener('keydown', key)
   }, [])
 
+  // 추천: 이 게임 상태에서 AI라면 고를 행동 (게임이 바뀌면 사라진다)
+  const [tipState, setTipState] = useState<{ g: Game; plans: AiPlan[]; i: number } | null>(null)
+  // 화면 둘러보기: 이 기기에서 처음 사람이 차례를 받을 때 한 번 (설정에서 다시 보기)
+  const [tour, setTour] = useState(false)
+  const humanTurnNow = !!game && ACTIVE_PHASES.includes(game.phase) && !setup.ai[game.turn]
+  useEffect(() => {
+    if (!humanTurnNow || tour) return
+    try {
+      if (localStorage.getItem(TOUR_KEY)) return
+    } catch {
+      return
+    }
+    setTour(true)
+  }, [humanTurnNow, tour])
+  const endTour = () => {
+    setTour(false)
+    try {
+      localStorage.setItem(TOUR_KEY, '1')
+    } catch {
+      /* 저장 못 해도 그만 */
+    }
+  }
+
   if (!game) {
     return (
       <div className="sim-app" style={themeVars}>
@@ -479,20 +515,21 @@ export function SimulatorApp() {
         <SetupScreen
           value={setup}
           onChange={setSetup}
-          onStart={() => {
+          onStart={(quick) => {
+            const s = quick ?? setup
             // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
             const seed = Math.floor(Math.random() * 2 ** 31)
             setEngineRng(seeded(seed))
-            const g0 = newGame(buildConfig(setup, raceName), setup.units, { A: setup.rosters?.A?.cards, B: setup.rosters?.B?.cards })
-            const r = new Recorder(setup, g0, seed)
+            const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
+            const r = new Recorder(s, g0, seed)
             // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
             if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current }
             r.onStatus = setRecStatus
             recorder.current = r
             setGame(g0)
             setRolloff(null)
-            // 다음 판은 다른 지형으로
-            setSetup((s) => ({ ...s, terrainSeed: newTerrainSeed() }))
+            // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다)
+            setSetup({ ...s, terrainSeed: newTerrainSeed() })
           }}
         />
       </div>
@@ -511,6 +548,35 @@ export function SimulatorApp() {
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
   const myTurn = ACTIVE_PHASES.includes(g.phase) && !isAi(g.turn)
   const turnSide = g.turn
+  const tip = tipState && tipState.g === g && myTurn ? tipState : null
+  const tipPlan = tip && tip.plans.length ? tip.plans[tip.i % tip.plans.length] : null
+  const tipUid = tipPlan && planUnit(tipPlan)
+  const tipTarget = tipPlan && planTarget(tipPlan)
+  /** 추천 단추: 누를 때마다 다음 추천 (유닛마다 하나, 최대 3개) */
+  const tipButton = (
+    <button type="button" className="btn sim-tip-btn" onClick={() => setTipState({ g, plans: tip ? tip.plans : tipPlans(g, turnSide), i: tip ? tip.i + 1 : 0 })}>
+      <Lightbulb size={15} aria-hidden /> {tip && tip.plans.length > 1 ? t('다른 추천', 'Another') : t('추천', 'Suggest')}
+    </button>
+  )
+  const tipBox = tip && (
+    <div className="sim-tip" role="status">
+      <Lightbulb size={16} aria-hidden className="sim-tip-icon" />
+      <span className="sim-tip-text">
+        <small>{t('AI라면', 'The AI would')}</small>
+        {tipPlan ? t(tipText(g, tipPlan, localize).ko, tipText(g, tipPlan, localize).en) : t('지금은 패스해도 좋아요', 'Passing is fine now')}
+      </span>
+      {tipUid && selected !== tipUid && (
+        <button type="button" className="btn sim-tip-pick" onClick={() => onTapUnit(tipUid)}>
+          {t('이 유닛 고르기', 'Pick this unit')}
+        </button>
+      )}
+      <button type="button" className="sim-tip-close" aria-label={t('추천 닫기', 'Close suggestion')} onClick={() => setTipState(null)}>
+        ×
+      </button>
+    </div>
+  )
+  const tipPreview: BoardPreview | null =
+    tipPlan && (tipPlan.kind === 'deploy' || tipPlan.kind === 'move') ? { unit: getUnit(g, tipPlan.unit), models: tipPlan.models, ok: true } : null
 
   /* ───────── 행동 처리 ───────── */
   const finish = (next0: Game, uid: string, skipAfter = false) => {
@@ -763,7 +829,7 @@ export function SimulatorApp() {
     // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 굴림 대결은 가운데 창으로, 아니면 위쪽 알림
     const fp = sideName(r.firstPlayer)
     if (r.rolled) setRoundRoll({ A: r.rolled.A, B: r.rolled.B, first: r.firstPlayer, round: r.round })
-    else showTopToast({ lines: [t(`${r.round}라운드 선공 마커: ${fp}`, `Round ${r.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
+    else showNotice({ lines: [t(`${r.round}라운드 선공 마커: ${fp}`, `Round ${r.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
     commit(r)
   }
 
@@ -964,12 +1030,12 @@ export function SimulatorApp() {
       )}
       {g.config.mission.id && (
         <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}>
-          {t('임무', 'Mission')} · {localize(g.config.mission.name)}
+          {t('임무', 'Mission')}<span className="sim-topleft-name"> · {localize(g.config.mission.name)}</span>
         </button>
       )}
       {g.config.deployment && (
         <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}>
-          {t('전장', 'Deployment')} · {localize(g.config.deployment.name)}
+          {t('전장', 'Deployment')}<span className="sim-topleft-name"> · {localize(g.config.deployment.name)}</span>
         </button>
       )}
     </>
@@ -1085,10 +1151,10 @@ export function SimulatorApp() {
     const stillWhy = t('속도가 없는 구조물이라 움직일 수 없어요.', 'A structure with no Speed cannot move.')
     // 사람이 자리를 고르는 능력 (토큰·소환)은 대상별로 나누지 않고 하나로
     const pickedOnce = new Set<string>()
-    const abilityBtns = activeOptions(g, sel.uid, afterAct === sel.uid)
+    const abilityOpts = activeOptions(g, sel.uid, afterAct === sel.uid)
       .filter((o) => !o.pick || isAi(sel.side) || (!pickedOnce.has(o.ability.id) && !!pickedOnce.add(o.ability.id)))
       .map((o) => o.pick && !isAi(sel.side) ? { ...o, summary: { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o)
-      .map((o) => (
+    const abilityChoice = (o: ActiveOption) => (
       <Choice
         key={o.id}
         tone="ability"
@@ -1104,7 +1170,8 @@ export function SimulatorApp() {
             : void triggerActive(g, o)
         }
       />
-    ))
+    )
+    const abilityBtns = abilityOpts.map(abilityChoice)
     const blockedBtns = afterAct === sel.uid ? [] : blockedActives(g, sel.uid)
       // 다른 단계에 쓰는 능력은 아예 보이지 않는다 (사용자 요청)
       .filter((b) => b.why !== 'phase')
@@ -1129,7 +1196,14 @@ export function SimulatorApp() {
       />
     ))
     // 행동(이동·전개·사격 등)을 고른 뒤 진행하는 동안에는 능력 목록을 숨긴다 (행동만 보이게)
-    const withAbilities = (list: React.ReactNode[]) => (mode ? list : [...abilityBtns, ...list, ...blockedBtns])
+    // 단, 공격·돌격에 거는 능력 (오늘 딱 걸렸어!, 전투 자극제, 대사 촉진 등)은 대상을 고르는 동안에도 남긴다
+    const forMode = (id: string) =>
+      !!mode &&
+      ((mode.kind === 'shoot' && (RANGED_ONLY.has(id) || ATTACK_ONLY.has(id))) ||
+        (mode.kind === 'melee' && ATTACK_ONLY.has(id)) ||
+        (mode.kind === 'charge' && CHARGE_ONLY.has(id)))
+    const withAbilities = (list: React.ReactNode[]) =>
+      mode ? [...abilityOpts.filter((o) => forMode(o.ability.id)).map(abilityChoice), ...list] : [...abilityBtns, ...list, ...blockedBtns]
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
     if (afterAct === sel.uid) {
       return [
@@ -1553,7 +1627,7 @@ export function SimulatorApp() {
           onClick={() =>
             void exec(g, { t: 'control' }).then((next) => {
               setVpGain(roundScore(next).total)
-              setVpStep(0)
+              setVpStep(2)
               commit(next)
             })
           }
@@ -1772,7 +1846,7 @@ export function SimulatorApp() {
               onClick={() => {
                 const picks = relicPicks
                 setVpGain(null)
-                setVpStep(0)
+                setVpStep(2)
                 setRelicPicks({})
                 void exec(g, { t: 'score', picks }).then(closeRound)
               }}
@@ -1854,8 +1928,10 @@ export function SimulatorApp() {
             <div>
               {t('위 로스터에서 테두리가 빛나는 유닛을 누르세요.', 'Tap a highlighted unit in the roster above.')} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
             </div>
-            {g.phase !== 'combat' && (
-              <div className="sim-row">
+            {tipBox}
+            <div className="sim-row">
+              {tipButton}
+              {g.phase !== 'combat' && (
                 <button
                   type="button"
                   className="btn"
@@ -1866,8 +1942,8 @@ export function SimulatorApp() {
                 >
                   {t('패스', 'Pass')}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </>
         ),
       }
@@ -1894,8 +1970,9 @@ export function SimulatorApp() {
             ) : undefined
           }
           footer={
-            (sel && !sidearm && !acting) || (myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting) ? (
+            (sel && !sidearm && !acting) || (myTurn && eligible.length > 0 && !sidearm && !acting) ? (
               <>
+                {myTurn && eligible.length > 0 && !sidearm && !acting && tipButton}
                 {sel && !sidearm && !acting && (
                   <button type="button" className="btn" onClick={clearSelection}>
                     {t('선택 취소', 'Deselect')}
@@ -1917,6 +1994,7 @@ export function SimulatorApp() {
             ) : undefined
           }
         >
+          {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
                 <Choice
@@ -2016,6 +2094,7 @@ export function SimulatorApp() {
         setLang={setLang}
         left={topLeft}
         center={phaseBar}
+        onTour={() => setTour(true)}
         settings={
           (setup.ai.A || setup.ai.B) && (
             <AiSpeedControl
@@ -2037,8 +2116,10 @@ export function SimulatorApp() {
         }
       />
       {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
+      {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
       {cardBar}
-      <div className={`sim-layout ${wideLayout ? 'has-rosters' : ''} ${wideLayout && !rostersOn ? 'rosters-off' : ''}`}>
+      {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
+      <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} pick={rosterPick?.side === 'B' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'B' ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
@@ -2047,7 +2128,7 @@ export function SimulatorApp() {
             recent={pending ? null : recent}
             selected={selected}
             highlight={pending ? null : highlight}
-            preview={pending ? null : boardPreview}
+            preview={pending ? null : (boardPreview ?? tipPreview)}
             targetable={pending ? [] : targetable}
             showControl
             onTapBoard={onTapBoard}
@@ -2055,7 +2136,7 @@ export function SimulatorApp() {
             hover={hoverGhost}
             lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
-            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : null}
+            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
@@ -2070,6 +2151,28 @@ export function SimulatorApp() {
           />
         </div>
         <div className="sim-panel">
+          {notice && (
+            <div key={notice.seq} className={`sim-notice ${notice.side ? `sim-notice-${notice.side}` : ''}`} role="status">
+              <div className="sim-notice-line">
+                <span className="sim-notice-tag">{t('방금', 'Just now')}</span>
+                <span className="sim-notice-text">
+                  {notice.side && <b className="sim-notice-side">{sideName(notice.side)} · </b>}
+                  {notice.lines[0]}
+                </span>
+                {notice.lines.length > 1 && (
+                  <button type="button" className="sim-notice-more" aria-expanded={noticeOpen} onClick={() => setNoticeOpen((v) => !v)}>
+                    {noticeOpen ? '▴' : `+${notice.lines.length - 1} ▾`}
+                  </button>
+                )}
+              </div>
+              {noticeOpen && notice.lines.slice(1).map((l, i) => <div key={i} className="sim-notice-sub">{l}</div>)}
+              {notice.loss && (
+                <div className="sim-notice-loss">
+                  {t('잃음', 'Lost')}: {notice.loss}
+                </div>
+              )}
+            </div>
+          )}
           {prompt && !pending && reactionPrompt}
           {ACTIVE_PHASES.includes(g.phase) &&
             g.passed.map((ps, i) => {
@@ -2127,7 +2230,10 @@ function Header({
   left,
   center,
   settings,
+  onTour,
 }: {
+  /** 화면 둘러보기 다시 보기 (게임 중에만) */
+  onTour?: () => void
   lang: string
   setLang: (l: 'ko' | 'en') => void
   extra?: React.ReactNode
@@ -2174,6 +2280,19 @@ function Header({
               <ArrowLeft size={16} aria-hidden /> {t('로스터 화면으로 돌아가기', 'Back to rosters')}
             </a>
             {settings && <div className="sim-settings-item">{settings}</div>}
+            {onTour && (
+              <button
+                type="button"
+                className="sim-settings-item sim-settings-link"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onTour()
+                }}
+              >
+                <Compass size={16} aria-hidden /> {t('화면 둘러보기', 'Screen tour')}
+              </button>
+            )}
             <button
               type="button"
               className="sim-settings-item sim-settings-link"
