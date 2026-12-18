@@ -263,7 +263,22 @@ export function AbilityChipsRow({
   const previewItem = preview && items.find((it) => (it.kind === 'ability' ? it.ability : it.input.phase) === preview.key)
   let previewContent: ChipPreviewContent | undefined
   if (previewItem?.kind === 'weapon-summary') {
-    previewContent = { kind: 'weapons', entries: previewItem.input.entries }
+    previewContent = {
+      kind: 'weapons',
+      entries: previewItem.input.entries.map((entry) => {
+        const toggle = onToggleUpgrade && entry.upgradeToggle
+        return entry.tone === 'base'
+          ? entry
+          : {
+              ...entry,
+              upgrade: {
+                active: entry.tone === 'active',
+                cost: costFor?.(entry.ability),
+                onToggle: toggle ? () => onToggleUpgrade(toggle) : undefined,
+              },
+            }
+      }),
+    }
   } else if (previewItem?.kind === 'ability') {
     const { ability } = previewItem
     const state = upgradeStateFor?.(ability)

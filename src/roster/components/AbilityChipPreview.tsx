@@ -20,12 +20,15 @@ export type ChipPreviewContent =
       /** 업그레이드에서 나온 능력이면 지금 켜져 있는지와 비용 */
       upgrade?: { active: boolean; cost: number | undefined; onToggle?: () => void }
     }
-  | { kind: 'weapons'; entries: WeaponSummaryEntry[] }
+  | {
+      kind: 'weapons'
+      entries: (WeaponSummaryEntry & { upgrade?: { active: boolean; cost: number | undefined; onToggle?: () => void } })[]
+    }
 
 /**
  * 능력 칩 설명창. 칩 바로 아래(자리가 없으면 위)에 떠서 능력 설명을 보여주고, 창을 누르면 지금처럼
  * 상세 모달을 연다. 마우스: 칩에 올리면 뜨고 벗어나면 닫힌다. 터치: 칩을 누르면 뜨고, 바깥을 누르거나
- * 화면을 움직이면 닫힌다 — 업그레이드라면 창 안의 PTS 버튼으로 바로 적용/해제한다.
+ * 화면을 움직이면 닫힌다. 업그레이드라면 창 안의 PTS 버튼으로 바로 적용/해제한다 (무기 표의 각 줄도).
  */
 export function AbilityChipPreview({
   content,
@@ -90,7 +93,9 @@ export function AbilityChipPreview({
   const hint = hover
     ? upgrade?.onToggle
       ? t('칩 클릭: 적용/해제 · 이 창 클릭: 자세히', 'Click chip: add/remove · Click here: details')
-      : t('클릭하면 자세히', 'Click for details')
+      : content.kind === 'weapons' && content.entries.some((e) => e.upgrade?.onToggle)
+        ? t('PTS: 적용/해제 · 이 창 클릭: 자세히', 'PTS: add/remove · Click here: details')
+        : t('클릭하면 자세히', 'Click for details')
     : t('눌러서 자세히 ›', 'Tap for details ›')
 
   return createPortal(
@@ -104,7 +109,7 @@ export function AbilityChipPreview({
       onClick={(e) => {
         // 포탈이어도 React 이벤트는 칩 줄의 부모(카드 타일 등)로 올라가므로 여기서 끊는다
         e.stopPropagation()
-        // 터치 화면의 PTS 버튼은 상세 모달을 열지 않고 적용/해제만 한다
+        // PTS 버튼은 상세 모달을 열지 않고 적용/해제만 한다
         if ((e.target as Element).closest('.card-pts-toggle')) return
         onOpenDetail()
       }}
@@ -115,7 +120,11 @@ export function AbilityChipPreview({
             rows={content.entries.map((entry) => ({
               weapon: entry.ability as WeaponProfile,
               for: entry.forLabel,
-              sealed: entry.tone === 'inactive',
+              ptsLabel: entry.upgrade?.cost !== undefined ? String(entry.upgrade.cost) : undefined,
+              interactive: entry.upgrade?.onToggle
+                ? { active: entry.upgrade.active, onToggle: entry.upgrade.onToggle }
+                : undefined,
+              sealed: !entry.upgrade?.onToggle && entry.tone === 'inactive',
             }))}
           />
         ) : content.ability.kind === 'rule' ? (

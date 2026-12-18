@@ -1128,7 +1128,7 @@ html:lang(ko) .card-badge {
 /*
   능력 칩 설명창 (AbilityChipPreview). 마우스를 올리거나(데스크톱) 칩을 누르면(터치) 칩 아래에 뜬다.
   창을 누르면 상세 모달이 열린다. 마우스 창에서는 안쪽 버튼·키워드가 눌리지 않게 막아 창 전체가 한 버튼처럼
-  동작하고, 터치 창에서는 PTS 버튼만 살려 업그레이드를 바로 적용/해제한다.
+  동작하고, PTS 버튼만 살려 업그레이드를 바로 적용/해제한다.
 */
 .ability-preview {
   position: fixed;
@@ -1162,8 +1162,12 @@ html:lang(ko) .card-badge {
   pointer-events: none;
 }
 
-.ability-preview-touch .ability-preview-content .card-pts-toggle {
+.ability-preview-content .card-pts-toggle {
   pointer-events: auto;
+  cursor: pointer;
+}
+
+.ability-preview-touch .ability-preview-content .card-pts-toggle {
   padding: 4px 10px;
 }
 
