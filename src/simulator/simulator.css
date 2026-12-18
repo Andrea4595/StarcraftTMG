@@ -4198,3 +4198,41 @@ button.sim-settings-item.sim-settings-link:hover {
     overflow-y: auto;
   }
 }
+
+/* 돌격 대상 고르는 중: 대상까지 필요 거리와 필요 눈 */
+.sim-charge-tag line {
+  stroke: var(--sim-tag);
+  stroke-width: 0.09;
+  stroke-dasharray: 0.3 0.2;
+  opacity: 0.85;
+}
+.sim-charge-tag rect {
+  fill: var(--sim-field);
+  stroke: var(--sim-tag);
+  stroke-width: 0.1;
+}
+.sim-charge-tag text {
+  font-size: 0.72px;
+  font-weight: 700;
+  fill: var(--sim-tag);
+}
+.sim-charge-tag.is-good {
+  --sim-tag: #059669;
+}
+.sim-charge-tag.is-mid {
+  --sim-tag: #b45309;
+}
+.sim-charge-tag.is-hard {
+  --sim-tag: #dc2626;
+}
+@media (prefers-color-scheme: dark) {
+  .sim-charge-tag.is-good {
+    --sim-tag: #34d399;
+  }
+  .sim-charge-tag.is-mid {
+    --sim-tag: #fbbf24;
+  }
+  .sim-charge-tag.is-hard {
+    --sim-tag: #f87171;
+  }
+}
