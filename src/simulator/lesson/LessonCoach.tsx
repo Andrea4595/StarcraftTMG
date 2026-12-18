@@ -319,14 +319,18 @@ export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Le
       {line.dice && (
         <div className="sim-lcard-dice">
           <span className="sim-lcard-dice-what">{t(line.dice.what.ko, line.dice.what.en)}</span>
-          <DiceLadder key={JSON.stringify(line.dice)} data={summaryLadder(line.dice)} upTo="damage" />
+          <DiceLadder key={JSON.stringify(line.dice)} data={summaryLadder(line.dice)} upTo={line.dice.upTo ?? 'damage'} prev={line.dice.prev} />
           <span className="sim-lcard-dice-sum">
             {t(`명중 ${line.dice.hit}`, `${line.dice.hit} hit`)}
             {!!line.dice.surge && t(` · 상성 ${line.dice.surge}(방어 없이 피해)`, ` · ${line.dice.surge} Surge (no save)`)}
-            {t(` · 막음 ${line.dice.blocked}`, ` · ${line.dice.blocked} blocked`)}
-            {!!line.dice.evaded && t(` · 회피 ${line.dice.evaded}`, ` · ${line.dice.evaded} evaded`)}
-            {' · '}
-            <b className="sim-lcard-dice-dmg">{t(`피해 ${line.dice.dmg}`, `${line.dice.dmg} damage`)}</b>
+            {(line.dice.upTo ?? 'damage') === 'damage' && (
+              <>
+                {t(` · 막음 ${line.dice.blocked}`, ` · ${line.dice.blocked} blocked`)}
+                {!!line.dice.evaded && t(` · 회피 ${line.dice.evaded}`, ` · ${line.dice.evaded} evaded`)}
+                {' · '}
+                <b className="sim-lcard-dice-dmg">{t(`피해 ${line.dice.dmg}`, `${line.dice.dmg} damage`)}</b>
+              </>
+            )}
           </span>
         </div>
       )}
