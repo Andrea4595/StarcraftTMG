@@ -317,7 +317,7 @@ export function SimulatorApp() {
   const [nextRot, setNextRot] = useState<number | null>(null)
   /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
   const [leadId, setLeadId] = useState<number | null>(null)
-  /** '대표 모형 다시 고르기'를 눌러 자동으로 고른 대표 모형을 끈 상태 */
+  /** 놓기 전에 자기 모형을 눌러 대표 모형을 직접 고른 상태 (자동 선택을 끈다) */
   const [leadManual, setLeadManual] = useState(false)
   useEffect(() => setLeadManual(false), [mode?.kind, selected])
   /** 이번 활성화에 대열 정비를 마친 유닛 (8.8.1 1단계는 한 번만) */
@@ -1415,7 +1415,7 @@ export function SimulatorApp() {
         return
       }
       // 아직 놓기 전에 자기 모형을 누르면 그 모형을 대표 모형으로 직접 고른다
-      if (mid !== undefined && mode?.kind !== 'pilein' && !preview?.models.length) {
+      if (mid !== undefined && !preview?.models.length && (mode?.kind !== 'pilein' || (() => { const m = sel.models.find((o) => o.id === mid); return !!m && pileInMovable(g, sel, m) })())) {
         setPreview(null)
         setLeadId(mid)
         setLeadManual(true)
@@ -2833,8 +2833,6 @@ export function SimulatorApp() {
                   unit={sel}
                   kind={placeKind}
                   needLead={false}
-                  canRepick={false}
-                  onRepick={() => {}}
                   placed={preview?.models ?? []}
                   ok={!!preview?.ok}
                   reason={preview?.reason}
@@ -3404,11 +3402,6 @@ export function SimulatorApp() {
               <button type="button" className="btn sim-primary" disabled={!preview?.ok} onClick={confirmPileIn}>
                 {t('대열 정비 확정', 'Confirm pile-in')}
               </button>
-              {!needLead && (
-                <button type="button" className="btn" onClick={() => { setPreview(null); setLeadId(null); setLeadManual(true) }}>
-                  {t('대표 모형 다시 고르기', 'Choose another leading model')}
-                </button>
-              )}
               <button type="button" className="btn" onClick={() => { setMode(null); setPreview(null); setLeadId(null) }}>
                 {t('건너뛰기', 'Skip')}
               </button>
@@ -3422,8 +3415,6 @@ export function SimulatorApp() {
             kind={placeKind}
             needLead={needLead}
             autoLead={pickLead && mode?.kind !== 'pilein' && !leadManual}
-            canRepick={pickLead && !needLead && sel.models.length > 1 && !preview?.models.length}
-            onRepick={() => { setLeadId(null); setLeadManual(true) }}
             placed={preview?.models ?? []}
             ok={!!preview?.ok}
             reason={preview?.reason}
@@ -3792,8 +3783,6 @@ function PlacementSteps(props: {
   needLead: boolean
   /** 대표 모형을 자동으로 골라 둠 */
   autoLead?: boolean
-  canRepick: boolean
-  onRepick: () => void
   placed: Model[]
   ok: boolean
   reason?: string
@@ -3851,17 +3840,12 @@ function PlacementSteps(props: {
               : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
             : props.autoLead
               ? t(
-                  `마우스(폰은 탭) 자리에서 가장 가까운 모형(흰 테두리)이 대표 모형이 돼요. 직접 고르려면 PC는 그 모형을, 폰은 '대표 모형 다시 고르기'를 누르세요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
-                  `The model nearest the pointer (white ring) becomes the leading model; tap a model to choose it yourself. Tap a spot within Speed ${speed}″.`,
+                  `마우스(폰은 탭) 자리에서 가장 가까운 모형(흰 테두리)이 대표 모형이 돼요. 직접 고르려면 놓기 전에 그 모형을 누르세요(PC). 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
+                  `The model nearest the pointer (white ring) becomes the leading model; click a model before placing to choose it yourself (PC). Tap a spot within Speed ${speed}″.`,
                 )
               : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           {n > 1 && step1 && t('갈 수 있는 거리보다 먼 곳을 누르면 그쪽 끝까지 나머지 모형도 한 번에 놓여요.', 'Tap beyond its reach to place the whole unit as far as it can go in one go.')}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
-          {props.canRepick && (
-            <button type="button" className="btn sim-repick" onClick={props.onRepick}>
-              {t('대표 모형 다시 고르기', 'Choose another leading model')}
-            </button>
-          )}
         </li>
         {n > 1 && (
           <li className={step1 ? '' : complete ? 'is-done' : 'is-on'}>
