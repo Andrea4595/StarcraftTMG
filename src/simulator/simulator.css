@@ -739,42 +739,14 @@
   flex: 1 1 180px;
 }
 
-/* 바로 AI와 한 판 (연습 로스터) */
+/* 튜토리얼: 연습 로스터로 AI와 바로 한 판 (사용자 2026-12-18: 버튼 하나면 충분) */
 .sim-quick {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-.sim-quick-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1 1 200px;
-}
-.sim-quick-text b {
-  font-size: 15px;
-  color: var(--text-h);
-}
-.sim-quick-text small {
-  font-size: 12px;
-}
-.sim-quick-btns {
-  display: flex;
-  gap: 8px;
-  flex: 1 1 200px;
+  justify-content: flex-end;
 }
 .sim-quick-btn {
-  flex: 1;
-  justify-content: center;
-  text-align: center;
-  padding: 10px 12px !important;
+  padding: 6px 14px !important;
   font-weight: 600;
-  border-color: var(--roster-tab-color) !important;
-  color: var(--roster-tab-color) !important;
 }
 
 .sim-start {
