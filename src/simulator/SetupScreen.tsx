@@ -10,6 +10,7 @@ import { MissionIcon } from '../roster/components/scenarioIcons'
 import { RACE_DATA } from './races'
 import { importRoster, rosterFromShareText, savedRosters, type ImportedRoster } from './rosterImport'
 import { SetupDraft } from './SetupDraft'
+import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { SetupRosterSheet } from './SetupRoster'
 import { Modal } from '../components/Modal'
 import { RosterPickList } from '../roster/components/RosterListModal'
@@ -196,7 +197,16 @@ function BoardPreview({ value }: { value: SetupState }) {
   )
 }
 
-export function SetupScreen({ value, onChange, onStart }: { value: SetupState; onChange: (v: SetupState) => void; onStart: () => void }) {
+/** 연습 로스터로 바로 한 판: 내 종족은 청색(아래), 상대 종족은 적색(위)·AI. 판·임무·지형은 지금 고른 그대로 */
+export function quickSetup(v: SetupState, mine: 'terran' | 'zerg'): SetupState {
+  const other = mine === 'terran' ? 'zerg' : 'terran'
+  const base: SetupState = { ...v, units: [], rosters: {}, ai: { A: false, B: true } }
+  const a = importRoster(TUTORIAL_ROSTERS[mine], 'A')!
+  const b = importRoster(TUTORIAL_ROSTERS[other], 'B')!
+  return withRoster(withRoster(base, 'A', a), 'B', b)
+}
+
+export function SetupScreen({ value, onChange, onStart }: { value: SetupState; onChange: (v: SetupState) => void; onStart: (v?: SetupState) => void }) {
   const t = useT()
   const localize = useLocalize()
   const [linkFor, setLinkFor] = useState<Side | null>(null)
@@ -298,6 +308,25 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const canStart = !!value.rosters?.A && !!value.rosters?.B && value.units.some((u) => u.side === 'A') && value.units.some((u) => u.side === 'B')
   return (
     <div className="sim-setup">
+      <section className="sim-quick" aria-label={t('바로 AI와 한 판', 'Quick game vs AI')}>
+        <div className="sim-quick-text">
+          <b>{t('바로 AI와 한 판', 'Quick game vs AI')}</b>
+          <small>{t('로스터 없이 연습용 800 광물 로스터로 시작해요', 'Start with a ready-made 800-mineral practice roster')}</small>
+        </div>
+        <div className="sim-quick-btns">
+          {(['terran', 'zerg'] as const).map((race) => (
+            <button
+              key={race}
+              type="button"
+              className="btn sim-quick-btn"
+              style={{ '--roster-tab-color': RACE_THEME_COLORS[race] } as CSSProperties}
+              onClick={() => onStart(quickSetup(value, race))}
+            >
+              {race === 'terran' ? t('테란으로', 'As Terran') : t('저그로', 'As Zerg')}
+            </button>
+          ))}
+        </div>
+      </section>
       <div className="sim-setup-sides">
         {side('B')}
         {side('A')}
@@ -412,7 +441,7 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
         </Modal>
       )}
       {detail && <ScenarioDetailModal detail={detail} scale={value.scale} onClose={() => setDetail(null)} />}
-      <button type="button" className="btn sim-primary sim-start" disabled={!canStart} onClick={onStart}>
+      <button type="button" className="btn sim-primary sim-start" disabled={!canStart} onClick={() => onStart()}>
         {t('게임 시작', 'Start game')}
       </button>
     </div>

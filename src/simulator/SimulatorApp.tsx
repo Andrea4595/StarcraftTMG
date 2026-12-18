@@ -496,15 +496,16 @@ export function SimulatorApp() {
         <SetupScreen
           value={setup}
           onChange={setSetup}
-          onStart={() => {
-            const g0 = newGame(buildConfig(setup, raceName), setup.units, { A: setup.rosters?.A?.cards, B: setup.rosters?.B?.cards })
-            const r = new Recorder(setup, g0)
+          onStart={(quick) => {
+            const s = quick ?? setup
+            const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
+            const r = new Recorder(s, g0)
             r.onStatus = setRecStatus
             recorder.current = r
             setGame(g0)
             setRolloff(null)
-            // 다음 판은 다른 지형으로
-            setSetup((s) => ({ ...s, terrainSeed: newTerrainSeed() }))
+            // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다)
+            setSetup({ ...s, terrainSeed: newTerrainSeed() })
           }}
         />
       </div>
