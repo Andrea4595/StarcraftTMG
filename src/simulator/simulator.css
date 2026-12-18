@@ -4366,16 +4366,18 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-pause-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  font-size: 12px;
+  justify-content: center;
+  padding: 5px;
   border-radius: 999px;
-  white-space: nowrap;
 }
 .sim-pause-btn.is-paused {
   border-color: var(--sim-ok);
   color: var(--sim-ok);
   background: var(--sim-ok-bg);
+}
+.sim-decision-action {
+  margin-left: auto;
+  align-self: center;
 }
 .sim-paused-pill {
   position: absolute;
@@ -4393,18 +4395,4 @@ button.sim-settings-item.sim-settings-link:hover {
   color: #fff;
   background: rgba(0, 0, 0, 0.7);
   pointer-events: none;
-}
-@media (max-width: 1099px) {
-  .sim-header.has-center .sim-pause-btn {
-    order: 3;
-  }
-}
-@media (max-width: 699px) {
-  .sim-header.has-center .sim-pause-btn {
-    order: 22;
-    padding: 3px 8px;
-  }
-  .sim-header.has-center .sim-pause-label {
-    display: none;
-  }
 }

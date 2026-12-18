@@ -81,6 +81,7 @@ export function DecisionCard({
   children,
   footer,
   focus,
+  action,
 }: {
   side: Side | null
   who: ReactNode
@@ -90,6 +91,8 @@ export function DecisionCard({
   footer?: ReactNode
   /** 나타날 때 화면 안으로 끌어온다 (좁은 화면에서 판 아래에 있을 때) */
   focus?: boolean
+  /** 제목 줄 오른쪽 끝 단추 (예: AI 일시정지) */
+  action?: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -114,6 +117,7 @@ export function DecisionCard({
       <div className="sim-decision-head">
         <span className="sim-decision-who">{who}</span>
         <span className="sim-decision-title">{title}</span>
+        {action && <span className="sim-decision-action">{action}</span>}
       </div>
       {hint && <div className="sim-decision-hint">{hint}</div>}
       {children && <div className="sim-choices">{children}</div>}
