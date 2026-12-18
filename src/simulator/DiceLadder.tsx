@@ -75,8 +75,10 @@ function layout(d: LadderData, upTo: LadderStep, t: (ko: string, en: string) => 
   return rows
 }
 
-/** 한 덩어리 최대 열 수 (폰 폭) */
-const MAX_COLS = 12
+/** 한 덩어리 최대 열 수. 이보다 적으면 두 줄로 나누지 않고 주사위를 작게 (사용자 2026-12-19) */
+const MAX_COLS = 40
+/** 이보다 많으면 칸 사이를 좁히고 글자를 줄인다 */
+const DENSE_COLS = 12
 
 const LADDER_CARRY_MS = 450
 const LADDER_ROLL_MS = 750
@@ -145,7 +147,7 @@ export function DiceLadder({ data, upTo, prev, animate = true }: { data: LadderD
         const from = ci * per
         const to = Math.min(n, from + per)
         return (
-          <div key={ci} className="sim-ladder-block" style={{ ['--cols' as string]: to - from + (data.surge ? 1 : 0) }}>
+          <div key={ci} className={`sim-ladder-block${to - from > DENSE_COLS ? ' is-dense' : ''}`} style={{ ['--cols' as string]: to - from + (data.surge ? 1 : 0) }}>
             {rows.map((r) => (
               <div key={r.step} className={`sim-ladder-row${r.evade ? ' is-evade' : ''}${r.step === 'damage' ? ' is-dmg' : ''}`}>
                 <span className="sim-ladder-label">
