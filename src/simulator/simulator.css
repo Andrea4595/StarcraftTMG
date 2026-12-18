@@ -1929,6 +1929,10 @@
   stroke: #38bdf8;
   stroke-width: 0.08;
 }
+.sim-token-scan {
+  /* 탐지 표지는 은신한 유닛 모형 위에 놓이므로 그 모형을 누르는 걸 막지 않게 */
+  pointer-events: none;
+}
 .sim-token .sim-token-area {
   fill: none;
   stroke-width: 0.06;

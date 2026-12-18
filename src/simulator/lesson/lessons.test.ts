@@ -56,3 +56,25 @@ describe('4장 능력과 반응', () => {
     expect(opts).toContain('Stimpack')
   })
 })
+
+describe('5장 은신·잠복·공중', () => {
+  test('바퀴는 잠복·은신, 해병은 스캐너 탐색을 쓸 수 있고, 탐지 뒤엔 멀리서 노린다. 불곰은 4″ 밖이라 못 노린다', async () => {
+    const { STEALTH_LESSON } = await import('./stealthLesson')
+    const { activeOptions, isHidden, rangedTargetProblem, resolveMarkers, weaponsFor } = await import('../../engine')
+    const g = STEALTH_LESSON.build!(newGame(STEALTH_LESSON.config, STEALTH_LESSON.units, STEALTH_LESSON.cards?.()))
+    const [marine, marauder, roach3, roach2] = g.units
+    expect(isHidden(g, roach3)).toBe(true)
+    expect(isHidden(g, roach2)).toBe(true)
+    const rifle = weaponsFor(marine, 'Assault')[0]
+    expect(rangedTargetProblem(g, marine, roach3, rifle)).toBeTruthy()
+    expect(rangedTargetProblem(g, marauder, roach2, weaponsFor(marauder, 'Assault')[0])).toBeTruthy()
+    const scan = activeOptions(g, marine.uid, false).find((o) => o.ability.id === 'Scanner Sweep')!
+    expect(scan).toBeTruthy()
+    const g2 = scan.apply(g)
+    expect(isHidden(g2, g2.units[2])).toBe(false)
+    expect(isHidden(g2, g2.units[3])).toBe(true)
+    expect(rangedTargetProblem(g2, g2.units[0], g2.units[2], rifle)).toBeFalsy()
+    // 잠복한 바퀴는 마커 위에 있어도 점령 못 한다
+    expect(resolveMarkers(g2).find((r) => r.n === 5)!.totals.B).toBe(0)
+  })
+})

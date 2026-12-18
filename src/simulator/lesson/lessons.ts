@@ -9,7 +9,7 @@ import { alive, eligibleUnits, type AttackRoll, isEngaged, rangedTargetProblem, 
 import { RACE_DATA } from '../races'
 import type { TacticalCard, UnitCard } from '../../types'
 
-export type LessonId = 'basics' | 'dice' | 'control' | 'abilities'
+export type LessonId = 'basics' | 'dice' | 'control' | 'abilities' | 'stealth'
 export type DiceStep = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
 
 export interface Lesson {
@@ -38,6 +38,8 @@ export interface Lesson {
   abilities?: string[]
   /** 장 끝 화면에 정리해 보여 줄 것 */
   recap: { ko: string; en: string; ref: string }[]
+  /** 상대(AI)가 행동하지 않고 패스만 하나 */
+  aiPasses?: (g: Game) => boolean
   /** 장이 끝났나 (없으면 rounds 라운드가 끝날 때) */
   over?: (g: Game) => boolean
 }
