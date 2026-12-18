@@ -69,6 +69,9 @@ export function invariantChecker(): (g: Game) => Violation[] {
   // 직전 상태: 플레이어별 활성화할 수 있는 유닛 수, 추가 활성화 여부
   let prevEligible: Record<'A' | 'B', number> | null = null
   let prevExtra = false
+  /** 잇단 활성화(집행자의 의지 등): 받은 쪽이 첫 활성화를 마치면 bonusTurn이 지워지니, 그다음 같은 쪽 활성화 한 번을 뺀다 */
+  let prevBonus: 'A' | 'B' | null = null
+  let bonusNext: 'A' | 'B' | null = null
   let prevFirst: 'A' | 'B' | null = null
   let lastActor: 'A' | 'B' | null = null
 
@@ -138,7 +141,9 @@ export function invariantChecker(): (g: Game) => Violation[] {
       if (lastActor === null && !chosen && prevFirst && u.side !== prevFirst && prevEligible[prevFirst] > 0 && !prevExtra) flag('firstActivation', u, `first player ${prevFirst}`)
       // 활성화 마커를 치우고 다시 활성화(명령 등)한 것은 추가 활성화다
       const again = (resets.get(u.uid) ?? 0) > 0
-      if (lastActor === u.side && prevEligible[foe] > 0 && !prevExtra && !again) flag('alternation', u, `${u.side} twice while ${foe} had ${prevEligible[foe]}`)
+      const bonus = bonusNext === u.side
+      if (lastActor === u.side && prevEligible[foe] > 0 && !prevExtra && !again && !bonus) flag('alternation', u, `${u.side} twice while ${foe} had ${prevEligible[foe]}`)
+      bonusNext = prevBonus === u.side && !g.bonusTurn ? u.side : null
       lastActor = u.side
     } else if (actors.length) lastActor = actors[actors.length - 1].side
     // 교전 범위: 이번 상태에 움직였거나 새로 놓인 유닛이 새 적과 교전하게 됐는데 돌격이 아니면 위반
@@ -182,6 +187,7 @@ export function invariantChecker(): (g: Game) => Violation[] {
     const can = (side: 'A' | 'B') => (g.passed.includes(side) ? 0 : eligibleUnits(g, side).length)
     prevEligible = { A: can('A'), B: can('B') }
     prevExtra = !!(g.bonusTurn || g.forcedNext || g.firstClaim)
+    prevBonus = (g.bonusTurn as 'A' | 'B' | undefined) ?? null
     prevFirst = g.firstPlayer
     logLen = g.log.length
     open.clear()

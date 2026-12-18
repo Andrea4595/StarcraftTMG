@@ -353,6 +353,8 @@ export interface SummonPick {
   los?: string
   /** 템플릿: 모형·토큰과 겹쳐도 된다 (역병 등) */
   template?: boolean
+  /** 고르는 점은 기준일 뿐 (염동력 밀치기의 방벽 가운데): 겹침은 check가 본다 */
+  free?: boolean
   /** 그 밖의 자리 조건 (진입 경계·점막 종양 6″ 안 등). 맞지 않으면 이유 */
   check?: (g: Game, p: { x: number; y: number }) => Rule | null
   /** 안내문에 덧붙일 조건 설명 */
@@ -383,7 +385,7 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   const { w, h } = g.config.board
   if (p.x - b.a < 0 || p.y - b.a < 0 || p.x + b.a > w || p.y + b.a > h) return { ko: '판 안에 놓아야 해요.', en: 'Must be on the table.' }
   // 토큰은 크기 0 지형이라 모형·다른 토큰과 겹치게 놓을 수 없다 (7.3.1)
-  if (pk.token && !pk.template) {
+  if (pk.token && !pk.template && !pk.free) {
     if (g.units.some((o) => o.onField && alive(o) && o.models.some((n) => baseDist(n, o.base, m, b) < -1e-3)))
       return { ko: '모형 베이스와 겹치게 놓을 수 없어요 (토큰은 지형, 7.3.1).', en: "Can't overlap a model's base (tokens are terrain, 7.3.1)." }
     if ((g.tokens ?? []).some((t) => Math.hypot(t.x - p.x, t.y - p.y) < b.a + TOKEN_R - 1e-3))
@@ -403,7 +405,7 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
 /** 고른 자리가 맞지 않으면 그 근처에서 놓을 수 있는 가장 가까운 자리 (범위 밖이면 범위 끝으로 당긴다). 없으면 null */
 export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): { x: number; y: number } | null {
   // 템플릿(역병)은 놓으면 주사위를 굴리니 미리 놓아 보지 않는다
-  const tryApply = (q: { x: number; y: number }) => pk.template || pk.apply(g, q) !== g
+  const tryApply = (q: { x: number; y: number }) => pk.template || pk.free || pk.apply(g, q) !== g
   const fits = (q: { x: number; y: number }) => !pickProblem(g, side, pk, q) && tryApply(q)
   if (!pickProblem(g, side, pk, p) && fits(p)) return p
   const card = pk.cardId ? cardById(pk.cardId) : undefined
@@ -525,14 +527,15 @@ function stim(speed: number, prec: number, weapons: WeaponBoost['weapons'], self
     const engaged = isEngaged(g, u)
     const close = threatNear(g, u, 12 + speed)
     const hpLeft = u.models.length * u.card.stat.hp - u.damage
-    if (selfDamage && hpLeft <= selfDamage + 1) return []
+    // 비살상 피해로는 모형이 죽지 않으니 체력이 적어도 쓸 수 있다 (AI는 거의 안 쓴다)
+    const fragile = selfDamage > 0 && hpLeft <= selfDamage + 1
     return [
       {
         summary: {
           ko: `${selfDamage ? `비살상 피해(${selfDamage}), ` : ''}속도(${speed}) 강화, 정밀(${prec})`,
           en: `${selfDamage ? `NON-LETHAL DAMAGE (${selfDamage}), ` : ''}BUFF Speed (${speed}), PRECISION (${prec})`,
         },
-        weight: (close || engaged ? 2.5 : 0.3) - selfDamage * 0.3,
+        weight: fragile ? 0.02 : (close || engaged ? 2.5 : 0.3) - selfDamage * 0.3,
         apply: (g0) => {
           let x = selfDamage ? nonLethal(g0, u.uid, selfDamage) : g0
           x = addMod(x, u.uid, { stat: 'spd', x: speed, debuff: false, name: a.name })
@@ -577,14 +580,14 @@ const ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => addBoost(g0, f.uid, { name: a.name, weapons: 'all', keyword: { name: 'CRITICAL HIT', suffix: '(2)' }, once: true }),
         cost1: 1,
       } as never)
-      if (f.disengaged)
-        out.push({
-          target: f.uid,
-          summary: { ko: `${f.card.name.ko}: 이번 라운드 이탈 불이익 무시`, en: `${f.card.name.en}: ignore the Disengage penalty this Round` },
-          weight: 1.5,
-          apply: (g0: Game) => updateUnit(g0, f.uid, { disengaged: false }),
-          cost1: 1,
-        } as never)
+      // 이탈 불이익 무시: 이미 이탈했으면 불이익을 지우고, 아니면 이번 라운드 남은 동안 (나중에 이탈해도 불이익 없음)
+      out.push({
+        target: f.uid,
+        summary: { ko: `${f.card.name.ko}: 이번 라운드 이탈 불이익 무시`, en: `${f.card.name.en}: ignore the Disengage penalty this Round` },
+        weight: f.disengaged ? 1.5 : isEngaged(g, f) ? 0.3 : 0.02,
+        apply: (g0: Game) => addFlag(updateUnit(g0, f.uid, { disengaged: false }), f.uid, 'noDisengagePenalty'),
+        cost1: 1,
+      } as never)
       if (f.activated)
         out.push({
           target: f.uid,

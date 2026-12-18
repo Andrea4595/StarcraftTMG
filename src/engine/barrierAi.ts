@@ -237,6 +237,20 @@ export function pushWallSpot(g: Game, u: Unit, range: number): { toks: Token[]; 
 }
 const pushCache = new WeakMap<Game, Map<string, { toks: Token[]; score: number } | null>>()
 
+/**
+ * 염동력 밀치기를 사람이 고를 때: 방벽 가운데를 c로 옮긴 토큰들 (돌림은 그대로). 각 토큰이 원래 자리에서
+ * range″ 안에 통째로 들어오고, 모형·지형·다른 토큰과 겹치지 않아야 한다. 안 되면 null
+ */
+export function pushWallTo(g: Game, uid: string, c: Pt, range: number): Token[] | null {
+  const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall && t.owner === uid)
+  if (!walls.length) return null
+  const c0 = { x: walls.reduce((n, t) => n + t.x, 0) / walls.length, y: walls.reduce((n, t) => n + t.y, 0) / walls.length }
+  const toks = walls.map((t) => ({ ...t, x: t.x + c.x - c0.x, y: t.y + c.y - c0.y }))
+  if (!toks.every((t, i) => longCorners(t).every((p) => longDist(walls[i], p) <= range + 1e-6))) return null
+  const g0: Game = { ...g, tokens: (g.tokens ?? []).filter((t) => !walls.includes(t)) }
+  return toks.every((t, i) => freeLong(g0, t, toks.slice(0, i))) ? toks : null
+}
+
 function pushWallSpotRaw(g: Game, u: Unit, range: number): { toks: Token[]; score: number } | null {
   const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall && t.owner === u.uid)
   if (!walls.length) return null
