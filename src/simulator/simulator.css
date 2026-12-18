@@ -4824,6 +4824,8 @@ button.sim-settings-item.sim-settings-link:hover {
 /* 판 확대 '전체 보기' 단추가 판 위 왼쪽에 붙게 (창 제목을 가리지 않게) */
 .sim-replay-board {
   position: relative;
+}
+
 /* 상대가 공격을 시작할 때: 주사위 전에 공격자·방어자만 밝힌다 */
 .sim-spot-dim {
   fill: rgba(0, 0, 0, 0.62);
