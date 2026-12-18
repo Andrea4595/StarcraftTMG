@@ -634,6 +634,7 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
   })
 
   it('돌림병: 감염된 적의 인구수가 줄면 12″ 안 생체 아군 치유(2)', () => {
+    expect(cardHas(healingPathogen, 'Universal Carrier')).toBe(true)
     let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 3 }], { A: [healingPathogen] })
     g = put(put(g, 'A-Roach', 15, 20), 'B-Marine', 15, 12)
     g = updateUnit(setInfested(g, 'B-Marine', true), 'A-Roach', { damage: 3 })

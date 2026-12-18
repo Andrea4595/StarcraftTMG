@@ -397,7 +397,9 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
             apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh'),
           },
         ],
-  'Leg Enhancements': placeAbility(2),
+  // 다리 강화: 2″ 이동 행동 (행동 수에 안 셈). 배치(PLACE)가 아니라 이동이라 지형·틈을 따른다
+  'Leg Enhancements': (g, u) =>
+    isEngaged(g, u) ? [] : [{ summary: { ko: '2″ 이동 (행동 수에 안 셈)', en: '2″ Move (does not count as an action)' }, weight: threatNear(g, u, 12) ? 0.6 : 0.2, freeMove: 2, apply: (g0: Game) => g0 }],
   Charge: (g, u) =>
     !isEngaged(g, u) && enemies(g, u).some((e) => hasTag(e, 'Ground') && within(u, e, 14))
       ? [{ summary: { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, weight: 1.3, apply: (g0: Game) => addFlag(g0, u.uid, 'Charge') }]

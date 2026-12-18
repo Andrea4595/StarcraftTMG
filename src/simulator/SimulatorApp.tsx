@@ -117,6 +117,7 @@ import {
   seeded,
   setEngineRng,
   setDecisionRng,
+  replayChoices,
   type Cmd,
 } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
@@ -133,6 +134,7 @@ import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
+import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
 import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
@@ -230,6 +232,11 @@ export function SimulatorApp() {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [lessonMenu, setLessonMenu] = useState(false)
   const lessonPrev = useRef<SetupState | null>(null)
+  /** 이어 하기: 이 기기에 저장된 진행 중인 판 (시작 화면에 보인다) */
+  const [saved, setSaved] = useState<SavedGame | null>(loadSaved)
+  const [resumeError, setResumeError] = useState(false)
+  /** 지금 판을 저장할 바탕 (처음 설정·로스터). 튜토리얼·친구와 대전·로스터 없는 판은 null */
+  const saveRef = useRef<{ s: SetupState; rosters: SavedGame['rosters']; order: SavedGame['order'] } | null>(null)
   /** 장의 마지막 라운드가 끝났다 (다음 라운드로 넘어가지 않고 장 끝 화면) */
   const lessonOver = !!lesson && !!game && (game.round > lesson.rounds || game.phase === 'gameOver' || !!lesson.over?.(game))
   /** 장 시작 화면 ('이 장에서 배울 것')을 보는 중 */
@@ -422,6 +429,31 @@ export function SimulatorApp() {
 
   /** 흐름이 도는 동안 (자동 상대·입력이 끼어들지 않게) */
   const [running, setRunning] = useState(false)
+  // 진행 중인 판 저장: 흐름이 멈춰 선택 기록이 명령 단위로 끝난 때마다 (끝난 판은 지운다)
+  useEffect(() => {
+    const base = saveRef.current
+    const choices = recorder.current?.rec.choices
+    if (!game || !base || !choices || running) return
+    if (game.phase === 'gameOver') {
+      clearSaved()
+      setSaved(null)
+      saveRef.current = null
+      return
+    }
+    const r = recorder.current!.rec
+    storeSaved({
+      v: 1,
+      savedAt: new Date().toISOString(),
+      recId: r.id,
+      startedAt: r.startedAt,
+      seed: choices.seed,
+      entries: choices.entries,
+      setup: { presetId: base.s.presetId, missionId: base.s.missionId, scale: base.s.scale, terrainSeed: base.s.terrainSeed, terrainTheme: base.s.terrainTheme, ai: base.s.ai },
+      rosters: base.rosters,
+      order: base.order,
+      info: { round: game.round, vp: game.vp, names: { A: game.config.players.A.name, B: game.config.players.B.name }, mission: game.config.mission.name },
+    })
+  }, [game, running])
   const hooks = (): FlowHooks => ({
     ask: async (side, trig, options) => {
       const L = lockRef.current
@@ -783,6 +815,7 @@ export function SimulatorApp() {
     setEngineRng(seeded(room.seed))
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: ra.cards, B: rb.cards })
     const r = new Recorder(s, g0, room.seed)
+    saveRef.current = null
     r.onStatus = setRecStatus
     recorder.current = r
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: room.seed, rec: r, game: () => gameRef.current, lock: L }
@@ -908,6 +941,9 @@ export function SimulatorApp() {
     setEngineRng(seeded(seed))
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
     const r = new Recorder(s, g0, seed)
+    const base = saveBase(s)
+    saveRef.current = base && { s, ...base }
+    setResumeError(false)
     // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current, set: (x: Game) => commit(x) }
     r.onStatus = setRecStatus
@@ -916,6 +952,42 @@ export function SimulatorApp() {
     setRolloff(null)
     // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
     setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
+  }
+
+  /** 저장한 판 이어 하기: 같은 처음 상태를 만들고 선택 기록을 다시 돌린다 (주사위 창 없이) */
+  const resumeGame = async (sv: SavedGame) => {
+    const s = restoreSetup(sv)
+    const fail = () => {
+      clearSaved()
+      setSaved(null)
+      setResumeError(true)
+    }
+    if (!s) return fail()
+    setEngineRng(seeded(sv.seed))
+    const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
+    let g: Game
+    try {
+      g = await replayChoices(g0, sv.entries)
+    } catch (e) {
+      // 앱이 바뀌어 기록이 맞지 않으면 이어 할 수 없다
+      console.warn('resume failed', e)
+      return fail()
+    }
+    const r = new Recorder(s, g0, sv.seed)
+    r.rec.id = sv.recId
+    r.rec.startedAt = sv.startedAt
+    r.rec.choices!.entries = [...sv.entries]
+    r.onStatus = setRecStatus
+    recorder.current = r
+    const base = saveBase(s)
+    saveRef.current = base && { s, ...base }
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: sv.seed, rec: r, game: () => gameRef.current, set: (x: Game) => commit(x) }
+    setRandomPicks(null)
+    setRolloff(null)
+    setRoundRoll(null)
+    setResumeError(false)
+    setSetup({ ...s, terrainSeed: newTerrainSeed() })
+    commit(g)
   }
 
   if (!game && netView) {
@@ -945,6 +1017,7 @@ export function SimulatorApp() {
     setLessonMenu(false)
     setEngineRng(seeded(l.seed))
     recorder.current = null
+    saveRef.current = null
     setRecStatus('idle')
     clearSelection()
     setAfterAct(null)
@@ -1008,6 +1081,18 @@ export function SimulatorApp() {
             </button>
           }
         />
+        {(saved || resumeError) && (
+          <ResumeCard
+            saved={saved}
+            error={resumeError}
+            onResume={() => saved && void resumeGame(saved)}
+            onDiscard={() => {
+              clearSaved()
+              setSaved(null)
+              setResumeError(false)
+            }}
+          />
+        )}
         <SetupScreen
           value={setup}
           onChange={setSetup}
@@ -3835,5 +3920,46 @@ function NetWaitLine({ text }: { text: string }) {
     <p className="sim-net-wait" role="status">
       <span className="sim-net-dot" /> {text}
     </p>
+  )
+}
+
+/** 시작 화면 맨 위: 이 기기에 저장된 진행 중인 판 이어 하기 */
+function ResumeCard({ saved, error, onResume, onDiscard }: { saved: SavedGame | null; error: boolean; onResume: () => void; onDiscard: () => void }) {
+  const t = useT()
+  const { lang } = useLang()
+  if (!saved)
+    return (
+      <div className="sim-resume" role="status">
+        <p className="sim-resume-text">{t('저장한 판을 이어 할 수 없어요. 앱이 바뀌어 기록이 맞지 않아요.', "Couldn't resume the saved game: the app has changed since.")}</p>
+        <div className="sim-resume-actions">
+          <button type="button" className="btn" onClick={onDiscard}>
+            {t('닫기', 'Close')}
+          </button>
+        </div>
+      </div>
+    )
+  const { info } = saved
+  const when = new Date(saved.savedAt).toLocaleString(lang === 'en' ? 'en' : 'ko', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return (
+    <div className="sim-resume">
+      <div className="sim-resume-text">
+        <strong>{t('하던 판이 있어요', 'Game in progress')}</strong>
+        <span>
+          {info.names.B} vs {info.names.A} · {t(info.mission.ko, info.mission.en)} · {t(`${info.round}라운드`, `Round ${info.round}`)} · {t('승점', 'VP')} {info.vp.B}:{info.vp.A}
+        </span>
+        <span className="sim-resume-when">
+          {when}
+          {error ? '' : ` · ${t('새 게임을 시작하면 지워져요', 'Starting a new game replaces it')}`}
+        </span>
+      </div>
+      <div className="sim-resume-actions">
+        <button type="button" className="btn sim-primary" onClick={onResume}>
+          {t('이어 하기', 'Resume')}
+        </button>
+        <button type="button" className="btn" onClick={onDiscard}>
+          {t('지우기', 'Discard')}
+        </button>
+      </div>
+    </div>
   )
 }
