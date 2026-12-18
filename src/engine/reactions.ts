@@ -185,11 +185,13 @@ export function payableCards(game: Game, side: Side, except?: string): CardState
   return (game.cards?.[side] ?? []).filter((c) => c.ready && c.key !== except && c.card.resource > 0)
 }
 
-/** 사람이 낼 카드를 고를 거리가 있는지: 낼 수 있는 카드가 자동으로 고른 장 수보다 많으면 */
+/**
+ * 사람에게 낼 카드를 물어볼지: 비용이 있고 낼 수 있으면 언제나 묻는다. 낼 수 있는 카드가 딱 맞게 남아 있어도
+ * 어떤 카드가 소모되는지 보고 쓰지 않기로 할 수 있어야 한다 (사용자 2026-12-18)
+ */
 export function hasPayChoice(game: Game, side: Side, cost: number, except?: string): boolean {
   if (cost <= 0) return false
-  const auto = chooseCards(game, side, cost, except)
-  return !!auto && payableCards(game, side, except).length > auto.length
+  return !!chooseCards(game, side, cost, except)
 }
 
 /**
