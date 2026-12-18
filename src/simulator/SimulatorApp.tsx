@@ -167,6 +167,9 @@ import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 import { LessonCard, LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
+import { PracticeReview } from './PracticeReview'
+import { practiceReview, type ReviewItem } from './practiceReview'
+import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { entryRoute } from './entryPath'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
@@ -485,6 +488,20 @@ export function SimulatorApp() {
   const askSide = (side: Side, trig: Trigger, options: ReactionOption[]) =>
     new Promise<ReactionOption | null>((resolve) => setPrompt({ side, trig, options, resolve }))
 
+  // 연습 판 돌아보기: 연습 로스터로 사람(청색) 대 AI(적색) 판이 끝나면 튜토리얼에서 배운 것을 짚는다
+  const [review, setReview] = useState<{ rec: string; items: ReviewItem[] | null } | null>(null)
+  useEffect(() => {
+    const r = recorder.current
+    const choices = r?.rec.choices
+    if (!game || game.phase !== 'gameOver' || !r || !choices || lesson || lockRef.current) return
+    if (review?.rec === r.rec.id) return
+    const names = new Set(Object.values(TUTORIAL_ROSTERS).map((x) => x.name))
+    const ro = r.rec.setup.rosters
+    if (!(r.rec.setup.ai.B && !r.rec.setup.ai.A && ro.A && ro.B && names.has(ro.A) && names.has(ro.B))) return
+    const id = r.rec.id
+    setReview({ rec: id, items: null })
+    void practiceReview('A', r.start, choices.seed, [...choices.entries], game).then((items) => setReview((v) => (v?.rec === id ? { rec: id, items } : v)))
+  }, [game, lesson, review])
   /** 흐름이 도는 동안 (자동 상대·입력이 끼어들지 않게) */
   const [running, setRunning] = useState(false)
   // 진행 중인 판 저장: 흐름이 멈춰 선택 기록이 명령 단위로 끝난 때마다 (끝난 판은 지운다)
@@ -3414,6 +3431,7 @@ export function SimulatorApp() {
             </p>
           )
         })()}
+        {review && review.rec === recorder.current?.rec.id && <PracticeReview items={review.items} onLesson={(i) => LESSONS[i] && startLesson(LESSONS[i])} />}
         {recorder.current?.rec.choices && (
           <div className="sim-replay-actions">
             <button type="button" className="btn" onClick={openReplay}>

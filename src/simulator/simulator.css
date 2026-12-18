@@ -4620,3 +4620,130 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-marker-tally {
   font-size: 0.8px;
 }
+
+/* 연습 판 돌아보기 (게임 종료 화면) */
+.sim-review {
+  margin: 12px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.sim-review h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--text-h);
+}
+.sim-review-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sim-review-item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.sim-review-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  margin-top: 1px;
+  background: rgba(127, 127, 127, 0.15);
+}
+.sim-review-item.is-good .sim-review-icon {
+  background: rgba(34, 160, 90, 0.18);
+  color: #1d9a55;
+}
+.sim-review-item.is-tip .sim-review-icon {
+  background: rgba(230, 160, 20, 0.2);
+  color: #c07a00;
+}
+.sim-review-body {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sim-review-body b {
+  color: var(--text-h);
+}
+.sim-review-body p {
+  margin: 2px 0 0;
+}
+.sim-review-again {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sim-review-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sim-survey {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sim-survey-q {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.sim-survey-q b {
+  color: var(--text-h);
+}
+.sim-survey-q textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  resize: vertical;
+}
+.sim-survey-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sim-survey-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  cursor: pointer;
+}
+.sim-survey-chip.is-on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.sim-survey-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.sim-survey-error {
+  margin: 0;
+  color: #d33;
+  font-size: 12px;
+}
