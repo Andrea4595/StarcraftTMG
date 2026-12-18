@@ -148,11 +148,11 @@
   white-space: nowrap;
 }
 
-.sim-vp-A {
+.sim-vp .sim-vp-A {
   color: var(--sim-A);
 }
 
-.sim-vp-B {
+.sim-vp .sim-vp-B {
   color: var(--sim-B);
 }
 
@@ -3455,4 +3455,12 @@ button.sim-settings-item.sim-settings-link:hover {
 @keyframes sim-notice-in {
   0% { background: var(--accent-bg); }
   100% { background: var(--code-bg); }
+}
+
+.sim-notice-loss {
+  margin-top: 3px;
+  padding-left: 38px;
+  color: var(--sim-bad, #f87171);
+  font-weight: 700;
+  font-size: 12px;
 }

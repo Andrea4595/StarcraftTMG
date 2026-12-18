@@ -382,9 +382,9 @@ export function SimulatorApp() {
   const actStart = useRef<ActivationSnapshot | null>(null)
   const [recent, setRecent] = useState<RecentAction | null>(null)
   /** 판 옆(좁으면 아래) '방금' 띠: 상대(AI)의 공격·능력·카드, 새 라운드 선공. 판·머리말·창을 가리지 않고 다음 소식까지 남는다 */
-  const [notice, setNotice] = useState<{ seq: number; side?: Side; lines: React.ReactNode[] } | null>(null)
+  const [notice, setNotice] = useState<{ seq: number; side?: Side; lines: React.ReactNode[]; loss?: string } | null>(null)
   const [noticeOpen, setNoticeOpen] = useState(false)
-  const showNotice = (n: { side?: Side; lines: React.ReactNode[] }) => {
+  const showNotice = (n: { side?: Side; lines: React.ReactNode[]; loss?: string }) => {
     setNotice((o) => ({ seq: (o?.seq ?? 0) + 1, ...n }))
     setNoticeOpen(false)
   }
@@ -417,7 +417,14 @@ export function SimulatorApp() {
           const txt = (l: { ko: string; en: string }) => linkTerms(lang === 'en' ? l.en : l.ko, terms, setTermOpen)
           const lines = r.lines.slice(-4)
           // 한 번에 하나만: 새 행동이 오면 앞 소식을 바꾼다 (지난 행동은 전체 기록에)
-          showNotice({ side: r.side ?? undefined, lines: lines.map(txt) })
+          // 사람 쪽이 잃은 모형은 따로 빨간 줄로 (UI/UX 평가 2026-12-18: 내 유닛이 죽은 걸 놓치지 않게)
+          const lostBy = new Map<string, number>()
+          for (const x of r.lost) lostBy.set(x.uid, (lostBy.get(x.uid) ?? 0) + 1)
+          const lossParts = [...lostBy]
+            .map(([uid, n]) => ({ u: game.units.find((u) => u.uid === uid), n }))
+            .filter((x) => x.u && !setup.ai[x.u.side])
+            .map(({ u, n }) => `${localize(u!.card.name)} ${alive(u!) ? t(`${n}기`, `-${n}`) : t('파괴', 'destroyed')}`)
+          showNotice({ side: r.side ?? undefined, lines: lines.map(txt), loss: lossParts.length ? lossParts.join(', ') : undefined })
         }
       }
       actStart.current = snapshot(game)
@@ -2127,6 +2134,11 @@ export function SimulatorApp() {
                 )}
               </div>
               {noticeOpen && notice.lines.slice(1).map((l, i) => <div key={i} className="sim-notice-sub">{l}</div>)}
+              {notice.loss && (
+                <div className="sim-notice-loss">
+                  {t('잃음', 'Lost')}: {notice.loss}
+                </div>
+              )}
             </div>
           )}
           {prompt && !pending && reactionPrompt}
