@@ -128,7 +128,6 @@ import { Choice, DecisionCard } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
-import { showTopToast } from '../components/TopToast'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
@@ -381,6 +380,13 @@ export function SimulatorApp() {
   /* ───────── 직전 행동 (판의 흔적, '방금' 카드) ───────── */
   const actStart = useRef<ActivationSnapshot | null>(null)
   const [recent, setRecent] = useState<RecentAction | null>(null)
+  /** 판 옆(좁으면 아래) '방금' 띠: 상대(AI)의 공격·능력·카드, 새 라운드 선공. 판·머리말·창을 가리지 않고 다음 소식까지 남는다 */
+  const [notice, setNotice] = useState<{ seq: number; side?: Side; lines: React.ReactNode[] } | null>(null)
+  const [noticeOpen, setNoticeOpen] = useState(false)
+  const showNotice = (n: { side?: Side; lines: React.ReactNode[] }) => {
+    setNotice((o) => ({ seq: (o?.seq ?? 0) + 1, ...n }))
+    setNoticeOpen(false)
+  }
   const [aiSpeed, setAiSpeed] = useState<AiSpeed>('normal')
   /** '한 행동씩' 보기: 다음 AI 활성화를 기다리는 중 */
   const [aiWait, setAiWait] = useState(false)
@@ -388,6 +394,7 @@ export function SimulatorApp() {
     if (!game) {
       actStart.current = null
       setRecent(null)
+      setNotice(null)
       return
     }
     const s = actStart.current
@@ -408,18 +415,8 @@ export function SimulatorApp() {
           const terms = termIndex(game, lang)
           const txt = (l: { ko: string; en: string }) => linkTerms(lang === 'en' ? l.en : l.ko, terms, setTermOpen)
           const lines = r.lines.slice(-4)
-          showTopToast({
-            // 한 번에 하나만: 새 행동이 오면 앞 알림을 바꾼다 (지난 행동은 전체 기록에)
-            key: 'sim-recent',
-            ms: 12000,
-            lines: [
-              <>
-                {r.side && <b style={{ color: (themeVars as Record<string, string>)[`--sim-${r.side}`] }}>{sideName(r.side)} · </b>}
-                {txt(lines[0])}
-              </>,
-              ...lines.slice(1).map(txt),
-            ],
-          })
+          // 한 번에 하나만: 새 행동이 오면 앞 소식을 바꾼다 (지난 행동은 전체 기록에)
+          showNotice({ side: r.side ?? undefined, lines: lines.map(txt) })
         }
       }
       actStart.current = snapshot(game)
@@ -782,7 +779,7 @@ export function SimulatorApp() {
       // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 굴림 대결은 가운데 창으로, 아니면 위쪽 알림
       const fp = sideName(r.game.firstPlayer)
       if (r.rolloff) setRoundRoll({ A: r.rolloff.dice.A, B: r.rolloff.dice.B, first: r.game.firstPlayer, round: r.game.round })
-      else showTopToast({ lines: [t(`${r.game.round}라운드 선공 마커: ${fp}`, `Round ${r.game.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
+      else showNotice({ lines: [t(`${r.game.round}라운드 선공 마커: ${fp}`, `Round ${r.game.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
     }
     setGame(next)
   }
@@ -2110,6 +2107,23 @@ export function SimulatorApp() {
           />
         </div>
         <div className="sim-panel">
+          {notice && (
+            <div key={notice.seq} className={`sim-notice ${notice.side ? `sim-notice-${notice.side}` : ''}`} role="status">
+              <div className="sim-notice-line">
+                <span className="sim-notice-tag">{t('방금', 'Just now')}</span>
+                <span className="sim-notice-text">
+                  {notice.side && <b className="sim-notice-side">{sideName(notice.side)} · </b>}
+                  {notice.lines[0]}
+                </span>
+                {notice.lines.length > 1 && (
+                  <button type="button" className="sim-notice-more" aria-expanded={noticeOpen} onClick={() => setNoticeOpen((v) => !v)}>
+                    {noticeOpen ? '▴' : `+${notice.lines.length - 1} ▾`}
+                  </button>
+                )}
+              </div>
+              {noticeOpen && notice.lines.slice(1).map((l, i) => <div key={i} className="sim-notice-sub">{l}</div>)}
+            </div>
+          )}
           {prompt && !pending && reactionPrompt}
           {ACTIVE_PHASES.includes(g.phase) &&
             g.passed.map((ps, i) => {
