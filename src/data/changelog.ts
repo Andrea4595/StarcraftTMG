@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     items: [
-      { ko: '임무·전장 카드 목록의 \'보기\' 버튼을 유닛처럼 돋보기 아이콘으로', en: "The 'View' button in mission and deployment card lists is now a magnifier icon, like units" },
+      { ko: '임무·전장 카드 목록의 \'보기\' 버튼을 줄 안쪽 돋보기 아이콘으로', en: "The 'View' button in mission and deployment card lists is now a magnifier inside each row" },
       { ko: '+/− 숫자 버튼, 고르기 버튼 줄, 창 위쪽 탭을 화면마다 같은 모양으로 맞춤', en: 'Number +/− buttons, choice button rows and window tabs now look the same everywhere' },
       { ko: '플레이 화면 \'초기화\'는 브라우저 확인 창 대신 위쪽 알림에서 한 번 더 눌러 확인', en: "Play screen 'Reset' now asks for confirmation in the top notice instead of a browser dialog" },
       { ko: '웨이브 4까지 모두 출시되어 카드의 \'Wave N\' 표시를 뗌', en: "All of Wave 4 is out, so cards no longer show the 'Wave N' badge" },
