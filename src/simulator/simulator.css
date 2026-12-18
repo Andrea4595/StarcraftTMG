@@ -1532,6 +1532,28 @@
   pointer-events: none;
 }
 
+/* 점령 판정에서 주인이 바뀌는 마커: 새 주인 색 굵은 고리 + 은은한 깜빡임 */
+.sim-marker-flip {
+  fill: none;
+  stroke-width: 0.32;
+  pointer-events: none;
+  animation: sim-marker-flip 1.4s ease-in-out infinite;
+}
+.sim-marker-flip-A { stroke: var(--sim-A); fill: color-mix(in srgb, var(--sim-A) 22%, transparent); }
+.sim-marker-flip-B { stroke: var(--sim-B); fill: color-mix(in srgb, var(--sim-B) 22%, transparent); }
+@keyframes sim-marker-flip {
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-marker-flip { animation: none; }
+}
+
+/* 점령이 바뀌는 마커 안 유닛의 현재 인구수 (머리 위) */
+.sim-supply-tag rect { stroke: rgba(0, 0, 0, 0.5); stroke-width: 0.06px; }
+.sim-supply-tag-A rect { fill: var(--sim-A); }
+.sim-supply-tag-B rect { fill: var(--sim-B); }
+.sim-supply-tag text { font-size: 0.62px; font-weight: 800; fill: #fff; }
+
 /* 주사위 단계마다 지금 보는 무기·스탯 값 강조: 열 제목과 값을 하나의 둥근 기둥으로 */
 .sim-dice-cards .card-weapon-table {
   border-collapse: separate;
