@@ -1758,8 +1758,7 @@ export function SimulatorApp() {
   const chargeInfo: Map<string, ChargeOdds> | null =
     sel && !pending && mode?.kind === 'charge' ? new Map(targetable.map((uid) => [uid, chargeOdds(g, sel, getUnit(g, uid))])) : null
   const oddsTone = (o: ChargeOdds): 'good' | 'mid' | 'hard' => (o.p >= 0.66 ? 'good' : o.p >= 0.34 ? 'mid' : 'hard')
-  const faceText = (o: ChargeOdds) => (o.face <= 1 ? t('무조건', 'any') : `${o.face}+`)
-  const pctText = (o: ChargeOdds) => `${Math.round(o.p * 100)}%`
+  const faceText = (o: ChargeOdds) => `${Math.max(1, o.face)}+`
   /** 지금 고른 무기가 템플릿 무기면 그 종류 (8.7.6) */
   const templateKind = sel && !pending && (mode?.kind === 'shoot' || mode?.kind === 'melee') ? usesTemplate(sel, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee') : null
   /** 가리킨 모형을 목표점으로 놓았을 때의 템플릿 (실제 공격과 같은 계산, 주사위는 버린다) */
@@ -2034,10 +2033,10 @@ export function SimulatorApp() {
                   <Choice
                     key={`ct-${uid}`}
                     label={`→ ${localize(target.card.name)} ${target.models.length}`}
-                    cost={pctText(o)}
+                    cost={faceText(o)}
                     sub={
                       o.face <= 1
-                        ? t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus}만으로 닿아요 (무조건 성공)`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} alone reaches (sure)`)
+                        ? t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus}만으로 닿아요`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} alone reaches`)
                         : t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)
                     }
                     disabled={gating}
@@ -3061,7 +3060,7 @@ export function SimulatorApp() {
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             chargeTags={
               chargeInfo && sel
-                ? { from: sel.uid, tags: [...chargeInfo].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: `${o.need.toFixed(1)}″ · ${faceText(o)} ${pctText(o)}` })) }
+                ? { from: sel.uid, tags: [...chargeInfo].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: `${o.need.toFixed(1)}″ · ${faceText(o)}` })) }
                 : null
             }
           />
@@ -3519,7 +3518,7 @@ function ChargeView({ game, roll, onDone, still, busy, autoMs }: { game: Game; r
         {(() => {
           const face = Math.ceil(roll.need - speed - (roll.bonus ?? 0) - 1e-6)
           return face <= 1 ? (
-            <b>{t('주사위와 상관없이 닿아요.', 'It reaches whatever the die shows.')}</b>
+            <b>{t('주사위 1 이상이면 성공.', 'Needs 1+ on the die.')}</b>
           ) : face > 6 ? (
             <b>{t('주사위 6으로도 모자라요.', 'Even a 6 falls short.')}</b>
           ) : (
