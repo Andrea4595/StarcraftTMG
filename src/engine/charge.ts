@@ -3,6 +3,7 @@
  * 대표 모형은 적 모형이나 다른 유닛 모형을 통과할 수 없어 돌아가야 하고, 실제 이동 경로를 잰다.
  * 끝 자리는 시작 지점에서 돌격 굴림 거리 안에 베이스 전체가 들어와야 한다.
  * 타원형 베이스는 끝에서 몸을 돌릴 수 있고, 돌리면서 베이스 끝이 움직인 거리도 거리에 넣는다.
+ * 대상을 여러 개 선언하면 (8.7.7 1단계) 대표 모형은 그 모두의 교전 범위(1″) 안에 끝나야 한다.
  */
 import { alive, CONTACT, ENGAGE, isFlying } from './geometry'
 import { baseDist, boundR, extent, isRound, maxTravel, type Base } from './shape'
@@ -25,6 +26,10 @@ export interface ChargePose {
   route: () => { x: number; y: number }[]
 }
 
+/** 돌격 대상: 유닛 하나 또는 여러 유닛 (다중 대상 돌격) */
+export type ChargeTarget = Unit | Unit[]
+export const chargeTargets = (t: ChargeTarget): Unit[] => (Array.isArray(t) ? t : [t])
+
 const cache = new WeakMap<Game, Map<string, ChargePose[]>>()
 
 /** 대표 모형이 지나갈 수 없는 모형들: 적 모형, 다른 유닛의 아군 모형 (지상·공중은 서로 무시) */
@@ -36,21 +41,23 @@ function blockers(game: Game, unit: Unit) {
  * 대표 모형이 대상의 교전 범위 안에 들 수 있는 적법한 자리를 모두 찾는다 (가까운 거리 maxDist 안에서).
  * 비용이 적은 순서가 아니라 규칙의 우선순위(베이스 접촉 → 교전 범위 → 거리) 순으로 돌려준다.
  */
-export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: number): ChargePose[] {
-  const key = `${unit.uid}>${target.uid}@${maxDist}`
+export function chargePoses(game: Game, unit: Unit, target: ChargeTarget, maxDist: number): ChargePose[] {
+  const targets = chargeTargets(target)
+  const key = `${unit.uid}>${targets.map((t) => t.uid).join('+')}@${maxDist}`
   let byGame = cache.get(game)
   if (!byGame) cache.set(game, (byGame = new Map()))
   const hit = byGame.get(key)
   if (hit) return hit
   // 대표 모형은 플레이어가 고른다 (1.x Leading Model): 가장 짧게 닿는 모형으로.
   // 직선 거리 - 교전 범위는 실제 길이의 하한이라, 이미 찾은 것보다 하한이 길면 더 볼 필요가 없다
-  const gapTo = (m: Model) => Math.min(...target.models.map((n) => baseDist(m, unit.base, n, target.base)))
+  // 여러 대상이면 가장 먼 대상까지의 거리가 하한이다
+  const gapTo = (m: Model) => Math.max(...targets.map((t) => Math.min(...t.models.map((n) => baseDist(m, unit.base, n, t.base)))))
   const order = unit.models.map((m) => ({ m, lb: Math.max(0, gapTo(m) - ENGAGE) })).sort((a, b) => a.lb - b.lb)
   let best: ChargePose[] = []
   let bestCost = Infinity
   for (const { m, lb } of order) {
     if (lb > maxDist + EPS || lb >= bestCost - EPS) break
-    const poses = posesFrom(game, unit, target, maxDist, m)
+    const poses = posesFrom(game, unit, targets, maxDist, m)
     const cost = poses.length ? Math.min(...poses.map((p) => p.cost)) : Infinity
     if (cost < bestCost - EPS) {
       bestCost = cost
@@ -62,11 +69,11 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
 }
 
 /** 대표 모형 start 하나로 찾은 돌격 자리들 (규칙 우선순위 순) */
-function posesFrom(game: Game, unit: Unit, target: Unit, maxDist: number, start: Model): ChargePose[] {
+function posesFrom(game: Game, unit: Unit, targets: Unit[], maxDist: number, start: Model): ChargePose[] {
   const base = unit.base
   const { w, h } = game.config.board
   const block = blockers(game, unit)
-  const nonTargets = game.units.filter((o) => o.side !== unit.side && o.uid !== target.uid && o.onField && alive(o) && !isFlying(o))
+  const nonTargets = game.units.filter((o) => o.side !== unit.side && !targets.some((t) => t.uid === o.uid) && o.onField && alive(o) && !isFlying(o))
 
   const onBoard = (m: Model) => {
     const { ex, ey } = extent(m, base)
@@ -83,10 +90,29 @@ function posesFrom(game: Game, unit: Unit, target: Unit, maxDist: number, start:
     (isFlying(unit) || !overlapsTerrain(game, unit, m)) &&
     block.every((o) => o.models.every((n) => apart(m, n, o.base, -CONTACT / 2))) &&
     fields.every((t) => tokenEdgeDist(t, m) >= base.a)
-  const targetGap = (m: Model) => {
+  const gapOf = (m: Model, target: Unit) => {
     let best = Infinity
     for (const n of target.models) if (Math.hypot(m.x - n.x, m.y - n.y) - R0 - boundR(target.base) < best) best = Math.min(best, baseDist(m, base, n, target.base))
     return best
+  }
+  /** 대상까지의 거리 (여러 대상이면 가장 먼 대상까지: 모두의 교전 범위 안이어야 한다) */
+  const targetGap = (m: Model) => {
+    let worst = -Infinity
+    for (const t of targets) worst = Math.max(worst, gapOf(m, t))
+    return worst
+  }
+  /** 가장 먼 대상 (미끄러져 붙을 쪽) */
+  const farthest = (m: Model) => {
+    let far = targets[0]
+    let d = -Infinity
+    for (const t of targets) {
+      const g = gapOf(m, t)
+      if (g > d) {
+        d = g
+        far = t
+      }
+    }
+    return far
   }
   // 공중·지상은 서로 지나갈 수 있지만 겹친 채 끝낼 수는 없다
   const crossing = game.units.filter((o) => o.uid !== unit.uid && o.onField && alive(o) && isFlying(o) !== isFlying(unit))
@@ -206,8 +232,9 @@ function posesFrom(game: Game, unit: Unit, target: Unit, maxDist: number, start:
       if (cost0 > maxDist + EPS || !legalEnd(turned)) continue
       const gap0 = targetGap(turned)
       if (gap0 <= ENGAGE + EPS) poses.push({ lead: turned, cost: cost0, gap: Math.max(0, gap0), route: routeOf(i, j, turned) })
-      // 가장 가까운 대상 모형 쪽으로 미끄러져 베이스 접촉을 노린다
+      // 가장 가까운 대상 모형 쪽으로 미끄러져 베이스 접촉을 노린다 (여러 대상이면 가장 먼 대상 쪽으로)
       if (gap0 > 0.02) {
+        const target = farthest(turned)
         let nearest = target.models[0]
         for (const n of target.models) if (baseDist(turned, base, n, target.base) < baseDist(turned, base, nearest, target.base)) nearest = n
         const dx = nearest.x - turned.x
@@ -235,19 +262,19 @@ function posesFrom(game: Game, unit: Unit, target: Unit, maxDist: number, start:
 }
 
 /** 대상의 교전 범위에 들어가는 데 필요한 가장 짧은 돌격 거리. 경로가 없으면 Infinity */
-export function chargeNeed(game: Game, unit: Unit, target: Unit, maxDist = 12): number {
+export function chargeNeed(game: Game, unit: Unit, target: ChargeTarget, maxDist = 12): number {
   const poses = chargePoses(game, unit, target, maxDist)
   return poses.length ? Math.min(...poses.map((p) => p.cost)) : Infinity
 }
 
 /** 대상의 교전 범위에 가장 짧게 들어가는 자리 (필요 거리와 우회로). 없으면 null */
-export function chargeShortest(game: Game, unit: Unit, target: Unit, maxDist = 12): ChargePose | null {
+export function chargeShortest(game: Game, unit: Unit, target: ChargeTarget, maxDist = 12): ChargePose | null {
   let best: ChargePose | null = null
   for (const p of chargePoses(game, unit, target, maxDist)) if (!best || p.cost < best.cost) best = p
   return best
 }
 
 /** 굴린 돌격 거리 안에서 규칙 우선순위가 가장 높은 대표 모형 자리 */
-export function chargeLead(game: Game, unit: Unit, target: Unit, distance: number): ChargePose | null {
+export function chargeLead(game: Game, unit: Unit, target: ChargeTarget, distance: number): ChargePose | null {
   return chargePoses(game, unit, target, distance)[0] ?? null
 }

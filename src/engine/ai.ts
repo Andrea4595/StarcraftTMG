@@ -12,6 +12,7 @@ import { parseTarget } from '../roster/combatCalc'
 import { CONTROL_RANGE, MARKER_BASE } from './game'
 import {
   alive,
+  ENGAGE,
   baseDist,
   checkPlacement,
   clampMove,
@@ -45,7 +46,8 @@ export type AiPlan =
   | { kind: 'move'; unit: string; models: Model[] }
   | { kind: 'hold'; unit: string }
   | { kind: 'shoot'; unit: string; target: string; weapon: WeaponProfile }
-  | { kind: 'charge'; unit: string; target: string }
+  /** targets: 다중 대상 돌격 (대상 모두, 첫 대상이 target) */
+  | { kind: 'charge'; unit: string; target: string; targets?: string[] }
   | { kind: 'melee'; unit: string; target: string; weapon: WeaponProfile }
   | { kind: 'ability'; option: ActiveOption }
   | { kind: 'mission'; unit: string; action: string }
@@ -851,7 +853,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       // 원거리가 더 강한 유닛은 사격할 대상이 있으면 거의 돌격하지 않는다
       const rangedUnit = prefersRanged(unit)
       const chargeScale = rangedUnit ? (shots.length ? 0.03 : 0.1) : 1
-      if (melee && !siege && !burrowed)
+      if (melee && !siege && !burrowed) {
+        /** 적마다 혼자 돌격할 때의 가치 (다중 대상 돌격 가치에 쓴다) */
+        const single = new Map<string, number>()
         for (const e of enemies) {
           if (chargeProblem(game, unit, e)) continue
           // 닿을 확률: 실제 굴림과 같은 계산 (가장 짧게 닿는 모형이 대표, 우회로 길이, 도약 +2, 돌진·대사촉진 2D6 중 높은 값)
@@ -862,8 +866,11 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const pn = partnerNeed(unit)
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
           const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1)
+          if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * aiParam(unit.side, 'charge') })
         }
+        out.push(...multiChargeOptions(game, unit, single))
+      }
       if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
@@ -879,6 +886,33 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
   }
+  return out
+}
+
+/**
+ * 다중 대상 돌격 (8.7.7 1단계): 서로 붙어 있는 적 둘에게 함께 돌격. 대표 모형이 둘 모두의 1″ 안에 닿아야 해서 더 어렵지만,
+ * 붙으면 두 유닛을 함께 묶고 충격을 나눠 준다. 가치 = 확률 × (더 나은 쪽 가치 + 다른 쪽 가치의 40%).
+ * single: 적마다 혼자 돌격해 붙었을 때의 가치 (확률을 빼고)
+ */
+function multiChargeOptions(game: Game, unit: Unit, single: Map<string, number>): AiOption[] {
+  const out: AiOption[] = []
+  const ids = [...single.keys()]
+  const reach = 2 * ENGAGE + 2 * Math.max(unit.base.a, unit.base.b) + 0.05
+  for (let i = 0; i < ids.length; i++)
+    for (let j = i + 1; j < ids.length; j++) {
+      const a = getUnit(game, ids[i])
+      const b = getUnit(game, ids[j])
+      // 대표 모형 하나가 둘 모두의 1″ 안에 들 수 있을 만큼 가까운 적끼리만
+      if (unitDist(a, b) > reach) continue
+      if (chargeProblem(game, unit, [a, b])) continue
+      const p = chargeOdds(game, unit, [a, b]).p
+      const va = single.get(a.uid) ?? 0
+      const vb = single.get(b.uid) ?? 0
+      const v = p * (Math.max(va, vb) + 0.4 * Math.min(va, vb))
+      // 더 가치 있는 쪽을 첫 대상으로
+      const pair = va >= vb ? [a.uid, b.uid] : [b.uid, a.uid]
+      if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: pair[0], targets: pair }, weight: v * aiParam(unit.side, 'charge') })
+    }
   return out
 }
 

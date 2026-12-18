@@ -67,7 +67,8 @@ export type Cmd =
   | { t: 'hold'; side: Side; unit: string }
   | { t: 'mission'; side: Side; unit: string; action: string }
   | { t: 'attack'; side: Side; unit: string; target: string; weapon: string; kind: 'ranged' | 'melee'; aim?: number }
-  | { t: 'charge'; side: Side; unit: string; target: string }
+  /** targets: 다중 대상 돌격 (대상 모두, 첫 대상이 target) */
+  | { t: 'charge'; side: Side; unit: string; target: string; targets?: string[] }
   | { t: 'end'; side: Side; unit: string }
   /* 유물 사냥: 떨어진 마커 놓기 (at이 없으면 자동 자리) */
   | { t: 'relicDrop'; side: Side; n: number; at?: XY }
@@ -298,7 +299,7 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       return attack(h, g, cmd.unit, cmd.target, weaponById(g, cmd.unit, cmd.weapon), cmd.kind, cmd.aim)
     case 'charge': {
       const dashing = hasFlag(getUnit(g, cmd.unit), 'dashing')
-      const x = (await charge(h, g, cmd.unit, cmd.target)).game
+      const x = (await charge(h, g, cmd.unit, cmd.target, cmd.targets)).game
       // 번개 질주: 두 번째 돌격을 마쳤으면 끝, 첫 돌격 뒤 갈 데가 있으면 'dashing'으로 (pendingDash)
       if (dashing) {
         const me = x.units.find((u) => u.uid === cmd.unit)

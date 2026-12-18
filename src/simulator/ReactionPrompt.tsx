@@ -46,6 +46,11 @@ function triggerText(trig: Trigger, name: (uid: string) => string, round = 0): {
       return { ko: `${josa(name(trig.unit), '이/가')} 배치 효과를 마쳤어요.`, en: `${name(trig.unit)} resolved a PLACE effect.` }
     case 'roundStart':
       return { ko: `${round}라운드가 시작됐어요.`, en: `Round ${round} begins.` }
+    case 'impactSplit':
+      return {
+        ko: `${josa(name(trig.unit), '이/가')} ${trig.targets.map(name).join('·')}에 함께 돌격했어요. 여러 대상과 교전한 모형의 충격을 어느 쪽에 줄지 골라요.`,
+        en: `${name(trig.unit)} charged ${trig.targets.map(name).join(' and ')}. Choose where models Engaged with more than one target put their IMPACT hits.`,
+      }
     case 'hiddenLost':
       return { ko: `${josa(name(trig.unit), '이/가')} 은신 상태를 잃었어요.`, en: `${name(trig.unit)} lost the HIDDEN Status.` }
   }
@@ -74,6 +79,32 @@ export function ReactionPrompt({
   const race = RACE_DATA.find((r) => r.race === game.config.players[side].race)
   const res = race?.resourceLabel.abbr ?? 'CP'
   const ready = resourcesReady(game, side)
+  // 다중 대상 돌격의 충격 나누기: 반응이 아니라 돌격한 쪽의 선택 (8.7.7)
+  if (trig.kind === 'impactSplit')
+    return (
+      <DecisionCard
+        side={side}
+        focus
+        who={sideName}
+        title={t('충격을 어떻게 나눌까요?', 'How to split IMPACT?')}
+        hint={
+          <>
+            <b>{t(what.ko, what.en)}</b>{' '}
+            {t('한 대상과만 교전한 모형은 그 대상에게 줘요. 숫자는 대상마다 충격을 주는 모형 수예요.', 'Models Engaged with only one target hit that target. Numbers are models per target.')}{' '}
+            <RuleRefButton num="8.7.7">8.7.7</RuleRefButton>
+          </>
+        }
+        footer={
+          <button type="button" className="btn" onClick={() => onPick(null)}>
+            {t('자동으로 나누기', 'Split automatically')}
+          </button>
+        }
+      >
+        {options.map((o) => (
+          <Choice key={o.id} tone="reaction" label={localize(o.summary)} onClick={() => onPick(o)} />
+        ))}
+      </DecisionCard>
+    )
   return (
     <DecisionCard
       side={side}

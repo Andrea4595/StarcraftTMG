@@ -11,6 +11,8 @@ import {
   chargeNeed,
   chargePlacement,
   chargeShortest,
+  chargeTargets,
+  type ChargeTarget,
   engagedWith,
   hasTag,
   immobile,
@@ -118,9 +120,15 @@ export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, ba
 }
 
 /** 돌격할 수 없는 이유. 할 수 있으면 null (8.7.7 1단계) */
-export function chargeProblem(game: Game, unit: Unit, target: Unit): { ko: string; en: string } | null {
-  const rule = chargeRuleProblem(game, unit, target)
-  if (rule) return rule
+export function chargeProblem(game: Game, unit: Unit, target: ChargeTarget): { ko: string; en: string } | null {
+  const targets = chargeTargets(target)
+  for (const t of targets) {
+    const rule = chargeRuleProblem(game, unit, t)
+    if (rule) return rule
+  }
+  if (targets.length > 1 && hasFlag(unit, 'dashing')) return { ko: '번개 질주의 두 번째 돌격은 적 하나에게만 해요.', en: 'Lightning Dash: the second Charge targets one Enemy Unit.' }
+  if (targets.length > 1 && chargeNeed(game, unit, targets, speedOf(unit, game) + 6) > speedOf(unit, game) + 6)
+    return { ko: '속도 + 6 안에 모든 대상의 교전 범위(1″)에 함께 닿는 자리가 없어요.', en: 'No spot within Speed + 6 that is within 1″ of every target.' }
   if (chargeNeed(game, unit, target, speedOf(unit, game) + 6) > speedOf(unit, game) + 6) return { ko: "속도 + 6 안에 닿는 길이 없어요 (모형은 돌아가야 해요).", en: "No path within Speed + 6 (models must go around)." }
   return null
 }
@@ -431,10 +439,13 @@ export function rollImpact(
   const attacker = getUnit(game, attackerId)
   const target = getUnit(game, targetId)
   // 은신한 유닛은 충격에 면역 (11장 HIDDEN)
-  const models = impactImmune(game, target) ? 0 : meleeAttackers(game, attacker, target)
+  // 다중 대상 돌격이면 플레이어가 나눈 몫의 모형만 (8.7.7)
+  const split = mods.impactSplit
+  const models = impactImmune(game, target) ? 0 : split ? split.models : meleeAttackers(game, attacker, target)
   const extra = extraImpactDice(game, attacker)
   const perModel = impact.x + extra.perModel
-  const hitDice = Array.from({ length: models ? models * perModel + extra.flat : 0 }, () => d6(rng))
+  const flat = split?.noFlat ? 0 : extra.flat
+  const hitDice = Array.from({ length: models ? models * perModel + flat : 0 }, () => d6(rng))
   // 충격 굴림 보정 (아드레날린 과부하, 무리 어미)
   const hitT = Math.max(2, impact.y - impactBonus(attacker) - cardImpactBonus(game, attacker))
   const out = finish(
@@ -586,9 +597,10 @@ export function resolveHits(game: Game, uid: string, x: number, dmg: number, eva
 }
 
 /** 돌격 굴림 (8.7.7 2~3단계): 속도 + D6. 성공하면 배치까지 계산해 둔다 */
-export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rng = engineRng): ChargeRoll {
+export function rollCharge(game: Game, unitId: string, targetId: string | string[], rng: Rng = engineRng): ChargeRoll {
   const unit = getUnit(game, unitId)
-  const target = getUnit(game, targetId)
+  const ids = Array.isArray(targetId) ? targetId : [targetId]
+  const target = ids.length > 1 ? ids.map((t) => getUnit(game, t)) : getUnit(game, ids[0])
   const first = d6(rng)
   // 대사촉진: 2D6 중 높은 값, 도약: 돌격 거리 +2
   // 돌격 (광전사·법무관 경비대, 발동형 능력 PE 1): 쓴 경우에만 2D6 중 높은 값
@@ -604,7 +616,7 @@ export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rn
     ...(extraDie !== undefined ? [charger && !hasFlag(unit, 'Metabolic Boost') ? { ko: `돌격 (능력): 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Charge: higher of 2D6 (${first}, ${extraDie})` } : { ko: `대사촉진: 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Metabolic Boost: higher of 2D6 (${first}, ${extraDie})` }] : []),
     ...(bonus ? [{ ko: '도약: 돌격 거리 +2', en: 'Leap: +2 Charge Distance' }] : []),
   ]
-  return { unit: unitId, target: targetId, die: first, distance, need, success: !!models, models, extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
+  return { unit: unitId, target: ids[0], ...(ids.length > 1 ? { targets: ids } : {}), die: first, distance, need, success: !!models, models, extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
 }
 
 /** 돌격 전에 보는 성공 가능성: 필요한 거리, 주사위 몇 이상이어야 하는지, 확률 (8.7.7) */
@@ -630,7 +642,7 @@ export interface ChargeOdds {
  * upTo: 주사위 눈을 몇까지 따져 볼지. 6을 넘기면 돌격 거리를 늘리는 능력(케리건 도약 등)을 생각해 볼 수 있게 더 먼 적까지 본다.
  * 그 안에 닿지 않으면 face = upTo + 1
  */
-export function chargeOdds(game: Game, unit: Unit, target: Unit, upTo = 6): ChargeOdds {
+export function chargeOdds(game: Game, unit: Unit, target: ChargeTarget, upTo = 6): ChargeOdds {
   const speed = speedOf(unit, game)
   const bonus = hasFlag(unit, 'Leap') ? 2 : 0
   const dice: 1 | 2 = hasFlag(unit, 'Metabolic Boost') || hasFlag(unit, 'Charge') ? 2 : 1
@@ -646,7 +658,7 @@ export function chargeOdds(game: Game, unit: Unit, target: Unit, upTo = 6): Char
 /** 돌격 거리 굴림 뒤 반응 (중력 가속기 +1, 기낭 갑피 주사위 하나 더) */
 export function adjustCharge(game: Game, roll: ChargeRoll, change: { bonus?: number; extraDie?: number; note?: { ko: string; en: string } }): ChargeRoll {
   const unit = getUnit(game, roll.unit)
-  const target = getUnit(game, roll.target)
+  const target = roll.targets ? roll.targets.map((t) => getUnit(game, t)) : getUnit(game, roll.target)
   const bonus = (roll.bonus ?? 0) + (change.bonus ?? 0)
   const extraDie = change.extraDie ?? roll.extraDie
   const die = Math.max(roll.die, extraDie ?? 0)

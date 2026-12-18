@@ -490,6 +490,8 @@ export function SimulatorApp() {
           return findReaction(options, e.r)
         }
       }
+      // 충격 나누기는 반응이 아니라 돌격한 쪽의 선택: 자동 상대는 가장 나은 몫으로
+      if (isAi(side) && trig.kind === 'impactSplit') return options.reduce((a, b) => (b.weight > a.weight ? b : a))
       if (isAi(side) && !ASK_REACT.includes(side)) return aiReaction(options)
       const pick = await askSide(side, trig, options)
       setPrompt(null)
@@ -589,8 +591,8 @@ export function SimulatorApp() {
   }
 
   /** 사람의 돌격 */
-  async function startCharge(g0: Game, unit: string, target: string) {
-    finish(await exec(g0, { t: 'charge', side: getUnit(g0, unit).side, unit, target }), unit)
+  async function startCharge(g0: Game, unit: string, target: string, targets?: string[]) {
+    finish(await exec(g0, { t: 'charge', side: getUnit(g0, unit).side, unit, target, ...(targets && targets.length > 1 ? { targets } : {}) }), unit)
   }
 
   const themeVars = useMemo(() => sideColorVars(setup.races), [setup.races])
@@ -722,7 +724,7 @@ export function SimulatorApp() {
     if (!pending || !g0) return
     if (pending.kind === 'charge') {
       chargeWatch.current = { unit: pending.roll.unit, target: pending.roll.target }
-      aimAt(unitPts(g0, [pending.roll.unit, pending.roll.target]), null)
+      aimAt(unitPts(g0, [pending.roll.unit, ...(pending.roll.targets ?? [pending.roll.target])]), null)
     } else if (pending.kind === 'attack') {
       chargeWatch.current = null
       aimAt(unitPts(g0, [pending.roll.attacker, pending.roll.target]), null)
@@ -1679,7 +1681,7 @@ export function SimulatorApp() {
     const f = chargeFix
     if (!f) return
     if (f.pick === null) return setChargeFix({ ...f, reason: t('먼저 옮길 모형을 누르세요.', 'Tap a model to move first.'), bad: undefined })
-    const r = f.pick === 0 ? chargeLeadAt(f.q.before, f.q.unit, f.q.target, f.q.distance, { x, y }) : chargeRestAt(f.q.game, f.q.unit, f.q.target, f.models, f.pick, { x, y })
+    const r = f.pick === 0 ? chargeLeadAt(f.q.before, f.q.unit, f.q.targets ?? f.q.target, f.q.distance, { x, y }) : chargeRestAt(f.q.game, f.q.unit, f.q.targets ?? f.q.target, f.models, f.pick, { x, y })
     if ('models' in r) return setChargeFix({ ...f, models: r.models, pick: null, reason: undefined, bad: undefined })
     setChargeFix({ ...f, reason: msg(r), bad: 'bad' in r ? (r.bad as Model) : { ...f.models[f.pick], x, y } })
   }
@@ -2012,6 +2014,26 @@ export function SimulatorApp() {
       : null
   /** 지금 돌격할 수 있는 대상만 (눈 6 이하) */
   const chargeInfo = chargeReach ? new Map([...chargeReach].filter(([uid]) => targetable.includes(uid))) : null
+  /**
+   * 다중 대상 돌격 (8.7.7 1단계): 서로 붙어 있어 대표 모형 하나가 둘 모두의 1″ 안에 들 수 있는 적 둘.
+   * 지금 돌격할 수 있는 대상끼리만, 필요한 눈과 함께
+   */
+  const chargePairs: { ids: [string, string]; odds: ChargeOdds }[] = (() => {
+    if (!chargeInfo || !sel || chargeInfo.size < 2) return []
+    const ids = [...chargeInfo.keys()]
+    const reach = 2 + 2 * Math.max(sel.base.a, sel.base.b) + 0.05
+    const out: { ids: [string, string]; odds: ChargeOdds }[] = []
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = getUnit(g, ids[i])
+        const b = getUnit(g, ids[j])
+        if (unitDist(a, b) > reach || chargeProblem(g, sel, [a, b])) continue
+        // 더 가까운 쪽을 첫 대상으로
+        const pair: [string, string] = chargeInfo.get(a.uid)!.need <= chargeInfo.get(b.uid)!.need ? [a.uid, b.uid] : [b.uid, a.uid]
+        out.push({ ids: pair, odds: chargeOdds(g, sel, [getUnit(g, pair[0]), getUnit(g, pair[1])]) })
+      }
+    return out.sort((x, y) => x.odds.need - y.odds.need)
+  })()
   const oddsTone = (o: ChargeOdds): 'good' | 'mid' | 'hard' | 'far' => (o.face > 6 ? 'far' : o.p >= 0.66 ? 'good' : o.p >= 0.34 ? 'mid' : 'hard')
   const faceText = (o: ChargeOdds) => `${Math.max(1, o.face)}+`
   /** 지금 고른 무기가 템플릿 무기면 그 종류 (8.7.6) */
@@ -2450,6 +2472,30 @@ export function SimulatorApp() {
                 )
               })
           : []),
+        // 함께 돌격: 붙어 있는 적 둘에게 한 번에 (대표 모형이 둘 모두의 1″ 안에 닿아야 해요)
+        ...chargePairs.map(({ ids, odds: o }) => {
+          const [a, b] = ids.map((id) => getUnit(g, id))
+          const bonus = o.bonus ? ` + ${o.bonus}` : ''
+          const dice = o.dice === 2 ? t('2D6 중 높은 값', 'higher of 2D6') : 'D6'
+          return (
+            <Choice
+              key={`ct2-${ids.join('+')}`}
+              label={`→ ${localize(a.card.name)} ${a.models.length} + ${localize(b.card.name)} ${b.models.length}`}
+              cost={faceText(o)}
+              sub={
+                (o.face <= 1 ? t(`속도 ${o.speed}${bonus}만으로 닿아요`, `Speed ${o.speed}${bonus} alone reaches`) : t(`속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)) +
+                t(' · 함께 돌격 (둘 다 1″ 안)', ' · Multi-charge (within 1″ of both)')
+              }
+              disabled={gating}
+              onClick={() => {
+                if (!sel) return
+                setAim(null)
+                setMode(null)
+                void startCharge(g, sel.uid, ids[0], ids)
+              }}
+            />
+          )
+        }),
         btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege || still, still ? stillWhy : siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
@@ -2707,7 +2753,7 @@ export function SimulatorApp() {
   if (chargeFix && !pending) {
     const f = chargeFix
     const cu = getUnit(fixGame, f.q.unit)
-    const fighters = meleeAttackers(fixGame, cu, getUnit(fixGame, f.q.target))
+    const fighters = f.q.targets ? meleeAttackers(fixGame, cu) : meleeAttackers(fixGame, cu, getUnit(fixGame, f.q.target))
     const changed = f.models.some((m, i) => { const a = getUnit(f.q.game, f.q.unit).models[i]; return !a || Math.hypot(a.x - m.x, a.y - m.y) > 1e-6 })
     panel = (
       <div className="sim-panel-body">
@@ -3979,19 +4025,25 @@ function ChargeView({ game, roll, onDone, still, busy, autoMs }: { game: Game; r
     }
   }, [still])
   const unit = getUnit(game, roll.unit)
-  const target = getUnit(game, roll.target)
+  const targets = (roll.targets ?? [roll.target]).map((id) => getUnit(game, id))
+  const multi = targets.length > 1
   const speed = roll.distance - Math.max(roll.die, roll.extraDie ?? 0) - (roll.bonus ?? 0)
   const usedDie = Math.max(roll.die, roll.extraDie ?? 0)
   return (
     <div className="sim-panel-body">
       <h3>
-        {localize(unit.card.name)} → {localize(target.card.name)} {t('돌격', 'Charge')} <RuleRefButton num="8.7.7">8.7.7</RuleRefButton>
+        {localize(unit.card.name)} → {targets.map((x) => localize(x.card.name)).join(' + ')} {multi ? t('함께 돌격', 'Multi-charge') : t('돌격', 'Charge')} <RuleRefButton num="8.7.7">8.7.7</RuleRefButton>
       </h3>
       <p className="sim-help">
-        {t(
-          `대표 모형이 대상의 교전 범위(1″)까지 가려면 ${roll.need.toFixed(1)}″가 필요해요. 돌격 거리는 속도 ${speed} + D6이에요.`,
-          `The leading model needs ${roll.need.toFixed(1)}″ to reach Engagement Range (1″). Charge distance is Speed ${speed} + D6.`,
-        )}{' '}
+        {multi
+          ? t(
+              `대표 모형이 모든 대상의 교전 범위(1″)에 함께 들려면 ${roll.need.toFixed(1)}″가 필요해요. 돌격 거리는 속도 ${speed} + D6이에요.`,
+              `The leading model needs ${roll.need.toFixed(1)}″ to end within 1″ of every target. Charge distance is Speed ${speed} + D6.`,
+            )
+          : t(
+              `대표 모형이 대상의 교전 범위(1″)까지 가려면 ${roll.need.toFixed(1)}″가 필요해요. 돌격 거리는 속도 ${speed} + D6이에요.`,
+              `The leading model needs ${roll.need.toFixed(1)}″ to reach Engagement Range (1″). Charge distance is Speed ${speed} + D6.`,
+            )}{' '}
         {(() => {
           const face = Math.ceil(roll.need - speed - (roll.bonus ?? 0) - 1e-6)
           return face <= 1 ? (

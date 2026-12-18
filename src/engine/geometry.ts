@@ -6,7 +6,7 @@ import { alongRoute, engageable, linkTerrainClear, overlapsTerrain, pathClear, r
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, innerR, isRound, maxTravel, rimPoint, type Base } from './shape'
-import { chargeLead, chargePoses } from './charge'
+import { chargeLead, chargePoses, chargeTargets, type ChargeTarget } from './charge'
 export { baseDist } from './shape'
 
 /** 교전 범위 (11장) */
@@ -346,16 +346,16 @@ export function clampMove(unit: Unit, tx: number, ty: number, maxDist: number): 
   return { dx, dy }
 }
 
-export { chargeNeed, chargeShortest } from './charge'
+export { chargeNeed, chargeShortest, chargeTargets, type ChargeTarget } from './charge'
 
 /**
  * 돌격 이동 (8.7.7 4단계): 대표 모형을 경로를 따라 (적·다른 유닛 모형은 돌아서) 가능하면 베이스 접촉 자리에 놓고,
  * 나머지 모형은 대형 안에서 베이스 접촉 → 교전 범위 → 대형 순으로 가능한 한 가까이 놓는다. 불가능하면 null.
  */
-export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: number): Model[] | null {
+export function chargePlacement(game: Game, unit: Unit, target: ChargeTarget, distance: number): Model[] | null {
   const pose = chargeLead(game, unit, target, distance)
   if (!pose) return null
-  return closeIn(game, unit, pose.lead, [target], [], 'charge')
+  return closeIn(game, unit, pose.lead, chargeTargets(target), [], 'charge')
 }
 
 /**
@@ -453,10 +453,10 @@ function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed:
  * 돌격 뒤 직접 조정 (사람): 대표 모형을 누른 자리 가까이의 적법한 돌격 자리로 옮긴다 (돌격 굴림 거리·교전 범위·베이스 접촉 우선).
  * before는 돌격 이동 전 판. 나머지 모형은 그 자리 기준으로 다시 자동으로 다가붙는다. 안 되면 이유.
  */
-export function chargeLeadAt(before: Game, uid: string, targetId: string, distance: number, at: { x: number; y: number }): { models: Model[] } | PlacementCheck {
+export function chargeLeadAt(before: Game, uid: string, targetId: string | string[], distance: number, at: { x: number; y: number }): { models: Model[] } | PlacementCheck {
   const unit = before.units.find((u) => u.uid === uid)!
-  const target = before.units.find((u) => u.uid === targetId)!
-  const poses = chargePoses(before, unit, target, distance)
+  const targets = (Array.isArray(targetId) ? targetId : [targetId]).map((t) => before.units.find((u) => u.uid === t)!)
+  const poses = chargePoses(before, unit, targets, distance)
   if (!poses.length) return { ok: false, ko: '돌격 자리를 찾지 못했어요.', en: 'No charge position found.' }
   // 베이스 접촉이 가능하면 대표 모형은 베이스 접촉 자리에만 (8.7.7 4단계)
   const contact = poses[0].gap <= 0.03
@@ -464,9 +464,13 @@ export function chargeLeadAt(before: Game, uid: string, targetId: string, distan
   const ranked = pool.map((p) => ({ p, d: Math.hypot(p.lead.x - at.x, p.lead.y - at.y) })).sort((a, b) => a.d - b.d)
   for (const { p, d } of ranked) {
     if (d > 1.2) break
-    const models = closeIn(before, unit, p.lead, [target], [], 'charge')
+    const models = closeIn(before, unit, p.lead, targets, [], 'charge')
     if (models) return { models }
   }
+  if (targets.length > 1)
+    return contact
+      ? { ok: false, ko: `대표 모형은 돌격 거리 ${distance}″ 안에서 모든 대상과 베이스가 닿는 자리에만 놓을 수 있어요.`, en: `The leading model must be in base contact with every target, within ${distance}″.` }
+      : { ok: false, ko: `대표 모형은 돌격 거리 ${distance}″ 안에서 모든 대상의 교전 범위(1″) 안에만 놓을 수 있어요.`, en: `The leading model must end within 1″ of every target, within ${distance}″.` }
   return contact
     ? { ok: false, ko: `대표 모형은 돌격 거리 ${distance}″ 안에서 대상과 베이스가 닿는 자리에만 놓을 수 있어요.`, en: `The leading model must be in base contact with the target, within ${distance}″.` }
     : { ok: false, ko: `대표 모형은 돌격 거리 ${distance}″ 안에서 대상의 교전 범위(1″) 안에만 놓을 수 있어요.`, en: `The leading model must end within 1″ of the target, within ${distance}″.` }
@@ -476,12 +480,12 @@ export function chargeLeadAt(before: Game, uid: string, targetId: string, distan
  * 돌격 뒤 직접 조정 (사람): 나머지 모형 하나(index ≥ 1)를 누른 자리에 놓는다. 겹치면 가까운 빈자리로 조금 밀어 본다.
  * game은 돌격 이동을 마친 판 (models가 지금 자리).
  */
-export function chargeRestAt(game: Game, uid: string, targetId: string, models: Model[], index: number, at: { x: number; y: number }): { models: Model[] } | (PlacementCheck & { bad: Model }) {
+export function chargeRestAt(game: Game, uid: string, targetId: string | string[], models: Model[], index: number, at: { x: number; y: number }): { models: Model[] } | (PlacementCheck & { bad: Model }) {
   const unit = game.units.find((u) => u.uid === uid)!
-  const target = game.units.find((u) => u.uid === targetId)!
+  const targets = (Array.isArray(targetId) ? targetId : [targetId]).map((t) => game.units.find((u) => u.uid === t)!)
   const placed = models.filter((_, i) => i !== index)
   const base: Model = { ...models[index], x: at.x, y: at.y, rot: models[0].rot }
-  const first = closeInProblem(game, unit, placed, [target], base)
+  const first = closeInProblem(game, unit, placed, targets, base)
   if (!first) return { models: models.map((m, i) => (i === index ? base : m)) }
   // 누른 자리 둘레를 가까운 곳부터 (적 모형 위를 누르면 그 모형과 베이스가 닿는 자리가 된다)
   for (let r = 0.05; r <= 1.0 + EPS; r += 0.05) {
@@ -491,8 +495,8 @@ export function chargeRestAt(game: Game, uid: string, targetId: string, models: 
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2
       const m: Model = { ...base, x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r }
-      if (closeInProblem(game, unit, placed, [target], m)) continue
-      const gap = Math.min(...target.models.map((t) => baseDist(m, unit.base, t, target.base)))
+      if (closeInProblem(game, unit, placed, targets, m)) continue
+      const gap = Math.min(...targets.flatMap((tu) => tu.models.map((t) => baseDist(m, unit.base, t, tu.base))))
       if (gap < bestGap) {
         bestGap = gap
         best = m
@@ -580,6 +584,23 @@ export function pileInPlacement(game: Game, unit: Unit, to: Model): Model[] | nu
 }
 
 /** 근접전 공격 모형 (8.8.1 2단계): 전투열(적 1″ 이내) + 지원열(전투열 아군과 베이스 접촉) */
+/**
+ * 충격을 줄 수 있는 대상 (11장 IMPACT, 8.7.7 예시): 모형마다 전투열(교전 범위 안)이거나 지원열(그 대상과 전투열인 아군과 베이스 접촉)인 대상 uid들.
+ * 한 대상과만 교전 중인 모형은 그 대상에게, 여러 대상과 교전 중인 모형은 플레이어가 나눈다.
+ */
+export function impactReach(unit: Unit, targets: Unit[]): string[][] {
+  const fightsWith = (m: Model, e: Unit) => e.models.some((n) => baseDist(m, unit.base, n, e.base) <= ENGAGE + EPS)
+  const fighting = unit.models.map((m) => targets.filter((e) => fightsWith(m, e)).map((e) => e.uid))
+  return unit.models.map((m, i) => {
+    if (fighting[i].length) return fighting[i]
+    const via = new Set<string>()
+    unit.models.forEach((f, j) => {
+      if (j !== i && fighting[j].length && baseDist(m, unit.base, f, unit.base) <= CONTACT) for (const t of fighting[j]) via.add(t)
+    })
+    return targets.filter((t) => via.has(t.uid)).map((t) => t.uid)
+  })
+}
+
 export function meleeAttackers(game: Game, unit: Unit, target?: Unit): number {
   const enemies = target ? [target] : engagedWith(game, unit)
   const fighting = unit.models.filter((m) => enemies.some((e) => e.models.some((n) => baseDist(m, unit.base, n, e.base) <= ENGAGE + EPS)))

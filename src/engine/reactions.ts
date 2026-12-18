@@ -36,11 +36,13 @@ export type Trigger =
   /** 유닛의 현재 인구수가 줄었을 때 */
   | { kind: 'supplyReduced'; unit: string }
   /** 돌격 선언 */
-  | { kind: 'chargeDeclared'; unit: string; target: string }
+  | { kind: 'chargeDeclared'; unit: string; target: string; targets?: string[] }
   /** 돌격 거리 주사위를 굴린 뒤 */
   | { kind: 'chargeRolled'; roll: ChargeRoll }
   /** 돌격 성공 직후 */
-  | { kind: 'chargeDone'; unit: string; target: string }
+  | { kind: 'chargeDone'; unit: string; target: string; targets?: string[] }
+  /** 다중 대상 돌격: 여러 대상과 교전한 모형의 충격을 나눈다 (8.7.7). 반응이 아니라 돌격한 쪽의 선택 (flow.ts가 직접 묻는다) */
+  | { kind: 'impactSplit'; unit: string; targets: string[] }
   /** 약화 효과를 받을 때 */
   | { kind: 'debuffed'; unit: string }
   /** 유닛이 활성화를 마쳤을 때 */
@@ -71,6 +73,8 @@ export interface ReactionEffect {
   addMod?: { unit: string; mod: UnitMod }
   /** 약화를 모두 지운다 */
   cleanse?: string
+  /** 다중 대상 돌격의 충격 나누기: 대상 uid → 모형 수 */
+  impactSplit?: Record<string, number>
   /** 충격 굴림을 한 번 더 */
   impact?: { unit: string; target: string; impact: ImpactAbility }
   /** 다른 유닛이 바로 피해를 받는다 (희생) */
@@ -520,13 +524,14 @@ const HANDLERS: Record<string, Handler> = {
     if (trig.kind !== 'chargeDone') return []
     const unit = getUnit(game, trig.unit)
     if (unit.side !== side || !unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Lightning Dash') || (unit.flags ?? []).includes('dashing')) return []
-    const others = game.units.filter((e) => e.side !== side && e.uid !== trig.target && e.onField && alive(e) && hasTag(e, 'Ground') && unitDist(unit, e) <= speedOf(unit, game) + 6)
+    const was = trig.targets ?? [trig.target]
+    const others = game.units.filter((e) => e.side !== side && !was.includes(e.uid) && e.onField && alive(e) && hasTag(e, 'Ground') && unitDist(unit, e) <= speedOf(unit, game) + 6)
     if (!others.length) return []
     return [
       {
         about: unit.uid,
         summary: { ko: '다른 적에게 한 번 더 돌격', en: 'Declare a second Charge against a different Enemy Unit' },
-        effect: { flags: { unit: unit.uid, add: ['dashReady', `dashFrom:${trig.target}`] } },
+        effect: { flags: { unit: unit.uid, add: ['dashReady', ...was.map((t) => `dashFrom:${t}`)] } },
         weight: 1.5,
       },
     ]
@@ -785,10 +790,11 @@ function chargeSlow(x: number): Handler {
   return ({ game, side, trig, unit }) => {
     if (trig.kind !== 'chargeDeclared' || !unit) return []
     const charger = getUnit(game, trig.unit)
-    const target = getUnit(game, trig.target)
-    if (charger.side === side || target.side !== side || unitDist(unit, target) > 8 + 1e-6) return []
+    // 다중 대상 돌격: 8″ 안의 대상이 하나라도 있으면
+    const targets = (trig.targets ?? [trig.target]).map((t) => getUnit(game, t))
+    if (charger.side === side || !targets.some((target) => target.side === side && unitDist(unit, target) <= 8 + 1e-6)) return []
     // 속도가 줄면 돌격이 닿을 확률이 준다
-    const need = chargeNeed(game, charger, target, speedOf(charger, game) + 6)
+    const need = chargeNeed(game, charger, targets.length > 1 ? targets : targets[0], speedOf(charger, game) + 6)
     const pNow = pAtLeast(Math.ceil(need - speedOf(charger, game) - 1e-6))
     const pAfter = pAtLeast(Math.ceil(need - Math.max(0, speedOf(charger, game) - x) - 1e-6))
     return [
