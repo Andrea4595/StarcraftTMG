@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipText } from './tip'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
@@ -2878,8 +2878,32 @@ function Header({
       document.removeEventListener('keydown', key)
     }
   }, [open])
+  // 폰: 머리줄은 아래로 내린 라운드·단계 줄만 위에 붙어 남게, 그 위 줄 높이만큼 위로 밀어 고정한다 (사용자 2026-12-18: 스크롤해도 단계는 늘 보이게)
+  const headRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = headRef.current
+    if (!el || !center) return
+    const phone = window.matchMedia('(max-width: 699px)')
+    const root = document.documentElement
+    const fit = () => {
+      const row = el.querySelector<HTMLElement>('.sim-round')
+      const hide = phone.matches && row ? Math.max(0, row.offsetTop - 6) : 0
+      el.style.setProperty('--sim-head-stick', `${-hide}px`)
+      // 스크롤로 불러오는 칸(선택 창 등)이 붙은 줄 밑에 숨지 않게
+      root.style.scrollPaddingTop = `${el.offsetHeight - hide}px`
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    phone.addEventListener('change', fit)
+    return () => {
+      ro.disconnect()
+      phone.removeEventListener('change', fit)
+      root.style.scrollPaddingTop = ''
+    }
+  }, [center])
   return (
-    <header className={`sim-header ${center ? 'has-center' : ''}`}>
+    <header ref={headRef} className={`sim-header ${center ? 'has-center' : ''}`}>
       <span className="sim-title">{t('규칙 엔진 시뮬레이터', 'Rules engine simulator')}</span>
       <span className="sim-beta">beta</span>
       {left && <div className="sim-header-left">{left}</div>}
