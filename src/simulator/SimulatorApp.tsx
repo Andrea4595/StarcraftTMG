@@ -240,12 +240,15 @@ export function SimulatorApp() {
     const now = game?.phase ?? null
     prevPhase.current = now
     if (!lesson?.phaseNotes || lessonOver || !p || !now || p === now) return
-    if (p === 'rolloff' || p === 'setup' || now === 'vp' || now === 'gameOver') return
+    // 이동 단계로 돌아오는 건 장을 다시 시작할 때뿐 (튜토리얼은 한 라운드 안에서 끝난다)
+    if (p === 'rolloff' || p === 'setup' || now === 'vp' || now === 'gameOver' || now === 'movement') return
     setPhaseNote({ from: p, to: now })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.phase])
-  /** 튜토리얼 시작 전·끝난 뒤·단계 안내 중에는 상대가 움직이지 않는다 */
-  const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote))
+  /** 튜토리얼: 주사위 없이 정해 둔 장면 (Lesson.auto). 있으면 고르기 창 대신 코치 상자 버튼으로 넘어간다 */
+  const lessonAuto = lesson && game && !lessonOver ? (lesson.auto?.(game) ?? null) : null
+  /** 튜토리얼 시작 전·끝난 뒤·단계 안내·정해 둔 장면 중에는 상대가 움직이지 않는다 */
+  const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote || !!lessonAuto))
   /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
@@ -583,6 +586,12 @@ export function SimulatorApp() {
     setNotice((o) => ({ seq: (o?.seq ?? 0) + 1, ...n }))
     setNoticeOpen(false)
   }
+  /** 판의 흔적('방금' 포함)을 지운다: 새 판을 시작할 때 (튜토리얼 장 넘기기·다시 하기) */
+  const clearTrail = () => {
+    actStart.current = null
+    setRecent(null)
+    setNotice(null)
+  }
   const [aiSpeed, setAiSpeed] = useState<AiSpeed>('normal')
   /** '한 행동씩' 보기: 다음 AI 활성화를 기다리는 중 */
   const [aiWait, setAiWait] = useState(false)
@@ -832,7 +841,15 @@ export function SimulatorApp() {
     const timer = window.setTimeout(() => {
       setActing(null)
       // 튜토리얼 장에 따라 상대는 아무것도 하지 않고 패스만 한다 (예: 잠복한 바퀴가 질주해 잠복을 풀지 않게)
-      void run((h) => (lesson?.aiPasses?.(game) ? applyCommand(h, game, { t: 'pass', side: aiSide }) : aiActivation(h, game, aiSide))).then((next) => commit(next))
+      const scripted = lesson?.aiCmds?.(game)
+      void run(async (h) => {
+        if (scripted) {
+          let x = game
+          for (const c of scripted) x = await applyCommand(h, x, c)
+          return x
+        }
+        return lesson?.aiPasses?.(game) ? applyCommand(h, game, { t: 'pass', side: aiSide }) : aiActivation(h, game, aiSide)
+      }).then((next) => commit(next))
     }, AI_DELAY[aiSpeed])
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
@@ -960,6 +977,7 @@ export function SimulatorApp() {
     prevPhase.current = null
     lessonFought.current = false
     setDecisionRng(seeded(l.seed + 1))
+    clearTrail()
     const g1 = newGame(l.config, l.units, l.cards?.())
     const g0 = l.build ? l.build(g1) : g1
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current }
@@ -1062,7 +1080,16 @@ export function SimulatorApp() {
   const lessonCoach = lesson && !lessonOver && (
     <LessonCoach
       lesson={lesson}
-      line={lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null, prompt: prompt ? { kind: prompt.trig.kind, abilities: prompt.options.map((o) => o.ability.id) } : null })}
+      action={lessonAuto ? { label: t(lessonAuto.button.ko, lessonAuto.button.en), onClick: () => {
+            clearSelection()
+            const n = lessonAuto.next(g)
+            // 같은 판을 처음부터 다시 하면 흔적을 지우고, 아니면 한 장면을 한 행동으로 쳐서 판에 흔적(이동·쓰러진 모형)을 남긴다
+            if (n.phase === 'movement' && g.phase !== 'movement') {
+              clearTrail()
+              setGame(n)
+            } else setGame({ ...n, actSeq: (n.actSeq ?? 0) + 1 })
+          } } : undefined}
+      line={lessonAuto ? lessonAuto.line : lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null, prompt: prompt ? { kind: prompt.trig.kind, abilities: prompt.options.map((o) => o.ability.id) } : null })}
       onExit={() => leaveLesson()}
     />
   )
@@ -3254,7 +3281,7 @@ export function SimulatorApp() {
               )
             })}
           {/* 라운드 시작 같은 질문이 떠 있는 동안에는 그 질문만 답하면 된다 (유닛 고르기는 답한 뒤에). 공격·돌격 중 반응은 진행 창을 그대로 둔다 */}
-          {!(prompt && !pending) && !pending && panel}
+          {!(prompt && !pending) && !pending && !lessonAuto && panel}
           {pending && (
             <DiceOverlay style={themeVars} fixed>
               {lessonCoach}

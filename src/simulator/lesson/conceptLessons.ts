@@ -5,8 +5,8 @@
  * 기초: 번갈아 하기와 패스 · 전개 · 이동 · 사격
  * 공격과 주사위: 명중·방어·피해 · 돌격과 충격 · 근접 전투 · 회피 · 상성
  */
-import { eligibleUnits, isEngaged, speedOf, type Game, type Side } from '../../engine'
-import { canCharge, canShoot, card, evadeText, placed, rows, smallConfig, zergVsTerran, type CoachLine, type Lesson, type LessonUi } from './lessons'
+import { addLog, alive, eligibleUnits, getUnit, isEngaged, newGame, placeUnit, rollCharge, speedOf, updateUnit, type Game, type Model, type Side, type Unit, type UnitSetup } from '../../engine'
+import { canCharge, canShoot, card, evadeText, placed, rows, smallConfig, zergVsTerran, type CoachLine, type Lesson, type LessonAuto, type LessonUi } from './lessons'
 
 const ME: Side = 'A'
 const NEXT = { ko: '아래 버튼을 눌러 다음 단계로 가요.', en: 'Press the button below to go on.' }
@@ -38,50 +38,190 @@ function diceStepLine(stage: number, ui: LessonUi, surge?: { ko: string; en: str
   }
 }
 
-/* ───────── 1. 번갈아 하기와 패스 ───────── */
+/* ───────── 1. 번갈아 하기와 패스 (선공권) ─────────
+ * 같은 판을 두 번 한다. 1회차: 테란이 두 유닛을 다 움직이는 사이 저그가 먼저 패스 → 공세 단계 저그 먼저 → 저글링 돌격·파괴적인 돌진,
+ * 해병 사격은 붙어 있어 잘 막히고, 전투 단계에서 해병이 쓸려 나간다. 2회차('다시 해볼까요?'): 테란이 불곰을 남긴 채 먼저 패스 →
+ * 공세 단계 테란 먼저 → 해병이 저글링을 먼저 쏴서 모두 잡는다. 이동 단계만 직접 하고, 공세·전투는 주사위 없이 정해 둔 결과를 보여 준다.
+ */
+
+const AGAIN = 'tut:again'
+const zerglings = (g: Game) => g.units.find((u) => u.side === 'B' && u.card.id === 'Zergling')!
+const again = (g: Game) => !!mine(g, 'Marauder')?.flags?.includes(AGAIN)
+const radius = (u: Unit) => Math.max(u.base.a, u.base.b)
+/** 두 유닛 모형 사이 가장 가까운 베이스 간격 */
+function gapBetween(a: Unit, am: Model[], b: Unit): number {
+  let best = Infinity
+  for (const m of am) for (const n of b.models) best = Math.min(best, Math.hypot(m.x - n.x, m.y - n.y) - radius(a) - radius(b))
+  return best
+}
+const centre = (ms: Model[]) => ({ x: ms.reduce((s, m) => s + m.x, 0) / ms.length, y: ms.reduce((s, m) => s + m.y, 0) / ms.length })
+/** 저글링이 해병 쪽으로 곧장 다가간다: 속도만큼, 테란 유닛과 1.6″ 넘게 떨어진 채로 (교전 범위 1″ 밖) (판 안) */
+function approach(g: Game): Model[] | null {
+  const L = zerglings(g)
+  const M = mine(g, 'Marine')!
+  const foes = g.units.filter((u) => u.side === ME && u.onField && alive(u))
+  const c = centre(L.models)
+  const t = centre(M.models)
+  const len = Math.hypot(t.x - c.x, t.y - c.y) || 1
+  const dx = (t.x - c.x) / len
+  const dy = (t.y - c.y) / len
+  const r = radius(L)
+  let best = 0
+  for (let s = 0.1; s <= speedOf(L, g) + 1e-6; s += 0.1) {
+    const ms = L.models.map((m) => ({ ...m, x: m.x + dx * s, y: m.y + dy * s }))
+    if (ms.some((m) => m.x < r || m.y < r || m.x > g.config.board.w - r || m.y > g.config.board.h - r)) break
+    if (foes.some((f) => gapBetween(L, ms, f) < 1.6)) break
+    best = s
+  }
+  return best < 0.5 ? null : L.models.map((m) => ({ ...m, x: m.x + dx * best, y: m.y + dy * best }))
+}
+/** n기를 쓰러뜨린다: 적에게서 가장 먼 모형부터 (붙어 있는 모형은 남아 교전이 이어진다) */
+function kill(g: Game, uid: string, n: number): Game {
+  const u = getUnit(g, uid)
+  const foes = g.units.filter((o) => o.side !== u.side && o.onField && alive(o)).flatMap((o) => o.models)
+  const near = (m: Model) => Math.min(...foes.map((f) => Math.hypot(f.x - m.x, f.y - m.y)))
+  const gone = new Set([...u.models].sort((a, b) => near(b) - near(a)).slice(0, n).map((m) => m.id))
+  return updateUnit(g, uid, { models: u.models.filter((m) => !gone.has(m.id)), damage: 0 })
+}
+const done = (g: Game, side: Side, ids: string[], turn: Side): Game => ({ ...g, turn, units: g.units.map((u) => (u.side === side && ids.includes(u.card.id) ? { ...u, activated: true } : u)) })
+
+const turnsUnits: UnitSetup[] = [
+  { side: 'A', card: card('terran', 'Marine'), models: 6 },
+  { side: 'A', card: card('terran', 'Marauder'), models: 2 },
+  { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
+]
+const turnsBuild = (g: Game) => placed(g, [rows(6.5, 10.4, 6, 1.3, 3), rows(17, 10.3, 2, 2.2), rows(6, 1.2, 8, 1.3, 4, 1.3)], { phase: 'movement', round: 1 })
+
+function turnsAuto(g: Game): LessonAuto | null {
+  const L = zerglings(g)
+  const M = mine(g, 'Marine')!
+  const twice = again(g)
+  if (g.phase === 'assault' && !twice) {
+    if (!L.activated)
+      return {
+        line: { stage: 1, ko: '이동 단계에서 저그가 먼저 패스했으니, 공세 단계는 저그가 먼저예요. 저글링이 해병에게 돌격해요. 저글링은 돌격에 성공하면 파괴적인 돌진으로 바로 피해를 줘요.', en: 'Zerg passed first in Movement, so Zerg goes first in Assault. The Zerglings charge the Marines, and Devastating Charge hits right away.', ref: '8.4.2' },
+        button: { ko: '돌격 보기', en: 'Watch the charge' },
+        next: (x) => {
+          const r = rollCharge(x, L.uid, M.uid, () => 0.999)
+          let y = r.models ? placeUnit(x, L.uid, r.models) : x
+          y = addLog(y, 'B', '저글링 → 해병 돌격 성공', 'Zerglings charge the Marines')
+          y = addLog(kill(y, M.uid, 2), 'B', '파괴적인 돌진: 해병 2기 쓰러짐', 'Devastating Charge: 2 Marines down')
+          return done(y, 'B', ['Zergling'], 'A')
+        },
+      }
+    if (!M.activated)
+      return {
+        line: { stage: 1, ko: '해병 2기가 쓰러졌어요. 이제 테란 차례예요. 해병과 불곰이 저글링을 쏴요.', en: 'Two Marines are down. Now Terran: the Marines and Marauders shoot the Zerglings.', ref: '8.7.3' },
+        button: { ko: '사격 보기', en: 'Watch the shooting' },
+        next: (x) => done(addLog(kill(x, L.uid, 1), 'A', '해병·불곰 사격: 저글링 1기만 쓰러짐', 'Marines and Marauders shoot: only 1 Zergling down'), 'A', ['Marine', 'Marauder'], 'B'),
+      }
+    return {
+      line: { stage: 1, ko: '저글링은 1기만 쓰러졌어요. 적과 붙어 있는(교전 중인) 유닛은 사격을 회피로 쉽게 막아요. 그래서 먼저 붙는 쪽이 유리해요.', en: 'Only one Zergling fell. Engaged units easily Evade shooting, so getting in first pays off.', ref: '8.7.4' },
+      button: { ko: '전투 단계로', en: 'On to Combat' },
+      next: (x) => ({ ...x, phase: 'combat', firstPlayer: 'B', turn: 'B', passed: [], units: x.units.map((u) => ({ ...u, activated: false })) }),
+    }
+  }
+  if (g.phase === 'combat' && !twice) {
+    if (alive(M))
+      return {
+        line: { stage: 1, ko: '전투 단계에서는 붙어 있는 유닛끼리 근접 공격해요. 저글링은 근접 전투에 강해요.', en: 'In Combat, engaged units fight in melee. Zerglings are strong up close.', ref: '8.8' },
+        button: { ko: '근접 공격 보기', en: 'Watch the melee' },
+        next: (x) => done(addLog(kill(x, M.uid, M.models.length), 'B', '저글링 근접 공격: 해병 모두 쓰러짐', 'Zerglings fight: all Marines down'), 'B', ['Zergling'], 'A'),
+      }
+    return {
+      line: { stage: 1, ko: '해병이 모두 쓰러졌어요. 저그가 먼저 패스해서 공세 단계를 먼저 시작한 덕이에요. 이번엔 테란이 먼저 패스해 볼까요?', en: 'All Marines are gone, because Zerg passed first and started the Assault. This time, let Terran pass first.', ref: '8.4.2' },
+      button: { ko: '다시 해볼까요?', en: 'Try again?' },
+      next: () => {
+        const y = turnsBuild(newGame(smallConfig(), turnsUnits))
+        return { ...y, units: y.units.map((u) => (u.card.id === 'Marauder' ? { ...u, flags: [...(u.flags ?? []), AGAIN] } : u)) }
+      },
+    }
+  }
+  if (g.phase === 'assault' && twice) {
+    if (alive(L))
+      return {
+        line: { stage: 2, ko: '이번엔 테란이 먼저 패스했으니, 공세 단계는 테란이 먼저예요. 저글링이 돌격하기 전에 해병이 먼저 쏴요.', en: 'Terran passed first this time, so Terran goes first in Assault. The Marines shoot before the Zerglings can charge.', ref: '8.4.2' },
+        button: { ko: '사격 보기', en: 'Watch the shooting' },
+        next: (x) => done(addLog(kill(x, L.uid, L.models.length), 'A', '해병 사격: 저글링 모두 쓰러짐', 'Marines shoot: all Zerglings down'), 'A', ['Marine'], 'B'),
+      }
+    return {
+      line: { stage: 2, ko: '저글링이 모두 쓰러졌어요! 판도 유닛도 같은데, 먼저 패스한 쪽이 바뀌자 결과가 뒤집혔어요. 대신 불곰은 이동 단계에서 쉬었어요. 먼저 패스하면 남은 유닛은 그 단계에 더 못 움직여요.', en: 'All Zerglings are gone! Same board, same units, but passing first flipped the result. The cost: the Marauders sat out the Movement phase.', ref: '8.2.1' },
+      button: { ko: '정리 보기', en: 'Wrap up' },
+      next: (x) => ({ ...x, phase: 'control' }),
+    }
+  }
+  return null
+}
 
 export const TURNS_LESSON: Lesson = {
   id: 'turns',
   no: 0,
   part: 1,
-  title: { ko: '번갈아 하기와 패스', en: 'Taking turns and passing' },
-  summary: { ko: '양쪽이 유닛을 하나씩 번갈아 움직이고, 할 게 없으면 패스해요.', en: 'Players take turns one unit at a time, and pass when done.' },
+  title: { ko: '번갈아 하기와 선공', en: 'Taking turns and going first' },
+  summary: { ko: '유닛을 하나씩 번갈아 움직이고, 먼저 패스한 쪽이 다음 단계를 먼저 해요. 같은 판을 두 번 해 봐요.', en: 'Take turns one unit at a time; the first to pass goes first next phase. Play the same board twice.' },
   goals: [
     { ko: '내 유닛 하나를 움직이면 상대 차례가 돼요.', en: 'Moving one unit hands the turn to the opponent.' },
-    { ko: '움직일 유닛이 없으면 패스해요.', en: 'Pass when you have nothing left.' },
-    { ko: '먼저 패스한 쪽이 다음 단계를 먼저 시작해요.', en: 'The first to pass starts the next phase.' },
+    { ko: '먼저 패스한 쪽이 다음 단계를 먼저 시작해요 (선공).', en: 'The first to pass starts the next phase (first player).' },
+    { ko: '같은 판을 두 번 해서, 선공이 결과를 어떻게 바꾸는지 봐요.', en: 'Play the same board twice to see how going first changes the result.' },
+    { ko: '이 장은 주사위 없이 결과를 정해 두고 보여 줘요. 실제 게임에서는 주사위 운이 따라요.', en: 'This chapter shows fixed results without dice. Real games have dice luck.' },
   ],
   rounds: 1,
   seed: 101,
   stages: [
     { ko: '번갈아 하기', en: 'Taking turns' },
-    { ko: '패스', en: 'Passing' },
+    { ko: '먼저 패스한 쪽이 먼저', en: 'First to pass goes first' },
+    { ko: '다시 해 보기', en: 'Try again' },
   ],
-  units: [
-    { side: 'A', card: card('terran', 'Marine'), models: 6 },
-    { side: 'A', card: card('terran', 'Marauder'), models: 2 },
-    { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
-    { side: 'B', card: card('zerg', 'Roach'), models: 2 },
-  ],
+  units: turnsUnits,
   config: smallConfig(),
-  build: (g) => placed(g, [rows(3, 10.5, 6, 1.3, 3), rows(15, 10.4, 2, 2.2), rows(3, 1.2, 8, 1.3, 4, 1.3), rows(16, 1.6, 2, 2.2)], { phase: 'movement', round: 1 }),
-  over: (g) => g.phase !== 'movement',
+  build: turnsBuild,
+  phaseNotes: true,
+  over: (g) => again(g) && g.phase === 'control',
+  aiCmds: (g) => {
+    if (g.phase !== 'movement') return null
+    const L = zerglings(g)
+    if (L.activated) return [{ t: 'pass', side: 'B' }]
+    const to = approach(g)
+    return [to ? { t: 'move', side: 'B', unit: L.uid, models: to, how: 'move' } : { t: 'hold', side: 'B', unit: L.uid }, { t: 'end', side: 'B', unit: L.uid }]
+  },
+  auto: turnsAuto,
   coach: (g, ui) => {
+    const twice = again(g)
     const left = eligibleUnits(g, ME).length
     if (!myTurn(g)) {
-      if (g.passed.includes(ME)) return { stage: 1, ko: '나는 패스했어요. 상대는 남은 유닛을 마저 움직여요.', en: 'You passed. The opponent finishes its units.', do: WAIT, ref: '8.2.1' }
-      return { stage: 0, ko: '내가 유닛 하나를 움직였으니 이제 상대 차례예요.', en: 'You moved one unit, so it is the opponent’s turn.', do: WAIT, ref: '8.2' }
+      if (g.passed.includes(ME)) return { stage: twice ? 2 : 1, ko: '내가 먼저 패스했어요. 그래서 공세 단계는 테란이 먼저예요. 저그는 남은 게 없어 곧 패스해요.', en: 'You passed first, so Terran goes first in Assault.', do: WAIT, ref: '8.4.2' }
+      return { stage: twice ? 2 : 0, ko: '내가 유닛 하나를 움직였으니 이제 상대 차례예요. 저글링이 다가와요.', en: 'You moved one unit, so it is the opponent’s turn. The Zerglings close in.', do: WAIT, ref: '8.2' }
     }
-    if (!left) return { stage: 1, ko: '움직일 유닛이 남지 않았어요. 이때 패스해요.', en: 'No units left to move: pass.', do: PASS, ref: '8.2.1' }
+    if (twice) {
+      if (activated(g, 'Marine'))
+        return { stage: 2, ko: '이번엔 불곰을 남겨 둔 채 먼저 패스해요. 그러면 공세 단계는 테란이 먼저예요.', en: 'This time, pass first while the Marauders are still waiting. Then Terran goes first in Assault.', do: PASS, ref: '8.4.2' }
+      if (ui.mode === 'move') return { stage: 2, ko: '어디든 괜찮아요.', en: 'Anywhere is fine.', do: { ko: '판을 눌러 옮길 자리를 고르세요.', en: 'Tap the board to pick a spot.' }, ref: '8.5.3' }
+      if (ui.selected) return { stage: 2, ko: '', en: '', do: { ko: "'이동'이나 '위치 사수'를 누르세요.", en: 'Press Move or Hold.' }, ref: '8.5' }
+      return { stage: 2, ko: '같은 판으로 다시 해요. 이번엔 해병만 움직이고 먼저 패스해 봐요.', en: 'Same board again. This time move only the Marines, then pass first.', do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' }, ref: '8.2' }
+    }
+    if (!left) {
+      if (g.passed.includes('B')) return { stage: 1, ko: '저그가 먼저 패스했어요 (선공 마커를 가져가요). 먼저 패스한 쪽이 다음 단계를 먼저 해요. 나도 움직일 유닛이 없으니 패스해요.', en: 'Zerg passed first and takes the First Player Marker. Nothing left for you either: pass.', do: PASS, ref: '8.4.2' }
+      return { stage: 1, ko: '움직일 유닛이 남지 않았어요. 이때 패스해요.', en: 'No units left to move: pass.', do: PASS, ref: '8.2.1' }
+    }
     if (ui.mode === 'move') return { stage: 0, ko: '어디든 괜찮아요. 한 유닛만 움직이고 나면 상대 차례가 돼요.', en: 'Anywhere is fine. After one unit, the opponent takes a turn.', do: { ko: '판을 눌러 옮길 자리를 고르세요.', en: 'Tap the board to pick a spot.' }, ref: '8.5.3' }
     if (ui.selected) return { stage: 0, ko: '이동은 속도만큼 움직이기, 위치 사수는 그 자리에 그대로 있기예요.', en: 'Move goes up to Speed; Hold stays put.', do: { ko: "'이동'이나 '위치 사수'를 누르세요.", en: 'Press Move or Hold.' }, ref: '8.5' }
+    if (activated(g, 'Marine') || activated(g, 'Marauder'))
+      return { stage: 0, ko: '저그는 저글링 하나뿐이라 할 게 없어요. 나는 남은 유닛을 마저 움직여요.', en: 'Zerg has only the Zerglings. Activate your remaining unit.', do: { ko: '남은 유닛을 고르세요.', en: 'Pick your remaining unit.' }, ref: '8.2' }
     return { stage: 0, ko: '이동 단계에서는 양쪽이 유닛을 하나씩 번갈아 움직여요.', en: 'In Movement, players move one unit at a time, taking turns.', do: { ko: '해병이나 불곰을 고르세요.', en: 'Pick the Marines or the Marauders.' }, ref: '8.2' }
   },
-  block: (g, _me, _sel, act) => (act === 'pass' ? passBlock(g) : act === 'move' || act === 'hold' ? null : notAllowed),
+  block: (g, _me, sel, act) => {
+    if (again(g)) {
+      if (act === 'pass') return activated(g, 'Marine') ? null : { ko: '먼저 해병을 움직여 봐요', en: 'Move the Marines first' }
+      if (sel?.card.id === 'Marauder') return { ko: '이번엔 불곰을 남겨 두고 먼저 패스해 봐요', en: 'Leave the Marauders and pass first this time' }
+      return act === 'move' || act === 'hold' ? null : notAllowed
+    }
+    return act === 'pass' ? passBlock(g) : act === 'move' || act === 'hold' ? null : notAllowed
+  },
   recap: [
     { ko: '양쪽은 유닛을 하나씩 번갈아 활성화해요.', en: 'Players alternate, one unit at a time.', ref: '8.2' },
-    { ko: '할 게 없으면 패스해요. 패스하면 그 단계에서는 더 못 해요.', en: 'Pass when done; after passing you do nothing more this phase.', ref: '8.2.1' },
-    { ko: '먼저 패스한 쪽이 선공 마커를 가져가 다음 단계를 먼저 시작해요.', en: 'The first to pass takes the First Player Marker for the next phase.', ref: '8.4.2' },
+    { ko: '먼저 패스한 쪽이 선공 마커를 가져가 다음 단계를 먼저 시작해요.', en: 'The first to pass takes the First Player Marker and starts the next phase.', ref: '8.4.2' },
+    { ko: '먼저 움직이면 먼저 붙거나 먼저 쏠 수 있어요. 붙어 있는 유닛은 사격을 쉽게 막아요.', en: 'Going first lets you charge or shoot first. Engaged units shrug off shooting.', ref: '8.7.4' },
+    { ko: '대신 패스하면 그 단계에 남은 유닛은 더 못 움직여요. 언제 패스할지가 작전이에요.', en: 'But after passing, your remaining units sit out the phase. When to pass is a tactic.', ref: '8.2.1' },
   ],
 }
 
@@ -116,8 +256,8 @@ export const DEPLOY_LESSON: Lesson = {
     if (ui.mode === 'deploy')
       return {
         stage: 1,
-        ko: '대표 모형(첫 모형)을 먼저 판 아래쪽 가장자리에서 속도만큼 안에 놓아요. 나머지는 그 곁에 하나씩 놓거나 자동으로 놓아요.',
-        en: 'Place the leading model within Speed of the bottom edge, then the rest near it one by one or automatically.',
+        ko: '대표 모형(첫 모형)을 먼저 판 아래쪽 가장자리에서 속도만큼 안에 놓아요. 나머지는 그 곁에 하나씩 놓거나 자동으로 놓아요. 상대 영향권(판 위쪽 4″) 안에는 놓을 수 없어요.',
+        en: 'Place the leading model within Speed of the bottom edge, then the rest near it one by one or automatically. Not inside the opponent’s Zone of Influence (top 4″).',
         do: { ko: '판 아래쪽을 눌러 놓으세요.', en: 'Tap near the bottom edge.' },
         ref: '8.5.5',
       }
