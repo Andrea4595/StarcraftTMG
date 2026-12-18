@@ -4,6 +4,8 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Side } from '../engine'
+import type { Rule } from '../types'
+import { useLocalize, useT } from '../LangContext'
 
 export interface ChoiceProps {
   label: ReactNode
@@ -22,6 +24,23 @@ export interface ChoiceProps {
   /** 마우스를 올리거나 내릴 때 (능력 사거리 미리 보기) */
   onHover?: (on: boolean) => void
   children?: ReactNode
+}
+
+/**
+ * 비용 칸 글자: 전술 카드에서 나온 능력은 '무료'가 아니라 그 카드를 소모하므로 카드 이름을 쓴다
+ * (자원도 내면 함께). 유닛 능력은 'N BM' 또는 '무료'.
+ */
+export function useCostLabel() {
+  const t = useT()
+  const localize = useLocalize()
+  return (card: Rule | undefined, cost: number, res: string) =>
+    card
+      ? cost
+        ? t(`${localize(card)} 소모 + ${cost} ${res}`, `Exhaust ${localize(card)} + ${cost} ${res}`)
+        : t(`${localize(card)} 소모`, `Exhaust ${localize(card)}`)
+      : cost
+        ? `${cost} ${res}`
+        : t('무료', 'Free')
 }
 
 export function Choice({ label, sub, cost, costNote, tone = 'plain', on, disabled, title, onClick, onHover, children }: ChoiceProps) {
