@@ -11,6 +11,7 @@ import { MISSION_CARDS } from '../data/scenario'
 import type { WeaponProfile } from '../types'
 import {
   chooseCards,
+  hasPayChoice,
   formation,
   getUnit,
   newGame,
@@ -115,6 +116,16 @@ describe('반응형 능력 (10.4)', () => {
     const pick = chooseCards(g, 'A', 1)!
     expect(pick.reduce((n, c) => n + c.card.resource, 0)).toBeGreaterThanOrEqual(1)
     expect(chooseCards(g, 'A', 99)).toBeNull()
+  })
+  it('낼 카드가 딱 한 장 남아도 사람에게 어느 카드를 소모할지 묻는다', () => {
+    const g = game()
+    const ready = g.cards!.A.filter((c) => c.ready && c.card.resource > 0)
+    // 마지막 한 장만 준비 상태로 남긴다
+    const last = { ...g, cards: { ...g.cards!, A: g.cards!.A.map((c) => (c.key === ready[0].key ? c : { ...c, ready: false })) } }
+    expect(chooseCards(last, 'A', 1)).toHaveLength(1)
+    expect(hasPayChoice(last, 'A', 1)).toBe(true)
+    expect(hasPayChoice(last, 'A', 0)).toBe(false)
+    expect(hasPayChoice(last, 'A', 99)).toBe(false)
   })
   it('돌격 선언: 진탕탄은 돌격하는 적에 속도(2) 약화', () => {
     const g = game()
