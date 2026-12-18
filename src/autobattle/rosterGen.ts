@@ -19,6 +19,8 @@ export interface RosterGenOptions {
   include?: string[]
   /** 이 유닛들은 넣지 않는다 */
   exclude?: string[]
+  /** 더 지켜야 할 조건 (예: 보유 모형 안에서만). 유닛·전술 카드를 넣을 때마다 본다 */
+  fits?: (r: Roster) => boolean
 }
 
 export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenOptions = {}): Roster {
@@ -43,6 +45,7 @@ export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenO
     const next = { ...r, tacticalCardIds: [...r.tacticalCardIds, c.id] }
     if (rosterGasTotal(race, next) > rosterGasCap(next)) continue
     if (broken(race, syncSummonedUnits(race, next)).length) continue
+    if (opts.fits && !opts.fits(syncSummonedUnits(race, next))) continue
     r = next
     if (rng() < 0.25) break
   }
@@ -60,6 +63,7 @@ export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenO
         const next = syncSummonedUnits(race, { ...r, units: [...r.units, e] })
         if (rosterMineralTotal(race, next) > mineralCap) continue
         if (broken(race, next).length) continue
+        if (opts.fits && !opts.fits(next)) continue
         r = next
         return true
       }
