@@ -14,6 +14,7 @@ import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
+import { exposure } from './ai'
 import { alive, baseDist, hasTag, isEngaged, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
@@ -831,8 +832,9 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       if (currentSupply(u) > availableSupply(game, u.side) + currentSupply(f)) continue
       const spot = phaseSpot(returnToReserves(game, f.uid), u, f.models[0])
       if (!spot) continue
-      const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
-      const hot = foes.some((e) => unitDist(f, e) <= 10)
+      // 진가는 죽어 가는 아군을 빼내고 단단한 아르타니스가 그 자리를 맡을 때 (사용자 2026-12-19):
+      // 그 아군이 맞을 기대 피해 가치(노출)만큼 쳐주고, 이미 다쳤으면 더. 안전한 아군과는 거의 바꾸지 않는다
+      const risk = exposure(game, f, f.models)
       out.push({
         id: `${u.uid}:Phase Prism:${f.uid}`,
         unit: u.uid,
@@ -840,7 +842,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
         cost: 0,
         target: f.uid,
         summary: { ko: `${f.card.name.ko} 자리에 배치(0), ${f.card.name.ko}는 예비 병력으로`, en: `PLACE (0) at ${f.card.name.en}; it returns to Reserves` },
-        weight: (hot ? 0.8 : 0.2) + (f.damage > 0 ? 0.4 : 0),
+        weight: 0.1 + 1.2 * risk + (f.damage > 0 && risk > 0.3 ? 0.5 : 0),
         ends: true,
         apply: (g0: Game) => {
           const g1 = returnToReserves(g0, f.uid)

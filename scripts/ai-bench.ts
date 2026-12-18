@@ -23,7 +23,7 @@ import { runBattle, swapSides, type Matchup } from '../src/autobattle/runner'
 import { invariantChecker } from '../src/autobattle/invariants'
 import { emptyGuards, guardChecker, type GuardTally } from '../src/autobattle/guards'
 import { DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
-import { chargeOdds, getUnit } from '../src/engine'
+import { chargeOdds, exposure, getUnit } from '../src/engine'
 
 const arg = (k: string, d = '') => {
   const i = process.argv.indexOf(`--${k}`)
@@ -53,6 +53,10 @@ interface GameRow {
   charges: number
   chargeOk: number
   chargePSum: number
+  /** 아르타니스 전개: 위상 분광기로 바꿔 나옴 / 그냥 전개, 바꿔 준 아군의 노출(맞을 기대 피해 가치) 합 */
+  prism: number
+  artanisDeploy: number
+  prismRisk: number
   /** 근접·충격으로 없앤 모형 */
   meleeKills: number
   guards: GuardTally
@@ -101,6 +105,9 @@ if (process.argv.includes('--worker')) {
       let charges = 0
       let chargeOk = 0
       let chargePSum = 0
+      let prism = 0
+      let artanisDeploy = 0
+      let prismRisk = 0
       const t0 = Date.now()
       const t = await runBattle({ ...mm, aiParams: { [cs]: job.cand, [os]: job.base } }, seed * 2 + (swap ? 1 : 0), `b${seed}${swap ? 'x' : ''}`, {
         onGame: (g) => {
@@ -108,6 +115,12 @@ if (process.argv.includes('--worker')) {
           gc(g)
         },
         onDecision: (g, _side, plan) => {
+          if (plan.kind === 'ability' && plan.option.ability.id === 'Phase Prism' && plan.option.target) {
+            prism++
+            const f = getUnit(g, plan.option.target)
+            prismRisk += exposure(g, f, f.models)
+          }
+          if (plan.kind === 'deploy' && getUnit(g, plan.unit).card.id === 'Artanis') artanisDeploy++
           if (plan.kind !== 'charge') return
           charges++
           chargePSum += chargeOdds(g, getUnit(g, plan.unit), getUnit(g, plan.target)).p
@@ -132,6 +145,9 @@ if (process.argv.includes('--worker')) {
         charges,
         chargeOk,
         chargePSum,
+        prism,
+        artanisDeploy,
+        prismRisk,
         meleeKills: t.attacks.reduce((n, a) => n + (a.kind !== 'ranged' ? a.removed : 0), 0),
         guards,
         ms: Date.now() - t0,
@@ -220,6 +236,9 @@ const summary = {
     chargesPerGame: r2(sum((r) => r.charges ?? 0) / rows.length),
     chargeSuccess: r2(sum((r) => r.chargeOk ?? 0) / Math.max(1, sum((r) => r.charges ?? 0))),
     chargePredicted: r2(sum((r) => r.chargePSum ?? 0) / Math.max(1, sum((r) => r.charges ?? 0))),
+    /** 아르타니스가 나온 방법 중 바꿔 나오기 비율, 바꿔 준 아군의 평균 노출 */
+    artanisViaPrism: sum((r) => (r.prism ?? 0) + (r.artanisDeploy ?? 0)) ? r2(sum((r) => r.prism ?? 0) / sum((r) => (r.prism ?? 0) + (r.artanisDeploy ?? 0))) : null,
+    prismRisk: sum((r) => r.prism ?? 0) ? r2(sum((r) => r.prismRisk ?? 0) / sum((r) => r.prism ?? 0)) : null,
     meleeKillsPerGame: r2(sum((r) => r.meleeKills ?? 0) / rows.length),
     supportNearWard: guard('supportNearWard'),
     partnerNear: guard('partnerNear'),

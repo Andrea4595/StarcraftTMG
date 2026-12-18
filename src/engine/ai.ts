@@ -659,8 +659,25 @@ function partnerDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
   return game.units.some((f) => ok(f) && !f.onField && f.models.length > 0) ? opts.map((o) => ({ ...o, weight: o.weight * 0.2 })) : opts
 }
 
+/**
+ * 위상 분광기 (아르타니스, 사용자 2026-12-19): 죽어 가는 아군과 자리를 바꿔 나올 때 진가가 난다.
+ * 아군이 전장에 있으면 그냥 전개는 미뤄 두고 (마지막 두 라운드 전까지), 바꿔 나오기(능력 선택지)를 기다린다
+ */
+function prismDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  if (!hasAbility(unit, 'Phase Prism') || !opts.length) return opts
+  const allies = game.units.some((f) => f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f) && !hasAbility(f, 'Structure'))
+  const late = game.round >= game.config.mission.side.length - 1
+  if (!allies || late) return opts
+  // 남은 유닛이 아르타니스뿐이면 그냥 전개하지 않고 패스한다 (다음 라운드에 바꿔 나올 자리를 기다린다)
+  if (eligibleUnits(game, unit.side).length <= 1) return opts.filter((o) => o.plan.kind !== 'deploy')
+  // 전개 자리가 여럿이면 가중치가 합쳐져 바꿔 나오기를 덮으니, 기다리는 동안은 가장 나은 자리 하나만 약하게 남긴다
+  const deploys = opts.filter((o) => o.plan.kind === 'deploy')
+  const best = deploys.reduce<AiOption | null>((a, b) => (!a || b.weight > a.weight ? b : a), null)
+  return [...opts.filter((o) => o.plan.kind !== 'deploy'), ...(best ? [{ ...best, weight: best.weight * 0.25 }] : [])]
+}
+
 function deployOptions(game: Game, unit: Unit): AiOption[] {
-  return snipeDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
+  return prismDeploy(game, unit, snipeDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit)))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
 }
 
 /**
