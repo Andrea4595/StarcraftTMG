@@ -481,12 +481,6 @@
   color: var(--text);
 }
 
-.sim-supply {
-  margin-left: auto;
-  font-weight: 400;
-  font-size: 12px;
-}
-
 .sim-acts,
 .sim-unit-chips {
   display: flex;
@@ -1563,6 +1557,25 @@
   border-spacing: 3px 0;
 }
 
+/* 굴림 단계: 이번 단계에 쓰지 않는 값은 흐리게 */
+.sim-dice-cards.is-focus .card-weapon-thead th,
+.sim-dice-cards.is-focus .card-weapon-stack-label-row > td,
+.sim-dice-cards.is-focus .card-weapon-main-row > td,
+.sim-dice-cards.is-focus .card-statbox {
+  opacity: 0.4;
+}
+.sim-dice-cards.is-focus:is(.sim-hl-roa) :is(.card-weapon-thead th, .card-weapon-stack-label-row > td, .card-weapon-main-row > td):nth-child(4),
+.sim-dice-cards.is-focus:is(.sim-hl-hit) :is(.card-weapon-thead th, .card-weapon-stack-label-row > td, .card-weapon-main-row > td):nth-child(5),
+.sim-dice-cards.is-focus:is(.sim-hl-surge) :is(.card-weapon-thead th, .card-weapon-stack-label-row > td, .card-weapon-main-row > td):nth-child(6),
+.sim-dice-cards.is-focus:is(.sim-hl-sdie) :is(.card-weapon-thead th, .card-weapon-stack-label-row > td, .card-weapon-main-row > td):nth-child(7),
+.sim-dice-cards.is-focus:is(.sim-hl-dmg) :is(.card-weapon-thead th, .card-weapon-stack-label-row > td, .card-weapon-main-row > td):nth-child(8),
+.sim-dice-cards.is-focus.sim-hl-shld .card-statbox:nth-child(1),
+.sim-dice-cards.is-focus.sim-hl-eva .card-statbox:nth-child(3),
+.sim-dice-cards.is-focus.sim-hl-arm .card-statbox:nth-child(4),
+.sim-dice-cards.is-focus.sim-hl-hp .card-statbox:nth-child(5) {
+  opacity: 1;
+}
+
 .sim-hl-roa .card-weapon-thead th:nth-child(4),
 .sim-hl-hit .card-weapon-thead th:nth-child(5),
 .sim-hl-surge .card-weapon-thead th:nth-child(6),
@@ -2287,10 +2300,10 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: 2px solid var(--sim-A);
+  margin-bottom: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--sim-A);
   background: color-mix(in srgb, var(--sim-A) 14%, transparent);
   color: var(--text-h);
   font-size: 13px;
@@ -2302,7 +2315,7 @@
   background: color-mix(in srgb, var(--sim-B) 14%, transparent);
 }
 .sim-pass-banner b {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
 }
 .sim-pass-A b { color: var(--sim-A); }
