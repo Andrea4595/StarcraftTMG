@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { engineRng } from './rng'
-import { creepAt, creepGain, isBurrowed, isZerg, uncreepedAllies } from './zerg'
+import { creepAt, creepGain, isBurrowed, isZerg, tokenDist, uncreepedAllies } from './zerg'
 import { markerLive, missionActions } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -239,6 +239,16 @@ function allyAuraScore(game: Game, unit: Unit, moved: Unit): number {
     const defilers = friends.filter((f) => hasAbility(f, 'Consume'))
     const others = [...fodders.filter((f) => f.uid !== unit.uid), unit]
     if (defilers.length && fodderCost(unit) <= Math.min(...others.map(fodderCost)) + 1e-6 && defilers.some((d) => unitDist(moved, d) <= 4)) s += 0.5
+  }
+  // 암흑 구름 (사용자 2026-12-18: 파멸충은 암흑 구름·역병을 쓰라고 있는 유닛): 파멸충과 아군이 같은 토큰 4″ 안에 있어야 반응으로 회피를 준다
+  for (const t of game.tokens ?? []) {
+    if (t.kind !== 'darkSwarm' || t.side !== unit.side) continue
+    const owner = game.units.find((x) => x.uid === t.owner)
+    if (!owner || !owner.onField || !alive(owner)) continue
+    const near = moved.models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - moved.r - 0.6 <= 4)
+    if (!near) continue
+    if (owner.uid === unit.uid) s += 0.8
+    else if (!isFlying(unit) && tokenDist(owner, t) <= 4 + 1e-6) s += 0.5
   }
   const peUser = unit.card.abilities.some((a) => a.kind === 'rule' && typeof a.cost === 'number' && a.cost > 0)
   for (const p of friends) {

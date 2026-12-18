@@ -819,9 +819,9 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
       if (!h || !phaseOk(ability)) continue
       if (!repeatable(ability) && unit.reactionsUsed?.includes(ability.id)) continue
       const cost = typeof ability.cost === 'number' ? ability.cost : 0
-      // 흡수(파멸충): BM이 드는 특수 능력이면 4″ 안 아군 모형 1기로 BM 1 (공격 대상 유닛은 먹지 않는다)
+      // 흡수(파멸충): BM이 드는 특수 능력이면 4″ 안 아군 모형 1기로 BM 1 (공격 대상 유닛이라도 먹을 수 있다)
       const fodder = cost > 0 ? consumeFodder(game, unit) : null
-      const eat = fodder && !('target' in trig && trig.target === fodder.uid) ? fodder : null
+      const eat = fodder
       if (cost > budget && !(eat && cost - 1 <= budget)) continue
       for (const o of h({ game, side, trig, unit, ability })) {
         if (blocked(o, ability, unit.uid)) continue
