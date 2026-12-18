@@ -366,7 +366,7 @@ function reactAuto(g: Game): LessonAuto | null {
         stage: 1,
         ko: '돌격 거리는 속도 4 + 주사위 4 = 8″라, 약 7″ 떨어진 해병에게 닿았어요. 파괴적인 돌진으로 해병 2기가 쓰러졌고, 전투 단계에서 저글링에게 더 밀릴 거예요. 이번엔 충격탄을 써 볼까요?',
         en: 'Charge distance 4 + 4 = 8″ reached the Marines about 7″ away. Devastating Charge took down 2, and Combat will be rough. Try Concussive Shells?',
-        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 3, blocked: 1, dmg: 2 }),
+        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 4, blocked: 0, dmg: 4 }),
         ref: '8.7.7',
       },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
