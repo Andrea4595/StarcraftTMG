@@ -34,7 +34,7 @@ import {
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
-import { checkDeploy, currentSupply, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
+import { checkDeploy, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
@@ -616,6 +616,18 @@ function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
     if (best && best.gain > 0.05) out.push({ plan: { kind, unit: unit.uid, models: best.models }, weight: best.gain })
   }
   return out
+}
+
+/**
+ * 카드 효과의 짧은 이동 (자, 빨리빨리! 2″, 행동 수에 안 셈): 보통 이동처럼 대표 모형이 dist만큼 가고
+ * 나머지는 대형 거리 안에서 앞쪽으로 다시 놓는다 (사용자 2026-12-18: 모형마다 2″가 아니라 대표 모형 2″ + 대형 재배치).
+ * 가 볼 만한 곳 중 자리 점수가 가장 나은 곳. 나아질 게 없으면 null
+ */
+export function aiFreeMove(game: Game, uid: string, dist: number): Model[] | null {
+  const g1 = updateUnit(game, uid, { freeMove: dist })
+  const opts = moveOptions(g1, getUnit(g1, uid), 'move')
+  const best = opts.reduce<AiOption | null>((a, b) => (!a || b.weight > a.weight ? b : a), null)
+  return best && best.plan.kind === 'move' ? best.plan.models : null
 }
 
 /**
