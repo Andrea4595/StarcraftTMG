@@ -1330,11 +1330,6 @@
   pointer-events: none;
 }
 
-.sim-repick {
-  display: block;
-  margin-top: 6px;
-}
-
 /* 로스터 불러오기 */
 .sim-roster-row,
 .sim-roster-link {
