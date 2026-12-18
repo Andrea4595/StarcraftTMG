@@ -2075,7 +2075,8 @@ export function SimulatorApp() {
       />
       {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
       {cardBar}
-      <div className={`sim-layout ${wideLayout ? 'has-rosters' : ''} ${wideLayout && !rostersOn ? 'rosters-off' : ''}`}>
+      {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
+      <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
         {sideRosters && <RosterSideColumn game={g} setup={setup} side="B" colors={sideColors} pick={rosterPick?.side === 'B' ? rosterPick.pick : undefined} footer={rosterPick?.side === 'B' ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
