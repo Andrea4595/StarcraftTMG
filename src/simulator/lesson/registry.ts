@@ -1,0 +1,5 @@
+import { DICE_LESSON } from './diceLesson'
+import { BASICS_LESSON, type Lesson } from './lessons'
+
+/** 튜토리얼 장 목록 (차례대로) */
+export const LESSONS: Lesson[] = [BASICS_LESSON, DICE_LESSON]

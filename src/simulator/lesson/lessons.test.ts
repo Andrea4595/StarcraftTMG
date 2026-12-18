@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { currentSupply, newGame, rollOff, seeded } from '../../engine'
-import { LESSONS } from './lessons'
+import { LESSONS } from './registry'
 
 describe('튜토리얼 장', () => {
   test('1장: 굴림 대결은 저그(B)가 이긴다', () => {
@@ -16,5 +16,20 @@ describe('튜토리얼 장', () => {
         expect(total).toBeLessThanOrEqual(l.config.mission.side.supply)
       }
     }
+  })
+})
+
+describe('2장 주사위와 피해', () => {
+  test('불곰은 저글링과 교전 중, 해병은 아니고 위쪽 저글링을 쏠 수 있다', async () => {
+    const { DICE_LESSON } = await import('./diceLesson')
+    const { isEngaged, rangedTargetProblem, weaponsFor } = await import('../../engine')
+    const g = DICE_LESSON.build!(newGame(DICE_LESSON.config, DICE_LESSON.units))
+    const [marine, marauder, lings, lings2] = g.units
+    expect(isEngaged(g, marauder)).toBe(true)
+    expect(isEngaged(g, lings2)).toBe(true)
+    expect(isEngaged(g, marine)).toBe(false)
+    expect(isEngaged(g, lings)).toBe(false)
+    const rifle = weaponsFor(marine, 'Assault')[0]
+    expect(rangedTargetProblem(g, marine, lings, rifle)).toBeFalsy()
   })
 })

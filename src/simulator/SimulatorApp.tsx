@@ -100,6 +100,7 @@ import {
   pendingDash,
   seeded,
   setEngineRng,
+  setDecisionRng,
   type Cmd,
 } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
@@ -134,7 +135,8 @@ import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 import { LessonCoach, LessonEnd, LessonPicker } from './lesson/LessonCoach'
-import { LESSONS, blockBasics, coachBasics, type Lesson, type LessonAction } from './lesson/lessons'
+import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
+import { LESSONS } from './lesson/registry'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
@@ -204,7 +206,9 @@ export function SimulatorApp() {
   const [lessonMenu, setLessonMenu] = useState(false)
   const lessonPrev = useRef<SetupState | null>(null)
   /** 장의 마지막 라운드가 끝났다 (다음 라운드로 넘어가지 않고 장 끝 화면) */
-  const lessonOver = !!lesson && !!game && (game.round > lesson.rounds || game.phase === 'gameOver')
+  const lessonOver = !!lesson && !!game && (game.round > lesson.rounds || game.phase === 'gameOver' || !!lesson.over?.(game))
+  /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
+  const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
   const lessonFought = useRef(false)
   useEffect(() => {
@@ -774,7 +778,8 @@ export function SimulatorApp() {
     setSetup((s) => ({ ...s, races: { A: 'terran', B: 'zerg' }, units: l.units, rosters: {}, ai: { A: false, B: true } }))
     setLesson(l)
     lessonFought.current = false
-    const g0 = newGame(l.config, l.units)
+    setDecisionRng(seeded(l.seed + 1))
+    const g0 = l.build ? l.build(newGame(l.config, l.units)) : newGame(l.config, l.units)
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current }
     setGame(g0)
   }
@@ -782,6 +787,7 @@ export function SimulatorApp() {
   const leaveLesson = (then?: (s: SetupState) => void) => {
     const prev = lessonPrev.current ?? defaultSetup()
     lessonPrev.current = null
+    setDecisionRng(Math.random)
     setLesson(null)
     setGame(null)
     clearSelection()
@@ -868,13 +874,13 @@ export function SimulatorApp() {
   const withLead = (u: Unit, m: Model): Unit => ({ ...u, models: [m, ...u.models.filter((o) => o.id !== m.id)] })
   /** 튜토리얼: 지금 막은 행동이면 그 까닭 */
   const lessonBlock = (act: LessonAction, u: Unit | null = sel) => {
-    const why = lesson ? blockBasics(g, 'A', u, act) : null
+    const why = lesson ? lesson.block(g, 'A', u, act) : null
     return why ? t(why.ko, why.en) : null
   }
   const lessonCoach = lesson && !lessonOver && (
     <LessonCoach
       lesson={lesson}
-      line={coachBasics(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling })}
+      line={lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null })}
       onExit={() => leaveLesson()}
     />
   )
@@ -944,7 +950,7 @@ export function SimulatorApp() {
     // 행동을 마친 뒤에도 활성 능력을 쓸 수 있다 (2.7.1): 쓸 수 있는 능력이 있으면 활성화를 끝내기 전에 고르게 한다.
     // AI 가중치로 거르지 않는다: 예비 병력에서 전개한 해병은 전개 뒤에야 전투 자극제를 쓸 수 있다 (11, 사용자 보고)
     const me = dash.game.units.find((u) => u.uid === uid)
-    if (!skipAfter && afterAct !== uid && me && me.onField && alive(me) && !isAi(me.side) && ACTIVE_PHASES.includes(dash.game.phase) && activeOptions(dash.game, uid, true).length > 0) {
+    if (!skipAfter && !lesson && afterAct !== uid && me && me.onField && alive(me) && !isAi(me.side) && ACTIVE_PHASES.includes(dash.game.phase) && activeOptions(dash.game, uid, true).length > 0) {
       commit(dash.game)
       setAfterAct(uid)
       setActing(uid)
@@ -1985,6 +1991,8 @@ export function SimulatorApp() {
         }}
         busy={gating || !!prompt}
         autoMs={autoDiceMs}
+        onView={lesson ? setDiceStep : undefined}
+        noSkip={!!lesson && lesson.id === 'dice'}
         onDone={() => pending.done(pending.roll)}
       />
     )

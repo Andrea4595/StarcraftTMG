@@ -5,11 +5,12 @@
  * 1장 기본 동작: 해병·불곰 (나, 청색 A) 대 저글링·바퀴 (AI, 적색 B). 굴림 대결 → 전개 → 패스와 선공 → 사격·돌격 → 전투 → 득점.
  */
 import { MISSION_CARDS } from '../../data/scenario'
-import { alive, eligibleUnits, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type Side, type Unit, type UnitSetup } from '../../engine'
+import { alive, eligibleUnits, type AttackRoll, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type Side, type Unit, type UnitSetup } from '../../engine'
 import { RACE_DATA } from '../races'
 import type { UnitCard } from '../../types'
 
-export type LessonId = 'basics'
+export type LessonId = 'basics' | 'dice'
+export type DiceStep = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
 
 export interface Lesson {
   id: LessonId
@@ -23,51 +24,45 @@ export interface Lesson {
   seed: number
   units: UnitSetup[]
   config: GameConfig
+  /** 진행 칸 이름 */
+  stages: { ko: string; en: string }[]
+  /** 처음 상태를 바꾼다 (이미 전장에 놓인 채로 시작하는 장) */
+  build?: (g: Game) => Game
+  /** 지금 할 일 */
+  coach: (g: Game, ui: LessonUi) => CoachLine
+  /** 지금 막는 행동이면 그 까닭 */
+  block: (g: Game, me: Side, sel: Unit | null, act: LessonAction) => { ko: string; en: string } | null
+  /** 장 끝 화면에 정리해 보여 줄 것 */
+  recap: { ko: string; en: string; ref: string }[]
+  /** 장이 끝났나 (없으면 rounds 라운드가 끝날 때) */
+  over?: (g: Game) => boolean
 }
 
-const card = (race: string, id: string): UnitCard => {
+export const card = (race: string, id: string): UnitCard => {
   const c = RACE_DATA.find((r) => r.id === race)!.units.find((u) => u.id === id)
   if (!c) throw new Error(`lesson: no unit ${id}`)
   return c
 }
 
-const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
+export const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 
 /** 1장: 작은 판 24″×12″ (한 라운드 안에 저글링 돌격이 닿게), 지형 없음, 가운데 마커 하나. 임무는 최전선 (국지전) */
-const basicsConfig = (): GameConfig => {
+/** 테란(A) 대 저그(B) */
+export const terranVsZerg = (): GameConfig['players'] => {
   const race = (id: string) => RACE_DATA.find((r) => r.id === id)!.race
+  return { A: { name: '테란', race: race('terran') }, B: { name: '저그', race: race('zerg') } }
+}
+
+const basicsConfig = (): GameConfig => {
   return {
     board: { w: 24, h: 12 },
     markers: [{ n: 5, x: 12, y: 6 }],
     terrain: [],
     mission: { id: frontlines.id, name: frontlines.name, side: frontlines.sides.skirmish },
-    players: { A: { name: '테란', race: race('terran') }, B: { name: '저그', race: race('zerg') } },
+    players: terranVsZerg(),
   }
 }
 
-export const LESSONS: Lesson[] = [
-  {
-    id: 'basics',
-    no: 1,
-    title: { ko: '기본 동작', en: 'The basics' },
-    summary: {
-      ko: '해병·불곰으로 저글링·바퀴와 딱 한 라운드. 굴림 대결, 전개, 패스와 선공, 사격·돌격, 전투, 득점 순서를 익혀요.',
-      en: 'One round of Marines and Marauders against Zerglings and Roaches: roll-off, deploying, passing, shooting and charging, combat, scoring.',
-    },
-    rounds: 1,
-    // 굴림 대결에서 저그가 이긴다 (lessons.test.ts)
-    seed: 7,
-    units: [
-      { side: 'A', card: card('terran', 'Marine'), models: 6 },
-      { side: 'A', card: card('terran', 'Marauder'), models: 2 },
-      { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
-      { side: 'B', card: card('zerg', 'Roach'), models: 2 },
-    ],
-    config: basicsConfig(),
-  },
-]
-
-export const lessonById = (id: LessonId) => LESSONS.find((l) => l.id === id)!
 
 /* ───────── 지금 할 일 ───────── */
 
@@ -82,8 +77,9 @@ export interface LessonUi {
   pending: 'attack' | 'charge' | null
   /** 굴림 대결 결과가 나왔나 */
   rolled: boolean
-  /** 득점 단계에서 승점을 반영하기 전 */
-  scoring?: boolean
+  /** 주사위 창에서 보고 있는 단계와 그 굴림 */
+  diceStep?: DiceStep | null
+  roll?: AttackRoll | null
 }
 
 export interface CoachLine {
@@ -94,7 +90,7 @@ export interface CoachLine {
   ref?: string
 }
 
-export const STAGES: { ko: string; en: string }[] = [
+const STAGES: { ko: string; en: string }[] = [
   { ko: '굴림 대결', en: 'Roll-off' },
   { ko: '이동', en: 'Movement' },
   { ko: '공세', en: 'Assault' },
@@ -102,13 +98,13 @@ export const STAGES: { ko: string; en: string }[] = [
   { ko: '득점', en: 'Scoring' },
 ]
 
-const nameKo = (u: Unit) => u.card.name.ko
+export const nameKo = (u: Unit) => u.card.name.ko
 const mine = (g: Game, me: Side) => g.units.filter((u) => u.side === me)
 const foes = (g: Game, me: Side) => g.units.filter((u) => u.side !== me && u.onField && alive(u))
 
 /** 이 유닛이 지금 쏠 수 있는 적이 있나 */
-const canShoot = (g: Game, u: Unit) => weaponsFor(u, 'Assault').some((w) => g.units.some((e) => e.side !== u.side && !rangedTargetProblem(g, u, e, w)))
-const canCharge = (g: Game, u: Unit) => g.units.some((e) => e.side !== u.side && !chargeProblem(g, u, e))
+export const canShoot = (g: Game, u: Unit) => weaponsFor(u, 'Assault').some((w) => g.units.some((e) => e.side !== u.side && !rangedTargetProblem(g, u, e, w)))
+export const canCharge = (g: Game, u: Unit) => g.units.some((e) => e.side !== u.side && !chargeProblem(g, u, e))
 
 /** 1장 '지금 할 일' */
 export function coachBasics(g: Game, ui: LessonUi): CoachLine {
@@ -264,3 +260,34 @@ export function blockBasics(g: Game, me: Side, sel: Unit | null, act: LessonActi
   }
   return null
 }
+
+export const BASICS_LESSON: Lesson = {
+  id: 'basics',
+  no: 1,
+  title: { ko: '기본 동작', en: 'The basics' },
+  summary: {
+    ko: '해병·불곰으로 저글링·바퀴와 딱 한 라운드. 굴림 대결, 전개, 패스와 선공, 사격·돌격, 전투, 득점 순서를 익혀요.',
+    en: 'One round of Marines and Marauders against Zerglings and Roaches: roll-off, deploying, passing, shooting and charging, combat, scoring.',
+  },
+  rounds: 1,
+  stages: STAGES,
+  coach: coachBasics,
+  block: blockBasics,
+  recap: [
+    { ko: '굴림 대결(2D6)로 1라운드 선공 마커를 정해요.', en: 'A 2D6 roll-off decides the round 1 First Player Marker.', ref: '3.2' },
+    { ko: '모든 유닛은 예비 병력에서 시작해, 보급품 한도 안에서 진입 경계로 전개해요.', en: 'Every unit starts in Reserves and deploys across the Entry Edge within the Supply limit.', ref: '8.5.5' },
+    { ko: '양쪽은 유닛을 하나씩 번갈아 활성화하고, 먼저 패스한 쪽이 다음 단계 선공 마커를 가져가요.', en: 'Players alternate one unit at a time; first to pass takes the next First Player Marker.', ref: '8.2.1' },
+    { ko: '공세 단계에 사격·돌격, 전투 단계에 교전 중인 유닛끼리 근접 공격해요.', en: 'Shoot and charge in Assault; Engaged units fight in Combat.', ref: '8.6' },
+    { ko: '득점 단계에 마커 점령을 정하고 임무 카드대로 승점을 받아요.', en: 'In Scoring, decide marker Control and gain VP as the mission says.', ref: '8.9' },
+  ],
+  // 굴림 대결에서 저그가 이긴다 (lessons.test.ts)
+  seed: 7,
+  units: [
+    { side: 'A', card: card('terran', 'Marine'), models: 6 },
+    { side: 'A', card: card('terran', 'Marauder'), models: 2 },
+    { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
+    { side: 'B', card: card('zerg', 'Roach'), models: 2 },
+  ],
+  config: basicsConfig(),
+}
+
