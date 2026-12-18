@@ -78,12 +78,15 @@ export class Recorder {
   onStatus?: (s: Recorder['status']) => void
   /** 처음 상태 (리플레이·텍스트 기록: 여기서부터 선택 기록을 다시 돌린다). 올리지는 않는다 */
   readonly start: Game
+  /** 판을 시작한 설정 (다시 보기 링크 공유: 로스터·판 설정) */
+  readonly setup: SetupState
   /** 업그레이드 이름 (유닛 uid → 이름) */
   readonly upgrades: Record<string, { ko: string; en: string }[]>
 
   constructor(setup: SetupState, game: Game, seed?: number) {
     const now = new Date()
     this.start = game
+    this.setup = setup
     this.upgrades = {}
     // newGame은 setup.units 순서대로 유닛을 만든다
     setup.units.forEach((u, k) => {

@@ -4764,6 +4764,66 @@ button.sim-settings-item.sim-settings-link:hover {
   font-size: 12px;
 }
 
+/* 다시 보기 링크 공유 (replayShare.ts) */
+.sim-replay-share {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.sim-replay-share-url {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* 받은 링크로 연 다시 보기: 화면을 꽉 채운다 */
+.modal-backdrop:has(> .sim-replay-full) {
+  padding: 0;
+}
+
+.modal-panel.sim-replay-full {
+  max-width: none;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+}
+
+.sim-replay-full .sim-replay-board .sim-board {
+  max-height: 64dvh;
+}
+
+@media (max-width: 520px) {
+  .sim-replay-dl + .sim-replay-dl .sim-replay-btn-text {
+    display: none;
+  }
+}
+
+.sim-replay-missing {
+  max-width: 480px;
+  margin: 40px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+/* 판 확대 '전체 보기' 단추가 판 위 왼쪽에 붙게 (창 제목을 가리지 않게) */
+.sim-replay-board {
+  position: relative;
 /* 상대가 공격을 시작할 때: 주사위 전에 공격자·방어자만 밝힌다 */
 .sim-spot-dim {
   fill: rgba(0, 0, 0, 0.62);

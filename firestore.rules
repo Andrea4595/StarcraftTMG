@@ -100,5 +100,18 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['by', 'text', 'n', 'at']);
       }
     }
+
+    // 시뮬레이터 다시 보기 링크 공유: 처음 설정·로스터·시드·선택 기록(JSON 한 덩어리). 링크를 아는 사람은 로그인 없이 읽는다.
+    // 목록 보기는 막는다 (주소를 아는 기록만). 만든 뒤 고치거나 지울 수 없다
+    match /simReplays/{id} {
+      allow get: if true;
+      allow create: if request.auth != null
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.v == 1
+        && request.resource.data.d is string
+        && request.resource.data.d.size() > 0 && request.resource.data.d.size() <= 900000
+        && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['v', 'd', 'by', 'at']);
+    }
   }
 }

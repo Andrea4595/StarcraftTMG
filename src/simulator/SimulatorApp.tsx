@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipText } from './tip'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
@@ -158,6 +158,7 @@ import { NetChat } from './NetChat'
 import { ReplayView } from './ReplayView'
 import { buildReplay, downloadText, replayText, type Replay, type ReplayChat } from './replay'
 import type { ChatMsg } from './net'
+import { loadReplay, replayFromUrl, replayUrl, sharedFrom, uploadReplay } from './replayShare'
 import { importRoster } from './rosterImport'
 import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
@@ -263,7 +264,6 @@ export function SimulatorApp() {
     // 이동 단계로 돌아오는 건 장을 다시 시작할 때뿐 (튜토리얼은 한 라운드 안에서 끝난다)
     if (p === 'rolloff' || p === 'setup' || now === 'vp' || now === 'gameOver' || now === 'movement') return
     setPhaseNote({ from: p, to: now })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.phase])
   /** 튜토리얼: 주사위 없이 정해 둔 장면 (Lesson.auto). 있으면 고르기 창 대신 코치 상자 버튼으로 넘어간다 */
   const lessonAuto = lesson && game && !lessonOver ? (lesson.auto?.(game) ?? null) : null
@@ -412,14 +412,14 @@ export function SimulatorApp() {
     setReplayOpen({ replay: null })
     void makeReplay().then((rp) => (rp ? setReplayOpen((o) => (o ? { replay: rp } : o)) : setReplayOpen(null)))
   }
-  const downloadRecord = async (have?: Replay | null) => {
+  const downloadRecord = async (have?: Replay | null, rec?: Recorder, names?: (s: Side) => string) => {
     const rp = have ?? (await makeReplay())
-    const r = recorder.current
+    const r = rec ?? recorder.current
     if (!rp || !r) return
     const L = (x: { ko: string; en: string }) => (lang === 'en' ? x.en : x.ko)
-    const text = replayText(rp, replayChat(), {
+    const text = replayText(rp, rec ? [] : replayChat(), {
       lang: lang === 'en' ? 'en' : 'ko',
-      sideName,
+      sideName: names ?? sideName,
       rosters: r.rec.setup.rosters,
       upgrades: Object.fromEntries(Object.entries(r.upgrades).map(([k, v]) => [k, v.map(L)])),
       date: new Date(r.rec.startedAt),
@@ -430,6 +430,55 @@ export function SimulatorApp() {
     downloadText(`sctmg-game-${stamp}.txt`, text)
   }
   const [recStatus, setRecStatus] = useState<Recorder['status']>('idle')
+  /** 다시 보기 링크 공유: 지금 판의 처음 설정·로스터·시드·선택 기록을 올리고 주소를 돌려준다 (replayShare.ts) */
+  const shareData = () => {
+    const r = recorder.current
+    return r ? sharedFrom(r.setup, r.rec.choices?.seed, r.rec.choices?.entries) : null
+  }
+  const shareReplay = async () => {
+    const d = shareData()
+    if (!d) throw new Error('not shareable')
+    return replayUrl(await uploadReplay(d))
+  }
+  /** 받은 다시 보기 링크(?replay=)로 열었을 때: 설정 화면 대신 그 다시 보기를 화면 가득 바로 재생한다 */
+  const [sharedView, setSharedView] = useState<
+    | { kind: 'loading' }
+    | { kind: 'error' }
+    | { kind: 'ready'; replay: Replay; rec: Recorder; names: Record<Side, string>; vars: CSSProperties }
+    | null
+  >(() => (replayFromUrl() ? { kind: 'loading' } : null))
+  useEffect(() => {
+    const id = replayFromUrl()
+    if (!id) return
+    let dead = false
+    void (async () => {
+      try {
+        const sr = await loadReplay(id)
+        const s = sr && restoreSetup(sr)
+        if (!sr || !s) throw new Error('missing')
+        setEngineRng(seeded(sr.seed))
+        const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
+        const replay = await buildReplay(g0, sr.seed, sr.entries)
+        const rec = new Recorder(s, g0, sr.seed)
+        rec.rec.choices!.entries = [...sr.entries]
+        const ps = g0.config.players
+        const same = ps.A.name === ps.B.name
+        const names = { A: same ? `${ps.A.name} ${t('청색', 'Blue')}` : ps.A.name, B: same ? `${ps.B.name} ${t('적색', 'Red')}` : ps.B.name }
+        if (!dead) setSharedView({ kind: 'ready', replay, rec, names, vars: sideColorVars(s.races) })
+      } catch (e) {
+        console.warn('shared replay load failed', e)
+        if (!dead) setSharedView({ kind: 'error' })
+      }
+    })()
+    return () => {
+      dead = true
+    }
+    // 처음 열 때 한 번만
+  }, [])
+  const closeShared = () => {
+    history.replaceState(null, '', location.pathname)
+    setSharedView(null)
+  }
   useEffect(() => {
     if (game) recorder.current?.update(game)
   }, [game])
@@ -1118,6 +1167,34 @@ export function SimulatorApp() {
     setResumeError(false)
     setSetup({ ...s, terrainSeed: newTerrainSeed() })
     commit(g)
+  }
+
+  if (!game && sharedView) {
+    const ready = sharedView.kind === 'ready' ? sharedView : null
+    return (
+      <div className="sim-app" style={ready?.vars ?? themeVars}>
+        <Header lang={lang} setLang={setLang} />
+        {sharedView.kind === 'error' ? (
+          <div className="sim-replay-missing">
+            <p>{t('이 다시 보기를 열 수 없어요. 링크가 잘못됐거나 지워진 기록이에요.', 'This replay cannot be opened. The link is wrong or the record was removed.')}</p>
+            <button type="button" className="btn sim-primary" onClick={closeShared}>
+              {t('시뮬레이터 시작 화면으로', 'Go to the simulator')}
+            </button>
+          </div>
+        ) : (
+          <ReplayView
+            replay={ready?.replay ?? null}
+            chat={[]}
+            sideName={(s) => ready?.names[s] ?? s}
+            style={ready?.vars}
+            full
+            autoPlay
+            onDownload={() => ready && void downloadRecord(ready.replay, ready.rec, (s) => ready.names[s])}
+            onClose={closeShared}
+          />
+        )}
+      </div>
+    )
   }
 
   if (!game && netView) {
@@ -3896,6 +3973,7 @@ export function SimulatorApp() {
               flip={flipBoard}
               style={themeVars}
               onDownload={() => void downloadRecord(replayOpen.replay)}
+              onShare={shareData() ? shareReplay : undefined}
               onClose={() => setReplayOpen(null)}
             />
           )}

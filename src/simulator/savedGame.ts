@@ -66,7 +66,7 @@ export function saveBase(s: SetupState): { rosters: Record<Side, string>; order:
 }
 
 /** 저장한 판의 처음 설정을 되살린다 (startGame이 넘긴 것과 같은 유닛 순서) */
-export function restoreSetup(sv: SavedGame): SetupState | null {
+export function restoreSetup(sv: Pick<SavedGame, 'setup' | 'rosters' | 'order'>): SetupState | null {
   const base: SetupState = { ...defaultSetup(), ...sv.setup, units: [], rosters: {} }
   let s = base
   for (const side of sv.order.length ? sv.order : (['A', 'B'] as Side[])) {
