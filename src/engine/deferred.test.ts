@@ -49,6 +49,7 @@ import {
   type Terrain,
   type UnitSetup,
 } from '.'
+import { baseDist } from './geometry'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 function setup(units: UnitSetup[], terrain: Terrain[] = [], cards?: Parameters<typeof newGame>[2]): Game {
@@ -250,7 +251,7 @@ describe('저그 카드', () => {
 })
 
 describe('프로토스 미뤄 둔 능력', () => {
-  it('위상 분광기: 예비 병력의 아르타니스가 아군 자리로, 그 아군은 예비 병력으로', () => {
+  it('abilities-9 / 위상 분광기: 예비 병력의 아르타니스가 아군 자리로, 그 아군은 예비 병력으로', () => {
     let g = setup([
       { side: 'A', card: artanis, models: 1 },
       { side: 'A', card: zealot, models: 2 },
@@ -263,6 +264,12 @@ describe('프로토스 미뤄 둔 능력', () => {
     const g2 = o.apply(g)
     expect(getUnit(g2, 'A-Artanis').onField).toBe(true)
     expect(getUnit(g2, 'A-Zealot').onField).toBe(false)
+    // 배치(0): 그 유닛 모형 하나와 베이스 접촉 (FAQ abilities-9)
+    const art = getUnit(g2, 'A-Artanis')
+    const z = getUnit(g, 'A-Zealot')
+    const gap = Math.min(...z.models.map((m) => baseDist(art.models[0], art.base, m, z.base)))
+    expect(gap).toBeGreaterThanOrEqual(-0.01)
+    expect(gap).toBeLessThanOrEqual(0.05)
   })
 
   it('함정 버튼: 행동을 마쳤거나 이탈한 광전사에게는 돌진을 내놓지 않는다', () => {

@@ -9,7 +9,7 @@ import { engineRng } from './rng'
 import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
 import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, updateUnit, weaponsFor } from './game'
-import { markerLive } from './missions'
+import { carriesRelic, markerLive } from './missions'
 import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
 import { damageLogged, hitsLogged, maxRange } from './attack'
@@ -24,7 +24,7 @@ import {
   hasAbility,
   hasFlag,
   hasStatus,
-  nonLethal,
+  enemyNonLethal,
   heal,
   sizeOf,
   summonUnit,
@@ -289,8 +289,9 @@ export function zergAfterAttack(game: Game, roll: AttackRoll): { game: Game; lin
   const live = g.units.find((u) => u.uid === tgt.uid)!
   if (roll.totalDamage > 0 && live.onField && alive(live)) {
     if (roll.baseWeapon?.id === 'Infested C-14 Rifle' && hasAbility(att, 'Plagued Munitions')) {
-      g = nonLethal(g, live.uid, 1)
-      lines.push({ ko: `역병 탄약: ${live.card.name.ko} 비살상 피해(1)`, en: `Plagued Munitions: NON-LETHAL DAMAGE (1) on ${live.card.name.en}` })
+      const r = enemyNonLethal(g, live.uid, 1, att.side)
+      g = r.game
+      lines.push({ ko: `역병 탄약: ${live.card.name.ko} 비살상 피해(${r.x})${r.note.ko}`, en: `Plagued Munitions: NON-LETHAL DAMAGE (${r.x}) on ${live.card.name.en}${r.note.en}` })
     }
     if (roll.kind === 'melee' && hasAbility(att, 'Debilitating Claws')) {
       g = addMod(g, live.uid, { stat: 'hit', x: 1, debuff: true, weapons: 'all', name: { ko: '쇠약 발톱', en: 'Debilitating Claws' } })
@@ -437,6 +438,11 @@ export function resolveTunnels(game: Game): Game {
   for (const t of (game.tokens ?? []).filter((x) => (x.kind === 'ravagerBurrow' || x.kind === 'shade') && x.owner)) {
     const u = g.units.find((x) => x.uid === t.owner)
     if (!u || !u.onField || !alive(u)) continue
+    // 유물을 든 사도는 사이오닉 이동으로 순간이동하지 못한다 (FAQ abilities-19)
+    if (t.kind === 'shade' && carriesRelic(g, u.uid)) {
+      g = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== t) }
+      continue
+    }
     const lead = { ...u.models[0], x: t.x, y: t.y }
     const tmp = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== t) }
     const models = autoPlaceRest(tmp, { ...u, models: [lead, ...u.models.slice(1)] }, [lead])
@@ -626,8 +632,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         const hits = dice.filter((v) => v >= need).length
         const cu = getUnit(g1, c.unit.uid)
         g1 = updateUnit(g1, cu.uid, { statuses: withStatus(cu, 'HIDDEN', false) })
-        if (hits) g1 = nonLethal(g1, cu.uid, hits)
-        g1 = addLog(g1, u.side, `역병 → ${cu.card.name.ko}: 주사위 ${dice.join(' ')} → 비살상 피해 ${hits}, 은신 해제`, `Plague → ${cu.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}, loses HIDDEN`)
+        const r = enemyNonLethal(g1, cu.uid, hits, u.side)
+        g1 = addLog(r.game, u.side, `역병 → ${cu.card.name.ko}: 주사위 ${dice.join(' ')} → 비살상 피해 ${r.x}${r.note.ko}, 은신 해제`, `Plague → ${cu.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${r.x}${r.note.en}, loses HIDDEN`)
       }
       return g1
     }

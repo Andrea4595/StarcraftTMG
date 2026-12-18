@@ -1,6 +1,7 @@
 /**
  * 프로토스 능력 (그림자·사이오닉 폭풍·역장·공허의 감옥 토큰, 갑충탄, 대군주 알라라크 등). 카드 문장을 능력 id별로 코드로 옮긴다.
  */
+import { carriesRelic } from './missions'
 import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
@@ -16,7 +17,7 @@ import {
   friends,
   hasAbility,
   hasFlag,
-  nonLethal,
+  enemyNonLethal,
   pickProblem,
   sizeOf,
   summonUnit,
@@ -164,8 +165,8 @@ export function resolveStorms(game: Game, phase: 'movement' | 'assault'): Game {
         continue
       }
       if (phase === 'movement') {
-        g = nonLethal(g, c.unit.uid, hits)
-        g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 비살상 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}`)
+        const r = enemyNonLethal(g, c.unit.uid, hits, t.side)
+        g = addLog(r.game, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 비살상 피해 ${r.x}${r.note.ko}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${r.x}${r.note.en}`)
       } else {
         g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → ${hits} damage`)
         g = withDamageSource(src, () => damageLogged(g, c.unit.uid, hits, { ko: '사이오닉 폭풍', en: 'Psionic Storm' }, t.side))
@@ -345,6 +346,8 @@ function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: st
 
 export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Psionic Transfer': (g, u) => {
+    // 유물을 든 동안은 쓸 수 없다 (FAQ abilities-19)
+    if (carriesRelic(g, u.uid)) return []
     const auto = shadeSpot(g, u, 12)
     const spot = auto ?? spotNear(g, u.models[0], (p) => tokenDist(u, p) + TOKEN_R * 2 <= 12 + 1e-6, 6)
     if (!spot) return []
@@ -638,7 +641,9 @@ export function protossDiscount(game: Game, u: Unit): { label: Rule; apply: (g: 
 export function feedbackAfter(game: Game, uid: string): Game {
   const u = game.units.find((x) => x.uid === uid)
   if (!u || !hasFlag(u, 'Feedback')) return game
-  return addLog(nonLethal(game, uid, 3), null, `되먹임: ${u.card.name.ko} 비살상 피해(3)`, `Feedback: ${u.card.name.en} NON-LETHAL DAMAGE (3)`)
+  // 되먹임 표지는 적(황혼 기사단)이 붙인다
+  const r = enemyNonLethal(game, uid, 3, null)
+  return addLog(r.game, null, `되먹임: ${u.card.name.ko} 비살상 피해(${r.x})${r.note.ko}`, `Feedback: ${u.card.name.en} NON-LETHAL DAMAGE (${r.x})${r.note.en}`)
 }
 
 /** 근접 공격을 하러 대상과 붙인 임시 상태 (근접 폭발: 2″ 안이면 붙어서 공격) */

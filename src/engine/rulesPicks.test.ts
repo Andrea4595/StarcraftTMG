@@ -80,7 +80,7 @@ describe('토큰 자리 직접 고르기', () => {
     expect(pickProblem(g, 'A', o.pick!, { x: 15, y: 26 })).not.toBeNull()
   })
 
-  it('스캐너 탐색: 은신한 적이 없어도 전장 아무 곳에', () => {
+  it('keywords-5 / 스캐너 탐색: 은신한 적이 없어도 전장 아무 곳에', () => {
     let g = setup([{ side: 'A', card: roach, models: 1 }, { side: 'B', card: marine, models: 1 }], { B: [orbitalCommand] })
     g = { ...put(put(g, 'A-Roach', 15, 26), 'B-Marine', 2, 2), turn: 'B' }
     const pk = pickOf(g, 'B-Marine', 'Scanner Sweep')!

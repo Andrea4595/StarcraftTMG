@@ -28,7 +28,7 @@ import { impactBonus } from './zerg'
 import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
 import { modelSees, seeingModels } from './terrain'
-import { sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
+import { abilityEvade, sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Rng, Side, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
@@ -676,8 +676,11 @@ export function damageLogged(game: Game, uid: string, amount: number, label: Rul
   if (game.deferHits) return { ...game, pendingHits: [...(game.pendingHits ?? []), { uid, dmg: amount, src: currentDamageSource(), phase: game.phase, label, side, ...extra }] }
   const t = getUnit(game, uid)
   if (!t.onField || !alive(t)) return game
-  const r = applyDirectDamage(game, uid, amount)
-  return addLog(r.game, side, `${label.ko}: ${t.card.name.ko} 피해 ${amount}, ${r.removed}기 제거`, `${label.en}: ${t.card.name.en} ${amount} damage, ${r.removed} removed`)
+  // 전투 방패·날렵함: 적 특수 능력 피해에도 회피 굴림 (FAQ abilities-21)
+  const ev = abilityEvade(game, uid, amount, side)
+  const r = applyDirectDamage(game, uid, ev.x)
+  const note = ev.dice.length ? { ko: ` (회피 ${ev.dice.join(' ')} → ${ev.ev})`, en: ` (evade ${ev.dice.join(' ')} → ${ev.ev})` } : { ko: '', en: '' }
+  return addLog(r.game, side, `${label.ko}: ${t.card.name.ko} 피해 ${ev.x}${note.ko}, ${r.removed}기 제거`, `${label.en}: ${t.card.name.en} ${ev.x} damage${note.en}, ${r.removed} removed`)
 }
 
 /** 돌격 굴림 (8.7.7 2~3단계): 속도 + D6. 성공하면 배치까지 계산해 둔다 */

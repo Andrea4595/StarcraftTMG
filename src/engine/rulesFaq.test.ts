@@ -321,7 +321,7 @@ describe('FAQ: 2차', () => {
     expect(roll.removed).toBe(0)
   })
 
-  it('abilities-11·13: 역장은 땅굴 발톱(잠복)·랩터 변종으로도 통과할 수 없다', () => {
+  it('abilities-11·abilities-13: 역장은 땅굴 발톱(잠복)·랩터 변종으로도 통과할 수 없다', () => {
     const units: UnitSetup[] = [
       { side: 'B', card: roach, models: 2, upgrades: [{ ability: roach.upgrades.find((x) => x.ability.id === 'Tunneling Claws')!.ability }] },
       { side: 'B', card: raptorZergling, models: 2 },
@@ -358,7 +358,7 @@ describe('FAQ: 2차', () => {
     expect(reactionOptions(g, 'B', trig).filter((x) => x.ability.type === 'Reaction')).toHaveLength(0)
   })
 
-  it('keywords-10·11: 새로 놓인(변형·소환) 유닛도 같은 라운드에 인구수가 줄면 승점 대상', () => {
+  it('keywords-10·keywords-11: 새로 놓인(변형·소환) 유닛도 같은 라운드에 인구수가 줄면 승점 대상', () => {
     let g = setup([{ side: 'B', card: marine, models: 1 }])
     const n = g.units.length
     g = summonUnit(g, 'Ravager', 'A', { x: 15, y: 15 }, 3)

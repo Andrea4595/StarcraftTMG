@@ -10,7 +10,7 @@ import { withDamageSource } from './damageLog'
 import { decisionRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, hitsLogged } from './attack'
-import { addBoost, addFlag, hasStatus, heal, isStructure, passiveEvade, sizeOf, withStatus } from './abilities'
+import { addBoost, addFlag, hasStatus, heal, isStructure, passiveEvade, sizeOf, unitSees, withStatus } from './abilities'
 import { CHEAP_FODDER_PTS, canBurrow, consumeFodder, distFrom, lungeMove, modelPts, removeOneModel, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered, applyZealousRound, feedbackAfter, zealousRoundOk } from './protoss'
 import { currentSupply, returnToReserves } from './game'
@@ -791,7 +791,8 @@ function chargeSlow(x: number): Handler {
     const charger = getUnit(game, trig.unit)
     // 다중 대상 돌격: 8″ 안의 대상이 하나라도 있으면
     const targets = (trig.targets ?? [trig.target]).map((t) => getUnit(game, t))
-    if (charger.side === side || !targets.some((target) => target.side === side && unitDist(unit, target) <= 8 + 1e-6)) return []
+    // 거리·시야는 돌격 대상인 아군 유닛만 본다 (돌격하는 적은 안 보여도 된다, FAQ abilities-5)
+    if (charger.side === side || !targets.some((target) => target.side === side && unitDist(unit, target) <= 8 + 1e-6 && unitSees(game, unit, target))) return []
     // 속도가 줄면 돌격이 닿을 확률이 준다
     const need = chargeNeed(game, charger, targets.length > 1 ? targets : targets[0], speedOf(charger, game) + 6)
     const pNow = pAtLeast(Math.ceil(need - speedOf(charger, game) - 1e-6))
