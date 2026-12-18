@@ -988,5 +988,7 @@ export function aiReaction(options: ReactionOption[], rng: Rng = decisionRng, pr
 
 /** 반응을 물을 순서: 활성 플레이어 먼저 (10.4) */
 export function reactionOrder(game: Game): Side[] {
-  return [game.turn, other(game.turn)]
+  // 활성화 밖이면 선공 마커를 가진 플레이어부터 (FAQ abilities-16)
+  const first = game.outside ? game.firstPlayer : game.turn
+  return [first, other(first)]
 }

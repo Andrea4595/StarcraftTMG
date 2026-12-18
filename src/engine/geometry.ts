@@ -7,6 +7,7 @@ import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, innerR, isRound, maxTravel, rimPoint, type Base } from './shape'
 import { chargeLead, chargePoses, chargeTargets, type ChargeTarget } from './charge'
+import { tokenEdgeDist } from './tokenShape'
 export { baseDist } from './shape'
 
 /** 교전 범위 (11장) */
@@ -306,10 +307,15 @@ export function onBoard(game: Game, m: Model, base: Base) {
  * 놓을 자리가 적법한지 (8.5.3): 판 위, 다른 베이스와 겹치지 않음, 적 교전 범위 밖(allowEngage 제외), 대형 유지.
  * 지상 모형과 공중 모형은 서로 베이스가 없는 것처럼 통과하지만 겹친 채 끝낼 수는 없다고 보고 겹침만 막는다.
  */
+/** 물체가 아닌 진영 표시 마커로 놓는 것 (모형이 그 위에 서도 된다) */
+const MARKER_TOKENS = new Set(['scan', 'dropPoint', 'shuttle'])
 export function checkPlacement(game: Game, unit: Unit, models: Model[], allowEngage: Unit[] = []): PlacementCheck {
   for (const m of models) if (!onBoard(game, m, unit.base)) return { ok: false, ko: '모형이 판 밖으로 나가요.', en: 'A model would be off the table.' }
   if (!inCoherency(unit, models)) return { ok: false, ko: '대형을 유지할 수 없어요.', en: 'Coherency would break.' }
   if (models.some((m) => overlapsTerrain(game, unit, m))) return { ok: false, ko: '지형 위에는 놓을 수 없어요 (크기 0·1 지형, 지나갈 수 없는 지형, 지붕 가장자리).', en: 'Cannot be set on that terrain (Size 0-1, impassable, or a roof edge).' }
+  // 토큰은 크기 0 지형: 지나갈 수 있지만 겹친 채 끝날 수 없다 (7.3.1). 진영 표시 마커(스캔·표지)는 물체가 아니다 (7.3.2)
+  if (!isFlying(unit) && models.some((m) => (game.tokens ?? []).some((t) => !MARKER_TOKENS.has(t.kind) && tokenEdgeDist(t, m) < innerR(unit.base) - CONTACT)))
+    return { ok: false, ko: '토큰과 겹친 채 끝낼 수 없어요 (7.3.1).', en: 'Cannot end overlapping a token (7.3.1).' }
   if (!coherencyLinked(game, unit, models)) return { ok: false, ko: '대형 연결선이 지형이나 다른 유닛 모형에 막혀요 (4.4).', en: 'A Coherency Link would pass through terrain or another unit (4.4).' }
   for (let i = 0; i < models.length; i++)
     for (let j = i + 1; j < models.length; j++)

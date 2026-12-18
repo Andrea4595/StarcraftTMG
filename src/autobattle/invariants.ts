@@ -74,6 +74,8 @@ export function invariantChecker(): (g: Game) => Violation[] {
   let bonusNext: 'A' | 'B' | null = null
   let prevFirst: 'A' | 'B' | null = null
   let lastActor: 'A' | 'B' | null = null
+  /** 직전 상태의 차례. 상대 유닛을 '활성화한 것으로' 만드는 능력(Crushing Grip, Admiral of the Infested)은 번갈아 보기에서 뺀다 */
+  let prevTurn: 'A' | 'B' | null = null
 
   return (g) => {
     const out: Violation[] = []
@@ -120,13 +122,14 @@ export function invariantChecker(): (g: Game) => Violation[] {
         const n = (activations.get(u.uid) ?? 0) + 1
         activations.set(u.uid, n)
         if (n > 1 + (resets.get(u.uid) ?? 0)) flag('doubleActivation', u, `${n} times`)
-        actors.push(u)
+        if (!prevTurn || u.side === prevTurn) actors.push(u)
       }
       prevActivated.set(u.uid, u.activated)
       // 게임당 한 번
       const used = u.gameUsed ?? []
       const dup = used.find((id, i) => used.indexOf(id) !== i)
-      if (dup) flag('oncePerGame', u, dup)
+      // Microfactory: Scarab은 매번 다시 쓸 수 있다
+      if (dup && !(/Scarab$/.test(dup) && hasAbility(u, 'Microfactory'))) flag('oncePerGame', u, dup)
     }
     const once = g.onceUsed ?? []
     const dupOnce = once.find((id, i) => once.indexOf(id) !== i)
@@ -189,6 +192,7 @@ export function invariantChecker(): (g: Game) => Violation[] {
     prevExtra = !!(g.bonusTurn || g.forcedNext || g.firstClaim)
     prevBonus = (g.bonusTurn as 'A' | 'B' | undefined) ?? null
     prevFirst = g.firstPlayer
+    prevTurn = (g.turn as 'A' | 'B' | undefined) ?? null
     logLen = g.log.length
     open.clear()
     for (const k of now) open.add(k)

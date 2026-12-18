@@ -34,6 +34,11 @@ const faq = JSON.parse(JSON.stringify(readFileSync('src/data/faq.ts', 'utf8').ma
 const faqIds = faq.map((x) => x.slice(5, -1))
 const faqRows = faqIds.map((id) => ({ id, tests: names.filter((n) => new RegExp(`(^|[^\\w-])${id}(?!\\d)`).test(n.name)) }))
 /** 엔진이 다룰 행동이 아닌 FAQ (낱말 정의·실물 카드·흐름 구조) 또는 일부러 단순화한 것: 표에 까닭을 적는다 */
+/** 엔진이 다룰 일이 없는 절 */
+const SECTION_NA: Record<string, string> = {
+  '3.3': '다시 굴림을 주는 카드가 없다 (굴림 대결 동점은 3.2)',
+  '3.8': '디지털 주사위라 기운 주사위가 없다',
+}
 const NOT_ENGINE: Record<string, string> = {
   'battlefield-3': '실물 카드 선정 (앱 드래프트 화면, 엔진 밖)',
   'battlefield-4': '지형 배치 정의 (지형 생성기가 벽을 조각으로 만든다)',
@@ -42,19 +47,21 @@ const NOT_ENGINE: Record<string, string> = {
   'attack-6': '흐름 구조 (무기 묶음마다 대상 선언·처리)',
   'attack-7': '순서 자유 (전이 수정치 없음은 templates-4)',
   'movement-8': '단순화: 베이스가 지붕 밖으로 나가지 않게만 놓는다 (불안정한 배치 없음)',
+  'keywords-9': '단순화: 근접 공격을 여러 유닛에 나누지 않는다 (나눈 묶음의 키워드 배분 없음)',
 }
 
 const lines: string[] = []
 lines.push('# 규칙서 절차표 (3~8장)', '')
 const done = rows.filter((r) => r.tests.length).length
-lines.push(`테스트 이름에 절 번호가 있는 절: ${done}/${rows.length}. FAQ 문답: ${faqRows.filter((r) => r.tests.length).length}/${faqRows.length} (엔진 밖 ${Object.keys(NOT_ENGINE).length}).`, '')
+const na = rows.filter((r) => !r.tests.length && SECTION_NA[r.s.key]).length
+lines.push(`테스트 이름에 절 번호가 있는 절: ${done}/${rows.length} (엔진 밖 ${na}). FAQ 문답: ${faqRows.filter((r) => r.tests.length).length}/${faqRows.length} (엔진 밖 ${Object.keys(NOT_ENGINE).length}).`, '')
 lines.push('| 절 | 제목 | 테스트 | 예 |', '| --- | --- | ---: | --- |')
-for (const r of rows) lines.push(`| ${r.s.key} | ${r.s.title} | ${r.tests.length || '—'} | ${r.tests.slice(0, 2).map((t) => `${t.file}: ${t.name.slice(0, 50)}`).join('<br>')} |`)
+for (const r of rows) lines.push(`| ${r.s.key} | ${r.s.title} | ${r.tests.length || (SECTION_NA[r.s.key] ? '해당 없음' : '—')} | ${r.tests.length ? r.tests.slice(0, 2).map((t) => `${t.file}: ${t.name.slice(0, 50)}`).join('<br>') : (SECTION_NA[r.s.key] ?? '')} |`)
 lines.push('', '## FAQ', '', '| FAQ | 테스트 | 예 |', '| --- | ---: | --- |')
 for (const r of faqRows) lines.push(`| ${r.id} | ${r.tests.length || (NOT_ENGINE[r.id] ? '해당 없음' : '—')} | ${r.tests.length ? r.tests.slice(0, 1).map((t) => `${t.file}: ${t.name.slice(0, 60)}`).join('') : (NOT_ENGINE[r.id] ?? '')} |`)
 const out = lines.join('\n') + '\n'
 const file = arg('out')
 if (file) writeFileSync(file, out)
 else process.stdout.write(out)
-console.error(`sections ${done}/${rows.length}, faq ${faqRows.filter((r) => r.tests.length).length}/${faqRows.length} (+${Object.keys(NOT_ENGINE).length} not engine)`)
+console.error(`sections ${done}/${rows.length} (+${na} n/a), faq ${faqRows.filter((r) => r.tests.length).length}/${faqRows.length} (+${Object.keys(NOT_ENGINE).length} not engine)`)
 console.error('faq missing:', faqRows.filter((r) => !r.tests.length && !NOT_ENGINE[r.id]).map((r) => r.id).join(' '))
