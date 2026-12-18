@@ -257,6 +257,12 @@ export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Le
             <i aria-hidden>→</i>
             <span>{t(`명중 ${line.dice.hit}`, `${line.dice.hit} hit`)}</span>
             <i aria-hidden>→</i>
+            {!!line.dice.surge && (
+              <>
+                <b className="sim-lcard-dice-surge">{t(`상성 ${line.dice.surge} (방어 없이 바로 피해)`, `${line.dice.surge} Surge (straight to damage)`)}</b>
+                <i aria-hidden>→</i>
+              </>
+            )}
             <span>{t(`방어로 막음 ${line.dice.blocked}`, `${line.dice.blocked} blocked`)}</span>
             {line.dice.evaded !== undefined && (
               <>

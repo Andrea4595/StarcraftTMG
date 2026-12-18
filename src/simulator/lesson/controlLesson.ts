@@ -89,7 +89,7 @@ function coach(g: Game, ui: LessonUi): CoachLine {
 export const CONTROL_LESSON: Lesson = {
   id: 'control',
   no: 0,
-  part: 3,
+  part: 4,
   phaseNotes: true,
   // 점령이 정해지면 끝 (승점은 다음 장)
   over: (g) => g.phase === 'vp' || g.round > 2,
@@ -147,7 +147,7 @@ export const zerglingsAlive = (g: Game) => {
 export const VP_LESSON: Lesson = {
   id: 'vp',
   no: 0,
-  part: 3,
+  part: 4,
   title: { ko: '승점', en: 'Victory points' },
   summary: { ko: '라운드가 끝나면 임무 카드대로 승점을 받아요. 점령과 승점은 달라요.', en: 'At round end you score VP by the mission card. Control is not VP.' },
   goals: [

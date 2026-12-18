@@ -594,6 +594,13 @@ export function SimulatorApp() {
     // 친구와 대전: 다른 명령이 도는 중이거나 상대 기록을 아직 따라가는 중이면 이 기기의 새 명령은 받지 않는다 (기록 순서가 어긋나지 않게)
     const L = lockRef.current
     if (L && !fromNet && (runningRef.current || L.next)) return new Promise<Game>(() => {})
+    // 튜토리얼: 주사위 없이 정해 둔 결과 (Lesson.intercept)
+    const caught = lesson?.intercept?.(g0, cmd)
+    if (caught && 'game' in caught) return Promise.resolve({ ...caught.game, actSeq: (caught.game.actSeq ?? 0) + 1 })
+    if (caught) {
+      showNotice({ lines: [t(caught.refuse.ko, caught.refuse.en)] })
+      return Promise.resolve(g0)
+    }
     return run((h) => applyCommand(h, g0, cmd))
   }
   // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)

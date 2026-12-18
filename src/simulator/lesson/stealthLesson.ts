@@ -122,7 +122,7 @@ function coach(g: Game, ui: LessonUi): CoachLine {
 export const STEALTH_LESSON: Lesson = {
   id: 'stealth',
   no: 0,
-  part: 4,
+  part: 5,
   phaseNotes: true,
   title: { ko: '은신과 잠복', en: 'Hidden and Burrowed' },
   summary: {

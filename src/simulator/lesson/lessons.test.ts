@@ -163,3 +163,57 @@ describe('1장 선공권: 같은 판 두 번', () => {
     expect(l.over!(g)).toBe(true)
   })
 })
+
+describe('감 잡기 장: 같은 판 두 번', () => {
+  const L = (id: string) => LESSONS.find((x) => x.id === id)!
+  const uid = (g: Game, side: 'A' | 'B', id: string) => g.units.find((u) => u.side === side && u.card.id === id)!.uid
+  const shoot = (l: ReturnType<typeof L>, g: Game, me: string, foe: string) => {
+    const r = l.intercept!(g, { t: 'attack', side: 'A', unit: uid(g, 'A', me), target: uid(g, 'B', foe), weapon: 'x', kind: 'ranged' })
+    if (!r || !('game' in r)) throw new Error(`refused ${me}>${foe}`)
+    return r.game
+  }
+  const pass = (g: Game): Game => (g.turn === 'B' && !g.passed.includes('B') ? { ...g, passed: [...g.passed, 'B'], turn: 'A' } : g)
+  test('누구를 쏠까: 1회차 엇갈린 짝만 받고, 2회차 상성 짝으로 저글링 전멸', async () => {
+    const { alive } = await import('../../engine')
+    const l = L('feelSurge')
+    let g = l.build!(newGame(l.config, l.units))
+    expect('refuse' in l.intercept!(g, { t: 'attack', side: 'A', unit: uid(g, 'A', 'Marine'), target: uid(g, 'B', 'Zergling'), weapon: 'x', kind: 'ranged' })!).toBe(true)
+    g = pass(shoot(l, g, 'Marine', 'Roach'))
+    g = shoot(l, g, 'Marauder', 'Zergling')
+    expect(l.auto!(g)!.button.ko).toBe('다시 해볼까요?')
+    g = l.auto!(g)!.next(g)
+    g = pass(shoot(l, g, 'Marine', 'Zergling'))
+    g = shoot(l, g, 'Marauder', 'Roach')
+    expect(alive(g.units.find((u) => u.card.id === 'Zergling')!)).toBe(false)
+    g = l.auto!(g)!.next(g)
+    expect(l.over!(g)).toBe(true)
+  })
+  test('무엇으로 이기나: 1회차 1:1, 2회차 4:0', () => {
+    const l = L('feelScore')
+    let g = l.build!(newGame(l.config, l.units))
+    g = shoot(l, g, 'Marine', 'Roach')
+    g = l.auto!(g)!.next(g)
+    expect(g.vp).toEqual({ A: 1, B: 1 })
+    g = l.auto!(g)!.next(g)
+    g = shoot(l, g, 'Marine', 'Zergling')
+    g = l.auto!(g)!.next(g)
+    expect(g.vp).toEqual({ A: 4, B: 0 })
+    g = l.auto!(g)!.next(g)
+    expect(l.over!(g)).toBe(true)
+  })
+  test('끼어들기: 돌격 필요 거리가 6″보다 길고 8″ 안이다 (주사위 4로 속도 4면 닿고 2면 못 닿는다)', async () => {
+    const { chargeNeed } = await import('../../engine')
+    const l = L('feelReact')
+    let g = l.build!(newGame(l.config, l.units))
+    const lings = g.units.find((u) => u.card.id === 'Zergling')!
+    const need = chargeNeed(g, lings, g.units.find((u) => u.card.id === 'Marine')!)
+    expect(need).toBeGreaterThan(6)
+    expect(need).toBeLessThanOrEqual(8)
+    g = l.auto!(g)!.next(g)
+    expect(g.units.find((u) => u.card.id === 'Marine')!.models.length).toBe(4)
+    g = l.auto!(g)!.next(g)
+    g = l.auto!(g)!.next(g)
+    g = l.auto!(g)!.next(g)
+    expect(l.over!(g)).toBe(true)
+  })
+})

@@ -96,7 +96,7 @@ function coach(g: Game, ui: LessonUi): CoachLine {
 export const ABILITY_LESSON: Lesson = {
   id: 'abilities',
   no: 0,
-  part: 4,
+  part: 5,
   phaseNotes: true,
   title: { ko: '능력과 반응', en: 'Abilities and reactions' },
   summary: {
