@@ -4,7 +4,7 @@
 import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
-import { addLog, currentSupply, getUnit, updateUnit } from './game'
+import { addLog, currentSupply, getUnit, indicatorDeploy, updateUnit } from './game'
 import { alive, chargePlacement, hasTag, isEngaged, isFlying, unitDist, engagedWith } from './geometry'
 import { applyDirectDamage, resolveHits } from './attack'
 import { coverage } from './template'
@@ -180,10 +180,10 @@ export function resolveShuttles(game: Game): Game {
   for (const t of (game.tokens ?? []).filter((x) => x.kind === 'shuttle' && x.owner)) {
     const u = g.units.find((x) => x.uid === t.owner)
     if (!u || u.onField || !alive(u)) continue
-    const at = spotNear(g, t, () => true, 4)
-    if (!at) continue
-    const lead = { ...u.models[0], x: at.x, y: at.y }
-    g = updateUnit(g, u.uid, { models: [lead, ...u.models.slice(1)], onField: true })
+    // 표지와 베이스 접촉, 겹치지 않게 (막히면 전개하지 못한다)
+    const models = indicatorDeploy(g, u, t)
+    if (!models) continue
+    g = updateUnit(g, u.uid, { models, onField: true })
     g = addLog(g, u.side, `셔틀: ${u.card.name.ko} 전개`, `Shuttle: ${u.card.name.en} deploys`)
   }
   return g

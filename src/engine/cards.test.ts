@@ -5,6 +5,10 @@ import { engineeringBay } from '../data/terran/tactical/engineeringBay'
 import { barracksProxy } from '../data/terran/tactical/barracksProxy'
 import { novaCovertOps } from '../data/terran/tactical/novaCovertOps'
 import { MISSION_CARDS } from '../data/scenario'
+import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
+import { DROP_R, indicatorDeploy, updateUnit } from './game'
+import { withStatus } from './abilities'
+import { baseDist } from './geometry'
 import { activeOptions, afterDeploy, applyActive, checkDeploy, deployRoutes, effectiveWeapon, formation, getUnit, newGame, placeUnit, type Game, type GameConfig } from '.'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
@@ -66,5 +70,45 @@ describe('전술 카드 능력', () => {
     expect(checkDeploy(g, u, near, flank).ok).toBe(false)
     const g2 = afterDeploy(placeUnit(g, u.uid, models), u.uid, flank!)
     expect(g2.cards!.A.some((c) => c.card.id === 'Barracks (Proxy)' && !c.ready)).toBe(true)
+  })
+})
+
+describe('진영 표시 마커는 모형과 겹치지 않는다', () => {
+  it('표지 옆 전개: 대표 모형은 표지에 닿되 표지 위에 올라서지 않는다', () => {
+    const g = game()
+    const u = g.units.find((x) => x.side === 'A' && !x.onField)!
+    const p = { x: 6, y: 18 }
+    const models = indicatorDeploy(g, u, p)!
+    expect(models).toBeTruthy()
+    const d = baseDist(models[0], u.base, { x: p.x, y: p.y, rot: 0 }, { a: DROP_R, b: DROP_R })
+    expect(d).toBeGreaterThanOrEqual(0)
+    expect(d).toBeLessThanOrEqual(0.15)
+    // 표지 위에 올린 자리는 거부
+    const on = formation(u, p.x, p.y, g.config.board)
+    expect(checkDeploy(g, u, on, { kind: 'drop', x: p.x, y: p.y }).ok).toBe(false)
+  })
+
+  it('표지가 모형으로 막히면 그 옆에 전개하지 못한다', () => {
+    const g = game()
+    const u = g.units.find((x) => x.side === 'A' && !x.onField)!
+    // 적 질럿 바로 옆 표지: 대표 모형을 교전 범위 밖에 둘 수 없다
+    const z = getUnit(g, 'B-Zealot').models[0]
+    expect(indicatorDeploy(g, u, { x: z.x, y: z.y + 1.2 })).toBeNull()
+  })
+})
+
+describe('스캐너 탐색 표지', () => {
+  it('은신한 적 모형 위가 아니라 옆 빈자리에 놓는다', () => {
+    let g = newGame(config, [{ side: 'A', card: marine, models: 5 }, { side: 'B', card: zealot, models: 2 }], { A: [orbitalCommand] })
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 12, 20, g.config.board))
+    g = placeUnit(g, 'B-Zealot', formation(getUnit(g, 'B-Zealot'), 12, 8, g.config.board))
+    g = { ...g, phase: 'movement', turn: 'A' }
+    const z = getUnit(g, 'B-Zealot')
+    g = updateUnit(g, z.uid, { statuses: withStatus(z, 'HIDDEN', true) })
+    const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Scanner Sweep')!
+    expect(o).toBeTruthy()
+    g = applyActive(g, o)
+    const t = g.tokens!.find((k) => k.kind === 'scan')!
+    for (const u of g.units.filter((x) => x.onField)) for (const m of u.models) expect(baseDist(m, u.base, { x: t.x, y: t.y, rot: 0 }, { a: 0.5, b: 0.5 })).toBeGreaterThanOrEqual(0)
   })
 })

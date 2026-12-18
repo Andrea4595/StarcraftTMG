@@ -1,6 +1,6 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, facingOf, checkModelSpot, checkPlacement, entryDepth, inZone, hasTag, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, facingOf, formation, checkModelSpot, checkPlacement, entryDepth, inZone, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
@@ -308,6 +308,36 @@ export function dropChoices(game: Game, side: Side): { x: number; y: number; uni
     .filter((d) => d.units.length)
 }
 
+/**
+ * 표지와 베이스 접촉하게 전개할 모형 자리 (AI·자동 처리). 대표 모형은 표지에 닿고 겹치지 않으며,
+ * 나머지는 대형 안, 적 교전 범위 밖 (FAQ: 표지가 막혀 놓을 수 없으면 전개하지 못한다). 없으면 null
+ */
+export function indicatorDeploy(game: Game, unit: Unit, p: { x: number; y: number }): Model[] | null {
+  const mk = { x: p.x, y: p.y, rot: 0 } as Model
+  const drop = { a: DROP_R, b: DROP_R }
+  const route: DeployRoute = { kind: 'drop', x: p.x, y: p.y }
+  const cx = game.config.board.w / 2
+  const cy = game.config.board.h / 2
+  const toward = Math.atan2(cy - p.y, cx - p.x)
+  const reach = Math.max(unit.base.a, unit.base.b) * 2 + DROP_R + 0.2
+  for (let k = 0; k < 24; k++) {
+    // 판 가운데 쪽부터 번갈아 돌아 본다
+    const a = toward + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12)
+    let lead: Model | null = null
+    for (let s = DROP_R; s <= reach; s += 0.05) {
+      const m = { id: unit.models[0].id, x: p.x + Math.cos(a) * s, y: p.y + Math.sin(a) * s, rot: facingOf(unit.side) }
+      if (baseDist(m, unit.base, mk, drop) >= 0.01) {
+        lead = m
+        break
+      }
+    }
+    if (!lead) continue
+    const models = formation(unit, lead.x, lead.y, game.config.board)
+    if (checkDeploy(game, unit, models, route).ok) return models
+  }
+  return null
+}
+
 /** 표지를 치운다 (전개했거나 전개하지 않기로 했다) */
 export function clearDropPoint(game: Game, p: { x: number; y: number }): Game {
   return { ...game, tokens: (game.tokens ?? []).filter((t) => !(t.kind === 'dropPoint' && Math.abs(t.x - p.x) < 1e-6 && Math.abs(t.y - p.y) < 1e-6)) }
@@ -326,6 +356,8 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
     // 드롭십·대군주·차원 분광기: 라운드 종료 시 표지와 베이스 접촉
     const d = baseDist(lead, unit.base, { x: route.x, y: route.y, rot: 0 } as Model, { a: DROP_R, b: DROP_R })
     if (d > 0.15) return { ok: false, ko: '대표 모형 베이스가 표지에 닿게 놓아요.', en: 'The leading model must touch the indicator.' }
+    // 베이스 접촉은 닿는 것이지 표지 위에 올라서는 것이 아니다
+    if (d < -0.05) return { ok: false, ko: '표지 위가 아니라 옆에 닿게 놓아요.', en: 'Set the leading model beside the indicator, not on it.' }
     return { ok: true }
   }
   if (route.kind === 'ambush') {

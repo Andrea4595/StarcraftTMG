@@ -3,7 +3,7 @@
  * '활성 유닛'은 지금 활성화 중인 유닛이다. 진영 카드의 지속 능력은 카드 상태와 관계없이 늘 적용한다.
  */
 import type { Keyword } from '../types'
-import { addLog, availableSupply, currentSupply, getUnit, other, returnToReserves, updateUnit } from './game'
+import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, isFlying, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
 import { addToken, distFrom, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
@@ -106,7 +106,10 @@ function scanner(): ActiveHandler {
     const hidden = g.units.filter((e) => e.side !== u.side && e.onField && alive(e) && hasStatus(e, 'HIDDEN'))
     if (!hidden.length) return []
     const e = hidden.sort((p, q) => q.models.length - p.models.length)[0]
-    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 옆에 표지: 6″ 안의 적은 은신을 잃음`, en: `Indicator by ${e.card.name.en}: enemies within 6″ lose HIDDEN` }, weight: 1.2, apply: (g0: Game) => addToken(g0, { kind: 'scan', side: u.side, x: e.models[0].x, y: e.models[0].y }) }]
+    // 표지는 모형 베이스와 겹치지 않게, 그 유닛 옆 빈자리에 (6″ 안)
+    const p = spotNear(g, e.models[0], (q) => tokenDist(e, q) <= 6 + 1e-6, 6)
+    if (!p) return []
+    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 옆에 표지: 6″ 안의 적은 은신을 잃음`, en: `Indicator by ${e.card.name.en}: enemies within 6″ lose HIDDEN` }, weight: 1.2, apply: (g0: Game) => addToken(g0, { kind: 'scan', side: u.side, x: p.x, y: p.y }) }]
   }
 }
 /** 탐지 표지 6″ 안이면 은신을 잃는다 */
@@ -278,7 +281,10 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Mass Recall': (g, u) => {
     const hurt = friends(g, u).filter((f) => hasTag(f, 'Protoss') && isEngaged(g, f) && f.damage > 0)
     if (!hurt.length) return []
-    const c = hurt[0].models[0]
+    // 표지는 모형과 겹치지 않게 그 유닛 옆 빈자리에
+    const spot = spotNear(g, hurt[0].models[0], (q) => tokenDist(hurt[0], q) <= 1, 3)
+    if (!spot) return []
+    const c = { ...hurt[0].models[0], x: spot.x, y: spot.y }
     return [{ summary: { ko: `${hurt[0].card.name.ko} 옆 표지 6″ 안 아군 프로토스를 예비 병력으로`, en: 'Friendly Protoss within 6″ of the indicator return to Reserves' }, weight: 0.2, apply: (g0: Game) => friends(g0, u).filter((f) => hasTag(f, 'Protoss') && distFrom(f, { ...f, models: [{ ...c, id: -1 }] } as Unit) <= 6).reduce((x, f) => returnToReserves(x, f.uid), g0) }]
   },
   'Pylon Warp-In': structureCard('Pylon', '수정탑', 'a Pylon'),
@@ -394,10 +400,9 @@ export function resolveDropPoints(g: Game): Game {
   for (const t of (g.tokens ?? []).filter((k) => k.kind === 'dropPoint')) {
     const cands = x.units.filter((u) => u.side === t.side && !u.onField && alive(u) && u.models.length && ground(u)).sort((p, q) => currentSupply(q) - currentSupply(p))
     for (const u of cands) {
-      const lead = spotNear(x, t, () => true, 3)
-      if (!lead) break
-      const models = u.models.map((m, i) => ({ ...m, x: lead.x + (i % 4) * (u.r * 2 + 0.2) - ((Math.min(u.models.length, 4) - 1) * (u.r * 2 + 0.2)) / 2, y: lead.y + Math.floor(i / 4) * (u.r * 2 + 0.2) * (t.side === 'A' ? 1 : -1) }))
-      if (models.some((m) => m.x < u.r || m.y < u.r || m.x > x.config.board.w - u.r || m.y > x.config.board.h - u.r)) continue
+      // 대표 모형이 표지와 베이스 접촉, 나머지는 대형 안·교전 범위 밖 (FAQ). 막히면 전개하지 못한다
+      const models = indicatorDeploy(x, u, t)
+      if (!models) continue
       x = addLog(updateUnit(x, u.uid, { models, onField: true }), t.side, `${u.card.name.ko}가 표지 옆에 전개`, `${u.card.name.en} deploys at the indicator`)
       break
     }
