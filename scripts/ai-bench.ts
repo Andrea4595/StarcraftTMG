@@ -23,6 +23,7 @@ import { runBattle, swapSides, type Matchup } from '../src/autobattle/runner'
 import { invariantChecker } from '../src/autobattle/invariants'
 import { emptyGuards, guardChecker, type GuardTally } from '../src/autobattle/guards'
 import { DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
+import { chargeOdds, getUnit } from '../src/engine'
 
 const arg = (k: string, d = '') => {
   const i = process.argv.indexOf(`--${k}`)
@@ -48,6 +49,12 @@ interface GameRow {
   cardTotal: number
   cardUnused: number
   violations: number
+  /** 돌격 선언·성공, AI가 본 성공 확률 합 (보정: 합 ÷ 선언 수 ≈ 실제 성공률이어야 한다) */
+  charges: number
+  chargeOk: number
+  chargePSum: number
+  /** 근접·충격으로 없앤 모형 */
+  meleeKills: number
   guards: GuardTally
   ms: number
 }
@@ -91,11 +98,22 @@ if (process.argv.includes('--worker')) {
       const guards = emptyGuards()
       const gc = guardChecker(guards)
       let violations = 0
+      let charges = 0
+      let chargeOk = 0
+      let chargePSum = 0
       const t0 = Date.now()
       const t = await runBattle({ ...mm, aiParams: { [cs]: job.cand, [os]: job.base } }, seed * 2 + (swap ? 1 : 0), `b${seed}${swap ? 'x' : ''}`, {
         onGame: (g) => {
           violations += inv(g).length
           gc(g)
+        },
+        onDecision: (g, _side, plan) => {
+          if (plan.kind !== 'charge') return
+          charges++
+          chargePSum += chargeOdds(g, getUnit(g, plan.unit), getUnit(g, plan.target)).p
+        },
+        log: (l) => {
+          if (/ charges /.test(l) && !/fails to charge/.test(l) && /^R\d+ /.test(l)) chargeOk++
         },
       })
       const cards = t.cardRounds ?? []
@@ -111,6 +129,10 @@ if (process.argv.includes('--worker')) {
         cardTotal: cards.reduce((n, c) => n + c.total, 0),
         cardUnused: cards.reduce((n, c) => n + c.unused, 0),
         violations,
+        charges,
+        chargeOk,
+        chargePSum,
+        meleeKills: t.attacks.reduce((n, a) => n + (a.kind !== 'ranged' ? a.removed : 0), 0),
         guards,
         ms: Date.now() - t0,
       }
@@ -195,6 +217,10 @@ const summary = {
     roundsPerGame: r2(sum((r) => r.rounds) / rows.length),
     unfinished: rows.filter((r) => !r.finished).length,
     violations: sum((r) => r.violations),
+    chargesPerGame: r2(sum((r) => r.charges ?? 0) / rows.length),
+    chargeSuccess: r2(sum((r) => r.chargeOk ?? 0) / Math.max(1, sum((r) => r.charges ?? 0))),
+    chargePredicted: r2(sum((r) => r.chargePSum ?? 0) / Math.max(1, sum((r) => r.charges ?? 0))),
+    meleeKillsPerGame: r2(sum((r) => r.meleeKills ?? 0) / rows.length),
     supportNearWard: guard('supportNearWard'),
     partnerNear: guard('partnerNear'),
   },

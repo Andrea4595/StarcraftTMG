@@ -13,7 +13,6 @@ import { CONTROL_RANGE, MARKER_BASE } from './game'
 import {
   alive,
   baseDist,
-  chargeNeed,
   checkPlacement,
   clampMove,
   engagedWith,
@@ -36,7 +35,7 @@ import { cardPressure } from './reactions'
 import { aiParam } from './aiParams'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
-import { armedModels, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { armedModels, chargeOdds, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
@@ -147,10 +146,8 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
     if (melee && !prefersRanged(target) && !isEngaged(game, target))
       for (const mine of game.units.filter((u) => u.side === attacker.side && u.onField && alive(u))) {
         if (chargeProblem(game, target, mine)) continue
-        const sp = speedOf(target, game)
-        const need = chargeNeed(game, target, mine, sp + 6)
-        if (!Number.isFinite(need)) continue
-        const p = pAtLeast(Math.ceil(need - sp - 1e-6))
+        // 실제 굴림과 같은 계산 (가장 짧게 닿는 모형, 우회로, 도약·2D6)
+        const p = chargeOdds(game, target, mine).p
         if (p <= 0) continue
         const pinned = prefersRanged(mine) ? 1.5 : 1
         charge = Math.max(charge, p * damageValue(mine, expectedMeleeIfEngaged(target, mine, melee, game)) * pinned)
@@ -801,10 +798,8 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (melee && !siege && !burrowed)
         for (const e of enemies) {
           if (chargeProblem(game, unit, e)) continue
-          const need = chargeNeed(game, unit, e, speedOf(unit, game) + 6)
-          const p1 = pAtLeast(Math.ceil(need - speedOf(unit, game) - 1e-6))
-          // 돌진·대사촉진: 2D6 중 높은 값
-          const p = hasFlag(unit, 'Charge') || hasFlag(unit, 'Metabolic Boost') ? 1 - (1 - p1) ** 2 : p1
+          // 닿을 확률: 실제 굴림과 같은 계산 (가장 짧게 닿는 모형이 대표, 우회로 길이, 도약 +2, 돌진·대사촉진 2D6 중 높은 값)
+          const p = chargeOdds(game, unit, e).p
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
           const dmg = expectedMeleeIfEngaged(unit, e, melee, game)
           // 동료가 필요한 유닛은 동료 곁의 적에게만 돌격한다 (혼자 뛰어들면 능력을 못 쓴다)

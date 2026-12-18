@@ -22,21 +22,25 @@
     "charge": 1
   },
   "wins": 60,
-  "losses": 55,
-  "draws": 5,
-  "margin": -0.54,
-  "marginCI": 1.39,
-  "marginSd": 5.48,
+  "losses": 56,
+  "draws": 4,
+  "margin": -0.01,
+  "marginCI": 1.35,
+  "marginSd": 5.33,
   "metrics": {
-    "killsPerGame": 18.94,
-    "holdsPerGame": 4.33,
-    "abilitiesPerGame": 18.29,
+    "killsPerGame": 18.98,
+    "holdsPerGame": 4.34,
+    "abilitiesPerGame": 18.3,
     "cardWaste": 0.3,
-    "roundsPerGame": 4.47,
+    "roundsPerGame": 4.51,
     "unfinished": 0,
     "violations": 0,
-    "supportNearWard": 0.91,
-    "partnerNear": 0.98
+    "chargesPerGame": 3.87,
+    "chargeSuccess": 0.91,
+    "chargePredicted": 0.91,
+    "meleeKillsPerGame": 6.23,
+    "supportNearWard": 0.89,
+    "partnerNear": 0.97
   },
-  "sec": 598
+  "sec": 583
 }
