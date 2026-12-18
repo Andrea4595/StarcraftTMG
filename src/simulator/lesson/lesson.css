@@ -194,3 +194,24 @@
   margin: -4px 0 0;
   background: linear-gradient(rgba(45, 212, 191, 0.12), rgba(45, 212, 191, 0.12)), var(--bg);
 }
+
+/* 장 고르기: 갈래 제목 */
+.sim-lesson-part {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2dd4bf;
+}
+.sim-lesson-part:first-child {
+  margin-top: 0;
+}
+.sim-lesson-phase-next {
+  margin: 0 0 4px;
+  font-size: 16px;
+  color: var(--text-h);
+}
+@media (prefers-color-scheme: light) {
+  .sim-lesson-part {
+    color: #0f766e;
+  }
+}

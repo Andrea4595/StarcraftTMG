@@ -19,18 +19,53 @@ describe('튜토리얼 장', () => {
   })
 })
 
-describe('2장 주사위와 피해', () => {
-  test('불곰은 저글링과 교전 중, 해병은 아니고 위쪽 저글링을 쏠 수 있다', async () => {
-    const { DICE_LESSON } = await import('./diceLesson')
-    const { isEngaged, rangedTargetProblem, weaponsFor } = await import('../../engine')
-    const g = DICE_LESSON.build!(newGame(DICE_LESSON.config, DICE_LESSON.units))
-    const [marine, marauder, lings, lings2] = g.units
-    expect(isEngaged(g, marauder)).toBe(true)
-    expect(isEngaged(g, lings2)).toBe(true)
-    expect(isEngaged(g, marine)).toBe(false)
-    expect(isEngaged(g, lings)).toBe(false)
+describe('개념 장 판 배치', () => {
+  const built = (id: string) => {
+    const l = LESSONS.find((x) => x.id === id)!
+    return l.build!(newGame(l.config, l.units, l.cards?.()))
+  }
+  test('모형끼리 겹치지 않는다', async () => {
+    const { baseDist } = await import('../../engine')
+    for (const l of LESSONS) {
+      if (!l.build) continue
+      const g = l.build(newGame(l.config, l.units, l.cards?.()))
+      const ms = g.units.filter((u) => u.onField).flatMap((u) => u.models.map((m) => ({ m, b: u.base })))
+      for (let i = 0; i < ms.length; i++) for (let k = i + 1; k < ms.length; k++) expect(baseDist(ms[i].m, ms[i].b, ms[k].m, ms[k].b), l.id).toBeGreaterThan(-0.01)
+    }
+  })
+  test('사격: 저글링은 사거리 안, 바퀴는 밖', async () => {
+    const { rangedTargetProblem, weaponsFor } = await import('../../engine')
+    const g = built('shoot')
+    const [marine, lings, roach] = g.units
     const rifle = weaponsFor(marine, 'Assault')[0]
     expect(rangedTargetProblem(g, marine, lings, rifle)).toBeFalsy()
+    expect(rangedTargetProblem(g, marine, roach, rifle)).toBeTruthy()
+  })
+  test('돌격: 저글링은 해병에게 돌격할 수 있고 아직 교전 중이 아니다', async () => {
+    const { chargeProblem, isEngaged } = await import('../../engine')
+    const g = built('charge')
+    const [lings, marine] = g.units
+    expect(isEngaged(g, lings)).toBe(false)
+    expect(chargeProblem(g, lings, marine)).toBeFalsy()
+  })
+  test('근접 전투·회피: 해병과 저글링이 교전 중', async () => {
+    const { isEngaged } = await import('../../engine')
+    for (const id of ['melee', 'evade']) {
+      const g = built(id)
+      expect(isEngaged(g, g.units[0]), id).toBe(true)
+    }
+  })
+  test('상성: 해병은 붙어 있지 않은 저글링을 쏠 수 있다', async () => {
+    const { isEngaged, rangedTargetProblem, weaponsFor } = await import('../../engine')
+    const g = built('surge')
+    const [marine, lings] = g.units
+    expect(isEngaged(g, marine)).toBe(false)
+    expect(rangedTargetProblem(g, marine, lings, weaponsFor(marine, 'Assault')[0])).toBeFalsy()
+  })
+  test('승점: 저글링 인구수 1 → 0을 파괴한 인구수로 센다', async () => {
+    const { destroyedSupply } = await import('../../engine')
+    const g = built('vp')
+    expect(destroyedSupply(g, 'A').reduce((n, d) => n + d.from - d.to, 0)).toBe(1)
   })
 })
 

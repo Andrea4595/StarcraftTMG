@@ -25,9 +25,9 @@ function build(g0: Game): Game {
   const units = g0.units.map((u) => ({ ...u, models: u.models.map((m) => ({ ...m })), onField: true }))
   const put = (u: Unit, spots: [number, number][]) => u.models.forEach((m, i) => Object.assign(m, { x: spots[i][0], y: spots[i][1] }))
   const [marine, marauder, lings] = units
-  put(marine, [[6, 10.2], [7.2, 10.2], [8.4, 10.2], [6.6, 9], [7.8, 9], [9, 9]])
-  put(marauder, [[12, 10], [13.8, 10]])
-  put(lings, [[10, 1.6], [11.2, 1.6], [12.4, 1.6], [13.6, 1.6], [10.6, 2.8], [11.8, 2.8], [13, 2.8], [14.2, 2.8]])
+  put(marine, [[6, 10.3], [7.3, 10.3], [8.6, 10.3], [6.65, 9], [7.95, 9], [9.25, 9]])
+  put(marauder, [[12, 10], [14.1, 10]])
+  put(lings, [[10, 1.6], [11.3, 1.6], [12.6, 1.6], [13.9, 1.6], [10.65, 2.9], [11.95, 2.9], [13.25, 2.9], [14.55, 2.9]])
   return { ...g0, units, phase: 'movement', round: 2, turn: ME, firstPlayer: ME, passed: [], roundAsked: 2 }
 }
 
@@ -70,7 +70,8 @@ function coach(g: Game, ui: LessonUi): CoachLine {
     if (ui.mode === 'move') return { stage: 0, ko: '전투 자극제로 속도가 3 늘었어요 (빨간 2는 모형이 죽지 않는 피해예요).', en: 'Stimpack gave +3 Speed (the red 2 is damage that kills no model).', do: { ko: '해병을 앞으로 옮기세요.', en: 'Move the Marines forward.' }, ref: '8.5.3' }
     if (sel && isMarine(sel)) return { stage: 0, ko: '능력을 써도 행동은 따로 하나 해요.', en: 'Using an ability still leaves your action.', do: { ko: "'이동'을 누르세요.", en: 'Press Move.' }, ref: '2.7.1' }
     if (!eligibleUnits(g, ME).length) return { stage: 0, ko: '', en: '', do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' }, ref: '8.4.2' }
-    return { stage: 0, ko: '불곰의 충격탄은 반응형이라 나중에 알맞은 순간에 물어봐요.', en: "The Marauders' Concussive Shells is a Reaction; you'll be asked at the right moment.", do: { ko: '불곰을 움직이거나 위치 사수하세요.', en: 'Move or Hold the Marauders.' }, ref: '2.7.3' }
+    if (sel) return { stage: 0, ko: '불곰은 제자리에서 저글링을 기다려요.', en: 'The Marauders wait for the Zerglings.', do: { ko: "'위치 사수'를 누르세요.", en: 'Press Hold.' }, ref: '8.5.6' }
+    return { stage: 0, ko: '불곰의 충격탄은 반응형이라 나중에 알맞은 순간에 물어봐요.', en: "The Marauders' Concussive Shells is a Reaction; you'll be asked at the right moment.", do: { ko: '불곰을 고르세요.', en: 'Pick the Marauders.' }, ref: '2.7.3' }
   }
   if (g.phase === 'assault') {
     if (!myTurn) return { stage: 1, ko: '상대 차례예요. 저글링이 돌격하면 반응형 능력을 쓸지 물어봐요.', en: "Opponent's turn. If the Zerglings charge, you'll be asked about your Reaction.", ref: '2.7.3' }
@@ -80,13 +81,23 @@ function coach(g: Game, ui: LessonUi): CoachLine {
     if (!eligibleUnits(g, ME).length) return { stage: 2, ko: '', en: '', do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' }, ref: '8.6.2' }
     return { stage: 2, ko: '', en: '', do: { ko: '유닛을 골라 저글링을 쏘세요.', en: 'Pick a unit and shoot the Zerglings.' }, ref: '8.7.3' }
   }
-  if (g.phase === 'combat') return { stage: 3, ko: '붙어 있는 유닛끼리 근접 공격해요. 전투 자극제 효과는 근접 무기에도 붙어요.', en: 'Engaged units fight. Stimpack also boosts melee weapons.', ref: '8.8' }
+  if (g.phase === 'combat') {
+    const T = { stage: 3, ko: '붙어 있는 유닛끼리 근접 공격해요.', en: 'Engaged units fight.', ref: '8.8' }
+    if (!myTurn) return { ...T, ko: '상대 차례예요. 붙어 있는 저글링이 근접 공격해요.', en: "Opponent's turn. The engaged Zerglings fight." }
+    if (!eligibleUnits(g, ME).length) return { ...T, do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' } }
+    if (ui.mode === 'pilein') return { ...T, do: { ko: '건너뛰거나 모형을 붙이세요.', en: 'Skip, or move models in.' }, ref: '8.8.1' }
+    if (ui.mode === 'melee') return { ...T, do: { ko: '저글링을 누르세요.', en: 'Tap the Zerglings.' }, ref: '8.8.1' }
+    if (sel) return { ...T, do: { ko: '근접 공격을 고르세요.', en: 'Pick the melee attack.' }, ref: '8.8.1' }
+    return { ...T, do: { ko: '붙어 있는 유닛을 고르세요.', en: 'Pick an engaged unit.' } }
+  }
   return { stage: 3, ko: '', en: '' }
 }
 
 export const ABILITY_LESSON: Lesson = {
   id: 'abilities',
-  no: 4,
+  no: 0,
+  part: 4,
+  phaseNotes: true,
   title: { ko: '능력과 반응', en: 'Abilities and reactions' },
   summary: {
     ko: '전투 자극제(발동형)와 충격탄(반응형)을 직접 써 봐요. 능력 비용은 전술 카드를 소모해서 내요.',

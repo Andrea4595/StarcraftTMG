@@ -10,13 +10,29 @@ import { alive, eligibleUnits, type AttackRoll, isEngaged, rangedTargetProblem, 
 import { RACE_DATA } from '../races'
 import type { TacticalCard, UnitCard } from '../../types'
 
-export type LessonId = 'basics' | 'dice' | 'control' | 'abilities' | 'stealth'
+export type LessonId =
+  | 'turns'
+  | 'deploy'
+  | 'move'
+  | 'shoot'
+  | 'dice'
+  | 'charge'
+  | 'melee'
+  | 'evade'
+  | 'surge'
+  | 'basics'
+  | 'control'
+  | 'vp'
+  | 'abilities'
+  | 'stealth'
 export type DiceStep = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
 
 export interface Lesson {
   id: LessonId
-  /** 몇 장 */
+  /** 몇 장 (registry가 차례대로 매긴다) */
   no: number
+  /** 장 고르기 창에서 묶는 갈래: 1 기초, 2 공격과 주사위, 3 흐름과 점수, 4 심화 */
+  part: 1 | 2 | 3 | 4
   title: { ko: string; en: string }
   summary: { ko: string; en: string }
   /** 이 라운드까지 하고 끝낸다 */
@@ -45,6 +61,10 @@ export interface Lesson {
   aiPasses?: (g: Game) => boolean
   /** 장이 끝났나 (없으면 rounds 라운드가 끝날 때) */
   over?: (g: Game) => boolean
+  /** 주사위 창에서 '결과까지'를 숨긴다 (단계를 하나씩 보게) */
+  noSkip?: boolean
+  /** 단계가 바뀔 때마다 '○○ 단계 끝 → 다음 단계' 안내를 띄우고 기다린다 */
+  phaseNotes?: boolean
 }
 
 export const card = (race: string, id: string): UnitCard => {
@@ -62,14 +82,38 @@ export const terranVsZerg = (): GameConfig['players'] => {
   return { A: { name: '테란', race: race('terran') }, B: { name: '저그', race: race('zerg') } }
 }
 
-const basicsConfig = (): GameConfig => {
-  return {
-    board: { w: 24, h: 12 },
-    markers: [{ n: 5, x: 12, y: 6 }],
-    terrain: [],
-    mission: { id: frontlines.id, name: frontlines.name, side: frontlines.sides.skirmish },
-    players: terranVsZerg(),
-  }
+/** 저그(A, 나) 대 테란(B) */
+export const zergVsTerran = (): GameConfig['players'] => {
+  const race = (id: string) => RACE_DATA.find((r) => r.id === id)!.race
+  return { A: { name: '저그', race: race('zerg') }, B: { name: '테란', race: race('terran') } }
+}
+
+/** 작은 판 24″×12″, 지형 없음, 가운데 마커 5 하나, 최전선 (국지전) */
+export const smallConfig = (players: GameConfig['players'] = terranVsZerg(), marker: { x: number; y: number } = { x: 12, y: 6 }): GameConfig => ({
+  board: { w: 24, h: 12 },
+  markers: [{ n: 5, x: marker.x, y: marker.y }],
+  terrain: [],
+  mission: { id: frontlines.id, name: frontlines.name, side: frontlines.sides.skirmish },
+  players,
+})
+const basicsConfig = () => smallConfig()
+
+/**
+ * 이미 놓인 판으로 시작: 유닛 차례대로 모형 자리 (null이면 판 밖 예비 병력), 그리고 게임 상태 덧붙임.
+ * 라운드 시작 인구수도 지금 모형 수로 맞춘다.
+ */
+export function placed(g0: Game, spots: ([number, number][] | null)[], patch: Partial<Game>): Game {
+  const units = g0.units.map((u, i) => {
+    const s = spots[i]
+    const models = u.models.map((m, k) => (s && s[k] ? { ...m, x: s[k][0], y: s[k][1] } : { ...m }))
+    return { ...u, models, onField: !!s }
+  })
+  return { ...g0, units, turn: 'A', firstPlayer: 'A', passed: [], roundAsked: patch.round ?? g0.round, ...patch }
+}
+
+/** 줄지어 놓기: (x, y)에서 오른쪽으로 n개, 줄마다 cols개 */
+export function rows(x: number, y: number, n: number, gap = 1.3, cols = 4, dy = -1.3): [number, number][] {
+  return Array.from({ length: n }, (_, i) => [x + (i % cols) * gap + (Math.floor(i / cols) % 2) * (gap / 2), y + Math.floor(i / cols) * dy] as [number, number])
 }
 
 
@@ -245,11 +289,13 @@ export function blockBasics(g: Game, me: Side, sel: Unit | null, act: LessonActi
 
 export const BASICS_LESSON: Lesson = {
   id: 'basics',
-  no: 1,
-  title: { ko: '기본 동작', en: 'The basics' },
+  no: 0,
+  part: 3,
+  phaseNotes: true,
+  title: { ko: '한 라운드 흐름', en: 'One round' },
   summary: {
-    ko: '해병 대 저글링, 딱 한 라운드. 한 라운드가 어떤 순서로 흘러가는지 봐요.',
-    en: 'Marines against Zerglings, one round. See how a round flows.',
+    ko: '해병 대 저글링, 딱 한 라운드. 앞에서 배운 것들이 한 라운드에 어떤 순서로 이어지는지 봐요.',
+    en: 'Marines against Zerglings, one round. See how everything so far fits into a round.',
   },
   goals: [
     { ko: '양쪽이 유닛을 하나씩 번갈아 움직여요.', en: 'Players take turns, one unit at a time.' },

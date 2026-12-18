@@ -81,6 +81,7 @@ import {
   type AttackRoll,
   type ChargeRoll,
   type Game,
+  type Phase,
   type AiPlan,
   type Model,
   type PlaceKind,
@@ -139,7 +140,7 @@ import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
-import { LessonCoach, LessonEnd, LessonIntro, LessonPicker } from './lesson/LessonCoach'
+import { LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 
@@ -214,8 +215,20 @@ export function SimulatorApp() {
   const lessonOver = !!lesson && !!game && (game.round > lesson.rounds || game.phase === 'gameOver' || !!lesson.over?.(game))
   /** 장 시작 화면 ('이 장에서 배울 것')을 보는 중 */
   const [lessonIntro, setLessonIntro] = useState(false)
-  /** 튜토리얼 시작 전·끝난 뒤에는 상대가 움직이지 않는다 */
-  const lessonWait = lessonOver || (!!lesson && lessonIntro)
+  /** 튜토리얼: 단계가 바뀌면 '○○ 단계 끝 → 다음 단계' 안내 (Lesson.phaseNotes) */
+  const [phaseNote, setPhaseNote] = useState<{ from: Phase; to: Phase } | null>(null)
+  const prevPhase = useRef<Phase | null>(null)
+  useEffect(() => {
+    const p = prevPhase.current
+    const now = game?.phase ?? null
+    prevPhase.current = now
+    if (!lesson?.phaseNotes || lessonOver || !p || !now || p === now) return
+    if (p === 'rolloff' || p === 'setup' || now === 'vp' || now === 'gameOver') return
+    setPhaseNote({ from: p, to: now })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game?.phase])
+  /** 튜토리얼 시작 전·끝난 뒤·단계 안내 중에는 상대가 움직이지 않는다 */
+  const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote))
   /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
@@ -829,6 +842,8 @@ export function SimulatorApp() {
     setSetup((s) => ({ ...s, races: { A: 'terran', B: 'zerg' }, units: l.units, rosters: {}, ai: { A: false, B: true } }))
     setLesson(l)
     setLessonIntro(true)
+    setPhaseNote(null)
+    prevPhase.current = null
     lessonFought.current = false
     setDecisionRng(seeded(l.seed + 1))
     const g1 = newGame(l.config, l.units, l.cards?.())
@@ -2115,7 +2130,7 @@ export function SimulatorApp() {
         busy={gating || !!prompt}
         autoMs={autoDiceMs}
         onView={lesson ? setDiceStep : undefined}
-        noSkip={!!lesson && lesson.id === 'dice'}
+        noSkip={!!lesson?.noSkip}
         onDone={() => pending.done(pending.roll)}
       />
     )
@@ -2777,6 +2792,7 @@ export function SimulatorApp() {
         }
       />
       {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
+      {phaseNote && lesson && !lessonOver && <PhaseNote game={g} from={phaseNote.from} to={phaseNote.to} onClose={() => setPhaseNote(null)} />}
       {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
       {netWait && (
         <div className="sim-net-banner" role="status">

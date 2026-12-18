@@ -37,9 +37,9 @@ function build(g0: Game): Game {
   const put = (u: Unit, spots: [number, number][]) => u.models.forEach((m, i) => Object.assign(m, { x: spots[i][0], y: spots[i][1] }))
   const [marine, marauder, roach3, roach2] = units
   put(marine, [[3, 10.6], [4.3, 10.6], [5.6, 10.6], [3.6, 9.4], [4.9, 9.4], [6.2, 9.4]])
-  put(marauder, [[20, 10.6], [21.9, 10.6]])
+  put(marauder, [[20, 10.6], [22, 10.6]])
   put(roach3, [[5, 3.4], [7, 3.4], [6, 1.6]])
-  put(roach2, [[20.6, 2.6], [22.5, 2.6]])
+  put(roach2, [[20.6, 2.6], [22.6, 2.6]])
   return { ...g0, units, phase: 'movement', round: 2, turn: ME, firstPlayer: ME, passed: [], roundAsked: 2 }
 }
 
@@ -68,7 +68,10 @@ function coach(g: Game, ui: LessonUi): CoachLine {
       ref: '11:BURROWED',
     }
   }
-  if (g.phase === 'combat') return { stage: 3, ko: '교전 중인 유닛이 없어 전투 단계는 건너뛰어요.', en: 'Nobody is Engaged, so Combat is skipped.', ref: '8.8' }
+  if (g.phase === 'combat') {
+    const T = { stage: 3, ko: '붙어 있는(교전 중인) 유닛이 없어서 전투 단계는 둘 다 패스만 해요.', en: 'Nobody is Engaged, so both sides just pass in Combat.', ref: '8.8' }
+    return g.turn === ME && !g.passed.includes(ME) ? { ...T, do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' } } : T
+  }
   const myTurn = g.turn === ME && !g.passed.includes(ME)
   const sel = ui.selected
   if (g.phase === 'movement') {
@@ -109,15 +112,19 @@ function coach(g: Game, ui: LessonUi): CoachLine {
       return { stage: 2, ko: '불곰이 4″ 밖이라 은신한 바퀴를 못 노려요.', en: 'The Marauders are beyond 4″, so they cannot target the HIDDEN Roaches.', do: { ko: "'위치 사수'를 누르세요.", en: 'Press Hold.' }, ref: '11:HIDDEN' }
     if (sel && canShoot(g, sel)) return { stage: isMarauder(sel) ? 2 : 1, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
     if (!eligibleUnits(g, ME).length) return { stage: 2, ko: '', en: '', do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' }, ref: '8.6.2' }
-    return { stage: 1, ko: '해병은 마커 위 바퀴를, 불곰은 오른쪽 위 바퀴를 쏴요.', en: 'Marines shoot the marker Roaches, Marauders the top-right ones.', do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' }, ref: '8.7.3' }
+    const marineLeft = eligibleUnits(g, ME).some(isMarine)
+    return marineLeft ? { stage: 1, ko: '해병은 마커 위 바퀴를, 불곰은 오른쪽 위 바퀴를 쏴요.', en: 'Marines shoot the marker Roaches, Marauders the top-right ones.', do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' }, ref: '8.7.3' }
+      : { stage: 2, ko: '이제 불곰이 오른쪽 위 바퀴를 쏠 차례예요.', en: 'Now the Marauders shoot the top-right Roaches.', do: { ko: '불곰을 고르세요.', en: 'Pick the Marauders.' }, ref: '11:HIDDEN' }
   }
   return { stage: 3, ko: '', en: '' }
 }
 
 export const STEALTH_LESSON: Lesson = {
   id: 'stealth',
-  no: 5,
-  title: { ko: '은신·잠복·공중', en: 'Hidden, Burrowed, Flying' },
+  no: 0,
+  part: 4,
+  phaseNotes: true,
+  title: { ko: '은신과 잠복', en: 'Hidden and Burrowed' },
   summary: {
     ko: '잠복한 바퀴를 탐지로 드러내거나 4″ 안까지 다가가서 쏴 봐요. 잠복·공중 유닛이 마커를 점령하지 못하는 것도 봐요.',
     en: 'Reveal Burrowed Roaches with detection, or close within 4″ to shoot them. See why Burrowed and Flying units cannot hold markers.',
