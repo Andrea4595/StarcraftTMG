@@ -26,8 +26,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      // 시뮬레이터 멀티 플레이가 보이지 않게 익명 로그인한 사람은 로그인하지 않은 것으로 본다 (로스터 동기화·피드백 작성자 등)
       setUser(
-        firebaseUser
+        firebaseUser && !firebaseUser.isAnonymous
           ? {
               uid: firebaseUser.uid,
               displayName: firebaseUser.displayName,

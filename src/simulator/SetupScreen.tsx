@@ -58,11 +58,13 @@ export const BOARD_PRESETS: BoardPreset[] = [
 export interface SetupState {
   races: Record<Side, string>
   units: UnitSetup[]
+  /** 판 (전장 카드). RANDOM이면 게임을 시작할 때 정한다 */
   presetId: string
   /** 지형 배치 시드: 판마다 다른 지형 (게임을 시작할 때마다 새로 뽑는다) */
   terrainSeed: number
-  /** 지형 테마. 'random'(또는 없음)이면 시드로 고른다 */
+  /** 지형 테마. 'random'(또는 없음)이면 게임을 시작할 때 정한다 */
   terrainTheme?: TerrainThemeId | 'random'
+  /** 임무. RANDOM이면 게임을 시작할 때 정한다 */
   missionId: string
   scale: EngagementScale
   /** 자동(AI)이 맡는 쪽. 둘 다 켜면 AI 대 AI 관전 */
@@ -71,11 +73,47 @@ export interface SetupState {
   rosters?: Partial<Record<Side, ImportedRoster>>
 }
 
-const pickOne = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)]
 export const newTerrainSeed = () => Math.floor(Math.random() * 2 ** 31)
-/** 이번 판 지형 테마: 무작위면 지형 시드로 정한다 (지형 다시 놓기마다 바뀐다) */
+/** 시작 화면의 '무작위' 값: 판·임무·지형 테마를 게임을 시작할 때 정한다 */
+export const RANDOM = 'random'
+const isRandomTheme = (s: Pick<SetupState, 'terrainTheme'>) => !s.terrainTheme || s.terrainTheme === RANDOM
+/** 이번 판 지형 테마: 무작위면 지형 시드로 정한다 (시작 전 미리 보기 대신 resolveRandom이 정한 값을 쓴다) */
 export const themeFor = (s: Pick<SetupState, 'terrainTheme' | 'terrainSeed'>): TerrainThemeId =>
   s.terrainTheme && s.terrainTheme !== 'random' ? themeOf(s.terrainTheme).id : TERRAIN_THEMES[(s.terrainSeed >>> 3) % TERRAIN_THEMES.length].id
+
+type Named = { ko: string; en: string }
+/** 게임을 시작할 때 무작위로 정해진 것 (시작 직후 보여 준다) */
+export interface RandomPicks {
+  deployment?: Named
+  mission?: Named
+  theme?: Named
+}
+
+/**
+ * 무작위로 둔 판·임무·지형 테마를 지금 정한다. 돌려준 설정은 모두 정해진 값이라
+ * 판 기록(멀티 플레이·리플레이)에는 정해진 결과가 남는다.
+ */
+export function resolveRandom(s: SetupState, rand: () => number = Math.random): { setup: SetupState; picks: RandomPicks } {
+  const one = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)]
+  const picks: RandomPicks = {}
+  let out = s
+  if (s.presetId === RANDOM) {
+    const dep = one(deploymentPresets(s.scale))
+    out = { ...out, presetId: dep.id }
+    picks.deployment = dep.name
+  }
+  if (s.missionId === RANDOM) {
+    const m = one(MISSION_CARDS)
+    out = { ...out, missionId: m.id }
+    picks.mission = m.name
+  }
+  if (isRandomTheme(s)) {
+    const th = one(TERRAIN_THEMES)
+    out = { ...out, terrainTheme: th.id }
+    picks.theme = th.name
+  }
+  return { setup: out, picks }
+}
 
 /** 처음 열면 이 기기에 저장된 로스터를 최근 것부터 양쪽에 넣어 둔다 */
 export function defaultSetup(): SetupState {
@@ -83,9 +121,10 @@ export function defaultSetup(): SetupState {
   const base: SetupState = {
     races: { A: 'terran', B: 'zerg' },
     units: [],
-    presetId: `deploy:${pickOne(BATTLEFIELD_CARDS).id}`,
+    presetId: RANDOM,
     terrainSeed: newTerrainSeed(),
-    missionId: pickOne(MISSION_CARDS).id,
+    missionId: RANDOM,
+    terrainTheme: RANDOM,
     scale: 'skirmish',
     ai: { A: false, B: true },
     rosters: {},
@@ -106,7 +145,7 @@ function rosterScale(rosters: SetupState['rosters']): EngagementScale | null {
   return caps.length ? scaleForMineralCap(Math.max(...caps)) : null
 }
 
-function withRoster(v: SetupState, s: Side, r: ImportedRoster): SetupState {
+export function withRoster(v: SetupState, s: Side, r: ImportedRoster): SetupState {
   const rosters = { ...v.rosters, [s]: r }
   const scale = rosterScale(rosters) ?? v.scale
   return { ...v, races: { ...v.races, [s]: r.raceId }, units: [...v.units.filter((u) => u.side !== s), ...r.units], rosters, scale }
@@ -158,8 +197,21 @@ export function sideColorVars(races: Record<Side, string>): CSSProperties {
 }
 
 /** 판 미리 보기: 실제 지도와 같은 테마 색·지형 모양, 플레이어 색 영향권, 친화도 색 마커 */
-function BoardPreview({ value }: { value: SetupState }) {
-  const cfg = buildConfig(value, (id) => id)
+export function BoardPreview({ value }: { value: SetupState }) {
+  // 무작위 판은 아직 모르니 빈 판(?)만, 무작위 테마는 지형 없이 판·영향권·마커만 그린다
+  if (value.presetId === RANDOM) {
+    return (
+      <svg className="sim-preview-map sim-preview-unknown" viewBox="-0.5 -0.5 37 25" role="img">
+        <rect className="sim-field sim-preview-table" x={0} y={0} width={36} height={24} />
+        <text className="sim-preview-unknown-mark" x={18} y={15.5} textAnchor="middle">
+          ?
+        </text>
+      </svg>
+    )
+  }
+  const known = { ...value, missionId: value.missionId === RANDOM ? MISSION_CARDS[0].id : value.missionId }
+  const full = buildConfig(known, (id) => id)
+  const cfg = isRandomTheme(value) ? { ...full, terrain: [], roads: undefined, terrainTheme: undefined } : full
   const { w, h } = cfg.board
   const pts = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ')
   return (
@@ -206,7 +258,18 @@ export function quickSetup(v: SetupState, mine: 'terran' | 'zerg'): SetupState {
   return withRoster(withRoster(base, 'A', a), 'B', b)
 }
 
-export function SetupScreen({ value, onChange, onStart }: { value: SetupState; onChange: (v: SetupState) => void; onStart: (v?: SetupState) => void }) {
+export function SetupScreen({
+  value,
+  onChange,
+  onStart,
+  onInvite,
+}: {
+  value: SetupState
+  onChange: (v: SetupState) => void
+  onStart: (v?: SetupState) => void
+  /** 친구와 대전: 청색 로스터로 방을 만들고 링크를 보낸다 */
+  onInvite?: () => void
+}) {
   const t = useT()
   const localize = useLocalize()
   const [linkFor, setLinkFor] = useState<Side | null>(null)
@@ -218,12 +281,10 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const [picking, setPicking] = useState<Side | null>(null)
   // 좁은 화면: 로스터 내용은 접어 두고 요약만 (넓은 화면은 CSS가 늘 펼친다)
   const [sheetOpen, setSheetOpen] = useState<Record<Side, boolean>>({ A: false, B: false })
-  const theme = themeOf(themeFor(value))
+  const randomTheme = isRandomTheme(value)
+  const theme = randomTheme ? null : themeOf(themeFor(value))
 
   const applyRoster = (s: Side, r: ImportedRoster | null) => r && onChange(withRoster(value, s, r))
-  const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)]
-  const randomBoard = () => onChange({ ...value, presetId: pick(deploymentPresets(value.scale).filter((p) => p.id !== value.presetId)).id, terrainSeed: newTerrainSeed() })
-  const randomMission = () => onChange({ ...value, missionId: pick(MISSION_CARDS.filter((m) => m.id !== value.missionId)).id })
   const loadLink = async (s: Side) => {
     const roster = await rosterFromShareText(linkText)
     const r = roster && importRoster(roster, s)
@@ -318,7 +379,8 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
     )
   }
 
-  const mission = MISSION_CARDS.find((m) => m.id === value.missionId)!
+  const mission = MISSION_CARDS.find((m) => m.id === value.missionId) ?? null
+  const randomLabel = t('🎲 무작위 (시작할 때 정해요)', '🎲 Random (decided at start)')
   const deployId = value.presetId.startsWith('deploy:') ? value.presetId.slice('deploy:'.length) : null
   const canStart = !!value.rosters?.A && !!value.rosters?.B && value.units.some((u) => u.side === 'A') && value.units.some((u) => u.side === 'B')
   return (
@@ -343,30 +405,26 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
             {t('판', 'Table')}
             <span className="sim-setup-pick">
               <select value={value.presetId} onChange={(e) => onChange({ ...value, presetId: e.target.value, terrainSeed: newTerrainSeed() })}>
+                <option value={RANDOM}>{randomLabel}</option>
                 {[...deploymentPresets(value.scale), ...BOARD_PRESETS].map((p) => (
                   <option key={p.id} value={p.id}>
                     {t(p.label.ko, p.label.en)}
                   </option>
                 ))}
               </select>
-              <button type="button" className="btn sim-dice-btn" onClick={randomBoard} title={t('전장 카드 무작위', 'Random deployment')} aria-label={t('전장 카드 무작위', 'Random deployment')}>
-                🎲
-              </button>
             </span>
           </label>
           <label>
             {t('임무', 'Mission')}
             <span className="sim-setup-pick">
               <select value={value.missionId} onChange={(e) => onChange({ ...value, missionId: e.target.value })}>
+                <option value={RANDOM}>{randomLabel}</option>
                 {MISSION_CARDS.map((m) => (
                   <option key={m.id} value={m.id}>
                     {localize(m.name)}
                   </option>
                 ))}
               </select>
-              <button type="button" className="btn sim-dice-btn" onClick={randomMission} title={t('임무 무작위', 'Random mission')} aria-label={t('임무 무작위', 'Random mission')}>
-                🎲
-              </button>
             </span>
           </label>
         </div>
@@ -374,35 +432,52 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
           <button
             type="button"
             className="sim-preview-board"
-            title={t('전장 카드 보기', 'Show deployment card')}
+            title={deployId ? t('전장 카드 보기', 'Show deployment card') : undefined}
             onClick={() => (deployId ? setDetail({ kind: 'battlefield', id: deployId }) : undefined)}
           >
             <BoardPreview value={value} />
+            {(value.presetId === RANDOM || randomTheme) && (
+              <span className="sim-preview-random-note">
+                {value.presetId === RANDOM ? t('판은 게임을 시작할 때 정해요', 'Table is decided at start') : t('지형은 게임을 시작할 때 놓아요', 'Terrain is placed at start')}
+              </span>
+            )}
           </button>
           <div className="sim-preview-side">
-            <button type="button" className="sim-preview-mission" onClick={() => setDetail({ kind: 'mission', id: mission.id })}>
-              <MissionIcon id={mission.id} size={20} />
-              <b>{localize(mission.name)}</b>
-            </button>
-            <MissionStats card={mission} scale={value.scale} />
-            <div className="sim-preview-scoring">
-              <ScenarioText text={localize(mission.sides[value.scale].scoring)} />
-            </div>
+            {mission ? (
+              <>
+                <button type="button" className="sim-preview-mission" onClick={() => setDetail({ kind: 'mission', id: mission.id })}>
+                  <MissionIcon id={mission.id} size={20} />
+                  <b>{localize(mission.name)}</b>
+                </button>
+                <MissionStats card={mission} scale={value.scale} />
+                <div className="sim-preview-scoring">
+                  <ScenarioText text={localize(mission.sides[value.scale].scoring)} />
+                </div>
+              </>
+            ) : (
+              <p className="sim-preview-random">
+                <b>{t('🎲 무작위 임무', '🎲 Random mission')}</b>
+                <br />
+                {t('게임을 시작할 때 정하고 알려 드려요.', 'Decided and shown when the game starts.')}
+              </p>
+            )}
             <label className="sim-setup-theme">
               {t('지형 테마', 'Terrain theme')}
-              <select value={value.terrainTheme === 'random' || !value.terrainTheme ? 'random' : themeOf(value.terrainTheme).id} onChange={(e) => onChange({ ...value, terrainTheme: e.target.value as SetupState['terrainTheme'], terrainSeed: newTerrainSeed() })}>
-                <option value="random">{t(`무작위 (이번: ${theme.name.ko})`, `Random (now: ${theme.name.en})`)}</option>
+              <select value={randomTheme ? RANDOM : themeOf(value.terrainTheme!).id} onChange={(e) => onChange({ ...value, terrainTheme: e.target.value as SetupState['terrainTheme'], terrainSeed: newTerrainSeed() })}>
+                <option value={RANDOM}>{randomLabel}</option>
                 {TERRAIN_THEMES.map((th) => (
                   <option key={th.id} value={th.id}>
                     {localize(th.name)}
                   </option>
                 ))}
               </select>
-              <small>{localize(theme.blurb)}</small>
+              {theme && <small>{localize(theme.blurb)}</small>}
             </label>
-            <button type="button" className="btn sim-reroll" onClick={() => onChange({ ...value, terrainSeed: newTerrainSeed() })}>
-              🎲 {t('지형 다시 놓기', 'Reroll terrain')}
-            </button>
+            {!randomTheme && value.presetId !== RANDOM && (
+              <button type="button" className="btn sim-reroll" onClick={() => onChange({ ...value, terrainSeed: newTerrainSeed() })}>
+                🎲 {t('지형 다시 놓기', 'Reroll terrain')}
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -440,6 +515,17 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
       <button type="button" className="btn sim-primary sim-start" disabled={!canStart} onClick={() => onStart()}>
         {t('게임 시작', 'Start game')}
       </button>
+      {onInvite && (
+        <button
+          type="button"
+          className="btn sim-invite"
+          disabled={!value.rosters?.A}
+          title={value.rosters?.A ? t('청색 로스터로 방을 만들고 친구에게 링크를 보내요', 'Make a room with the Blue roster and send a link') : t('청색 로스터를 먼저 고르세요', 'Pick the Blue roster first')}
+          onClick={onInvite}
+        >
+          {t('친구와 대전 (청색으로, 링크 보내기)', 'Play a friend (as Blue, send a link)')}
+        </button>
+      )}
     </div>
   )
 }

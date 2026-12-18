@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, covers, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -822,6 +822,24 @@ export function Board({
           />
         ),
       )}
+      {/* 템플릿에 덮인 모형: 대상 유닛은 굵은 고리(주사위 수에 듦), 다른 유닛은 점선 고리(전이로 따로) */}
+      {templates?.length
+        ? game.units
+            .filter((u) => u.onField && alive(u))
+            .flatMap((u) =>
+              u.models
+                .filter((m) => templates.some((tp) => covers(tp, u, m)))
+                .map((m) => (
+                  <circle
+                    key={`tc${u.uid}-${m.id}`}
+                    className={`sim-template-hit${u.uid === attackLine?.to ? '' : ' spill'}`}
+                    cx={m.x}
+                    cy={m.y}
+                    r={Math.max(u.base.a, u.base.b) + 0.15}
+                  />
+                )),
+            )
+        : null}
       {attackLine &&
         (() => {
           const a = game.units.find((u) => u.uid === attackLine.from)

@@ -373,6 +373,8 @@ export interface ActiveOption {
   ends?: boolean
   /** 소환·설치: 사람이 놓을 자리를 고른다 (AI는 apply가 자리를 정한다) */
   pick?: SummonPick
+  /** 행동 수에 안 세는 N″ 이동 (자, 빨리빨리!): 사람은 이동처럼 자리를 고른다 (AI는 apply가 옮긴다) */
+  freeMove?: number
   /** 카드에 적힌 능력이면 그 카드 (쓰면 소모) */
   card?: string
   /** 사람이 고른, 비용을 낼 카드 */

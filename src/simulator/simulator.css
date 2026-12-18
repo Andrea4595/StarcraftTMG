@@ -1907,6 +1907,17 @@
   stroke-width: 0.08;
   pointer-events: none;
 }
+.sim-template-hit {
+  fill: none;
+  stroke: #f97316;
+  stroke-width: 0.14;
+  pointer-events: none;
+}
+.sim-template-hit.spill {
+  stroke: #8b95a7;
+  stroke-width: 0.12;
+  stroke-dasharray: 0.25 0.18;
+}
 .sim-token circle,
 .sim-token-fireWall polygon {
   fill: #f9731655;
@@ -2354,11 +2365,6 @@
   flex: 1;
   min-width: 0;
 }
-.sim-app .btn.sim-dice-btn {
-  flex: none;
-  padding: 0 10px;
-  font-size: 16px;
-}
 
 .sim-seg {
   display: flex;
@@ -2725,10 +2731,69 @@
   }
 }
 .sim-preview-board {
+  position: relative;
   padding: 0;
   border: none;
   background: none;
   cursor: pointer;
+}
+/* 무작위로 둔 판·지형: 게임을 시작할 때 정한다 */
+.sim-preview-unknown-mark {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--text);
+  opacity: 0.5;
+}
+.sim-preview-random-note {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sim-preview-random {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.sim-preview-random b {
+  color: var(--text-h);
+  font-size: 15px;
+}
+/* 게임 시작 때 무작위로 정해진 것 (선공 정하기 화면 위) */
+.sim-random-reveal {
+  margin: 0 auto 12px;
+  padding: 10px 14px;
+  max-width: 420px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--sim-panel-bg, transparent);
+  text-align: left;
+}
+.sim-random-reveal h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.sim-random-reveal dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+.sim-random-reveal dt {
+  color: var(--text);
+}
+.sim-random-reveal dd {
+  margin: 0;
+  color: var(--text-h);
+  font-weight: 600;
 }
 .sim-preview-map {
   display: block;
@@ -3084,12 +3149,20 @@
   .sim-header.has-center {
     position: static;
   }
-  /* 폰: 임무·전장은 이름 없이 버튼만 (누르면 카드) */
-  .sim-header.has-center .sim-topleft-name {
-    display: none;
-  }
   .sim-header.has-center .sim-header-left .sim-cardbar-side {
     flex: none;
+  }
+  /* 폰: 로스터·임무·전장은 승점 줄 아래 자기 줄에. 이름이 길면 잘리지 않게 줄을 바꾼다 */
+  .sim-header.has-center .sim-header-left {
+    order: 15;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    overflow: visible;
+    row-gap: 6px;
+  }
+  .sim-header.has-center .sim-settings {
+    margin-left: auto;
   }
 }
 @media (min-width: 1100px) and (max-width: 1599px) {
@@ -3252,7 +3325,7 @@ a.sim-settings-item:hover {
   .sim-setup {
     display: grid;
     grid-template-columns: minmax(300px, 1fr) minmax(520px, 1.5fr) minmax(300px, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
     align-items: start;
     max-width: 1760px;
   }
@@ -3261,11 +3334,11 @@ a.sim-settings-item:hover {
   }
   .sim-setup-side-B {
     grid-column: 1;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
   }
   .sim-setup-side-A {
     grid-column: 3;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
   }
   .sim-setup-game {
     grid-column: 2;
@@ -3274,6 +3347,11 @@ a.sim-settings-item:hover {
   .sim-setup > .sim-start {
     grid-column: 2;
     grid-row: 2;
+    align-self: start;
+  }
+  .sim-setup > .sim-invite {
+    grid-column: 2;
+    grid-row: 3;
     align-self: start;
   }
 }
@@ -3332,6 +3410,14 @@ a.sim-settings-item:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+.sim-scenario-btn .scenario-icon {
+  flex: none;
+}
+/* 임무·전장 버튼: 아이콘 + 카드 이름 (사용자 2026-12-18). 이름은 줄이지 않고 줄 전체가 가로로 넘긴다 */
+.sim-header-left .sim-cardbar-side.sim-scenario-btn {
+  max-width: none;
+  overflow: visible;
 }
 .sim-roster-btn.is-on {
   border-color: var(--accent, #22c55e);
@@ -3609,4 +3695,101 @@ button.sim-settings-item.sim-settings-link:hover {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+/* 친구와 대전 (멀티 플레이): 방 대기·참가 화면 */
+.sim-net {
+  max-width: 560px;
+  margin: 16px auto;
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sim-net h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.sim-net p {
+  margin: 0;
+  line-height: 1.5;
+}
+.sim-net-link {
+  display: flex;
+  gap: 6px;
+}
+.sim-net-link input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.sim-net-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.sim-net-card .sim-preview-map {
+  width: 120px;
+  flex: none;
+}
+.sim-net-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.sim-net-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.sim-net-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: sim-net-pulse 1.2s ease-in-out infinite;
+  flex: none;
+}
+@keyframes sim-net-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.sim-net-picked {
+  font-weight: 600;
+}
+.sim-net-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* 게임 중: 상대가 고르는 동안 (반응 등) 위쪽 띠 */
+.sim-net-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  color: var(--text-h);
+  pointer-events: none;
+}
+
+/* 친구와 대전 버튼: 게임 시작 아래 */
+.sim-invite {
+  padding: 10px !important;
 }

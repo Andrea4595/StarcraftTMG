@@ -72,3 +72,71 @@ describe('카드·능력 사용 시점', () => {
     expect(picked.length).toBe(1)
   })
 })
+
+describe('자, 빨리빨리!', () => {
+  it('대상 없이 2″ 안 아무 데나 옮기고, 활성화는 이어 간다', async () => {
+    const { barracks } = await import('../data/terran/tactical/barracks')
+    const { applyCommand, speedOf, checkMove } = await import('.')
+    let g = newGame(config, [{ side: 'A', card: marine, models: 5 }, { side: 'B', card: kerrigan, models: 1 }], { A: [barracks] })
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 15, 24, g.config.board))
+    g = placeUnit(g, K, formation(getUnit(g, K), 15, 4, g.config.board))
+    g = { ...g, phase: 'movement', turn: 'A' }
+    const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Go! Go! Go!')!
+    expect(o.target).toBeUndefined()
+    g = await applyCommand({}, g, { t: 'ability', side: 'A', unit: 'A-Marine', id: o.id, manual: true })
+    const u = getUnit(g, 'A-Marine')
+    expect(speedOf(u, g)).toBe(2)
+    // 적과 반대쪽(옆)으로 2″
+    const models = u.models.map((m) => ({ ...m, x: m.x + 2 }))
+    expect(checkMove(g, u, models).ok).toBe(true)
+    expect(checkMove(g, u, u.models.map((m) => ({ ...m, x: m.x + 3 }))).ok).toBe(false)
+    g = await applyCommand({}, g, { t: 'move', side: 'A', unit: 'A-Marine', models, how: 'free' })
+    const after = getUnit(g, 'A-Marine')
+    expect(after.freeMove).toBeUndefined()
+    expect(after.models[0].x).toBeCloseTo(u.models[0].x + 2)
+    expect(after.activated).toBeFalsy()
+    expect(g.turn).toBe('A')
+  })
+})
+
+describe('자, 빨리빨리! 대형 재배치', () => {
+  async function setup() {
+    const { barracks } = await import('../data/terran/tactical/barracks')
+    let g = newGame(config, [{ side: 'A', card: marine, models: 5 }, { side: 'B', card: kerrigan, models: 1 }], { A: [barracks] })
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 15, 24, g.config.board))
+    g = placeUnit(g, K, formation(getUnit(g, K), 15, 4, g.config.board))
+    return { ...g, phase: 'movement' as const, turn: 'A' as const }
+  }
+
+  it('사람: 대표 모형 2″, 나머지는 대표 모형 앞 대형 거리까지 갈 수 있다', async () => {
+    const { applyCommand, checkMove, autoPlaceRest } = await import('.')
+    let g: Game = await setup()
+    const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Go! Go! Go!')!
+    g = await applyCommand({}, g, { t: 'ability', side: 'A', unit: 'A-Marine', id: o.id, manual: true })
+    const u = getUnit(g, 'A-Marine')
+    const lead = { ...u.models[0], y: u.models[0].y - 2 }
+    // 먼 곳을 누른 것처럼 나머지를 앞쪽으로
+    const all = autoPlaceRest(g, u, [lead], { x: lead.x, y: lead.y - 6 })
+    expect(all.length).toBe(5)
+    expect(checkMove(g, u, all).ok).toBe(true)
+    // 맨 뒤 모형은 2″보다 더 나간다
+    const far = Math.max(...all.map((m) => Math.hypot(m.x - u.models.find((x) => x.id === m.id)!.x, m.y - u.models.find((x) => x.id === m.id)!.y)))
+    expect(far).toBeGreaterThan(3)
+  })
+
+  it('AI: 모형마다 2″가 아니라 대표 모형 2″ + 대형 재배치', async () => {
+    const { applyCommand, abilityCmd } = await import('.')
+    const g = await setup()
+    const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Go! Go! Go!')!
+    const before = getUnit(g, 'A-Marine').models
+    const g2 = await applyCommand({}, g, abilityCmd('A', o))
+    const after = getUnit(g2, 'A-Marine').models
+    const moved = after.map((m) => {
+      const b = before.find((x) => x.id === m.id)!
+      return Math.hypot(m.x - b.x, m.y - b.y)
+    })
+    expect(Math.max(...moved)).toBeGreaterThan(2.2)
+    expect(getUnit(g2, 'A-Marine').freeMove).toBeUndefined()
+    expect(getUnit(g2, 'A-Marine').activated).toBeFalsy()
+  })
+})

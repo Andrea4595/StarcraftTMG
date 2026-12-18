@@ -493,11 +493,16 @@ export function AttackDice({
       {statCards([], [], false)}
 
       <div className="sim-dice-pool">
-        {t(
-          `공격 모형 ${roll.models}기 × ${roll.kind === 'impact' ? '충격' : '타수'} ${roa} = 주사위 ${roll.hitDice.length}개`,
-          `${roll.models} attacking models × ${roll.kind === 'impact' ? 'Impact' : 'RoA'} ${roa} = ${roll.hitDice.length} dice`,
-        )}
-        {roll.kind === 'ranged' && <> · {t('사거리 안에 있는 모형만 굴려요', 'only models in range roll')}</>}
+        {roll.template?.kind === 'BT'
+          ? t(
+              `폭발 템플릿에 덮인 대상 모형 ${roll.template.covered}기 + ${roll.hitDice.length - roll.template.covered} = 주사위 ${roll.hitDice.length}개 (다른 유닛 모형은 안 셈)`,
+              `${roll.template.covered} target models under the Blast Template + ${roll.hitDice.length - roll.template.covered} = ${roll.hitDice.length} dice (other units' models don't count)`,
+            )
+          : t(
+              `공격 모형 ${roll.models}기 × ${roll.kind === 'impact' ? '충격' : '타수'} ${roa} = 주사위 ${roll.hitDice.length}개`,
+              `${roll.models} attacking models × ${roll.kind === 'impact' ? 'Impact' : 'RoA'} ${roa} = ${roll.hitDice.length} dice`,
+            )}
+        {roll.kind === 'ranged' && !roll.template && <> · {t('사거리 안에 있는 모형만 굴려요', 'only models in range roll')}</>}
         {roll.kind === 'melee' && <> · {t('전투열과 지원열 모형만 굴려요', 'only Fighting and Supporting Rank models roll')}</>}
       </div>
       </>
@@ -528,7 +533,7 @@ export function AttackDice({
             <p className="sim-dice-note">
               {roll.template.kind === 'BT'
                 ? t(
-                    `폭발 템플릿: 대상 모형 ${roll.template.covered}기를 덮어 그 수에 타수 수정치를 더해 굴려요. 상성 주사위 대신 덮인 수가 상성 결과예요.${roll.template.spill.length ? ` 함께 덮인 다른 유닛 ${roll.template.spill.length}개는 전이로 따로 굴려요.` : ''}`,
+                    `폭발 템플릿: 대상 모형 ${roll.template.covered}기를 덮어 그 수에 타수 수정치를 더해 굴려요. 상성 주사위 대신 덮인 수가 상성 결과예요.${roll.template.spill.length ? ` 함께 덮인 다른 유닛 모형 ${roll.template.spill.reduce((n, x) => n + x.n, 0)}기(판에 점선 고리)는 이 주사위에 넣지 않고 전이로 따로 굴려요.` : ''}`,
                     `Blast Template: covers ${roll.template.covered} target models; dice = that + RoA modifier. Surge result = models covered.${roll.template.spill.length ? ` ${roll.template.spill.length} other units are resolved as Spillover.` : ''}`,
                   )
                 : t(

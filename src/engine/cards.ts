@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { addLog, availableSupply, currentSupply, getUnit, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, hasTag, isEngaged, isFlying, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
-import { addToken, distFrom, isBurrowed, isInfested, isZerg, lungeMove as lungeMoveImpl, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
+import { addToken, distFrom, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
 
@@ -304,19 +304,11 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
 function goMove(cond: (u: Unit) => boolean): ActiveHandler {
   return (g, u) => {
     if (!cond(u) || isEngaged(g, u) || g.phase !== 'movement') return []
-    const e = [...enemies(g, u)].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
-    if (!e) return []
-    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 쪽으로 2″ 이동 (행동 수에 안 셈)`, en: `2″ Move towards ${e.card.name.en} (free)` }, weight: 0.5, apply: (g0: Game) => lungeMoveSafe(g0, u.uid, e.uid, 2) }]
+    // 2″ 이동 행동 (사용자 2026-12-18: 대상 없이 자유롭게, 대표 모형 2″ + 나머지는 대형 안 재배치).
+    // 자리는 명령이 정한다: 사람은 판에서 고르고 ('move' free), 자동 상대는 aiFreeMove
+    return [{ summary: { ko: '2″ 이동 (행동 수에 안 셈)', en: '2″ Move (does not count as an action)' }, weight: enemies(g, u).length ? 0.5 : 0, freeMove: 2, apply: (g0: Game) => g0 }]
   }
 }
-/** 2″ 이동하되 교전 범위에는 들어가지 않는다 */
-function lungeMoveSafe(g: Game, uid: string, toward: string, max: number): Game {
-  const u = getUnit(g, uid)
-  const e = getUnit(g, toward)
-  const room = Math.max(0, unitDist(u, e) - 1.1)
-  return room > 0.2 ? lungeMoveImpl(g, uid, toward, Math.min(max, room)) : g
-}
-
 function meleeCard(x: number): ActiveHandler {
   return (g, u) => (isEngaged(g, u) && hasWeapon(u, 'melee') ? [{ summary: { ko: `첫 근접 무기 정밀(${x})`, en: `First Close Combat Weapon: PRECISION (${x})` }, weight: 0.8, apply: (g0: Game) => firstWeapon({ ko: '근접 강화', en: 'Melee card' }, 'melee', [kw('PRECISION', x)])(g0, u.uid) }] : [])
 }
