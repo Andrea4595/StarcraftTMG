@@ -193,7 +193,7 @@ export function BaseShape({ m, base, pad = 0, ...rest }: { m: Model; base: Base;
 
 function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
   // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b, 십자는 막대 너비)
-  const r = isCross(unit.base) ? unit.base.arm * 1.8 : unit.base.b
+  const r = isCross(unit.base) ? 0.7 : unit.base.b
   const color = `var(--sim-${unit.side})`
   const f = m.rot ?? facingOf(unit.side)
   const fx = Math.cos(f)

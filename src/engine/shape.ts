@@ -7,8 +7,13 @@ import type { UnitCard } from '../types'
 export interface Base {
   a: number
   b: number
-  /** 십자(+) 베이스(밤까마귀)의 막대 절반 너비. 있으면 a = b = 막대 절반 길이이고, 네 귀퉁이 빈 곳에는 다른 모형이 들어갈 수 있다 */
+  /**
+   * 십자(+) 베이스(밤까마귀)의 막대 절반 너비 (가운데). 있으면 a = b = 막대 절반 길이이고,
+   * 네 귀퉁이 빈 곳에는 다른 모형이 들어갈 수 있다
+   */
   arm?: number
+  /** 십자 막대 끝의 절반 너비 (가운데에서 끝으로 갈수록 좁아진다). 없으면 arm과 같다 */
+  tip?: number
 }
 
 /** 위치와 방향만 있으면 된다 (Model과 같은 모양) */
@@ -20,8 +25,9 @@ export interface Placed {
 
 const MM = 25.4
 
-/** 십자 베이스 막대 너비(mm). 카드 데이터에는 바깥 크기만 있다 */
-export const CROSS_ARM_MM = 25
+/** 십자 베이스 막대 너비(mm): 가운데 10mm에서 끝 3mm까지 좁아진다 (사용자 실측 2026-12-18). 카드 데이터에는 바깥 크기만 있다 */
+export const CROSS_CENTER_MM = 10
+export const CROSS_TIP_MM = 3
 
 /** 카드의 베이스 크기를 인치 반지름으로 */
 export function baseOf(card: UnitCard): Base {
@@ -29,23 +35,49 @@ export function baseOf(card: UnitCard): Base {
   if (s.shape === 'circle') return { a: s.diameterMm / MM / 2, b: s.diameterMm / MM / 2 }
   if (s.shape === 'oval') return { a: Math.max(s.widthMm, s.lengthMm) / MM / 2, b: Math.min(s.widthMm, s.lengthMm) / MM / 2 }
   const d = Math.max(s.widthMm, s.lengthMm) / MM / 2
-  return { a: d, b: d, arm: CROSS_ARM_MM / MM / 2 }
+  return { a: d, b: d, arm: CROSS_CENTER_MM / MM / 2, tip: CROSS_TIP_MM / MM / 2 }
 }
 
 export const isCross = (s: Base): s is Base & { arm: number } => s.arm !== undefined
 export const isRound = (s: Base) => !isCross(s) && Math.abs(s.a - s.b) < 1e-9
 
 /** 베이스 안에 늘 들어가는 원의 반지름 (지나가는 길을 막는지 어림할 때) */
-export const innerR = (s: Base) => (isCross(s) ? s.arm : Math.min(s.a, s.b))
+export const innerR = (s: Base) => (isCross(s) ? Math.min(s.arm, s.tip ?? s.arm) : Math.min(s.a, s.b))
 
-/** 십자 베이스 외곽선의 꼭짓점 12개 (베이스 좌표계, 반시계 방향, 오른쪽 막대 끝 아래 모서리부터) */
+/**
+ * 십자 베이스 외곽선의 꼭짓점 12개 (베이스 좌표계, 반시계 방향, 오른쪽 막대 끝 아래 모서리부터).
+ * 막대는 가운데 절반 너비 arm에서 끝 tip까지 곧게 좁아지고, 두 막대 테두리가 만나는 곳이 안쪽 모서리다
+ */
+const crossCache = new WeakMap<Base, [number, number][]>()
 function crossLocal(s: Base & { arm: number }): [number, number][] {
+  const hit = crossCache.get(s)
+  if (hit) return hit
   const L = s.a
-  const w = s.arm
-  return [
-    [L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w],
-    [-L, w], [-L, -w], [-w, -w], [-w, -L], [w, -L], [w, -w],
+  const w = s.tip ?? s.arm
+  const k = (s.arm - w) / L
+  const c = s.arm / (1 + k)
+  const v: [number, number][] = [
+    [L, -w], [L, w], [c, c], [w, L], [-w, L], [-c, c],
+    [-L, w], [-L, -w], [-c, -c], [-w, -L], [w, -L], [c, -c],
   ]
+  crossCache.set(s, v)
+  return v
+}
+
+/** 다각형(베이스 좌표계)까지 부호 있는 거리 (안쪽이면 음수) */
+function sdPoly(x: number, y: number, v: [number, number][]): number {
+  let d = Infinity
+  let inside = false
+  for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
+    const [ax, ay] = v[j]
+    const [bx, by] = v[i]
+    const ex = bx - ax
+    const ey = by - ay
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey)))
+    d = Math.min(d, Math.hypot(x - ax - ex * t, y - ay - ey * t))
+    if (ay > y !== by > y && x < ax + ((y - ay) * ex) / ey) inside = !inside
+  }
+  return inside ? -d : d
 }
 
 const toBoard = (m: Placed, lx: number, ly: number) => {
@@ -80,7 +112,7 @@ export function crossPath(s: Base & { arm: number }, pad = 0): string {
     const t = (k / N) * Math.PI * 2
     const c = Math.cos(t)
     const n = Math.sin(t)
-    let lo = s.arm
+    let lo = 0
     let hi = Math.hypot(s.a, s.arm) + pad
     for (let i = 0; i < 22; i++) {
       const mid = (lo + hi) / 2
@@ -92,13 +124,6 @@ export function crossPath(s: Base & { arm: number }, pad = 0): string {
   return parts.join('') + 'Z'
 }
 
-/** 상자(반 크기 hx·hy) 부호 있는 거리 */
-function sdBox(lx: number, ly: number, hx: number, hy: number): number {
-  const qx = Math.abs(lx) - hx
-  const qy = Math.abs(ly) - hy
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0)
-}
-
 /** 베이스를 감싸는 원의 반지름 */
 export const boundR = (s: Base) => Math.max(s.a, s.b)
 
@@ -108,11 +133,13 @@ export function extent(m: Placed, s: Base): { ex: number; ey: number } {
   const c = Math.cos(m.rot ?? 0)
   const n = Math.sin(m.rot ?? 0)
   if (isCross(s)) {
-    const L = s.a
-    const w = s.arm
-    const ac = Math.abs(c)
-    const an = Math.abs(n)
-    return { ex: Math.max(L * ac + w * an, w * ac + L * an), ey: Math.max(L * an + w * ac, w * an + L * ac) }
+    let ex = 0
+    let ey = 0
+    for (const [x, y] of crossLocal(s)) {
+      ex = Math.max(ex, Math.abs(x * c - y * n))
+      ey = Math.max(ey, Math.abs(x * n + y * c))
+    }
+    return { ex, ey }
   }
   return { ex: Math.hypot(s.a * c, s.b * n), ey: Math.hypot(s.a * n, s.b * c) }
 }
@@ -124,7 +151,7 @@ export function rimPoint(m: Placed, s: Base, t: number): { x: number; y: number 
     const v = crossLocal(s)
     const lens = v.map(([ax, ay], i) => Math.hypot(v[(i + 1) % v.length][0] - ax, v[(i + 1) % v.length][1] - ay))
     const P = lens.reduce((x, y) => x + y, 0)
-    let d = ((((t / (Math.PI * 2)) % 1) + 1) % 1) * P + s.arm
+    let d = ((((t / (Math.PI * 2)) % 1) + 1) % 1) * P + (s.tip ?? s.arm)
     for (let i = 0; ; i = (i + 1) % v.length) {
       if (d <= lens[i]) {
         const [ax, ay] = v[i]
@@ -151,7 +178,7 @@ export function sdPoint(px: number, py: number, m: Placed, s: Base): number {
   if (isCross(s)) {
     const x = dx * c + dy * n
     const y = -dx * n + dy * c
-    return Math.min(sdBox(x, y, s.a, s.arm), sdBox(x, y, s.arm, s.a))
+    return sdPoly(x, y, crossLocal(s))
   }
   // 베이스 좌표계로 돌린다
   const lx = Math.abs(dx * c + dy * n)
