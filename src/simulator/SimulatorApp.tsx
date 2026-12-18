@@ -7,7 +7,9 @@ import type { WeaponProfile } from '../types'
 import {
   alive,
   availableSupply,
+  chargeOdds,
   chargeProblem,
+  type ChargeOdds,
   autoPlaceRest,
   stretchRest,
   baseOf,
@@ -18,6 +20,7 @@ import {
   checkLead,
   checkModelSpot,
   cohesionOf,
+  withinCohesion,
   checkDisengage,
   checkMove,
   clampMove,
@@ -123,7 +126,7 @@ import { Board, type BoardHighlight, type BoardPreview, type BoardThreat } from 
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
-import { Choice, DecisionCard } from './Decision'
+import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -202,6 +205,7 @@ export function SimulatorApp() {
   const t = useT()
   const { lang, setLang } = useLang()
   const localize = useLocalize()
+  const cardCost = useCostLabel()
   // LangProvider가 로스터 앱 제목을 넣으므로, 그 뒤에 시뮬레이터 제목으로 덮는다
   useEffect(() => {
     const id = setTimeout(() => {
@@ -1270,9 +1274,12 @@ export function SimulatorApp() {
     // 원 밖을 누르면 원 쪽으로 당긴다 (타원형은 긴 쪽만큼 여유를 두고, 정확한 판정은 검사에 맡긴다)
     const reach = cohesionOf(sel!) + (isRound(sel!.base) ? 0 : sel!.base.a)
     const d = Math.hypot(x - lead.x, y - lead.y)
-    const k = d > reach ? reach / d : 1
+    let k = d > reach ? reach / d : 1
     const rot = nextRot ?? placed[placed.length - 1].rot
-    return inBoard({ id: sel!.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
+    const at = (k: number) => inBoard({ id: sel!.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
+    // 타원형은 방향에 따라 닿는 거리가 달라서, 베이스 전체가 대형 거리 안에 들어올 때까지 당긴다
+    while (k > 0.02 && !withinCohesion(sel!, lead, at(k))) k -= 0.02
+    return at(k)
   }
 
   /** 판에 흰 테두리로 보일 대표 모형: 아직 안 놓았으면 누를(가리킨) 쪽 맨 앞 모형 */
@@ -1432,7 +1439,12 @@ export function SimulatorApp() {
     const lead = placed[0]
     const m = restAt(x, y, placed)
     const check = checkModelSpot(g, sel, placed, m, lead)
-    if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+    if (!check.ok) {
+      // 누른 자리에 못 놓으면 그 자리에 가장 가까운 놓을 수 있는 자리로 (지형·겹침·타원 방향)
+      const near = autoPlaceRest(g, sel, placed, { x, y })[placed.length]
+      if (near && Math.hypot(near.x - m.x, near.y - m.y) <= cohesionOf(sel)) return setPlaced([...placed, near])
+      return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+    }
     setPlaced([...placed, m])
   }
 
@@ -1656,6 +1668,12 @@ export function SimulatorApp() {
           )
           .map((u) => u.uid)
       : []
+  /** 돌격 대상 고르는 중: 대상마다 필요 거리·필요 눈·확률 (8.7.7) */
+  const chargeInfo: Map<string, ChargeOdds> | null =
+    sel && !pending && mode?.kind === 'charge' ? new Map(targetable.map((uid) => [uid, chargeOdds(g, sel, getUnit(g, uid))])) : null
+  const oddsTone = (o: ChargeOdds): 'good' | 'mid' | 'hard' => (o.p >= 0.66 ? 'good' : o.p >= 0.34 ? 'mid' : 'hard')
+  const faceText = (o: ChargeOdds) => (o.face <= 1 ? t('무조건', 'any') : `${o.face}+`)
+  const pctText = (o: ChargeOdds) => `${Math.round(o.p * 100)}%`
   /** 지금 고른 무기가 템플릿 무기면 그 종류 (8.7.6) */
   const templateKind = sel && !pending && (mode?.kind === 'shoot' || mode?.kind === 'melee') ? usesTemplate(sel, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee') : null
   /** 가리킨 모형을 목표점으로 놓았을 때의 템플릿 (실제 공격과 같은 계산, 주사위는 버린다) */
@@ -1806,7 +1824,7 @@ export function SimulatorApp() {
         tone="ability"
         label={localize(o.ability.name)}
         sub={localize(o.summary)}
-        cost={o.cost ? `${o.cost} ${resAbbr(sel.side)}` : t('무료', 'Free')}
+        cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
         costNote={o.costNote ? localize(o.costNote) : undefined}
         onHover={(on) => setHoverRange(on ? abilityRange(o.ability, o) : null)}
         disabled={gating}
@@ -1915,6 +1933,30 @@ export function SimulatorApp() {
       return withAbilities([
         ...shots,
         btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
+        // 돌격 대상 고르는 중: 대상마다 필요 거리와 주사위 (가까운 순)
+        ...(chargeInfo
+          ? [...chargeInfo]
+              .sort((a, b) => a[1].need - b[1].need)
+              .map(([uid, o]) => {
+                const target = getUnit(g, uid)
+                const bonus = o.bonus ? ` + ${o.bonus}` : ''
+                const dice = o.dice === 2 ? t('2D6 중 높은 값', 'higher of 2D6') : 'D6'
+                return (
+                  <Choice
+                    key={`ct-${uid}`}
+                    label={`→ ${localize(target.card.name)} ${target.models.length}`}
+                    cost={pctText(o)}
+                    sub={
+                      o.face <= 1
+                        ? t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus}만으로 닿아요 (무조건 성공)`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} alone reaches (sure)`)
+                        : t(`${o.need.toFixed(1)}″ 필요 · 속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `${o.need.toFixed(1)}″ needed · Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)
+                    }
+                    disabled={gating}
+                    onClick={() => onTapUnit(uid)}
+                  />
+                )
+              })
+          : []),
         btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege || still, still ? stillWhy : siege ? siegeWhy : undefined),
         btn(t('위치 사수', 'Hold'), 'hold'),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
@@ -2896,7 +2938,8 @@ export function SimulatorApp() {
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={hoverGhost}
-            lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel ? { uid: sel.uid, id: shownLead.id } : null}
+            // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
+            lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
@@ -2912,6 +2955,11 @@ export function SimulatorApp() {
             rotate={rotateTool}
             confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place')}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
+            chargeTags={
+              chargeInfo && sel
+                ? { from: sel.uid, tags: [...chargeInfo].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: `${o.need.toFixed(1)}″ · ${faceText(o)} ${pctText(o)}` })) }
+                : null
+            }
           />
         </div>
         <div className="sim-panel">
@@ -3359,7 +3407,17 @@ function ChargeView({ game, roll, onDone, still, busy, autoMs }: { game: Game; r
         {t(
           `대표 모형이 대상의 교전 범위(1″)까지 가려면 ${roll.need.toFixed(1)}″가 필요해요. 돌격 거리는 속도 ${speed} + D6이에요.`,
           `The leading model needs ${roll.need.toFixed(1)}″ to reach Engagement Range (1″). Charge distance is Speed ${speed} + D6.`,
-        )}
+        )}{' '}
+        {(() => {
+          const face = Math.ceil(roll.need - speed - (roll.bonus ?? 0) - 1e-6)
+          return face <= 1 ? (
+            <b>{t('주사위와 상관없이 닿아요.', 'It reaches whatever the die shows.')}</b>
+          ) : face > 6 ? (
+            <b>{t('주사위 6으로도 모자라요.', 'Even a 6 falls short.')}</b>
+          ) : (
+            <b>{t(`주사위 ${face} 이상이면 성공.`, `Needs ${face}+ on the die.`)}</b>
+          )
+        })()}
         {(unit.mods ?? []).filter((m) => m.stat === 'spd').map((m, i) => (
           <span key={i}>
             {' '}

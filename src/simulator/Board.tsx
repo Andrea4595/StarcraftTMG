@@ -308,7 +308,10 @@ export function Board({
   confirmTaps,
   snapTaps,
   flip,
+  chargeTags,
 }: {
+  /** 돌격 대상 고르는 중: 대상마다 필요 거리와 필요 눈 (고른 유닛 → 대상 점선 + 가운데 표) */
+  chargeTags?: { from: string; tags: { uid: string; text: string; tone: 'good' | 'mid' | 'hard' }[] } | null
   /** 판을 180° 돌려 본다 (친구와 대전에서 적색 쪽: 자기 진입 경계가 아래). 글씨는 바로 선다 */
   flip?: boolean
   /** 터치: 자리를 놓는 중이면 첫 탭은 미리보기, 같은 자리 두 번째 탭에 놓는다 */
@@ -879,6 +882,42 @@ export function Board({
               )}
             </g>
           )
+        })()}
+      {chargeTags &&
+        (() => {
+          const a = game.units.find((u) => u.uid === chargeTags.from)
+          if (!a || !a.models.length) return null
+          return chargeTags.tags.map((tg) => {
+            const b = game.units.find((u) => u.uid === tg.uid)
+            if (!b || !b.models.length) return null
+            let best = { m: a.models[0], n: b.models[0], d: Infinity }
+            for (const m of a.models) for (const n of b.models) {
+              const d = Math.hypot(m.x - n.x, m.y - n.y)
+              if (d < best.d) best = { m, n, d }
+            }
+            const L = best.d || 1
+            const ux = (best.n.x - best.m.x) / L
+            const uy = (best.n.y - best.m.y) / L
+            const sx = best.m.x + ux * a.r
+            const sy = best.m.y + uy * a.r
+            const ex = best.n.x - ux * b.r
+            const ey = best.n.y - uy * b.r
+            const wd = labelWidth(tg.text) * 0.9 + 0.5
+            const ht = 1.05
+            // 표는 대상 쪽으로 치우쳐 (여러 대상이면 고른 유닛 근처에서 겹치지 않게), 판 안으로
+            const k = L > a.r + b.r + 3 ? 0.62 : 0.5
+            const cx = Math.min(Math.max(sx + (ex - sx) * k, wd / 2 + 0.1), w - wd / 2 - 0.1)
+            const cy = Math.min(Math.max(sy + (ey - sy) * k, ht / 2 + 0.1), h - ht / 2 - 0.1)
+            return (
+              <g key={`ct${tg.uid}`} className={`sim-charge-tag is-${tg.tone}`} pointerEvents="none">
+                <line x1={sx} y1={sy} x2={ex} y2={ey} />
+                <rect x={cx - wd / 2} y={cy - ht / 2} width={wd} height={ht} rx={0.3} />
+                <text x={cx} y={cy + 0.27} textAnchor="middle">
+                  {tg.text}
+                </text>
+              </g>
+            )
+          })
         })()}
       {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
       {hover && (

@@ -554,6 +554,31 @@ export function rollCharge(game: Game, unitId: string, targetId: string, rng: Rn
   return { unit: unitId, target: targetId, die: first, distance, need, success: !!models, models, extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
 }
 
+/** 돌격 전에 보는 성공 가능성: 필요한 거리, 주사위 몇 이상이어야 하는지, 확률 (8.7.7) */
+export interface ChargeOdds {
+  /** 교전 범위까지 대표 모형이 가야 하는 거리 (돌아가는 길 포함). 길이 없으면 Infinity */
+  need: number
+  speed: number
+  /** 도약 같은 고정 보너스 */
+  bonus: number
+  /** 굴리는 주사위 수 (대사촉진·돌격 능력이면 2개 중 높은 값) */
+  dice: 1 | 2
+  /** 이 눈 이상이 나와야 성공. 1이면 무조건 성공, 7이면 불가능 */
+  face: number
+  /** 성공 확률 0~1 */
+  p: number
+}
+
+export function chargeOdds(game: Game, unit: Unit, target: Unit): ChargeOdds {
+  const speed = speedOf(unit, game)
+  const bonus = hasFlag(unit, 'Leap') ? 2 : 0
+  const dice: 1 | 2 = hasFlag(unit, 'Metabolic Boost') || hasFlag(unit, 'Charge') ? 2 : 1
+  const need = chargeNeed(game, unit, target, speed + 6 + bonus)
+  const face = Number.isFinite(need) ? Math.min(7, Math.max(1, Math.ceil(need - speed - bonus - 1e-6))) : 7
+  const one = (7 - face) / 6
+  return { need, speed, bonus, dice, face, p: dice === 2 ? 1 - (1 - one) ** 2 : one }
+}
+
 /** 돌격 거리 굴림 뒤 반응 (중력 가속기 +1, 기낭 갑피 주사위 하나 더) */
 export function adjustCharge(game: Game, roll: ChargeRoll, change: { bonus?: number; extraDie?: number; note?: { ko: string; en: string } }): ChargeRoll {
   const unit = getUnit(game, roll.unit)
