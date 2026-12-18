@@ -15,6 +15,10 @@ import { omegaWorm } from '../data/zerg/units/omegaWorm'
 import { overchargedNexus } from '../data/protoss/tactical/overchargedNexus'
 import { acceleratingCreep } from '../data/zerg/tactical/acceleratingCreep'
 import { MISSION_CARDS } from '../data/scenario'
+import { roach } from '../data/zerg/units/roach'
+import { raptorZergling } from '../data/zerg/units/raptorZergling'
+import { adept } from '../data/protoss/units/adept'
+import { marauder as marauderCard } from '../data/terran/units/marauder'
 import {
   activeOptions,
   afterDeploy,
@@ -33,6 +37,12 @@ import {
   type GameConfig,
   type UnitSetup,
 } from '.'
+import { modelBlockers } from './terrain'
+import { resolveTunnels } from './zerg'
+import { summonUnit } from './abilities'
+import { checkDeploy, currentSupply, eligibleUnits } from './game'
+import { pileInMovable } from './geometry'
+import { applyReaction } from './reactions'
 import { applyDirectDamage, applyAttack, resolveSpillover, rollAttack } from './attack'
 import { addMod } from './abilities'
 import { cardImpactBonus } from './cards'
@@ -282,5 +292,101 @@ describe('FAQ: 템플릿', () => {
     const r = resolveSpillover(g, spillRoll(g, w), rng)
     // 덮인 광전사 2기 → 주사위 2개에서 수호 방패로 1개
     expect(r.lines[0].ko).toMatch(/주사위 1,/)
+  })
+})
+
+describe('FAQ: 2차', () => {
+  it('units-4: 파괴된 유닛은 돌아올 수 없다 (활성화 후보에서 빠진다)', () => {
+    let g = setup([{ side: 'B', card: marine, models: 3 }])
+    g = put(g, 'B-Marine', 15, 15)
+    g = applyDirectDamage(g, 'B-Marine', 99).game
+    expect(eligibleUnits({ ...g, turn: 'B' }, 'B').some((u) => u.uid === 'B-Marine')).toBe(false)
+  })
+
+  it('attack-4: 모든 모형이 베이스 접촉이면 대열 정비할 모형이 없다', () => {
+    let g = setup([{ side: 'B', card: marine, models: 1 }, { side: 'A', card: zealot, models: 1 }])
+    g = put(g, 'B-Marine', 15, 15)
+    const mr = getUnit(g, 'B-Marine')
+    const z = getUnit(g, 'A-Zealot')
+    g = placeUnit(g, 'A-Zealot', [{ ...z.models[0], x: 15, y: 15 + mr.base.a + z.base.a + 0.01 }])
+    const u = getUnit(g, 'B-Marine')
+    expect(u.models.some((m) => pileInMovable(g, u, m))).toBe(false)
+  })
+
+  it('abilities-10: 피해 감소는 이미 있던 피해까지 합친 최종 피해에 적용한다', () => {
+    let g = shootSetup(false)
+    g = updateUnit(g, 'B-Zergling', { damage: 0 })
+    const roll = rollAttack(g, 'A-Marine', 'B-Zergling', rifle, 'ranged', seeded(4), { reduce: 50 })
+    expect(roll.totalDamage).toBe(0)
+    expect(roll.removed).toBe(0)
+  })
+
+  it('abilities-11·13: 역장은 땅굴 발톱(잠복)·랩터 변종으로도 통과할 수 없다', () => {
+    const units: UnitSetup[] = [
+      { side: 'B', card: roach, models: 2, upgrades: [{ ability: roach.upgrades.find((x) => x.ability.id === 'Tunneling Claws')!.ability }] },
+      { side: 'B', card: raptorZergling, models: 2 },
+    ]
+    let g = setup(units)
+    g = put(put(g, 'B-Roach', 10, 10), 'B-' + raptorZergling.id, 20, 10)
+    g = updateUnit(g, 'B-Roach', { statuses: ['BURROWED', 'HIDDEN'] })
+    g = { ...g, tokens: [{ kind: 'forceField', side: 'A', x: 15, y: 15, owner: 'x' }] }
+    for (const uid of ['B-Roach', 'B-' + raptorZergling.id]) {
+      const bl = modelBlockers(g, getUnit(g, uid))
+      expect(bl.some((b) => Math.hypot(b.x - 15, b.y - 15) < 1.5)).toBe(true)
+    }
+  })
+
+  it('11장 BURROWED·땅굴 발톱: 잠복한 유닛 모형은 지나갈 수 있고, 땅굴 발톱은 다른 유닛을 지나간다', () => {
+    const units: UnitSetup[] = [
+      { side: 'B', card: roach, models: 2, upgrades: [{ ability: roach.upgrades.find((x) => x.ability.id === 'Tunneling Claws')!.ability }] },
+      { side: 'A', card: zealot, models: 2 },
+    ]
+    let g = setup(units)
+    g = put(put(g, 'B-Roach', 10, 10), 'A-Zealot', 20, 20)
+    expect(modelBlockers(g, getUnit(g, 'A-Zealot')).length).toBeGreaterThan(0)
+    g = updateUnit(g, 'B-Roach', { statuses: ['BURROWED', 'HIDDEN'] })
+    expect(modelBlockers(g, getUnit(g, 'A-Zealot'))).toHaveLength(0)
+    expect(modelBlockers(g, getUnit(g, 'B-Roach'))).toHaveLength(0)
+  })
+
+  it('10.4·keywords-7: 반응은 플레이어마다 활성화당 하나', () => {
+    let g = setup([{ side: 'B', card: marauderCard, models: 2 }, { side: 'A', card: zealot, models: 2 }])
+    g = { ...put(put(g, 'B-Marauder', 15, 10), 'A-Zealot', 15, 16), phase: 'assault', turn: 'A' }
+    const trig = { kind: 'chargeDeclared' as const, unit: 'A-Zealot', target: 'B-Marauder' }
+    const o = reactionOptions(g, 'B', trig).find((x) => x.ability.id === 'Concussive Shells')!
+    g = applyReaction(g, o)
+    expect(reactionOptions(g, 'B', trig).filter((x) => x.ability.type === 'Reaction')).toHaveLength(0)
+  })
+
+  it('keywords-10·11: 새로 놓인(변형·소환) 유닛도 같은 라운드에 인구수가 줄면 승점 대상', () => {
+    let g = setup([{ side: 'B', card: marine, models: 1 }])
+    const n = g.units.length
+    g = summonUnit(g, 'Ravager', 'A', { x: 15, y: 15 }, 3)
+    expect(g.units.length).toBe(n + 1)
+    const rav = g.units[g.units.length - 1]
+    expect(rav.roundStartSupply).toBe(currentSupply(rav))
+    expect(rav.roundStartSupply).toBeGreaterThan(0)
+  })
+
+  it('keywords-13: 사이오닉 이동으로 사도를 적 교전 범위 안에 놓을 수 있다', () => {
+    let g = setup([{ side: 'A', card: adept, models: 1 }, { side: 'B', card: marine, models: 1 }])
+    g = put(put(g, 'A-Adept', 5, 25), 'B-Marine', 15, 10)
+    const m = getUnit(g, 'B-Marine')
+    const ad = getUnit(g, 'A-Adept')
+    g = { ...g, tokens: [{ kind: 'shade', side: 'A', x: 15, y: 10 + m.base.a + ad.base.a + 0.5, owner: 'A-Adept' }] }
+    const after = getUnit(resolveTunnels(g), 'A-Adept').models[0]
+    expect(Math.hypot(after.x - 15, after.y - (10 + m.base.a + ad.base.a + 0.5))).toBeLessThan(1e-6)
+  })
+
+  it('deployment-2: 관문(수정탑)과 다른 높이에는 전개할 수 없다', () => {
+    let g = setup([{ side: 'A', card: pylon, models: 1 }, { side: 'A', card: zealot, models: 1 }])
+    const roof: Terrain = { id: 'r', kind: 'building', size: 3, top: true, poly: [{ x: 16, y: 10 }, { x: 24, y: 10 }, { x: 24, y: 18 }, { x: 16, y: 18 }], access: [] } as never
+    g = { ...g, config: { ...g.config, terrain: [roof] } }
+    g = put(g, 'A-Pylon', 13, 14)
+    const z = getUnit(g, 'A-Zealot')
+    const ok = checkDeploy(g, z, [{ ...z.models[0], x: 13, y: 17 }], { kind: 'gate', via: 'A-Pylon' })
+    const up = checkDeploy(g, z, [{ ...z.models[0], x: 18, y: 14 }], { kind: 'gate', via: 'A-Pylon' })
+    expect(ok.ok).toBe(true)
+    expect(up.ok).toBe(false)
   })
 })

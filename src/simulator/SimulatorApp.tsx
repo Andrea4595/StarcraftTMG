@@ -132,7 +132,7 @@ import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
-import { Board, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
+import { Board, boardSettled, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
 import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
@@ -165,7 +165,7 @@ import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 import { entryRoute } from './entryPath'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -497,12 +497,12 @@ export function SimulatorApp() {
     },
     onGame: commit,
     busy: setGating,
-    beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)),
+    beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)).then(boardSettled),
     // 다시 들어와 지난 기록을 따라가는 동안은 주사위 창 없이 바로
     showAttack: (_g, roll, step) =>
       lockRef.current?.catchingUp ? autoAttackSteps(roll, step) : new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
     // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
-    afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500))),
+    afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled)),
     showCharge: (_g, roll, again) =>
       lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
     onAttack: (e, roll) => {
@@ -888,7 +888,11 @@ export function SimulatorApp() {
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
     if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
     const aiSide = game.turn
-    const timer = window.setTimeout(() => {
+    let gone = false
+    const timer = window.setTimeout(async () => {
+      // 앞 유닛이 놓이기 직전에 다음 판단(무거운 계산)으로 화면이 멈칫하지 않게, 모형이 다 멈춘 뒤에 생각한다
+      await boardSettled()
+      if (gone) return
       setActing(null)
       // 튜토리얼 장에 따라 상대는 아무것도 하지 않고 패스만 한다 (예: 잠복한 바퀴가 질주해 잠복을 풀지 않게)
       const scripted = lesson?.aiCmds?.(game)
@@ -901,7 +905,10 @@ export function SimulatorApp() {
         return lesson?.aiPasses?.(game) ? applyCommand(h, game, { t: 'pass', side: aiSide }) : aiActivation(h, game, aiSide)
       }).then((next) => commit(next))
     }, AI_DELAY[aiSpeed])
-    return () => window.clearTimeout(timer)
+    return () => {
+      gone = true
+      window.clearTimeout(timer)
+    }
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
   }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonWait])
 
@@ -1154,26 +1161,21 @@ export function SimulatorApp() {
     const sign = mode?.kind === 'disengage' ? -1 : 1
     return pool.reduce((best, m) => (sign * near(m) < sign * near(best) ? m : best))
   })()
-  const leadModel = rawSel && pickLead ? (leadId !== null ? rawSel.models.find((m) => m.id === leadId) : autoLead) : undefined
+  /** 마우스(폰은 탭) 자리에서 가장 가까운 모형 (대표 모형을 직접 고르지 않은 이동·질주·이탈) */
+  const tapLead = (x: number, y: number): Model | null => {
+    if (!rawSel || leadManual || rawSel.models.length < 2) return null
+    if (mode?.kind !== 'move' && mode?.kind !== 'run' && mode?.kind !== 'disengage') return null
+    const dist = (m: Model) => Math.hypot(m.x - x, m.y - y)
+    return rawSel.models.reduce((a, m) => (dist(m) < dist(a) - 1e-6 ? m : a))
+  }
+  const withLead = (u: Unit, m: Model): Unit => ({ ...u, models: [m, ...u.models.filter((o) => o.id !== m.id)] })
+  // 아직 놓기 전이면 마우스 자리로 정한 대표 모형 기준으로 (이동 범위 원·고스트가 같은 모형을 쓴다)
+  const hoverLead = !preview?.models.length && hoverAt ? tapLead(hoverAt.x, hoverAt.y) : null
+  const leadModel = rawSel && pickLead ? (hoverLead ?? (leadId !== null ? rawSel.models.find((m) => m.id === leadId) : autoLead)) : undefined
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
   // 이동·질주·이탈은 직접 고르지 않았으면 누른 쪽에서 정한다 (tapLead). 직접 고를 때와 대열 정비만 먼저 고른다
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1 && (leadManual || mode?.kind === 'pilein')
-  /** 누른 쪽으로 가장 앞에 있는 모형 (대표 모형을 직접 고르지 않은 이동·질주·이탈). 그래야 유닛이 가장 멀리 간다 */
-  const tapLead = (x: number, y: number): Model | null => {
-    if (!rawSel || leadManual || rawSel.models.length < 2) return null
-    if (mode?.kind !== 'move' && mode?.kind !== 'run' && mode?.kind !== 'disengage') return null
-    const n = rawSel.models.length
-    const cx = rawSel.models.reduce((a, m) => a + m.x, 0) / n
-    const cy = rawSel.models.reduce((a, m) => a + m.y, 0) / n
-    const d = Math.hypot(x - cx, y - cy)
-    if (d < 1e-6) return null
-    const ux = (x - cx) / d
-    const uy = (y - cy) / d
-    const front = (m: Model) => (m.x - cx) * ux + (m.y - cy) * uy
-    return rawSel.models.reduce((a, m) => (front(m) > front(a) + 1e-6 ? m : a))
-  }
-  const withLead = (u: Unit, m: Model): Unit => ({ ...u, models: [m, ...u.models.filter((o) => o.id !== m.id)] })
   /** 튜토리얼: 지금 막은 행동이면 그 까닭 */
   const lessonBlock = (act: LessonAction, u: Unit | null = sel) => {
     const why = lesson ? lesson.block(g, 'A', u, act) : null
@@ -1283,6 +1285,7 @@ export function SimulatorApp() {
 
   /** 활성 능력 사용 (10.2) */
   async function triggerActive(g0: Game, o: ActiveOption) {
+    const wasActing = acting
     setActing(o.unit)
     const side = getUnit(g0, o.unit).side
     const human = !isAi(side)
@@ -1290,14 +1293,14 @@ export function SimulatorApp() {
     // 소환·설치: 자리를 판에서 고르면 비용을 치르고 바로 놓는다 (명령 하나)
     if (o.pick && human) {
       setSelected(o.unit)
-      setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }) })
+      setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }), wasActing })
       return
     }
     // 재생성: 되돌릴 모형 자리를 판에서 고른다 (확정하면 비용을 치르고 한 번에 놓는다)
     if (o.respawn && human) {
       setSelected(o.unit)
       setPreview(null)
-      setMode({ kind: 'respawn', x: o.respawn.x, max: respawnCap(g0, o.respawn.unit, o.respawn.x), spots: [], ends: o.ends, after, cmd: abilityCmd(side, o, { after }) })
+      setMode({ kind: 'respawn', x: o.respawn.x, max: respawnCap(g0, o.respawn.unit, o.respawn.x), spots: [], ends: o.ends, after, cmd: abilityCmd(side, o, { after }), wasActing })
       return
     }
     // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
@@ -1391,6 +1394,13 @@ export function SimulatorApp() {
           return setPreview({ models: [], ok: false, reason: t('적과 베이스가 닿아 있는 모형은 그 자리에 고정돼요. 다른 모형을 고르세요.', 'A model in base contact is locked in place. Pick another.') })
         setPreview(null)
         setLeadId(mid)
+        return
+      }
+      // 아직 놓기 전에 자기 모형을 누르면 그 모형을 대표 모형으로 직접 고른다
+      if (mid !== undefined && mode?.kind !== 'pilein' && !preview?.models.length) {
+        setPreview(null)
+        setLeadId(mid)
+        setLeadManual(true)
         return
       }
       if (x !== undefined && y !== undefined) onTapBoard(x, y)
@@ -1558,7 +1568,7 @@ export function SimulatorApp() {
   }
 
   /** 판에 흰 테두리로 보일 대표 모형: 아직 안 놓았으면 누를(가리킨) 쪽 맨 앞 모형 */
-  const shownLead = (!preview?.models.length && hoverAt && tapLead(hoverAt.x, hoverAt.y)) || leadModel
+  const shownLead = leadModel
 
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
@@ -2242,8 +2252,12 @@ export function SimulatorApp() {
           sub={
             <>
               {groupSummary(o)}
-              <br />
-              <b>{open ? t('판에서 빛나는 대상을 누르거나 아래에서 골라요', 'Tap a highlighted target on the board, or pick below') : t(`대상 ${gr.length}개 중 하나를 골라요`, `Pick one of ${gr.length} targets`)}</b>
+              {!open && (
+                <>
+                  <br />
+                  <b>{t(`대상 ${gr.length}개 중 하나를 골라요`, `Pick one of ${gr.length} targets`)}</b>
+                </>
+              )}
             </>
           }
           cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
@@ -2323,6 +2337,26 @@ export function SimulatorApp() {
       ((mode.kind === 'shoot' && (RANGED_ONLY.has(id) || ATTACK_ONLY.has(id))) ||
         (mode.kind === 'melee' && ATTACK_ONLY.has(id)) ||
         (mode.kind === 'charge' && CHARGE_ONLY.has(id)))
+    // 능력을 골라 진행하는 동안 (자리 고르기·재생성 자리·대상 고르기)에는 그 능력이 끝날 때까지
+    // 이동·위치 사수 같은 다른 행동과 능력을 숨기고, 취소만 남긴다 (사용자 2026-12-18)
+    const cancelAbility = (
+      <Choice
+        key="cancel-ability"
+        label={t('취소', 'Cancel')}
+        sub={t('이 능력을 쓰지 않고 돌아가요', 'Go back without using this ability')}
+        disabled={gating}
+        onClick={() => {
+          if (mode?.kind === 'summon' || mode?.kind === 'respawn') setActing(mode.wasActing ?? null)
+          setMode(null)
+          setTargetPick(null)
+          setPreview(null)
+          setHoverAt(null)
+          setHoverTarget(null)
+        }}
+      />
+    )
+    if (mode?.kind === 'summon') return [cancelAbility]
+    if (targetPick) return [groupChoice(targetPick.key, targetPick.opts), cancelAbility]
     const withAbilities = (list: React.ReactNode[]) =>
       mode ? [...abilityList(abilityOpts.filter((o) => forMode(o.ability.id))), ...list] : [...abilityBtns, ...list, ...blockedBtns]
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
@@ -3173,7 +3207,7 @@ export function SimulatorApp() {
         <SupplyBar game={g} side={turnSide} nextUid={deploying ? sel.uid : null} />
       ) : null
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
-    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place')
+    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place' || mode?.kind === 'respawn')
     const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt
     if (pickInRoster)
       rosterPick = {
@@ -3219,6 +3253,11 @@ export function SimulatorApp() {
               ? isRemote(g.turn)
                 ? t('상대가 고르는 중…', 'opponent is choosing…')
                 : t('자동으로 고르는 중…', 'thinking…')
+              : sel && mode?.kind === 'summon'
+                ? (() => {
+                    const nm = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
+                    return t(`${localize(sel.card.name)} · ${nm} 놓기`, `${localize(sel.card.name)} · set ${nm}`)
+                  })()
               : sel && acts
                 ? t(`${localize(sel.card.name)} · 무엇을 할까요?`, `${localize(sel.card.name)} · what to do?`)
                 : eligible.length
@@ -3303,6 +3342,17 @@ export function SimulatorApp() {
               )}
               <button type="button" className="btn" onClick={() => confirmRespawn(null)}>
                 {t('자동으로 놓기', 'Set automatically')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setActing(mode.wasActing ?? null)
+                  setPreview(null)
+                  setMode(null)
+                }}
+              >
+                {t('취소', 'Cancel')}
               </button>
             </div>
           </div>
@@ -3781,8 +3831,8 @@ function PlacementSteps(props: {
               : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
             : props.autoLead
               ? t(
-                  `누른 쪽으로 가장 앞에 있는 모형(흰 테두리)이 대표 모형이 돼요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
-                  `The model farthest forward toward where you tap (white ring) becomes the leading model. Tap a spot within Speed ${speed}″.`,
+                  `마우스(폰은 탭) 자리에서 가장 가까운 모형(흰 테두리)이 대표 모형이 돼요. 직접 고르려면 PC는 그 모형을, 폰은 '대표 모형 다시 고르기'를 누르세요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
+                  `The model nearest the pointer (white ring) becomes the leading model; tap a model to choose it yourself. Tap a spot within Speed ${speed}″.`,
                 )
               : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           {n > 1 && step1 && t('갈 수 있는 거리보다 먼 곳을 누르면 그쪽 끝까지 나머지 모형도 한 번에 놓여요.', 'Tap beyond its reach to place the whole unit as far as it can go in one go.')}{' '}

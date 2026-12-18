@@ -403,6 +403,9 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
     if (!src || !src.onField) return { ok: false, ko: '그 진입 경계가 전장에 없어요.', en: 'That Entry Edge is not on the battlefield.' }
     if (currentSupply(unit) > gateLeft(src, unit)) return { ok: false, ko: '이번 라운드에 그쪽으로 전개할 인구수가 모자라요.', en: 'Not enough supply left for that Entry Edge this Round.' }
     const d = Math.min(...src.models.map((m) => baseDist(lead, unit.base, m, src.base)))
+    // 출발점 유닛과 다른 고도에는 전개할 수 없다 (FAQ deployment-2)
+    if (!isFlying(unit) && standOn(game, lead) !== standOn(game, src.models[0]))
+      return { ok: false, ko: `${src.card.name.ko} 유닛과 같은 높이에만 전개할 수 있어요.`, en: `Must deploy at the same elevation as ${src.card.name.en}.` }
     if (d > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${src.card.name.ko} 베이스에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from ${src.card.name.en}'s base.` }
     return { ok: true }
   }

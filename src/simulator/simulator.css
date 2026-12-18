@@ -4318,26 +4318,36 @@ button.sim-settings-item.sim-settings-link:hover {
   flex: none;
 }
 
-/* 능력 대상 고르기: 묶은 능력 선택지 아래 대상 목록 */
+/* 능력 대상 고르기: 묶은 능력 선택지를 펼치면 대상 목록까지 한 테두리 안에 */
+.sim-choices > .sim-choice:has(.sim-target-list) {
+  grid-column: 1 / -1;
+  border: 1px solid var(--sim-ok);
+  border-left: 4px solid #a78bfa;
+  border-radius: 8px;
+  background: var(--sim-ok-bg);
+}
+.sim-choice:has(.sim-target-list) .sim-choice-btn {
+  border: none;
+  background: transparent;
+  padding-bottom: 4px;
+}
 .sim-target-list {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 6px 8px 8px;
+  padding: 0 10px 10px;
 }
 .sim-target-pick {
   min-height: 36px;
   padding: 4px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, transparent);
-  color: inherit;
+  background: var(--bg, transparent);
+  color: var(--text-h);
+  font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 .sim-target-pick:hover {
   border-color: #f87171;
-}
-.sim-choices > .sim-choice:has(.sim-target-list) {
-  grid-column: 1 / -1;
 }
