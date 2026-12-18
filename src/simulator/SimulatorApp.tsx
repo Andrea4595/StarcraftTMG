@@ -142,6 +142,7 @@ import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/S
 import { BattlefieldIcon, MissionIcon } from '../roster/components/scenarioIcons'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
+import { SupplyBar } from './SupplyBar'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
@@ -2999,6 +3000,12 @@ export function SimulatorApp() {
     const showHelp = !lesson && (!!mHelp || (myTurn && !g.units.some((u) => u.side === turnSide && u.activated)))
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
+    // 전개 현황: 내 차례 이동 단계, 유닛을 고르거나 예비 유닛을 전개하는 동안 (사용자 2026-12-18)
+    const deploying = !!sel && !sel.onField && sel.side === turnSide
+    const supplyBar =
+      myTurn && g.phase === 'movement' && !sidearm && !acting && (!sel || deploying) ? (
+        <SupplyBar game={g} side={turnSide} nextUid={deploying ? sel.uid : null} />
+      ) : null
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
     const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place')
     const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt
@@ -3015,6 +3022,7 @@ export function SimulatorApp() {
             <div>
               {t('위 로스터에서 테두리가 빛나는 유닛을 누르세요.', 'Tap a highlighted unit in the roster above.')} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
             </div>
+            {supplyBar}
             {tipBox}
             <div className="sim-row">
               {tipButton}
@@ -3085,6 +3093,7 @@ export function SimulatorApp() {
             ) : undefined
           }
         >
+          {supplyBar}
           {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
@@ -3171,6 +3180,7 @@ export function SimulatorApp() {
             </div>
           </div>
         )}
+        {placing && supplyBar}
         {sel && placeKind && !pending && (
           <PlacementSteps
             unit={sel}
