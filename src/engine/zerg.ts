@@ -481,7 +481,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
   },
   'Metabolic Boost': (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Metabolic Boost', { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, 1.3)] : []),
   Leap: (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Leap', { ko: '돌격 거리 +2', en: '+2 Charge Distance' }, 1.3)] : []),
-  'Adrenal Overload': (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Adrenal Overload', { ko: '충격 굴림 +1', en: '+1 to IMPACT Hit Rolls' }, 0.9)] : []),
+  'Adrenal Overload': (g, u) => (canChargeSoon(g, u) ? [flagSelf(u, 'Adrenal Overload', { ko: '충격 명중 굴림 +1', en: '+1 to IMPACT Hit Rolls' }, 0.9)] : []),
   'Glial Reconstitution': (g, u, a) => {
     const x = onCreep(g, u) ? 2 : 1
     return [{ summary: { ko: `속도(${x}) 강화`, en: `BUFF Speed (${x})` }, weight: threatNear(g, u, 20) ? 0.9 : 0.4, apply: (g0: Game) => addMod(g0, u.uid, { stat: 'spd', x, debuff: false, name: a.name }) }]
@@ -747,7 +747,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     const mine = g.units.filter((f) => f.side === u.side && alive(f))
     const count = (fn: (f: Unit) => boolean) => mine.filter(fn).reduce((n, f) => n + f.models.length, 0)
     const opts = [
-      { k: '1', ko: '크기 1 유닛: 충격 굴림 +1', en: 'Size 1 units: +1 to IMPACT Rolls', w: count((f) => sizeOf(f) === 1) * 0.08 },
+      { k: '1', ko: '크기 1 유닛: 충격 명중 굴림 +1', en: 'Size 1 units: +1 to IMPACT Hit Rolls', w: count((f) => sizeOf(f) === 1) * 0.08 },
       { k: '2', ko: '크기 2 유닛: 모든 무기에 치명타(1)', en: 'Size 2 units: all weapons gain CRITICAL HIT (1)', w: mine.filter((f) => sizeOf(f) === 2).length * 0.6 },
       { k: '3', ko: '크기 3 이상 유닛: 강인함(1)', en: 'Size 3+ units: TOUGH (1)', w: mine.filter((f) => sizeOf(f) >= 3).length * 0.6 },
     ]

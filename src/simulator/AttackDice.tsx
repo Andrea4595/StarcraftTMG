@@ -281,7 +281,7 @@ export function AttackDice({
 
   const stepLabel: Record<Step, string> = {
     cards: '',
-    hit: roll.kind === 'impact' ? t('충격 굴림', 'Impact roll') : t('명중 굴림', 'Hit roll'),
+    hit: roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll'),
     surge: t('상성 →', 'Surge →'),
     defense: t('방어 굴림 →', 'Armour roll →'),
     evade: t('회피 굴림 →', 'Evade roll →'),

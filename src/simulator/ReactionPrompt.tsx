@@ -1,7 +1,7 @@
 import { getUnit, resourcesReady, type Game, type ReactionOption, type Side, type Trigger } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
-import { Choice, DecisionCard } from './Decision'
+import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { RACE_DATA } from './races'
 
@@ -66,6 +66,7 @@ export function ReactionPrompt({
 }) {
   const t = useT()
   const localize = useLocalize()
+  const cardCost = useCostLabel()
   const name = (uid: string) => localize(getUnit(game, uid).card.name)
   const what = triggerText(trig, name, game.round)
   const race = RACE_DATA.find((r) => r.race === game.config.players[side].race)
@@ -94,8 +95,8 @@ export function ReactionPrompt({
           key={o.id}
           tone="reaction"
           label={localize(o.ability.name)}
-          sub={`${localize(o.summary)} · ${localize(o.sourceName)}`}
-          cost={o.card ? t('카드 소모', 'Exhaust card') : o.cost ? `${o.cost} ${res}` : t('무료', 'Free')}
+          sub={o.card ? localize(o.summary) : `${localize(o.summary)} · ${localize(o.sourceName)}`}
+          cost={cardCost(o.card ? o.sourceName : undefined, o.cost, res)}
           onClick={() => onPick(o)}
         >
           <details className="sim-react-rule">

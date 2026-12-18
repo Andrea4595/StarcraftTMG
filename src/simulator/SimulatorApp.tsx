@@ -119,7 +119,7 @@ import { Board, type BoardHighlight, type BoardPreview, type BoardThreat } from 
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
-import { Choice, DecisionCard } from './Decision'
+import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -198,6 +198,7 @@ export function SimulatorApp() {
   const t = useT()
   const { lang, setLang } = useLang()
   const localize = useLocalize()
+  const cardCost = useCostLabel()
   // LangProvider가 로스터 앱 제목을 넣으므로, 그 뒤에 시뮬레이터 제목으로 덮는다
   useEffect(() => {
     const id = setTimeout(() => {
@@ -1753,7 +1754,7 @@ export function SimulatorApp() {
         tone="ability"
         label={localize(o.ability.name)}
         sub={localize(o.summary)}
-        cost={o.cost ? `${o.cost} ${resAbbr(sel.side)}` : t('무료', 'Free')}
+        cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
         costNote={o.costNote ? localize(o.costNote) : undefined}
         onHover={(on) => setHoverRange(on ? abilityRange(o.ability, o) : null)}
         disabled={gating}
