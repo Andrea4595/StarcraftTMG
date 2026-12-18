@@ -26,6 +26,8 @@ export interface BoardPreview {
   ok: boolean
   /** 막 거절된 자리 (빨간 유령) */
   bad?: Model
+  /** 다시 놓으려고 집어 든 모형 (원래 자리에 흐리게) */
+  lifted?: number
 }
 
 /** 이동 중인 고스트를 칠 수 있는 적 무기 하나: 그 적 유닛 베이스 가장자리에서 range″ 테두리 */
@@ -1184,7 +1186,9 @@ export function Board({
       {preview &&
         preview.models.map((m, i) => (
           <Arriving key={`p${preview.unit.uid}${m.id}`} x={m.x} y={m.y} enter={previewEntry?.(m, preview.models[0])} delay={ghostDelay(m.id)}>
-            <ModelGlyph unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />
+            <g opacity={preview.lifted === m.id ? 0.3 : undefined}>
+              <ModelGlyph unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />
+            </g>
           </Arriving>
         ))}
       {hover && (
