@@ -80,6 +80,11 @@ import {
   type Trigger,
   type AttackRoll,
   type ChargeRoll,
+  type ChargeFixAsk,
+  placeUnit,
+  chargeLeadAt,
+  chargeRestAt,
+  meleeAttackers,
   type Game,
   type AiPlan,
   type Model,
@@ -229,7 +234,7 @@ export function SimulatorApp() {
   const lockRef = useRef<Lockstep | null>(null)
   const [, setNetTick] = useState(0)
   /** 상대가 반응을 고르는 중 */
-  const [netWait, setNetWait] = useState(false)
+  const [netWait, setNetWait] = useState<false | 'react' | 'charge'>(false)
   const { signIn } = useAuth()
   const netStarted = useRef<string | null>(null)
   /** 친구와 대전 중인 방 (채팅·판 뒤집기용) */
@@ -259,6 +264,8 @@ export function SimulatorApp() {
   /** 사람이 비용을 낼 카드를 고르는 중: 능력(o) 또는 반응(react) */
   const [paying, setPaying] = useState<{ side: Side; cost: number; except?: string; what: string; go: (keys: string[]) => void; cancel?: () => void } | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
+  /** 돌격 뒤 자리 조정 중 (8.7.7 4단계): models는 지금 자리 (첫째가 대표 모형), pick은 옮길 모형 순번 */
+  const [chargeFix, setChargeFix] = useState<{ q: ChargeFixAsk; models: Model[]; pick: number | null; reason?: string; bad?: Model; done: (m: Model[] | null) => void } | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
   /** 다음에 놓을 모형의 방향 (타원형 베이스: 돌린 뒤 놓는다). null이면 기본 방향 */
@@ -399,7 +406,7 @@ export function SimulatorApp() {
           return findReaction(options, known.r)
         }
         if (side !== L.me) {
-          setNetWait(true)
+          setNetWait('react')
           const e = await L.waitFor(L.applied)
           setNetWait(false)
           if (!('r' in e)) throw new Error('net: expected a reaction')
@@ -426,6 +433,24 @@ export function SimulatorApp() {
       actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
     },
     onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
+    placeCharge: async (side, q) => {
+      const L = lockRef.current
+      if (L) {
+        // 친구와 대전: 기록에 있으면 그대로, 상대 몫이면 상대 답을 기다린다
+        const known = L.next
+        if (known) return 'p' in known ? known.p.models : null
+        if (side !== L.me) {
+          setNetWait('charge')
+          const e = await L.waitFor(L.applied)
+          setNetWait(false)
+          return 'p' in e ? e.p.models : null
+        }
+      }
+      // 단계별 튜토리얼은 안내 흐름이 정해져 있어 자동 자리 그대로
+      if (!isLocal(side) || lesson) return null
+      const auto = getUnit(q.game, q.unit).models
+      return new Promise<Model[] | null>((done) => setChargeFix({ q, models: auto, pick: null, done }))
+    },
     onChoice: (e) => {
       recorder.current?.choice(e)
       lockRef.current?.choice(e)
@@ -1060,6 +1085,14 @@ export function SimulatorApp() {
   }
 
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number, touch?: boolean) => {
+    if (chargeFix) {
+      // 돌격 자리 조정: 돌격한 유닛 모형을 눌러 고르고, 고른 뒤에는 어디를 누르든 그 자리로 옮긴다
+      // (터치는 가까운 모형으로 잡히기 쉬워 고른 뒤 같은 유닛 모형을 눌러도 옮기기로 본다. 고른 모형을 다시 누르면 풀기)
+      const idx = uid === chargeFix.q.unit && mid !== undefined ? chargeFix.models.findIndex((m) => m.id === mid) : -1
+      if (chargeFix.pick === null ? idx >= 0 : idx === chargeFix.pick) return setChargeFix({ ...chargeFix, pick: chargeFix.pick === null ? idx : null, reason: undefined, bad: undefined })
+      if (x !== undefined && y !== undefined) fixChargeTap(x, y)
+      return
+    }
     if (pending || gating || prompt || running) return
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
     if (sidearm && !mode && uid !== sidearm.uid) return
@@ -1331,7 +1364,23 @@ export function SimulatorApp() {
     }
   }
 
+  /** 돌격 자리 조정: 고른 모형을 누른 자리로 (대표 모형은 적법한 돌격 자리로, 나머지는 대형 안 빈자리로) */
+  function fixChargeTap(x: number, y: number) {
+    const f = chargeFix
+    if (!f) return
+    if (f.pick === null) return setChargeFix({ ...f, reason: t('먼저 옮길 모형을 누르세요.', 'Tap a model to move first.'), bad: undefined })
+    const r = f.pick === 0 ? chargeLeadAt(f.q.before, f.q.unit, f.q.target, f.q.distance, { x, y }) : chargeRestAt(f.q.game, f.q.unit, f.q.target, f.models, f.pick, { x, y })
+    if ('models' in r) return setChargeFix({ ...f, models: r.models, pick: null, reason: undefined, bad: undefined })
+    setChargeFix({ ...f, reason: msg(r), bad: 'bad' in r ? (r.bad as Model) : { ...f.models[f.pick], x, y } })
+  }
+  const endChargeFix = (models: Model[] | null) => {
+    if (!chargeFix) return
+    chargeFix.done(models)
+    setChargeFix(null)
+  }
+
   function onTapBoard(x: number, y: number) {
+    if (chargeFix) return fixChargeTap(x, y)
     if (running && !pending) return
     if (relicDrop && !pending) {
       const bad = relicDropProblem(g, relicDrop, { x, y })
@@ -1656,7 +1705,11 @@ export function SimulatorApp() {
     setAim((a) => (a?.uid === next?.uid && a?.mid === next?.mid && a?.key === next?.key ? a : next))
   }
 
-  const highlight: BoardHighlight = relicDrop
+  const highlight: BoardHighlight = chargeFix
+    ? chargeFix.pick !== null && chargeFix.pick > 0
+      ? { kind: 'cohesion', lead: chargeFix.models[0], base: getUnit(g, chargeFix.q.unit).base, dist: cohesionOf(getUnit(g, chargeFix.q.unit)), label: `${t('대형', 'Coherency')} ${cohesionOf(getUnit(g, chargeFix.q.unit))}″` }
+      : null
+    : relicDrop
     ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
     : sel && placeKind && preview?.models.length && sel.models.length > 1
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
@@ -1696,7 +1749,16 @@ export function SimulatorApp() {
     return out
   })()
 
-  const boardPreview: BoardPreview | null = sel && preview ? { unit: sel, models: preview.models, ok: true, bad: preview.bad } : null
+  /** 돌격 자리 조정 중이면 고친 자리를 판에 보여 준다 */
+  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : g
+  const fixUnit = chargeFix ? getUnit(fixGame, chargeFix.q.unit) : null
+  const boardPreview: BoardPreview | null = fixUnit
+    ? chargeFix?.bad
+      ? { unit: fixUnit, models: [], ok: false, bad: chargeFix.bad }
+      : null
+    : sel && preview
+      ? { unit: sel, models: preview.models, ok: true, bad: preview.bad }
+      : null
 
   const actionButtons = () => {
     if (!sel || !myTurn || sel.side !== turnSide || sel.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === sel.uid)) return null
@@ -2101,7 +2163,39 @@ export function SimulatorApp() {
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
   let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null
-  if (pending?.kind === 'attack') {
+  if (chargeFix && !pending) {
+    const f = chargeFix
+    const cu = getUnit(fixGame, f.q.unit)
+    const fighters = meleeAttackers(fixGame, cu, getUnit(fixGame, f.q.target))
+    const changed = f.models.some((m, i) => { const a = getUnit(f.q.game, f.q.unit).models[i]; return !a || Math.hypot(a.x - m.x, a.y - m.y) > 1e-6 })
+    panel = (
+      <div className="sim-panel-body">
+        <DecisionCard
+          side={cu.side}
+          focus
+          who={sideName(cu.side)}
+          title={t('돌격 성공: 모형 자리를 고칠 수 있어요', 'Charge connected: adjust your models')}
+          hint={
+            <>
+              {f.pick === null
+                ? t('옮길 모형을 누른 뒤 놓을 자리를 누르세요. 그대로 좋으면 확정하세요.', 'Tap a model, then tap where it goes. Confirm if it looks good.')
+                : f.pick === 0
+                  ? t(`대표 모형: 돌격 거리 ${f.q.distance}″ 안, 대상 교전 범위 안의 자리로 옮겨요 (닿을 수 있으면 베이스 접촉). 나머지는 다시 자동으로 붙어요.`, `Leading model: moves to a legal spot within ${f.q.distance}″ and 1″ of the target (base contact if possible). The rest re-close automatically.`)
+                  : t(`대표 모형의 대형 ${cohesionOf(cu)}″ 안, 돌격 대상이 아닌 적의 1″ 밖에 놓아요. 적 모형 쪽을 누르면 베이스가 닿게 붙어요.`, `Within ${cohesionOf(cu)}″ of the leading model, not within 1″ of non-target enemies. Tap toward an enemy to get base contact.`)}{' '}
+              <RuleRefButton num="8.7.7">8.7.7</RuleRefButton>
+              <br />
+              {t(`근접 공격 모형 ${fighters}/${cu.models.length}`, `Models that can fight: ${fighters}/${cu.models.length}`)}
+              {f.reason && <span className="sim-bad"> {f.reason}</span>}
+            </>
+          }
+        >
+          <Choice label={t('이 자리로 확정', 'Confirm positions')} sub={changed ? t('고친 자리로', 'Use the adjusted spots') : t('자동으로 놓은 자리 그대로', 'Keep the automatic spots')} onClick={() => endChargeFix(changed ? f.models : null)} />
+          {f.pick !== null && <Choice label={t('다른 모형 고르기', 'Pick another model')} sub={t('고른 모형을 그대로 두고 고르기를 풀어요', 'Leave this model and unselect it')} onClick={() => setChargeFix({ ...f, pick: null, reason: undefined, bad: undefined })} />}
+          {changed && <Choice label={t('자동 자리로 되돌리기', 'Back to automatic spots')} onClick={() => setChargeFix({ ...f, models: getUnit(f.q.game, f.q.unit).models, pick: null, reason: undefined, bad: undefined })} />}
+        </DecisionCard>
+      </div>
+    )
+  } else if (pending?.kind === 'attack') {
     panel = (
       <AttackDice
         key={pending.id}
@@ -2780,7 +2874,7 @@ export function SimulatorApp() {
       {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
       {netWait && (
         <div className="sim-net-banner" role="status">
-          <span className="sim-net-dot" /> {t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}
+          <span className="sim-net-dot" /> {netWait === 'charge' ? t('상대가 돌격한 모형 자리를 고르는 중…', 'Opponent is adjusting the charge position…') : t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}
         </div>
       )}
       {netChat}
@@ -2791,7 +2885,7 @@ export function SimulatorApp() {
         <div className="sim-mid">
         <div className="sim-board-wrap">
           <Board
-            game={g}
+            game={fixGame}
             flip={flipBoard}
             recent={pending ? null : recent}
             selected={selected}
@@ -2802,7 +2896,7 @@ export function SimulatorApp() {
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={hoverGhost}
-            lead={shownLead && sel ? { uid: sel.uid, id: shownLead.id } : null}
+            lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
@@ -2817,7 +2911,7 @@ export function SimulatorApp() {
             threats={threats}
             rotate={rotateTool}
             confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place')}
-            snapTaps={!pending && (!mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
+            snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
           />
         </div>
         <div className="sim-panel">

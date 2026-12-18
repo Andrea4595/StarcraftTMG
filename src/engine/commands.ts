@@ -81,7 +81,14 @@ export interface ReactAnswer {
 }
 
 /** 기록 한 줄: 명령이거나, 명령을 처리하는 동안 받은 반응 답 */
-export type ChoiceEntry = { c: Cmd } | { r: ReactAnswer }
+/** 돌격 뒤 사람이 고친 모형 자리 (8.7.7 4단계, FlowHooks.placeCharge) */
+export interface PlaceAnswer {
+  side: Side
+  /** null이면 자동 자리 그대로 */
+  models: Model[] | null
+}
+
+export type ChoiceEntry = { c: Cmd } | { r: ReactAnswer } | { p: PlaceAnswer }
 
 /** 한 판의 선택 기록. 처음 상태(newGame) + 시드 + 이것이면 판 전체가 다시 나온다 */
 export interface ChoiceLog {
@@ -305,6 +312,15 @@ export async function replayChoices(g0: Game, entries: ChoiceEntry[], h: FlowHoo
       if (!e || !('r' in e)) throw new Error(`replay: expected reaction at ${i - 1}`)
       if (e.r.side !== side) throw new Error(`replay: reaction side ${e.r.side} ≠ ${side} at ${i - 1}`)
       return findReaction(options, e.r)
+    },
+    // 돌격 자리 답은 화면에서 둔 판에만 있다 (다음 줄이 { p }일 때만)
+    placeCharge: () => {
+      const e = entries[i]
+      if (e && 'p' in e) {
+        i++
+        return e.p.models
+      }
+      return null
     },
   }
   let g = g0

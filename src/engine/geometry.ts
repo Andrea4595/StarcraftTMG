@@ -6,7 +6,7 @@ import { alongRoute, engageable, overlapsTerrain, pathClear, routeLength, standO
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Unit } from './types'
 import { baseDist, baseOf, boundR, extent, farthestFrom, isRound, maxTravel, rimPoint, type Base } from './shape'
-import { chargeLead } from './charge'
+import { chargeLead, chargePoses } from './charge'
 export { baseDist } from './shape'
 
 /** 교전 범위 (11장) */
@@ -351,20 +351,34 @@ export function chargePlacement(game: Game, unit: Unit, target: Unit, distance: 
  * 대형 안에서 적과 베이스 접촉 자리를 먼저, 그다음 (돌격) 교전 범위 → 전투열 아군과 베이스 접촉(지원열),
  * (대열 정비) 교전 범위 안 아군과 베이스 접촉 → 교전 범위 순으로 고른다. fixed는 그 자리에 고정된 모형.
  */
-function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed: Model[], kind: 'charge' | 'pilein'): Model[] | null {
-  const placed: Model[] = [newLead, ...fixed]
+/**
+ * 다가붙는 모형 하나를 놓을 수 있는지 (돌격 8.7.7 4단계, 대열 정비): placed[0]이 대표 모형.
+ * 판 위, 겹침 없음, 대표 모형의 대형 거리 안, 지형 위·다른 높이 금지, 대상이 아닌 적의 교전 범위 밖, 대형 연결선.
+ * 놓을 수 있으면 null, 아니면 이유.
+ */
+function closeInProblem(game: Game, unit: Unit, placed: Model[], targets: Unit[], m: Model): PlacementCheck | null {
+  const lead = placed[0]
   const others = game.units.filter((o) => o.uid !== unit.uid && o.onField && alive(o))
   const isTarget = (o: Unit) => targets.some((t) => t.uid === o.uid)
-  const free = (m: Model) =>
-    onBoard(game, m, unit.base) &&
-    placed.every((p) => baseDist(p, unit.base, m, unit.base) >= -CONTACT) &&
-    others.every((o) => o.models.every((n) => baseDist(m, unit.base, n, o.base) >= -CONTACT)) &&
-    withinCohesion(unit, newLead, m) &&
-    // 지형 위에 걸치거나 대표 모형과 다른 높이(지붕/지면)에 놓을 수 없다
-    (isFlying(unit) || (!overlapsTerrain(game, unit, m) && standOn(game, m) === standOn(game, newLead))) &&
-    others.every((o) => o.side === unit.side || isTarget(o) || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE)) &&
-    // 대형 연결선 (4.4): 이미 놓은 모형 하나와 지형·다른 유닛 모형(붙을 적 제외)에 막히지 않는 선으로 이어진다
-    (isFlying(unit) || placed.some((p) => pathClear(game, unit, p, m) && others.every((o) => isTarget(o) || o.models.every((n) => segDist(p, m, n) >= Math.min(o.base.a, o.base.b) - 0.02))))
+  if (!onBoard(game, m, unit.base)) return { ok: false, ko: '베이스 전체가 판 위에 있어야 해요.', en: 'The whole base must be on the table.' }
+  if (placed.some((p) => baseDist(p, unit.base, m, unit.base) < -CONTACT) || others.some((o) => o.models.some((n) => baseDist(m, unit.base, n, o.base) < -CONTACT)))
+    return { ok: false, ko: '다른 모형과 베이스가 겹쳐요.', en: 'Overlaps another model.' }
+  if (!withinCohesion(unit, lead, m))
+    return { ok: false, ko: `대표 모형의 ${cohesionOf(unit)}″ 안에 완전히 들어와야 해요.`, en: `Must be wholly within ${cohesionOf(unit)}″ of the leading model.` }
+  // 지형 위에 걸치거나 대표 모형과 다른 높이(지붕/지면)에 놓을 수 없다
+  if (!isFlying(unit) && (overlapsTerrain(game, unit, m) || standOn(game, m) !== standOn(game, lead)))
+    return { ok: false, ko: '지형 위나 대표 모형과 다른 높이에는 놓을 수 없어요.', en: 'Cannot be set on terrain or at a different height from the leading model.' }
+  if (!others.every((o) => o.side === unit.side || isTarget(o) || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE)))
+    return { ok: false, ko: '돌격 대상이 아닌 적의 교전 범위(1″) 안에는 놓을 수 없어요.', en: 'Cannot end within 1″ of an enemy unit that was not a charge target.' }
+  // 대형 연결선 (4.4): 이미 놓은 모형 하나와 지형·다른 유닛 모형(붙을 적 제외)에 막히지 않는 선으로 이어진다
+  if (!isFlying(unit) && !placed.some((p) => pathClear(game, unit, p, m) && others.every((o) => isTarget(o) || o.models.every((n) => segDist(p, m, n) >= Math.min(o.base.a, o.base.b) - 0.02))))
+    return { ok: false, ko: '지형이나 다른 유닛에 막혀 같은 유닛 모형과 대형으로 이어지지 않아요.', en: 'Blocked by terrain or another unit from linking to the rest of the unit.' }
+  return null
+}
+
+function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed: Model[], kind: 'charge' | 'pilein'): Model[] | null {
+  const placed: Model[] = [newLead, ...fixed]
+  const free = (m: Model) => !closeInProblem(game, unit, placed, targets, m)
   /** 베이스가 닿는 자리를 방향마다 찾는다 (원형·타원형 모두) */
   const contactSpots = (n: Model, nb: Base, steps: number): Model[] => {
     const out: Model[] = []
@@ -421,6 +435,60 @@ function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed:
     placed.push({ id: m.id, x: best.x, y: best.y, rot: newLead.rot })
   }
   return placed
+}
+
+/**
+ * 돌격 뒤 직접 조정 (사람): 대표 모형을 누른 자리 가까이의 적법한 돌격 자리로 옮긴다 (돌격 굴림 거리·교전 범위·베이스 접촉 우선).
+ * before는 돌격 이동 전 판. 나머지 모형은 그 자리 기준으로 다시 자동으로 다가붙는다. 안 되면 이유.
+ */
+export function chargeLeadAt(before: Game, uid: string, targetId: string, distance: number, at: { x: number; y: number }): { models: Model[] } | PlacementCheck {
+  const unit = before.units.find((u) => u.uid === uid)!
+  const target = before.units.find((u) => u.uid === targetId)!
+  const poses = chargePoses(before, unit, target, distance)
+  if (!poses.length) return { ok: false, ko: '돌격 자리를 찾지 못했어요.', en: 'No charge position found.' }
+  // 베이스 접촉이 가능하면 대표 모형은 베이스 접촉 자리에만 (8.7.7 4단계)
+  const contact = poses[0].gap <= 0.03
+  const pool = contact ? poses.filter((p) => p.gap <= 0.03) : poses
+  const ranked = pool.map((p) => ({ p, d: Math.hypot(p.lead.x - at.x, p.lead.y - at.y) })).sort((a, b) => a.d - b.d)
+  for (const { p, d } of ranked) {
+    if (d > 1.2) break
+    const models = closeIn(before, unit, p.lead, [target], [], 'charge')
+    if (models) return { models }
+  }
+  return contact
+    ? { ok: false, ko: `대표 모형은 돌격 거리 ${distance}″ 안에서 대상과 베이스가 닿는 자리에만 놓을 수 있어요.`, en: `The leading model must be in base contact with the target, within ${distance}″.` }
+    : { ok: false, ko: `대표 모형은 돌격 거리 ${distance}″ 안에서 대상의 교전 범위(1″) 안에만 놓을 수 있어요.`, en: `The leading model must end within 1″ of the target, within ${distance}″.` }
+}
+
+/**
+ * 돌격 뒤 직접 조정 (사람): 나머지 모형 하나(index ≥ 1)를 누른 자리에 놓는다. 겹치면 가까운 빈자리로 조금 밀어 본다.
+ * game은 돌격 이동을 마친 판 (models가 지금 자리).
+ */
+export function chargeRestAt(game: Game, uid: string, targetId: string, models: Model[], index: number, at: { x: number; y: number }): { models: Model[] } | (PlacementCheck & { bad: Model }) {
+  const unit = game.units.find((u) => u.uid === uid)!
+  const target = game.units.find((u) => u.uid === targetId)!
+  const placed = models.filter((_, i) => i !== index)
+  const base: Model = { ...models[index], x: at.x, y: at.y, rot: models[0].rot }
+  const first = closeInProblem(game, unit, placed, [target], base)
+  if (!first) return { models: models.map((m, i) => (i === index ? base : m)) }
+  // 누른 자리 둘레를 가까운 곳부터 (적 모형 위를 누르면 그 모형과 베이스가 닿는 자리가 된다)
+  for (let r = 0.05; r <= 1.0 + EPS; r += 0.05) {
+    const n = Math.max(8, Math.round((2 * Math.PI * r) / 0.05))
+    let best: Model | null = null
+    let bestGap = Infinity
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2
+      const m: Model = { ...base, x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r }
+      if (closeInProblem(game, unit, placed, [target], m)) continue
+      const gap = Math.min(...target.models.map((t) => baseDist(m, unit.base, t, target.base)))
+      if (gap < bestGap) {
+        bestGap = gap
+        best = m
+      }
+    }
+    if (best) return { models: models.map((m, i) => (i === index ? best! : m)) }
+  }
+  return { ...first, bad: base }
 }
 
 /** 대열 정비 (8.8.1 1단계) 거리 */
