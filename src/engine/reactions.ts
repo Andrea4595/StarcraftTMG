@@ -11,7 +11,7 @@ import { decisionRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
 import { addBoost, addFlag, hasStatus, heal, isStructure, sizeOf, withStatus } from './abilities'
-import { CHEAP_FODDER_PTS, consumeFodder, distFrom, lungeMove, modelPts, removeOneModel, setBurrowed, tokenDist } from './zerg'
+import { CHEAP_FODDER_PTS, canBurrow, consumeFodder, distFrom, lungeMove, modelPts, removeOneModel, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered, applyZealousRound, zealousRoundOk } from './protoss'
 import { currentSupply, returnToReserves } from './game'
 import { expectedDamage } from './ai'
@@ -586,17 +586,27 @@ const HANDLERS: Record<string, Handler> = {
     if (trig.kind !== 'activationEnded') return []
     const e = getUnit(game, trig.unit)
     if (e.side === side || !e.onField || !alive(e)) return []
-    const f = game.units.find((x) => x.side === side && x.onField && alive(x) && hasTag(x, 'Ground') && !hasStatus(x, 'BURROWED') && unitDist(x, e) <= 12 && x.card.abilities.every((a) => a.kind !== 'rule' || a.id !== 'Biological Structure'))
-    if (!f) return []
-    return [{ about: f.uid, summary: { ko: `${f.card.name.ko} 잠복`, en: `${f.card.name.en} gains BURROWED` }, effect: { burrow: { unit: f.uid, on: true } }, weight: unitDist(f, e) <= 8 ? 0.8 : 0.2 }]
+    // 12″ 안의 아군 지상 유닛 하나가 잠복하거나 잠복을 푼다 (고를 수 있다)
+    return game.units
+      .filter((x) => x.side === side && x.onField && alive(x) && hasTag(x, 'Ground') && unitDist(x, e) <= 12 + 1e-6 && (hasStatus(x, 'BURROWED') || canBurrow(x)))
+      .map((f) => {
+        const on = !hasStatus(f, 'BURROWED')
+        return {
+          about: f.uid,
+          summary: on ? { ko: `${f.card.name.ko} 잠복`, en: `${f.card.name.en} gains BURROWED` } : { ko: `${f.card.name.ko} 잠복 해제`, en: `${f.card.name.en} loses BURROWED` },
+          effect: { burrow: { unit: f.uid, on } },
+          weight: on ? (unitDist(f, e) <= 8 ? 0.8 : 0.2) : 0.05,
+        }
+      })
   },
   'Parasitic Bio-Toxins': ({ game, side, trig }) => {
     if (trig.kind !== 'activationEnded') return []
     const f = getUnit(game, trig.unit)
     if (f.side !== side || !f.onField || !hasTag(f, 'Infested')) return []
-    const e = game.units.filter((x) => x.side !== side && x.onField && alive(x) && !hasStatus(x, 'INFESTATION') && unitDist(f, x) <= 8)[0]
-    if (!e) return []
-    return [{ about: e.uid, summary: { ko: `${e.card.name.ko}에 감염 상태 (약화)`, en: `INFESTATION on ${e.card.name.en} (DEBUFF)` }, effect: { status: { unit: e.uid, add: 'INFESTATION' } }, weight: 1 }]
+    // 8″ 안의 적 하나 (고를 수 있다)
+    return game.units
+      .filter((x) => x.side !== side && x.onField && alive(x) && !hasStatus(x, 'INFESTATION') && unitDist(f, x) <= 8 + 1e-6)
+      .map((e, i) => ({ about: e.uid, summary: { ko: `${e.card.name.ko}에 감염 상태 (약화)`, en: `INFESTATION on ${e.card.name.en} (DEBUFF)` }, effect: { status: { unit: e.uid, add: 'INFESTATION' } }, weight: 1 + e.models.length * 0.02 - i * 0.001 }))
   },
   'Proximity Detonation': ({ game, side, trig, unit }) => {
     if (trig.kind !== 'activationEnded' || !unit || !unit.onField || !alive(unit)) return []

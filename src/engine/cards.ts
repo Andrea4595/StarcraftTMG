@@ -366,8 +366,15 @@ export function cardSpeedBonus(g: Game, u: Unit): number {
 /** 충격 굴림 보정 (뻗은 발톱, 악성 점막) */
 export function cardImpactBonus(g: Game, u: Unit): number {
   let x = hasFlag(u, 'Extended Claws') ? 1 : 0
-  if (sideHas(g, u.side, 'Malevolent Matriarch') && isZerg(u) && onCreep(g, u)) x += 1
+  // 사악한 여군주: 점막 위에서 돌격을 선언했을 때 (선언 때 붙인 표시로 본다)
+  if (sideHas(g, u.side, 'Malevolent Matriarch') && isZerg(u) && hasFlag(u, 'creepCharge')) x += 1
   return x
+}
+/** 돌격 선언 때: 점막 위에서 선언했는지 표시 (사악한 여군주) */
+export function markCreepCharge(g: Game, uid: string): Game {
+  const u = getUnit(g, uid)
+  const flags = (u.flags ?? []).filter((f) => f !== 'creepCharge')
+  return updateUnit(g, uid, { flags: onCreep(g, u) ? [...flags, 'creepCharge'] : flags.length ? flags : undefined })
 }
 /** 반응성 점막: 점막 위 아군 저그는 회피(1) */
 export function cardDodge(g: Game, u: Unit): number {
