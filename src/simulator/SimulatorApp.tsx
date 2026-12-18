@@ -324,6 +324,13 @@ export function SimulatorApp() {
   const [hoverRange, setHoverRange] = useState<number | null>(null)
   /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
   const [hoverTerrain, setHoverTerrain] = useState<string | null>(null)
+  /** 대상이 있는 능력 선택지에 마우스를 올리면(터치는 첫 탭) 그 대상 유닛을 판에서 강조 (사용자 요청 2026-12-18) */
+  const [hoverTarget, setHoverTarget] = useState<string | null>(null)
+  const [touchArmed, setTouchArmed] = useState<string | null>(null)
+  useEffect(() => {
+    setHoverTarget(null)
+    setTouchArmed(null)
+  }, [selected, mode, game])
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   /** 반응을 처리하는 동안 (자동 상대가 끼어들지 않게) */
@@ -1892,6 +1899,8 @@ export function SimulatorApp() {
     setAim((a) => (a?.uid === next?.uid && a?.mid === next?.mid && a?.key === next?.key ? a : next))
   }
 
+  /** 능력 선택지에서 가리킨 대상 유닛 (판에서 그 유닛만 밝게 테두리) */
+  const shownTarget = !pending && hoverTarget && g.units.some((u) => u.uid === hoverTarget && u.onField && alive(u)) ? hoverTarget : null
   const highlight: BoardHighlight = chargeFix
     ? chargeFix.pick !== null && chargeFix.pick > 0
       ? { kind: 'cohesion', lead: chargeFix.models[0], base: getUnit(g, chargeFix.q.unit).base, dist: cohesionOf(getUnit(g, chargeFix.q.unit)), label: `${t('대형', 'Coherency')} ${cohesionOf(getUnit(g, chargeFix.q.unit))}″` }
@@ -2029,16 +2038,27 @@ export function SimulatorApp() {
         key={o.id}
         tone="ability"
         label={localize(o.ability.name)}
-        sub={localize(o.summary)}
+        sub={touchArmed === o.id ? <>{localize(o.summary)} · <b>{t('한 번 더 누르면 사용', 'Tap again to use')}</b></> : localize(o.summary)}
         cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
         costNote={o.costNote ? localize(o.costNote) : undefined}
-        onHover={(on) => setHoverRange(on ? abilityRange(o.ability, o) : null)}
+        onHover={(on) => {
+          setHoverRange(on ? abilityRange(o.ability, o) : null)
+          if (o.target) setHoverTarget(on ? o.target : null)
+        }}
+        on={!!o.target && hoverTarget === o.target && touchArmed === o.id}
         disabled={gating}
-        onClick={() =>
-          hasPayChoice(g, sel.side, o.cost, o.card)
-            ? setPaying({ side: sel.side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
-            : void triggerActive(g, o)
-        }
+        onClick={(touch) => {
+          // 터치: 대상이 있는 능력은 첫 탭에 대상을 판에서 보여 주고, 한 번 더 누르면 쓴다
+          if (touch && o.target && touchArmed !== o.id) {
+            setTouchArmed(o.id)
+            setHoverTarget(o.target)
+            return
+          }
+          setTouchArmed(null)
+          setHoverTarget(null)
+          if (hasPayChoice(g, sel.side, o.cost, o.card)) setPaying({ side: sel.side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
+          else void triggerActive(g, o)
+        }}
       />
     )
     const abilityBtns = abilityOpts.map(abilityChoice)
@@ -2216,7 +2236,7 @@ export function SimulatorApp() {
         const name = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
         const near = mode.pick.near ? t(` ${mode.pick.near.within}″ 안,`, ` within ${mode.pick.near.within}″,`) : ''
         return {
-          ko: `${name}을(를) 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
+          ko: `${josa(name, '을/를')} 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
           en: `Tap where to set the ${name}:${near} more than ${mode.pick.awayFrom ?? 1}″ from enemy models${mode.pick.groundOnly ? ', ground level only' : ''}.`,
           ref: '11',
         }
@@ -3188,7 +3208,7 @@ export function SimulatorApp() {
             selected={selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : (boardPreview ?? tipPreview)}
-            targetable={pending ? [] : targetable}
+            targetable={pending ? [] : shownTarget ? [shownTarget] : targetable}
             showControl
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
@@ -3197,7 +3217,7 @@ export function SimulatorApp() {
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
-            targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            targeting={!pending && (!!shownTarget || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
