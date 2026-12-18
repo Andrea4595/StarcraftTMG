@@ -721,15 +721,17 @@ async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first:
  * 자동 상대가 한 번 활성화한다 (능력 → 행동 → 보조 무기 → 번개 질주 → 활성화 끝).
  * 고른 것은 모두 명령(commands.ts)으로 실행해 기록에 남는다. 패스하면 차례만 넘긴다.
  */
-export async function aiActivation(h: FlowHooks, game: Game, side: Side): Promise<Game> {
+export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?: AiPlan): Promise<Game> {
   let g = game
   let focus: string | undefined
   const exec = (x: Game, c: Cmd) => applyCommand(h, x, c)
   for (let guard = 0; guard < 12; guard++) {
     const trace: { options: AiOption[] } = { options: [] }
-    const sampled = aiPlan(g, side, decisionRng, focus, trace)
-    const picked = focus ? sampled : await lookAhead(g, side, trace.options, sampled)
-    const plan = h.override?.(g, side, picked, trace.options) ?? picked
+    // first: 이미 정한 첫 수 ('추천대로 두기'). 그 뒤(능력 다음 행동·보조 무기·치고 빠지기)는 AI 판단 그대로
+    const forced = guard === 0 && first ? first : null
+    const sampled = forced ?? aiPlan(g, side, decisionRng, focus, trace)
+    const picked = forced || focus ? sampled : await lookAhead(g, side, trace.options, sampled)
+    const plan = forced ?? h.override?.(g, side, picked, trace.options) ?? picked
     h.onDecision?.(g, side, plan, trace.options)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
     const done = async (x: Game, uid: string) => {
