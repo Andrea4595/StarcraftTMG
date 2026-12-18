@@ -321,6 +321,15 @@ export function SimulatorApp() {
 
   /** 명령 하나를 실행한다 (선택 기록에 남는다: commands.ts). 화면의 모든 진행은 이것으로 */
   const exec = (g0: Game, cmd: Cmd) => run((h) => applyCommand(h, g0, cmd))
+  // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)
+  const freeMoving = useRef<string | null>(null)
+  useEffect(() => {
+    const uid = freeMoving.current
+    if (!uid || !game || mode?.kind === 'move' || running) return
+    freeMoving.current = null
+    const u = game.units.find((x) => x.uid === uid)
+    if (u?.freeMove !== undefined) void exec(game, { t: 'move', side: u.side, unit: uid, models: u.models, how: 'free' }).then(commit)
+  })
 
   /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
   async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
@@ -648,6 +657,16 @@ export function SimulatorApp() {
     if (o.pick && human) {
       setSelected(o.unit)
       setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }) })
+      return
+    }
+    // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
+    if (o.freeMove !== undefined && human) {
+      commit(await exec(g0, { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }))
+      freeMoving.current = o.unit
+      setSelected(o.unit)
+      setPreview(null)
+      setLeadId(null)
+      setMode({ kind: 'move' })
       return
     }
     // 사람이 두는 쪽: 자동 상대가 골라 둔 배치 자리(at)는 버리고 판에서 직접 고른다 (다음 'place' 명령)
@@ -1005,6 +1024,16 @@ export function SimulatorApp() {
         setSelected(null)
       }
       void exec(g, { t: 'deploy', side, unit: uid, models, route }).then((next) => (drop ? closeRound(next) : finish(next, uid)))
+      return
+    }
+    // 카드 효과의 짧은 이동: 행동이 아니므로 활성화를 이어 간다
+    if (mode.kind === 'move' && sel.freeMove !== undefined) {
+      freeMoving.current = null
+      setMode(null)
+      setPreview(null)
+      setLeadId(null)
+      setNextRot(null)
+      void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => (afterAct === uid && !activeOptions(next, uid, true).length ? finish(next, uid, true) : commit(next)))
       return
     }
     const how = mode.kind === 'disengage' ? 'disengage' : mode.kind === 'run' ? 'run' : 'move'
@@ -1380,7 +1409,7 @@ export function SimulatorApp() {
       case 'move':
       case 'run':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
-        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel, g)}″). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel, g)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
+        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (${sel.freeMove !== undefined ? `카드 효과 ${sel.freeMove}″, 행동 수에 안 셈` : `속도 ${speedOf(sel, g)}″`}). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (${sel.freeMove !== undefined ? `card effect ${sel.freeMove}″, free` : `Speed ${speedOf(sel, g)}″`}). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }

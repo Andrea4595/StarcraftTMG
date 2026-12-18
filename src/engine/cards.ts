@@ -304,9 +304,9 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
 function goMove(cond: (u: Unit) => boolean): ActiveHandler {
   return (g, u) => {
     if (!cond(u) || isEngaged(g, u) || g.phase !== 'movement') return []
+    // 2″ 이동 행동 (사용자 2026-12-18: 대상 없이 자유롭게). 사람은 판에서 자리를 고르고, AI는 가장 가까운 적 쪽으로 간다
     const e = [...enemies(g, u)].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
-    if (!e) return []
-    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 쪽으로 2″ 이동 (행동 수에 안 셈)`, en: `2″ Move towards ${e.card.name.en} (free)` }, weight: 0.5, apply: (g0: Game) => lungeMoveSafe(g0, u.uid, e.uid, 2) }]
+    return [{ summary: { ko: '2″ 이동 (행동 수에 안 셈)', en: '2″ Move (does not count as an action)' }, weight: e ? 0.5 : 0, freeMove: 2, apply: (g0: Game) => (e ? lungeMoveSafe(g0, u.uid, e.uid, 2) : g0) }]
   }
 }
 /** 2″ 이동하되 교전 범위에는 들어가지 않는다 */

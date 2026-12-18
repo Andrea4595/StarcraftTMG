@@ -59,7 +59,8 @@ export type Cmd =
   | { t: 'ability'; side: Side; unit: string; id: string; after?: boolean; manual?: boolean; at?: XY; pickAt?: XY; payWith?: string[] }
   | { t: 'place'; side: Side; unit: string; models: Model[]; range: number }
   | { t: 'deploy'; side: Side; unit: string; models: Model[]; route: DeployRoute }
-  | { t: 'move'; side: Side; unit: string; models: Model[]; how: 'move' | 'run' | 'disengage' }
+  /** free: 카드 효과의 짧은 이동 (자, 빨리빨리!, 행동 수에 안 셈). 앞선 'ability' 명령이 그 거리(Unit.freeMove)를 남겨 둔다 */
+  | { t: 'move'; side: Side; unit: string; models: Model[]; how: 'move' | 'run' | 'disengage' | 'free' }
   | { t: 'pileIn'; side: Side; unit: string; models: Model[] }
   | { t: 'hold'; side: Side; unit: string }
   | { t: 'mission'; side: Side; unit: string; action: string }
@@ -193,6 +194,11 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
         return o.pick.apply(r.game, cmd.pickAt)
       }
+      if (cmd.manual && o.freeMove !== undefined) {
+        // 짧은 이동: 값을 치르고 그 거리를 남겨 둔다 (자리는 다음 'move' free 명령)
+        const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
+        return updateUnit(r.game, cmd.unit, { freeMove: o.freeMove })
+      }
       if (cmd.manual) {
         // 사람이 둔다: 자동으로 골라 둔 자리는 버린다 (자리는 다음 'place' 명령)
         const o1 = o.place?.at && !o.place.toward ? { ...o, place: { ...o.place, at: undefined } } : o
@@ -222,6 +228,13 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
     }
     case 'move': {
       const n = nm(cmd.unit)
+      if (cmd.how === 'free') {
+        const before = getUnit(g, cmd.unit)
+        const d = before.freeMove ?? 0
+        const stayed = cmd.models.every((m) => before.models.some((o) => o.id === m.id && Math.hypot(o.x - m.x, o.y - m.y) < 1e-6))
+        const x = updateUnit(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, { freeMove: undefined })
+        return stayed ? x : addLog(x, cmd.side, `${n.ko} ${d}″ 이동 (행동 수에 안 셈)`, `${n.en} moves ${d}″ (free)`)
+      }
       let x = placeAndTokens(g, cmd.side, cmd.unit, cmd.models)
       if (cmd.how === 'disengage') {
         const penalty = disengagePenaltyApplies(g, getUnit(g, cmd.unit))

@@ -72,3 +72,29 @@ describe('카드·능력 사용 시점', () => {
     expect(picked.length).toBe(1)
   })
 })
+
+describe('자, 빨리빨리!', () => {
+  it('대상 없이 2″ 안 아무 데나 옮기고, 활성화는 이어 간다', async () => {
+    const { barracks } = await import('../data/terran/tactical/barracks')
+    const { applyCommand, speedOf, checkMove } = await import('.')
+    let g = newGame(config, [{ side: 'A', card: marine, models: 5 }, { side: 'B', card: kerrigan, models: 1 }], { A: [barracks] })
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 15, 24, g.config.board))
+    g = placeUnit(g, K, formation(getUnit(g, K), 15, 4, g.config.board))
+    g = { ...g, phase: 'movement', turn: 'A' }
+    const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Go! Go! Go!')!
+    expect(o.target).toBeUndefined()
+    g = await applyCommand({}, g, { t: 'ability', side: 'A', unit: 'A-Marine', id: o.id, manual: true })
+    const u = getUnit(g, 'A-Marine')
+    expect(speedOf(u, g)).toBe(2)
+    // 적과 반대쪽(옆)으로 2″
+    const models = u.models.map((m) => ({ ...m, x: m.x + 2 }))
+    expect(checkMove(g, u, models).ok).toBe(true)
+    expect(checkMove(g, u, u.models.map((m) => ({ ...m, x: m.x + 3 }))).ok).toBe(false)
+    g = await applyCommand({}, g, { t: 'move', side: 'A', unit: 'A-Marine', models, how: 'free' })
+    const after = getUnit(g, 'A-Marine')
+    expect(after.freeMove).toBeUndefined()
+    expect(after.models[0].x).toBeCloseTo(u.models[0].x + 2)
+    expect(after.activated).toBeFalsy()
+    expect(g.turn).toBe('A')
+  })
+})
