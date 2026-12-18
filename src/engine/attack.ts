@@ -1,6 +1,6 @@
 /** 원거리 공격·돌격·근접전 공격 (기본 규칙서 8.7.3~8.7.7, 8.8.1, 11장 충격·관통) */
 import { engineRng } from './rng'
-import { reportDamage, withDamageSource } from './damageLog'
+import { currentDamageSource, reportDamage, withDamageSource } from './damageLog'
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -309,7 +309,8 @@ export function rollAttack(
     template = { kind: 'BT', covered: main, shapes: [pl.shape], spill: pl.cover.filter((c) => c.unit.uid !== target.uid).map((c) => ({ uid: c.unit.uid, n: c.n })) }
   } else if (models > 0 && usesTemplate(attacker, baseWeapon, kind) === 'FT') {
     // 현재 인구수가 2면 2기까지. 덮는 수가 타수보다 많을 때만 템플릿을 쓴다
-    const k = currentSupplyOf(attacker) >= 2 ? 2 : 1
+    // 불붙여 볼까 (원거리)만 인구수 2일 때 2기. 불 좀 빌려줄까? (근접)는 늘 1기
+    const k = kind === 'ranged' && currentSupplyOf(attacker) >= 2 ? 2 : 1
     const shapes: TemplateShape[] = []
     const spill = new Map<string, number>()
     let covered = 0
@@ -517,6 +518,12 @@ export function resolveHits(game: Game, uid: string, x: number, dmg: number, eva
   const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(t, 'arm') - armourBonus(game, t).x))
   let dice = Array.from({ length: x }, () => d6(rng)).filter((v) => v < armT).length
   let ev = 0
+  // 전투 방패: 적 특수 능력의 피해에 늘 회피 굴림 (효과를 낸 유닛이 아군이면 아님)
+  if (!evade && hasFlag(t, 'Combat Shield')) {
+    const src = currentDamageSource()
+    const from = src ? game.units.find((u) => u.uid === src) : undefined
+    evade = !from || from.side !== t.side
+  }
   if (evade) {
     const e = parseTarget(t.card.stat.eva) ?? 7
     ev = Array.from({ length: dice }, () => d6(rng)).filter((v) => v >= e).length

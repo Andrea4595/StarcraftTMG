@@ -883,7 +883,7 @@ function haveANiceDay(game: Game): Game {
   for (const d of game.units.filter((u) => u.onField && alive(u) && hasAbility(u, 'Have a Nice Day'))) {
     for (const t of g.units.filter((x) => x.uid !== d.uid && x.onField && alive(x) && unitDist(d, x) <= 3 + 1e-6)) {
       for (let k = 0; k < (isStructure(t) ? 2 : 1); k++) {
-        const r = resolveHits(g, t.uid, 5, 1, false)
+        const r = withDamageSource(d.uid, () => resolveHits(g, t.uid, 5, 1, false))
         if (r.text.ko) g = addLog(r.game, d.side, `좋은 하루 되세요: ${r.text.ko}`, `Have a Nice Day: ${r.text.en}`)
       }
     }

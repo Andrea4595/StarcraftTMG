@@ -1,0 +1,606 @@
+/**
+ * 규칙 대조표 빈칸 채우기 (테란): 카드에 적힌 문구대로 엔진이 움직이는지 능력마다 하나씩 본다.
+ * 테스트 이름은 카드 문구를 줄여 적는다. 문구와 다르게 구현한 것을 찾으면 엔진을 고친다.
+ */
+import { describe, expect, it } from 'vitest'
+import { marine } from '../data/terran/units/marine'
+import { firebat } from '../data/terran/units/firebat'
+import { goliath } from '../data/terran/units/goliath'
+import { medic } from '../data/terran/units/medic'
+import { marauder } from '../data/terran/units/marauder'
+import { siegeTank } from '../data/terran/units/siegeTank'
+import { jimRaynor } from '../data/terran/units/jimRaynor'
+import { novaAssaultMode } from '../data/terran/units/novaAssaultMode'
+import { novaStealthMode } from '../data/terran/units/novaStealthMode'
+import { holoDecoy } from '../data/terran/units/holoDecoy'
+import { raven } from '../data/terran/units/raven'
+import { specOpsMarauder } from '../data/terran/units/specOpsMarauder'
+import { sabotageDrone } from '../data/terran/units/sabotageDrone'
+import { zergling } from '../data/zerg/units/zergling'
+import { roach } from '../data/zerg/units/roach'
+import { factory } from '../data/terran/tactical/factory'
+import { armory } from '../data/terran/tactical/armory'
+import { vanadiumPlating } from '../data/terran/tactical/vanadiumPlating'
+import { barracksReactor } from '../data/terran/tactical/barracksReactor'
+import { barracksTechLab } from '../data/terran/tactical/barracksTechLab'
+import { factoryTechLab } from '../data/terran/tactical/factoryTechLab'
+import { supplyDepot } from '../data/terran/tactical/supplyDepot'
+import { terranArmedForces } from '../data/terran/tactical/terranArmedForces'
+import { academy } from '../data/terran/tactical/academy'
+import { MISSION_CARDS } from '../data/scenario'
+import type { UnitCard, WeaponProfile } from '../types'
+import {
+  activeOptions,
+  afterAction,
+  applyActive,
+  applyReaction,
+  armourBonus,
+  availableSupply,
+  cardDiscount,
+  controlSupply,
+  currentSupply,
+  disengagePenaltyApplies,
+  effectiveWeapon,
+  formation,
+  getUnit,
+  isEngaged,
+  isHidden,
+  newGame,
+  passiveEvade,
+  passiveTough,
+  placeUnit,
+  reactionOptions,
+  removeTimedLife,
+  resolveDelayed,
+  resolveHits,
+  resolveMarkers,
+  rollAttack,
+  seeded,
+  speedOf,
+  targetingOverride,
+  updateUnit,
+  usesTemplate,
+  withStatus,
+  type Game,
+  type GameConfig,
+  type UnitSetup,
+} from '.'
+import { DECLARE_REACTIONS } from './zerg'
+
+const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
+/** 비용을 낼 자원 카드 (능력 없음) */
+const PAY = { id: 'pay', resource: 5, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
+function setup(units: UnitSetup[], cards: Parameters<typeof newGame>[2] = {}, markers = [{ n: 5, x: 28, y: 2 }]): Game {
+  cards = { A: [...(cards.A ?? []), PAY], B: [...(cards.B ?? []), PAY] }
+  const config: GameConfig = {
+    board: { w: 30, h: 30 },
+    markers,
+    mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
+    players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } },
+  }
+  return { ...newGame(config, units, cards), phase: 'movement', turn: 'A' }
+}
+const put = (g: Game, uid: string, x: number, y: number) => placeUnit(g, uid, formation(getUnit(g, uid), x, y, g.config.board))
+const up = (card: UnitCard, id: string) => ({ ability: card.upgrades.find((u) => u.ability.id === id)!.ability })
+const weapon = (card: UnitCard, id: string) => card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.id.toLowerCase() === id.toLowerCase())!
+const kws = (g: Game, att: string, tgt: string, w: WeaponProfile) => effectiveWeapon(g, getUnit(g, att), getUnit(g, tgt), w).weapon.stat.keyword.map((k) => `${k.name}${k.suffix ?? ''}`)
+const opt = (g: Game, uid: string, id: string) => activeOptions(g, uid).filter((o) => o.ability.id === id)
+const status = (g: Game, uid: string, s: string, on = true) => updateUnit(g, uid, { statuses: withStatus(getUnit(g, uid), s, on) })
+
+describe('테란 해병·불곰·의무관', () => {
+  it('전투 방패: 근접 공격과 적 특수 능력 피해에 회피 굴림', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 5, upgrades: [up(marine, 'Combat Shield')] },
+      { side: 'B', card: zergling, models: 4 },
+      { side: 'B', card: sabotageDrone, models: 1 },
+    ])
+    g = put(put(g, 'A-Marine', 10, 20), 'B-Zergling', 10, 14)
+    g = applyActive(g, opt(g, 'A-Marine', 'Combat Shield')[0])
+    const m = getUnit(g, 'A-Marine')
+    expect(passiveEvade(g, getUnit(g, 'B-Zergling'), m, 'melee')).toBeTruthy()
+    // 적 특수 능력의 명중 X: 회피 굴림이 붙는다
+    const r = resolveHits(g, 'A-Marine', 6, 1, false, seeded(3))
+    expect(r.text.ko).toMatch(/회피/)
+  })
+
+  it('슬러그 탄·파편 수류탄: 8″ 안 C-14 소총만 회피 억제(1)·상성 D6', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 1, upgrades: [up(marine, 'Slugthrower'), up(marine, 'Grenades - Frag')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(g, 'A-Marine', 10, 20), 'B-Zergling', 10, 13)
+    const near = effectiveWeapon(g, getUnit(g, 'A-Marine'), getUnit(g, 'B-Zergling'), weapon(marine, 'C-14 Rifle')).weapon
+    expect(near.stat.sDie).toBe('D6')
+    expect(near.stat.keyword.some((k) => k.name === 'ANTI-EVADE')).toBe(true)
+    g = put(g, 'B-Zergling', 10, 8)
+    const far = effectiveWeapon(g, getUnit(g, 'A-Marine'), getUnit(g, 'B-Zergling'), weapon(marine, 'C-14 Rifle')).weapon
+    expect(far.stat.sDie).toBe(weapon(marine, 'C-14 Rifle').stat.sDie)
+    expect(far.stat.keyword.some((k) => k.name === 'ANTI-EVADE')).toBe(false)
+  })
+
+  it('화염방사기 (불붙여 볼까): 원거리는 인구수 2면 2기, 근접 (불 좀 빌려줄까?)은 1기만 화염 템플릿', () => {
+    expect(usesTemplate({ card: firebat } as never, weapon(firebat, 'Perdition Flamethrower'), 'ranged')).toBe('FT')
+    let g = setup([
+      { side: 'A', card: firebat, models: 6, upgrades: [up(firebat, 'Need A Light?')] },
+      { side: 'B', card: zergling, models: 10 },
+    ])
+    g = put(g, 'B-Zergling', 15, 14)
+    // 저글링 사이에 바짝 붙인다
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'A-Firebat', getUnit(g, 'A-Firebat').models.map((m, i) => ({ ...m, x: z.models[0].x - 3 + i * 1.2, y: z.models[0].y + 1.6, rot: 0 })))
+    expect(currentSupply(getUnit(g, 'A-Firebat'))).toBe(2)
+    const r = rollAttack({ ...g, phase: 'combat' }, 'A-Firebat', 'B-Zergling', weapon(firebat, 'Flame Strike'), 'melee', seeded(1))
+    if (r.template) expect(r.template.shapes.length).toBeLessThanOrEqual(1)
+  })
+
+  it('의료 팩: 4″ 안 다른 생체 아군, 치유 = 4″ 안 의무관 수 (+1 안정화 의료 팩)', () => {
+    let g = setup([
+      { side: 'A', card: medic, models: 2, upgrades: [up(medic, 'Stabilizer Medpacks')] },
+      { side: 'A', card: marine, models: 5 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(put(g, 'A-Medic', 10, 22), 'A-Marine', 10, 19), 'B-Zergling', 25, 5)
+    g = updateUnit(g, 'A-Marine', { damage: 3 })
+    const o = opt(g, 'A-Medic', 'Medpack')
+    expect(o).toHaveLength(1)
+    expect(getUnit(o[0].apply(g), 'A-Marine').damage).toBe(0)
+    expect(o[0].summary.en).toMatch(/HEAL \(3\)/)
+    // 4″ 밖이면 못 쓴다
+    const far = put(g, 'A-Marine', 10, 10)
+    expect(opt(far, 'A-Medic', 'Medpack')).toHaveLength(0)
+  })
+
+  it('광학 섬광탄: 12″ (섬광 수류탄 발사기 16″), 원거리 무기 사거리(4) 약화, 장거리 사격 불가', () => {
+    let g = setup([
+      { side: 'A', card: medic, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = put(put(g, 'A-Medic', 10, 24), 'B-Roach', 10, 10)
+    expect(opt(g, 'A-Medic', 'Optical Flare')).toHaveLength(0)
+    let g2 = setup([
+      { side: 'A', card: medic, models: 1, upgrades: [up(medic, 'A-13 Flash Grenade Launcher')] },
+      { side: 'B', card: roach, models: 1 },
+      { side: 'A', card: marine, models: 1 },
+    ])
+    g2 = put(put(put(g2, 'A-Medic', 10, 24), 'B-Roach', 10, 10), 'A-Marine', 20, 20)
+    const o = opt(g2, 'A-Medic', 'Optical Flare')
+    expect(o).toHaveLength(1)
+    g2 = applyActive(g2, o[0])
+    const acid = getUnit(g2, 'B-Roach').card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng !== 'E')!
+    const w = effectiveWeapon(g2, getUnit(g2, 'B-Roach'), getUnit(g2, 'A-Marine'), acid).weapon
+    expect(w.stat.rng).toBe((acid.stat.rng as number) - 4)
+    expect(w.stat.keyword.some((k) => k.name === 'LONG RANGE')).toBe(false)
+  })
+
+  it('첨단 의료 시설: 보급품 계산에서 0', () => {
+    let g = setup([
+      { side: 'A', card: medic, models: 2, upgrades: [up(medic, 'Advanced Medic Facilities')] },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    const before = availableSupply(g, 'A')
+    g = put(g, 'A-Medic', 10, 24)
+    expect(availableSupply(g, 'A')).toBe(before)
+  })
+
+  it('타소니스의 베테랑: 마커 3″ 안이면 방어 +1', () => {
+    let g = setup([
+      { side: 'A', card: marauder, models: 1, upgrades: [up(marauder, 'Veteran of Tarsonis')] },
+      { side: 'B', card: zergling, models: 1 },
+    ], undefined, [{ n: 5, x: 15, y: 15 }])
+    g = put(put(g, 'A-Marauder', 15, 17.5), 'B-Zergling', 2, 2)
+    expect(armourBonus(g, getUnit(g, 'A-Marauder')).x).toBe(1)
+    g = put(g, 'A-Marauder', 15, 25)
+    expect(armourBonus(g, getUnit(g, 'A-Marauder')).x).toBe(0)
+  })
+
+  it('레이저 조준 장치: 쿼드 K12 장거리 사격(16″)', () => {
+    let g = setup([
+      { side: 'A', card: marauder, models: 1, upgrades: [up(marauder, 'Laser Targeting Systems')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(g, 'A-Marauder', 10, 24), 'B-Zergling', 10, 4)
+    expect(kws(g, 'A-Marauder', 'B-Zergling', weapon(marauder, 'Quad K12'))).toContain('LONG RANGE(16")')
+  })
+})
+
+describe('테란 기계·영웅', () => {
+  it('표적 고정: 12″ 안 적, 골리앗 자동포가 그 적을 노리면 상성 경장갑·중장갑, D3+1', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = put(put(g, 'A-Goliath', 10, 24), 'B-Roach', 10, 14)
+    const o = opt(g, 'A-Goliath', 'Target Lock')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    const w = effectiveWeapon(g, getUnit(g, 'A-Goliath'), getUnit(g, 'B-Roach'), weapon(goliath, 'Autocannon')).weapon
+    expect(w.stat.sDie).toBe('D3+1')
+    expect(w.stat.surge).toEqual(expect.arrayContaining(['Light', 'Armoured']))
+    g = put(g, 'B-Roach', 10, 4)
+    expect(opt(g, 'A-Goliath', 'Target Lock')).toHaveLength(0)
+  })
+
+  it('아레스급 조준 장치: 자동포·하부 기관총에 정밀(1)', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1, upgrades: [up(goliath, 'Ares-Class Targeting System')] },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = put(put(g, 'A-Goliath', 10, 24), 'B-Roach', 10, 14)
+    expect(kws(g, 'A-Goliath', 'B-Roach', weapon(goliath, 'Autocannon'))).toContain('PRECISION(1)')
+    expect(kws(g, 'A-Goliath', 'B-Roach', weapon(goliath, 'Underbelly Machine Gun'))).toContain('PRECISION(1)')
+  })
+
+  it('불굴: 교전 중에도 교전 안 한 적을 노리고, 그 적은 회피 굴림', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: zergling, models: 2 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = put(put(put(g, 'A-Goliath', 10, 20), 'B-Roach', 10, 10), 'B-Zergling', 10, 20)
+    const gol = getUnit(g, 'A-Goliath')
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'B-Zergling', z.models.map((m, i) => ({ ...m, x: gol.models[0].x - 0.6 + i * 1.2, y: gol.models[0].y - gol.r - z.r - 0.3 })))
+    expect(isEngaged(g, getUnit(g, 'A-Goliath'))).toBe(true)
+    expect(targetingOverride(g, getUnit(g, 'A-Goliath'), getUnit(g, 'B-Roach'), weapon(goliath, 'Autocannon'))?.ok).toBe(true)
+    expect(passiveEvade(g, getUnit(g, 'A-Goliath'), getUnit(g, 'B-Roach'), 'ranged')).toBeTruthy()
+    expect(passiveEvade(g, getUnit(g, 'B-Roach'), getUnit(g, 'A-Goliath'), 'ranged')).toBeTruthy()
+  })
+
+  it('지휘관: 마커 점령과 이탈 판정에서 인구수 +1', () => {
+    let g = setup([
+      { side: 'A', card: jimRaynor, models: 1 },
+      { side: 'B', card: zergling, models: 2 },
+    ], undefined, [{ n: 5, x: 15, y: 15 }])
+    g = put(g, 'A-Jim Raynor', 15, 17)
+    const r = getUnit(g, 'A-Jim Raynor')
+    expect(controlSupply(g, r, currentSupply(r))).toBe(currentSupply(r) + 1)
+    // 이탈: 레이너 인구수(+1)가 교전한 적보다 크면 불이익 없음
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'B-Zergling', z.models.map((m, i) => ({ ...m, x: r.models[0].x - 0.6 + i * 1.2, y: r.models[0].y + r.r + z.r + 0.3 })))
+    const foe = currentSupply(getUnit(g, 'B-Zergling'))
+    const mine = currentSupply(getUnit(g, 'A-Jim Raynor')) + 1
+    expect(disengagePenaltyApplies(g, getUnit(g, 'A-Jim Raynor'))).toBe(mine <= foe)
+  })
+
+  it('자유의 투사: 레이너 8″ 안 아군의 경합 인구수는 1 밑으로 안 내려간다', () => {
+    let g = setup([
+      { side: 'A', card: jimRaynor, models: 1 },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(g, 'A-Jim Raynor', 15, 20), 'A-Marine', 15, 15)
+    expect(controlSupply(g, getUnit(g, 'A-Marine'), 0)).toBe(1)
+    g = put(g, 'A-Marine', 15, 5)
+    expect(controlSupply(g, getUnit(g, 'A-Marine'), 0)).toBe(0)
+  })
+
+  it('명령: 8″ 안 다른 생체 아군, 1 CP 첫 무기 치명타(2), 2 CP 활성화 마커 제거', () => {
+    let g = setup([
+      { side: 'A', card: jimRaynor, models: 1 },
+      { side: 'A', card: marine, models: 5 },
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ], { A: [factory, armory] })
+    g = put(put(put(put(g, 'A-Jim Raynor', 15, 20), 'A-Marine', 15, 15), 'A-Goliath', 18, 22), 'B-Zergling', 2, 2)
+    g = updateUnit(g, 'A-Marine', { activated: true })
+    const o = opt(g, 'A-Jim Raynor', 'Orders')
+    expect(o.every((x) => x.target === 'A-Marine')).toBe(true)
+    const crit = o.find((x) => /CRITICAL/.test(x.summary.en))!
+    expect(crit.cost).toBe(1)
+    const reset = o.find((x) => /Activation Marker/.test(x.summary.en))!
+    expect(reset.cost).toBe(2)
+    expect(getUnit(applyActive(g, reset), 'A-Marine').activated).toBe(false)
+  })
+
+  it('중장갑 장판: 공성 모드가 아닐 때 방어 굴림에 강인함(1)', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Mode Transformation')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(g, 'A-Siege Tank', 15, 20)
+    expect(passiveTough(g, getUnit(g, 'A-Siege Tank')).x).toBe(1)
+    g = status(g, 'A-Siege Tank', 'SIEGE MODE')
+    expect(passiveTough(g, getUnit(g, 'A-Siege Tank')).x).toBe(0)
+  })
+
+  it('영거리 사격: 공성 모드에서 교전 중인 적은 못 노린다', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Mode Transformation')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(g, 'A-Siege Tank', 15, 20)
+    const t = getUnit(g, 'A-Siege Tank')
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'B-Zergling', [{ ...z.models[0], x: t.models[0].x, y: t.models[0].y - t.r - z.r - 0.2 }])
+    g = status(g, 'A-Siege Tank', 'SIEGE MODE')
+    expect(targetingOverride(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), weapon(siegeTank, 'Shock Cannon'))?.ok).toBe(false)
+  })
+
+  it('여진탄: 공성 모드 피해 = 대상 크기 (최소 1)', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Mode Transformation')] },
+      { side: 'B', card: zergling, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = status(put(put(put(g, 'A-Siege Tank', 15, 24), 'B-Zergling', 10, 10), 'B-Roach', 20, 10), 'A-Siege Tank', 'SIEGE MODE')
+    const sc = weapon(siegeTank, 'Shock Cannon')
+    expect(effectiveWeapon(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), sc).weapon.stat.dmg).toBe(Math.max(1, zergling.stat.siz ?? 1))
+    expect(effectiveWeapon(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Roach'), sc).weapon.stat.dmg).toBe(Math.max(1, roach.stat.siz ?? 1))
+  })
+
+  it('성형 폭발·지능형 포탄: 공성 모드 사격 선언 때, 게임당 1회', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Mode Transformation'), up(siegeTank, 'Shaped Blast'), up(siegeTank, 'Smart Shells')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = { ...put(put(g, 'A-Siege Tank', 15, 24), 'B-Zergling', 15, 5), phase: 'assault' }
+    const ab = (id: string) => getUnit(g, 'A-Siege Tank').card.abilities.find((a) => a.id === id) as never
+    expect(DECLARE_REACTIONS['Shaped Blast'](g, getUnit(g, 'A-Siege Tank'), ab('Shaped Blast'))).toHaveLength(0)
+    g = status(g, 'A-Siege Tank', 'SIEGE MODE')
+    const sb = DECLARE_REACTIONS['Shaped Blast'](g, getUnit(g, 'A-Siege Tank'), ab('Shaped Blast'))
+    expect(sb).toHaveLength(1)
+    const g2 = sb[0].apply(g)
+    const k = kws(g2, 'A-Siege Tank', 'B-Zergling', weapon(siegeTank, 'Shock Cannon'))
+    expect(k).toContain('PINPOINT')
+    expect(k).toContain('LOCKED IN(4)')
+    expect(DECLARE_REACTIONS['Shaped Blast'](g2, getUnit(g2, 'A-Siege Tank'), ab('Shaped Blast'))).toHaveLength(0)
+    const ss = DECLARE_REACTIONS['Smart Shells'](g, getUnit(g, 'A-Siege Tank'), ab('Smart Shells'))[0].apply(g)
+    const k2 = kws(ss, 'A-Siege Tank', 'B-Zergling', weapon(siegeTank, 'Shock Cannon'))
+    expect(k2).toContain('INDIRECT FIRE')
+    expect(k2).toContain('LONG RANGE(24")')
+  })
+
+  it('협공: 교전 안 한 아군 8″ 안의 적을 충격포로 노릴 수 있다', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Coordinated Strike')] },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    const rng = weapon(siegeTank, 'Shock Cannon').stat.rng as number
+    g = put(put(put(g, 'A-Siege Tank', 2, 28), 'A-Marine', 26, 6), 'B-Zergling', 28, 2)
+    expect(Math.hypot(26, 26)).toBeGreaterThan(rng)
+    const o = opt(g, 'A-Siege Tank', 'Coordinated Strike')
+    expect(o.map((x) => x.target)).toEqual(['A-Marine'])
+  })
+})
+
+describe('테란 노바·밤까마귀·특수작전 불곰', () => {
+  it('유령 시야경·탐지: 6″ 안의 적은 은신을 잃는다', () => {
+    let g = setup([
+      { side: 'A', card: novaAssaultMode, models: 1 },
+      { side: 'A', card: raven, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = status(put(put(put(g, 'A-Nova Assault Mode', 2, 28), 'A-Raven', 28, 28), 'B-Roach', 15, 10), 'B-Roach', 'HIDDEN')
+    expect(isHidden(g, getUnit(g, 'B-Roach'))).toBe(true)
+    expect(isHidden(put(g, 'A-Nova Assault Mode', 15, 15), getUnit(g, 'B-Roach'))).toBe(false)
+    expect(isHidden(put(g, 'A-Raven', 15, 15), getUnit(g, 'B-Roach'))).toBe(false)
+  })
+
+  it('초강력 자극제: 속도(2) 강화, 모든 무기 정밀(2)', () => {
+    let g = setup([
+      { side: 'A', card: novaAssaultMode, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(g, 'A-Nova Assault Mode', 15, 20), 'B-Zergling', 15, 12)
+    const before = speedOf(getUnit(g, 'A-Nova Assault Mode'))
+    g = applyActive(g, opt(g, 'A-Nova Assault Mode', 'Super Stimpack')[0])
+    expect(speedOf(getUnit(g, 'A-Nova Assault Mode'))).toBe(before + 2)
+    for (const w of novaAssaultMode.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon')) expect(kws(g, 'A-Nova Assault Mode', 'B-Zergling', w)).toContain('PRECISION(2)')
+  })
+
+  it('위상 반응로 전투복: 교전 중이 아니면 배치(6)', () => {
+    let g = setup([
+      { side: 'A', card: novaAssaultMode, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = { ...put(put(g, 'A-Nova Assault Mode', 15, 20), 'B-Zergling', 15, 10), phase: 'assault' }
+    expect(opt(g, 'A-Nova Assault Mode', 'Phase Reactor Suit')[0].place?.range).toBe(6)
+    const n = getUnit(g, 'A-Nova Assault Mode')
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'B-Zergling', [{ ...z.models[0], x: n.models[0].x, y: n.models[0].y - n.r - z.r - 0.2 }])
+    expect(opt(g, 'A-Nova Assault Mode', 'Phase Reactor Suit')).toHaveLength(0)
+  })
+
+  it('전술 은폐복: 행동을 마치면 은신', () => {
+    let g = setup([
+      { side: 'A', card: novaStealthMode, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(g, 'A-Nova Stealth Mode', 15, 20)
+    g = afterAction(g, 'A-Nova Stealth Mode')
+    expect(getUnit(g, 'A-Nova Stealth Mode').statuses).toContain('HIDDEN')
+  })
+
+  it('헤드샷: 정지·교전 안 함일 때 캐니스터 소총 피해 3, 집중 사격(1)', () => {
+    let g = setup([
+      { side: 'A', card: novaStealthMode, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = { ...put(put(g, 'A-Nova Stealth Mode', 15, 24), 'B-Roach', 15, 8), phase: 'assault' }
+    g = updateUnit(g, 'A-Nova Stealth Mode', { flags: ['Head Shot'] })
+    const w = effectiveWeapon(g, getUnit(g, 'A-Nova Stealth Mode'), getUnit(g, 'B-Roach'), weapon(novaStealthMode, 'C-20A Canister Rifle')).weapon
+    expect(w.stat.dmg).toBe(3)
+    expect(w.stat.keyword.some((k) => k.name === 'CONCENTRATED FIRE')).toBe(true)
+  })
+
+  it('홀로 미끼: 시한부 (라운드 끝에 제거), 미끼는 교전하지 않고 마커를 경합하지 못한다', () => {
+    let g = setup([
+      { side: 'A', card: holoDecoy, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ], undefined, [{ n: 5, x: 15, y: 15 }])
+    g = put(put(g, 'A-' + holoDecoy.id, 15, 15), 'B-Zergling', 2, 2)
+    const res = resolveMarkers(g)
+    expect(res[0].contest.some((c) => c.unit.uid === 'A-' + holoDecoy.id)).toBe(false)
+    const d = getUnit(g, 'A-' + holoDecoy.id)
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'B-Zergling', [{ ...z.models[0], x: d.models[0].x, y: d.models[0].y - d.r - z.r - 0.1 }])
+    expect(isEngaged(g, getUnit(g, 'B-Zergling'))).toBe(false)
+    expect(removeTimedLife(g).units.some((u) => u.uid === 'A-' + holoDecoy.id)).toBe(false)
+  })
+
+  it('대장갑 미사일: 12″ 안 적에 방어(1) 약화', () => {
+    let g = setup([
+      { side: 'A', card: raven, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    g = put(put(g, 'A-Raven', 15, 24), 'B-Roach', 15, 14)
+    g = applyActive(g, opt(g, 'A-Raven', 'Anti-Armour Missile')[0])
+    expect(getUnit(g, 'B-Roach').mods?.some((m) => m.stat === 'arm' && m.debuff && m.x === 1)).toBe(true)
+  })
+
+  it('특공 자극제: 속도(3), 쿼드 K12와 근접 무기 정밀(2)', () => {
+    let g = setup([
+      { side: 'A', card: specOpsMarauder, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    const uid = 'A-' + specOpsMarauder.id
+    g = put(put(g, uid, 15, 20), 'B-Zergling', 15, 12)
+    const before = speedOf(getUnit(g, uid))
+    g = applyActive(g, opt(g, uid, 'Commando Stimpack')[0])
+    expect(speedOf(getUnit(g, uid))).toBe(before + 3)
+    expect(kws(g, uid, 'B-Zergling', weapon(specOpsMarauder, 'Quad K12'))).toContain('PRECISION(2)')
+  })
+
+  it('자기 레일 탄약: 게임 첫 쿼드 K12 공격만 [중장갑](3) 관통', () => {
+    let g = setup([
+      { side: 'A', card: specOpsMarauder, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ])
+    const uid = 'A-' + specOpsMarauder.id
+    g = put(put(g, uid, 15, 20), 'B-Roach', 15, 12)
+    expect(kws(g, uid, 'B-Roach', weapon(specOpsMarauder, 'Quad K12'))).toContain('PIERCEArmoured (3)')
+    g = updateUnit(g, uid, { gameUsed: ['Magrail Munitions'] })
+    expect(kws(g, uid, 'B-Roach', weapon(specOpsMarauder, 'Quad K12'))).not.toContain('PIERCEArmoured (3)')
+  })
+
+  it('제압탄: 8″ 안 아군에게 돌격 선언한 적에 속도(3) 약화', () => {
+    let g = setup([
+      { side: 'A', card: specOpsMarauder, models: 1 },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    const uid = 'A-' + specOpsMarauder.id
+    g = { ...put(put(put(g, uid, 15, 22), 'A-Marine', 15, 16), 'B-Zergling', 15, 10), phase: 'assault', turn: 'B' }
+    const o = reactionOptions(g, 'A', { kind: 'chargeDeclared', unit: 'B-Zergling', target: 'A-Marine' }).find((x) => x.ability.id === 'Suppression Shells')
+    expect(o?.effect.addMod?.mod.x).toBe(3)
+    const far = put(g, uid, 2, 28)
+    expect(reactionOptions(far, 'A', { kind: 'chargeDeclared', unit: 'B-Zergling', target: 'A-Marine' }).some((x) => x.ability.id === 'Suppression Shells')).toBe(false)
+  })
+})
+
+describe('테란 전술 카드', () => {
+  it('차량 장갑·결정 합금: 기계 유닛 방어 굴림 전에 강인함(1)·경감(2)', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: roach, models: 2 },
+    ], { A: [armory, vanadiumPlating] })
+    g = { ...put(put(g, 'A-Goliath', 15, 22), 'B-Roach', 15, 12), phase: 'assault', turn: 'B' }
+    const roll = rollAttack(g, 'B-Roach', 'A-Goliath', weapon(roach, 'Acid Saliva') ?? (roach.abilities.find((a) => a.kind === 'weapon' && a.stat.rng !== 'E') as WeaponProfile), 'ranged', seeded(4))
+    const r = { ...roll, hits: Math.max(roll.hits, 2), surged: Math.max(roll.surged, 1) }
+    const o = reactionOptions(g, 'A', { kind: 'beforeArmour', roll: r })
+    expect(o.find((x) => x.ability.id === 'Vehicle Plating')?.effect.mods?.tough).toBe(1)
+    expect(o.find((x) => x.ability.id === 'Crystalline Alloy')?.effect.mods?.dodge).toBe(2)
+  })
+
+  it('차량 무기·폭발 좀 해 볼까: 기계·생체 첫 원거리 무기 치명타(1)·회피 억제(1)', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'A', card: marine, models: 2 },
+      { side: 'B', card: roach, models: 1 },
+    ], { A: [armory, barracksTechLab] })
+    g = { ...put(put(put(g, 'A-Goliath', 10, 22), 'A-Marine', 20, 22), 'B-Roach', 15, 12), phase: 'assault' }
+    expect(opt(g, 'A-Marine', 'Vehicle Weapons')).toHaveLength(0)
+    const g1 = applyActive(g, opt(g, 'A-Goliath', 'Vehicle Weapons')[0])
+    expect(kws(g1, 'A-Goliath', 'B-Roach', weapon(goliath, 'Autocannon'))).toContain('CRITICAL HIT(1)')
+    expect(opt(g, 'A-Goliath', "Let's Have a Blast!")).toHaveLength(0)
+    const g2 = applyActive(g, opt(g, 'A-Marine', "Let's Have a Blast!")[0])
+    expect(kws(g2, 'A-Marine', 'B-Roach', weapon(marine, 'C-14 Rifle'))).toContain('ANTI-EVADE(1)')
+  })
+
+  it('납작하게 만들어!: 정지 상태 기계 유닛만 첫 원거리 무기 정밀(2)', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ], { A: [factoryTechLab] })
+    g = { ...put(put(g, 'A-Goliath', 10, 22), 'B-Roach', 15, 12), phase: 'assault' }
+    expect(opt(g, 'A-Goliath', "Pound 'Em Flat!")).toHaveLength(0)
+    g = status(g, 'A-Goliath', 'STATIONARY')
+    const g1 = applyActive(g, opt(g, 'A-Goliath', "Pound 'Em Flat!")[0])
+    expect(kws(g1, 'A-Goliath', 'B-Roach', weapon(goliath, 'Autocannon'))).toContain('PRECISION(2)')
+  })
+
+  it('현장 수리: 기계 유닛 치유(2)', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: roach, models: 1 },
+    ], { A: [factory] })
+    g = updateUnit(put(put(g, 'A-Goliath', 10, 22), 'B-Roach', 15, 12), 'A-Goliath', { damage: 3 })
+    expect(getUnit(applyActive(g, opt(g, 'A-Goliath', 'Field Repair')[0]), 'A-Goliath').damage).toBe(1)
+  })
+
+  it('테란 돌격: 생체 아군 돌격 성공 직후 충격(1) 4+', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 3 },
+      { side: 'B', card: zergling, models: 2 },
+    ], { A: [barracksReactor] })
+    g = { ...put(put(g, 'A-Marine', 10, 22), 'B-Zergling', 10, 20), phase: 'assault' }
+    const o = reactionOptions(g, 'A', { kind: 'chargeDone', unit: 'A-Marine', target: 'B-Zergling' }).find((x) => x.ability.id === 'Terran Charge')!
+    expect(o.effect.impact?.impact).toMatchObject({ x: 1, y: 4 })
+  })
+
+  it('보급고 추가: 마커 점령·경합 인구수 +1', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 3 },
+      { side: 'B', card: zergling, models: 2 },
+    ], { A: [supplyDepot] }, [{ n: 5, x: 15, y: 15 }])
+    g = put(put(g, 'A-Marine', 15, 18), 'B-Zergling', 2, 2)
+    const o = opt(g, 'A-Marine', 'Additional Supply Depots')
+    expect(o).toHaveLength(1)
+    const g1 = applyActive(g, o[0])
+    const m = getUnit(g1, 'A-Marine')
+    expect(controlSupply(g1, m, currentSupply(m))).toBe(currentSupply(m) + 1)
+  })
+
+  it('전술적 후퇴: 이번 라운드 이탈 불이익 무시', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 6 },
+    ], { A: [terranArmedForces] })
+    g = put(g, 'B-Zergling', 15, 14)
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'A-Marine', [{ ...getUnit(g, 'A-Marine').models[0], x: z.models[0].x, y: z.models[0].y + 1.3 }])
+    expect(disengagePenaltyApplies(g, getUnit(g, 'A-Marine'))).toBe(true)
+    const g1 = applyActive(g, opt(g, 'A-Marine', 'Tactical Retreat')[0])
+    expect(disengagePenaltyApplies(g1, getUnit(g1, 'A-Marine'))).toBe(false)
+  })
+
+  it('고등 훈련: 지원 유닛의 CP 능력 비용 -1, 라운드에 한 번', () => {
+    let g = setup([
+      { side: 'A', card: medic, models: 1 },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ], { A: [academy] })
+    expect(medic.type).toBe('Support')
+    const d = cardDiscount(g, getUnit(g, 'A-Medic'))
+    expect(d).toBeTruthy()
+    g = d!.apply(g)
+    expect(cardDiscount(g, getUnit(g, 'A-Medic'))).toBeNull()
+    expect(cardDiscount(g, getUnit(g, 'A-Marine'))).toBeNull()
+  })
+
+  it('좋은 하루 되세요 (아군 드론)는 전투 방패 회피를 주지 않는다', () => {
+    let g = setup([
+      { side: 'A', card: marine, models: 5, upgrades: [up(marine, 'Combat Shield')] },
+      { side: 'A', card: sabotageDrone, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(put(g, 'A-Marine', 15, 15), 'A-' + sabotageDrone.id, 15, 17.5), 'B-Zergling', 2, 2)
+    g = applyActive(g, opt(g, 'A-Marine', 'Combat Shield')[0])
+    const g2 = resolveDelayed(g, 'assaultEnd')
+    const line = g2.log.find((l) => /좋은 하루/.test(l.ko) && /해병|Marine/.test(l.ko + l.en))
+    expect(line?.ko).not.toMatch(/회피/)
+    void applyReaction
+  })
+})

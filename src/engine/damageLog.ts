@@ -37,6 +37,9 @@ export function withDamageSource<T>(uid: string | null | undefined, fn: () => T)
   }
 }
 
+/** 지금 효과를 낸 유닛 uid (모르면 null) */
+export const currentDamageSource = (): string | null => (sources.length ? sources[sources.length - 1] : null)
+
 export function reportDamage(e: Omit<DamageEvent, 'source'>): void {
   if (!listener) return
   listener({ ...e, source: sources.length ? sources[sources.length - 1] : null })
