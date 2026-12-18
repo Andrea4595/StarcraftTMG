@@ -3668,6 +3668,7 @@ button.sim-settings-item.sim-settings-link:hover {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
 
 /* 친구와 대전 (멀티 플레이): 방 대기·참가 화면 */
 .sim-net {
