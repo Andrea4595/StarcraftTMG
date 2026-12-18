@@ -327,6 +327,9 @@ export function AttackDice({
         })}
       </div>
 
+      {/* 주사위를 맨 위에, 나머지 설명은 그 아래 */}
+      {viewStep !== 'cards' && ladder(viewStep)}
+
       {show('cards') && (
       <>
       {statCards([], [], false)}
@@ -347,7 +350,6 @@ export function AttackDice({
       </>
       )}
 
-      {show('hit') && statCards(stepHl.hit, stepKw.hit)}
       {show('hit') && (
         <section className="sim-step">
           <div className="sim-step-head">
@@ -355,7 +357,6 @@ export function AttackDice({
             {roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll')}
             <em>{t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
           </div>
-          {ladder('hit')}
           {reactNotes('target')}
           {roll.notes?.map((n, i) => (
             <p key={`n${i}`} className="sim-react-note">
@@ -420,7 +421,6 @@ export function AttackDice({
         </section>
       )}
 
-      {show('surge') && statCards(stepHl.surge, stepKw.surge)}
       {show('surge') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -434,7 +434,6 @@ export function AttackDice({
                 : t('이 무기는 상성 주사위가 없어요', 'This weapon has no Surge die')}
             </em>
           </div>
-          {ladder('surge')}
           {roll.surge && roll.weapon && (
             <p className="sim-dice-note">
               {roll.surge.applies
@@ -464,7 +463,6 @@ export function AttackDice({
         </section>
       )}
 
-      {show('defense') && statCards(stepHl.defense, stepKw.defense)}
       {show('defense') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -472,7 +470,6 @@ export function AttackDice({
             {t('방어 굴림', 'Armour roll')}
             <em>{t(`${name(target)} 방어 ${target.card.stat.arm} · 이상이면 막음`, `${name(target)} ARM ${target.card.stat.arm} · that or more saves`)}</em>
           </div>
-          {ladder('defense')}
           {reactNotes('defense')}
           {roll.dodged ? (
             <p className="sim-dice-note">
@@ -492,7 +489,6 @@ export function AttackDice({
         </section>
       )}
 
-      {show('evade') && statCards(stepHl.evade, stepKw.evade)}
       {show('evade') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -501,7 +497,6 @@ export function AttackDice({
             <em>{roll.evade ? (roll.evade.target >= 7 ? t('회피 불가', 'no Evade') : t(`${roll.evade.target} 이상이면 회피${`${roll.evade.target}+` !== target.card.stat.eva ? ' (회피 억제)' : ''}`, `${roll.evade.target}+ evades${`${roll.evade.target}+` !== target.card.stat.eva ? ' (ANTI-EVADE)' : ''}`)) : t('건너뜀', 'skipped')}</em>
           </div>
           <p className="sim-dice-note">{lang === 'en' ? roll.evadeReason.en : roll.evadeReason.ko}</p>
-          {ladder('evade')}
           {reactNotes('evade')}
           {roll.evade && roll.evade.dice.length > 0 && (
             <p className={`sim-dice-sum ${still ? '' : 'sim-reveal'}`}>
@@ -511,7 +506,6 @@ export function AttackDice({
         </section>
       )}
 
-      {show('damage') && statCards(stepHl.damage, stepKw.damage)}
       {show('damage') && (
         <section className={`sim-step ${still ? '' : 'has-carry'}`}>
           <div className="sim-step-head">
@@ -522,7 +516,6 @@ export function AttackDice({
               {roll.pierce ? t(' (관통)', ' (PIERCE)') : ''}
             </em>
           </div>
-          {ladder('damage')}
           {reactNotes('damage')}
           <div className={`sim-damage-sum ${still ? '' : 'sim-reveal'}`}>
             <b>
@@ -586,6 +579,11 @@ export function AttackDice({
       )}
 
       {last && view === stepIndex && endNote && <p className="sim-dice-end sim-reveal">{endNote}</p>}
+      {show('hit') && statCards(stepHl.hit, stepKw.hit)}
+      {show('surge') && statCards(stepHl.surge, stepKw.surge)}
+      {show('defense') && statCards(stepHl.defense, stepKw.defense)}
+      {show('evade') && statCards(stepHl.evade, stepKw.evade)}
+      {show('damage') && statCards(stepHl.damage, stepKw.damage)}
       <div className="sim-dice-actions" ref={actionsRef}>
         <button
           type="button"
