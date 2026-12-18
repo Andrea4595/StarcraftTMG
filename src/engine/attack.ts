@@ -99,6 +99,18 @@ function losModels(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfi
   return seeingModels(game, attacker, target, sizeOf, models)
 }
 
+/** 폭발 템플릿 목표점이 될 수 있는 대상 모형 (8.7.6 2단계 → 8.7.3 1단계): 무기를 쏘는 모형의 사거리 안에 있고 그 모형이 볼 수 있는 모형.
+ *  간접 사격은 시야를 보지 않고, 교전 중인 대상도 시야를 보지 않는다 (8.7.5). 근접·사거리 E는 제한 없음 */
+export function templateAimModels(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee'): number[] {
+  if (kind !== 'ranged' || weapon.stat.rng === 'E') return target.models.map((n) => n.id)
+  const max = maxRange(weapon)
+  const shooters = armedModels(attacker, weapon, attacker.models)
+  const noLos = hasKeyword(weapon, 'INDIRECT FIRE') || isEngaged(game, target)
+  return target.models
+    .filter((n) => shooters.some((m) => baseDist(m, attacker.base, n, target.base) <= max + 1e-6 && (noLos || modelSees(game, attacker, m, target, n, sizeOf))))
+    .map((n) => n.id)
+}
+
 /** 원거리 공격 대상이 될 수 없는 이유. 될 수 있으면 null (8.7.3 1단계) */
 export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile): { ko: string; en: string } | null {
   if (!target.onField || !alive(target)) return { ko: '전장에 없어요.', en: 'Not on the battlefield.' }
@@ -344,7 +356,7 @@ export function rollAttack(
   let templateDice = 0
   const bt = typeof baseWeapon.stat.roa === 'string' ? /^BT(?:\+(\d+))?/.exec(baseWeapon.stat.roa) : null
   if (bt && models > 0) {
-    const pl = placeBlast(game, target, groundOnly, mods.aim)
+    const pl = placeBlast(game, target, groundOnly, mods.aim, templateAimModels(game, attacker, target, weapon, kind))
     const main = pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
     templateDice = main + Number(bt[1] ?? 0)
     models = 0

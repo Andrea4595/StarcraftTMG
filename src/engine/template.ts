@@ -89,16 +89,18 @@ export function coverage(game: Game, t: TemplateShape, groundOnly: boolean): { u
   return out
 }
 
-/** 사람이 고른 목표점 모형 (8.7.6 1단계): 그 모형이 대상 유닛에 있으면 그 모형만, 없으면 전부 후보 */
-function aimed(target: Unit, aim?: number): Model[] {
-  const m = aim === undefined ? undefined : target.models.find((x) => x.id === aim)
-  return m ? [m] : target.models
+/** 사람이 고른 목표점 모형 (8.7.6 1단계): 그 모형이 후보(allowed: 사거리·시야 안 모형)에 있으면 그 모형만, 없으면 후보 전부 */
+function aimed(target: Unit, aim?: number, allowed?: number[]): Model[] {
+  const ok = allowed ? target.models.filter((x) => allowed.includes(x.id)) : target.models
+  const pool = ok.length ? ok : target.models
+  const m = aim === undefined ? undefined : pool.find((x) => x.id === aim)
+  return m ? [m] : pool
 }
 
 /** 폭발 템플릿: 대상 모형 베이스를 최대한 덮도록 그 중심에 놓는다. aim이 없으면 대상 유닛을 가장 많이 덮는 모형을 고른다 */
-export function placeBlast(game: Game, target: Unit, groundOnly: boolean, aim?: number): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
+export function placeBlast(game: Game, target: Unit, groundOnly: boolean, aim?: number, allowed?: number[]): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
   let best: { shape: TemplateShape; cover: { unit: Unit; n: number }[]; main: number; friendly: number } | null = null
-  for (const m of aimed(target, aim)) {
+  for (const m of aimed(target, aim, allowed)) {
     const shape: TemplateShape = { kind: 'BT', x: m.x, y: m.y, at: { x: m.x, y: m.y, air: isFlying(target) } }
     const cover = coverage(game, shape, groundOnly)
     const main = cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
