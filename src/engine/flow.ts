@@ -69,6 +69,8 @@ export interface FlowHooks {
   onDecision?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => void
   /** 반응형 능력을 쓴 뒤 (자동 대전: 반응으로 막은 피해를 쓴 유닛 몫으로) */
   onReaction?: (game: Game, used: ReactionOption, trig: Trigger) => void
+  /** 반응형 능력·카드 능력을 쓴 순간 (화면: 상대가 쓴 것이면 판에서 따로 비추고 알린다). 효과를 적용한 판과 함께 */
+  showUse?: (game: Game, use: UseShow) => Promise<void>
   /** 자동 상대가 고른 행동을 바꾼다 (자동 대전의 반사실 실험용: 같은 시드로 다른 선택을 강제). null이면 그대로 */
   override?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => AiPlan | null
   /** 명령·반응 답을 고를 때마다 (선택 기록: commands.ts) */
@@ -78,6 +80,29 @@ export interface FlowHooks {
    * 이 훅이 있으면 답(고친 자리 또는 null)을 기록에 { p } 한 줄로 남긴다 (다시 돌릴 때는 다음 줄이 { p }면 그것을 쓴다).
    */
   placeCharge?: (side: Side, q: ChargeFixAsk) => Promise<Model[] | null> | Model[] | null
+}
+
+/** 반응·카드 능력을 쓴 순간의 안내 (showUse) */
+export interface UseShow {
+  side: Side
+  /** 능력을 쓴 유닛 (카드 능력이면 없음) */
+  unit?: string
+  /** 효과를 받은 유닛 */
+  about?: string
+  /** 출처 (유닛 또는 카드 이름) · 능력 이름 · 한 줄 효과 */
+  source: { ko: string; en: string }
+  name: { ko: string; en: string }
+  summary: { ko: string; en: string }
+  /** 반응 / 카드에 적힌 능력 / 유닛 능력(비용을 카드로 냄) */
+  kind: 'reaction' | 'card' | 'ability'
+  /** 이번에 소모된 전술 카드 (능력이 적힌 카드, 비용으로 낸 카드) */
+  spent: { key: string; name: { ko: string; en: string } }[]
+}
+
+/** before → after 사이에 준비 → 소모로 바뀐 카드 */
+export function spentCards(before: Game, after: Game, side: Side): UseShow['spent'] {
+  const was = new Map((before.cards?.[side] ?? []).map((c) => [c.key, c.ready]))
+  return (after.cards?.[side] ?? []).filter((c) => !c.ready && was.get(c.key) === true).map((c) => ({ key: c.key, name: c.card.name }))
 }
 
 /** 돌격 뒤 자리 조정에 필요한 것: before는 돌격 이동 전 판, game은 자동 자리로 옮긴 판 */
@@ -107,10 +132,22 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
     h.busy?.(false)
     h.onChoice?.({ r: reactAnswer(side, pick) })
     if (!pick) continue
+    const before = g
     g = applyReaction(g, pick)
     used.push(pick)
     h.onReaction?.(g, pick, trig)
     h.onGame?.(g)
+    if (h.showUse && g !== before)
+      await h.showUse(g, {
+        side,
+        unit: pick.unit,
+        about: pick.about,
+        source: pick.sourceName,
+        name: pick.ability.name,
+        summary: pick.summary,
+        kind: 'reaction',
+        spent: spentCards(before, g, side),
+      })
     // 반응이 낸 명중 X(Y) (광자 과충전, 폭파): 그 자리에서 방어 굴림 전 반응을 묻고 굴린다
     g = await drainHits(h, g)
     const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : pick.effect.status ? pick.effect.status.unit : null
@@ -575,6 +612,20 @@ export async function activateAbility(h: FlowHooks, g0: Game, o: ActiveOption, a
     } else needsPlace = true
   }
   h.onGame?.(next)
+  // 카드를 쓴 능력 (카드에 적힌 능력, 카드로 낸 비용): 소모되는 모습을 보여 준다
+  const side = getUnit(g0, o.unit).side
+  const spent = h.showUse ? spentCards(g0, next, side) : []
+  if (h.showUse && spent.length)
+    await h.showUse(next, {
+      side,
+      unit: o.card ? undefined : o.unit,
+      about: o.target ?? (o.card ? o.unit : undefined),
+      source: o.card ? (g0.cards?.[side].find((c) => c.key === o.card)?.card.name ?? getUnit(g0, o.unit).card.name) : getUnit(g0, o.unit).card.name,
+      name: o.ability.name,
+      summary: o.summary,
+      kind: o.card ? 'card' : 'ability',
+      spent,
+    })
   if (o.debuffs) {
     next = (await gate(h, next, { kind: 'debuffed', unit: o.debuffs })).game
     h.onGame?.(next)
