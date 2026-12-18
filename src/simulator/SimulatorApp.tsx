@@ -222,6 +222,9 @@ export function SimulatorApp() {
   const [nextRot, setNextRot] = useState<number | null>(null)
   /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
   const [leadId, setLeadId] = useState<number | null>(null)
+  /** '대표 모형 다시 고르기'를 눌러 자동으로 고른 대표 모형을 끈 상태 */
+  const [leadManual, setLeadManual] = useState(false)
+  useEffect(() => setLeadManual(false), [mode?.kind, selected])
   /** 이번 활성화에 대열 정비를 마친 유닛 (8.8.1 1단계는 한 번만) */
   const [pileDone, setPileDone] = useState<string | null>(null)
   /** 보조 무기(SIDEARM)를 더 쓸 수 있어 활성화를 이어 가는 유닛과 이미 쓴 무기 */
@@ -555,7 +558,18 @@ export function SimulatorApp() {
   const rawSel = selected ? getUnit(g, selected) : null
   /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
   const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'pilein'
-  const leadModel = rawSel && pickLead && leadId !== null ? rawSel.models.find((m) => m.id === leadId) : undefined
+  // 대표 모형은 기본으로 자동: 이동·질주·대열 정비는 가장 가까운 적 쪽 맨 앞 모형, 이탈은 적에게서 가장 먼 모형. 바꿀 때만 직접 누른다
+  const autoLead = (() => {
+    if (!rawSel || !pickLead || leadManual || rawSel.models.length < 2 || isAi(rawSel.side)) return undefined
+    const foes = (mode?.kind === 'pilein' ? engagedWith(g, rawSel) : g.units.filter((u) => u.side !== rawSel.side && u.onField && alive(u))).flatMap((u) => u.models)
+    if (!foes.length) return undefined
+    const near = (m: { x: number; y: number }) => Math.min(...foes.map((f) => Math.hypot(f.x - m.x, f.y - m.y)))
+    const pool = mode?.kind === 'pilein' ? rawSel.models.filter((m) => pileInMovable(g, rawSel, m)) : rawSel.models
+    if (!pool.length) return undefined
+    const sign = mode?.kind === 'disengage' ? -1 : 1
+    return pool.reduce((best, m) => (sign * near(m) < sign * near(best) ? m : best))
+  })()
+  const leadModel = rawSel && pickLead ? (leadId !== null ? rawSel.models.find((m) => m.id === leadId) : autoLead) : undefined
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
@@ -2073,7 +2087,7 @@ export function SimulatorApp() {
                 {t('대열 정비 확정', 'Confirm pile-in')}
               </button>
               {!needLead && (
-                <button type="button" className="btn" onClick={() => { setPreview(null); setLeadId(null) }}>
+                <button type="button" className="btn" onClick={() => { setPreview(null); setLeadId(null); setLeadManual(true) }}>
                   {t('대표 모형 다시 고르기', 'Choose another leading model')}
                 </button>
               )}
@@ -2088,8 +2102,9 @@ export function SimulatorApp() {
             unit={sel}
             kind={placeKind}
             needLead={needLead}
+            autoLead={leadId === null && !!autoLead}
             canRepick={pickLead && !needLead && sel.models.length > 1 && !preview?.models.length}
-            onRepick={() => setLeadId(null)}
+            onRepick={() => { setLeadId(null); setLeadManual(true) }}
             placed={preview?.models ?? []}
             ok={!!preview?.ok}
             reason={preview?.reason}
@@ -2372,6 +2387,8 @@ function PlacementSteps(props: {
   unit: Unit
   kind: PlaceKind
   needLead: boolean
+  /** 대표 모형을 자동으로 골라 둠 */
+  autoLead?: boolean
   canRepick: boolean
   onRepick: () => void
   placed: Model[]
@@ -2427,7 +2444,12 @@ function PlacementSteps(props: {
             ? props.leadHint
               ? t(props.leadHint.ko, props.leadHint.en)
               : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
-            : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
+            : props.autoLead
+              ? t(
+                  `${kind === 'disengage' ? '적에게서 가장 먼' : '가장 가까운 적 쪽 맨 앞'} 모형(흰 테두리)을 대표 모형으로 골라 뒀어요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
+                  `The ${kind === 'disengage' ? 'model farthest from the enemy' : 'front model toward the nearest enemy'} (white ring) is the leading model. Tap a spot within Speed ${speed}″.`,
+                )
+              : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
           {props.canRepick && (
             <button type="button" className="btn sim-repick" onClick={props.onRepick}>
