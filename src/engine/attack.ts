@@ -117,6 +117,14 @@ export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, ba
 
 /** 돌격할 수 없는 이유. 할 수 있으면 null (8.7.7 1단계) */
 export function chargeProblem(game: Game, unit: Unit, target: Unit): { ko: string; en: string } | null {
+  const rule = chargeRuleProblem(game, unit, target)
+  if (rule) return rule
+  if (chargeNeed(game, unit, target, speedOf(unit, game) + 6) > speedOf(unit, game) + 6) return { ko: "속도 + 6 안에 닿는 길이 없어요 (모형은 돌아가야 해요).", en: "No path within Speed + 6 (models must go around)." }
+  return null
+}
+
+/** 거리 말고 돌격을 막는 이유 (속도 없음, 이탈, 교전 중, 지상 아님 등). 없으면 null */
+export function chargeRuleProblem(game: Game, unit: Unit, target: Unit): { ko: string; en: string } | null {
   if (immobile(unit)) return { ko: '속도가 없는 유닛은 돌격할 수 없어요.', en: 'A unit with no Speed cannot Charge.' }
   if (unit.disengaged) return { ko: '이번 라운드에 이탈해서 돌격할 수 없어요.', en: 'Disengaged this round: no Charge.' }
   // 번개 질주: 두 번째 돌격은 교전 중이어도 되고, 처음 대상과는 다른 적에게
@@ -125,7 +133,6 @@ export function chargeProblem(game: Game, unit: Unit, target: Unit): { ko: strin
   if (!dashing && isEngaged(game, unit)) return { ko: '교전 중인 유닛은 돌격할 수 없어요.', en: 'An Engaged unit cannot Charge.' }
   if (!hasTag(unit, 'Ground') || !hasTag(target, 'Ground')) return { ko: '돌격은 지상 유닛끼리만 해요.', en: 'Only Ground units charge Ground units.' }
   if (!target.onField || !alive(target)) return { ko: '전장에 없어요.', en: 'Not on the battlefield.' }
-  if (chargeNeed(game, unit, target, speedOf(unit, game) + 6) > speedOf(unit, game) + 6) return { ko: "속도 + 6 안에 닿는 길이 없어요 (모형은 돌아가야 해요).", en: "No path within Speed + 6 (models must go around)." }
   return null
 }
 
@@ -576,13 +583,19 @@ export interface ChargeOdds {
   p: number
 }
 
-export function chargeOdds(game: Game, unit: Unit, target: Unit): ChargeOdds {
+/**
+ * upTo: 주사위 눈을 몇까지 따져 볼지. 6을 넘기면 돌격 거리를 늘리는 능력(케리건 도약 등)을 생각해 볼 수 있게 더 먼 적까지 본다.
+ * 그 안에 닿지 않으면 face = upTo + 1
+ */
+export function chargeOdds(game: Game, unit: Unit, target: Unit, upTo = 6): ChargeOdds {
   const speed = speedOf(unit, game)
   const bonus = hasFlag(unit, 'Leap') ? 2 : 0
   const dice: 1 | 2 = hasFlag(unit, 'Metabolic Boost') || hasFlag(unit, 'Charge') ? 2 : 1
-  const need = chargeNeed(game, unit, target, speed + 6 + bonus)
-  const face = Number.isFinite(need) ? Math.min(7, Math.max(1, Math.ceil(need - speed - bonus - 1e-6))) : 7
-  const one = (7 - face) / 6
+  // 굴림과 같은 범위(속도 + 6)로 먼저 잰다: 더 넓게 찾으면 미끄러져 붙는 자리가 달라져 필요 거리가 조금 길게 나올 수 있다
+  const near = chargeNeed(game, unit, target, speed + 6 + bonus)
+  const need = Number.isFinite(near) || upTo <= 6 ? near : chargeNeed(game, unit, target, speed + upTo + bonus)
+  const face = Number.isFinite(need) ? Math.min(upTo + 1, Math.max(1, Math.ceil(need - speed - bonus - 1e-6))) : upTo + 1
+  const one = Math.max(0, (7 - face) / 6)
   return { need, speed, bonus, dice, face, p: dice === 2 ? 1 - (1 - one) ** 2 : one }
 }
 
