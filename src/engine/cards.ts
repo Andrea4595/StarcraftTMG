@@ -11,7 +11,6 @@ import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
 
 const kw = (name: string, x?: number): Keyword => (x === undefined ? { name } : { name, suffix: `(${x})` })
-const cardOf = (g: Game, side: Side, id: string) => (g.cards?.[side] ?? []).find((c) => c.card.id === id || c.card.cardAbilities.some((a) => a.id === id))
 /** 진영 카드·전술 카드의 지속 능력을 가졌는지 (상태와 관계없이) */
 export const sideHas = (g: Game, side: Side, abilityId: string) => (g.cards?.[side] ?? []).some((c) => c.card.cardAbilities.some((a) => a.id === abilityId))
 
@@ -442,7 +441,8 @@ export function resolveDropPoints(g: Game): Game {
 export function cardDiscount(g: Game, u: Unit): { label: { ko: string; en: string }; apply: (g: Game) => Game } | null {
   if (u.card.type !== 'Support') return null
   for (const id of ['Advanced Training', 'Ancestral Wisdom']) {
-    const c = cardOf(g, u.side, id)
+    // 소모된 카드의 능력은 쓸 수 없다 (사용자 2026-12-19: 소모된 사관학교가 할인을 주던 버그)
+    const c = (g.cards?.[u.side] ?? []).find((k) => k.ready && k.card.cardAbilities.some((a) => a.id === id))
     if (!c || (g.onceUsed ?? []).includes(`${u.side}:${id}:${g.round}`)) continue
     const name = c.card.cardAbilities.find((a) => a.id === id)!.name
     return { label: { ko: `${c.card.name.ko} ${name.ko}`, en: `${c.card.name.en} ${name.en}` }, apply: (g0: Game) => ({ ...g0, onceUsed: [...(g0.onceUsed ?? []), `${u.side}:${id}:${g0.round}`] }) }
