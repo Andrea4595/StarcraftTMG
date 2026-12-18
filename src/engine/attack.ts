@@ -230,7 +230,9 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
       ? { ko: '교전 중인 대상', en: 'Target Engaged' }
       : passive
         ? { ko: head2(passive.ko), en: head2(passive.en) }
-        : { ko: '반응형 능력', en: 'Reaction' }
+        : mods.evade?.by
+          ? { ko: `${mods.evade.by.ko} (반응)`, en: `${mods.evade.by.en} (Reaction)` }
+          : { ko: '반응형 능력', en: 'Reaction' }
     evadeReason = engagedRanged
       ? {
           ko: `왜 회피할 수 있나요? 대상이 교전 중인 상태에서 원거리 공격으로 피해를 입으려 하면 회피 굴림을 해요 (8.7.4 4단계). 남은 피해 주사위마다 굴려 ${t >= 7 ? ev : `${t}+`} 이상이면 그 피해를 피해요.`,
@@ -238,7 +240,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
         }
       : passive
         ? { ko: `${passive.ko} 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `${passive.en} Roll each damage die; ${t}+ avoids it.` }
-        : { ko: `반응형 능력으로 회피 굴림을 해요. 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `A Reaction lets it make an Evade Roll. Roll each damage die; ${t}+ avoids it.` }
+        : { ko: `${mods.evade?.by ? `${mods.evade.by.ko}(반응)` : '반응형 능력'}으로 회피 굴림을 해요. 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `A Reaction lets it make an Evade Roll. Roll each damage die; ${t}+ avoids it.` }
   } else if (head.kind === 'ranged') {
     evadeReason = { ko: '대상이 교전 중이 아니고 회피를 주는 능력도 없어 회피 굴림을 하지 않아요.', en: 'Not Engaged and no ability grants Evade, so no Evade Roll.' }
   } else {

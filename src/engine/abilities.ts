@@ -344,13 +344,19 @@ export interface SummonPick {
   cardId?: string
   token?: { r: number; name: Rule }
   /** 이 유닛(들) 중 하나에서 within″ 안 (없으면 판 어디든) */
-  near?: { units: string[]; within: number }
-  /** 적 모형에서 이보다 멀리 (기본 1″) */
+  near?: { units: string[]; within: number; wholly?: boolean }
+  /** 적 모형에서 이보다 멀리 (기본 1″, 음수면 조건 없음) */
   awayFrom?: number
   /** 지면에만 (지붕 위 금지) */
   groundOnly?: boolean
   /** 이 유닛의 시야 안 (7.1) */
   los?: string
+  /** 템플릿: 모형·토큰과 겹쳐도 된다 (역병 등) */
+  template?: boolean
+  /** 그 밖의 자리 조건 (진입 경계·점막 종양 6″ 안 등). 맞지 않으면 이유 */
+  check?: (g: Game, p: { x: number; y: number }) => Rule | null
+  /** 안내문에 덧붙일 조건 설명 */
+  hint?: Rule
   apply: (g: Game, p: { x: number; y: number }) => Game
 }
 
@@ -370,14 +376,14 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   if (pk.near) {
     const ok = pk.near.units.some((uid) => {
       const u = g.units.find((x) => x.uid === uid)
-      return u?.onField && u.models.some((n) => baseDist(n, u.base, m, b) <= pk.near!.within + 1e-6)
+      return u?.onField && u.models.some((n) => baseDist(n, u.base, m, b) + (pk.near!.wholly ? 2 * Math.max(b.a, b.b) : 0) <= pk.near!.within + 1e-6)
     })
-    if (!ok) return { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
+    if (!ok) return pk.near.wholly ? { ko: `${pk.near.within}″ 안에 통째로 놓아야 해요.`, en: `Must be set wholly within ${pk.near.within}″.` } : { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
   }
   const { w, h } = g.config.board
   if (p.x - b.a < 0 || p.y - b.a < 0 || p.x + b.a > w || p.y + b.a > h) return { ko: '판 안에 놓아야 해요.', en: 'Must be on the table.' }
   // 토큰은 크기 0 지형이라 모형·다른 토큰과 겹치게 놓을 수 없다 (7.3.1)
-  if (pk.token) {
+  if (pk.token && !pk.template) {
     if (g.units.some((o) => o.onField && alive(o) && o.models.some((n) => baseDist(n, o.base, m, b) < -1e-3)))
       return { ko: '모형 베이스와 겹치게 놓을 수 없어요 (토큰은 지형, 7.3.1).', en: "Can't overlap a model's base (tokens are terrain, 7.3.1)." }
     if ((g.tokens ?? []).some((t) => Math.hypot(t.x - p.x, t.y - p.y) < b.a + TOKEN_R - 1e-3))
@@ -391,12 +397,14 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   if (away >= 0 && g.units.some((e) => e.side !== side && e.onField && alive(e) && e.models.some((n) => baseDist(n, e.base, m, b) <= away + 1e-6)))
     return { ko: `적 모형에서 ${away}″보다 멀리 놓아야 해요.`, en: `Must be more than ${away}″ from enemy models.` }
   if (pk.groundOnly && standOn(g, p)) return { ko: '지면에만 놓을 수 있어요.', en: 'Ground level only.' }
-  return null
+  return pk.check?.(g, p) ?? null
 }
 
 /** 고른 자리가 맞지 않으면 그 근처에서 놓을 수 있는 가장 가까운 자리 (범위 밖이면 범위 끝으로 당긴다). 없으면 null */
 export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): { x: number; y: number } | null {
-  const fits = (q: { x: number; y: number }) => !pickProblem(g, side, pk, q) && pk.apply(g, q) !== g
+  // 템플릿(역병)은 놓으면 주사위를 굴리니 미리 놓아 보지 않는다
+  const tryApply = (q: { x: number; y: number }) => pk.template || pk.apply(g, q) !== g
+  const fits = (q: { x: number; y: number }) => !pickProblem(g, side, pk, q) && tryApply(q)
   if (!pickProblem(g, side, pk, p) && fits(p)) return p
   const card = pk.cardId ? cardById(pk.cardId) : undefined
   const b = card ? baseOf(card) : { a: pk.token!.r, b: pk.token!.r }
@@ -411,7 +419,7 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
       const ur = Math.max(u.base.a, u.base.b)
       for (const n of u.models) {
         const d = Math.hypot(p.x - n.x, p.y - n.y)
-        const reach = ur + r + pk.near.within - 0.02
+        const reach = ur + r + pk.near.within - (pk.near.wholly ? 2 * r : 0) - 0.02
         const q = d <= reach ? p : { x: n.x + ((p.x - n.x) * reach) / d, y: n.y + ((p.y - n.y) * reach) / d }
         const moved = Math.hypot(q.x - p.x, q.y - p.y)
         if (!best || moved < best.d) best = { d: moved, q }
@@ -432,7 +440,7 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
     }
   }
   tries.sort((a, z) => a.d - z.d)
-  for (const q of tries.slice(0, 40)) if (pk.apply(g, q) !== g) return { x: q.x, y: q.y }
+  for (const q of tries.slice(0, 40)) if (tryApply(q)) return { x: q.x, y: q.y }
   return null
 }
 

@@ -1027,7 +1027,7 @@ export function Board({
                             <title>{t(`현재 인구수 ${n}`, `Current supply ${n}`)}</title>
                             <rect className="sim-supply-tag-bg" x={x0 - 0.15} y={y - sq - 0.15} width={pw + 0.3} height={sq + 0.3} rx={0.2} />
                             {n ? (
-                              Array.from({ length: n }, (_, i) => <rect key={i} className="sim-supply-sq" x={x0 + i * (sq + gap)} y={y - sq} width={sq} height={sq} rx={0.1} />)
+                              Array.from({ length: n }, (_, i) => <rect key={i} className="sim-supply-tag-sq" x={x0 + i * (sq + gap)} y={y - sq} width={sq} height={sq} rx={0.1} />)
                             ) : (
                               <text className="sim-supply-none" x={cx} y={y - 0.08} textAnchor="middle">✕</text>
                             )}
