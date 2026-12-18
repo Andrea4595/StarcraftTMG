@@ -4532,3 +4532,41 @@ button.sim-settings-item.sim-settings-link:hover {
     translate: 0 0;
   }
 }
+
+/* 게임 시작 때 한 번 뜨는 임무·전장 카드 창: 넓으면 둘을 나란히, 좁으면 위아래로 */
+.modal-panel.sim-scenario-intro {
+  max-width: 920px;
+}
+.sim-scenario-intro-grid {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+@media (min-width: 760px) {
+  .sim-scenario-intro-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+/* 모달은 body에 붙어 .sim-app 밖이라 시작 버튼 색을 직접 준다. 아래 줄은 '확인' 하나만 (✕는 헤더에) */
+.sim-scenario-intro .btn.sim-intro-ok {
+  width: 100%;
+  justify-content: center;
+  background: #34d399;
+  border-color: #34d399;
+  color: #04130d;
+  font-weight: 800;
+  min-height: 44px;
+}
+.sim-scenario-intro .modal-footer-close {
+  display: none;
+}
+.modal-panel-with-footer.sim-scenario-intro > .modal-header .modal-close-btn {
+  display: inline-flex;
+}
+@media (min-width: 760px) {
+  .sim-scenario-intro-grid > .scenario-card + .scenario-card {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+}

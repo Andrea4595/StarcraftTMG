@@ -144,6 +144,7 @@ import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
+import { ScenarioIntroModal } from './ScenarioIntro'
 import { BattlefieldIcon, MissionIcon } from '../roster/components/scenarioIcons'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
@@ -306,6 +307,8 @@ export function SimulatorApp() {
   const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
   const [scenarioOpen, setScenarioOpen] = useState<ScenarioDetail | null>(null)
+  /** 새 판을 시작하면 한 번 임무·전장 카드를 크게 띄운다 */
+  const [scenarioIntro, setScenarioIntro] = useState(false)
   /** 사람이 비용을 낼 카드를 고르는 중: 능력(o) 또는 반응(react) */
   const [paying, setPaying] = useState<{ side: Side; cost: number; except?: string; what: string; go: (keys: string[]) => void; cancel?: () => void } | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
@@ -897,6 +900,7 @@ export function SimulatorApp() {
     setSetup(s)
     setRolloff(null)
     setNetView(null)
+    setScenarioIntro(true)
     setGame(g0)
   }
 
@@ -965,12 +969,12 @@ export function SimulatorApp() {
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
   useEffect(() => {
-    if (!spectate || !phase || phase === 'gameOver' || paused) return
+    if (!spectate || !phase || phase === 'gameOver' || paused || scenarioIntro) return
     const iv = window.setInterval(() => {
       document.querySelector<HTMLButtonElement>('.sim-dice-actions .sim-primary:not([disabled]), .sim-panel .sim-primary:not([disabled]), .sim-center .sim-primary:not([disabled])')?.click()
     }, aiSpeed === 'fast' ? 500 : aiSpeed === 'slow' ? 2600 : 1600)
     return () => window.clearInterval(iv)
-  }, [spectate, phase, aiSpeed, paused])
+  }, [spectate, phase, aiSpeed, paused, scenarioIntro])
 
   /** 지금 쓸 수 있는 회전 도구 (아래에서 매 렌더마다 채운다) */
   const rotateRef = useRef<{ deg: number; onRotate: (delta: number) => void } | null>(null)
@@ -1039,6 +1043,7 @@ export function SimulatorApp() {
     recorder.current = r
     setGame(g0)
     setRolloff(null)
+    setScenarioIntro(true)
     // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
     setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
   }
@@ -1120,6 +1125,7 @@ export function SimulatorApp() {
     setSetup((s) => ({ ...s, races: { A: 'terran', B: 'zerg' }, units: l.units, rosters: {}, ai: { A: false, B: true } }))
     setLesson(l)
     setLessonIntro(true)
+    setScenarioIntro(false)
     setPhaseNote(null)
     prevPhase.current = null
     lessonFought.current = false
@@ -2076,13 +2082,24 @@ export function SimulatorApp() {
       )}
     </>
   )
+  // 색이 정해진 판이면 전장 영향권에 나/상대를 붙인다 (청색 = A, 적색 = B)
+  const myColor = lockRef.current ? (lockRef.current.me === 'B' ? 'red' : 'blue') : setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined
   const cardBar = (
       <>
+        {scenarioIntro && !lesson && (
+          <ScenarioIntroModal
+            missionId={g.config.mission.id}
+            battlefieldId={g.config.deployment?.id.replace(/^deploy:/, '')}
+            scale={setup.scale}
+            myColor={myColor}
+            onClose={() => setScenarioIntro(false)}
+          />
+        )}
         {scenarioOpen && (
           <ScenarioDetailModal
             detail={scenarioOpen}
             scale={setup.scale}
-            myColor={lockRef.current ? (lockRef.current.me === 'B' ? 'red' : 'blue') : setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined}
+            myColor={myColor}
             onClose={() => setScenarioOpen(null)}
           />
         )}
@@ -2780,6 +2797,7 @@ export function SimulatorApp() {
       <div className="sim-app" style={themeVars}>
         <Header lang={lang} setLang={setLang} center={phaseBar} />
         {netChat}
+        {cardBar}
         <div className="sim-center">
           {lessonCoach}
           {lessonCard}
