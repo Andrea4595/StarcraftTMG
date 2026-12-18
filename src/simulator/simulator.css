@@ -3579,3 +3579,34 @@ button.sim-settings-item.sim-settings-link:hover {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   }
 }
+
+/* 폰: 첫 탭 자리 표시 (한 번 더 누르면 놓임) */
+.sim-tap-mark circle {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: #fff;
+  stroke-width: 0.08;
+  stroke-dasharray: 0.3 0.2;
+}
+.sim-tap-mark text {
+  fill: #fff;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 0.25;
+}
+
+/* 폰: 판 확대 중 '전체 보기' */
+.sim-zoom-reset {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(15, 17, 21, 0.85);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}

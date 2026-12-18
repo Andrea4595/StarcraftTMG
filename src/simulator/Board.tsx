@@ -305,7 +305,13 @@ export function Board({
   recent,
   threats,
   rotate,
+  confirmTaps,
+  snapTaps,
 }: {
+  /** 터치: 자리를 놓는 중이면 첫 탭은 미리보기, 같은 자리 두 번째 탭에 놓는다 */
+  confirmTaps?: boolean
+  /** 터치: 모형을 살짝 빗나가게 눌러도 가장 가까운 모형을 누른 것으로 본다 */
+  snapTaps?: boolean
   /** 타원형 베이스 돌리기 (지도 오른쪽 아래, Q·E) */
   rotate?: { deg: number; onRotate: (delta: number) => void } | null
   /** 적 사거리 (이동 중 위협 범위) */
@@ -344,7 +350,107 @@ export function Board({
   const svgRef = useRef<SVGSVGElement>(null)
   const { w, h } = game.config.board
   const trays = { A: trayModels(game, 'A'), B: trayModels(game, 'B') }
-  const view = { x: -PAD, y: -PAD, w: w + PAD * 2, h: h + PAD * 2 }
+  const full = { x: -PAD, y: -PAD, w: w + PAD * 2, h: h + PAD * 2 }
+  // 폰: 두 손가락으로 판 확대·이동 (z = 배율, c = 보이는 가운데)
+  const [zoom, setZoom] = useState<{ z: number; cx: number; cy: number } | null>(null)
+  const clampView = (z: number, cx: number, cy: number) => {
+    const vw = full.w / z
+    const vh = full.h / z
+    const x = Math.min(Math.max(cx - vw / 2, full.x), full.x + full.w - vw)
+    const y = Math.min(Math.max(cy - vh / 2, full.y), full.y + full.h - vh)
+    return { x, y, w: vw, h: vh }
+  }
+  const view = zoom ? clampView(zoom.z, zoom.cx, zoom.cy) : full
+  const viewRef = useRef(view)
+  viewRef.current = view
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return
+    let pinch: { d: number; z: number; bx: number; by: number } | null = null
+    let pan: { sx: number; sy: number; cx: number; cy: number; moved: boolean } | null = null
+    const frac = (x: number, y: number) => {
+      const r = el.getBoundingClientRect()
+      return { fx: (x - r.left) / r.width, fy: (y - r.top) / r.height }
+    }
+    const start = (e: TouchEvent) => {
+      const v = viewRef.current
+      if (e.touches.length === 2) {
+        const [a, b] = [e.touches[0], e.touches[1]]
+        const { fx, fy } = frac((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
+        pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: full.w / v.w, bx: v.x + fx * v.w, by: v.y + fy * v.h }
+        pan = null
+      } else if (e.touches.length === 1 && v.w < full.w) {
+        pan = { sx: e.touches[0].clientX, sy: e.touches[0].clientY, cx: v.x + v.w / 2, cy: v.y + v.h / 2, moved: false }
+      }
+    }
+    const move = (e: TouchEvent) => {
+      if (pinch && e.touches.length === 2) {
+        e.preventDefault()
+        const [a, b] = [e.touches[0], e.touches[1]]
+        const z = Math.min(4, Math.max(1, (pinch.z * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) / pinch.d))
+        if (z < 1.05) return setZoom(null)
+        const { fx, fy } = frac((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
+        const vw = full.w / z
+        const vh = full.h / z
+        setZoom({ z, cx: pinch.bx - fx * vw + vw / 2, cy: pinch.by - fy * vh + vh / 2 })
+      } else if (pan && e.touches.length === 1) {
+        const dx = e.touches[0].clientX - pan.sx
+        const dy = e.touches[0].clientY - pan.sy
+        if (!pan.moved && Math.hypot(dx, dy) < 8) return
+        pan.moved = true
+        e.preventDefault()
+        const r = el.getBoundingClientRect()
+        const v = viewRef.current
+        const z = full.w / v.w
+        const c = clampView(z, pan.cx - (dx / r.width) * v.w, pan.cy - (dy / r.height) * v.h)
+        setZoom({ z, cx: c.x + c.w / 2, cy: c.y + c.h / 2 })
+      }
+    }
+    const end = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null
+      if (e.touches.length === 0) pan = null
+    }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end, { passive: true })
+    el.addEventListener('touchcancel', end, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', end)
+    }
+  }, [full.w, full.h, full.x, full.y])
+  // 터치로 누른 것인지 (두 번 탭 확정·넓은 판정은 터치에만)
+  const touchRef = useRef(false)
+  const firstTap = useRef<{ x: number; y: number } | null>(null)
+  const [tapMark, setTapMark] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    firstTap.current = null
+    setTapMark(null)
+  }, [confirmTaps, game])
+  /** 화면 px를 판 인치로 */
+  const pxToIn = (px: number) => {
+    const ctm = svgRef.current?.getScreenCTM()
+    return ctm ? px / ctm.a : px / 10
+  }
+  const tapBoard = (p: { x: number; y: number }) => {
+    if (!onTapBoard) return
+    if (touchRef.current && confirmTaps) {
+      const f = firstTap.current
+      if (!f || Math.hypot(f.x - p.x, f.y - p.y) > pxToIn(28)) {
+        firstTap.current = p
+        setTapMark(p)
+        onHoverBoard?.(p)
+        return
+      }
+      firstTap.current = null
+      setTapMark(null)
+      onTapBoard(f.x, f.y)
+      return
+    }
+    onTapBoard(p.x, p.y)
+  }
 
   const toBoard = (e: MouseEvent) => {
     const svg = svgRef.current
@@ -393,11 +499,28 @@ export function Board({
       ref={svgRef}
       className={`sim-board sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+      onPointerDown={(e) => {
+        touchRef.current = e.pointerType === 'touch'
+      }}
       onClick={(e) => {
         const p = toBoard(e)
-        if (p && onTapBoard) onTapBoard(p.x, p.y)
+        if (!p) return
+        // 넓은 판정: 손가락 끝(약 14px) 안에 모형이 있으면 그 모형을 누른 것으로
+        if (touchRef.current && snapTaps && onTapUnit) {
+          const tol = pxToIn(14)
+          let best: { u: Unit; m: Model; d: number } | null = null
+          for (const u of game.units) {
+            if (!u.onField || !alive(u)) continue
+            for (const m of u.models) {
+              const d = Math.hypot(m.x - p.x, m.y - p.y) - u.r
+              if (d <= tol && (!best || d < best.d)) best = { u, m, d }
+            }
+          }
+          if (best) return onTapUnit(best.u.uid, best.m.id, p.x, p.y)
+        }
+        tapBoard(p)
       }}
-      onMouseMove={onHoverBoard ? (e) => onHoverBoard(toBoard(e)) : undefined}
+      onMouseMove={onHoverBoard ? (e) => !(touchRef.current && confirmTaps) && onHoverBoard(toBoard(e)) : undefined}
       onMouseLeave={onHoverBoard ? () => onHoverBoard(null) : undefined}
       role="img"
       aria-label={t('전장', 'Battlefield')}
@@ -611,6 +734,8 @@ export function Board({
             className={`sim-unit ${isSel ? 'is-selected' : ''} ${canTarget ? 'is-targetable' : ''}`}
             onClick={(e) => {
               if (!onTapUnit) return
+              // 터치로 자리를 놓는 중이면 모형 위를 눌러도 판을 누른 것처럼 (두 번 탭 확정)
+              if (touchRef.current && confirmTaps) return
               e.stopPropagation()
               const p = toBoard(e)
               const hit = p && u.onField ? u.models.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)) : undefined
@@ -742,8 +867,21 @@ export function Board({
         </g>
       )}
       {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
+      {tapMark && (
+        <g className="sim-tap-mark" pointerEvents="none">
+          <circle cx={tapMark.x} cy={tapMark.y} r={pxToIn(14)} />
+          <text x={Math.min(Math.max(tapMark.x, view.x + pxToIn(75)), view.x + view.w - pxToIn(75))} y={tapMark.y - pxToIn(20)} fontSize={pxToIn(12)} textAnchor="middle">
+            {t('한 번 더 누르면 놓여요', 'Tap again to place')}
+          </text>
+        </g>
+      )}
     </svg>
-    {rotate && <RotateTools svg={svgRef} view={view} board={{ w, h }} deg={rotate.deg} onRotate={rotate.onRotate} />}
+    {zoom && (
+      <button type="button" className="sim-zoom-reset" onClick={() => setZoom(null)} aria-label={t('판 전체 보기', 'Show whole board')}>
+        {t('전체 보기', 'Fit')} ×{zoom.z.toFixed(1)}
+      </button>
+    )}
+    {rotate && <RotateTools svg={svgRef} view={full} board={{ w, h }} deg={rotate.deg} onRotate={rotate.onRotate} />}
     </>
   )
 }
@@ -775,11 +913,12 @@ function RotateTools({
     const wrap = box?.offsetParent as HTMLElement | null
     if (!el || !box || !wrap) return
     const place = () => {
-      const ctm = el.getScreenCTM()
-      if (!ctm) return
+      // 확대해도 자리가 그대로이게 판의 화면 칸(확대 전 viewBox)으로 잰다
+      const r = el.getBoundingClientRect()
       const wr = wrap.getBoundingClientRect()
-      const right = ctm.a * board.w + ctm.e - wr.left
-      const bottom = ctm.d * board.h + ctm.f - wr.top
+      const k = r.width / view.w
+      const right = r.left + (board.w - view.x) * k - wr.left
+      const bottom = r.top + (board.h - view.y) * k - wr.top
       // 아래에 둘 때는 가로 한 줄 (각도 34px + 단추 2개)
       const bw = 34 + 2 * 44
       const bh = 36
