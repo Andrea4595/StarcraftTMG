@@ -384,7 +384,7 @@
 .sim-lcard-dice {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   padding: 10px 12px;
   border-radius: 10px;
   background: rgba(148, 163, 184, 0.1);
@@ -393,17 +393,9 @@
   font-size: 12px;
   color: var(--text);
 }
-.sim-lcard-dice-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  font-size: 14px;
+.sim-lcard-dice-sum {
+  font-size: 13px;
   color: var(--text-h);
-}
-.sim-lcard-dice-row i {
-  font-style: normal;
-  opacity: 0.5;
 }
 .sim-lcard-dice-dmg {
   color: #f87171;

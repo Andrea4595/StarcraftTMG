@@ -620,6 +620,8 @@ export function SimulatorApp() {
   /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
   async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aimAt?: number) {
     const next = await exec(g0, { t: 'attack', side: getUnit(g0, attacker).side, unit: attacker, target, weapon: weapon.id, kind, ...(aimAt !== undefined ? { aim: aimAt } : {}) })
+    // 튜토리얼이 받지 않은 공격 (같은 판 그대로): 활성화를 끝내지 않고 다시 고르게 한다
+    if (next === g0) return
     const used = [...(sidearm?.uid === attacker ? sidearm.used : []), weapon.id]
     const me = getUnit(next, attacker)
     if (me.onField && alive(me) && remainingWeapons(next, me, used).length) {
@@ -635,7 +637,9 @@ export function SimulatorApp() {
 
   /** 사람의 돌격 */
   async function startCharge(g0: Game, unit: string, target: string, targets?: string[]) {
-    finish(await exec(g0, { t: 'charge', side: getUnit(g0, unit).side, unit, target, ...(targets && targets.length > 1 ? { targets } : {}) }), unit)
+    const next = await exec(g0, { t: 'charge', side: getUnit(g0, unit).side, unit, target, ...(targets && targets.length > 1 ? { targets } : {}) })
+    if (next === g0) return
+    finish(next, unit)
   }
 
   const themeVars = useMemo(() => sideColorVars(setup.races), [setup.races])

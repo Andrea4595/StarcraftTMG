@@ -8,7 +8,8 @@ import { Modal, useModalLayer } from '../../components/Modal'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { useLang, useT } from '../../LangContext'
 import type { Game, Phase } from '../../engine'
-import { type CoachLine, type Lesson } from './lessons'
+import { DiceLadder } from '../DiceLadder'
+import { summaryLadder, type CoachLine, type Lesson } from './lessons'
 import { LESSONS, PARTS } from './registry'
 import './lesson.css'
 
@@ -252,25 +253,13 @@ export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Le
       {line.dice && (
         <div className="sim-lcard-dice">
           <span className="sim-lcard-dice-what">{t(line.dice.what.ko, line.dice.what.en)}</span>
-          <span className="sim-lcard-dice-row">
-            <b>{t(`주사위 ${line.dice.n}개`, `${line.dice.n} dice`)}</b>
-            <i aria-hidden>→</i>
-            <span>{t(`명중 ${line.dice.hit}`, `${line.dice.hit} hit`)}</span>
-            <i aria-hidden>→</i>
-            {!!line.dice.surge && (
-              <>
-                <b className="sim-lcard-dice-surge">{t(`상성 ${line.dice.surge} (방어 없이 바로 피해)`, `${line.dice.surge} Surge (straight to damage)`)}</b>
-                <i aria-hidden>→</i>
-              </>
-            )}
-            <span>{t(`방어로 막음 ${line.dice.blocked}`, `${line.dice.blocked} blocked`)}</span>
-            {line.dice.evaded !== undefined && (
-              <>
-                <i aria-hidden>→</i>
-                <span>{line.dice.evaded ? t(`회피 ${line.dice.evaded}`, `${line.dice.evaded} evaded`) : t('회피 없음', 'no Evade')}</span>
-              </>
-            )}
-            <i aria-hidden>→</i>
+          <DiceLadder key={JSON.stringify(line.dice)} data={summaryLadder(line.dice)} upTo="damage" />
+          <span className="sim-lcard-dice-sum">
+            {t(`명중 ${line.dice.hit}`, `${line.dice.hit} hit`)}
+            {!!line.dice.surge && t(` · 상성 ${line.dice.surge}(방어 없이 피해)`, ` · ${line.dice.surge} Surge (no save)`)}
+            {t(` · 막음 ${line.dice.blocked}`, ` · ${line.dice.blocked} blocked`)}
+            {!!line.dice.evaded && t(` · 회피 ${line.dice.evaded}`, ` · ${line.dice.evaded} evaded`)}
+            {' · '}
             <b className="sim-lcard-dice-dmg">{t(`피해 ${line.dice.dmg}`, `${line.dice.dmg} damage`)}</b>
           </span>
         </div>
