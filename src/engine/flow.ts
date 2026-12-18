@@ -198,7 +198,7 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   // 템플릿 전이 (8.7.6)
   const spill = resolveSpillover(next, roll)
   next = spill.game
-  for (const l of spill.lines) next = say(next, att.side, l)
+  for (const l of spill.lines) next = addLog(next, att.side, l.ko, l.en, 'spill')
   next = addLog(
     next,
     att.side,

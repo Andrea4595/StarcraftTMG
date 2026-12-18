@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, covers, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -835,7 +835,7 @@ export function Board({
             .filter((u) => u.onField && alive(u))
             .flatMap((u) =>
               u.models
-                .filter((m) => templates.some((tp) => covers(tp, u, m)))
+                .filter((m) => templates.some((tp) => covers(tp, u, m) && affected(game, tp, u, m)))
                 .map((m) => (
                   <circle
                     key={`tc${u.uid}-${m.id}`}

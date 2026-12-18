@@ -543,8 +543,10 @@ export function SimulatorApp() {
         // 이동·질주·위치 사수처럼 판의 화살표로 보이는 행동은 알리지 않고, 공격·능력·카드·모형 제거만 알린다
         const aiGame = setup.ai.A || setup.ai.B
         const notable = r.attacks.length > 0 || r.lost.length > 0 || r.lines.some((l) => l.use)
+        // 템플릿 전이는 내 공격이어도 알린다 (주사위 창에 나오지 않아 맞았는지 모른다)
+        const spilled = r.lines.some((l) => l.use === 'spill')
         // 친구와 대전이면 상대 쪽 행동만
-        if (notable && r.lines.length && (lockRef.current ? r.side && isRemote(r.side) : !aiGame || (r.side && setup.ai[r.side]))) {
+        if (notable && r.lines.length && (spilled || (lockRef.current ? r.side && isRemote(r.side) : !aiGame || (r.side && setup.ai[r.side])))) {
           // 능력 이름은 초록 밑줄: 누르면 그 능력의 카드 글
           const terms = termIndex(game, lang)
           const txt = (l: { ko: string; en: string }) => linkTerms(lang === 'en' ? l.en : l.ko, terms, setTermOpen)
@@ -1862,7 +1864,7 @@ export function SimulatorApp() {
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
       case 'shoot':
-        return { ko: '빨간 고리 안(사거리)에 있는 적 유닛을 누르세요. 사거리 안의 모형만 주사위를 굴려요.', en: 'Tap an enemy unit within the red rings. Only models in range roll.', ref: '8.7.3' }
+        return { ko: '빨간 고리 안(사거리)에 있는 적 유닛을 누르세요. 점선 테두리 모형은 보이는 모형, 흐린 모형은 지형에 가려 안 보이는 모형이에요.', en: 'Tap an enemy unit within the red rings. Dashed outlines mark models you can see; faded models are hidden by terrain.', ref: '8.7.3' }
       case 'charge':
         return { ko: `돌격할 적 유닛을 누르세요. 속도 ${speedOf(sel, g)} + D6 안에 교전 범위(1″)까지 닿으면 성공해요. 시야는 필요 없어요.`, en: `Tap the unit to charge. Speed ${speedOf(sel, g)} + D6 must reach Engagement Range (1″). No line of sight needed.`, ref: '8.7.7' }
       case 'melee':

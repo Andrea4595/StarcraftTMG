@@ -163,8 +163,8 @@ export interface LogEntry {
   side: Side | null
   ko: string
   en: string
-  /** 능력·전술 카드·반응을 쓴 줄 (구경할 때 따로 모아 보여 준다) */
-  use?: 'ability' | 'card' | 'reaction'
+  /** 능력·전술 카드·반응을 쓴 줄 (구경할 때 따로 모아 보여 준다). spill = 템플릿 전이 결과 (내 공격이어도 화면에 알린다) */
+  use?: 'ability' | 'card' | 'reaction' | 'spill'
 }
 
 export interface Game {
