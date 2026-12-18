@@ -1974,6 +1974,18 @@
   background: #ef444422;
   border-color: #ef444477;
 }
+/* 누르면 상태 룰이 뜨는 칩 */
+button.sim-status.is-link {
+  font: inherit;
+  font-size: 11px;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+button.sim-status.is-link:hover {
+  filter: brightness(1.2);
+}
 
 /* 지형 (7장): 크기 2 이상은 지나갈 수 없다. 숫자는 지형 크기 */
 .sim-terrain polygon {
