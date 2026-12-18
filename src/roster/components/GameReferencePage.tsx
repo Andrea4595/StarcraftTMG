@@ -6,6 +6,7 @@ import { useLang, localize, useT } from '../../LangContext'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from '../../components/Modal'
+import { showTopToast } from '../../components/TopToast'
 import { GameReferenceItemModal } from './GameReferenceItemModal'
 import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
 import { AbilitySelectionModal } from './AbilitySelectionModal'
@@ -145,16 +146,21 @@ function GameReferencePane({
             <button
               type="button"
               className="btn"
-              onClick={() => {
-                if (window.confirm(
+              onClick={() =>
+                // 브라우저 기본 확인 창 대신 앱 공용 위쪽 알림에서 한 번 더 확인한다 (로스터 삭제 되돌리기와 같은 자리)
+                showTopToast({
+                  key: 'game-reset',
+                  tone: 'warn',
+                  lines: [
+                    t('이번 게임 기록을 초기화할까요?', 'Reset this game?'),
                     t(
-                      '이번 게임의 플레이 기록(유닛 전개/파괴, 카드 소모, 임무·전장, 라운드·승점)을 모두 초기화할까요?',
-                      'Reset all play records for this game (unit spawns/deaths, used cards, mission & deployment, round & VP)?',
+                      '유닛 전개/파괴, 카드 소모, 임무·전장, 라운드·승점이 모두 지워집니다.',
+                      'Unit spawns/deaths, used cards, mission & deployment, round & VP will all be cleared.',
                     ),
-                  )) {
-                  store.resetGameState(roster.id)
-                }
-              }}
+                  ],
+                  action: { label: t('초기화', 'Reset'), onClick: () => store.resetGameState(roster.id) },
+                })
+              }
             >
               {t('초기화', 'Reset')}
             </button>
