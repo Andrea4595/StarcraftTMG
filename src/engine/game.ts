@@ -653,7 +653,7 @@ export function disengagePenaltyApplies(game: Game, unit: Unit): boolean {
   // 전술적 후퇴: 이번 라운드 이탈 페널티 무시
   if ((unit.flags ?? []).includes('noDisengagePenalty')) return false
   const foes = game.units.filter((e) => e.side !== unit.side && e.onField && alive(e) && !isFlying(e) && e.models.some((n) => unit.models.some((m) => baseDist(m, unit.base, n, e.base) <= 1 + 1e-6)))
-  // 잠복한 유닛의 현재 인구수는 이탈 판정에서 0
-  const sup = (u: Unit) => (isBurrowed(u) ? 0 : currentSupply(u))
+  // 잠복한 유닛의 현재 인구수는 이탈 판정에서 0. 지휘관(레이너)은 이탈 판정에서 인구수 +1
+  const sup = (u: Unit) => (isBurrowed(u) ? 0 : currentSupply(u) + (u.card.abilities.some((a) => a.id === 'Commander') ? 1 : 0))
   return sup(unit) <= foes.reduce((s, e) => s + sup(e), 0)
 }
