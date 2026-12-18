@@ -912,6 +912,8 @@ export function aiPlan(game: Game, side: Side, rng: Rng = decisionRng, focus?: s
     if (focus) return { kind: 'hold', unit: focus }
     const left = eligibleUnits(game, side)
     if (game.phase === 'combat' && left.length) return { kind: 'hold', unit: left[0].uid }
+    // 곧바로 행동할 유닛(카사르 디 템플라리)이 할 게 없으면 그 행동만 넘기고, 패스로 단계를 끝내지 않는다
+    if (game.forcedNext && left.some((u) => u.uid === game.forcedNext?.uid)) return { kind: 'hold', unit: game.forcedNext.uid }
     return { kind: 'pass' }
   }
   const total = options.reduce((s, o) => s + o.weight, 0)
