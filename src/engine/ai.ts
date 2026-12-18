@@ -917,8 +917,29 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       for (const w of weapons) for (const e of foes) opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w }, weight: Math.max(0.1, attackWeight(game, unit, e, w, 'melee')) })
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
+    if (!focus && units.length > 1) {
+      const t = tempoScale(game, unit)
+      if (t !== 1) for (const o of out.slice(start)) o.weight *= t
+    }
   }
   return out
+}
+
+/**
+ * 활성화 순서 (번갈아 활성화하는 게임의 템포, 사용자 2026-12-19). 유닛의 모든 선택지에 곱한다.
+ * - 아직 활성화하지 않은 적에게 위협받는 유닛은 먼저: 맞기 전에 쏘거나 빠진다 (이동·공세 단계)
+ * - 붙지 않은 근접형은 이동 단계에서 아껴 둔다: 적이 먼저 움직인 뒤 다가가야 다음 돌격이 가깝다
+ * aiParam 'tempo'로 세기 (0이면 끔)
+ */
+function tempoScale(game: Game, unit: Unit): number {
+  const k = aiParam(unit.side, 'tempo')
+  if (!k || !unit.onField || game.phase === 'combat' || isEngaged(game, unit)) return 1
+  if (!enemiesOf(game, unit.side).some((e) => !e.activated)) return 1
+  const g: Game = { ...game, units: game.units.filter((u) => u.side === unit.side || !u.onField || !u.activated) }
+  const threat = Math.min(4, exposure(g, unit, unit.models))
+  let m = 1 + 0.15 * threat
+  if (game.phase === 'movement' && weaponsFor(unit, 'Combat').length && !prefersRanged(unit) && threat < 0.5) m *= 0.7
+  return 1 + k * (m - 1)
 }
 
 /**
