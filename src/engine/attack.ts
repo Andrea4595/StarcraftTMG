@@ -10,6 +10,7 @@ import {
   baseDist,
   chargeNeed,
   chargePlacement,
+  chargeShortest,
   engagedWith,
   hasTag,
   immobile,
@@ -581,6 +582,10 @@ export interface ChargeOdds {
   face: number
   /** 성공 확률 0~1 */
   p: number
+  /** 가장 짧은 길로 갔을 때 대표 모형이 지나는 길 (우회로) */
+  route: { x: number; y: number }[]
+  /** 끝 자리에서 대표 모형 방향 (타원형) */
+  endRot?: number
 }
 
 /**
@@ -592,11 +597,12 @@ export function chargeOdds(game: Game, unit: Unit, target: Unit, upTo = 6): Char
   const bonus = hasFlag(unit, 'Leap') ? 2 : 0
   const dice: 1 | 2 = hasFlag(unit, 'Metabolic Boost') || hasFlag(unit, 'Charge') ? 2 : 1
   // 굴림과 같은 범위(속도 + 6)로 먼저 잰다: 더 넓게 찾으면 미끄러져 붙는 자리가 달라져 필요 거리가 조금 길게 나올 수 있다
-  const near = chargeNeed(game, unit, target, speed + 6 + bonus)
-  const need = Number.isFinite(near) || upTo <= 6 ? near : chargeNeed(game, unit, target, speed + upTo + bonus)
+  const near = chargeShortest(game, unit, target, speed + 6 + bonus)
+  const best = near || upTo <= 6 ? near : chargeShortest(game, unit, target, speed + upTo + bonus)
+  const need = best ? best.cost : Infinity
   const face = Number.isFinite(need) ? Math.min(upTo + 1, Math.max(1, Math.ceil(need - speed - bonus - 1e-6))) : upTo + 1
   const one = Math.max(0, (7 - face) / 6)
-  return { need, speed, bonus, dice, face, p: dice === 2 ? 1 - (1 - one) ** 2 : one }
+  return { need, speed, bonus, dice, face, p: dice === 2 ? 1 - (1 - one) ** 2 : one, route: best ? best.route() : [], endRot: best?.lead.rot }
 }
 
 /** 돌격 거리 굴림 뒤 반응 (중력 가속기 +1, 기낭 갑피 주사위 하나 더) */

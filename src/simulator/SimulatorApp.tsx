@@ -1904,8 +1904,12 @@ export function SimulatorApp() {
     const own = unitPts(g, [sel.uid])
     const r0 = Math.max(sel.base.a, sel.base.b)
     switch (mode.kind) {
+      case 'charge': {
+        // 돌격: 지금 고를 수 있는 대상에 더해, 돌격 거리 보너스가 있어야 닿는 적(7+ 이상)도 함께 비춘다 (고르지는 못함)
+        const near = chargeReach ? [...chargeReach.keys()] : targetable
+        return near.length ? { key: `pick:${sel.uid}:charge`, pts: [...own, ...unitPts(g, near)] } : null
+      }
       case 'shoot':
-      case 'charge':
       case 'melee':
         return targetable.length ? { key: `pick:${sel.uid}:${mode.kind}:${'weapon' in mode ? mode.weapon.id : ''}`, pts: [...own, ...unitPts(g, targetable)] } : null
       case 'place':
@@ -3176,7 +3180,7 @@ export function SimulatorApp() {
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             chargeTags={
               chargeReach && sel
-                ? { from: sel.uid, tags: [...chargeReach].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: faceText(o) })) }
+                ? { from: sel.uid, tags: [...chargeReach].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: faceText(o), route: o.route, endRot: o.endRot })) }
                 : null
             }
           />

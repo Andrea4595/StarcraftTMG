@@ -21,6 +21,8 @@ export interface ChargePose {
   cost: number
   /** 가장 가까운 대상 모형과의 거리 (0이면 베이스 접촉) */
   gap: number
+  /** 대표 모형 중심이 지나는 길 (시작 → 끝 자리). 지형·모형을 돌아가는 우회로 */
+  route: () => { x: number; y: number }[]
 }
 
 const cache = new WeakMap<Game, Map<string, ChargePose[]>>()
@@ -81,6 +83,7 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
   const idx = (i: number, j: number) => (i + R) * size + (j + R)
   const dist = new Float64Array(size * size).fill(Infinity)
   const free = new Int8Array(size * size) // 0 모름, 1 빈 자리, -1 막힘
+  const prev = new Int32Array(size * size).fill(-1)
   const at = (i: number, j: number): Model => ({ ...start, x: start.x + i * STEP, y: start.y + j * STEP })
   const isFree = (i: number, j: number) => {
     const k = idx(i, j)
@@ -141,6 +144,7 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
       // 대각선 이동은 지나는 두 칸도 비어 있어야 한다 (모서리 뚫기 방지)
       if (Math.abs(di) + Math.abs(dj) > 1 && (!isFree(i + Math.sign(di), j) || !isFree(i, j + Math.sign(dj)))) continue
       dist[idx(ni, nj)] = nd
+      prev[idx(ni, nj)] = idx(i, j)
       push(nd, ni, nj)
     }
   }
@@ -148,6 +152,28 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
   // 2) 교전 범위 근처 자리마다 대상 쪽으로 붙여 보고, 타원형은 몸을 돌려 본다
   const rots = isRound(base) ? [0] : Array.from({ length: 25 }, (_, k) => (k - 12) * (Math.PI / 24))
   const poses: ChargePose[] = []
+  /** 격자 칸 (i, j)까지의 길: 시작부터 칸 중심들, 방향이 바뀌는 곳만 남긴다 */
+  const cellsTo = (i: number, j: number) => {
+    const pts: { x: number; y: number }[] = []
+    for (let k = idx(i, j); k >= 0; k = prev[k]) {
+      const ci = Math.floor(k / size) - R
+      const cj = (k % size) - R
+      pts.push({ x: start.x + ci * STEP, y: start.y + cj * STEP })
+    }
+    pts.reverse()
+    return pts.filter((q, n) => {
+      if (n === 0 || n === pts.length - 1) return true
+      const a = pts[n - 1]
+      const b = pts[n + 1]
+      return Math.abs((q.x - a.x) * (b.y - q.y) - (q.y - a.y) * (b.x - q.x)) > 1e-9
+    })
+  }
+  const routeOf = (i: number, j: number, end: Model) => () => {
+    const pts = cellsTo(i, j)
+    const last = pts[pts.length - 1]
+    if (Math.hypot(end.x - last.x, end.y - last.y) > 1e-6) pts.push({ x: end.x, y: end.y })
+    return pts
+  }
   for (const [i, j] of reached) {
     const p = at(i, j)
     const pathLen = dist[idx(i, j)]
@@ -160,7 +186,7 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
       const cost0 = pathLen + turnCost
       if (cost0 > maxDist + EPS || !legalEnd(turned)) continue
       const gap0 = targetGap(turned)
-      if (gap0 <= ENGAGE + EPS) poses.push({ lead: turned, cost: cost0, gap: Math.max(0, gap0) })
+      if (gap0 <= ENGAGE + EPS) poses.push({ lead: turned, cost: cost0, gap: Math.max(0, gap0), route: routeOf(i, j, turned) })
       // 가장 가까운 대상 모형 쪽으로 미끄러져 베이스 접촉을 노린다
       if (gap0 > 0.02) {
         let nearest = target.models[0]
@@ -179,7 +205,7 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
           }
           const m = slide(lo)
           const gap = targetGap(m)
-          if (lo > 0 && gap <= ENGAGE + EPS && legalEnd(m)) poses.push({ lead: m, cost: cost0 + lo, gap: Math.max(0, gap) })
+          if (lo > 0 && gap <= ENGAGE + EPS && legalEnd(m)) poses.push({ lead: m, cost: cost0 + lo, gap: Math.max(0, gap), route: routeOf(i, j, m) })
         }
       }
     }
@@ -194,6 +220,13 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
 export function chargeNeed(game: Game, unit: Unit, target: Unit, maxDist = 12): number {
   const poses = chargePoses(game, unit, target, maxDist)
   return poses.length ? Math.min(...poses.map((p) => p.cost)) : Infinity
+}
+
+/** 대상의 교전 범위에 가장 짧게 들어가는 자리 (필요 거리와 우회로). 없으면 null */
+export function chargeShortest(game: Game, unit: Unit, target: Unit, maxDist = 12): ChargePose | null {
+  let best: ChargePose | null = null
+  for (const p of chargePoses(game, unit, target, maxDist)) if (!best || p.cost < best.cost) best = p
+  return best
 }
 
 /** 굴린 돌격 거리 안에서 규칙 우선순위가 가장 높은 대표 모형 자리 */
