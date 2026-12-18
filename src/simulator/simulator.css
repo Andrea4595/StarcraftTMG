@@ -4005,3 +4005,170 @@ button.sim-settings-item.sim-settings-link:hover {
     justify-content: center;
   }
 }
+
+/* 리플레이 (멀티 플레이 4단계) */
+.sim-replay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+
+.sim-replay-actions .btn,
+.btn.sim-replay-dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-panel.sim-replay-modal {
+  max-width: 1100px;
+}
+
+.sim-replay {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sim-replay-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 15px;
+}
+
+.sim-replay-a {
+  color: var(--sim-A);
+  font-weight: 600;
+}
+
+.sim-replay-b {
+  color: var(--sim-B);
+  font-weight: 600;
+}
+
+.sim-replay-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sim-replay-board .sim-board {
+  max-height: 58vh;
+}
+
+.sim-replay-side {
+  min-width: 0;
+}
+
+.sim-replay-step {
+  min-height: 72px;
+}
+
+.sim-replay-lines,
+.sim-replay-chat {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.sim-replay-lines li {
+  color: var(--text-h);
+}
+
+.sim-replay-lines .sim-replay-detail {
+  color: var(--text);
+  font-size: 13px;
+  padding-left: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-replay-chat {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--sim-tray);
+}
+
+@media (prefers-color-scheme: dark) {
+  .sim-replay-chat {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.sim-replay-chat .sim-replay-a {
+  color: var(--sim-A);
+}
+
+.sim-replay-chat .sim-replay-b {
+  color: var(--sim-B);
+}
+
+.sim-replay-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sim-replay-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sim-replay-buttons .btn {
+  min-width: 44px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sim-replay-count {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  min-width: 64px;
+}
+
+.sim-replay-range {
+  width: 100%;
+  accent-color: var(--sim-A);
+}
+
+.sim-replay-rounds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sim-replay-rounds .btn.is-on {
+  border-color: var(--sim-A);
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+@media (min-width: 900px) {
+  .sim-replay-body {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .sim-replay-board {
+    flex: 0 1 560px;
+    min-width: 0;
+  }
+
+  .sim-replay-side {
+    flex: 1 1 320px;
+    max-height: 58vh;
+    overflow-y: auto;
+  }
+}
