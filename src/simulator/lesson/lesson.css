@@ -177,3 +177,12 @@
     color: #0f766e;
   }
 }
+
+/* 주사위 창 안: 굴려도 안내가 늘 보이게 위에 붙여 둔다 */
+.sim-dice-modal .sim-lesson-coach {
+  position: sticky;
+  top: -14px;
+  z-index: 3;
+  margin: -4px 0 0;
+  background: linear-gradient(rgba(45, 212, 191, 0.12), rgba(45, 212, 191, 0.12)), var(--bg);
+}

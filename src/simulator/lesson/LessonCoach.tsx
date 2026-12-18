@@ -7,7 +7,8 @@ import { Modal } from '../../components/Modal'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { useLang, useT } from '../../LangContext'
 import type { Game } from '../../engine'
-import { LESSONS, STAGES, type CoachLine, type Lesson } from './lessons'
+import { type CoachLine, type Lesson } from './lessons'
+import { LESSONS } from './registry'
 import './lesson.css'
 
 /** 튜토리얼 버튼을 누르면: 장 목록 + 연습 로스터로 AI와 한 판 */
@@ -51,7 +52,7 @@ export function LessonCoach({ lesson, line, onExit }: { lesson: Lesson; line: Co
         <GraduationCap size={16} aria-hidden className="sim-lesson-cap" />
         <b className="sim-lesson-coach-title">{t(`${lesson.no}장 · ${lesson.title.ko}`, `Ch. ${lesson.no} · ${lesson.title.en}`)}</b>
         <ol className="sim-lesson-stages" aria-label={t('진행', 'Progress')}>
-          {STAGES.map((s, i) => (
+          {lesson.stages.map((s, i) => (
             <li key={i} className={i < line.stage ? 'is-done' : i === line.stage ? 'is-on' : ''} title={t(s.ko, s.en)}>
               {t(s.ko, s.en)}
             </li>
@@ -79,21 +80,21 @@ export function LessonEnd({ lesson, game, fought, onRetry, onNext, onPractice, o
       <h2>{t(`${lesson.no}장 끝!`, `Chapter ${lesson.no} done!`)}</h2>
       <p>
         {t(
-          `한 라운드가 이렇게 흘러가요. 이번 판: 승점 테란 ${game.vp.A} : 저그 ${game.vp.B}, 잃은 모형 테란 ${lost('A')}기 · 저그 ${lost('B')}기.`,
-          `That is one round. This game: VP Terran ${game.vp.A} : Zerg ${game.vp.B}; models lost Terran ${lost('A')}, Zerg ${lost('B')}.`,
+          `${lesson.no === 1 ? '한 라운드가 이렇게 흘러가요. ' : ''}이번 판: 승점 테란 ${game.vp.A} : 저그 ${game.vp.B}, 잃은 모형 테란 ${lost('A')}기 · 저그 ${lost('B')}기.`,
+          `${lesson.no === 1 ? 'That is one round. ' : ''}This game: VP Terran ${game.vp.A} : Zerg ${game.vp.B}; models lost Terran ${lost('A')}, Zerg ${lost('B')}.`,
         )}
       </p>
-      {!fought && (
+      {!fought && lesson.no === 1 && (
         <p className="sim-lesson-note">
           {t('이번 판은 돌격이 닿지 않아 전투 단계가 없었어요. \'다시 하기\'로 한 번 더 해 보면 근접 공격도 볼 수 있어요.', 'No charge connected this time, so there was no Combat. Play again to see melee too.')}
         </p>
       )}
       <ol className="sim-lesson-recap">
-        <li>{t('굴림 대결(2D6)로 1라운드 선공 마커를 정해요.', 'A 2D6 roll-off decides the round 1 First Player Marker.')} <RuleRefButton num="3.2">3.2</RuleRefButton></li>
-        <li>{t('모든 유닛은 예비 병력에서 시작해, 보급품 한도 안에서 진입 경계로 전개해요.', 'Every unit starts in Reserves and deploys across the Entry Edge within the Supply limit.')} <RuleRefButton num="8.5.5">8.5.5</RuleRefButton></li>
-        <li>{t('양쪽은 유닛을 하나씩 번갈아 활성화하고, 먼저 패스한 쪽이 다음 단계 선공 마커를 가져가요.', 'Players alternate one unit at a time; first to pass takes the next First Player Marker.')} <RuleRefButton num="8.2.1">8.2.1</RuleRefButton></li>
-        <li>{t('공세 단계에 사격·돌격, 전투 단계에 교전 중인 유닛끼리 근접 공격해요.', 'Shoot and charge in Assault; Engaged units fight in Combat.')} <RuleRefButton num="8.6">8.6</RuleRefButton></li>
-        <li>{t('득점 단계에 마커 점령을 정하고 임무 카드대로 승점을 받아요.', 'In Scoring, decide marker Control and gain VP as the mission says.')} <RuleRefButton num="8.9">8.9</RuleRefButton></li>
+        {lesson.recap.map((r, i) => (
+          <li key={i}>
+            {t(r.ko, r.en)} <RuleRefButton num={r.ref}>{r.ref}</RuleRefButton>
+          </li>
+        ))}
       </ol>
       <div className="sim-row">
         {onNext && (

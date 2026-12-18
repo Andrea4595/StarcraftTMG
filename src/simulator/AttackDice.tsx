@@ -169,10 +169,16 @@ export function AttackDice({
   beforeStep,
   busy,
   autoMs,
+  onView,
+  noSkip,
 }: {
   game: Game
   roll: AttackRoll
   onDone: () => void
+  /** 보고 있는 단계가 바뀔 때 (튜토리얼 안내) */
+  onView?: (step: Step) => void
+  /** '결과까지' 버튼을 숨긴다 (튜토리얼: 한 단계씩) */
+  noSkip?: boolean
   /** 자동 대 자동: 단계마다 버튼이 게이지처럼 차오르고 저절로 넘어간다 */
   autoMs?: number
   /** 다음 단계로 가기 직전에 반응을 묻는다. 반응으로 굴림이 바뀌면 새 굴림을 돌려준다 */
@@ -192,6 +198,8 @@ export function AttackDice({
   const [stepIndex, setStepIndex] = useState(0)
   /** 지금 보고 있는 탭. 이미 지나온 단계는 다시 눌러 볼 수 있고, 그때는 주사위를 다시 굴리지 않는다 */
   const [view, setView] = useState(0)
+  const viewStep = steps[view] ?? 'cards'
+  useEffect(() => onView?.(viewStep), [viewStep, onView])
   /** 방금 넘어온 단계만 주사위를 굴리는 모습을 보여 준다 */
   const [fresh, setFresh] = useState(0)
   const [why, setWhy] = useState(() => localStorage.getItem('sim-dice-why') === '1')
@@ -763,7 +771,7 @@ export function AttackDice({
           {autoMs && atFront && !busy && !asking && <AutoFill key={stepIndex} ms={autoMs} delay={stepIndex === 0 ? 0 : ROLL_MS + CARRY_MS} onEnd={() => void goNext(false)} />}
           {atFront ? nextText : t('지금 단계로', 'Back to current step')}
         </button>
-        {!last && atFront && (
+        {!last && atFront && !noSkip && (
           <button type="button" className="btn" disabled={busy || asking} onClick={() => void goNext(true)}>
             {t('결과까지', 'Skip to result')}
           </button>
