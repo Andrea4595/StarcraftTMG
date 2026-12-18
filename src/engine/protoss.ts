@@ -412,15 +412,18 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Solarite Scarab': scarabActive('Solarite Scarab'),
   'Phasing Scarab': scarabActive('Phasing Scarab'),
   'Siege Triangulation': (g, u) => {
+    // 이 유닛이 만든 갑충탄 하나를 5″까지 움직인다. 방향(어느 적 쪽)은 고를 수 있고, AI는 가장 가까운 적 쪽을 높게 본다
     const mine = g.units.filter((x) => x.onField && alive(x) && x.flags?.includes(`parent:${u.uid}`) && /Scarab/.test(x.card.id))
     const out: ReturnType<ActiveHandler> = []
     for (const s of mine) {
-      const foe = [...enemies(g, s)].sort((p, q) => unitDist(s, p) - unitDist(s, q))[0]
-      if (foe && !within(s, foe, 1))
-        out.push({ target: s.uid, summary: { ko: `${s.card.name.ko}를 ${foe.card.name.ko} 쪽으로 5″`, en: `Move ${s.card.name.en} 5″ towards ${foe.card.name.en}` }, weight: 1, apply: (g0: Game) => lungeMove(g0, s.uid, foe.uid, 5) })
+      const foes = [...enemies(g, s)].filter((e) => !within(s, e, 1)).sort((p, q) => unitDist(s, p) - unitDist(s, q))
+      foes.forEach((foe, i) =>
+        out.push({ target: s.uid, summary: { ko: `${s.card.name.ko}를 ${foe.card.name.ko} 쪽으로 5″`, en: `Move ${s.card.name.en} 5″ towards ${foe.card.name.en}` }, weight: i ? 0.3 : 1, apply: (g0: Game) => lungeMove(g0, s.uid, foe.uid, 5) }),
+      )
     }
     return out
   },
+
   Shuttle: (g, u, a) => {
     if (u.onField || u.gameUsed?.includes(a.id)) return []
     const goal = g.config.markers[0]
@@ -468,16 +471,19 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     return out
   },
   "Executor's Will": (g, u) => {
-    const foes = [...enemies(g, u)].filter((e) => !e.activated).sort((p, q) => q.models.length - p.models.length).slice(0, 2)
-    if (foes.length < 1 || g.phase !== 'movement') return []
-    return [
-      {
-        summary: { ko: `${foes.map((f) => f.card.name.ko).join(', ')}에 표지 (공세 단계에 먼저 움직이면 아군 둘을 잇달아 활성화)`, en: `Mark ${foes.map((f) => f.card.name.en).join(', ')}` },
-        weight: 0.6,
-        apply: (g0: Game) => foes.reduce((x, f) => addFlag(x, f.uid, `Executor:${u.side}`), g0),
-      },
-    ]
+    if (g.phase !== 'movement') return []
+    // 적 둘을 고른다 (시야 필요 없음). 사람은 모든 쌍에서 고르고, AI는 아직 활성화하지 않은 큰 유닛 쌍을 높게 본다
+    const foes = [...enemies(g, u)].sort((p, q) => q.models.length - p.models.length)
+    const val = (f: Unit) => (f.activated ? 0.1 : 0.3) + f.models.length * 0.02
+    const pairs: Unit[][] = foes.length === 1 ? [[foes[0]]] : foes.flatMap((p, i) => foes.slice(i + 1).map((q) => [p, q]))
+    return pairs.map((fs) => ({
+      target: fs[0].uid,
+      summary: { ko: `${fs.map((f) => f.card.name.ko).join(', ')}에 표지 (공세 단계에 먼저 움직이면 아군 둘을 잇달아 활성화)`, en: `Mark ${fs.map((f) => f.card.name.en).join(', ')}` },
+      weight: fs.reduce((n, f) => n + val(f), 0),
+      apply: (g0: Game) => fs.reduce((x, f) => addFlag(x, f.uid, `Executor:${u.side}`), g0),
+    }))
   },
+
   "Khala's Gift": (g, u, a) =>
     bioFriends(g, u, 12)
       .filter((f) => !hasFlag(f, a.id) && f.card.abilities.some((x) => x.kind === 'rule' && x.type === 'Active' && typeof x.cost === 'number' && x.cost > 0))

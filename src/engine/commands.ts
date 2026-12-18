@@ -34,7 +34,7 @@ import { engineRng } from './rng'
 import { respawnAt } from './zerg'
 import { roundScore } from './scoring'
 import type { Game, Model, Side } from './types'
-import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, endActivation, needsRoundStart, roundStart, type FlowHooks } from './flow'
+import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, endActivation, gate, needsRoundStart, roundStart, type FlowHooks } from './flow'
 import type { ReactionOption } from './reactions'
 
 export interface XY {
@@ -184,7 +184,14 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
     }
     case 'nextRound': {
       if (g.phase === 'gameOver') return g
-      const r = nextRound(g, engineRng)
+      const r0 = nextRound(g, engineRng)
+      // 라운드 종료 시 예비 병력에서 들어온 유닛 (표지·수송선·깜짝이야!): 광자 과충전 등
+      let entered = r0.game
+      for (const u of r0.game.units.filter((v) => v.onField && alive(v) && !g.units.find((w) => w.uid === v.uid)?.onField && g.units.some((w) => w.uid === v.uid)))
+        entered = (await gate(h, entered, { kind: 'entered', unit: u.uid })).game
+      // 라운드 종료 시 효과(8.9.4)는 정리·갱신(8.9.5) 전이라, 여기서 쓴 카드는 다시 준비 상태로
+      if (entered.cards) entered = { ...entered, cards: r0.game.cards }
+      const r = { ...r0, game: entered }
       const x = addLog(
         r.game,
         r.game.firstPlayer,
@@ -240,7 +247,10 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       const n = nm(cmd.unit)
       const route = cmd.route
       let x = afterDeploy(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, route)
-      if (route.kind === 'drop') return addLog(clearDropPoint(x, route), cmd.side, `${n.ko}가 표지 옆에 전개 (라운드 종료)`, `${n.en} deploys at the indicator (End of Round)`)
+      if (route.kind === 'drop') {
+        x = addLog(clearDropPoint(x, route), cmd.side, `${n.ko}가 표지 옆에 전개 (라운드 종료)`, `${n.en} deploys at the indicator (End of Round)`)
+        return (await gate(h, x, { kind: 'entered', unit: cmd.unit })).game
+      }
       const via = route.kind === 'gate' || route.kind === 'reinforce' ? nm(route.via) : null
       x = addLog(
         x,
