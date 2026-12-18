@@ -2435,14 +2435,16 @@ export function SimulatorApp() {
     const markerText = cardLines.slice(1)
     const score = roundScore(g)
     const sum = (s: Side, kind: 'kill' | 'marker') => score.lines.filter((l) => l.side === s && l.kind === kind).reduce((n, l) => n + l.vp, 0)
-    const vpTabs = [
-      { label: t('파괴한 인구수', 'Supply destroyed'), count: `${sum('A', 'kill')} : ${sum('B', 'kill')}` },
-      { label: t('마커 점수', 'Markers'), count: `${sum('A', 'marker')} : ${sum('B', 'marker')}` },
-      { label: t('합계', 'Total'), count: `${vpGain.A} : ${vpGain.B}` },
-    ]
     // 게임 종료 확인 (8.9.3): 한쪽만 모형이 하나도 없으면 남은 쪽이 승점 +10 (scoreRound와 같은 조건)
     const wipedSides = (['A', 'B'] as Side[]).filter((s) => !g.units.some((u) => u.side === s && alive(u)))
     const wipedBonus: Side | null = wipedSides.length === 1 ? other(wipedSides[0]) : null
+    // 합계·조절 칸은 전멸 +10까지 더한 이번 라운드 승점으로 보여 준다 (조절 값 자체는 +10 빼고 저장)
+    const shownGain = (s: Side) => vpGain[s] + (wipedBonus === s ? 10 : 0)
+    const vpTabs = [
+      { label: t('파괴한 인구수', 'Supply destroyed'), count: `${sum('A', 'kill')} : ${sum('B', 'kill')}` },
+      { label: t('마커 점수', 'Markers'), count: `${sum('A', 'marker')} : ${sum('B', 'marker')}` },
+      { label: t('합계', 'Total'), count: `${shownGain('A')} : ${shownGain('B')}` },
+    ]
     const sideHead = (s: Side, n: number) => (
       <div className="sim-vp-col-head">
         {side(s)} <span>{t(s === 'A' ? '청색' : '적색', s === 'A' ? 'Blue' : 'Red')}</span>
@@ -2554,7 +2556,7 @@ export function SimulatorApp() {
             <div className="sim-vp-breakdown">
               {(['A', 'B'] as Side[]).map((s) => (
                 <div key={s} className="sim-vp-col">
-                  {sideHead(s, vpGain[s] + (wipedBonus === s ? 10 : 0))}
+                  {sideHead(s, shownGain(s))}
                   <ul>
                     <li>
                       <span>{t('파괴한 인구수', 'Supply destroyed')}</span>
@@ -2587,7 +2589,7 @@ export function SimulatorApp() {
               {(['A', 'B'] as Side[]).map((s) => (
                 <div key={s} className="sim-stepper">
                   {side(s)}
-                  <Stepper value={vpGain[s]} display={`+${vpGain[s]}`} onChange={(v) => setVpGain({ ...vpGain, [s]: v })} label={t('승점', 'VPs')} />
+                  <Stepper value={vpGain[s]} display={`+${shownGain(s)}`} onChange={(v) => setVpGain({ ...vpGain, [s]: v })} label={t('승점', 'VPs')} />
                 </div>
               ))}
             </div>
@@ -2621,8 +2623,8 @@ export function SimulatorApp() {
               })}
             {(() => {
               const lead = specialWinLead(g)
-              const a = g.vp.A + vpGain.A + (wipedBonus === 'A' ? 10 : 0)
-              const b = g.vp.B + vpGain.B + (wipedBonus === 'B' ? 10 : 0)
+              const a = g.vp.A + shownGain('A')
+              const b = g.vp.B + shownGain('B')
               return (
                 <p className="sim-help">
                   {t(`반영하면 누적 승점 ${a} : ${b}`, `After this: ${a} : ${b}`)}
