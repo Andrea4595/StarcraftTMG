@@ -251,6 +251,26 @@ export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt, cl: Map<Terrain
   return true
 }
 
+/**
+ * 대형 연결선이 지형을 지나지 않는지 (4.4). 높이가 다른 두 모형 사이 연결선은 접근 지점을 지날 수 있다 (8.5.3 ELEVATION):
+ * 선이 지붕 테두리를 넘는 곳이 그 지붕의 접근 지점(베이스가 지날 너비)이면 그 지붕은 막지 않는다
+ */
+export function linkTerrainClear(g: Game, unit: Unit, a: Pt, b: Pt): boolean {
+  if (flying(unit)) return true
+  const ta = standOn(g, a)
+  const tb = standOn(g, b)
+  const cl = clearances(g, unit, a, b)
+  if (ta !== tb) {
+    const r = innerR(unit.base)
+    for (const t of [ta, tb]) {
+      if (!t) continue
+      if (!(t.access ?? []).some((ap) => segPointDist(ap, a, b) <= r + 0.02)) return false
+      cl.delete(t)
+    }
+  }
+  return pathClear(g, unit, a, b, cl)
+}
+
 /** 지형을 돌아가는 가장 짧은 경로 길이 (대표 모형 중심). max보다 길면 Infinity */
 export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number, bl: Blocker[] = modelBlockers(g, unit, from)): number {
   bl = bl.filter((b) => Math.hypot(to.x - b.x, to.y - b.y) >= b.r)
