@@ -139,7 +139,7 @@ import { Stepper } from '../components/Stepper'
 import { Board, boardSettled, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
 import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
-import { ReactionPrompt } from './ReactionPrompt'
+import { ReactionPrompt, declaredChargeOdds } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
 import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
 import { Choice, DecisionCard, useCostLabel } from './Decision'
@@ -2314,6 +2314,13 @@ export function SimulatorApp() {
   })()
   const oddsTone = (o: ChargeOdds): 'good' | 'mid' | 'hard' | 'far' => (o.face > 6 ? 'far' : o.p >= 0.66 ? 'good' : o.p >= 0.34 ? 'mid' : 'hard')
   const faceText = (o: ChargeOdds) => `${Math.max(1, o.face)}+`
+  /** 돌격 선언에 반응을 묻는 중: 누가 누구에게, 몇 이상이면 닿는지 판에 화살표로 */
+  const askTrig = !pending ? (prompt?.trig ?? (lessonAuto?.ask && !cardOpen ? lessonAuto.ask.trig : null)) : null
+  const declared = askTrig?.kind === 'chargeDeclared' ? declaredChargeOdds(g, askTrig) : null
+  const declaredTags =
+    declared && askTrig?.kind === 'chargeDeclared'
+      ? { from: askTrig.unit, tags: [{ uid: askTrig.target, tone: oddsTone(declared), text: declared.face > 6 ? '✕' : faceText(declared), route: declared.route, endRot: declared.endRot }] }
+      : null
   /** 지금 고른 무기가 템플릿 무기면 그 종류 (8.7.6) */
   const templateKind = sel && !pending && (mode?.kind === 'shoot' || mode?.kind === 'melee') ? usesTemplate(sel, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee') : null
   /** 가리킨 모형을 목표점으로 놓았을 때의 템플릿 (실제 공격과 같은 계산, 주사위는 버린다) */
@@ -3913,7 +3920,7 @@ export function SimulatorApp() {
             chargeTags={
               chargeReach && sel
                 ? { from: sel.uid, tags: [...chargeReach].map(([uid, o]) => ({ uid, tone: oddsTone(o), text: faceText(o), route: o.route, endRot: o.endRot })) }
-                : null
+                : declaredTags
             }
           />
         </div>
