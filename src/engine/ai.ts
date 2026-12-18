@@ -132,6 +132,7 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
   const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
   if (frac <= 0) return v
   let threat = 0
+  let charge = 0
   if (game.phase === 'combat') {
     for (const mine of engagedWith(game, target))
       for (const tw of weaponsFor(target, 'Combat')) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'melee')))
@@ -139,8 +140,23 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
     for (const mine of game.units.filter((u) => u.side === attacker.side && u.onField && alive(u)))
       for (const tw of weaponsFor(target, 'Assault'))
         if (!rangedTargetProblem(game, target, mine, tw)) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'ranged')))
+    // 돌격 위협 (사용자 2026-12-18: 사격 유닛 운용의 핵심은 차지해 들어오려는 적을 먼저 제지하는 것)
+    // 아직 활성화하지 않은 근접형 적이 우리 유닛에 돌격해 붙을 확률 × 붙어서 줄 피해. 사격형이 붙들리면 사격까지 잃으니 더 크게
+    const melee = weaponsFor(target, 'Combat')[0]
+    if (melee && !prefersRanged(target) && !isEngaged(game, target))
+      for (const mine of game.units.filter((u) => u.side === attacker.side && u.onField && alive(u))) {
+        if (chargeProblem(game, target, mine)) continue
+        const sp = speedOf(target, game)
+        const need = chargeNeed(game, target, mine, sp + 6)
+        if (!Number.isFinite(need)) continue
+        const p = pAtLeast(Math.ceil(need - sp - 1e-6))
+        if (p <= 0) continue
+        const pinned = prefersRanged(mine) ? 1.5 : 1
+        charge = Math.max(charge, p * damageValue(mine, expectedMeleeIfEngaged(target, mine, melee, game)) * pinned)
+      }
   }
-  return v + frac * threat
+  // 돌격해 올 적은 일부만 잡아도 충격·근접 피해가 줄고 다음 사격으로 이어서 끊는다: 잡는 비율이 작아도 30%는 쳐준다
+  return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
