@@ -34,6 +34,9 @@ export function markerLive(g: Game, n: number): boolean {
   return true
 }
 
+/** 유물 사냥에서 이 유닛이 마커를 들고 있는지 */
+export const carriesRelic = (g: Game, uid: string) => idOf(g) === 'relic-hunt' && Object.values(g.mission?.carried ?? {}).some((c) => c.uid === uid)
+
 /** 게임 시작 시 */
 export function initMission(g: Game): Game {
   const id = idOf(g)

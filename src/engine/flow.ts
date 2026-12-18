@@ -6,7 +6,7 @@
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { markCreepCharge, universalCarrier } from './cards'
-import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
+import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
@@ -202,6 +202,14 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
     text = {
       ko: `명중 ${p.x}(${p.dmg}): 못 막음 ${left + ev}${ev ? `, 회피 ${ev}` : ''}`,
       en: `HITS ${p.x} (${p.dmg}): ${left + ev} unsaved${ev ? `, ${ev} evaded` : ''}`,
+    }
+  }
+  // 방어 굴림 없는 피해: 전투 방패·날렵함은 적 특수 능력 피해 1마다 회피 굴림 (FAQ abilities-21)
+  if (p.x === undefined && total > 0) {
+    const ev = abilityEvade(g, p.uid, total, p.side)
+    if (ev.dice.length) {
+      total = ev.x
+      text = { ko: `회피 ${ev.dice.join(' ')} → ${ev.ev}`, en: `evade ${ev.dice.join(' ')} → ${ev.ev}` }
     }
   }
   // 피해 배분 전

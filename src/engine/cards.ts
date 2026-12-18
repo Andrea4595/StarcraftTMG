@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { josa } from '../korean'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
+import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
@@ -447,7 +447,8 @@ export function resolvePoison(g: Game): Game {
   let x = g
   for (const u of g.units.filter((v) => v.onField && alive(v) && (v.flags ?? []).some((f) => f.startsWith('poison:')))) {
     for (const e of enemies(x, u).filter((e) => bio(e) && e.models.some((n) => u.models.some((m) => baseDist(m, u.base, n, e.base) <= 1 + 1e-6)))) {
-      x = addLog(nonLethal(x, e.uid, 2), u.side, `독성 정수: ${e.card.name.ko} 비살상 피해(2)`, `Poisonous Essence: ${e.card.name.en} NON-LETHAL (2)`)
+      const r = enemyNonLethal(x, e.uid, 2, u.side)
+      x = addLog(r.game, u.side, `독성 정수: ${e.card.name.ko} 비살상 피해(${r.x})${r.note.ko}`, `Poisonous Essence: ${e.card.name.en} NON-LETHAL (${r.x})${r.note.en}`)
     }
   }
   return x

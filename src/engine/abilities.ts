@@ -15,9 +15,11 @@ import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, st
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
 import { exposure, prismCounter } from './ai'
-import { alive, baseDist, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
+import { alive, baseDist, CONTACT, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { hitsLogged } from './attack'
+import { parseTarget } from '../roster/combatCalc'
+import { engineRng } from './rng'
 import { fireWallSpot } from './barrierAi'
 import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
@@ -371,6 +373,11 @@ export function seesPoint(g: Game, u: Unit, p: { x: number; y: number }, r: numb
   return u.models.some((am) => modelSees(g, u, am, pt, m, sizeOf))
 }
 
+/** 유닛 a의 모형 하나라도 유닛 b의 모형 하나를 볼 수 있는지 (7.1) */
+export function unitSees(g: Game, a: Unit, b: Unit): boolean {
+  return a.models.some((am) => b.models.some((bm) => modelSees(g, a, am, b, bm, sizeOf)))
+}
+
 /** 고른 자리가 조건에 맞지 않는 이유 (맞으면 null) */
 export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): Rule | null {
   const card = pk.cardId ? cardById(pk.cardId) : undefined
@@ -507,6 +514,24 @@ export function nonLethal(g: Game, uid: string, x: number): Game {
   const damage = u.damage + x
   // 비살상 피해도 최종 피해에 더해져 보호막 수치를 넘으면 보호막 가동 상태를 잃는다 (FAQ units-3)
   return updateUnit(g, uid, { damage, shielded: u.shielded && damage <= (u.card.stat.shld ?? 0) })
+}
+/**
+ * 전투 방패·날렵함 (FAQ abilities-21): 적 특수 능력이 주는 피해(비살상 피해·사이오닉 폭풍·역병 포함)에도 회피 굴림을 한다.
+ * 피해 1마다 주사위 하나를 굴린다 (가정: 특수 능력 피해는 주사위 묶음이 없다). from: 효과를 낸 쪽 (같은 편이면 회피 없음)
+ */
+export function abilityEvade(g: Game, uid: string, x: number, from: Side | null): { x: number; ev: number; dice: number[] } {
+  const t = getUnit(g, uid)
+  if (x <= 0 || from === t.side || !(hasFlag(t, 'Combat Shield') || hasAbility(t, 'Nimble'))) return { x, ev: 0, dice: [] }
+  const e = parseTarget(t.card.stat.eva) ?? 7
+  const dice = Array.from({ length: x }, () => Math.floor(engineRng() * 6) + 1)
+  const ev = dice.filter((v) => v >= e).length
+  return { x: x - ev, ev, dice }
+}
+const evadeNote = (ev: { ev: number; dice: number[] }) => (ev.dice.length ? { ko: ` (회피 ${ev.dice.join(' ')} → ${ev.ev})`, en: ` (evade ${ev.dice.join(' ')} → ${ev.ev})` } : { ko: '', en: '' })
+/** 적 특수 능력의 비살상 피해(X): 회피 굴림 뒤 남은 만큼. note는 기록에 붙일 회피 문구 */
+export function enemyNonLethal(g: Game, uid: string, x: number, from: Side | null): { game: Game; x: number; note: { ko: string; en: string } } {
+  const ev = abilityEvade(g, uid, x, from)
+  return { game: ev.x > 0 ? nonLethal(g, uid, ev.x) : g, x: ev.x, note: evadeNote(ev) }
 }
 /** 치유(X) */
 export function heal(g: Game, uid: string, x: number): Game {
@@ -721,13 +746,25 @@ const ACTIVES: Record<string, ActiveHandler> = {
 }
 
 /** 위상 분광기로 놓을 자리: 그 유닛 대표 모형 자리부터 가까운 곳 */
-function phaseSpot(g: Game, u: Unit, at: { x: number; y: number }): Unit['models'][number] | null {
-  for (let r = 0; r <= 2 + 1e-6; r += 0.5)
-    for (let k = 0; k < (r ? 12 : 1); k++) {
-      const a = (k / 12) * Math.PI * 2
-      const m = { ...u.models[0], x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r, rot: facingOf(u.side) }
+/**
+ * 위상 분광기 배치(0): 아르타니스를 고른 아군 유닛 모형 하나와 베이스 접촉하게 놓는다 (FAQ abilities-9).
+ * g에는 그 아군이 아직 전장에 있다 (그 모형과 겹치지 않게 맞닿는 자리). 그 아군은 놓은 뒤에 예비 병력으로 간다
+ */
+function phaseSpot(g: Game, u: Unit, f: Unit): Unit['models'][number] | null {
+  const gone = returnToReserves(g, f.uid)
+  for (const fm of f.models)
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2
+      // 안쪽 반지름 합에서 시작해 베이스가 막 떨어질 때까지 민다 (타원 베이스도 맞닿게)
+      let d = innerR(u.base) + innerR(f.base)
+      let m = { ...u.models[0], x: fm.x + Math.cos(a) * d, y: fm.y + Math.sin(a) * d, rot: facingOf(u.side) }
+      while (baseDist(m, u.base, fm, f.base) < 0.01 && d < boundR(u.base) + boundR(f.base) + 0.1) {
+        d += 0.02
+        m = { ...m, x: fm.x + Math.cos(a) * d, y: fm.y + Math.sin(a) * d }
+      }
+      if (baseDist(m, u.base, fm, f.base) > CONTACT) continue
       const test = { ...u, onField: true, models: [m] }
-      if (checkPlacement(g, test, [m]).ok) return m
+      if (checkPlacement(g, test, [m]).ok && checkPlacement(gone, test, [m]).ok) return m
     }
   return null
 }
@@ -853,7 +890,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
     const prism = u.card.abilities.find((a): a is RuleAbility => a.kind === 'rule' && a.id === 'Phase Prism')!
     for (const f of game.units.filter((x) => x.side === u.side && x.uid !== u.uid && x.onField && alive(x) && !isStructure(x) && !infestedBy(game, x, 'Fetid Touch'))) {
       if (currentSupply(u) > availableSupply(game, u.side) + currentSupply(f)) continue
-      const spot = phaseSpot(returnToReserves(game, f.uid), u, f.models[0])
+      const spot = phaseSpot(game, u, f)
       if (!spot) continue
       // 진가는 죽어 가는 아군을 빼내고 단단한 아르타니스가 그 자리를 맡을 때 (사용자 2026-12-19):
       // 그 아군이 맞을 기대 피해 가치(노출)만큼 쳐주고, 이미 다쳤으면 더. 안전한 아군과는 거의 바꾸지 않는다
@@ -870,8 +907,8 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
         weight: 0.1 + 1.2 * risk + 0.8 * counter + (f.damage > 0 && risk > 0.3 ? 0.5 : 0),
         ends: true,
         apply: (g0: Game) => {
+          const at = phaseSpot(g0, getUnit(g0, u.uid), getUnit(g0, f.uid))
           const g1 = returnToReserves(g0, f.uid)
-          const at = phaseSpot(g1, getUnit(g1, u.uid), f.models[0])
           if (!at) return g0
           const g2 = updateUnit(g1, u.uid, { models: [at], onField: true, flags: [...new Set([...(getUnit(g1, u.uid).flags ?? []), 'deployed'])] })
           return addLog(g2, u.side, `위상 분광기: ${u.card.name.ko}가 ${f.card.name.ko} 자리로, ${f.card.name.ko}는 예비 병력으로`, `Phase Prism: ${u.card.name.en} takes ${f.card.name.en}'s place; ${f.card.name.en} returns to Reserves`)

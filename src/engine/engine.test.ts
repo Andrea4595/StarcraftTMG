@@ -583,7 +583,7 @@ describe('무기 키워드·보호막·업그레이드 (11장)', () => {
     expect(allocateDamage(z, 2)).toEqual({ removed: 0, marker: 2 })
     expect(allocateDamage(z, 3)).toEqual({ removed: 1, marker: 0 })
   })
-  it('중화기는 교전 중에 쏠 수 없고, 저격은 교전 중인 적을 노릴 수 있다', () => {
+  it('keywords-1 / 중화기는 교전 중에 쏠 수 없고, 저격은 교전 중인 적을 노릴 수 있다', () => {
     let g = setup()
     g = withModels(g, 'A-Marine', [{ id: 721, x: 5, y: 5 }])
     g = withModels(g, 'B-Zergling', [{ id: 722, x: 5, y: 6.5 }])

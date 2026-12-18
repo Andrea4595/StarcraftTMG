@@ -46,6 +46,17 @@ describe('전문가 무기 (SPECIALIST)', () => {
     expect(remainingWeapons(g, u, ['AGG-12']).map((w) => w.id)).toEqual(expect.arrayContaining(['C-14 Rifle', 'Rocket Launcher']))
     expect(remainingWeapons(g, u, ['C-14 Rifle', 'AGG-12']).map((w) => w.id)).toEqual(['Rocket Launcher'])
   })
+  it('keywords-12: 전문가 모형이 제거되면 다른 모형이 그 무기를 이어 받지 않는다', () => {
+    const g = make()
+    const u = getUnit(g, 'A-Marine')
+    const agg = u.card.abilities.find((a) => a.id === 'AGG-12')!
+    if (agg.kind !== 'weapon') throw new Error()
+    const carrier = armedModels(u, agg, u.models)[0].id
+    const left = { ...u, models: u.models.filter((m) => m.id !== carrier) }
+    expect(armedModels(left, agg, left.models)).toHaveLength(0)
+    const g2 = { ...g, units: g.units.map((x) => (x.uid === u.uid ? left : x)) }
+    expect(remainingWeapons(g2, left, []).map((w) => w.id)).not.toContain('AGG-12')
+  })
   it('AI는 전문가 모형을 적에게 가장 가까운 자리에 세운다 (사거리 짧은 무기부터)', () => {
     const g = make()
     const u = getUnit(g, 'A-Marine')
