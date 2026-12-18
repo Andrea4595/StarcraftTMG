@@ -18,6 +18,7 @@ import {
   checkLead,
   checkModelSpot,
   cohesionOf,
+  withinCohesion,
   checkDisengage,
   checkMove,
   clampMove,
@@ -1237,9 +1238,12 @@ export function SimulatorApp() {
     // 원 밖을 누르면 원 쪽으로 당긴다 (타원형은 긴 쪽만큼 여유를 두고, 정확한 판정은 검사에 맡긴다)
     const reach = cohesionOf(sel!) + (isRound(sel!.base) ? 0 : sel!.base.a)
     const d = Math.hypot(x - lead.x, y - lead.y)
-    const k = d > reach ? reach / d : 1
+    let k = d > reach ? reach / d : 1
     const rot = nextRot ?? placed[placed.length - 1].rot
-    return inBoard({ id: sel!.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
+    const at = (k: number) => inBoard({ id: sel!.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
+    // 타원형은 방향에 따라 닿는 거리가 달라서, 베이스 전체가 대형 거리 안에 들어올 때까지 당긴다
+    while (k > 0.02 && !withinCohesion(sel!, lead, at(k))) k -= 0.02
+    return at(k)
   }
 
   /** 판에 흰 테두리로 보일 대표 모형: 아직 안 놓았으면 누를(가리킨) 쪽 맨 앞 모형 */
@@ -1383,7 +1387,12 @@ export function SimulatorApp() {
     const lead = placed[0]
     const m = restAt(x, y, placed)
     const check = checkModelSpot(g, sel, placed, m, lead)
-    if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+    if (!check.ok) {
+      // 누른 자리에 못 놓으면 그 자리에 가장 가까운 놓을 수 있는 자리로 (지형·겹침·타원 방향)
+      const near = autoPlaceRest(g, sel, placed, { x, y })[placed.length]
+      if (near && Math.hypot(near.x - m.x, near.y - m.y) <= cohesionOf(sel)) return setPlaced([...placed, near])
+      return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+    }
     setPlaced([...placed, m])
   }
 
