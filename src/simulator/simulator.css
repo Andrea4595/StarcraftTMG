@@ -326,9 +326,14 @@
 }
 
 .sim-range-ring {
-  fill: rgba(248, 113, 113, 0.04);
-  stroke: rgba(248, 113, 113, 0.55);
-  stroke-width: 0.05;
+  fill: none;
+  stroke: rgba(248, 113, 113, 0.75);
+  stroke-width: 0.16;
+}
+/* 합친 사거리 면: 원마다 같은 색으로 칠하고 묶음째 옅게 (겹친 곳이 진해지지 않게) */
+.sim-range-fill {
+  fill: #f87171;
+  opacity: 0.07;
 }
 
 .sim-marker-label {
