@@ -146,7 +146,7 @@ import { LessonCoach, LessonEnd, LessonIntro, LessonPicker } from './lesson/Less
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -1055,7 +1055,7 @@ export function SimulatorApp() {
     commit(r.game)
     if (r.needsPlace) {
       setSelected(o.unit)
-      setMode({ kind: 'place', range: o.place!.range })
+      setMode({ kind: 'place', range: o.place!.range, name: o.ability.name })
     }
     // 쓰면 활성화가 끝나는 능력 (셔틀 등)
     if (o.ends) finish(r.game, o.unit, true)
@@ -1261,6 +1261,14 @@ export function SimulatorApp() {
       const ghost: Unit = { ...sel, card: card ?? sel.card, base, r: Math.max(base.a, base.b), models: [] }
       const bad = pickProblem(g, sel.side, mode.pick, hoverAt)
       return { unit: ghost, m: { id: -1, x: hoverAt.x, y: hoverAt.y, rot: facingOf(sel.side) }, ok: !bad, label: bad ? localize(bad) : localize(mode.pick.token?.name ?? card?.name ?? { ko: '', en: '' }) }
+    }
+    // 배치(X) (도약 공격 등): 누르면 대표 모형이 놓일 자리와 거리 (멀리 가리키면 X″ 끝으로 당겨진다)
+    if (hoverAt && sel && mode?.kind === 'place' && !pending) {
+      const models = placeTo(g, sel.uid, hoverAt.x, hoverAt.y, mode.range)
+      const from = sel.models[0]
+      const m = models?.[0] ?? { ...from, x: hoverAt.x, y: hoverAt.y }
+      const d = Math.hypot(m.x - from.x, m.y - from.y)
+      return { unit: sel, m, ok: !!models, label: models ? `${d.toFixed(1)}″ / ${mode.range}″` : t('놓을 수 없어요', "Can't set here") }
     }
     if (!hoverAt || !sel || !placeKind || pending || needLead || running) return null
     const placed = preview?.models ?? []
@@ -1678,6 +1686,9 @@ export function SimulatorApp() {
     ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
     : sel && placeKind && preview?.models.length && sel.models.length > 1
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
+      : sel && mode?.kind === 'place' && !pending
+      ? // 배치(X): 대표 모형 중심이 X″ 안 → 베이스 가장자리가 닿는 곳까지 테두리
+        { kind: 'move', unit: sel, radius: mode.range + Math.max(sel.base.a, sel.base.b) }
       : sel && mode?.kind === 'deploy'
       ? gateUnit
         ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)
@@ -1953,8 +1964,8 @@ export function SimulatorApp() {
       }
       case 'place':
         return {
-          ko: `배치(${mode.range}): 대표 모형을 ${mode.range}″ 안 어디든 눌러 내려놓으세요. 경로는 상관없고, 나머지 모형은 대형 안에 놓여요.`,
-          en: `PLACE (${mode.range}): tap anywhere within ${mode.range}″ for the leading model. No path needed; the rest are set in Coherency.`,
+          ko: `${mode.name ? `${mode.name.ko} · ` : ''}배치(${mode.range}): 대표 모형을 ${mode.range}″ 안 어디든 눌러 내려놓으세요. 경로는 상관없고, 나머지 모형은 대형 안에 놓여요.`,
+          en: `${mode.name ? `${mode.name.en} · ` : ''}PLACE (${mode.range}): tap anywhere within ${mode.range}″ for the leading model. No path needed; the rest are set in Coherency.`,
           ref: '11',
         }
       case 'deploy':
@@ -2605,7 +2616,7 @@ export function SimulatorApp() {
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
-    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein')
+    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place')
     const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt
     if (pickInRoster)
       rosterPick = {
@@ -2711,6 +2722,18 @@ export function SimulatorApp() {
               clearSelection()
             }}
           />
+        )}
+        {sel && mode?.kind === 'place' && !pending && (
+          <div className="sim-confirm sim-place">
+            <h3>{t(`${localize(sel.card.name)} · ${mode.name ? localize(mode.name) : '배치'}`, `${localize(sel.card.name)} · ${mode.name ? localize(mode.name) : 'Place'}`)}</h3>
+            <ol className="sim-place-steps">
+              <li className="is-on">
+                <b>{t(`내려놓을 자리 고르기 · ${mode.range}″ 안`, `Pick where to set · within ${mode.range}″`)}</b>{' '}
+                {t('판의 테두리 안을 누르세요. 경로는 상관없어요.', 'Tap inside the ring on the board. No path needed.')} <RuleRefButton num="11">11</RuleRefButton>
+              </li>
+            </ol>
+            {preview?.reason && <p className="sim-bad">{preview.reason}</p>}
+          </div>
         )}
         {sel && mode?.kind === 'pilein' && !pending && (
           <div className="sim-confirm sim-place">
@@ -2842,7 +2865,7 @@ export function SimulatorApp() {
             targetable={pending ? [] : targetable}
             showControl
             onTapBoard={onTapBoard}
-            onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
+            onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={hoverGhost}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다
             lead={shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
