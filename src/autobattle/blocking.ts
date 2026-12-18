@@ -16,7 +16,6 @@ import {
   chargeNeed,
   chargeProblem,
   expectedMeleeIfEngaged,
-  forceFieldBlocks,
   isFlying,
   isStructure,
   prefersRanged,
@@ -101,7 +100,7 @@ function canReachMarker(g: Game, u: Unit, mk: { x: number; y: number }): boolean
     if (need <= 0) return true
     if (need > spd) continue
     const to: Model = { ...m, x: m.x + ((mk.x - m.x) / d) * need, y: m.y + ((mk.y - m.y) / d) * need }
-    if (travel(g, u, m, to) <= spd + 1e-6 && !forceFieldBlocks(g, u, m, to)) return true
+    if (travel(g, u, m, to) <= spd + 1e-6) return true
   }
   return false
 }

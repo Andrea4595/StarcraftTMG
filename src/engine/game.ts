@@ -402,9 +402,11 @@ export function checkMove(game: Game, unit: Unit, models: Model[]): PlacementChe
   if (!unit.onField) return { ok: false, ko: '전장에 없는 유닛이에요.', en: 'Not on the battlefield.' }
   if (isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
   const lead = unit.models[0]
+  // 역장은 돌아가는 길로 travel이 이미 셈한다. 못 가면 곧은 길이 역장에 막혔는지 알려 준다
   if (travel(game, unit, lead, models[0]) > speedOf(unit, game) + 1e-6)
-    return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
-  if (forceFieldBlocks(game, unit, lead, models[0])) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
+    return forceFieldBlocks(game, unit, lead, models[0])
+      ? { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
+      : { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
   return checkPlacement(game, unit, models)
 }
 
@@ -423,8 +425,9 @@ export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind, 
     if (kind === 'move' && isEngaged(game, unit)) return { ok: false, ko: '교전 중인 유닛은 이동 대신 이탈해야 해요.', en: 'An Engaged unit must Disengage instead.' }
     const from = unit.models[0]
     if (travel(game, unit, from, lead) > speed + 1e-6)
-      return { ok: false, ko: `속도 ${speed}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speed}″.` }
-    if (forceFieldBlocks(game, unit, from, lead)) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
+      return forceFieldBlocks(game, unit, from, lead)
+        ? { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
+        : { ok: false, ko: `속도 ${speed}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speed}″.` }
   }
   return checkModelSpot(game, unit, [], lead)
 }
@@ -598,9 +601,11 @@ export function weaponCanTarget(weapon: WeaponProfile, target: Unit): boolean {
 export function checkDisengage(game: Game, unit: Unit, models: Model[]): PlacementCheck {
   if (!isEngaged(game, unit)) return { ok: false, ko: '교전 중이 아니에요.', en: 'Not Engaged.' }
   const lead = unit.models[0]
+  // 역장은 돌아가는 길로 travel이 이미 셈한다. 못 가면 곧은 길이 역장에 막혔는지 알려 준다
   if (travel(game, unit, lead, models[0]) > speedOf(unit, game) + 1e-6)
-    return { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
-  if (forceFieldBlocks(game, unit, lead, models[0])) return { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
+    return forceFieldBlocks(game, unit, lead, models[0])
+      ? { ok: false, ko: '크기 2 이하 유닛은 역장을 지나갈 수 없어요.', en: 'Size 2 or less cannot move through a Force Field.' }
+      : { ok: false, ko: `속도 ${speedOf(unit, game)}″보다 멀리 갈 수 없어요.`, en: `Cannot move farther than Speed ${speedOf(unit, game)}″.` }
   return checkPlacement(game, unit, models)
 }
 

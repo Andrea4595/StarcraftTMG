@@ -28,6 +28,9 @@ import {
   type SummonPick,
 } from './abilities'
 import { addToken, lungeMove, modelPts, spotNear, tokenDist } from './zerg'
+import { longDist, segTokenDist } from './tokenShape'
+import { forceWallSpot, pushWallSpot } from './barrierAi'
+import { boundR } from './shape'
 import type { Game, Unit } from './types'
 
 const isMelee = (w: WeaponProfile) => w.stat.rng === 'E'
@@ -126,20 +129,16 @@ export function extraImpactDice(game: Game, u: Unit): { perModel: number; flat: 
 
 /* ───────── 역장 ───────── */
 
+/** 사이오닉 번개 피해 1의 값어치 (모형 1기 값 ÷ 모형 체력, 25광물 = 1) */
+export const lightningWorth = (x: Unit) => modelPts(x) / Math.max(1, x.card.stat.hp + (x.card.stat.shld ?? 0)) / 25
+
 /** 크기 2 이하 유닛은 역장을 가로지르지 못한다. 대표 모형 경로(직선)가 역장 토큰을 지나면 막힌다 */
 export function forceFieldBlocks(game: Game, unit: Unit, from: { x: number; y: number }, to: { x: number; y: number }): boolean {
   if (sizeOf(unit) >= 3) return false
   return crossed(game, unit, from, to).length > 0
 }
 function crossed(game: Game, unit: Unit, from: { x: number; y: number }, to: { x: number; y: number }) {
-  const dx = to.x - from.x
-  const dy = to.y - from.y
-  const L = dx * dx + dy * dy
-  return (game.tokens ?? []).filter((t) => {
-    if (t.kind !== 'forceField') return false
-    const k = L ? Math.max(0, Math.min(1, ((t.x - from.x) * dx + (t.y - from.y) * dy) / L)) : 0
-    return Math.hypot(from.x + dx * k - t.x, from.y + dy * k - t.y) < unit.base.a + TOKEN_R
-  })
+  return (game.tokens ?? []).filter((t) => t.kind === 'forceField' && segTokenDist(t, from, to) < unit.base.a)
 }
 /** 크기 3 이상 모형이 넘어가면 역장은 치운다 */
 export function crushForceFields(game: Game, unit: Unit, from: { x: number; y: number }, to: { x: number; y: number }): Game {
@@ -432,7 +431,18 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   },
   'Force Field': forceField(1),
   'Solid-Field Projectors': forceField(1),
-  'Force Wall': forceField(2),
+  'Force Wall': (g, u) => {
+    // 크기 2 이하 상대가 우리 유닛·마커로 오는 길목을 막는 자리 (barrierAi.ts). 40×100mm 두 개를 이어 약 8″ 벽
+    const spot = forceWallSpot(g, u, 8)
+    if (!spot) return []
+    return [
+      {
+        summary: { ko: '역장 방벽 2개로 길목 막기 (크기 2 이하는 못 지나감)', en: 'Two Force Wall tokens across the enemy path' },
+        weight: Math.min(2, 0.2 + spot.score * 0.3),
+        apply: (g0: Game) => spot.toks.reduce(addToken, g0),
+      },
+    ]
+  },
   'Guardian Shield': (g, u, a) => [
     { summary: { ko: '4″ 안 아군을 노리는 원거리 공격은 주사위 1개 적게', en: 'Ranged Attacks on friendly units within 4″ roll 1 fewer die' }, weight: threatNear(g, u, 18) ? 1 : 0.2, apply: (g0: Game) => addFlag(g0, u.uid, a.id) },
   ],
@@ -467,34 +477,24 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       .filter((f) => !hasFlag(f, a.id) && f.card.abilities.some((x) => x.kind === 'rule' && x.type === 'Active' && typeof x.cost === 'number' && x.cost > 0))
       .map((f) => ({ target: f.uid, summary: { ko: `${f.card.name.ko}: 첫 특수 능력 비용 -1`, en: `${f.card.name.en}: first Special Ability costs 1 less` }, weight: 0.6, apply: (g0: Game) => addFlag(g0, f.uid, a.id) })),
   'Telekinetic Push': (g, u) => {
-    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.owner === u.uid)
-    const foe = [...enemies(g, u)].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
-    if (!walls.length || !foe) return []
+    // 벽을 지금보다 나은 길목으로 (아직 활성화하지 않은 상대의 돌격 길, 사이오닉 번개 거리)
+    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall && t.owner === u.uid)
+    const spot = pushWallSpot(g, u, 6)
+    if (!walls.length || !spot) return []
     return [
       {
-        summary: { ko: '역장 방벽을 6″ 안에서 적 쪽으로', en: 'Move Force Walls up to 6″ towards the enemy' },
-        // 번개를 아직 안 쳤으면 방벽을 적에게 붙이는 값어치가 크다 (사용자 2026-12-18)
-        weight: hasAbility(u, 'Psi Lightning') && !u.activesUsed?.includes('Psi Lightning') && !walls.some((t) => tokenDist(foe, t) <= 2) ? 1.3 : 0.5,
-        apply: (g0: Game) => {
-          let g1: Game = { ...g0, tokens: (g0.tokens ?? []).filter((t) => !walls.includes(t)) }
-          for (const t of walls) {
-            const b = foe.models[0]
-            const d = Math.hypot(b.x - t.x, b.y - t.y) || 1
-            const k = Math.min(6 - TOKEN_R * 2, Math.max(0, d - 2.5))
-            const p = spotNear(g1, { x: t.x + ((b.x - t.x) / d) * k, y: t.y + ((b.y - t.y) / d) * k }, () => true, 2) ?? t
-            g1 = addToken(g1, { ...t, x: p.x, y: p.y })
-          }
-          return g1
-        },
+        summary: { ko: '역장 방벽을 6″ 안의 더 나은 길목으로', en: 'Move Force Walls up to 6″ to a better choke' },
+        weight: Math.min(1.5, spot.score * 0.3),
+        apply: (g0: Game) => spot.toks.reduce(addToken, { ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'forceField' && t.wall && t.owner === u.uid)) }),
       },
     ]
   },
   'Psi Lightning': (g, u) => {
-    // 역장 방벽만 (파수기 역장은 아니다): 역장 방벽을 가진 아군이 깐 토큰
-    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.side === u.side && g.units.some((o) => o.uid === t.owner && hasAbility(o, 'Force Wall')))
-    const hit = g.units.filter((x) => x.onField && alive(x) && walls.some((t) => tokenDist(x, t) <= 2 + 1e-6))
+    // 아군 역장 방벽만 (파수기 역장은 아니다)
+    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall && t.side === u.side)
+    const hit = g.units.filter((x) => x.onField && alive(x) && walls.some((t) => x.models.some((m) => longDist(t, m) - boundR(x.base) <= 2 + 1e-6)))
     // 피해 1의 값어치 = 모형 1기 값 ÷ 모형 체력(보호막 포함): 1체력 모형이 많은 유닛은 크게, 영웅은 작게
-    const val = hit.reduce((n, x) => n + (x.side === u.side ? -1 : 1) * (modelPts(x) / Math.max(1, x.card.stat.hp + (x.card.stat.shld ?? 0))), 0) / 25
+    const val = hit.reduce((n, x) => n + (x.side === u.side ? -1 : 1) * lightningWorth(x), 0)
     if (!hit.length) return []
     return [
       {

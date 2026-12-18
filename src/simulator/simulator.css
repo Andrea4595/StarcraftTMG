@@ -1881,6 +1881,11 @@
   stroke: #f97316;
   stroke-width: 0.08;
 }
+.sim-token-forceField polygon {
+  fill: #38bdf855;
+  stroke: #38bdf8;
+  stroke-width: 0.08;
+}
 .sim-token .sim-token-area {
   fill: none;
   stroke-width: 0.06;
