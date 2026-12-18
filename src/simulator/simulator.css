@@ -4183,7 +4183,9 @@ button.sim-settings-item.sim-settings-link:hover {
 }
 
 /* 돌격 대상 고르는 중: 대상까지 필요 거리와 필요 눈 */
-.sim-charge-tag line {
+.sim-charge-tag polyline {
+  fill: none;
+  stroke-linejoin: round;
   stroke: var(--sim-tag);
   stroke-width: 0.09;
   stroke-dasharray: 0.3 0.2;
@@ -4212,7 +4214,14 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-charge-tag.is-far {
   --sim-tag: #64748b;
 }
-.sim-charge-tag.is-far line {
+.sim-charge-tag .sim-charge-end {
+  fill: none;
+  stroke: var(--sim-tag);
+  stroke-width: 0.07;
+  stroke-dasharray: 0.15 0.12;
+  opacity: 0.8;
+}
+.sim-charge-tag.is-far polyline {
   opacity: 0.5;
 }
 @media (prefers-color-scheme: dark) {

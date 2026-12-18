@@ -334,7 +334,7 @@ export function clampMove(unit: Unit, tx: number, ty: number, maxDist: number): 
   return { dx, dy }
 }
 
-export { chargeNeed } from './charge'
+export { chargeNeed, chargeShortest } from './charge'
 
 /**
  * 돌격 이동 (8.7.7 4단계): 대표 모형을 경로를 따라 (적·다른 유닛 모형은 돌아서) 가능하면 베이스 접촉 자리에 놓고,

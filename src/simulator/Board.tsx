@@ -326,7 +326,7 @@ export function Board({
   /** 지도 포커스 (null이면 원래 보기로 돌아간다) */
   focus?: BoardFocus | null
   /** 돌격 대상 고르는 중: 대상마다 필요 거리와 필요 눈 (고른 유닛 → 대상 점선 + 가운데 표) */
-  chargeTags?: { from: string; tags: { uid: string; text: string; tone: 'good' | 'mid' | 'hard' | 'far' }[] } | null
+  chargeTags?: { from: string; tags: { uid: string; text: string; tone: 'good' | 'mid' | 'hard' | 'far'; route?: { x: number; y: number }[]; endRot?: number }[] } | null
   /** 판을 180° 돌려 본다 (친구와 대전에서 적색 쪽: 자기 진입 경계가 아래). 글씨는 바로 선다 */
   flip?: boolean
   /** 터치: 자리를 놓는 중이면 첫 탭은 미리보기, 같은 자리 두 번째 탭에 놓는다 */
@@ -1044,27 +1044,41 @@ export function Board({
           return chargeTags.tags.map((tg) => {
             const b = game.units.find((u) => u.uid === tg.uid)
             if (!b || !b.models.length) return null
-            let best = { m: a.models[0], n: b.models[0], d: Infinity }
-            for (const m of a.models) for (const n of b.models) {
-              const d = Math.hypot(m.x - n.x, m.y - n.y)
-              if (d < best.d) best = { m, n, d }
+            // 대표 모형이 실제로 가는 길 (지형·모형을 돌아가는 우회로). 없으면 가장 가까운 두 모형 사이 직선
+            let pts = tg.route && tg.route.length > 1 ? tg.route : null
+            if (!pts) {
+              let best = { m: a.models[0], n: b.models[0], d: Infinity }
+              for (const m of a.models) for (const n of b.models) {
+                const d = Math.hypot(m.x - n.x, m.y - n.y)
+                if (d < best.d) best = { m, n, d }
+              }
+              pts = [best.m, best.n]
             }
-            const L = best.d || 1
-            const ux = (best.n.x - best.m.x) / L
-            const uy = (best.n.y - best.m.y) / L
-            const sx = best.m.x + ux * a.r
-            const sy = best.m.y + uy * a.r
-            const ex = best.n.x - ux * b.r
-            const ey = best.n.y - uy * b.r
+            const end = pts[pts.length - 1]
+            // 길이 기준으로 길 위 한 점 (표 자리)
+            const segs = pts.slice(1).map((q, i) => Math.hypot(q.x - pts![i].x, q.y - pts![i].y))
+            const total = segs.reduce((s2, d) => s2 + d, 0)
+            const along = (f: number) => {
+              let left = total * f
+              for (let i = 0; i < segs.length; i++) {
+                if (left <= segs[i] || i === segs.length - 1) {
+                  const k = segs[i] ? Math.min(1, left / segs[i]) : 0
+                  return { x: pts![i].x + (pts![i + 1].x - pts![i].x) * k, y: pts![i].y + (pts![i + 1].y - pts![i].y) * k }
+                }
+                left -= segs[i]
+              }
+              return end
+            }
             const wd = labelWidth(tg.text) * 0.9 + 0.5
             const ht = 1.05
-            // 표는 대상 쪽으로 치우쳐 (여러 대상이면 고른 유닛 근처에서 겹치지 않게), 판 안으로
-            const k = L > a.r + b.r + 3 ? 0.62 : 0.5
-            const cx = Math.min(Math.max(sx + (ex - sx) * k, wd / 2 + 0.1), w - wd / 2 - 0.1)
-            const cy = Math.min(Math.max(sy + (ey - sy) * k, ht / 2 + 0.1), h - ht / 2 - 0.1)
+            const mid = along(0.6)
+            const cx = Math.min(Math.max(mid.x, wd / 2 + 0.1), w - wd / 2 - 0.1)
+            const cy = Math.min(Math.max(mid.y, ht / 2 + 0.1), h - ht / 2 - 0.1)
             return (
               <g key={`ct${tg.uid}`} className={`sim-charge-tag is-${tg.tone}`} pointerEvents="none">
-                <line x1={sx} y1={sy} x2={ex} y2={ey} />
+                <polyline points={pts.map((q) => `${q.x},${q.y}`).join(' ')} />
+                {/* 끝 자리: 대표 모형이 닿는 곳 */}
+                {tg.route && tg.route.length > 1 && <BaseShape className="sim-charge-end" m={{ ...a.models[0], x: end.x, y: end.y, rot: tg.endRot ?? a.models[0].rot }} base={a.base} />}
                 <rect x={cx - wd / 2} y={cy - ht / 2} width={wd} height={ht} rx={0.3} />
                 <text x={cx} y={cy + 0.27} textAnchor="middle">
                   {tg.text}
