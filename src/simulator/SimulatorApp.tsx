@@ -784,7 +784,23 @@ export function SimulatorApp() {
   const leadModel = rawSel && pickLead ? (leadId !== null ? rawSel.models.find((m) => m.id === leadId) : autoLead) : undefined
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
-  const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
+  // 이동·질주·이탈은 직접 고르지 않았으면 누른 쪽에서 정한다 (tapLead). 직접 고를 때와 대열 정비만 먼저 고른다
+  const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1 && (leadManual || mode?.kind === 'pilein')
+  /** 누른 쪽으로 가장 앞에 있는 모형 (대표 모형을 직접 고르지 않은 이동·질주·이탈). 그래야 유닛이 가장 멀리 간다 */
+  const tapLead = (x: number, y: number): Model | null => {
+    if (!rawSel || leadManual || rawSel.models.length < 2) return null
+    if (mode?.kind !== 'move' && mode?.kind !== 'run' && mode?.kind !== 'disengage') return null
+    const n = rawSel.models.length
+    const cx = rawSel.models.reduce((a, m) => a + m.x, 0) / n
+    const cy = rawSel.models.reduce((a, m) => a + m.y, 0) / n
+    const d = Math.hypot(x - cx, y - cy)
+    if (d < 1e-6) return null
+    const ux = (x - cx) / d
+    const uy = (y - cy) / d
+    const front = (m: Model) => (m.x - cx) * ux + (m.y - cy) * uy
+    return rawSel.models.reduce((a, m) => (front(m) > front(a) + 1e-6 ? m : a))
+  }
+  const withLead = (u: Unit, m: Model): Unit => ({ ...u, models: [m, ...u.models.filter((o) => o.id !== m.id)] })
   const myTurn = ACTIVE_PHASES.includes(g.phase) && isLocal(g.turn)
   const turnSide = g.turn
   const tip = tipState && tipState.g === g && myTurn ? tipState : null
@@ -955,10 +971,10 @@ export function SimulatorApp() {
   const msg = (c: { ko?: string; en?: string }) => (lang === 'en' ? c.en : c.ko)
 
   /** 놓은 모형이 다 차면 유닛 전체를 다시 검사한다 */
-  const setPlaced = (models: Model[], reason?: string) => {
-    if (!sel || !placeKind) return
-    if (models.length < sel.models.length) return setPreview({ models, ok: false, reason })
-    const check = placeKind === 'deploy' ? checkDeploy(g, sel, models, route) : placeKind === 'disengage' ? checkDisengage(g, sel, models) : checkMove(g, sel, models)
+  const setPlaced = (models: Model[], reason?: string, u: Unit | null = sel) => {
+    if (!u || !placeKind) return
+    if (models.length < u.models.length) return setPreview({ models, ok: false, reason })
+    const check = placeKind === 'deploy' ? checkDeploy(g, u, models, route) : placeKind === 'disengage' ? checkDisengage(g, u, models) : checkMove(g, u, models)
     setPreview({ models, ok: check.ok, reason: check.ok ? undefined : msg(check) })
   }
 
@@ -971,31 +987,31 @@ export function SimulatorApp() {
   }
 
   /** 이 자리를 누르면 대표 모형이 놓일 곳 (누를 때와 마우스 고스트가 같은 계산) */
-  function leadAt(x: number, y: number): Model {
-    if (!sel || !placeKind) return { id: 0, x, y }
-    const speed = speedOf(sel, g)
+  function leadAt(x: number, y: number, u: Unit | null = sel): Model {
+    if (!u || !placeKind) return { id: 0, x, y }
+    const speed = speedOf(u, g)
     const { w, h } = g.config.board
     let lead: Model
     if (placeKind === 'deploy') {
       // 대표 모형 앞쪽 끝이 진입 경계에서 속도보다 깊이 들어가지 않게 맞춘다
-      const rot = nextRot ?? facingOf(sel.side)
-      const { ex, ey } = extent({ x, y, rot }, sel.base)
+      const rot = nextRot ?? facingOf(u.side)
+      const { ex, ey } = extent({ x, y, rot }, u.base)
       if (gateUnit) {
         // 아군 베이스가 진입 경계: 그 베이스에서 속도만큼
         const c = gateUnit.models[0]
         const reach = speed + gateUnit.base.a + Math.max(ex, ey)
         const d = Math.hypot(x - c.x, y - c.y)
         const k = d > reach ? reach / d : 1
-        lead = inBoard({ id: sel.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
+        lead = inBoard({ id: u.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
       } else if (route.kind === 'flank') {
         const xx = route.edge === 'L' ? Math.max(ex, Math.min(x, speed - ex)) : Math.min(w - ex, Math.max(x, w - speed + ex))
-        lead = { id: sel.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
+        lead = { id: u.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
       } else {
         // 가장 가까운 진입 경계 선분에서 depth 안으로 당긴다 (전개 카드의 진입 경계)
         const depth = route.kind === 'ambush' ? 18 : speed
         const p0 = { x: Math.min(w - ex, Math.max(ex, x)), y: Math.min(h - ey, Math.max(ey, y)) }
         let best: { q: { x: number; y: number }; d: number; pad: number } | null = null
-        for (const s of entryEdges(g, sel.side)) {
+        for (const s of entryEdges(g, u.side)) {
           const q = nearestOnSeg(p0, s)
           const pad = s.n.x ? ex : ey
           const d = Math.hypot(p0.x - q.x, p0.y - q.y)
@@ -1004,16 +1020,43 @@ export function SimulatorApp() {
         const lim = best ? Math.max(0, depth - best.pad) : Infinity
         const k = best && best.d > lim ? lim / best.d : 1
         const pp = best && k < 1 ? { x: best.q.x + (p0.x - best.q.x) * k, y: best.q.y + (p0.y - best.q.y) * k } : p0
-        lead = { id: sel.models[0].id, x: Math.min(w - ex, Math.max(ex, pp.x)), y: Math.min(h - ey, Math.max(ey, pp.y)), rot }
+        lead = { id: u.models[0].id, x: Math.min(w - ex, Math.max(ex, pp.x)), y: Math.min(h - ey, Math.max(ey, pp.y)), rot }
       }
     } else {
       // 벽에 막히면 돌아가는 길을 따라 속도만큼 (마우스 고스트와 같은 자리)
-      const from = sel.models[0]
-      const path = fireWallRoute(g, sel, from, { x, y })
+      const from = u.models[0]
+      const path = fireWallRoute(g, u, from, { x, y })
       const p = routeLength(path) > speed ? alongRoute(path, speed).p : path[path.length - 1]
       lead = inBoard({ ...from, x: p.x, y: p.y, rot: nextRot ?? from.rot })
     }
     return lead
+  }
+
+  /**
+   * 1단계 대표 모형 (누를 때와 고스트가 같은 계산): 직접 고르지 않았으면 누른 쪽 맨 앞 모형이 대표 모형.
+   * 이동에서 끝 자리가 막히면(지형·적 1″ 등) 같은 길을 따라 놓을 수 있는 가장 먼 자리까지 물러난다
+   */
+  function firstLead(x: number, y: number) {
+    const tl = tapLead(x, y)
+    const u = tl ? withLead(rawSel!, tl) : sel!
+    let lead = leadAt(x, y, u)
+    let check = checkLead(g, u, lead, placeKind!, route)
+    if (!check.ok && placeKind !== 'deploy') {
+      const from = u.models[0]
+      const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })
+      const len = routeLength(path)
+      for (let d = len - 0.1; d > 0.05; d -= 0.1) {
+        const p = alongRoute(path, d).p
+        const m = inBoard({ ...lead, x: p.x, y: p.y })
+        const c = checkLead(g, u, m, placeKind!, route)
+        if (c.ok) {
+          lead = m
+          check = c
+          break
+        }
+      }
+    }
+    return { u, lead, check, tl }
   }
 
   /** 나머지 모형: 대표 모형의 대형 거리 쪽으로 당긴 자리 */
@@ -1026,6 +1069,9 @@ export function SimulatorApp() {
     const rot = nextRot ?? placed[placed.length - 1].rot
     return inBoard({ id: sel!.models[placed.length].id, x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k, rot })
   }
+
+  /** 판에 흰 테두리로 보일 대표 모형: 아직 안 놓았으면 누를(가리킨) 쪽 맨 앞 모형 */
+  const shownLead = (!preview?.models.length && hoverAt && tapLead(hoverAt.x, hoverAt.y)) || leadModel
 
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
@@ -1041,14 +1087,13 @@ export function SimulatorApp() {
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return null
     if (placed.length === 0) {
-      const lead = leadAt(hoverAt.x, hoverAt.y)
-      const check = checkLead(g, sel, lead, placeKind, route)
-      if (placeKind === 'deploy') return { unit: sel, m: lead, ok: check.ok }
-      const from = sel.models[0]
-      const dist = travel(g, sel, from, lead)
-      const path = fireWallRoute(g, sel, from, lead)
-      const speed = speedOf(sel, g)
-      return { unit: sel, m: lead, ok: check.ok, path, label: `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″` }
+      const { u, lead, check } = firstLead(hoverAt.x, hoverAt.y)
+      if (placeKind === 'deploy') return { unit: u, m: lead, ok: check.ok }
+      const from = u.models[0]
+      const dist = travel(g, u, from, lead)
+      const path = fireWallRoute(g, u, from, lead)
+      const speed = speedOf(u, g)
+      return { unit: u, m: lead, ok: check.ok, path, label: `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″` }
     }
     const m = restAt(hoverAt.x, hoverAt.y, placed)
     return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
@@ -1147,18 +1192,18 @@ export function SimulatorApp() {
     if (placed.length >= sel.models.length) return
     if (placed.length === 0) {
       // 1단계: 대표 모형 (8.5.3 / 8.5.5)
-      const lead = leadAt(x, y)
-      const check = checkLead(g, sel, lead, placeKind, route)
+      const { u, lead, check, tl } = firstLead(x, y)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
+      if (tl) setLeadId(tl.id)
       // 닿지 못하는 먼 곳을 누르면: 대표 모형은 갈 수 있는 끝까지, 나머지도 그쪽으로 최대한 앞에 한 번에 놓는다
-      if (sel.models.length > 1 && Math.hypot(x - lead.x, y - lead.y) > FAR_TAP) {
+      if (u.models.length > 1 && Math.hypot(x - lead.x, y - lead.y) > FAR_TAP) {
         // 그쪽으로 다 못 놓으면 대표 모형 둘레 가까운 자리부터 (나머지 자동으로 놓기와 같게)
         for (const toward of [{ x, y }, undefined]) {
-          const all = autoPlaceRest(g, sel, [lead], toward)
-          if (all.length >= sel.models.length) return setPlaced(all)
+          const all = autoPlaceRest(g, u, [lead], toward)
+          if (all.length >= u.models.length) return setPlaced(all, undefined, u)
         }
       }
-      return setPlaced([lead])
+      return setPlaced([lead], undefined, u)
     }
     // 2단계: 나머지 모형을 대표 모형의 대형 거리 안에 하나씩 (4.4)
     const lead = placed[0]
@@ -2406,7 +2451,7 @@ export function SimulatorApp() {
             unit={sel}
             kind={placeKind}
             needLead={needLead}
-            autoLead={leadId === null && !!autoLead}
+            autoLead={pickLead && mode?.kind !== 'pilein' && !leadManual}
             canRepick={pickLead && !needLead && sel.models.length > 1 && !preview?.models.length}
             onRepick={() => { setLeadId(null); setLeadManual(true) }}
             placed={preview?.models ?? []}
@@ -2498,15 +2543,15 @@ export function SimulatorApp() {
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : undefined}
             hover={hoverGhost}
-            lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
+            lead={shownLead && sel ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
-              leadModel && sel
-                ? { uid: sel.uid, ids: sel.models.filter((m) => m.id !== leadModel.id && !(mode?.kind === 'pilein' && !pileInMovable(g, sel, m))).map((m) => m.id) }
+              shownLead && sel
+                ? { uid: sel.uid, ids: sel.models.filter((m) => m.id !== shownLead.id && !(mode?.kind === 'pilein' && !pileInMovable(g, sel, m))).map((m) => m.id) }
                 : null
             }
             onTapUnit={onTapUnit}
@@ -2757,8 +2802,8 @@ function PlacementSteps(props: {
               : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
             : props.autoLead
               ? t(
-                  `${kind === 'disengage' ? '적에게서 가장 먼' : '가장 가까운 적 쪽 맨 앞'} 모형(흰 테두리)을 대표 모형으로 골라 뒀어요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
-                  `The ${kind === 'disengage' ? 'model farthest from the enemy' : 'front model toward the nearest enemy'} (white ring) is the leading model. Tap a spot within Speed ${speed}″.`,
+                  `누른 쪽으로 가장 앞에 있는 모형(흰 테두리)이 대표 모형이 돼요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
+                  `The model farthest forward toward where you tap (white ring) becomes the leading model. Tap a spot within Speed ${speed}″.`,
                 )
               : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
           {n > 1 && step1 && t('갈 수 있는 거리보다 먼 곳을 누르면 그쪽 끝까지 나머지 모형도 한 번에 놓여요.', 'Tap beyond its reach to place the whole unit as far as it can go in one go.')}{' '}
