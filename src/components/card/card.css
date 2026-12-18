@@ -1124,3 +1124,57 @@ html:lang(ko) .card-badge {
   border-style: dashed;
   color: var(--gc-text-dim);
 }
+
+/*
+  능력 칩 설명창 (AbilityChipPreview). 마우스를 올리거나(데스크톱) 칩을 누르면(터치) 칩 아래에 뜬다.
+  창을 누르면 상세 모달이 열린다. 마우스 창에서는 안쪽 버튼·키워드가 눌리지 않게 막아 창 전체가 한 버튼처럼
+  동작하고, 터치 창에서는 PTS 버튼만 살려 업그레이드를 바로 적용/해제한다.
+*/
+.ability-preview {
+  position: fixed;
+  z-index: 9000;
+  width: min(380px, calc(100vw - 16px));
+  max-height: min(60vh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+}
+
+.ability-preview:hover {
+  border-color: var(--accent, var(--border));
+}
+
+.ability-preview-content.game-card {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 10px 4px;
+  background: transparent;
+}
+
+.ability-preview-content * {
+  pointer-events: none;
+}
+
+.ability-preview-touch .ability-preview-content .card-pts-toggle {
+  pointer-events: auto;
+  padding: 4px 10px;
+}
+
+/* 설명창에서는 FAQ 표시를 숨긴다 (자세히 연 모달에서 본다) */
+.ability-preview .faq-mark {
+  display: none;
+}
+
+.ability-preview-hint {
+  padding: 4px 10px 6px;
+  font-size: 11px;
+  opacity: 0.65;
+  text-align: right;
+}

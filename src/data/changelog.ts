@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     items: [
+      { ko: '빌더 능력 칩에 마우스를 올리면 설명창이 뜸. 업그레이드 칩은 눌러서 바로 적용/해제, 설명창을 누르면 자세히 (폰은 칩을 누르면 설명창)', en: 'Hovering an ability chip in the builder shows its text; click an upgrade chip to add/remove it, click the popup for details (on phones, tap the chip)' },
       { ko: '임무·전장 카드 목록의 \'보기\' 버튼을 줄 오른쪽 돋보기 칸으로', en: "The 'View' button in mission and deployment card lists is now a magnifier area at the right of each row" },
       { ko: '+/− 숫자 버튼, 고르기 버튼 줄, 창 위쪽 탭을 화면마다 같은 모양으로 맞춤', en: 'Number +/− buttons, choice button rows and window tabs now look the same everywhere' },
       { ko: '플레이 화면 \'초기화\'는 브라우저 확인 창 대신 위쪽 알림에서 한 번 더 눌러 확인', en: "Play screen 'Reset' now asks for confirmation in the top notice instead of a browser dialog" },
