@@ -476,8 +476,30 @@ export function Board({
           </text>
         </g>
       )}
-      {highlight?.kind === 'range' &&
-        highlight.unit.models.map((m) => <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />)}
+      {/* 사거리: 모형마다 그린 원을 합친 한 덩어리 (옅은 면 + 바깥 테두리만), 판 밖은 자른다 (UI/UX 평가 2026-12-18) */}
+      {highlight?.kind === 'range' && (
+        <g className="sim-range" pointerEvents="none" clipPath="url(#sim-range-clip)">
+          <clipPath id="sim-range-clip">
+            <rect x={0} y={0} width={w} height={h} />
+          </clipPath>
+          <g className="sim-range-fill">
+            {highlight.unit.models.map((m) => (
+              <BaseShape key={m.id} m={m} base={highlight.unit.base} pad={highlight.range} />
+            ))}
+          </g>
+          <mask id="sim-range-m">
+            <rect x={-PAD - highlight.range} y={-PAD - highlight.range} width={w + (PAD + highlight.range) * 2} height={h + (PAD + highlight.range) * 2} fill="white" />
+            {highlight.unit.models.map((m) => (
+              <BaseShape key={m.id} m={m} base={highlight.unit.base} pad={highlight.range} fill="black" />
+            ))}
+          </mask>
+          <g mask="url(#sim-range-m)">
+            {highlight.unit.models.map((m) => (
+              <BaseShape key={m.id} className="sim-range-ring" m={m} base={highlight.unit.base} pad={highlight.range} />
+            ))}
+          </g>
+        </g>
+      )}
 
       {(game.config.terrain ?? []).map((tr) => {
         const cx = tr.poly.reduce((n, p) => n + p.x, 0) / tr.poly.length
