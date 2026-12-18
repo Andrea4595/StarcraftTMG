@@ -375,6 +375,8 @@ export interface ActiveOption {
   pick?: SummonPick
   /** 행동 수에 안 세는 N″ 이동 (자, 빨리빨리!): 사람은 이동처럼 자리를 고른다 (AI는 apply가 옮긴다) */
   freeMove?: number
+  /** 재생성(X): 사람은 되돌릴 모형 자리를 판에서 고른다 (AI는 apply가 자동으로 놓는다) */
+  respawn?: { unit: string; x: number }
   /** 카드에 적힌 능력이면 그 카드 (쓰면 소모) */
   card?: string
   /** 사람이 고른, 비용을 낼 카드 */

@@ -324,17 +324,71 @@ export function beginActivation(game: Game, uid: string): Game {
 /* ───────── 되살리기 ───────── */
 
 /**
- * 되살리기 RESPAWN (X) (11장): 파괴된 모형을 X기까지 되돌린다. 현재 인구수 칸을 넘지 않고,
+ * 재생성 RESPAWN (X) (11장): 파괴된 모형을 X기까지 되돌린다. 현재 인구수 칸을 넘지 않고,
  * 기존 모형과 베이스를 맞대며, 적 교전 범위 안에는 놓지 않는다.
  */
-export function respawn(game: Game, uid: string, x: number): { game: Game; n: number } {
-  let u = getUnit(game, uid)
+/** 지금 되돌릴 수 있는 최대 모형 수 (X, 처음 모형 수, 인구수 칸) */
+export function respawnCap(game: Game, uid: string, x: number): number {
+  const u = getUnit(game, uid)
   const max = u.maxModels ?? u.models.length
   const tier = u.card.squad[squadTierIndex(u.card.squad, u.models.length)]
-  const cap = Math.min(x, max - u.models.length, (tier?.modelMax ?? u.models.length) - u.models.length)
+  return Math.max(0, Math.min(x, max - u.models.length, (tier?.modelMax ?? u.models.length) - u.models.length))
+}
+
+/** 기존 모형 m과 베이스를 맞댄 자리 c에 되돌린 모형을 적법하게 놓을 수 있는지 */
+function respawnSpotOk(game: Game, u: Unit, models: Model[], m: Model, c: Model): boolean {
+  if (c.x < u.base.a || c.y < u.base.a || c.x > game.config.board.w - u.base.a || c.y > game.config.board.h - u.base.a) return false
+  if (game.units.some((o) => o.uid !== u.uid && o.onField && o.models.some((n2) => baseDist(c, u.base, n2, o.base) < 0))) return false
+  if (models.some((n2) => baseDist(c, u.base, n2, u.base) < 0)) return false
+  if (game.units.some((e) => e.side !== u.side && e.onField && alive(e) && e.models.some((n2) => baseDist(c, u.base, n2, e.base) <= 1 + 1e-6))) return false
+  // 지형 위·다른 높이·대형 밖에는 놓지 않는다 (8.5.3, 4.4)
+  return standOn(game, c) === standOn(game, m) && checkModelSpot(game, { ...u, models }, models, c, models[0]).ok
+}
+
+function nextModelId(game: Game): number {
+  return Math.max(...game.units.flatMap((v) => v.models.map((m) => m.id)), 0) + 1
+}
+
+/**
+ * 사람이 누른 자리 p에 되돌릴 모형: p에 가장 가까운 기존 모형과 베이스를 맞대도록 p 쪽으로 붙인다.
+ * models는 지금까지 놓은 모형까지 포함한 유닛 모형. 놓을 수 없으면 null
+ */
+export function respawnSpotAt(game: Game, uid: string, models: Model[], p: { x: number; y: number }): Model | null {
+  const u = getUnit(game, uid)
+  const d = u.base.a + u.base.a + 0.02
+  const byDist = [...models].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))
+  for (const m of byDist.slice(0, 3)) {
+    const a0 = Math.atan2(p.y - m.y, p.x - m.x)
+    // 누른 쪽부터, 막히면 조금씩 옆으로 돌려 본다
+    for (const da of [0, 0.2, -0.2, 0.4, -0.4, 0.7, -0.7]) {
+      const a = a0 + da
+      const c: Model = { id: nextModelId(game), x: m.x + Math.cos(a) * d, y: m.y + Math.sin(a) * d, rot: m.rot }
+      if (respawnSpotOk(game, u, models, m, c)) return c
+    }
+  }
+  return null
+}
+
+/** 사람이 고른 자리들에 되돌린다 (자리마다 respawnSpotAt, 한도까지) */
+export function respawnAt(game: Game, uid: string, x: number, pts: { x: number; y: number }[]): { game: Game; n: number } {
+  const cap = respawnCap(game, uid, x)
+  let models = getUnit(game, uid).models
   let n = 0
-  const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
-  let nextId = Math.max(...game.units.flatMap((v) => v.models.map((m) => m.id)), 0) + 1
+  for (const p of pts.slice(0, cap)) {
+    const c = respawnSpotAt(game, uid, models, p)
+    if (!c) continue
+    models = [...models, c]
+    game = updateUnit(game, uid, { models })
+    n++
+  }
+  return { game, n }
+}
+
+export function respawn(game: Game, uid: string, x: number): { game: Game; n: number } {
+  let u = getUnit(game, uid)
+  const cap = respawnCap(game, uid, x)
+  let n = 0
+  let nextId = nextModelId(game)
   for (let i = 0; i < cap; i++) {
     let spot: Model | null = null
     search: for (const m of u.models)
@@ -342,12 +396,7 @@ export function respawn(game: Game, uid: string, x: number): { game: Game; n: nu
         const a = (k / 16) * Math.PI * 2
         const d = u.base.a + u.base.a + 0.02
         const c: Model = { id: nextId, x: m.x + Math.cos(a) * d, y: m.y + Math.sin(a) * d, rot: m.rot }
-        if (c.x < u.base.a || c.y < u.base.a || c.x > game.config.board.w - u.base.a || c.y > game.config.board.h - u.base.a) continue
-        if (game.units.some((o) => o.onField && o.models.some((n2) => baseDist(c, u.base, n2, o.base) < 0))) continue
-        if (u.models.some((n2) => baseDist(c, u.base, n2, u.base) < 0)) continue
-        if (foes.some((e) => e.models.some((n2) => baseDist(c, u.base, n2, e.base) <= 1 + 1e-6))) continue
-        // 지형 위·다른 높이·대형 밖에는 놓지 않는다 (8.5.3, 4.4)
-        if (standOn(game, c) !== standOn(game, m) || !checkModelSpot(game, u, u.models, c, u.models[0]).ok) continue
+        if (!respawnSpotOk(game, u, u.models, m, c)) continue
         spot = c
         break search
       }
@@ -740,7 +789,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     const x = onCreep(g, u) ? 3 : 2
     const n = respawn(g, u.uid, x).n
     if (!n) return []
-    return [{ summary: { ko: `되살리기(${x}): ${n}기 되돌림`, en: `RESPAWN (${x}): return ${n}` }, weight: n * 0.8, apply: (g0: Game) => respawn(g0, u.uid, x).game }]
+    return [{ summary: { ko: `재생성(${x}): ${n}기 복귀`, en: `RESPAWN (${x}): return ${n}` }, weight: n * 0.8, apply: (g0: Game) => respawn(g0, u.uid, x).game, respawn: { unit: u.uid, x } }]
   },
   Broodmother: (g, u, a) => {
     const last = (u.gameUsed ?? []).find((s) => s.startsWith(`${a.id}:${g.round - 1}:`))?.split(':')[2]

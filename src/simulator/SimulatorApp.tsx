@@ -30,6 +30,9 @@ import {
   getUnit,
   immobile,
   pickProblem,
+  respawnAt,
+  respawnCap,
+  respawnSpotAt,
   cardById,
   type SummonPick,
   fireWallRoute,
@@ -152,7 +155,7 @@ import { LessonCoach, LessonEnd, LessonIntro, LessonPicker } from './lesson/Less
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -879,7 +882,7 @@ export function SimulatorApp() {
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
     const r = new Recorder(s, g0, seed)
     // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
-    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current }
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current, set: (x: Game) => commit(x) }
     r.onStatus = setRecStatus
     recorder.current = r
     setGame(g0)
@@ -1134,6 +1137,13 @@ export function SimulatorApp() {
       setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }) })
       return
     }
+    // 재생성: 되돌릴 모형 자리를 판에서 고른다 (확정하면 비용을 치르고 한 번에 놓는다)
+    if (o.respawn && human) {
+      setSelected(o.unit)
+      setPreview(null)
+      setMode({ kind: 'respawn', x: o.respawn.x, max: respawnCap(g0, o.respawn.unit, o.respawn.x), spots: [], ends: o.ends, after, cmd: abilityCmd(side, o, { after }) })
+      return
+    }
     // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
     if (o.freeMove !== undefined && human) {
       commit(await exec(g0, { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }))
@@ -1158,6 +1168,25 @@ export function SimulatorApp() {
     else if (afterAct === o.unit && !r.needsPlace && !activeOptions(r.game, o.unit, true).length) finish(r.game, o.unit, true)
   }
 
+  /** 재생성 자리 고르기: 지금까지 고른 자리까지 놓은 유닛 모형 */
+  function respawnModels(m: Extract<Mode, { kind: 'respawn' }>): Model[] {
+    const uid = m.cmd.unit
+    return getUnit(respawnAt(g, uid, m.x, m.spots).game, uid).models
+  }
+
+  /** 재생성 확정: 고른 자리(spots)에, null이면 자동으로 놓는다 */
+  function confirmRespawn(spots: { x: number; y: number }[] | null) {
+    if (mode?.kind !== 'respawn') return
+    const { cmd, ends, after } = mode
+    setPreview(null)
+    setMode(null)
+    void exec(g, spots ? { ...cmd, respawnAt: spots } : cmd).then((next) => {
+      if (ends) finish(next, cmd.unit, true)
+      else if (after && !activeOptions(next, cmd.unit, true).length) finish(next, cmd.unit, true)
+      else commit(next)
+    })
+  }
+
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number, touch?: boolean) => {
     if (chargeFix) {
       // 돌격 자리 조정: 돌격한 유닛 모형을 눌러 고르고, 고른 뒤에는 어디를 누르든 그 자리로 옮긴다
@@ -1173,7 +1202,7 @@ export function SimulatorApp() {
     if (acting && !mode && uid !== acting) return
     const u = getUnit(g, uid)
     // 배치(PLACE)·소환 자리 고르기: 모형 위를 눌러도 그 자리를 고른 것으로 본다 (선택이 풀리지 않게)
-    if (sel && (mode?.kind === 'place' || mode?.kind === 'summon')) {
+    if (sel && (mode?.kind === 'place' || mode?.kind === 'summon' || mode?.kind === 'respawn')) {
       if (x !== undefined && y !== undefined) onTapBoard(x, y)
       return
     }
@@ -1365,6 +1394,12 @@ export function SimulatorApp() {
       const bad = pickProblem(g, sel.side, mode.pick, hoverAt)
       return { unit: ghost, m: { id: -1, x: hoverAt.x, y: hoverAt.y, rot: facingOf(sel.side) }, ok: !bad, label: bad ? localize(bad) : localize(mode.pick.token?.name ?? card?.name ?? { ko: '', en: '' }) }
     }
+    // 재생성: 누르면 되돌릴 모형이 붙을 자리
+    if (hoverAt && sel && mode?.kind === 'respawn' && !pending) {
+      if (mode.spots.length >= mode.max) return null
+      const c = respawnSpotAt(g, sel.uid, respawnModels(mode), hoverAt)
+      return { unit: sel, m: c ?? { id: -1, x: hoverAt.x, y: hoverAt.y, rot: facingOf(sel.side) }, ok: !!c, label: c ? t(`복귀 ${mode.spots.length + 1}/${mode.max}`, `Return ${mode.spots.length + 1}/${mode.max}`) : t('놓을 수 없어요', "Can't set here") }
+    }
     // 배치(X) (도약 공격 등): 누르면 대표 모형이 놓일 자리와 거리 (멀리 가리키면 X″ 끝으로 당겨진다)
     if (hoverAt && sel && mode?.kind === 'place' && !pending) {
       const models = placeTo(g, sel.uid, hoverAt.x, hoverAt.y, mode.range)
@@ -1483,6 +1518,14 @@ export function SimulatorApp() {
       const uid = sel.uid
       setMode(null)
       void exec(g, { ...mode.cmd, pickAt: { x, y } }).then((next) => (ends ? finish(next, uid, true) : commit(next)))
+      return
+    }
+    if (sel && mode?.kind === 'respawn' && !pending) {
+      if (mode.spots.length >= mode.max) return setPreview({ models: [], ok: false, reason: t(`최대 ${mode.max}기까지 되돌릴 수 있어요. 확정하거나 마지막 자리를 취소하세요.`, `You can return up to ${mode.max}. Confirm or undo the last spot.`) })
+      const c = respawnSpotAt(g, sel.uid, respawnModels(mode), { x, y })
+      if (!c) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요. 남은 모형과 베이스가 닿고, 적 교전 범위(1″) 밖이어야 해요.', "Can't be set there. It must touch a model in the unit and stay out of enemy Engagement Range (1″).") })
+      setPreview(null)
+      setMode({ ...mode, spots: [...mode.spots, { x: c.x, y: c.y }] })
       return
     }
     if (sel && mode?.kind === 'place' && !pending) {
@@ -1862,9 +1905,11 @@ export function SimulatorApp() {
     ? chargeFix?.bad
       ? { unit: fixUnit, models: [], ok: false, bad: chargeFix.bad }
       : null
-    : sel && preview
-      ? { unit: sel, models: preview.models, ok: true, bad: preview.bad }
-      : null
+    : sel && mode?.kind === 'respawn' && !pending
+      ? { unit: sel, models: respawnModels(mode).slice(sel.models.length), ok: true }
+      : sel && preview
+        ? { unit: sel, models: preview.models, ok: true, bad: preview.bad }
+        : null
 
   const actionButtons = () => {
     if (!sel || !myTurn || sel.side !== turnSide || sel.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === sel.uid)) return null
@@ -2101,6 +2146,12 @@ export function SimulatorApp() {
           ref: '11',
         }
       }
+      case 'respawn':
+        return {
+          ko: `재생성(${mode.x}): 남은 모형 옆을 눌러 되돌릴 자리를 고르세요 (최대 ${mode.max}기). 기존 모형과 베이스가 닿고, 적 교전 범위 밖이어야 해요.`,
+          en: `RESPAWN (${mode.x}): tap next to the unit's models to set returned models (up to ${mode.max}). Each must touch an existing model and stay out of enemy Engagement Range.`,
+          ref: '11',
+        }
       case 'place':
         return {
           ko: `${mode.name ? `${mode.name.ko} · ` : ''}배치(${mode.range}): 대표 모형을 ${mode.range}″ 안 어디든 눌러 내려놓으세요. 경로는 상관없고, 나머지 모형은 대형 안에 놓여요.`,
@@ -2896,6 +2947,31 @@ export function SimulatorApp() {
             }}
           />
         )}
+        {sel && mode?.kind === 'respawn' && !pending && (
+          <div className="sim-confirm sim-place">
+            <h3>{t(`${localize(sel.card.name)} · 재생성(${mode.x})`, `${localize(sel.card.name)} · RESPAWN (${mode.x})`)}</h3>
+            <ol className="sim-place-steps">
+              <li className={mode.spots.length >= mode.max ? 'is-done' : 'is-on'}>
+                <b>{t(`되돌릴 자리 고르기 · ${mode.spots.length}/${mode.max}기`, `Pick spots · ${mode.spots.length}/${mode.max}`)}</b>{' '}
+                {t('남은 모형 옆을 누르면 거기에 베이스를 맞대 놓여요.', 'Tap beside a model; the returned model is set in base contact there.')} <RuleRefButton num="11">11</RuleRefButton>
+              </li>
+            </ol>
+            {preview?.reason && <p className="sim-bad">{preview.reason}</p>}
+            <div className="sim-row">
+              <button type="button" className="btn sim-primary" disabled={!mode.spots.length} onClick={() => confirmRespawn(mode.spots)}>
+                {t(`${mode.spots.length}기 복귀 확정`, `Return ${mode.spots.length}`)}
+              </button>
+              {mode.spots.length > 0 && (
+                <button type="button" className="btn" onClick={() => { setPreview(null); setMode({ ...mode, spots: mode.spots.slice(0, -1) }) }}>
+                  {t('마지막 자리 취소', 'Undo last')}
+                </button>
+              )}
+              <button type="button" className="btn" onClick={() => confirmRespawn(null)}>
+                {t('자동으로 놓기', 'Set automatically')}
+              </button>
+            </div>
+          </div>
+        )}
         {sel && mode?.kind === 'place' && !pending && (
           <div className="sim-confirm sim-place">
             <h3>{t(`${localize(sel.card.name)} · ${mode.name ? localize(mode.name) : '배치'}`, `${localize(sel.card.name)} · ${mode.name ? localize(mode.name) : 'Place'}`)}</h3>
@@ -3039,7 +3115,7 @@ export function SimulatorApp() {
             targetable={pending ? [] : targetable}
             showControl
             onTapBoard={onTapBoard}
-            onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
+            onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={hoverGhost}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
@@ -3056,7 +3132,7 @@ export function SimulatorApp() {
             onTapUnit={onTapUnit}
             threats={threats}
             rotateDrag={rotateDrag}
-            confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place')}
+            confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             chargeTags={
               chargeInfo && sel

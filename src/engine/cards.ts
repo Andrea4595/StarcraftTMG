@@ -266,7 +266,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Spawn Larva': (_g, u) => {
     if (!bio(u) || u.card.isUnique || (u.card.stat.siz ?? 1) !== 1) return []
     const max = u.maxModels ?? u.models.length
-    return max > u.models.length ? [{ summary: { ko: '재생성(2)', en: 'RESPAWN (2)' }, weight: 1, apply: (g0: Game) => respawn(g0, u.uid, 2).game }] : []
+    return max > u.models.length ? [{ summary: { ko: '재생성(2)', en: 'RESPAWN (2)' }, weight: 1, apply: (g0: Game) => respawn(g0, u.uid, 2).game, respawn: { unit: u.uid, x: 2 } }] : []
   },
   'Poisonous Essence': (g, u) => (enemies(g, u).some((e) => bio(e) && unitDist(u, e) <= 10) ? [{ summary: { ko: '공세 단계 끝에 교전 중인 생체 적에게 비살상 피해(2)', en: 'Assault end: Engaged Biological enemies suffer NON-LETHAL (2)' }, weight: 0.6, apply: (g0: Game) => addFlag(g0, u.uid, `poison:${u.side}`) }] : []),
   'Extended Claws': (g, u) => (!isEngaged(g, u) && enemies(g, u).some((e) => ground(e) && unitDist(u, e) <= 12) ? [{ summary: { ko: '충격 명중 굴림 +1', en: '+1 to IMPACT Hit Rolls' }, weight: 0.6, apply: (g0: Game) => addFlag(g0, u.uid, 'Extended Claws') }] : []),
