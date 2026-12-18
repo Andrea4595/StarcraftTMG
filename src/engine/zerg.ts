@@ -439,7 +439,9 @@ export function resolveTunnels(game: Game): Game {
     const lead = { ...u.models[0], x: t.x, y: t.y }
     const tmp = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== t) }
     const models = autoPlaceRest(tmp, { ...u, models: [lead, ...u.models.slice(1)] }, [lead])
-    if (models.length < u.models.length || !checkPlacement(tmp, u, models).ok) {
+    // 사이오닉 이동은 교전 범위 안에도 놓을 수 있다 (FAQ keywords-13)
+    const allow = t.kind === 'shade' ? g.units.filter((o) => o.side !== u.side && o.onField) : []
+    if (models.length < u.models.length || !checkPlacement(tmp, u, models, allow).ok) {
       g = addLog(g, u.side, `${t.kind === 'shade' ? '사이오닉 전송' : '깊은 땅굴'}: ${u.card.name.ko}를 놓을 자리가 없어 그대로`, `${t.kind === 'shade' ? 'Psionic Transfer' : 'Deep Tunnel'}: no room for ${u.card.name.en}`)
       continue
     }

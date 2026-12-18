@@ -199,11 +199,13 @@ export function computeAttack(inp: AttackInput): AttackResult {
     if (p === 0) return
     stages.afterEvade += p * d
     const raw = d * inp.damage
-    let dealt = raw
-    if (raw > 0 && inp.reduce > 0) dealt = Math.max(inp.reduceMin1 ? 1 : 0, raw - inp.reduce)
+    // 최종 피해 감소는 이미 있던 피해 마커까지 합친 최종 피해에 적용한다 (FAQ abilities-10)
+    let total = raw + inp.marker
+    if (raw > 0 && inp.reduce > 0) total = Math.max(inp.reduceMin1 ? Math.min(1, raw) + inp.marker : 0, total - inp.reduce)
+    const dealt = Math.max(0, total - inp.marker)
     expectedDamage += p * dealt
     // 피해를 받지 않았으면 피해 마커도 그대로다
-    const result = dealt > 0 ? allocate(dealt + inp.marker, inp) : { kills: 0, marker: inp.marker }
+    const result = raw > 0 ? allocate(total, inp) : { kills: 0, marker: inp.marker }
     kills[result.kills] += p
     expectedMarkerAfter += p * result.marker
   })

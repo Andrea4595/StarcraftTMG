@@ -258,8 +258,13 @@ export interface Blocker {
 export function modelBlockers(g: Game, unit: Unit, from?: Pt): Blocker[] {
   const own = innerR(unit.base)
   const out: Blocker[] = []
+  const burrowed = (u: Unit) => (u.statuses ?? []).includes('BURROWED')
+  // 땅굴 발톱: 잠복한 채 다른 유닛의 베이스를 지나간다
+  const tunnel = burrowed(unit) && hasRule(unit, 'Tunneling Claws')
   for (const o of g.units) {
     if (o.uid === unit.uid || !o.onField || o.models.length === 0 || flying(o) !== flying(unit)) continue
+    // 잠복한 유닛의 모형은 다른 모형이 지나갈 수 있다 (11장 BURROWED)
+    if (tunnel || burrowed(o)) continue
     const r = own + innerR(o.base) - 0.05
     for (const n of o.models) if (!from || Math.hypot(from.x - n.x, from.y - n.y) >= r) out.push({ x: n.x, y: n.y, r })
   }

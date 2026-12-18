@@ -230,8 +230,11 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
     evadeReason = { ko: '근접전 공격과 충격은 능력이나 키워드가 허용할 때만 회피해요.', en: 'Close Combat and Impact allow Evade only through an ability or keyword.' }
   }
   const raw = damageDice * head.damagePer
-  const reduced = Math.min(raw, mods.reduce ?? 0)
-  const totalDamage = raw - reduced
+  // 피해 감소는 이미 있던 피해까지 합친 최종 피해에 적용한다 (FAQ abilities-10)
+  const reduced = Math.min(raw + target.damage, mods.reduce ?? 0)
+  const fromNew = Math.min(raw, reduced)
+  const totalDamage = raw - fromNew
+  if (reduced > fromNew) target = { ...target, damage: target.damage - (reduced - fromNew) }
   const cap = head.weapon ? keywordNums(head.weapon, 'CONCENTRATED FIRE')?.[0] : undefined
   // 보이는 모형이 다 제거되면 남은 피해는 버린다 (8.7.4 5단계)
   const seeCap = head.visible ? head.visible.length : Infinity

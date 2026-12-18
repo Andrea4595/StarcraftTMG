@@ -282,12 +282,14 @@ export function summonUnit(game: Game, cardId: string, side: Side, near: { x: nu
       if (lead.x < base.a || lead.y < base.a || lead.x > game.config.board.w - base.a || lead.y > game.config.board.h - base.a) continue
       const u = { ...proto, models: [lead] }
       if (!checkPlacement(game, u, [lead]).ok) continue
-      const d = foes.length ? Math.min(...foes.map((e) => unitDist(u, e))) : 0
+      const d = foes.length ? Math.min(...foes.map((e) => unitDist(u, e))) : Infinity
       if (d <= minFoe + 1e-6) continue
       if (!best || d < best.d) best = { models: [lead], d }
     }
   if (!best) return game
-  const unit = { ...proto, models: best.models }
+  // 새로 놓인 유닛도 이번 라운드에 인구수가 줄면 상대가 승점을 얻는다 (FAQ keywords-10/11)
+  const placed = { ...proto, models: best.models }
+  const unit = { ...placed, roundStartSupply: currentSupply(placed) }
   return addLog({ ...game, units: [...game.units, unit], summons: summonSeq }, side, `${card.name.ko} 소환`, `${card.name.en} summoned`)
 }
 
