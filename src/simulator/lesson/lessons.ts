@@ -183,6 +183,9 @@ export function coachBasics(g: Game, ui: LessonUi): CoachLine {
     if (ui.pending === 'charge')
       return { stage: 3, ko: '돌격: 속도 + 주사위 1개만큼 달려가 적에게 붙어요. 붙으면 두 유닛은 교전 상태가 돼요.', en: 'Charge: run Speed + 1 die to reach the enemy. If it reaches, both units are Engaged.', do: { ko: '아래 버튼을 누르세요.', en: 'Press the button below.' }, ref: '8.7.7' }
     if (!myTurn) {
+      // 돌격 성공 직후: 판에서 저글링이 달려오는 걸 보여 주는 동안
+      if (g.log[g.log.length - 1]?.ko.endsWith('돌격 성공'))
+        return { stage: 3, ko: '저글링이 해병에게 달려와 붙었어요. 이제 두 유닛은 교전 중이에요. 곧 충격 공격이 이어져요.', en: 'The Zerglings ran in and are now Engaged with the Marines. An Impact attack follows.', do: { ko: '판에서 저글링이 움직이는 걸 보세요.', en: 'Watch the Zerglings move on the board.' }, ref: '8.7.7' }
       if (g.passed.includes(me)) return { stage: 3, ko: '상대가 남은 유닛으로 행동해요.', en: 'The opponent finishes its activations.', do: wait, ref: '8.6.2' }
       return { stage: 3, ko: '공세 단계: 유닛마다 사격이나 돌격을 해요. 먼저 패스한 저그가 먼저 해요.', en: 'Assault: each unit shoots or charges. Zerg passed first, so it goes first.', do: wait, ref: '8.6.1' }
     }

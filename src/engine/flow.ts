@@ -55,6 +55,8 @@ export interface FlowHooks {
   showCharge?: (game: Game, roll: ChargeRoll, again: boolean) => Promise<void>
   /** 반응을 묻는 동안 (화면에서 다른 입력을 막는다) */
   busy?: (on: boolean) => void
+  /** 돌격한 모형이 판 위에서 움직인 뒤 (화면: 이동을 보여 줄 동안 기다린다, 충격 굴림 창은 그다음) */
+  afterChargeMove?: (game: Game) => Promise<void>
   /** 자동 상대가 능력(배치 등)을 쓴 뒤 다음 행동 전에 잠깐 쉰다: 판에서 따로 보이게 */
   beat?: () => Promise<void>
   onAttack?: (e: AttackEvent, roll: AttackRoll) => void
@@ -284,6 +286,7 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   g = tk.game
   for (const l of tk.lines) g = say(g, unit.side, l)
   h.onGame?.(g)
+  await h.afterChargeMove?.(g)
   // 돌격 성공 직후의 반응 (테란 돌격: 충격(1) 4+)
   const c = await gate(h, g, { kind: 'chargeDone', unit: uid, target })
   g = c.game
