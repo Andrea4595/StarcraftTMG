@@ -23,10 +23,14 @@ export interface AiParams {
   charge: number
   /** 활성화 순서 판단 (0 = 끔, 기본 끔: 시험지 120판에서 효과가 안 보여 야간 학습이 값을 찾게 둔다): 위험한 유닛 먼저, 반응형 근접 유닛은 아껴 두기 */
   tempo: number
+  /** 한 수 앞 보기 (0 = 끔): 가중치 상위 N개 행동을 판 복사본에서 실제로 돌려 보고 상대 응수 뒤 판세가 가장 좋은 것을 고른다. 느려서 야간 학습 손잡이에서는 뺀다 */
+  look: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
+/** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => k !== 'look')
 
 let current: Partial<Record<Side, AiParams>> = {}
 
