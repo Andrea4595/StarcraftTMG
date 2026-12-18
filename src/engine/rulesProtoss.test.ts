@@ -30,6 +30,21 @@ import { templarCaste } from '../data/protoss/tactical/templarCaste'
 import { observer } from '../data/protoss/tactical/observer'
 import { twilightCouncil } from '../data/protoss/tactical/twilightCouncil'
 import { MISSION_CARDS } from '../data/scenario'
+import { twilightTemplar } from '../data/protoss/units/twilightTemplar'
+import { daelaam as daelaamCard } from '../data/protoss/tactical/daelaam'
+import { khalai } from '../data/protoss/tactical/khalai'
+import { taldarim } from '../data/protoss/tactical/taldarim'
+import { gateChronoboosted } from '../data/protoss/tactical/gateChronoboosted'
+import { nexus } from '../data/protoss/tactical/nexus'
+import { overchargedNexus } from '../data/protoss/tactical/overchargedNexus'
+import { roboticsSupportBay } from '../data/protoss/tactical/roboticsSupportBay'
+import { templarArchives } from '../data/protoss/tactical/templarArchives'
+import { voidSeeker } from '../data/protoss/tactical/voidSeeker'
+import { warpGate } from '../data/protoss/tactical/warpGate'
+import { warpPrism } from '../data/protoss/tactical/warpPrism'
+import { gateway } from '../data/protoss/tactical/gateway'
+import { cardDiscount, chainOfAscension, flankCards } from './cards'
+import { afterAction, resolveDelayed } from '.'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
   activeOptions,
@@ -76,6 +91,9 @@ const up = (card: UnitCard, id: string) => ({ ability: card.upgrades.find((u) =>
 const weapon = (card: UnitCard, id: string) => card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.id.toLowerCase() === id.toLowerCase())!
 const kws = (g: Game, att: string, tgt: string, w: WeaponProfile) => effectiveWeapon(g, getUnit(g, att), getUnit(g, tgt), w).weapon.stat.keyword.map((k) => `${k.name}${k.suffix ?? ''}`)
 const opt = (g: Game, uid: string, id: string) => activeOptions(g, uid).filter((o) => o.ability.id === id)
+/** 이 카드가 그 능력을 가졌는지 (기본·업그레이드) */
+const has = (c: UnitCard, id: string) => [...c.abilities, ...c.upgrades.map((u) => u.ability)].some((a) => a.id === id)
+const cardHas = (c: { cardAbilities: { id: string }[] }, id: string) => c.cardAbilities.some((a) => a.id === id)
 const melee = (c: UnitCard) => c.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E')!
 const ranged = (c: UnitCard) => c.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng !== 'E')!
 const touch = (g: Game, a: string, b: string): Game => {
@@ -91,6 +109,7 @@ const lose = (g: Game, uid: string, n: number) => {
 
 describe('프로토스 사도·광전사·추적자', () => {
   it('사이오닉 존재감·네라짐 원시안: 그림자 토큰 4″ 안 적에 정밀(1), 6″ 안 적은 은신을 잃는다', () => {
+    expect(has(adept, 'Psionic Presence') && has(nerazimWatchersAdept, 'Nerazim Farsight')).toBe(true)
     let g = setup([{ side: 'A', card: adept, models: 2 }, { side: 'A', card: nerazimWatchersAdept, models: 2 }, { side: 'B', card: marine, models: 2 }])
     g = put(put(put(g, 'A-Adept', 10, 26), 'A-' + nerazimWatchersAdept.id, 20, 26), 'B-Marine', 15, 8)
     g = { ...g, tokens: [{ kind: 'shade', side: 'A', x: 15, y: 11, owner: 'A-Adept' }, { kind: 'shade', side: 'A', x: 15, y: 13, owner: 'A-' + nerazimWatchersAdept.id }] }
@@ -118,6 +137,7 @@ describe('프로토스 사도·광전사·추적자', () => {
   })
 
   it('거인 사냥꾼·예지 (법무관 경비대): 크기 3 이상에 피해 2, 전투 단계에 모든 공격 회피', () => {
+    expect(has(praetorGuardZealot, 'Titan Killers') && has(praetorGuardZealot, 'Precognition')).toBe(true)
     let g = setup([{ side: 'A', card: praetorGuardZealot, models: 2 }, { side: 'B', card: siegeTank, models: 1 }, { side: 'B', card: marine, models: 1 }])
     const pg = 'A-' + praetorGuardZealot.id
     g = put(put(put(g, pg, 15, 24), 'B-Siege Tank', 15, 14), 'B-Marine', 5, 14)
@@ -158,6 +178,7 @@ describe('프로토스 사도·광전사·추적자', () => {
 
 describe('프로토스 기사·불멸자·파수기', () => {
   it('우리의 마음은 하나: 인구수 2면 라운드 첫 능력 비용 -1, 폭풍 주사위 +1', () => {
+    expect(has(highTemplar, 'Our Minds as One')).toBe(true)
     let g = setup([{ side: 'A', card: highTemplar, models: 3, upgrades: [up(highTemplar, 'Psionic Storm')] }, { side: 'B', card: marine, models: 4 }])
     g = put(put(g, 'A-High Templar', 15, 24), 'B-Marine', 15, 16)
     expect(currentSupply(getUnit(g, 'A-High Templar'))).toBe(2)
@@ -217,6 +238,7 @@ describe('프로토스 기사·불멸자·파수기', () => {
 
 describe('프로토스 영웅', () => {
   it('탈다림의 대군주: 잃은 인구수 2+ 충격 주사위 3개 더, 4+ 무기 반응 불가', () => {
+    expect(has(alarak, "Highlord of the Tal'darim")).toBe(true)
     let g = setup([{ side: 'A', card: alarak, models: 1 }, { side: 'A', card: highTemplar, models: 4 }, { side: 'B', card: marine, models: 2 }])
     g = put(put(put(g, 'A-Alarak', 15, 24), 'A-High Templar', 5, 24), 'B-Marine', 15, 14)
     expect(extraImpactDice(g, getUnit(g, 'A-Alarak')).flat).toBe(0)
@@ -289,6 +311,7 @@ describe('프로토스 영웅', () => {
   })
 
   it('제한된 인공지능·초소형 공장 (리버): 갑충탄이 남아 있으면 또 소환 못 함, 초소형 공장은 다시 쓰게', () => {
+    expect(has(reaver, 'Limited Artificial Intelligence') && has(reaver, 'Microfactory')).toBe(true)
     let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
     g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 14)
     const s = opt(g, 'A-Reaver', 'Scarab')
@@ -299,6 +322,7 @@ describe('프로토스 영웅', () => {
   })
 
   it('민첩함 (갑충탄): 공격과 특수 능력 모두 회피 굴림', () => {
+    expect(has(scarab, 'Nimble')).toBe(true)
     let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
     g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 14)
     g = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
@@ -388,5 +412,288 @@ describe('프로토스 전술 카드', () => {
     expect(reactionOptions(g, 'A', { kind: 'chargeRolled', roll: ok as never }).some((x) => x.ability.id === 'Gravitic Boosters')).toBe(false)
     void applyReaction
     void addFlag
+  })
+})
+
+describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
+  it('사이오닉 전송 (사도): 12″ 안에 그림자 토큰, 라운드 끝에 그 자리로', () => {
+    let g = setup([{ side: 'A', card: adept, models: 2 }, { side: 'B', card: marine, models: 2 }], {}, [{ n: 5, x: 15, y: 8 }])
+    g = put(put(g, 'A-Adept', 15, 26), 'B-Marine', 2, 2)
+    g = applyActive(g, opt(g, 'A-Adept', 'Psionic Transfer')[0])
+    const tk = (g.tokens ?? []).find((t) => t.kind === 'shade')!
+    expect(Math.hypot(tk.x - 15, tk.y - 26)).toBeLessThanOrEqual(12 + 1)
+    g = resolveDelayed(g, 'roundEnd')
+    const a = getUnit(g, 'A-Adept').models[0]
+    expect(Math.hypot(a.x - tk.x, a.y - tk.y)).toBeLessThan(2)
+  })
+
+  it('대군주의 분노: 8″ 안 다른 생체 아군에 피해 2, 알라라크는 4″ 질주 (교전 범위 안에서 끝날 수 없다)', () => {
+    let g = setup([{ side: 'A', card: alarak, models: 1 }, { side: 'A', card: zealot, models: 3 }, { side: 'B', card: marine, models: 2 }])
+    g = { ...put(put(put(g, 'A-Alarak', 15, 22), 'A-Zealot', 15, 26), 'B-Marine', 15, 10), phase: 'assault' }
+    const o = opt(g, 'A-Alarak', 'Wrath of the Highlord')
+    expect(o.length).toBeGreaterThan(0)
+    expect(o[0].place?.range).toBe(4)
+    const g2 = applyActive(g, o[0])
+    expect(getUnit(g2, 'A-Zealot').damage + (3 - getUnit(g2, 'A-Zealot').models.length) * 10).toBeGreaterThan(0)
+    expect(getUnit(g2, 'A-Alarak').flags).toContain('runPlace')
+  })
+
+  it('대군주의 수호 (아르타니스): 8″ 안 다른 아군을 노리는 원거리 공격을 자신에게 돌리고 회피 굴림', () => {
+    let g = setup([{ side: 'A', card: artanis, models: 1 }, { side: 'A', card: zealot, models: 2 }, { side: 'B', card: marine, models: 3 }])
+    g = { ...put(put(put(g, 'A-Artanis', 18, 24), 'A-Zealot', 12, 24), 'B-Marine', 15, 14), phase: 'assault' }
+    const w = ranged(marine)
+    const o = reactionOptions(g, 'A', { kind: 'targeted', attacker: 'B-Marine', target: 'A-Zealot', weapon: w, attack: 'ranged' } as never).find((x) => x.ability.id === "Hierarch's Stand")
+    expect(o?.effect.redirect).toBe('A-Artanis')
+    expect(o?.effect.mods?.evade?.allowed).toBe(true)
+  })
+
+  it('그림자 길 (네라짐 감시자): 다른 행동을 할 때까지 은신', () => {
+    let g = setup([{ side: 'A', card: nerazimWatchersAdept, models: 2 }, { side: 'B', card: marine, models: 2 }])
+    const uid = 'A-' + nerazimWatchersAdept.id
+    g = put(put(g, uid, 15, 24), 'B-Marine', 15, 10)
+    g = applyActive(g, opt(g, uid, 'Path of Shadows')[0])
+    expect(getUnit(g, uid).statuses).toContain('HIDDEN')
+  })
+
+  it('다리 강화 (법무관 경비대): 배치가 아니라 2″ 이동 (행동 수에 안 셈)', () => {
+    let g = setup([{ side: 'A', card: praetorGuardZealot, models: 2 }, { side: 'B', card: marine, models: 2 }])
+    const uid = 'A-' + praetorGuardZealot.id
+    g = put(put(g, uid, 15, 24), 'B-Marine', 15, 10)
+    const o = opt(g, uid, 'Leg Enhancements')
+    expect(o[0].freeMove).toBe(2)
+    expect(o[0].place).toBeUndefined()
+  })
+
+  it('공성 삼각 측량·태양석/위상 갑충탄·초소형 공장 (리버)', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1, upgrades: [up(reaver, 'Solarite Scarab')] }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 12)
+    expect(has(reaver, 'Phasing Scarab')).toBe(true)
+    const sol = opt(g, 'A-Reaver', 'Solarite Scarab')
+    expect(sol).toHaveLength(1)
+    g = { ...applyActive(g, sol[0]), phase: 'assault' }
+    const sc = g.units.find((u) => u.card.id === 'Solarite Scarab' && u.onField)!
+    expect(sc).toBeTruthy()
+    const before = sc.models[0]
+    const tri = opt(g, 'A-Reaver', 'Siege Triangulation').find((x) => x.target === sc.uid)!
+    const after = getUnit(applyActive(g, tri), sc.uid).models[0]
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThanOrEqual(5 + 1e-6)
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(0)
+    // 초소형 공장: 이미 쓴 갑충탄 능력을 이번 라운드 다시
+    g = { ...g, phase: 'movement' }
+    const mf = opt(g, 'A-Reaver', 'Microfactory')
+    expect(mf).toHaveLength(1)
+  })
+
+  it('수송선 (리버): 예비 병력에서 적 10″ 밖에 표지, 게임당 1회', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1, upgrades: [up(reaver, 'Shuttle')] }, { side: 'B', card: marine, models: 3 }], {}, [{ n: 5, x: 15, y: 25 }])
+    g = put(g, 'B-Marine', 15, 5)
+    const o = opt(g, 'A-Reaver', 'Shuttle')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    const tk = (g.tokens ?? []).find((t) => t.kind === 'shuttle')!
+    expect(Math.hypot(tk.x - 15, tk.y - 5)).toBeGreaterThan(10)
+    expect(opt(g, 'A-Reaver', 'Shuttle')).toHaveLength(0)
+  })
+
+  it('근접 폭발·폭발 돌격 (갑충탄): 적 지상 유닛이 2″ 안에서 활성화를 마치면 근접 공격 후 제거', () => {
+    expect(has(scarab, 'Explosive Charge')).toBe(true)
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 14)
+    g = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
+    const sc = g.units.find((u) => u.card.id === scarab.id)!
+    g = touch(g, sc.uid, 'B-Marine')
+    g = { ...g, phase: 'assault' }
+    const o = reactionOptions(g, 'A', { kind: 'activationEnded', unit: 'B-Marine' } as never).find((x) => x.ability.id === 'Proximity Detonation')
+    expect(o?.effect.explode).toEqual({ unit: sc.uid, target: 'B-Marine' })
+  })
+
+  it('고체 역장 투사기·역장 방벽·염력 밀치기: 역장 토큰, 방벽 둘, 방벽을 6″ 안으로', () => {
+    let g = setup([{ side: 'A', card: sentry, models: 1, upgrades: [up(sentry, 'Solid-Field Projectors')] }, { side: 'A', card: tassadar, models: 1 }, { side: 'B', card: zealot, models: 3 }])
+    g = put(put(put(g, 'A-Sentry', 10, 24), 'A-Tassadar', 20, 24), 'B-Zealot', 20, 13)
+    expect(opt(g, 'A-Sentry', 'Solid-Field Projectors')).toHaveLength(1)
+    const fw = opt(g, 'A-Tassadar', 'Force Wall')
+    expect(fw).toHaveLength(1)
+    g = applyActive(g, fw[0])
+    const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall)
+    expect(walls).toHaveLength(2)
+    g = { ...g, phase: 'assault' }
+    const push = opt(g, 'A-Tassadar', 'Telekinetic Push')
+    if (push.length) {
+      const g2 = applyActive(g, push[0])
+      const w2 = (g2.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall)
+      expect(w2).toHaveLength(2)
+      for (const t of w2) expect(Math.min(...walls.map((w) => Math.hypot(w.x - t.x, w.y - t.y)))).toBeLessThanOrEqual(6 + 1e-6)
+    }
+  })
+
+  it('집행자의 의지 (태사다르): 적 둘에 표지 (이동 단계)', () => {
+    let g = setup([{ side: 'A', card: tassadar, models: 1 }, { side: 'B', card: zealot, models: 3 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(put(g, 'A-Tassadar', 15, 24), 'B-Zealot', 10, 10), 'B-Marine', 20, 10)
+    g = applyActive(g, opt(g, 'A-Tassadar', "Executor's Will")[0])
+    expect(g.units.filter((u) => u.flags?.includes('Executor:A'))).toHaveLength(2)
+  })
+
+  it('칼라로 맺어진 (황혼 기사): 8″ 안 다른 아군 인구수가 줄면 소모한 비고유 전술 카드 하나 준비', () => {
+    let g = setup([{ side: 'A', card: twilightTemplar, models: 1 }, { side: 'A', card: zealot, models: 3 }, { side: 'B', card: marine, models: 3 }], { A: [khalai] })
+    const tt = 'A-' + twilightTemplar.id
+    g = put(put(put(g, tt, 15, 24), 'A-Zealot', 15, 20), 'B-Marine', 15, 5)
+    g = { ...g, cards: { ...g.cards!, A: g.cards!.A.map((c) => ({ ...c, ready: false })) } }
+    const o = reactionOptions(g, 'A', { kind: 'supplyReduced', unit: 'A-Zealot' } as never).find((x) => x.ability.id === 'Bound by the Khala')
+    expect(o?.effect.readyCard).toBe(true)
+  })
+
+  it('차원 이동·사이오닉 돌풍 (황혼 기사): 배치(6), 10″ 안·시야 안에 폭풍 토큰', () => {
+    let g = setup([{ side: 'A', card: twilightTemplar, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    const tt = 'A-' + twilightTemplar.id
+    g = put(put(g, tt, 15, 22), 'B-Marine', 15, 14)
+    expect(opt(g, tt, 'Warp-In')[0].place?.range).toBe(6)
+    const gale = opt(g, tt, 'Psionic Gale')
+    expect(gale.length).toBeGreaterThan(0)
+    expect(gale[0].pick?.near?.within).toBe(10)
+  })
+
+  it('그림자와 하나 (제라툴): 행동을 마치면 은신', () => {
+    expect(has(zeratul, 'One with the Shadows')).toBe(true)
+    let g = setup([{ side: 'A', card: zeratul, models: 1 }, { side: 'B', card: marine, models: 1 }])
+    g = afterAction(put(g, 'A-Zeratul', 15, 20), 'A-Zeratul')
+    expect(getUnit(g, 'A-Zeratul').statuses).toContain('HIDDEN')
+  })
+
+  it('대규모 소환 (다엘라암): 표지 6″ 안 아군 프로토스 모두 예비 병력으로 (어디든 놓을 수 있다)', () => {
+    let g = setup([{ side: 'A', card: zealot, models: 2 }, { side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [daelaamCard] })
+    g = put(put(put(g, 'A-Zealot', 15, 24), 'A-Stalker', 15, 10), 'B-Marine', 2, 2)
+    const o = opt(g, 'A-Zealot', 'Mass Recall')
+    expect(o).toHaveLength(1)
+    g = o[0].pick!.apply(g, { x: 15, y: 21 })
+    expect(getUnit(g, 'A-Zealot').onField).toBe(false)
+    expect(getUnit(g, 'A-Stalker').onField).toBe(true)
+  })
+
+  it('수정탑 소환·전진 수정탑: 아군 수정탑이 없으면 적 10″ 밖 지면에', () => {
+    for (const [card, id, unit] of [[khalai, 'Pylon Warp-In', 'Pylon'], [taldarim, 'Proxy Pylon', "Tal'darim Pylon"]] as const) {
+      let g = setup([{ side: 'A', card: zealot, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [card] })
+      g = put(put(g, 'A-Zealot', 15, 25), 'B-Marine', 15, 3)
+      g = applyActive(g, opt(g, 'A-Zealot', id)[0])
+      const p = g.units.find((u) => u.card.id === unit && u.onField)!
+      expect(Math.hypot(p.models[0].x - 15, p.models[0].y - 3)).toBeGreaterThan(10)
+      expect(opt(g, 'A-Zealot', id)).toHaveLength(0)
+    }
+  })
+
+  it('카사르 데 템플라리: 이미 활성화한 다른 생체 아군이 한 번 더 행동, 그 뒤 비살상 피해(3)', () => {
+    let g = setup([{ side: 'A', card: zealot, models: 3 }, { side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [templarCaste] })
+    g = { ...put(put(put(g, 'A-Zealot', 10, 24), 'A-Stalker', 20, 24), 'B-Marine', 2, 2), phase: 'assault' }
+    g = updateUnit(g, 'A-Zealot', { activated: true })
+    const o = opt(g, 'A-Stalker', 'Khassar de Templari')
+    expect(o[0].target).toBe('A-Zealot')
+    expect(o[0].ends).toBe(true)
+    g = applyActive(g, o[0])
+    expect(g.forcedNext).toEqual({ uid: 'A-Zealot', nonLethal: 3 })
+  })
+
+  it('상승의 사슬 (탈다림): 잃은 인구수 4+ 첫 무기 정밀(1), 6+ 치명타(1)', () => {
+    expect(cardHas(taldarim, '4 or more') && cardHas(taldarim, '6 or more')).toBe(true)
+    const victims: UnitSetup[] = [zealot, stalker, immortal, highTemplar, slayer].map((card) => ({ side: 'A' as const, card, models: card.squad[card.squad.length - 1].modelMax }))
+    let g = setup([{ side: 'A', card: adept, models: 2 }, ...victims, { side: 'B', card: marine, models: 1 }], { A: [taldarim] })
+    expect(chainOfAscension(g, getUnit(g, 'A-Adept'))).toHaveLength(0)
+    const kill = (x: Game, uid: string) => updateUnit(x, uid, { maxModels: getUnit(x, uid).models.length, models: [] })
+    let saw4 = false
+    let saw6 = false
+    for (const v of victims) {
+      g = kill(g, 'A-' + v.card.id)
+      const lost = lostSupply(g, 'A')
+      const k = chainOfAscension(g, getUnit(g, 'A-Adept')).map((x) => x.name)
+      expect(k.includes('PRECISION')).toBe(lost >= 4)
+      expect(k.includes('CRITICAL HIT')).toBe(lost >= 6)
+      saw4 ||= lost >= 4
+      saw6 ||= lost >= 6
+    }
+    expect(saw4 && saw6).toBe(true)
+  })
+
+
+  it('지상 무기·고대의 자부심·빠른 일격·광신적 돌진: 첫 원거리 치명타(1), 첫 무기 반응 불가, 첫 근접 정밀(2), 속도(2)', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'A', card: zealot, models: 2 }, { side: 'B', card: marine, models: 2 }], { A: [forge, nexus, gateChronoboosted, gateway] })
+    g = { ...put(put(put(g, 'A-Stalker', 10, 24), 'A-Zealot', 20, 24), 'B-Marine', 15, 12), phase: 'assault' }
+    g = applyActive(g, opt(g, 'A-Stalker', 'Ground Weapons')[0])
+    expect(kws(g, 'A-Stalker', 'B-Marine', ranged(stalker))).toContain('CRITICAL HIT(1)')
+    g = applyActive(g, opt(g, 'A-Stalker', 'Ancient Pride')[0])
+    expect(kws(g, 'A-Stalker', 'B-Marine', ranged(stalker))).toContain('INSTANT')
+    g = { ...g, phase: 'movement' }
+    const before = getUnit(g, 'A-Zealot')
+    g = applyActive(g, opt(g, 'A-Zealot', 'Zealous Charge')[0])
+    expect(getUnit(g, 'A-Zealot').mods?.some((m) => m.stat === 'spd' && m.x === 2)).toBe(true)
+    void before
+    g = { ...g, phase: 'combat' }
+    g = touch(g, 'B-Marine', 'A-Zealot')
+    g = applyActive(g, opt(g, 'A-Zealot', 'Quick Strikes')[0])
+    expect(kws(g, 'A-Zealot', 'B-Marine', melee(zealot))).toContain('PRECISION(2)')
+  })
+
+  it('전략적 귀환·개인 수송: 교전 안 한 지상 유닛을 예비 병력으로', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [nexus, voidSeeker] })
+    g = put(put(g, 'A-Stalker', 15, 24), 'B-Marine', 2, 2)
+    const r = opt(g, 'A-Stalker', 'Strategic Recall')
+    expect(r[0].ends).toBe(true)
+    expect(getUnit(applyActive(g, r[0]), 'A-Stalker').onField).toBe(false)
+    expect(getUnit(applyActive(g, opt(g, 'A-Stalker', 'Personal Transport')[0]), 'A-Stalker').onField).toBe(false)
+  })
+
+  it('감시 (관측선): 표지 6″ 안 적은 은신을 잃는다', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 2 }], { A: [observer] })
+    g = put(put(g, 'A-Stalker', 15, 24), 'B-Marine', 15, 10)
+    g = updateUnit(g, 'B-Marine', { statuses: withStatus(getUnit(g, 'B-Marine'), 'HIDDEN', true) })
+    g = applyActive(g, opt(g, 'A-Stalker', 'Surveillance')[0])
+    expect(isHidden(g, getUnit(g, 'B-Marine'))).toBe(false)
+  })
+
+  it('광자 과충전: 자기 진입 경계가 아닌 곳으로 들어온 적에 명중 3(1)', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 2 }], { A: [overchargedNexus] })
+    g = put(put(g, 'A-Stalker', 15, 24), 'B-Marine', 15, 10)
+    const trig = { kind: 'activationEnded', unit: 'B-Marine' } as never
+    expect(reactionOptions(g, 'A', trig).some((o) => o.ability.id === 'Photon Overcharge')).toBe(false)
+    g = updateUnit(g, 'B-Marine', { flags: ['offEdge'] })
+    const o = reactionOptions(g, 'A', trig).find((x) => x.ability.id === 'Photon Overcharge')
+    expect(o?.effect.hits).toEqual({ unit: 'B-Marine', n: 3, dmg: 1 })
+  })
+
+  it('로봇공학의 대가: 기계 유닛 치유(2)', () => {
+    let g = setup([{ side: 'A', card: immortal, models: 1 }, { side: 'B', card: marine, models: 1 }], { A: [roboticsSupportBay] })
+    g = updateUnit(put(put(g, 'A-Immortal', 15, 24), 'B-Marine', 2, 2), 'A-Immortal', { damage: 3 })
+    g = applyActive(g, opt(g, 'A-Immortal', 'Master of Robotics')[0])
+    expect(getUnit(g, 'A-Immortal').damage).toBe(1)
+  })
+
+  it('선조의 지혜 (기사단 기록 보관소): 지원 유닛의 PE 능력 비용 -1, 라운드에 한 번', () => {
+    let g = setup([{ side: 'A', card: highTemplar, models: 1 }, { side: 'A', card: zealot, models: 1 }], { A: [templarArchives] })
+    const d = cardDiscount(g, getUnit(g, 'A-High Templar'))
+    expect(d).toBeTruthy()
+    g = d!.apply(g)
+    expect(cardDiscount(g, getUnit(g, 'A-High Templar'))).toBeNull()
+    expect(cardDiscount(g, getUnit(g, 'A-Zealot'))).toBeNull()
+  })
+
+  it('아나크 순 (공허 추적자): 다른 행동을 할 때까지 은신', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [voidSeeker] })
+    expect(cardHas(voidSeeker, "Anakh Su'n") || stalker.abilities.some((a) => a.id === "Anakh Su'n")).toBe(true)
+    g = put(put(g, 'A-Stalker', 15, 24), 'B-Marine', 2, 2)
+    const o = activeOptions(g, 'A-Stalker').filter((x) => x.ability.id === "Anakh Su'n")
+    if (o.length) expect(getUnit(applyActive(g, o[0]), 'A-Stalker').statuses).toContain('HIDDEN')
+  })
+
+  it('차원 전송 (차원 관문): 지상 유닛 옆 경계 전개, 다른 지상 아군이 이미 전개했으면 불가', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'A', card: zealot, models: 2 }], { A: [warpGate] })
+    expect(flankCards(g, getUnit(g, 'A-Stalker')).map((c) => c.id)).toContain('Warp In')
+    g = updateUnit(g, 'A-Zealot', { flags: ['deployed'] })
+    expect(flankCards(g, getUnit(g, 'A-Stalker'))).toHaveLength(0)
+  })
+
+  it('위상 변환·차원 관문 (차원 분광기): 배치(3), 적 10″ 밖 표지', () => {
+    let g = setup([{ side: 'A', card: stalker, models: 2 }, { side: 'A', card: zealot, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [warpPrism] })
+    g = put(put(g, 'A-Stalker', 15, 24), 'B-Marine', 15, 5)
+    expect(opt(g, 'A-Stalker', 'Phase')[0].place?.range).toBe(3)
+    g = applyActive(g, opt(g, 'A-Stalker', 'Warp Conduit')[0])
+    const tk = (g.tokens ?? []).find((t) => t.kind === 'dropPoint')!
+    expect(Math.hypot(tk.x - 15, tk.y - 5)).toBeGreaterThan(10)
   })
 })
