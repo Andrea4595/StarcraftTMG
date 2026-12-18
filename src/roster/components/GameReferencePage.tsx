@@ -316,7 +316,7 @@ export function GameReferencePage({
   const picker = pickerOpen && (
     <Modal title={t('함께 볼 로스터 고르기', 'Choose a roster to show alongside')} onClose={() => setPickerOpen(false)} className="modal-panel-narrow">
       {candidates.length === 0 ? (
-        <div className="game-ref-empty">
+        <div className="empty-note">
           {t(
             '함께 볼 로스터가 없습니다. 로스터를 하나 더 만들고 종족을 골라 주세요.',
             'There is no other roster to show. Create another roster and choose its race first.',

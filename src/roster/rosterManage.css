@@ -111,13 +111,6 @@
   gap: 8px;
 }
 
-.roster-list-empty {
-  margin: 4px 0;
-  font-size: 13px;
-  text-align: center;
-  color: var(--text);
-}
-
 .roster-list-items {
   list-style: none;
   margin: 0;

@@ -74,7 +74,7 @@ function AlertsContent({ race, roster, mine }: { race: RaceData; roster: Roster;
               `What ${roster.name} can do on your turn or at set times in the round. Destroyed units are left out.`,
             )}
       </p>
-      {alerts.total === 0 && <div className="game-ref-empty">{t('따로 알아 둘 것이 없습니다.', 'Nothing to watch out for.')}</div>}
+      {alerts.total === 0 && <div className="empty-note">{t('따로 알아 둘 것이 없습니다.', 'Nothing to watch out for.')}</div>}
 
       {alerts.reactions.length > 0 && (
         <section className="opp-alert-section">

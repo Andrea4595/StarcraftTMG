@@ -65,7 +65,7 @@ export function OpponentPickerModal({
         )}
       </p>
       {candidates.length === 0 ? (
-        <div className="game-ref-empty">{t('상대로 정할 다른 로스터가 없습니다.', 'There is no other roster to choose.')}</div>
+        <div className="empty-note">{t('상대로 정할 다른 로스터가 없습니다.', 'There is no other roster to choose.')}</div>
       ) : (
         <RosterPickList
           items={candidates}

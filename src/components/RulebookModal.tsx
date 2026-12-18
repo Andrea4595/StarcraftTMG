@@ -87,8 +87,8 @@ export function RulebookModal({
       }
     >
       <div ref={bodyTop} />
-      {failed && <div className="faq-empty">{t('룰북을 불러오지 못했습니다.', 'Could not load the rulebook.')}</div>}
-      {!failed && !section && <div className="faq-empty">{t('불러오는 중…', 'Loading…')}</div>}
+      {failed && <div className="empty-note">{t('룰북을 불러오지 못했습니다.', 'Could not load the rulebook.')}</div>}
+      {!failed && !section && <div className="empty-note">{t('불러오는 중…', 'Loading…')}</div>}
       {section && (
         <div className="rulebook-body">
           {section.body ? (

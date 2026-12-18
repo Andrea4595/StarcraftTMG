@@ -288,7 +288,7 @@ function GameHistoryModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t('전적', 'Game history')} onClose={onClose} className="modal-panel-narrow">
       {records.length === 0 ? (
-        <div className="game-ref-empty">
+        <div className="empty-note">
           {t(
             '아직 기록한 게임이 없습니다. 플레이 화면의 라운드·승점 창에서 게임 종료를 누르면 여기에 기록됩니다.',
             'No games yet. Tap End game in the Round & VP window of the play screen to record one here.',

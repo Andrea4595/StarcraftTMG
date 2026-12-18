@@ -312,10 +312,14 @@ code {
   max-width: 320px;
 }
 
-.faq-empty {
+/* 목록이 비었을 때(검색 결과 없음, 고른 것 없음 등) 가운데에 흐리게 띄우는 한 줄. 화면마다 따로 두지 않는다 */
+.empty-note {
+  margin: 0;
   padding: 24px 0;
+  font-size: 13px;
   text-align: center;
-  opacity: 0.75;
+  color: var(--text);
+  opacity: 0.8;
 }
 
 .faq-section + .faq-section {

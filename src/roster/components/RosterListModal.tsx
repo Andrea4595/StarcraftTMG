@@ -181,7 +181,7 @@ export function RosterPickList({
         />
       </div>
 
-      {filtering && rosters.length === 0 && <p className="roster-list-empty">{t('조건에 맞는 로스터가 없어요', 'No rosters match')}</p>}
+      {filtering && rosters.length === 0 && <p className="empty-note">{t('조건에 맞는 로스터가 없어요', 'No rosters match')}</p>}
 
       <ul className="roster-list-items">
         {rosters.map((r) => {
