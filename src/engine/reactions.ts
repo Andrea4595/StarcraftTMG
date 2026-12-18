@@ -808,6 +808,13 @@ function chargeSlow(x: number): Handler {
   }
 }
 
+/** 반응 선택지 id: 같은 능력·대상의 둘째부터 #순번 (첫째는 예전 기록과 같은 id) */
+function reactionId(key: string, seen: Map<string, number>): string {
+  const n = seen.get(key) ?? 0
+  seen.set(key, n + 1)
+  return n ? `${key}#${n}` : key
+}
+
 function engagedNow(game: Game, unit: Unit): boolean {
   return game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && unitDist(unit, e) <= 1 + 1e-6 && !hasTag(e, 'Flying') && !hasTag(unit, 'Flying'))
 }
@@ -846,13 +853,15 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
       const fodder = cost > 0 ? consumeFodder(game, unit) : null
       const eat = fodder
       if (cost > budget && !(eat && cost - 1 <= budget)) continue
+      const seen = new Map<string, number>()
       for (const o of h({ game, side, trig, unit, ability })) {
         if (blocked(o, ability, unit.uid)) continue
-        if (cost <= budget) out.push({ ...o, id: `${unit.uid}:${ability.id}:${o.about ?? ''}`, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
+        const rid = reactionId(`${unit.uid}:${ability.id}:${o.about ?? ''}`, seen)
+        if (cost <= budget) out.push({ ...o, id: rid, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
         if (eat)
           out.push({
             ...o,
-            id: `${unit.uid}:${ability.id}:${o.about ?? ''}:consume`,
+            id: `${rid}:consume`,
             summary: { ko: `${o.summary.ko} (흡수: ${eat.card.name.ko} 1기)`, en: `${o.summary.en} (Consume: 1 ${eat.card.name.en})` },
             effect: { ...o.effect, consume: eat.uid },
             // 모형 1기가 BM 1개보다 싼 먹이면 늘 흡수한다 (사용자 2026-12-18)
@@ -873,9 +882,10 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
       if (!h || !phaseOk(ability)) continue
       const cost = typeof ability.cost === 'number' ? ability.cost : 0
       if (cost > resourcesReady(game, side, card.key)) continue
+      const seen = new Map<string, number>()
       for (const o of h({ game, side, trig, card, ability }))
         if (!blocked(o, ability))
-          out.push({ ...o, id: `${card.key}:${ability.id}:${o.about ?? ''}`, side, ability, card: card.key, sourceName: card.card.name, cost })
+          out.push({ ...o, id: reactionId(`${card.key}:${ability.id}:${o.about ?? ''}`, seen), side, ability, card: card.key, sourceName: card.card.name, cost })
     }
   }
   return out

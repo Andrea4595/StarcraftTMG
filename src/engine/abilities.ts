@@ -462,7 +462,10 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
 }
 
 export interface ActiveOption {
+  /** 기록되는 id: 유닛(카드):능력:대상:#순번 */
   id: string
+  /** 예전 기록의 id (문구 포함). 다시 찾을 때만 */
+  legacyId?: string
   unit: string
   ability: RuleAbility
   /** 실제로 낼 비용 */
@@ -775,6 +778,16 @@ function phaseSpot(g: Game, u: Unit, f: Unit): Unit['models'][number] | null {
   return null
 }
 
+/**
+ * 선택지 id: 능력·대상과 같은 대상 안에서의 순번 (문구가 바뀌어도 기록·이어 하기·대전 기록이 그대로 맞는다).
+ * legacyId는 예전 기록(문구가 들어간 id)을 다시 찾을 때만 쓴다
+ */
+function optionIds(key: string, seen: Map<string, number>, summary: string): { id: string; legacyId: string } {
+  const n = seen.get(key) ?? 0
+  seen.set(key, n + 1)
+  return { id: `${key}:#${n}`, legacyId: `${key}:${summary}` }
+}
+
 const CORVID = { label: { ko: '코비드 반응로', en: 'Corvid Reactor' }, apply: (g: Game) => g }
 const RAIDERS = { label: { ko: '레이너 특공대 출격', en: 'Raiders Roll!' }, apply: (g: Game) => g }
 
@@ -860,6 +873,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
     if (hasFlag(u, 'justSet')) continue
     if (pointless(game, u, a.id, after)) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
+    const seen = new Map<string, number>()
     for (const o of h(game, u, a)) {
       const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
       // 사이오닉 연결: 비용 -1 (라운드에 한 번)
@@ -868,7 +882,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       const corvid = !linked && printed > 0 && corvidOk && !!o.target && o.target === closest ? CORVID : null
       const disc = !linked && printed > 0 ? (raiders ? RAIDERS : (corvid ?? discount)) : null
       const cost = linked || disc ? printed - 1 : printed
-      const base = { ...o, id: `${u.uid}:${a.id}:${o.target ?? ''}:${o.summary.en}`, unit: u.uid, ability: a, cost }
+      const base = { ...o, ...optionIds(`${u.uid}:${a.id}:${o.target ?? ''}`, seen, o.summary.en), unit: u.uid, ability: a, cost }
       const withLink = (x: ActiveOption): ActiveOption =>
         linked
           ? { ...x, costNote: joinNote(x.costNote, cutNote({ ko: '사이오닉 연결', en: 'Psionic Link' })), apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
@@ -882,6 +896,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
           withLink({
             ...base,
             id: `${base.id}:consume`,
+            legacyId: `${base.legacyId}:consume`,
             cost: cost - 1,
             costNote: cutNote({ ko: '흡수', en: 'Consume' }, { ko: `${fodder.card.name.ko} 1기 제거`, en: `remove 1 ${fodder.card.name.en}` }),
             // 모형 1기가 BM 1개보다 싼 먹이(저글링·군단충 등, 사용자 2026-12-18)면 늘 흡수한다: 아낀 BM을 다른 능력에 쓴다
@@ -933,11 +948,12 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
         if (/Once per Game/i.test(a.rule.en) && (game.onceUsed ?? []).includes(`${u.side}:${a.id}`)) continue
         const cost = typeof a.cost === 'number' ? a.cost : 0
         if (cost > resourcesReady(game, u.side, c.key)) continue
+        const seen = new Map<string, number>()
         for (const o of h(game, u, a))
           if (!(fetid && (o.place || /PLACE|\bset\b/i.test(a.rule.en))))
             out.push({
             ...o,
-            id: `${c.key}:${a.id}:${o.target ?? ''}:${o.summary.en}`,
+            ...optionIds(`${c.key}:${a.id}:${o.target ?? ''}`, seen, o.summary.en),
             unit: u.uid,
             ability: a,
             cost,

@@ -110,7 +110,9 @@ export function weaponById(g: Game, uid: string, id: string): WeaponProfile {
 
 /** 기록된 능력 id → 지금 상태의 선택지 */
 export function findActive(g: Game, uid: string, id: string, after?: boolean): ActiveOption {
-  const o = activeOptions(g, uid, !!after).find((x) => x.id === id) ?? activeOptions(g, uid, !after).find((x) => x.id === id)
+  // 예전 기록은 문구가 들어간 id (legacyId)로 찾는다
+  const hit = (x: ActiveOption) => x.id === id || x.legacyId === id
+  const o = activeOptions(g, uid, !!after).find(hit) ?? activeOptions(g, uid, !after).find(hit)
   if (!o) throw new Error(`no active ${id} on ${uid}`)
   return o
 }
