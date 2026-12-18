@@ -4454,6 +4454,13 @@ button.sim-settings-item.sim-settings-link:hover {
   gap: 3px;
 }
 
+.sim-ladder-block.is-dense .sim-ladder-cells {
+  gap: 2px;
+}
+.sim-ladder-block.is-dense .sim-ladder-dmg {
+  font-size: 10px;
+  border-radius: 3px;
+}
 .sim-ladder-cell {
   aspect-ratio: 1;
   min-width: 0;
