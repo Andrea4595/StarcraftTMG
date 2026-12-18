@@ -8,7 +8,7 @@ import { useOpponent } from '../opponent'
 import { useGameRecords } from '../gameRecords'
 import { gameScoreTotals } from '../gameState'
 import { makeId } from '../makeId'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { RESULT_LABEL } from './GameHistory'
 import '../gameHistory.css'
 

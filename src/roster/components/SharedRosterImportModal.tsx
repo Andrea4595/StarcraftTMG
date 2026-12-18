@@ -5,7 +5,7 @@ import { raceNameLabel } from '../../components/card/gameTerms'
 import { useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { listedRosters } from '../opponent'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { RosterPickList } from './OpponentBar'
 
 /**

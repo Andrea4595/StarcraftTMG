@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Roster } from '../../types'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { buildShareUrl } from '../rosterShare'
 import { useT } from '../../LangContext'
 

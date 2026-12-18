@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { RaceData, Roster } from '../../types'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { buildTmg1Seed, type Tmg1Note } from '../tmg1Seed'
 import { useLocalize, useT } from '../../LangContext'
 import './tmg1Seed.css'

@@ -4,7 +4,7 @@ import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { useOpponent } from '../opponent'
 import '../opponent.css'
 

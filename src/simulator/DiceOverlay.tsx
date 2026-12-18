@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Side } from '../engine'
 import { useT } from '../LangContext'
-import { DieFace } from '../roster/components/DiceHelperModal'
+import { DieFace } from '../components/DieFace'
 
 /**
  * 주사위 굴림 창: 화면 가운데에 띄운다 (사용자 2026-12-18: 굴림 대결·돌격 굴림·공격 굴림 모두).

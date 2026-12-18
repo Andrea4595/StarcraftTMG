@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Roster } from '../../types'
 import { useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import '../rosterMemo.css'
 
 /** 입력을 멈추고 이만큼 지나면 저장한다 (글자마다 클라우드에 올리지 않도록) */

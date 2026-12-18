@@ -9,7 +9,7 @@ import {
   rosterModelShortages,
 } from '../ownedModels'
 import { useOwnedModels } from '../ownedModelsStore'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import '../ownedModels.css'
 
 /**

@@ -16,7 +16,7 @@ import {
 } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { unitGameStatus } from './GameStatusPanel'
 import '../gameScore.css'
 

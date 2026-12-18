@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Modal } from '../../roster/components/Modal'
+import { Modal } from '../Modal'
 import { UNIT_TYPE_COLORS } from '../../roster/unitTypeColor'
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { phaseLabel, raceNameLabel, unitTypeLabel } from './gameTerms'

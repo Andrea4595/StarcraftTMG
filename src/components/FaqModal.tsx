@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FAQ_SECTIONS, FAQ_VERSION, searchFaq, type FaqItem } from '../data/faq'
 import { useLang, useT } from '../LangContext'
-import { Modal } from '../roster/components/Modal'
+import { Modal } from './Modal'
 import { linkRuleRefs } from './RuleRefText'
 
 /**

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { useRosterStore } from '../RosterContext'
 import { listedRosters } from '../opponent'
 import { RACE_THEME_COLORS } from '../raceThemeColor'

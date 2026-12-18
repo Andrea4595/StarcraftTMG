@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { loadRulebook, RULEBOOK_SOURCE, sectionLabel, splitRuleRefs, figureUrl, type RulebookSection } from '../data/rulebook'
 import { useLang, useT } from '../LangContext'
-import { Modal } from '../roster/components/Modal'
+import { Modal } from './Modal'
 
 /**
  * 룰북 한 섹션을 보여 주는 모달. 이전·다음 섹션과 상위 섹션으로 옮겨 다닐 수 있다.

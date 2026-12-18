@@ -9,7 +9,7 @@ import {
 } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { ScenarioDraftModal } from './ScenarioDraftModal'
 import { ScenarioPickList } from './ScenarioCardsSection'
 import { BattlefieldCardView, MissionCardView } from './ScenarioViews'

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { KeywordEntry } from '../../data/keywords'
 import { useLang, useLocalize, useT } from '../../LangContext'
-import { Modal } from '../../roster/components/Modal'
+import { Modal } from '../Modal'
 import { linkRuleRefs } from '../RuleRefText'
 import { faqForKeyword } from '../../data/faqLinks'
 import { FaqItemList } from '../FaqModal'

@@ -1,6 +1,6 @@
 import { useAuth } from '../AuthContext'
 import { useT } from '../LangContext'
-import { Modal } from '../roster/components/Modal'
+import { Modal } from '../components/Modal'
 import { FeedbackTab } from '../roster/components/FeedbackTab'
 import { useMyFeedback } from '../roster/feedback'
 

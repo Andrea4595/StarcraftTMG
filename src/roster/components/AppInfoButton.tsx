@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Megaphone } from 'lucide-react'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { CreditContent } from './CreditContent'
 import { FeedbackTab } from './FeedbackTab'
 import { useAuth } from '../../AuthContext'

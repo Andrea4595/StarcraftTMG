@@ -5,7 +5,7 @@ import { abilitySelectionRefFor, findUnit, isCardConsumed, referenceCardSlots, u
 import { useLang, localize, useT } from '../../LangContext'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { GameReferenceItemModal } from './GameReferenceItemModal'
 import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
 import { AbilityDetailModal } from './AbilityDetailModal'
