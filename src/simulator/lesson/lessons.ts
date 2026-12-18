@@ -29,7 +29,7 @@ export type LessonId =
   | 'vp'
   | 'abilities'
   | 'stealth'
-export type DiceStep = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage' | 'spill'
+export type DiceStep = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
 
 export interface Lesson {
   id: LessonId

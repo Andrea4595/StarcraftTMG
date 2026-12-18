@@ -359,22 +359,15 @@ export interface AttackRoll {
   template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: SpillGroup[] }
   /** 능력·상태가 바꾼 것 (주사위 화면 안내) */
   notes?: Rule[]
+  /** 템플릿 전이 묶음 (8.7.6): of = 주 대상 유닛, n = 덮인 모형 수, shield = 수호 방패로 줄인 주사위 */
+  spill?: { of: string; n: number; shield?: number }
 }
 
-/** 템플릿 전이 (8.7.6): 덮인 다른 유닛 하나. 굴림 결과는 공격 굴림 때 미리 굴려 둔다 */
+/** 템플릿 전이 (8.7.6): 덮인 다른 유닛 하나 */
 export interface SpillGroup {
   uid: string
   /** 덮인 모형 수 */
   n: number
-  /** 수호 방패로 줄인 주사위 */
-  shield?: number
-  hitTarget?: number
-  hitDice?: number[]
-  armTarget?: number
-  armDice?: number[]
-  damage?: number
-  /** 굴릴 때 예상한 제거 수 */
-  removed?: number
 }
 
 export interface ChargeRoll {
