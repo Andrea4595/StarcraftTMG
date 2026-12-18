@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { DieFace } from '../roster/components/DiceHelperModal'
+import { DieFace } from '../components/DieFace'
 import { AutoFill } from './DiceOverlay'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { StatBoxes } from '../components/card/StatBoxes'

@@ -5,7 +5,8 @@ import { useLocalize, useT } from '../../LangContext'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
+import { Segmented } from '../../components/Segmented'
 import { ScenarioDetailModal, ScenarioPickList, type ScenarioDetail } from './ScenarioCardsSection'
 import { BattlefieldCardView, MissionCardView } from './ScenarioViews'
 import { ScenarioIcon } from './scenarioIcons'
@@ -294,56 +295,34 @@ export function ScenarioDraftModal({
                 >
                   <DiceIcon />
                 </button>
-                <div className="scenario-seg">
-                  {(['me', 'op'] as const).map((o) => (
-                    <button
-                      key={o}
-                      type="button"
-                      className={`scenario-seg-btn ${winner === o ? 'scenario-seg-btn-on' : ''}`}
-                      aria-pressed={winner === o}
-                      onClick={() => chooseWinner(o)}
-                    >
-                      {who(o)}
-                    </button>
-                  ))}
-                </div>
+                <Segmented
+                  value={winner}
+                  onChange={chooseWinner}
+                  options={(['me', 'op'] as const).map((o) => ({ value: o, label: who(o) }))}
+                />
               </div>
             </div>
             {rolloff && <SetupRollOff rolls={rolloff} who={who} onRoll={rollOff} />}
             <div className="scenario-draft-field">
               <span className="scenario-draft-field-label">{t('승자의 색상', "Winner's colour")}</span>
-              <div className="scenario-seg">
-                {(['red', 'blue'] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`scenario-seg-btn scenario-seg-btn-${c} ${winnerColor === c ? 'scenario-seg-btn-on' : ''}`}
-                    aria-pressed={winnerColor === c}
-                    onClick={() => setSetup((prev) => ({ ...prev, winnerColor: c }))}
-                  >
-                    {localize(COLOR_LABEL[c])}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t('승자의 색상', "Winner's colour")}
+                value={winnerColor}
+                onChange={(c) => setSetup((prev) => ({ ...prev, winnerColor: c }))}
+                options={(['red', 'blue'] as const).map((c) => ({ value: c, label: localize(COLOR_LABEL[c]), tone: c }))}
+              />
             </div>
             <div className="scenario-draft-field">
               <span className="scenario-draft-field-label">{t('승자의 선정권', "Winner's draft control")}</span>
-              <div className="scenario-seg">
-                {(['mission', 'battlefield'] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`scenario-seg-btn ${winnerControl === k ? 'scenario-seg-btn-on' : ''}`}
-                    aria-pressed={winnerControl === k}
-                    onClick={() => {
-                      if (winnerControl !== k) resetDraftRows()
-                      setSetup((prev) => ({ ...prev, winnerControl: k }))
-                    }}
-                  >
-                    {k === 'mission' ? t('임무', 'Mission') : t('전장', 'Deployment')}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t('승자의 선정권', "Winner's draft control")}
+                value={winnerControl}
+                onChange={(k) => {
+                  if (winnerControl !== k) resetDraftRows()
+                  setSetup((prev) => ({ ...prev, winnerControl: k }))
+                }}
+                options={(['mission', 'battlefield'] as const).map((k) => ({ value: k, label: k === 'mission' ? t('임무', 'Mission') : t('전장', 'Deployment') }))}
+              />
             </div>
             {color && missionControl && (
               <ul className="scenario-draft-summary">

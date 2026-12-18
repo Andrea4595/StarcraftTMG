@@ -9,23 +9,16 @@
   font-weight: normal;
 }
 
-.card-weapon-count-btn {
-  min-width: 30px;
-  height: 30px;
-  padding: 0;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.card-weapon-count-value {
-  min-width: 40px;
-  text-align: center;
-  font-weight: 700;
-  color: var(--gc-text);
-  font-variant-numeric: tabular-nums;
+/* 카드 색(--gc-*)에 맞춘 공용 Stepper */
+.card-weapon-count .stepper {
+  --border: var(--gc-border);
+  --bg: var(--gc-bg-raised);
+  --text-h: var(--gc-text);
+  --text: var(--gc-text-dim);
 }
 
 .card-weapon-count-max {
+  font-size: 12px;
   font-weight: normal;
   color: var(--gc-text-dim);
 }

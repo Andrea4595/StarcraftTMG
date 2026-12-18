@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Megaphone } from 'lucide-react'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
+import { Tabs } from '../../components/Tabs'
 import { CreditContent } from './CreditContent'
 import { FeedbackTab } from './FeedbackTab'
 import { useAuth } from '../../AuthContext'
@@ -105,21 +106,19 @@ function AppInfoModal({
       className="modal-panel-app-info"
       subHeader={
         <>
-          <div className="app-info-tabs" role="tablist">
-            {tabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                className={`app-info-tab ${tab === item.id ? 'is-active' : ''}`}
-                onClick={() => setTab(item.id)}
-              >
-                {item.label}
-                {item.id === 'feedback' && hasReply && <span className="app-info-tab-dot" aria-hidden="true" />}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={tabs.map((item) => ({
+              id: item.id,
+              label: (
+                <>
+                  {item.label}
+                  {item.id === 'feedback' && hasReply && <span className="app-info-tab-dot" aria-hidden="true" />}
+                </>
+              ),
+            }))}
+          />
           {tab === 'faq' && <FaqBrowserHeader faq={faq} />}
         </>
       }

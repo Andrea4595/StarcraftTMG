@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useT } from '../../LangContext'
+import { useT } from '../LangContext'
 
 /** 모달이 열릴 때마다 하나씩 올라가는 전역 카운터. 나중에 열린 모달이 항상 그 위에 그려지도록,
  *  마운트 순서를 z-index로 그대로 옮긴다. */

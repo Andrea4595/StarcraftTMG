@@ -11,14 +11,6 @@
 }
 
 /* 내 로스터 / 상대 탭: 라운드 안내 탭과 같은 모양, 두 칸 */
-.round-guide-tabs.alerts-tabs {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-.alerts-tabs .round-guide-tab {
-  justify-content: center;
-}
-
 .opp-alert-desc {
   margin: 0 0 12px;
   font-size: 13px;

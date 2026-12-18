@@ -16,7 +16,8 @@ import {
 } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
+import { Stepper } from '../../components/Stepper'
 import { unitGameStatus } from './GameStatusPanel'
 import '../gameScore.css'
 
@@ -34,49 +35,6 @@ function deployedSupply(race: RaceData, roster: Roster): number {
 function missionSideOf(roster: Roster): MissionSide | undefined {
   const mission = roster.scenario ? findMissionCard(roster.scenario.missionId) : undefined
   return mission?.sides[scaleForMineralCap(roster.mineralCap)]
-}
-
-function Stepper({
-  value,
-  label,
-  onChange,
-  min,
-  max,
-  className,
-}: {
-  value: number
-  label: string
-  onChange: (next: number) => void
-  min: number
-  max?: number
-  className?: string
-}) {
-  const t = useT()
-  return (
-    <div className={`game-score-stepper ${className ?? ''}`}>
-      <button
-        type="button"
-        className="btn game-score-step-btn"
-        disabled={value <= min}
-        onClick={() => onChange(value - 1)}
-        aria-label={t(`${label} 1 줄이기`, `${label} minus 1`)}
-      >
-        −
-      </button>
-      <span className="game-score-step-value" aria-live="polite">
-        {value}
-      </span>
-      <button
-        type="button"
-        className="btn game-score-step-btn"
-        disabled={max !== undefined && value >= max}
-        onClick={() => onChange(value + 1)}
-        aria-label={t(`${label} 1 늘리기`, `${label} plus 1`)}
-      >
-        +
-      </button>
-    </div>
-  )
 }
 
 /**

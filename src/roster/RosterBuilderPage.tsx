@@ -4,10 +4,9 @@ import { useRosterStore } from './RosterContext'
 import { RosterSwitcher } from './components/RosterSwitcher'
 import { RosterPanel } from './components/RosterPanel'
 import { GameReferencePage } from './components/GameReferencePage'
-import { AbilityDetailModal } from './components/AbilityDetailModal'
-import { WeaponSummaryModal } from './components/WeaponSummaryModal'
+import { AbilitySelectionModal } from './components/AbilitySelectionModal'
 import type { AbilitySelectionRef } from './components/AbilityChipsRow'
-import { Modal } from './components/Modal'
+import { Modal } from '../components/Modal'
 import { SharedRosterImportModal } from './components/SharedRosterImportModal'
 import { clearShareHash, decodeSharedRoster, readShareHash } from './rosterShare'
 import { useT } from '../LangContext'
@@ -133,24 +132,14 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
 
       {importNoticeModal}
 
-      {roster && race && abilityDetail?.kind === 'ability' && (
-        <AbilityDetailModal
-          detail={abilityDetail}
+      {roster && race && abilityDetail && (
+        <AbilitySelectionModal
+          selection={abilityDetail}
+          onSelect={setAbilityDetail}
           onClose={() => setAbilityDetail(null)}
           roster={roster}
           race={race}
-          resourceLabel={race.resourceLabel.abbr}
-          onSelectAbility={setAbilityDetail}
-        />
-      )}
-      {roster && race && abilityDetail?.kind === 'weapon-summary' && (
-        <WeaponSummaryModal
-          detail={abilityDetail}
-          onClose={() => setAbilityDetail(null)}
-          roster={roster}
-          race={race}
-          interactive
-          onSelectAbility={setAbilityDetail}
+          editable
         />
       )}
     </div>

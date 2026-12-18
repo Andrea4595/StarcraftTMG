@@ -217,13 +217,6 @@
   flex-wrap: wrap;
 }
 
-.game-ref-empty {
-  font-size: 13px;
-  opacity: 0.6;
-  padding: 24px 0;
-  text-align: center;
-}
-
 .game-ref-section-title {
   font-size: 12px;
   font-weight: 700;

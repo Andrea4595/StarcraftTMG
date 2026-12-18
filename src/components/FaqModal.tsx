@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FAQ_SECTIONS, FAQ_VERSION, searchFaq, type FaqItem } from '../data/faq'
 import { useLang, useT } from '../LangContext'
-import { Modal } from '../roster/components/Modal'
+import { Modal } from './Modal'
 import { linkRuleRefs } from './RuleRefText'
 
 /**
@@ -67,7 +67,7 @@ export function FaqBrowserList({ faq }: { faq: FaqBrowser }) {
 
   return (
     <>
-      {visible.length === 0 && <div className="faq-empty">{t('검색 결과가 없습니다.', 'No results found.')}</div>}
+      {visible.length === 0 && <div className="empty-note">{t('검색 결과가 없습니다.', 'No results found.')}</div>}
       {visible.map((section) => (
         <section key={section.id} className="faq-section">
           <h3 className="faq-section-title">{section.title}</h3>

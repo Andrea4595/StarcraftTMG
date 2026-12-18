@@ -73,40 +73,6 @@
   height: 100%;
 }
 
-/* 앱 정보 창 위쪽 탭: 업데이트 소식 / FAQ / 크레딧 */
-.app-info-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, auto);
-  justify-content: stretch;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.app-info-tab {
-  min-height: 36px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text);
-  padding: 0 4px;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-@media (max-width: 400px) {
-  .app-info-tab {
-    font-size: 13px;
-  }
-}
-
-.app-info-tab {
-  position: relative;
-}
-
 /* 피드백 탭: 새 답변 점 */
 .app-info-tab-dot {
   position: absolute;
@@ -116,11 +82,6 @@
   height: 7px;
   border-radius: 50%;
   background: #ef4444;
-}
-
-.app-info-tab.is-active {
-  background: var(--accent-bg);
-  color: var(--accent);
 }
 
 /* 포인트 업데이트 항목은 글자색으로 강조한다 */

@@ -1,5 +1,6 @@
 import type { WeaponProfile } from '../../types'
 import './weaponCount.css'
+import { Stepper } from '../Stepper'
 import { KeywordList } from './KeywordText'
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { localizeTag } from './tagLabels'
@@ -46,28 +47,20 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
     return (
       <div className="card-weapon-count" onClick={(e) => e.stopPropagation()}>
         <span className="card-weapon-count-label">{t('고른 모형', 'Models')}</span>
-        <button
-          type="button"
-          className="btn card-weapon-count-btn"
-          disabled={c.value <= 1}
-          onClick={() => c.onChange(c.value - 1)}
-          aria-label={t(`${name} 모형 하나 빼기`, `One less model with ${name}`)}
-        >
-          −
-        </button>
-        <span className="card-weapon-count-value">
-          {c.value}
-          <span className="card-weapon-count-max"> / {c.max}</span>
-        </span>
-        <button
-          type="button"
-          className="btn card-weapon-count-btn"
-          disabled={c.value >= c.max}
-          onClick={() => c.onChange(c.value + 1)}
-          aria-label={t(`${name} 모형 하나 더하기`, `One more model with ${name}`)}
-        >
-          +
-        </button>
+        <Stepper
+          size="sm"
+          value={c.value}
+          min={1}
+          max={c.max}
+          onChange={c.onChange}
+          label={t(`${name} 고른 모형`, `Models with ${name}`)}
+          display={
+            <>
+              {c.value}
+              <span className="card-weapon-count-max">/ {c.max}</span>
+            </>
+          }
+        />
       </div>
     )
   }

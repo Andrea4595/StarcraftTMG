@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../../AuthContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { useT } from '../../LangContext'
 
 /**

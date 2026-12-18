@@ -78,38 +78,6 @@
   color: var(--text);
 }
 
-.game-score-stepper {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.btn.game-score-step-btn {
-  min-width: 48px;
-  min-height: 48px;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  font-size: 24px;
-  font-weight: 600;
-}
-
-.game-score-step-value {
-  min-width: 52px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  font-size: 24px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-h);
-}
-
 .game-score-note {
   margin: 10px 0 16px;
   font-size: 14px;
@@ -169,15 +137,10 @@
   color: var(--text);
 }
 
-.game-score-stepper-vp .btn.game-score-step-btn {
-  min-width: 34px;
-  min-height: 40px;
-  font-size: 20px;
-}
-
-.game-score-stepper-vp .game-score-step-value {
-  min-width: 32px;
-  font-size: 20px;
+.stepper.game-score-stepper-vp {
+  --stepper-h: 40px;
+  --stepper-font: 20px;
+  --stepper-value-w: 32px;
 }
 
 /* 라운드 칸: 게임 길이만큼 한 줄로 놓는다 */

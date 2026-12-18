@@ -218,31 +218,12 @@
 
 /* 모드 탭: 주사위 하나 / 롤오프 / 공격 */
 .dice-mode-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  padding: 4px;
   margin-bottom: 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
 }
 
-.dice-mode-tab {
-  min-height: 40px;
+.dice-mode-tabs .tab {
   padding: 0 2px;
-  white-space: nowrap;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text);
   font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dice-mode-tab.is-active {
-  background: var(--accent-bg);
-  color: var(--accent);
 }
 
 /* 크게 그린 주사위 (주사위 하나, 롤오프) */

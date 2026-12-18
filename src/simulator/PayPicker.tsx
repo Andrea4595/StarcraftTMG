@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { chooseCards, payableCards, type Game, type Side } from '../engine'
 import { useLocalize, useT } from '../LangContext'
-import { Modal } from '../roster/components/Modal'
+import { Modal } from '../components/Modal'
 
 /** 자원(CP·BM·PE)을 낼 전술·진영 카드를 고른다 (10.5). 처음에는 자동으로 고른 카드가 골라져 있다 */
 export function PayPicker({

@@ -176,7 +176,7 @@ export function UnitButtonGrid({
     const s = unitGameStatus(race, entry)
     return s ? [{ entry, name: localize(s.unit.name), ...s }] : []
   })
-  if (units.length === 0) return <div className="game-ref-empty">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
+  if (units.length === 0) return <div className="empty-note">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
   return (
     <div className="game-ref-grid">
       {units.map(({ entry, unit, name, status, supply, rosterSupply }) => (

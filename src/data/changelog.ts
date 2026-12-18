@@ -21,6 +21,8 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     items: [
+      { ko: '+/− 숫자 버튼, 고르기 버튼 줄, 창 위쪽 탭을 화면마다 같은 모양으로 맞춤', en: 'Number +/− buttons, choice button rows and window tabs now look the same everywhere' },
+      { ko: '플레이 화면 \'초기화\'는 브라우저 확인 창 대신 위쪽 알림에서 한 번 더 눌러 확인', en: "Play screen 'Reset' now asks for confirmation in the top notice instead of a browser dialog" },
       { ko: '웨이브 4까지 모두 출시되어 카드의 \'Wave N\' 표시를 뗌', en: "All of Wave 4 is out, so cards no longer show the 'Wave N' badge" },
       { ko: '로스터 목록 창에서 광물 한도(500/1000/2000)로도 골라 볼 수 있음. 정렬 버튼은 빼고 늘 최근 수정 순', en: 'The roster list window can now filter by mineral limit (500/1000/2000); the sort buttons are gone and it always lists recently edited first' },
       { ko: '알림을 화면 위쪽 한 가지 모양으로 통일: 마우스를 올리면 멈추고 ×로 닫음 (로스터 삭제 되돌리기도 위쪽으로)', en: 'Notices now share one style at the top: hover to pause, × to close (roster delete Undo moved up too)' },

@@ -12,7 +12,7 @@ import {
 } from '../../data/scenario'
 import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { BattlefieldCardView, BattlefieldMap, MissionCardView, MissionStats } from './ScenarioViews'
 import { ScenarioIcon } from './scenarioIcons'
 import { isUnreleasedWave } from '../../components/card/WaveBadge'
