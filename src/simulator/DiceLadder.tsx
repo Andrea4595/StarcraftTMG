@@ -12,7 +12,7 @@ import { ORDER, type LadderData, type LadderStep } from './diceLadderData'
 
 type Cell =
   | { k: 'none' }
-  | { k: 'die'; v: number; tone?: 'def' | 'evade'; miss?: boolean; skip?: boolean; roll?: boolean; carry?: boolean; from?: number; fromTone?: 'def' }
+  | { k: 'die'; v: number; tone?: 'def' | 'evade'; miss?: boolean; skip?: boolean; forced?: boolean; harder?: boolean; roll?: boolean; carry?: boolean; from?: number; fromTone?: 'def' }
   | { k: 'dmg'; v: number; carry?: boolean }
 
 interface Row {
@@ -20,6 +20,7 @@ interface Row {
   label: string
   cells: Cell[]
   evade?: boolean
+  notes?: { ko: string; en: string }[]
 }
 
 const prevOf = (c: Cell): { from?: number; fromTone?: 'def' } => (c.k === 'die' ? { from: c.v, fromTone: c.tone === 'def' ? 'def' : undefined } : {})
@@ -34,7 +35,8 @@ function layout(d: LadderData, upTo: LadderStep, t: (ko: string, en: string) => 
   rows.push({
     step: 'hit',
     label: `${d.hit.label ? t(d.hit.label.ko, d.hit.label.en) : t('명중', 'Hit')} ${d.hit.target}+`,
-    cells: d.hit.dice.map((v, i) => ({ k: 'die', v, miss: !d.hit.ok[i], skip: skipSet.has(i), roll: true })),
+    cells: d.hit.dice.map((v, i) => ({ k: 'die', v, miss: !d.hit.ok[i], skip: skipSet.has(i), forced: d.hit.forced?.includes(i), harder: d.hit.harder?.includes(i), roll: true })),
+    notes: d.hit.notes,
   })
   const hitCols = d.hit.ok.flatMap((ok, i) => (ok ? [i] : []))
   if (!hitCols.length) return rows
@@ -48,10 +50,10 @@ function layout(d: LadderData, upTo: LadderStep, t: (ko: string, en: string) => 
       if (j < 0 || j >= d.armour.dice.length) cells[c] = { k: 'die', v: d.hit.dice[c], skip: true, carry: true }
       else {
         if (d.armour.ok[j]) armSaved.add(c)
-        cells[c] = { k: 'die', v: d.armour.dice[j], tone: 'def', miss: d.armour.ok[j], roll: true, carry: true, from: d.hit.dice[c] }
+        cells[c] = { k: 'die', v: d.armour.dice[j], tone: 'def', miss: d.armour.ok[j], forced: d.armour.forced?.includes(j), roll: true, carry: true, from: d.hit.dice[c] }
       }
     })
-    rows.push({ step: 'defense', label: d.armour.dice.length ? `${t('방어', 'Armour')} ${Math.min(7, d.armour.target)}+` : t('방어 없음', 'No save'), cells })
+    rows.push({ step: 'defense', label: d.armour.dice.length ? `${t('방어', 'Armour')} ${Math.min(7, d.armour.target)}+` : t('방어 없음', 'No save'), cells, notes: d.armour.notes })
   } else return rows
   const dmgCols = hitCols.filter((c) => !armSaved.has(c))
   let finalCols = dmgCols
@@ -130,7 +132,7 @@ export function DiceLadder({ data, upTo, prev, animate = true }: { data: LadderD
     const miss = !rollingNow && !showPrev && c.miss
     return (
       <span key={i} className="sim-ladder-cell">
-        <span className={`sim-die ${tone ? `sim-die-${tone}` : ''}${miss ? ' is-miss' : ''}${c.skip && !miss ? ' is-skip' : ''}${rollingNow ? ' is-rolling' : ''}${carryCls}`}>
+        <span className={`sim-die ${tone ? `sim-die-${tone}` : ''}${miss ? ' is-miss' : ''}${c.skip && !miss ? ' is-skip' : ''}${c.forced && !rollingNow && !showPrev ? ' is-forced' : ''}${c.harder ? ' is-harder' : ''}${rollingNow ? ' is-rolling' : ''}${carryCls}`}>
           <DieFace value={Math.min(6, Math.max(1, v))} />
         </span>
       </span>
@@ -162,6 +164,11 @@ export function DiceLadder({ data, upTo, prev, animate = true }: { data: LadderD
                   )}
                   {r.cells.slice(from, to).map((c, i) => cellEl(r, c, from + i))}
                 </span>
+                {ci === chunks - 1 && !(isNew(r) && phase !== 'done') && r.notes?.map((x, k) => (
+                  <span key={k} className="sim-ladder-why">
+                    {t(x.ko, x.en)}
+                  </span>
+                ))}
                 {r.evade && ci === chunks - 1 && data.evade?.why && <span className="sim-ladder-why">{t(`회피하는 이유: ${data.evade.why.ko}`, `Evade: ${data.evade.why.en}`)}</span>}
               </div>
             ))}
