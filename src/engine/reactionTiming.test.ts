@@ -183,6 +183,10 @@ describe('반응 시점: 인구수 감소·파괴', () => {
     expect(reduced).toContain('Bound by the Khala')
     const only = reactionOptions(g, 'A', { kind: 'supplyReduced', unit: 'A-Zealot', destroyedOnly: true }).map((o) => o.ability.id)
     expect(only).not.toContain('Bound by the Khala')
+    // 유닛이 통째로 파괴되면 마지막 자리로 8″를 잰다
+    const z = getUnit(g, 'A-Zealot')
+    const gone = updateUnit(g, 'A-Zealot', { models: [], lastModels: z.models })
+    expect(reactionOptions(gone, 'A', { kind: 'supplyReduced', unit: 'A-Zealot' }).map((o) => o.ability.id)).toContain('Bound by the Khala')
   })
 })
 

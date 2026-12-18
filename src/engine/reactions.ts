@@ -488,7 +488,7 @@ const HANDLERS: Record<string, Handler> = {
   'Bound by the Khala': ({ game, side, trig, unit }) => {
     if (trig.kind !== 'supplyReduced' || trig.destroyedOnly || !unit) return []
     const hit = getUnit(game, trig.unit)
-    if (hit.side !== side || hit.uid === unit.uid || unitDist(unit, hit) > 8 + 1e-6) return []
+    if (hit.side !== side || hit.uid === unit.uid || distFrom(unit, hit) > 8 + 1e-6) return []
     if (!(game.cards?.[side] ?? []).some((c) => !c.ready && !c.card.isUnique)) return []
     return [
       {
@@ -503,7 +503,7 @@ const HANDLERS: Record<string, Handler> = {
   'Bloodshard Monument': ({ game, side, trig, unit }) => {
     if (trig.kind !== 'supplyReduced' || trig.destroyedOnly || !unit) return []
     const hit = getUnit(game, trig.unit)
-    if (unitDist(unit, hit) > 8 + 1e-6 || !(game.cards?.[side] ?? []).some((c) => !c.ready && !c.card.isUnique)) return []
+    if (distFrom(unit, hit) > 8 + 1e-6 || !(game.cards?.[side] ?? []).some((c) => !c.ready && !c.card.isUnique)) return []
     return [{ about: hit.uid, summary: { ko: '소모한 비고유 전술 카드 한 장을 준비 상태로', en: 'Return one Non-Unique Exhausted Tactical Card to Ready' }, effect: { readyCard: true }, weight: 2 }]
   },
   'Seek Bloodshed': ({ game, side, trig, unit }) => {
