@@ -286,7 +286,28 @@ function slideAlong(el: Element, route: Pt[], x: number, y: number, opts: { fade
     frames[0] = { ...frames[0], opacity: 0 }
     frames[frames.length - 1] = { ...frames[frames.length - 1], opacity: 1 }
   }
-  el.animate(frames, { duration: Math.min(1400, (opts.fade ? 380 : 250) + total * 60), easing: 'ease-in-out', delay: opts.delay ?? 0, fill: 'backwards' })
+  el.animate(frames, { id: SLIDE_ID, duration: Math.min(1400, (opts.fade ? 380 : 250) + total * 60), easing: 'ease-in-out', delay: opts.delay ?? 0, fill: 'backwards' })
+}
+
+const SLIDE_ID = 'sim-slide'
+
+/**
+ * 판 위 모형이 다 미끄러져 멈출 때까지 기다린다. AI의 다음 판단은 계산이 무거워 화면을 잠깐 멈추게 하니,
+ * 움직이는 도중(놓이기 직전)이 아니라 멈춘 뒤에 하도록 쓴다
+ */
+export function boardSettled(): Promise<void> {
+  // 마지막 자리가 화면에 그려질 때까지 한 프레임 더. 탭이 숨겨져 프레임이 안 오면 오래 기다리지 않는다
+  const painted = () => new Promise<void>((r) => {
+    const t = window.setTimeout(r, 100)
+    requestAnimationFrame(() => setTimeout(() => (window.clearTimeout(t), r()), 0))
+  })
+  return Promise.race([settle().then(painted), new Promise<void>((r) => window.setTimeout(r, 3000))])
+}
+
+function settle(): Promise<void> {
+  const sliding = document.getAnimations().filter((a) => a.id === SLIDE_ID && a.playState !== 'finished' && a.playState !== 'idle')
+  if (!sliding.length) return Promise.resolve()
+  return Promise.all(sliding.map((a) => a.finished.catch(() => undefined))).then(settle)
 }
 
 /** 판에 들어오는 모형을 줄지어 내보낼 때 모형 사이 간격 (ms) */
