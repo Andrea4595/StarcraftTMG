@@ -75,6 +75,7 @@ export function CardChoiceGrid({
               sourceLabel={name}
               onSelectAbility={onSelectAbility}
               localize={localize}
+              resourceLabel={race.resourceLabel.abbr}
             />
           </div>
         )
