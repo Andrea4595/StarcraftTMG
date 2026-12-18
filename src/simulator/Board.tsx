@@ -264,31 +264,65 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
   )
 }
 
+/** 길(route)을 따라 지금 자리(x, y)까지 미끄러지게 한다. fade면 처음에 투명했다가 나타난다 (판 밖·베이스에서 나오는 모형) */
+function slideAlong(el: Element, route: Pt[], x: number, y: number, opts: { fade?: boolean; delay?: number } = {}) {
+  if (!route.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const last = route[route.length - 1]
+  const pts = Math.hypot(last.x - x, last.y - y) < 0.01 ? route : [...route, { x, y }]
+  const lens = pts.slice(1).map((b, k) => Math.hypot(b.x - pts[k].x, b.y - pts[k].y))
+  const total = lens.reduce((n, l) => n + l, 0)
+  if (total < 0.01 && !opts.fade) return
+  let acc = 0
+  const frames: Keyframe[] = pts.map((p, k) => {
+    if (k > 0) acc += lens[k - 1]
+    return { transform: `translate(${p.x - x}px, ${p.y - y}px)`, offset: total ? acc / total : k / Math.max(1, pts.length - 1) }
+  })
+  if (pts.length === 1) frames.push({ transform: 'translate(0px, 0px)', offset: 1 })
+  if (opts.fade) {
+    frames[0] = { ...frames[0], opacity: 0 }
+    frames[frames.length - 1] = { ...frames[frames.length - 1], opacity: 1 }
+  }
+  el.animate(frames, { duration: Math.min(1400, (opts.fade ? 380 : 250) + total * 60), easing: 'ease-in-out', delay: opts.delay ?? 0, fill: 'backwards' })
+}
+
+/** 판에 들어오는 모형을 줄지어 내보낼 때 모형 사이 간격 (ms) */
+const ENTER_GAP = 110
+
 /**
  * 모형 자리가 바뀌면 순간이동하지 않고 앞 자리에서 새 자리로 미끄러져 가게 한다.
- * 이동·질주·돌격·대열 정비·전개(예비 병력 칸 → 판)·이탈 모두 같은 방식.
+ * 이동·질주·돌격·대열 정비·이탈 모두 같은 방식. 예비 병력 칸에서 판으로 올라오면(전개) enter가 준 길로
+ * 진입 지점에서 나온다 (빈 길이면 그 자리에 그대로: 고스트로 이미 보여 준 전개)
  */
-function Moving({ x, y, path, children }: { x: number; y: number; path?: (from: Pt, to: Pt) => Pt[]; children: React.ReactNode }) {
+function Moving({ x, y, path, enter, delay, children }: { x: number; y: number; path?: (from: Pt, to: Pt) => Pt[]; enter?: (from: Pt) => Pt[] | null; delay?: number; children: React.ReactNode }) {
   const ref = useRef<SVGGElement>(null)
   const prev = useRef({ x, y })
   useLayoutEffect(() => {
     const from = prev.current
     prev.current = { x, y }
     const d = Math.hypot(from.x - x, from.y - y)
-    if (d < 0.01 || !ref.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (d < 0.01 || !ref.current) return
+    const into = enter?.(from)
+    if (into) return slideAlong(ref.current, into, x, y, { fade: true, delay })
     // 벽에 막힌 이동은 돌아간 길을 따라 그린다
-    const pts = path?.(from, { x, y }) ?? [from, { x, y }]
-    const last = pts[pts.length - 1]
-    const route = Math.hypot(last.x - x, last.y - y) < 0.01 ? pts : [...pts, { x, y }]
-    const lens = route.slice(1).map((b, k) => Math.hypot(b.x - route[k].x, b.y - route[k].y))
-    const total = lens.reduce((n, l) => n + l, 0) || 1
-    let acc = 0
-    const frames = route.map((p, k) => {
-      if (k > 0) acc += lens[k - 1]
-      return { transform: `translate(${p.x - x}px, ${p.y - y}px)`, offset: acc / total }
-    })
-    ref.current.animate(frames, { duration: Math.min(1400, 250 + total * 60), easing: 'ease-in-out' })
+    slideAlong(ref.current, path?.(from, { x, y }) ?? [from, { x, y }], x, y)
   }, [x, y, path])
+  return <g ref={ref}>{children}</g>
+}
+
+/** 놓아 보는 고스트: 처음 나타날 때 enter 길로 들어오고, 자리를 바꾸면 거기서 미끄러진다 */
+function Arriving({ x, y, enter, delay, children }: { x: number; y: number; enter?: Pt[] | null; delay?: number; children: React.ReactNode }) {
+  const ref = useRef<SVGGElement>(null)
+  const prev = useRef<Pt | null>(null)
+  useLayoutEffect(() => {
+    const from = prev.current
+    prev.current = { x, y }
+    if (!ref.current) return
+    if (!from) {
+      if (enter) slideAlong(ref.current, enter, x, y, { fade: true, delay })
+      return
+    }
+    if (Math.hypot(from.x - x, from.y - y) >= 0.01) slideAlong(ref.current, [from, { x, y }], x, y)
+  }, [x, y])
   return <g ref={ref}>{children}</g>
 }
 
@@ -322,7 +356,13 @@ export function Board({
   flip,
   chargeTags,
   focus,
+  entering,
+  previewEntry,
 }: {
+  /** 예비 병력 칸에서 판으로 막 올라온 유닛의 모형이 들어오는 길 (null: 모름, 빈 배열: 고스트로 이미 보여 줘서 그 자리에 그대로) */
+  entering?: (u: Unit, m: Model) => Pt[] | null
+  /** 전개 고스트가 처음 나타날 때 들어오는 길 (lead = 대표 모형 고스트) */
+  previewEntry?: ((m: Model, lead: Model) => Pt[] | null) | null
   /** 지도 포커스 (null이면 원래 보기로 돌아간다) */
   focus?: BoardFocus | null
   /** 돌격 대상 고르는 중: 대상마다 필요 거리와 필요 눈 (고른 유닛 → 대상 점선 + 가운데 표) */
@@ -376,6 +416,13 @@ export function Board({
   const rootRef = useRef<SVGGElement>(null)
   const { w, h } = game.config.board
   const trays = { A: trayModels(game, 'A'), B: trayModels(game, 'B') }
+  // 전개 고스트: 이번에 새로 나타난 모형끼리 줄지어 들어오게 (먼저 놓은 고스트는 그대로)
+  const ghostSeen = useRef<{ uid: string; ids: Set<number> }>({ uid: '', ids: new Set() })
+  const ghostFresh = preview ? preview.models.filter((m) => !(ghostSeen.current.uid === preview.unit.uid && ghostSeen.current.ids.has(m.id))).map((m) => m.id) : []
+  useEffect(() => {
+    ghostSeen.current = { uid: preview?.unit.uid ?? '', ids: new Set(preview?.models.map((m) => m.id) ?? []) }
+  })
+  const ghostDelay = (id: number) => Math.max(0, ghostFresh.indexOf(id)) * ENTER_GAP
   const full = { x: -PAD, y: -PAD, w: w + PAD * 2, h: h + PAD * 2 }
   // 폰: 두 손가락으로 판 확대·이동 (z = 배율, c = 보이는 가운데)
   const [zoom, setZoom] = useState<{ z: number; cx: number; cy: number } | null>(null)
@@ -886,8 +933,16 @@ export function Board({
             }}
           >
             {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
-            {models.map((m) => (
-              <Moving key={m.id} x={m.x} y={m.y} path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : fireWallRoute(game, u, a, b)) : undefined}>
+            {models.map((m, mi) => (
+              <Moving
+                key={m.id}
+                x={m.x}
+                y={m.y}
+                path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : fireWallRoute(game, u, a, b)) : undefined}
+                // 예비 병력 칸(판 밖)에서 올라오면 진입 지점에서 나온다. 길을 모르면 제자리에서 나타난다
+                enter={u.onField ? (a) => (a.x < 0 || a.x > w ? (entering?.(u0, m) ?? [{ x: m.x, y: m.y }]) : null) : undefined}
+                delay={mi * ENTER_GAP}
+              >
                 {/* 고스트로 옮겨 보는 모형은 손에 들고 있는 셈이라 원래 자리에서 사라진다 */}
                 <g opacity={moved(m) ? 0 : undefined}>
                   <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
@@ -1073,7 +1128,12 @@ export function Board({
             )
           })
         })()}
-      {preview && preview.models.map((m, i) => <ModelGlyph key={`p${m.id}`} unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />)}
+      {preview &&
+        preview.models.map((m, i) => (
+          <Arriving key={`p${preview.unit.uid}${m.id}`} x={m.x} y={m.y} enter={previewEntry?.(m, preview.models[0])} delay={ghostDelay(m.id)}>
+            <ModelGlyph unit={preview.unit} m={m} ghost ok={preview.ok} lead={i === 0} />
+          </Arriving>
+        ))}
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
