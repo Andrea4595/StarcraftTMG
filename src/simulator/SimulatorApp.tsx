@@ -284,6 +284,11 @@ export function SimulatorApp() {
     gameRef.current = g
     setGame(g)
   }
+  // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 원래 속도로 돌린다 (카드는 이미 소모, 이동은 0″로 본다)
+  useEffect(() => {
+    if (mode?.kind === 'move' || !game?.units.some((u) => u.freeMove !== undefined)) return
+    commit({ ...game, units: game.units.map((u) => (u.freeMove !== undefined ? { ...u, freeMove: undefined } : u)) })
+  }, [mode, game])
 
   const raceName = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, id[0].toUpperCase() + id.slice(1))
   // 같은 종족끼리면 이름만으로는 구분이 안 되니 색을 붙인다 (B 적색, A 청색)
@@ -629,6 +634,16 @@ export function SimulatorApp() {
       commit(r.game)
       setSelected(o.unit)
       setMode({ kind: 'summon', pick: o.pick, ends: o.ends })
+      return
+    }
+    // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용·기록을 먼저 하고, 이동처럼 판에서 자리를 고른다
+    if (o.freeMove !== undefined && !isAi(getUnit(g0, o.unit).side)) {
+      const r = await run((h) => activateAbility(h, g0, { ...o, apply: (x) => x, ends: false }, false))
+      commit(updateUnit(r.game, o.unit, { freeMove: o.freeMove }))
+      setSelected(o.unit)
+      setPreview(null)
+      setLeadId(null)
+      setMode({ kind: 'move' })
       return
     }
     // 사람이 두는 쪽: 자동 상대가 골라 둔 배치 자리(at)는 버리고 판에서 직접 고른다
@@ -997,6 +1012,16 @@ export function SimulatorApp() {
       next = afterDeploy(next, sel.uid, route)
       const via = route.kind === 'ambush' ? t(' (잠복 기습)', ' (Burrow Ambush)') : route.kind === 'flank' ? t(' (옆 경계)', ' (side edge)') : gateUnit ? t(` (${localize(gateUnit.card.name)}에서)`, ` (from ${localize(gateUnit.card.name)})`) : ''
       next = addLog(next, sel.side, `${name} 전개${via}`, `${name} deploys${via}`)
+    }
+    // 카드 효과의 짧은 이동: 행동이 아니므로 활성화를 이어 간다
+    if (mode.kind === 'move' && sel.freeMove !== undefined) {
+      next = addLog(updateUnit(next, sel.uid, { freeMove: undefined }), sel.side, `${name} ${sel.freeMove}″ 이동 (행동 수에 안 셈)`, `${name} moves ${sel.freeMove}″ (free)`)
+      setMode(null)
+      setPreview(null)
+      setLeadId(null)
+      setNextRot(null)
+      if (afterAct === sel.uid && !activeOptions(next, sel.uid, true).length) return finish(next, sel.uid, true)
+      return commit(next)
     }
     if (mode.kind === 'move') next = addLog(next, sel.side, `${name} 이동`, `${name} moves`)
     if (mode.kind === 'run') next = addLog(next, sel.side, `${name} 질주`, `${name} runs`)
@@ -1381,7 +1406,7 @@ export function SimulatorApp() {
       case 'move':
       case 'run':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
-        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel, g)}″). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel, g)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
+        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (${sel.freeMove !== undefined ? `카드 효과 ${sel.freeMove}″, 행동 수에 안 셈` : `속도 ${speedOf(sel, g)}″`}). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (${sel.freeMove !== undefined ? `card effect ${sel.freeMove}″, free` : `Speed ${speedOf(sel, g)}″`}). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }

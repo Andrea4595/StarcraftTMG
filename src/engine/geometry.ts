@@ -43,6 +43,7 @@ export const isFlying = (u: Unit) => hasTag(u, 'Flying')
 export const speedOf = (u: Unit, game?: Game) => {
   const s = u.card.stat.spd
   if (!s) return 0
+  if (u.freeMove !== undefined) return u.freeMove
   const base = u.models.length === 1 ? s.move + s.cohesion : s.move
   return Math.max(0, base + modOf(u, 'spd') + (game ? creepSpeedBonus(game, u) + cardSpeedBonus(game, u) - voidPrisonSlow(game, u) : 0))
 }

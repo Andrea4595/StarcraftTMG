@@ -33,6 +33,8 @@ export interface Unit {
   r: number
   /** 베이스 모양 (원형 a = b, 타원형 a = 긴 쪽 절반) */
   base: Base
+  /** 카드 효과로 하는 짧은 이동 (자, 빨리빨리! 2″): 사람이 자리를 고르는 동안 속도 대신 이 거리 */
+  freeMove?: number
   /** 첫 모형이 대표 모형이다 */
   models: Model[]
   onField: boolean
