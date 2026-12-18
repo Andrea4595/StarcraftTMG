@@ -1,5 +1,7 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { PHASES, type Ability, type Phase, type Rule, type SquadScaledCost, type UnitType, type WeaponProfile } from '../../types'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
+import { AbilityChipPreview, canHover, type ChipPreviewContent } from './AbilityChipPreview'
 
 /**
  * 상세 모달에서 업그레이드 켜기/끄기 버튼을 그리는 데 필요한, 이 업그레이드를 가리키는 안정적인
@@ -118,8 +120,21 @@ function ResourceCostSquares({ ability }: { ability: Ability }) {
   )
 }
 
-/** 어빌리티/무기 프로필 칩 한 줄. 눌러진 칩은 즉시 그 능력만 담은 상세 모달을 띄운다(부모 카드/유닛의
- *  전체 상세를 여는 클릭과 겹치지 않도록 stopPropagation한다) */
+/** 설명창이 어느 칩 것인지: 능력 칩은 능력 객체, 무기 종합 칩은 phase */
+type PreviewKey = Ability | Phase
+
+/** 마우스를 칩에 올린 뒤 설명창이 뜨기까지, 칩/창에서 벗어난 뒤 닫히기까지의 지연(ms) */
+const HOVER_SHOW_DELAY = 250
+const HOVER_HIDE_DELAY = 150
+
+/**
+ * 어빌리티/무기 프로필 칩 한 줄. 부모 카드/유닛의 전체 상세를 여는 클릭과 겹치지 않도록 칩 클릭은
+ * stopPropagation한다.
+ * - 마우스: 칩에 올리면 설명창이 뜨고, 설명창을 누르면 상세 모달. 업그레이드 칩(onToggleUpgrade가 있을 때)은
+ *   누르면 바로 적용/해제하고, 그 밖의 칩은 누르면 상세 모달.
+ * - 터치: 칩을 누르면 설명창이 뜨고(다시 누르거나 바깥을 누르면 닫힘), 설명창을 누르면 상세 모달.
+ *   업그레이드는 설명창 안의 PTS 버튼으로 바로 적용/해제한다.
+ */
 export function AbilityChipsRow({
   abilities,
   weaponSummaries = [],
@@ -134,6 +149,8 @@ export function AbilityChipsRow({
   costFor,
   forFor,
   upgradeToggleFor,
+  onToggleUpgrade,
+  resourceLabel = '',
 }: {
   abilities: Ability[]
   /** '사격'/'근접 공격'처럼 무기를 묶어 보여줄 종합 칩들. 비어 있는 항목은 알아서 무시된다 */
@@ -158,9 +175,62 @@ export function AbilityChipsRow({
   forFor?: (ability: Ability) => string | undefined
   /** 업그레이드에서 나온 능력이 어떤 업그레이드인지 알려준다(로스터 편집 화면 전용). 지정하면 상세 모달 타이틀에 PTS 토글 버튼이 붙는다 */
   upgradeToggleFor?: (ability: Ability) => UpgradeToggleRef | undefined
+  /** 업그레이드 칩을 눌러(터치는 설명창의 PTS 버튼으로) 바로 적용/해제한다(로스터 편집 화면 전용) */
+  onToggleUpgrade?: (ref: UpgradeToggleRef) => void
+  /** 설명창의 능력 발동 비용 표시에 쓰는 이 종족의 자원 약어 (예: 'CP') */
+  resourceLabel?: string
 }) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [preview, setPreview] = useState<{ key: PreviewKey; rect: DOMRect; hover: boolean } | null>(null)
+  const showTimer = useRef<number | undefined>(undefined)
+  const hideTimer = useRef<number | undefined>(undefined)
+  const clearTimers = () => {
+    window.clearTimeout(showTimer.current)
+    window.clearTimeout(hideTimer.current)
+  }
+  const closePreview = useCallback(() => {
+    clearTimers()
+    setPreview(null)
+  }, [])
+  useEffect(() => clearTimers, [])
+
+  // 터치로 띄운 설명창: 이 줄의 칩과 설명창 바깥을 누르면 닫는다
+  const touchOpen = preview !== null && !preview.hover
+  useEffect(() => {
+    if (!touchOpen) return
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Element
+      if (target.closest('.ability-preview') || rowRef.current?.contains(target)) return
+      closePreview()
+    }
+    window.addEventListener('pointerdown', onDown)
+    return () => window.removeEventListener('pointerdown', onDown)
+  }, [touchOpen, closePreview])
+
   const summaries = weaponSummaries.filter((s) => s.entries.length > 0)
   if (abilities.length === 0 && summaries.length === 0) return null
+
+  /** 마우스로 칩에 올렸을 때/벗어났을 때 */
+  const hoverHandlers = (key: PreviewKey) => ({
+    onPointerEnter: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType !== 'mouse' || !canHover()) return
+      clearTimers()
+      const rect = e.currentTarget.getBoundingClientRect()
+      if (preview?.hover) setPreview({ key, rect, hover: true })
+      else showTimer.current = window.setTimeout(() => setPreview({ key, rect, hover: true }), HOVER_SHOW_DELAY)
+    },
+    onPointerLeave: (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType !== 'mouse') return
+      window.clearTimeout(showTimer.current)
+      hideTimer.current = window.setTimeout(() => setPreview((p) => (p?.hover ? null : p)), HOVER_HIDE_DELAY)
+    },
+  })
+
+  /** 터치: 누른 칩의 설명창을 열고, 같은 칩을 다시 누르면 닫는다 */
+  const togglePinned = (key: PreviewKey, el: HTMLElement) => {
+    clearTimers()
+    setPreview((p) => (p && !p.hover && p.key === key ? null : { key, rect: el.getBoundingClientRect(), hover: false }))
+  }
 
   /** ANY > MOVEMENT > ASSAULT > COMBAT 순으로 정렬한다 (원본 데이터 배열 순서는 뒤죽박죽이라 그대로 보여주면 읽기 어렵다).
    *  무기 종합 칩은 각자의 phase 자리에 끼워 넣는다 */
@@ -169,8 +239,62 @@ export function AbilityChipsRow({
     ...summaries.map((input): ChipItem => ({ phaseIndex: PHASES.indexOf(input.phase), kind: 'weapon-summary', input })),
   ].sort((a, b) => a.phaseIndex - b.phaseIndex)
 
+  const summaryRef = (input: WeaponSummaryInput): WeaponSummaryRef => ({
+    kind: 'weapon-summary',
+    sourceLabel,
+    sourceId,
+    unitType,
+    label: input.label,
+    entryId: input.entryId,
+    phase: input.phase,
+  })
+  const abilityRef = (ability: Ability): AbilityDetailRef => ({
+    kind: 'ability',
+    ability,
+    sourceLabel,
+    sourceId,
+    unitType,
+    forLabel: forFor?.(ability),
+    upgradeToggle: upgradeToggleFor?.(ability),
+    entryId,
+  })
+
+  /** 지금 열린 설명창의 내용. 매 렌더 다시 계산해서, 칩을 눌러 업그레이드를 바꾸면 창에도 바로 반영된다 */
+  const previewItem = preview && items.find((it) => (it.kind === 'ability' ? it.ability : it.input.phase) === preview.key)
+  let previewContent: ChipPreviewContent | undefined
+  if (previewItem?.kind === 'weapon-summary') {
+    previewContent = {
+      kind: 'weapons',
+      entries: previewItem.input.entries.map((entry) => {
+        const toggle = onToggleUpgrade && entry.upgradeToggle
+        return entry.tone === 'base'
+          ? entry
+          : {
+              ...entry,
+              upgrade: {
+                active: entry.tone === 'active',
+                cost: costFor?.(entry.ability),
+                onToggle: toggle ? () => onToggleUpgrade(toggle) : undefined,
+              },
+            }
+      }),
+    }
+  } else if (previewItem?.kind === 'ability') {
+    const { ability } = previewItem
+    const state = upgradeStateFor?.(ability)
+    const toggle = onToggleUpgrade && upgradeToggleFor?.(ability)
+    previewContent = {
+      kind: 'ability',
+      ability,
+      forLabel: forFor?.(ability),
+      upgrade: state
+        ? { active: state === 'active', cost: costFor?.(ability), onToggle: toggle ? () => onToggleUpgrade(toggle) : undefined }
+        : undefined,
+    }
+  }
+
   return (
-    <div className="ability-chips-row">
+    <div className="ability-chips-row" ref={rowRef}>
       {items.map((item, i) => {
         if (item.kind === 'weapon-summary') {
           const { input } = item
@@ -186,17 +310,12 @@ export function AbilityChipsRow({
                   ? `${localize(input.label)} | ${displayEntries.map((entry) => localize(entry.ability.name)).join(', ')}`
                   : undefined
               }
+              {...hoverHandlers(input.phase)}
               onClick={(e) => {
                 e.stopPropagation()
-                onSelectAbility({
-                  kind: 'weapon-summary',
-                  sourceLabel,
-                  sourceId,
-                  unitType,
-                  label: input.label,
-                  entryId: input.entryId,
-                  phase: input.phase,
-                })
+                if (!canHover()) return togglePinned(input.phase, e.currentTarget)
+                closePreview()
+                onSelectAbility(summaryRef(input))
               }}
             >
               <PhaseBadge phase={input.phase} tone="default" />
@@ -228,18 +347,14 @@ export function AbilityChipsRow({
             type="button"
             className={`ability-chip ${upgradeState === 'inactive' ? 'ability-chip-dim' : ''} ${upgradeState === 'active' ? 'ability-chip-upgrade' : ''}`}
             key={i}
+            {...hoverHandlers(ability)}
             onClick={(e) => {
               e.stopPropagation()
-              onSelectAbility({
-                kind: 'ability',
-                ability,
-                sourceLabel,
-                sourceId,
-                unitType,
-                forLabel: forFor?.(ability),
-                upgradeToggle: upgradeToggleFor?.(ability),
-                entryId,
-              })
+              if (!canHover()) return togglePinned(ability, e.currentTarget)
+              const toggle = onToggleUpgrade && upgradeToggleFor?.(ability)
+              if (toggle) return onToggleUpgrade(toggle)
+              closePreview()
+              onSelectAbility(abilityRef(ability))
             }}
           >
             <PhaseBadge phase={ability.phase} tone={abilityTypeTone(ability)} />
@@ -249,6 +364,24 @@ export function AbilityChipsRow({
           </button>
         )
       })}
+      {preview && previewItem && previewContent && (
+        <AbilityChipPreview
+          content={previewContent}
+          anchor={preview.rect}
+          hover={preview.hover}
+          resourceLabel={resourceLabel}
+          onClose={closePreview}
+          onOpenDetail={() => {
+            closePreview()
+            onSelectAbility(previewItem.kind === 'ability' ? abilityRef(previewItem.ability) : summaryRef(previewItem.input))
+          }}
+          onPointerEnter={() => window.clearTimeout(hideTimer.current)}
+          onPointerLeave={(e) => {
+            if (!preview.hover || e.pointerType !== 'mouse') return
+            hideTimer.current = window.setTimeout(() => setPreview((p) => (p?.hover ? null : p)), HOVER_HIDE_DELAY)
+          }}
+        />
+      )}
     </div>
   )
 }

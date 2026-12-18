@@ -102,6 +102,7 @@ export function AttackDice({
   const evadeOk = roll.evade ? roll.evade.dice.filter((v) => v >= roll.evade!.target).sort((a, b) => b - a) : []
   const evadeFail = roll.evade ? roll.evade.dice.filter((v) => v < roll.evade!.target).sort((a, b) => b - a) : []
   const roa = roll.perModel
+  const spills = roll.template?.spill ?? []
   const ladderData = ladderFromRoll(roll)
   const ladder = (s: Step) => {
     const prev = steps[view - 1]
@@ -199,10 +200,10 @@ export function AttackDice({
     roll.damageDice > 0
       ? null
       : roll.hits === 0
-        ? t('명중한 주사위가 없어 공격이 여기서 끝나요.', 'No hits, so the attack ends here.')
+        ? t(`명중한 주사위가 없어 ${spills.length ? '대상은 피해가 없어요' : '공격이 여기서 끝나요'}.`, spills.length ? 'No hits on the target.' : 'No hits, so the attack ends here.')
         : roll.evade && roll.evade.dice.length > 0
-          ? t('모든 피해 주사위를 회피해서 공격이 여기서 끝나요.', 'Every damage die was evaded, so the attack ends here.')
-          : t('모든 방어 주사위로 막아서 공격이 여기서 끝나요.', 'Every die was saved, so the attack ends here.')
+          ? t(`모든 피해 주사위를 회피해서 ${spills.length ? '대상은 피해가 없어요' : '공격이 여기서 끝나요'}.`, spills.length ? 'Every damage die was evaded; the target takes no damage.' : 'Every damage die was evaded, so the attack ends here.')
+          : t(`모든 방어 주사위로 막아서 ${spills.length ? '대상은 피해가 없어요' : '공격이 여기서 끝나요'}.`, spills.length ? 'Every die was saved; the target takes no damage.' : 'Every die was saved, so the attack ends here.')
 
   /** 무기 프로필과 방어자 스탯. hl: 이번 단계에서 보는 값 (CSS로 해당 칸을 강조) */
   const statCards = (hl: string[], kw: string[] = [], focus = true) => {
@@ -270,10 +271,20 @@ export function AttackDice({
       <div className="sim-dice-title">
         <span className={`sim-side-dot sim-side-${attacker.side}`} />
         {name(attacker)} {weaponName} → {name(target)}
+        {roll.spill && <span className="sim-dice-spill-tag">{t('전이', 'Spillover')}</span>}
         <button type="button" className={`sim-why-btn${why ? ' on' : ''}`} onClick={toggleWhy} aria-pressed={why}>
           {t('설명', 'Why')}
         </button>
       </div>
+      {roll.spill && (
+        <p className="sim-dice-note keep">
+          {t(
+            `템플릿이 ${name(getUnit(game, roll.spill.of))} 옆의 ${name(target)} 모형 ${roll.spill.n}기도 덮었어요. 덮인 모형마다 주사위 1개로 따로 굴려요. 타수 수정치·상성·무기 키워드는 쓰지 않고, 방어·회피와 반응형 능력은 평소처럼이에요.${roll.spill.shield ? ` 수호 방패로 주사위 ${roll.spill.shield}개 적게.` : ''}`,
+            `The template also covered ${roll.spill.n} ${name(target)} model(s) next to ${name(getUnit(game, roll.spill.of))}. Roll one die per covered model, separately: no RoA modifier, Surge or weapon keywords; Armour, Evade and Reactions work as usual.${roll.spill.shield ? ` Guardian Shield: ${roll.spill.shield} fewer.` : ''}`,
+          )}{' '}
+          <RuleRefButton num="8.7.6">8.7.6</RuleRefButton>
+        </p>
+      )}
       {roll.kind === 'impact' && roll.impact && (
         <p className="sim-dice-note">
           {t(
@@ -335,7 +346,9 @@ export function AttackDice({
       {statCards([], [], false)}
 
       <div className="sim-dice-pool">
-        {roll.template?.kind === 'BT'
+        {roll.spill
+          ? t(`전이: 덮인 모형 ${roll.spill.n}기${roll.spill.shield ? ` − 수호 방패 ${roll.spill.shield}` : ''} = 주사위 ${roll.hitDice.length}개`, `Spillover: ${roll.spill.n} covered${roll.spill.shield ? ` − Guardian Shield ${roll.spill.shield}` : ''} = ${roll.hitDice.length} dice`)
+          : roll.template?.kind === 'BT'
           ? t(
               `폭발 템플릿에 덮인 대상 모형 ${roll.template.covered}기 + ${roll.hitDice.length - roll.template.covered} = 주사위 ${roll.hitDice.length}개 (다른 유닛 모형은 안 셈)`,
               `${roll.template.covered} target models under the Blast Template + ${roll.hitDice.length - roll.template.covered} = ${roll.hitDice.length} dice (other units' models don't count)`,
@@ -344,7 +357,7 @@ export function AttackDice({
               `공격 모형 ${roll.models}기 × ${roll.kind === 'impact' ? '충격' : '타수'} ${roa} = 주사위 ${roll.hitDice.length}개`,
               `${roll.models} attacking models × ${roll.kind === 'impact' ? 'Impact' : 'RoA'} ${roa} = ${roll.hitDice.length} dice`,
             )}
-        {roll.kind === 'ranged' && !roll.template && <> · {t('사거리 안에 있는 모형만 굴려요', 'only models in range roll')}</>}
+        {roll.kind === 'ranged' && !roll.template && !roll.spill && <> · {t('사거리 안에 있는 모형만 굴려요', 'only models in range roll')}</>}
         {roll.kind === 'melee' && <> · {t('전투열과 지원열 모형만 굴려요', 'only Fighting and Supporting Rank models roll')}</>}
       </div>
       </>
@@ -395,7 +408,7 @@ export function AttackDice({
               <RuleRefButton num="8.7.4">8.7.4</RuleRefButton>
             </p>
           )}
-          {roll.surge && (
+          {roll.surge && !roll.template && (
             <p className="sim-dice-note">
               {t(
                 `빨간 주사위는 함께 굴린 상성 주사위(${roll.surge.die})예요: ${roll.surge.value}`,
@@ -434,6 +447,15 @@ export function AttackDice({
                 : t('이 무기는 상성 주사위가 없어요', 'This weapon has no Surge die')}
             </em>
           </div>
+          {roll.surge && roll.template && (
+            <p className="sim-dice-note">
+              {t(
+                `${roll.template.kind === 'BT' ? '폭발' : '화염'} 템플릿은 상성 주사위를 굴리지 않아요. 덮인 대상 모형 수 ${roll.template.covered}기가 상성 결과예요${roll.surge.value > roll.template.covered ? ` (템플릿을 쓰지 않은 모형의 상성 주사위 ${roll.surge.value - roll.template.covered} 더해 ${roll.surge.value})` : ''}.`,
+                `Templates don't roll a Surge die: the ${roll.template.covered} target models covered are the Surge result${roll.surge.value > roll.template.covered ? ` (+${roll.surge.value - roll.template.covered} from the other models' Surge die = ${roll.surge.value})` : ''}.`,
+              )}{' '}
+              <RuleRefButton num="8.7.6">8.7.6</RuleRefButton>
+            </p>
+          )}
           {roll.surge && roll.weapon && (
             <p className="sim-dice-note">
               {roll.surge.applies
@@ -579,6 +601,14 @@ export function AttackDice({
       )}
 
       {last && view === stepIndex && endNote && <p className="sim-dice-end sim-reveal">{endNote}</p>}
+      {last && view === stepIndex && spills.length > 0 && (
+        <p className="sim-dice-end sim-reveal">
+          {t(
+            `이어서 전이: ${spills.map((sp) => `${name(getUnit(game, sp.uid))} ${sp.n}기`).join(', ')}를 따로 굴려요. 그 유닛도 반응형 능력을 쓸 수 있어요.`,
+            `Next, Spillover: ${spills.map((sp) => `${name(getUnit(game, sp.uid))} (${sp.n})`).join(', ')} rolled separately. Those units may use Reactions too.`,
+          )}
+        </p>
+      )}
       {show('hit') && statCards(stepHl.hit, stepKw.hit)}
       {show('surge') && statCards(stepHl.surge, stepKw.surge)}
       {show('defense') && statCards(stepHl.defense, stepKw.defense)}

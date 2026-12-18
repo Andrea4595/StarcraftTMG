@@ -417,6 +417,7 @@ function RosterPanelBody({
               sourceLabel={localize(factionCard.name)}
               onSelectAbility={onSelectAbility}
               localize={localize}
+              resourceLabel={race.resourceLabel.abbr}
             />
           </div>
         ) : (
@@ -457,6 +458,7 @@ function RosterPanelBody({
                 sourceLabel={localize(groupCard.name)}
                 onSelectAbility={onSelectAbility}
                 localize={localize}
+                resourceLabel={race.resourceLabel.abbr}
               />
             </div>
           ) : (
@@ -514,6 +516,7 @@ function RosterPanelBody({
                   sourceLabel={cardName}
                   onSelectAbility={onSelectAbility}
                   localize={localize}
+                  resourceLabel={race.resourceLabel.abbr}
                 />
               )}
             </div>

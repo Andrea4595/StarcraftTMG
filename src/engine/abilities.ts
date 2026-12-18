@@ -14,7 +14,7 @@ import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
-import { exposure } from './ai'
+import { exposure, prismCounter } from './ai'
 import { alive, baseDist, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { hitsLogged } from './attack'
@@ -344,13 +344,21 @@ export interface SummonPick {
   cardId?: string
   token?: { r: number; name: Rule }
   /** 이 유닛(들) 중 하나에서 within″ 안 (없으면 판 어디든) */
-  near?: { units: string[]; within: number }
-  /** 적 모형에서 이보다 멀리 (기본 1″) */
+  near?: { units: string[]; within: number; wholly?: boolean }
+  /** 적 모형에서 이보다 멀리 (기본 1″, 음수면 조건 없음) */
   awayFrom?: number
   /** 지면에만 (지붕 위 금지) */
   groundOnly?: boolean
   /** 이 유닛의 시야 안 (7.1) */
   los?: string
+  /** 템플릿: 모형·토큰과 겹쳐도 된다 (역병 등) */
+  template?: boolean
+  /** 고르는 점은 기준일 뿐 (염동력 밀치기의 방벽 가운데): 겹침은 check가 본다 */
+  free?: boolean
+  /** 그 밖의 자리 조건 (진입 경계·점막 종양 6″ 안 등). 맞지 않으면 이유 */
+  check?: (g: Game, p: { x: number; y: number }) => Rule | null
+  /** 안내문에 덧붙일 조건 설명 */
+  hint?: Rule
   apply: (g: Game, p: { x: number; y: number }) => Game
 }
 
@@ -370,14 +378,14 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   if (pk.near) {
     const ok = pk.near.units.some((uid) => {
       const u = g.units.find((x) => x.uid === uid)
-      return u?.onField && u.models.some((n) => baseDist(n, u.base, m, b) <= pk.near!.within + 1e-6)
+      return u?.onField && u.models.some((n) => baseDist(n, u.base, m, b) + (pk.near!.wholly ? 2 * Math.max(b.a, b.b) : 0) <= pk.near!.within + 1e-6)
     })
-    if (!ok) return { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
+    if (!ok) return pk.near.wholly ? { ko: `${pk.near.within}″ 안에 통째로 놓아야 해요.`, en: `Must be set wholly within ${pk.near.within}″.` } : { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
   }
   const { w, h } = g.config.board
   if (p.x - b.a < 0 || p.y - b.a < 0 || p.x + b.a > w || p.y + b.a > h) return { ko: '판 안에 놓아야 해요.', en: 'Must be on the table.' }
   // 토큰은 크기 0 지형이라 모형·다른 토큰과 겹치게 놓을 수 없다 (7.3.1)
-  if (pk.token) {
+  if (pk.token && !pk.template && !pk.free) {
     if (g.units.some((o) => o.onField && alive(o) && o.models.some((n) => baseDist(n, o.base, m, b) < -1e-3)))
       return { ko: '모형 베이스와 겹치게 놓을 수 없어요 (토큰은 지형, 7.3.1).', en: "Can't overlap a model's base (tokens are terrain, 7.3.1)." }
     if ((g.tokens ?? []).some((t) => Math.hypot(t.x - p.x, t.y - p.y) < b.a + TOKEN_R - 1e-3))
@@ -391,12 +399,14 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   if (away >= 0 && g.units.some((e) => e.side !== side && e.onField && alive(e) && e.models.some((n) => baseDist(n, e.base, m, b) <= away + 1e-6)))
     return { ko: `적 모형에서 ${away}″보다 멀리 놓아야 해요.`, en: `Must be more than ${away}″ from enemy models.` }
   if (pk.groundOnly && standOn(g, p)) return { ko: '지면에만 놓을 수 있어요.', en: 'Ground level only.' }
-  return null
+  return pk.check?.(g, p) ?? null
 }
 
 /** 고른 자리가 맞지 않으면 그 근처에서 놓을 수 있는 가장 가까운 자리 (범위 밖이면 범위 끝으로 당긴다). 없으면 null */
 export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): { x: number; y: number } | null {
-  const fits = (q: { x: number; y: number }) => !pickProblem(g, side, pk, q) && pk.apply(g, q) !== g
+  // 템플릿(역병)은 놓으면 주사위를 굴리니 미리 놓아 보지 않는다
+  const tryApply = (q: { x: number; y: number }) => pk.template || pk.free || pk.apply(g, q) !== g
+  const fits = (q: { x: number; y: number }) => !pickProblem(g, side, pk, q) && tryApply(q)
   if (!pickProblem(g, side, pk, p) && fits(p)) return p
   const card = pk.cardId ? cardById(pk.cardId) : undefined
   const b = card ? baseOf(card) : { a: pk.token!.r, b: pk.token!.r }
@@ -411,7 +421,7 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
       const ur = Math.max(u.base.a, u.base.b)
       for (const n of u.models) {
         const d = Math.hypot(p.x - n.x, p.y - n.y)
-        const reach = ur + r + pk.near.within - 0.02
+        const reach = ur + r + pk.near.within - (pk.near.wholly ? 2 * r : 0) - 0.02
         const q = d <= reach ? p : { x: n.x + ((p.x - n.x) * reach) / d, y: n.y + ((p.y - n.y) * reach) / d }
         const moved = Math.hypot(q.x - p.x, q.y - p.y)
         if (!best || moved < best.d) best = { d: moved, q }
@@ -432,7 +442,7 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
     }
   }
   tries.sort((a, z) => a.d - z.d)
-  for (const q of tries.slice(0, 40)) if (pk.apply(g, q) !== g) return { x: q.x, y: q.y }
+  for (const q of tries.slice(0, 40)) if (tryApply(q)) return { x: q.x, y: q.y }
   return null
 }
 
@@ -517,14 +527,15 @@ function stim(speed: number, prec: number, weapons: WeaponBoost['weapons'], self
     const engaged = isEngaged(g, u)
     const close = threatNear(g, u, 12 + speed)
     const hpLeft = u.models.length * u.card.stat.hp - u.damage
-    if (selfDamage && hpLeft <= selfDamage + 1) return []
+    // 비살상 피해로는 모형이 죽지 않으니 체력이 적어도 쓸 수 있다 (AI는 거의 안 쓴다)
+    const fragile = selfDamage > 0 && hpLeft <= selfDamage + 1
     return [
       {
         summary: {
           ko: `${selfDamage ? `비살상 피해(${selfDamage}), ` : ''}속도(${speed}) 강화, 정밀(${prec})`,
           en: `${selfDamage ? `NON-LETHAL DAMAGE (${selfDamage}), ` : ''}BUFF Speed (${speed}), PRECISION (${prec})`,
         },
-        weight: (close || engaged ? 2.5 : 0.3) - selfDamage * 0.3,
+        weight: fragile ? 0.02 : (close || engaged ? 2.5 : 0.3) - selfDamage * 0.3,
         apply: (g0) => {
           let x = selfDamage ? nonLethal(g0, u.uid, selfDamage) : g0
           x = addMod(x, u.uid, { stat: 'spd', x: speed, debuff: false, name: a.name })
@@ -569,14 +580,14 @@ const ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => addBoost(g0, f.uid, { name: a.name, weapons: 'all', keyword: { name: 'CRITICAL HIT', suffix: '(2)' }, once: true }),
         cost1: 1,
       } as never)
-      if (f.disengaged)
-        out.push({
-          target: f.uid,
-          summary: { ko: `${f.card.name.ko}: 이번 라운드 이탈 불이익 무시`, en: `${f.card.name.en}: ignore the Disengage penalty this Round` },
-          weight: 1.5,
-          apply: (g0: Game) => updateUnit(g0, f.uid, { disengaged: false }),
-          cost1: 1,
-        } as never)
+      // 이탈 불이익 무시: 이미 이탈했으면 불이익을 지우고, 아니면 이번 라운드 남은 동안 (나중에 이탈해도 불이익 없음)
+      out.push({
+        target: f.uid,
+        summary: { ko: `${f.card.name.ko}: 이번 라운드 이탈 불이익 무시`, en: `${f.card.name.en}: ignore the Disengage penalty this Round` },
+        weight: f.disengaged ? 1.5 : isEngaged(g, f) ? 0.3 : 0.02,
+        apply: (g0: Game) => addFlag(updateUnit(g0, f.uid, { disengaged: false }), f.uid, 'noDisengagePenalty'),
+        cost1: 1,
+      } as never)
       if (f.activated)
         out.push({
           target: f.uid,
@@ -636,11 +647,16 @@ const ACTIVES: Record<string, ActiveHandler> = {
       })),
   'Mode Transformation': (g, u) => {
     const siege = hasStatus(u, 'SIEGE MODE')
-    const far = !threatNear(g, u, 12)
+    // 공성 전차는 자리를 잡으면 게임 끝까지 공성 모드로 버티며 멀리서 견제한다 (사용자 2026-12-19).
+    // 붙들렸을 때(영거리 사격: 교전 중인 적은 못 노림)만 푼다. 자원 소모 압박으로 풀지 않게 아예 선택지에서 뺀다
+    if (siege && !isEngaged(g, u)) return []
+    // 공성 무기 사거리(+6) 안에 적이 있으면 바로 자리 잡는다
+    const siegeRange = Math.max(0, ...u.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && isSiegeWeapon(a) && typeof a.stat.rng === 'number').map((a) => a.stat.rng as number))
+    const inReach = siegeRange > 0 && threatNear(g, u, siegeRange + 6)
     return [
       {
         summary: siege ? { ko: '공성 모드 해제', en: 'Leave Siege Mode' } : { ko: '공성 모드 전환 (이동·질주·돌격 불가, 크기 3)', en: 'Enter Siege Mode (no Move/Run/Charge, Size 3)' },
-        weight: siege ? (isEngaged(g, u) ? 1 : 0.1) : far || threatNear(g, u, 18) ? 1.4 : 0.3,
+        weight: siege ? 1 : inReach ? 6 : 2.5,
         apply: (g0: Game) => updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'SIEGE MODE', !siege) }),
       },
     ]
@@ -840,6 +856,8 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       // 진가는 죽어 가는 아군을 빼내고 단단한 아르타니스가 그 자리를 맡을 때 (사용자 2026-12-19):
       // 그 아군이 맞을 기대 피해 가치(노출)만큼 쳐주고, 이미 다쳤으면 더. 안전한 아군과는 거의 바꾸지 않는다
       const risk = exposure(game, f, f.models)
+      // 상성 역전: 그 자리 적들에게 덜 맞고 더 때리는 만큼
+      const counter = Math.max(0, prismCounter(game, u, f, spot))
       out.push({
         id: `${u.uid}:Phase Prism:${f.uid}`,
         unit: u.uid,
@@ -847,7 +865,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
         cost: 0,
         target: f.uid,
         summary: { ko: `${f.card.name.ko} 자리에 배치(0), ${f.card.name.ko}는 예비 병력으로`, en: `PLACE (0) at ${f.card.name.en}; it returns to Reserves` },
-        weight: 0.1 + 1.2 * risk + (f.damage > 0 && risk > 0.3 ? 0.5 : 0),
+        weight: 0.1 + 1.2 * risk + 0.8 * counter + (f.damage > 0 && risk > 0.3 ? 0.5 : 0),
         ends: true,
         apply: (g0: Game) => {
           const g1 = returnToReserves(g0, f.uid)

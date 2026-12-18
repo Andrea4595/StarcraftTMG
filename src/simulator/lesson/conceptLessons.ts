@@ -190,6 +190,9 @@ export const TURNS_LESSON: Lesson = {
     const left = eligibleUnits(g, ME).length
     if (!myTurn(g)) {
       if (g.passed.includes(ME)) return { stage: twice ? 2 : 1, ko: '내가 먼저 패스했어요. 그래서 공세 단계는 테란이 먼저예요. 저그는 남은 게 없어 곧 패스해요.', en: 'You passed first, so Terran goes first in Assault.', do: WAIT, ref: '8.4.2' }
+      // 저글링이 이미 활성화를 마쳤으면 저그는 패스만 남는다. 해병이 바짝 붙어 왔으면 저글링은 더 다가가지 않고 위치 사수
+      if (zerglings(g).activated) return { stage: twice ? 2 : 0, ko: '저그는 움직일 유닛이 남지 않아 곧 패스해요.', en: 'Zerg has nothing left to move and will pass.', do: WAIT, ref: '8.2.1' }
+      if (!approach(g)) return { stage: twice ? 2 : 0, ko: '내가 유닛 하나를 움직였으니 이제 상대 차례예요. 해병이 이미 코앞이라 저글링은 그 자리를 지켜요 (위치 사수).', en: 'You moved one unit, so it is the opponent’s turn. The Marines are already close, so the Zerglings Hold.', do: WAIT, ref: '8.2' }
       return { stage: twice ? 2 : 0, ko: '내가 유닛 하나를 움직였으니 이제 상대 차례예요. 저글링이 다가와요.', en: 'You moved one unit, so it is the opponent’s turn. The Zerglings close in.', do: WAIT, ref: '8.2' }
     }
     if (twice) {

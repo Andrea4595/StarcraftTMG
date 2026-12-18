@@ -1409,6 +1409,18 @@
   cursor: default;
 }
 
+/* 폰: 전이 탭까지 7개가 한 줄에 들어가게 */
+@media (max-width: 420px) {
+  .sim-dice-tab {
+    min-width: 0;
+    padding: 5px 1px;
+    font-size: 12.5px;
+  }
+  .sim-dice-tab small {
+    font-size: 10.5px;
+  }
+}
+
 /* 이번 공격에 없던 단계: 자리만 지키고 점선 */
 .sim-dice-tab.is-skip {
   border-style: dashed;
@@ -1902,10 +1914,23 @@
   fill: #f9731647;
   stroke-width: 0.12;
 }
+.sim-dice-spill-tag {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1c1917;
+  background: #facc15;
+}
 .sim-template-hit.spill {
-  stroke: #8b95a7;
-  stroke-width: 0.12;
-  stroke-dasharray: 0.25 0.18;
+  /* 전이로 따로 맞는 모형: 대상(주황)과 구분되는 노란 점선. 판 위에서 잘 보이게 굵게 (사용자 2026-12-19: 회색 점선은 티가 안 남) */
+  stroke: #facc15;
+  stroke-width: 0.18;
+  stroke-dasharray: 0.3 0.16;
+}
+.sim-board.is-aiming .sim-template-hit.spill {
+  stroke-width: 0.2;
 }
 .sim-token circle,
 .sim-token-fireWall polygon {
@@ -4454,6 +4479,13 @@ button.sim-settings-item.sim-settings-link:hover {
   gap: 3px;
 }
 
+.sim-ladder-block.is-dense .sim-ladder-cells {
+  gap: 2px;
+}
+.sim-ladder-block.is-dense .sim-ladder-dmg {
+  font-size: 10px;
+  border-radius: 3px;
+}
 .sim-ladder-cell {
   aspect-ratio: 1;
   min-width: 0;
@@ -4523,5 +4555,43 @@ button.sim-settings-item.sim-settings-link:hover {
   }
   to {
     translate: 0 0;
+  }
+}
+
+/* 게임 시작 때 한 번 뜨는 임무·전장 카드 창: 넓으면 둘을 나란히, 좁으면 위아래로 */
+.modal-panel.sim-scenario-intro {
+  max-width: 920px;
+}
+.sim-scenario-intro-grid {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+@media (min-width: 760px) {
+  .sim-scenario-intro-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+/* 모달은 body에 붙어 .sim-app 밖이라 시작 버튼 색을 직접 준다. 아래 줄은 '확인' 하나만 (✕는 헤더에) */
+.sim-scenario-intro .btn.sim-intro-ok {
+  width: 100%;
+  justify-content: center;
+  background: #34d399;
+  border-color: #34d399;
+  color: #04130d;
+  font-weight: 800;
+  min-height: 44px;
+}
+.sim-scenario-intro .modal-footer-close {
+  display: none;
+}
+.modal-panel-with-footer.sim-scenario-intro > .modal-header .modal-close-btn {
+  display: inline-flex;
+}
+@media (min-width: 760px) {
+  .sim-scenario-intro-grid > .scenario-card + .scenario-card {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 }

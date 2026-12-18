@@ -637,6 +637,8 @@ export function aiFreeMove(game: Game, uid: string, dist: number): Model[] | nul
  */
 function snipeDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
   // 저격수: 원거리 무기가 모두 같은 상성 하나만 가진 유닛 (불멸자·추적자·불곰 등). 상성이 둘 이상이면 범용
+  // 공성 전차·부패주둥이처럼 자리 잡고 버티는 포대는 먹잇감을 기다리지 않고 먼저 깔아 둔다 (사용자 2026-12-19)
+  if (hasAbility(unit, 'Mode Transformation') || immobile(unit)) return opts
   const ranged = unit.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng !== 'E')
   const tags = new Set<string>(ranged.flatMap((w) => w.stat.surge))
   if (!ranged.length || tags.size !== 1 || ranged.some((w) => w.stat.surge.length !== 1) || !opts.length) return opts
@@ -662,6 +664,28 @@ function partnerDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
 }
 
 /**
+ * 위상 분광기 상성 역전 (사용자 2026-12-19: 발톱 저글링이 불멸자에 붙었을 때 아르타니스가 나타나면 덜 맞고 더 때린다).
+ * f 자리에 아르타니스(art)가 서면 곁(3″)의 적들에게 바뀌는 것: 우리가 주는 피해 가치 증가 + 받는 피해 가치 감소.
+ * 받는 쪽은 그 적의 근접 피해를 f와 아르타니스에게 각각 매겨 (각자 체력·인구 가치로) 비교한다
+ */
+export function prismCounter(game: Game, art: Unit, f: Unit, at: Model): number {
+  const placed: Unit = { ...art, models: [at], onField: true }
+  const near = enemiesOf(game, f.side).filter((e) => unitDist(f, e) <= 3 + 1e-6)
+  const best = (u: Unit, e: Unit) => {
+    let v = 0
+    for (const w of [...weaponsFor(u, 'Combat'), ...weaponsFor(u, 'Assault')]) v = Math.max(v, damageValue(e, w.stat.rng === 'E' ? expectedMeleeIfEngaged(u, e, w, game) : expectedDamage(game, u, e, w, 'ranged')))
+    return v
+  }
+  const taken = (e: Unit, u: Unit) => {
+    const m = weaponsFor(e, 'Combat')[0]
+    return m ? damageValue(u, expectedMeleeIfEngaged(e, u, m, game)) : 0
+  }
+  let gain = 0
+  for (const e of near) gain += best(placed, e) - best(f, e) + (taken(e, f) - taken(e, placed))
+  return gain
+}
+
+/**
  * 위상 분광기 (아르타니스, 사용자 2026-12-19): 죽어 가는 아군과 자리를 바꿔 나올 때 진가가 난다.
  * 아군이 전장에 있으면 그냥 전개는 미뤄 두고 (마지막 두 라운드 전까지), 바꿔 나오기(능력 선택지)를 기다린다
  */
@@ -678,8 +702,16 @@ function prismDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
   return [...opts.filter((o) => o.plan.kind !== 'deploy'), ...(best ? [{ ...best, weight: best.weight * 0.25 }] : [])]
 }
 
+/** 자리 잡고 버티는 포대(공성 전차·부패주둥이)는 처음에 안전한 자리에 제대로 깔아 둔다 (사용자 2026-12-19): 첫 두 라운드 전개를 먼저 */
+function emplaceDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  if (!(hasAbility(unit, 'Mode Transformation') || immobile(unit))) return opts
+  // 안전한 자리: 깔린 자리에서 맞을 기대 피해 가치만큼 뺀다 (멀리서 견제만 해도 충분하다)
+  const early = game.round <= 2 ? 2.5 : 1
+  return opts.map((o) => (o.plan.kind === 'deploy' ? { ...o, weight: Math.max(0.05, o.weight * early - 0.8 * exposure(game, unit, o.plan.models)) } : o))
+}
+
 function deployOptions(game: Game, unit: Unit): AiOption[] {
-  return prismDeploy(game, unit, snipeDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit)))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
+  return emplaceDeploy(game, unit, prismDeploy(game, unit, snipeDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit))))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
 }
 
 /**

@@ -115,7 +115,8 @@ export interface CardState {
 /** 반응형 능력이 공격에 준 변화. 같은 주사위 흐름으로 다시 계산한다 */
 export interface AttackMods {
   /** 회피 굴림 허용 / 회피 수치 고정 / 회피 굴림 보정(+면 쉬워짐) */
-  evade?: { allowed?: boolean; fixed?: number; mod?: number }
+  /** by: 회피를 준 반응 (출처 · 능력 이름, 주사위 화면 안내) */
+  evade?: { allowed?: boolean; fixed?: number; mod?: number; by?: Rule }
   /** 무기 피해 특성 상한 */
   damageCap?: number
   /** 강인함(X): 방어 굴림 실패 X개를 성공으로 */
@@ -244,6 +245,8 @@ export interface PendingHit {
   /** 기록 앞머리 ('파괴의 파동') */
   label: Rule
   side: Side | null
+  /** 처리한 뒤 이 유닛의 감염 상태를 없앤다 (감염체 폭발: 능력이 끝난 직후) */
+  uninfest?: true
 }
 
 export interface Token {
@@ -379,9 +382,18 @@ export interface AttackRoll {
   /** 템플릿 공격: 덮인 모형 수 */
   /** 공격이 아닌 명중 X(Y)·피해를 반응에 물을 때 (flow.ts hitsFlow): 효과 이름. 있으면 kind는 뜻이 없다 */
   hitsOf?: Rule
-  template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: { uid: string; n: number }[] }
+  template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: SpillGroup[] }
   /** 능력·상태가 바꾼 것 (주사위 화면 안내) */
   notes?: Rule[]
+  /** 템플릿 전이 묶음 (8.7.6): of = 주 대상 유닛, n = 덮인 모형 수, shield = 수호 방패로 줄인 주사위 */
+  spill?: { of: string; n: number; shield?: number }
+}
+
+/** 템플릿 전이 (8.7.6): 덮인 다른 유닛 하나 */
+export interface SpillGroup {
+  uid: string
+  /** 덮인 모형 수 */
+  n: number
 }
 
 export interface ChargeRoll {

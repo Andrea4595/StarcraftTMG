@@ -10,6 +10,7 @@ import { zergling } from '../data/zerg/units/zergling'
 import { queen } from '../data/zerg/units/queen'
 import { roach } from '../data/zerg/units/roach'
 import { infestedMissileTurret } from '../data/zerg/units/infestedMissileTurret'
+import { stukov } from '../data/zerg/units/stukov'
 import { marine } from '../data/terran/units/marine'
 import { marauder } from '../data/terran/units/marauder'
 import { evolutionChamber } from '../data/zerg/tactical/evolutionChamber'
@@ -187,6 +188,35 @@ describe('반응 시점: 인구수 감소·파괴', () => {
     const z = getUnit(g, 'A-Zealot')
     const gone = updateUnit(g, 'A-Zealot', { models: [], lastModels: z.models })
     expect(reactionOptions(gone, 'A', { kind: 'supplyReduced', unit: 'A-Zealot' }).map((o) => o.ability.id)).toContain('Bound by the Khala')
+  })
+})
+
+describe('반응 시점: 감염체 폭발', () => {
+  it('피해(2)로 파괴된 감염 유닛에 감염을 묻고(아직 감염 상태), 살아남은 유닛은 그 뒤 감염이 풀린다', async () => {
+    let g0 = setup(
+      [
+        { side: 'A', card: stukov, models: 1 },
+        { side: 'A', card: infestedMissileTurret, models: 1 },
+        { side: 'B', card: marine, models: 1 },
+        { side: 'B', card: marauder, models: 2 },
+        { side: 'B', card: stalker, models: 1 },
+      ],
+      {},
+    )
+    g0 = put(put(put(put(put(g0, 'A-Stukov', 15, 26), 'A-Infested Missile Turret', 24, 20), 'B-Marine', 15, 12), 'B-Marauder', 20, 10), 'B-Stalker', 10, 12)
+    for (const uid of ['B-Marine', 'B-Marauder']) g0 = updateUnit(g0, uid, { statuses: withStatus(getUnit(g0, uid), 'INFESTATION', true) })
+    g0 = updateUnit(g0, 'B-Marine', { damage: getUnit(g0, 'B-Marine').card.stat.hp - 1 })
+    const o = activeOptions(g0, 'A-Stukov').find((x) => x.ability.id === 'Bio-Kill Switch')!
+    expect(o).toBeDefined()
+    const { asked, h } = recorder(['Infestation'])
+    const g = await applyCommand(h, g0, abilityCmd('A', o))
+    expect(getUnit(g, 'B-Marine').models.length).toBe(0)
+    const at = asked.find((a) => a.trig === 'supplyReduced' && a.side === 'A')
+    expect(at!.ids).toContain('Infestation')
+    expect(getUnit(g, 'B-Stalker').statuses ?? []).toContain('INFESTATION')
+    const mar = getUnit(g, 'B-Marauder')
+    expect(mar.damage).toBe(2)
+    expect(mar.statuses ?? []).not.toContain('INFESTATION')
   })
 })
 

@@ -30,9 +30,9 @@ import {
 } from './abilities'
 import { addToken, lungeMove, modelPts, spotNear, tokenDist } from './zerg'
 import { longDist, segTokenDist } from './tokenShape'
-import { forceWallSpot, pushWallSpot } from './barrierAi'
+import { forceWallSpot, pushWallSpot, pushWallTo } from './barrierAi'
 import { boundR } from './shape'
-import type { Game, Unit } from './types'
+import type { Game, Token, Unit } from './types'
 
 const isMelee = (w: WeaponProfile) => w.stat.rng === 'E'
 
@@ -253,7 +253,13 @@ function forceField(n: number): ActiveHandler {
   return (g, u) => {
     // 적과 우리 사이, 적에 가까이 (8″ 안)
     const foe = [...enemies(g, u).filter((e) => !isFlying(e) && sizeOf(e) <= 2)].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0]
-    if (!foe || !within(u, foe, 16)) return []
+    // 사람은 8″ 안 빈자리를 직접 고른다 (가까운 적이 없어도 쓸 수 있다)
+    const put = (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'forceField', side: u.side, x: p.x, y: p.y, owner: u.uid })
+    const pick: SummonPick = { token: { r: TOKEN_R, name: { ko: '역장', en: 'Force Field' } }, near: { units: [u.uid], within: 8 }, awayFrom: -1, apply: put }
+    if (!foe || !within(u, foe, 16)) {
+      const p = spotNear(g, u.models[0], (q) => tokenDist(u, q) + TOKEN_R * 2 <= 8 + 1e-6, 8)
+      return p ? [{ summary: { ko: '8″ 안에 역장 토큰 (크기 2 이하는 못 지나감)', en: 'Force Field token within 8″' }, weight: 0.03, apply: (g0: Game) => put(g0, p), pick }] : []
+    }
     const a = u.models[0]
     const b = foe.models[0]
     const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
@@ -278,10 +284,11 @@ function forceField(n: number): ActiveHandler {
           for (let i = 0; i < n; i++) {
             const want = i ? { x: at.x - uy * 1.3, y: at.y + ux * 1.3 } : at
             const p = spotNear(g1, want, (q) => fits(q) && (!touch || tokenDist(foe, q) <= 2), 3) ?? (touch ? spotNear(g1, want, fits, 3) : null)
-            if (p) g1 = addToken(g1, { kind: 'forceField', side: u.side, x: p.x, y: p.y, owner: u.uid })
+            if (p) g1 = put(g1, p)
           }
           return g1
         },
+        pick,
       },
     ]
   }
@@ -338,13 +345,15 @@ function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: st
 
 export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Psionic Transfer': (g, u) => {
-    const spot = shadeSpot(g, u, 12)
+    const auto = shadeSpot(g, u, 12)
+    const spot = auto ?? spotNear(g, u.models[0], (p) => tokenDist(u, p) + TOKEN_R * 2 <= 12 + 1e-6, 6)
     if (!spot) return []
     return [
       {
         summary: { ko: '12″ 안에 그림자 토큰 (라운드 종료 시 그 자리로 이동)', en: 'Set a Shade token within 12″ (move there at End of Round)' },
-        weight: 0.8,
+        weight: auto ? 0.8 : 0.03,
         apply: (g0: Game) => addToken(g0, { kind: 'shade', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+        pick: { token: { r: TOKEN_R, name: { ko: '그림자', en: 'Shade' } }, near: { units: [u.uid], within: 12, wholly: true }, awayFrom: -1, apply: (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'shade', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
       },
     ]
   },
@@ -434,6 +443,11 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
         weight: 1,
         ends: true,
         apply: (g0: Game) => updateUnit(addToken(g0, { kind: 'shuttle', side: u.side, x: spot.x, y: spot.y, owner: u.uid }), u.uid, { gameUsed: [...(u.gameUsed ?? []), a.id] }),
+        pick: {
+          token: { r: 0.5, name: { ko: '표지', en: 'Indicator' } },
+          awayFrom: 10,
+          apply: (g0: Game, p: { x: number; y: number }) => updateUnit(addToken(g0, { kind: 'shuttle', side: u.side, x: p.x, y: p.y, owner: u.uid }), u.uid, { gameUsed: [...(u.gameUsed ?? []), a.id] }),
+        },
       },
     ]
   },
@@ -454,8 +468,8 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Guardian Shield': (g, u, a) => [
     { summary: { ko: '4″ 안 아군을 노리는 원거리 공격은 주사위 1개 적게', en: 'Ranged Attacks on friendly units within 4″ roll 1 fewer die' }, weight: threatNear(g, u, 18) ? 1 : 0.2, apply: (g0: Game) => addFlag(g0, u.uid, a.id) },
   ],
+  // 점멸: 교전 중이어도 쓸 수 있다 (카드에 '교전 중이 아니면' 조건이 없다). 놓는 자리만 적 교전 범위 밖
   Blink: (g, u) => {
-    if (isEngaged(g, u)) return []
     const out: ReturnType<ActiveHandler> = [{ summary: { ko: '배치(6)', en: 'PLACE (6)' }, weight: threatNear(g, u, 16) ? 0.9 : 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 6 } }]
     // 핏빛 파편 점멸: 적을 하나 고르면 그 적에게 타수 +1, 그 적 쪽으로 곧장
     if (hasAbility(u, 'Bloodshard Blink'))
@@ -490,13 +504,27 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Telekinetic Push': (g, u) => {
     // 벽을 지금보다 나은 길목으로 (아직 활성화하지 않은 상대의 돌격 길, 사이오닉 번개 거리)
     const walls = (g.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall && t.owner === u.uid)
+    if (!walls.length) return []
     const spot = pushWallSpot(g, u, 6)
-    if (!walls.length || !spot) return []
+    const swap = (g0: Game, toks: Token[]) => toks.reduce(addToken, { ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'forceField' && t.wall && t.owner === u.uid)) })
+    // 사람은 방벽 가운데를 옮길 자리를 고른다 (돌림은 그대로, 각 토큰이 6″ 안에 통째로)
+    const pick: SummonPick = {
+      token: { r: 0.4, name: { ko: '역장 방벽 가운데', en: 'Force Wall centre' } },
+      free: true,
+      awayFrom: -1,
+      check: (g0, p) => (pushWallTo(g0, u.uid, p, 6) ? null : { ko: '방벽이 6″ 안에 통째로, 모형·지형과 겹치지 않게 놓여야 해요.', en: 'Each Force Wall must stay wholly within 6″ and clear of models and terrain.' }),
+      hint: { ko: '방벽 가운데를 옮길 자리, 각 방벽이 6″ 안에 통째로', en: 'new centre for the walls, each wholly within 6″' },
+      apply: (g0, p) => {
+        const toks = pushWallTo(g0, u.uid, p, 6)
+        return toks ? swap(g0, toks) : g0
+      },
+    }
     return [
       {
-        summary: { ko: '역장 방벽을 6″ 안의 더 나은 길목으로', en: 'Move Force Walls up to 6″ to a better choke' },
-        weight: Math.min(1.5, spot.score * 0.3),
-        apply: (g0: Game) => spot.toks.reduce(addToken, { ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'forceField' && t.wall && t.owner === u.uid)) }),
+        summary: spot ? { ko: '역장 방벽을 6″ 안의 더 나은 길목으로', en: 'Move Force Walls up to 6″ to a better choke' } : { ko: '역장 방벽을 6″ 안에서 옮기기', en: 'Move Force Walls up to 6″' },
+        weight: spot ? Math.min(1.5, spot.score * 0.3) : 0.03,
+        apply: (g0: Game) => (spot ? swap(g0, spot.toks) : g0),
+        pick,
       },
     ]
   },
@@ -539,6 +567,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: `${e.card.name.ko} 옆에 공허의 감옥 (2″ 안 적 속도 -2)`, en: `Void Prison by ${e.card.name.en} (enemies within 2″: DEBUFF Speed (2))` },
         weight: e.activated ? 0.2 : 0.8,
         apply: (g0: Game) => addToken(g0, { kind: 'voidPrison', side: u.side, x: p!.x, y: p!.y, owner: u.uid }),
+        pick: { token: { r: TOKEN_R, name: { ko: '진영 표시 마커', en: 'Faction Indicator' } }, near: { units: [u.uid], within: 8 }, awayFrom: -1, apply: (g0: Game, q: { x: number; y: number }) => addToken(g0, { kind: 'voidPrison', side: u.side, x: q.x, y: q.y, owner: u.uid }) },
       })),
   'Shadow Strike': (g, u) => {
     const foes = engagedWith(g, u)

@@ -74,7 +74,7 @@ import {
   type UnitSetup,
 } from '.'
 import { extraImpactDice, lostSupply } from './protoss'
-import { afterWeaponUsed } from './abilities'
+import { afterWeaponUsed, pickProblem } from './abilities'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -520,6 +520,15 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(walls).toHaveLength(2)
     g = { ...g, phase: 'assault' }
     const push = opt(g, 'A-Tassadar', 'Telekinetic Push')
+    // 방벽이 있으면 늘 쓸 수 있다 (사람은 가운데를 고른다: 2″ 옮기면 되고, 10″ 옮기면 안 된다)
+    expect(push).toHaveLength(1)
+    const pk = push[0].pick!
+    const c0 = { x: (walls[0].x + walls[1].x) / 2, y: (walls[0].y + walls[1].y) / 2 }
+    const clear = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: c0.x + Math.cos((k * Math.PI) / 4) * 2, y: c0.y + Math.sin((k * Math.PI) / 4) * 2 })).find((p) => !pickProblem(g, 'A', pk, p))
+    expect(clear).toBeDefined()
+    const moved = pk.apply(g, clear!).tokens!.filter((t) => t.kind === 'forceField' && t.wall)
+    expect(Math.hypot(moved[0].x - walls[0].x, moved[0].y - walls[0].y)).toBeCloseTo(2, 5)
+    expect(pickProblem(g, 'A', pk, { x: c0.x, y: c0.y - 10 })).not.toBeNull()
     if (push.length) {
       const g2 = applyActive(g, push[0])
       const w2 = (g2.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall)

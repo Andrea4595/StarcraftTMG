@@ -64,6 +64,7 @@ import {
   speedOf,
   supplyLimit,
   weaponsFor,
+  weaponUsable,
   effectiveWeapon,
   aiReaction,
   activeOptions,
@@ -144,6 +145,7 @@ import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
+import { ScenarioIntroModal } from './ScenarioIntro'
 import { BattlefieldIcon, MissionIcon } from '../roster/components/scenarioIcons'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
@@ -306,6 +308,8 @@ export function SimulatorApp() {
   const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
   const [scenarioOpen, setScenarioOpen] = useState<ScenarioDetail | null>(null)
+  /** 새 판을 시작하면 한 번 임무·전장 카드를 크게 띄운다 */
+  const [scenarioIntro, setScenarioIntro] = useState(false)
   /** 사람이 비용을 낼 카드를 고르는 중: 능력(o) 또는 반응(react) */
   const [paying, setPaying] = useState<{ side: Side; cost: number; except?: string; what: string; go: (keys: string[]) => void; cancel?: () => void } | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
@@ -897,6 +901,7 @@ export function SimulatorApp() {
     setSetup(s)
     setRolloff(null)
     setNetView(null)
+    setScenarioIntro(true)
     setGame(g0)
   }
 
@@ -965,12 +970,12 @@ export function SimulatorApp() {
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
   useEffect(() => {
-    if (!spectate || !phase || phase === 'gameOver' || paused) return
+    if (!spectate || !phase || phase === 'gameOver' || paused || scenarioIntro) return
     const iv = window.setInterval(() => {
       document.querySelector<HTMLButtonElement>('.sim-dice-actions .sim-primary:not([disabled]), .sim-panel .sim-primary:not([disabled]), .sim-center .sim-primary:not([disabled])')?.click()
     }, aiSpeed === 'fast' ? 500 : aiSpeed === 'slow' ? 2600 : 1600)
     return () => window.clearInterval(iv)
-  }, [spectate, phase, aiSpeed, paused])
+  }, [spectate, phase, aiSpeed, paused, scenarioIntro])
 
   /** 지금 쓸 수 있는 회전 도구 (아래에서 매 렌더마다 채운다) */
   const rotateRef = useRef<{ deg: number; onRotate: (delta: number) => void } | null>(null)
@@ -1039,6 +1044,7 @@ export function SimulatorApp() {
     recorder.current = r
     setGame(g0)
     setRolloff(null)
+    setScenarioIntro(true)
     // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
     setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
   }
@@ -1120,6 +1126,7 @@ export function SimulatorApp() {
     setSetup((s) => ({ ...s, races: { A: 'terran', B: 'zerg' }, units: l.units, rosters: {}, ai: { A: false, B: true } }))
     setLesson(l)
     setLessonIntro(true)
+    setScenarioIntro(false)
     setPhaseNote(null)
     prevPhase.current = null
     lessonFought.current = false
@@ -1657,6 +1664,12 @@ export function SimulatorApp() {
   /** 판에 흰 테두리로 보일 대표 모형: 아직 안 놓았으면 누를(가리킨) 쪽 맨 앞 모형 */
   const shownLead = leadModel
 
+  /** 템플릿을 놓을 자리 고르기 (역병): 마우스 자리에 템플릿 모양 */
+  const pickTemplate = (() => {
+    if (!hoverAt || !sel || mode?.kind !== 'summon' || !mode.pick.template || pending) return undefined
+    const at = snapPick(g, sel.side, mode.pick, hoverAt)
+    return at ? [{ kind: 'BT' as const, x: at.x, y: at.y }] : undefined
+  })()
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
     // 소환·설치·표지: 놓일 자리에 그 베이스 크기로
@@ -1668,6 +1681,8 @@ export function SimulatorApp() {
       const at = snapPick(g, sel.side, mode.pick, hoverAt)
       const bad = at ? null : pickProblem(g, sel.side, mode.pick, hoverAt)
       const p = at ?? hoverAt
+      // 템플릿(역병): 놓일 자리는 템플릿 모양으로 보여 주고(pickTemplate), 고스트는 놓을 수 없을 때만
+      if (mode.pick.template && at) return null
       return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: facingOf(sel.side) }, ok: !!at, label: at ? localize(mode.pick.token?.name ?? card?.name ?? { ko: '', en: '' }) : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
     }
     // 재생성: 누르면 되돌릴 모형이 붙을 자리
@@ -2068,13 +2083,24 @@ export function SimulatorApp() {
       )}
     </>
   )
+  // 색이 정해진 판이면 전장 영향권에 나/상대를 붙인다 (청색 = A, 적색 = B)
+  const myColor = lockRef.current ? (lockRef.current.me === 'B' ? 'red' : 'blue') : setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined
   const cardBar = (
       <>
+        {scenarioIntro && !lesson && (
+          <ScenarioIntroModal
+            missionId={g.config.mission.id}
+            battlefieldId={g.config.deployment?.id.replace(/^deploy:/, '')}
+            scale={setup.scale}
+            myColor={myColor}
+            onClose={() => setScenarioIntro(false)}
+          />
+        )}
         {scenarioOpen && (
           <ScenarioDetailModal
             detail={scenarioOpen}
             scale={setup.scale}
-            myColor={lockRef.current ? (lockRef.current.me === 'B' ? 'red' : 'blue') : setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined}
+            myColor={myColor}
             onClose={() => setScenarioOpen(null)}
           />
         )}
@@ -2209,7 +2235,7 @@ export function SimulatorApp() {
           const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
           const b = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
           const units = near.units.map((uid) => g.units.find((x) => x.uid === uid)).filter((u): u is Unit => !!u?.onField)
-          return units.length ? { kind: 'near' as const, units, pad: near.within + 2 * Math.max(b.a, b.b), label: t(`${near.within}″ 안`, `within ${near.within}″`) } : null
+          return units.length ? { kind: 'near' as const, units, pad: near.within + (near.wholly ? 0 : 2 * Math.max(b.a, b.b)), label: t(`${near.within}″ 안`, `within ${near.within}″`) } : null
         })()
       : sel && mode?.kind === 'deploy'
       ? gateUnit
@@ -2280,7 +2306,13 @@ export function SimulatorApp() {
   })()
 
   /** 돌격 자리 조정 중이면 고친 자리를 판에 보여 준다 */
-  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : g
+  // 기준점만 고르는 능력(염동력 밀치기): 마우스 자리로 옮긴 방벽을 판에 미리 보여 준다
+  const freePreview = (() => {
+    if (!hoverAt || !sel || mode?.kind !== 'summon' || !mode.pick.free || pending) return null
+    const at = snapPick(g, sel.side, mode.pick, hoverAt)
+    return at ? mode.pick.apply(g, at) : null
+  })()
+  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : (freePreview ?? g)
   const fixUnit = chargeFix ? getUnit(fixGame, chargeFix.q.unit) : null
   const boardPreview: BoardPreview | null = fixUnit
     ? chargeFix?.bad
@@ -2330,8 +2362,13 @@ export function SimulatorApp() {
     // 사람이 자리를 고르는 능력 (토큰·소환)은 대상별로 나누지 않고 하나로
     const pickedOnce = new Set<string>()
     const abilityOpts = (lesson && !lesson.abilities ? [] : activeOptions(g, sel.uid, afterAct === sel.uid).filter((o) => !lesson?.abilities || lesson.abilities.includes(`${sel.card.id}:${o.ability.id}`)))
-      .filter((o) => !o.pick || isAi(sel.side) || (!pickedOnce.has(o.ability.id) && !!pickedOnce.add(o.ability.id)))
-      .map((o) => o.pick && !isAi(sel.side) ? { ...o, summary: { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o)
+      // 역병처럼 비용(BM 1~3)마다 효과가 다르면 비용별로 하나씩
+      .filter((o) => {
+        const key = `${o.ability.id}:${(o as { cost1?: number }).cost1 ?? ''}`
+        return !o.pick || isAi(sel.side) || (!pickedOnce.has(key) && !!pickedOnce.add(key))
+      })
+      // 자리를 고르는 능력은 대상이 없다 (대상별로 묶지 않는다). 역병처럼 비용마다 다르면 그 차이를 적는다
+      .map((o) => (o.pick && !isAi(sel.side) ? { ...o, target: undefined, summary: o.pick.hint ? { ko: `판에서 자리 고르기 · ${o.pick.hint.ko}`, en: `Pick the spot · ${o.pick.hint.en}` } : { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o))
     const abilityChoice = (o: ActiveOption) => (
       <Choice
         key={o.id}
@@ -2622,6 +2659,7 @@ export function SimulatorApp() {
     }
     if (g.phase === 'combat') {
       const canPile = pileDone !== sel.uid && sel.models.some((m) => pileInMovable(g, sel, m))
+      const meleeAll = sel.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.phase === 'Combat')
       return withAbilities([
         btn(
           pileDone === sel.uid ? t('대열 정비 끝', 'Piled in') : t('대열 정비 (선택)', 'Pile in (optional)'),
@@ -2629,10 +2667,20 @@ export function SimulatorApp() {
           !canPile,
           pileDone === sel.uid ? undefined : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
         ),
-        ...weaponsFor(sel, 'Combat').map((w) =>
-          btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w }, burrowed, burrowed ? t('잠복 중에는 근접 공격을 못 해요. 대열 정비를 하면 잠복이 풀려요.', 'BURROWED units cannot fight. Pile in to unburrow first.') : undefined),
-        ),
+        // 공성 모드처럼 지금 못 쓰는 근접 무기도 보여 주되 막아 두고 이유를 적는다. 쓸 무기가 없으면 '공격하지 않기'로 넘어간다
+        ...meleeAll.map((w) => {
+          const off = !weaponUsable(sel, w)
+          const why = off
+            ? siege
+              ? t('공성 모드라 근접 공격을 못 해요.', 'Cannot fight in Siege Mode.')
+              : t('공성 모드일 때만 쓰는 무기예요.', 'Usable only in Siege Mode.')
+            : burrowed
+              ? t('잠복 중에는 근접 공격을 못 해요. 대열 정비를 하면 잠복이 풀려요.', 'BURROWED units cannot fight. Pile in to unburrow first.')
+              : undefined
+          return btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w }, off || burrowed, why)
+        }),
         ...(burrowed && weaponsFor(sel, 'Combat').length ? [btn(t('공격하지 않기', 'Do not attack'), 'hold')] : []),
+        ...(!weaponsFor(sel, 'Combat').length ? [btn(t('위치 사수', 'Hold'), 'hold')] : []),
       ])
     }
     return null
@@ -2649,10 +2697,18 @@ export function SimulatorApp() {
     switch (mode.kind) {
       case 'summon': {
         const name = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
-        const near = mode.pick.near ? t(` ${mode.pick.near.within}″ 안,`, ` within ${mode.pick.near.within}″,`) : ''
+        const pk = mode.pick
+        const away = pk.awayFrom ?? 1
+        const parts = [
+          pk.near ? t(`${pk.near.within}″ 안${pk.near.wholly ? '에 통째로' : ''}`, `${pk.near.wholly ? 'wholly ' : ''}within ${pk.near.within}″`) : '',
+          pk.hint ? localize(pk.hint) : '',
+          pk.los && !pk.hint ? t('시야 안', 'in Line of Sight') : '',
+          away >= 0 ? t(`적 모형에서 ${away}″보다 멀리`, `more than ${away}″ from enemy models`) : '',
+          pk.groundOnly ? t('지면에만', 'ground level only') : '',
+        ].filter(Boolean)
         return {
-          ko: `${josa(name, '을/를')} 놓을 자리를 눌러 고르세요:${near} 적 모형에서 ${mode.pick.awayFrom ?? 1}″보다 멀리${mode.pick.groundOnly ? ', 지면에만' : ''}.`,
-          en: `Tap where to set the ${name}:${near} more than ${mode.pick.awayFrom ?? 1}″ from enemy models${mode.pick.groundOnly ? ', ground level only' : ''}.`,
+          ko: `${josa(name, '을/를')} 놓을 자리를 눌러 고르세요${parts.length ? `: ${parts.join(', ')}` : ''}.`,
+          en: `Tap where to set the ${name}${parts.length ? `: ${parts.join(', ')}` : ''}.`,
           ref: '11',
         }
       }
@@ -2753,6 +2809,7 @@ export function SimulatorApp() {
       <div className="sim-app" style={themeVars}>
         <Header lang={lang} setLang={setLang} center={phaseBar} />
         {netChat}
+        {cardBar}
         <div className="sim-center">
           {lessonCoach}
           {lessonCard}
@@ -3671,7 +3728,7 @@ export function SimulatorApp() {
             hover={hoverGhost}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
-            templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
+            templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : (aimPreview?.template?.shapes ?? pickTemplate)}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}

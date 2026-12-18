@@ -253,6 +253,7 @@ function TacticalPickerRow({
         sourceLabel={cardName}
         onSelectAbility={onSelectAbility}
         localize={localize}
+        resourceLabel={resourceAbbr}
       />
     </div>
   )

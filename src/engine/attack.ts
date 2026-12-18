@@ -29,7 +29,7 @@ import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
 import { modelSees, seeingModels } from './terrain'
 import { sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Side, Unit } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Rng, Side, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
 function recorder(rng: Rng, stream: number[] = []): { rng: Rng; stream: number[] } {
@@ -230,7 +230,9 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
       ? { ko: '교전 중인 대상', en: 'Target Engaged' }
       : passive
         ? { ko: head2(passive.ko), en: head2(passive.en) }
-        : { ko: '반응형 능력', en: 'Reaction' }
+        : mods.evade?.by
+          ? { ko: `${mods.evade.by.ko} (반응)`, en: `${mods.evade.by.en} (Reaction)` }
+          : { ko: '반응형 능력', en: 'Reaction' }
     evadeReason = engagedRanged
       ? {
           ko: `왜 회피할 수 있나요? 대상이 교전 중인 상태에서 원거리 공격으로 피해를 입으려 하면 회피 굴림을 해요 (8.7.4 4단계). 남은 피해 주사위마다 굴려 ${t >= 7 ? ev : `${t}+`} 이상이면 그 피해를 피해요.`,
@@ -238,7 +240,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
         }
       : passive
         ? { ko: `${passive.ko} 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `${passive.en} Roll each damage die; ${t}+ avoids it.` }
-        : { ko: `반응형 능력으로 회피 굴림을 해요. 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `A Reaction lets it make an Evade Roll. Roll each damage die; ${t}+ avoids it.` }
+        : { ko: `${mods.evade?.by ? `${mods.evade.by.ko}(반응)` : '반응형 능력'}으로 회피 굴림을 해요. 남은 피해 주사위마다 굴려 ${t}+ 이상이면 그 피해를 피해요.`, en: `A Reaction lets it make an Evade Roll. Roll each damage die; ${t}+ avoids it.` }
   } else if (head.kind === 'ranged') {
     evadeReason = { ko: '대상이 교전 중이 아니고 회피를 주는 능력도 없어 회피 굴림을 하지 않아요.', en: 'Not Engaged and no ability grants Evade, so no Evade Roll.' }
   } else {
@@ -281,6 +283,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
 export function rerollWith(game: Game, roll: AttackRoll, mods: AttackMods, target = roll.target): AttackRoll {
   const fresh = engineRng
   const replay = recorder(fresh, target === roll.target ? roll.stream : [])
+  if (roll.spill) return rollSpillAttack(game, { ...roll, target: roll.spill.of }, roll.target, roll.spill.n, replay.rng, mods, replay.stream)
   if (roll.kind === 'impact' && roll.impact) return rollImpact(game, roll.attacker, target, roll.impact, replay.rng, mods, replay.stream)
   return rollAttack(game, roll.attacker, target, roll.baseWeapon ?? roll.weapon!, roll.kind as 'ranged' | 'melee', replay.rng, mods, replay.stream)
 }
@@ -422,6 +425,56 @@ export function rollAttack(
   return { ...out, stream: rec.stream }
 }
 
+/**
+ * 전이 (8.7.6 4·5단계): 덮인 다른 유닛 하나를 따로 굴리는 공격 묶음. 덮인 모형마다 주사위 1개, 무기 명중.
+ * 타수 수정치·상성 없음, 무기 키워드도 쓰지 않는다 (FAQ templates-4). 수호 방패는 따로 1개 적게 (FAQ templates-3).
+ * 그 밖에는 평소 공격처럼: 방어·회피 굴림, 반응형 능력(방어 굴림 앞·피해를 받을 때)을 쓸 수 있다.
+ */
+export function rollSpillAttack(
+  game: Game,
+  parent: Pick<AttackRoll, 'attacker' | 'kind' | 'target' | 'baseWeapon' | 'weapon'>,
+  uid: string,
+  n: number,
+  baseRng: Rng = engineRng,
+  mods: AttackMods = {},
+  recorded?: number[],
+): AttackRoll {
+  const rec = recorded ? { rng: baseRng, stream: recorded } : recorder(baseRng)
+  const rng = rec.rng
+  const u = getUnit(game, uid)
+  const src = parent.weapon!
+  const weapon: WeaponProfile = { ...src, stat: { ...src.stat, keyword: [] } }
+  const shield = parent.kind === 'ranged' && guardianShield(game, u) ? 1 : 0
+  const dice = Math.max(0, Math.min(n, u.models.length) - shield)
+  const hitTarget = parseTarget(weapon.stat.hit) ?? 4
+  const hitDice = Array.from({ length: dice }, () => d6(rng))
+  const hits = hitDice.filter((v) => v >= hitTarget).length
+  const out = finish(
+    game,
+    {
+      kind: parent.kind,
+      attacker: parent.attacker,
+      target: uid,
+      weapon,
+      models: dice,
+      perModel: 1,
+      hitTarget,
+      hitDice,
+      surge: null,
+      hits,
+      surged: 0,
+      damagePer: weapon.stat.dmg,
+      pierce: false,
+      baseWeapon: parent.baseWeapon,
+      spill: { of: parent.target, n, shield: shield || undefined },
+    },
+    u,
+    rng,
+    mods,
+  )
+  return { ...out, stream: rec.stream }
+}
+
 /** 카드 능력 문장에서 충격(X) Y를 읽는다 (예: 저글링·바퀴의 파괴적인 돌진) */
 export function impactOf(unit: Unit): ImpactAbility | null {
   for (const a of unit.card.abilities) {
@@ -553,26 +606,23 @@ function spillover(game: Game, roll: AttackRoll, rng: Rng): { game: Game; lines:
   let g = game
   const lines: { ko: string; en: string }[] = []
   if (!roll.template || !roll.weapon) return { game, lines }
-  const hitT = parseTarget(roll.weapon.stat.hit) ?? 4
   for (const sp of roll.template.spill) {
     const u = g.units.find((x) => x.uid === sp.uid)
     if (!u || !u.onField || !alive(u)) continue
-    // 수호 방패는 전이 묶음에도 따로 적용 (FAQ templates-3)
-    const n = Math.max(0, Math.min(sp.n, u.models.length) - (roll.kind === 'ranged' && guardianShield(g, u) ? 1 : 0))
-    const hits = Array.from({ length: n }, () => d6(rng)).filter((v) => v >= hitT).length
-    const arm = parseTarget(u.card.stat.arm) ?? 7
-    const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(u, 'arm') - armourBonus(g, u).x))
-    const dmgDice = Array.from({ length: hits }, () => d6(rng)).filter((v) => v < armT).length
-    // 무기 키워드(관통 등)는 전이 묶음에 적용하지 않는다 (FAQ templates-4)
-    const per = roll.weapon.stat.dmg
-    const r = applyDirectDamage(g, u.uid, dmgDice * per)
-    g = r.game
-    lines.push({
-      ko: `전이 → ${u.card.name.ko}: 주사위 ${n}, 명중 ${hits}, 피해 ${dmgDice * per}, ${r.removed}기 제거`,
-      en: `Spillover → ${u.card.name.en}: ${n} dice, ${hits} hits, ${dmgDice * per} damage, ${r.removed} removed`,
-    })
+    const r = rollSpillAttack(g, roll, sp.uid, sp.n, rng)
+    g = applyAttack(g, r)
+    lines.push(spillLine(g, r))
   }
   return { game: g, lines }
+}
+
+/** 전이 묶음 결과 한 줄 (전체 기록) */
+export function spillLine(game: Game, r: AttackRoll): { ko: string; en: string } {
+  const u = getUnit(game, r.target)
+  return {
+    ko: `전이 → ${u.card.name.ko}: 주사위 ${r.hitDice.length}, 명중 ${r.hits}, 피해 ${r.totalDamage}, ${r.removed}기 제거`,
+    en: `Spillover → ${u.card.name.en}: ${r.hitDice.length} dice, ${r.hits} hits, ${r.totalDamage} damage, ${r.removed} removed`,
+  }
 }
 
 /** 명중 X(Y) (11장): X개를 바로 방어 주사위 풀로. 피해는 Y. 상성 없음 */
@@ -622,8 +672,8 @@ export function hitsLogged(game: Game, uid: string, x: number, dmg: number, evad
 }
 
 /** 능력·토큰의 공격 아닌 피해 (방어 굴림 없음). deferHits면 쌓아 두고 피해 배분 전 반응을 묻는다 */
-export function damageLogged(game: Game, uid: string, amount: number, label: Rule, side: Side | null): Game {
-  if (game.deferHits) return { ...game, pendingHits: [...(game.pendingHits ?? []), { uid, dmg: amount, src: currentDamageSource(), phase: game.phase, label, side }] }
+export function damageLogged(game: Game, uid: string, amount: number, label: Rule, side: Side | null, extra?: Pick<PendingHit, 'uninfest'>): Game {
+  if (game.deferHits) return { ...game, pendingHits: [...(game.pendingHits ?? []), { uid, dmg: amount, src: currentDamageSource(), phase: game.phase, label, side, ...extra }] }
   const t = getUnit(game, uid)
   if (!t.onField || !alive(t)) return game
   const r = applyDirectDamage(game, uid, amount)

@@ -267,7 +267,7 @@ describe('FAQ: 키워드·수정치', () => {
 })
 
 describe('FAQ: 템플릿', () => {
-  const spillRoll = (_g: Game, w: WeaponProfile): AttackRoll => ({ kind: 'ranged', attacker: 'A-Marine', target: 'B-Zergling', weapon: w, template: { kind: 'BT', covered: 1, shapes: [], spill: [{ uid: 'A-Zealot', n: 3 }] } }) as never
+  const spillRoll = (_g: Game, w: WeaponProfile, attacker = 'A-Sentry'): AttackRoll => ({ kind: 'ranged', attacker, target: 'B-Zergling', weapon: w, template: { kind: 'BT', covered: 1, shapes: [], spill: [{ uid: 'A-Zealot', n: 3 }] } }) as never
 
   it('templates-4: 관통 같은 무기 키워드는 전이 묶음에 적용하지 않는다', () => {
     let g = setup([{ side: 'B', card: marine, models: 9 }])
@@ -276,7 +276,7 @@ describe('FAQ: 템플릿', () => {
     // 명중 3개는 늘 성공, 방어 3개는 늘 실패
     let i = 0
     const rng = () => (i++ < 3 ? 0.99 : 0.01)
-    const roll = { ...spillRoll(g, w), template: { kind: 'BT', covered: 1, shapes: [], spill: [{ uid: 'B-Marine', n: 3 }] } } as never
+    const roll = { ...spillRoll(g, w, 'B-Marine'), template: { kind: 'BT', covered: 1, shapes: [], spill: [{ uid: 'B-Marine', n: 3 }] } } as never
     const r = resolveSpillover(g, roll, rng)
     // 피해 3 = 주사위 3 × 기본 피해 1 (관통이면 15)
     expect(r.lines[0].ko).toMatch(/피해 3,/)

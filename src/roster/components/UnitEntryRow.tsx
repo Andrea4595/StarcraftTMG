@@ -185,6 +185,8 @@ export function UnitEntryRow({
           costFor={costFor}
           forFor={forFor}
           upgradeToggleFor={upgradeToggleFor}
+          onToggleUpgrade={(u) => store.toggleUnitUpgrade(roster.id, u.entryId, u.upgradeIndex, u.exclusiveWith)}
+          resourceLabel={race.resourceLabel.abbr}
         />
       ) : (
         /* 플레이 모드: 칩 대신 유닛 상세 모달처럼 지금 적용된 능력·무기를 페이즈별로 모두 펼쳐 보여준다 */

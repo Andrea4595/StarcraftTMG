@@ -1091,13 +1091,7 @@ export function Board({
               u.models
                 .filter((m) => templates.some((tp) => covers(tp, u, m) && affected(game, tp, u, m)))
                 .map((m) => (
-                  <circle
-                    key={`tc${u.uid}-${m.id}`}
-                    className={`sim-template-hit${u.uid === attackLine?.to ? '' : ' spill'}`}
-                    cx={m.x}
-                    cy={m.y}
-                    r={Math.max(u.base.a, u.base.b) + 0.15}
-                  />
+                  <BaseShape key={`tc${u.uid}-${m.id}`} className={`sim-template-hit${u.uid === attackLine?.to ? '' : ' spill'}`} m={m} base={u.base} pad={0.15} />
                 )),
             )
         : null}

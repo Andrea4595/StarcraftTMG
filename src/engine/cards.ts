@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { josa } from '../korean'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
 import { alive, baseDist, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
+import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import type { Game, Side, Unit } from './types'
@@ -100,16 +100,19 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
   }
 }
 
-/** 은신 탐지 표지 (6″) */
+/** 은신 탐지 표지 (6″): 전장 아무 곳에. 사람은 자리를 직접 고른다 */
 function scanner(): ActiveHandler {
   return (g, u) => {
+    const put = (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'scan', side: u.side, x: p.x, y: p.y })
+    const pick = { token: { r: TOKEN_R, name: { ko: '진영 표시 마커', en: 'Faction Indicator' } }, awayFrom: -1, apply: put }
     const hidden = g.units.filter((e) => e.side !== u.side && e.onField && alive(e) && hasStatus(e, 'HIDDEN'))
-    if (!hidden.length) return []
     const e = hidden.sort((p, q) => q.models.length - p.models.length)[0]
-    // 표지는 모형 베이스와 겹치지 않게, 그 유닛 옆 빈자리에 (6″ 안)
-    const p = spotNear(g, e.models[0], (q) => tokenDist(e, q) <= 6 + 1e-6, 6)
+    // 표지는 모형 베이스와 겹치지 않게, 그 유닛 옆 빈자리에 (6″ 안). 은신한 적이 없으면 판 가운데 (AI는 거의 안 쓴다)
+    const mid = { x: g.config.board.w / 2, y: g.config.board.h / 2 }
+    const p = e ? spotNear(g, e.models[0], (q) => tokenDist(e, q) <= 6 + 1e-6, 6) : spotNear(g, mid, () => true, 6)
     if (!p) return []
-    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 옆에 표지: 6″ 안의 적은 은신을 잃음`, en: `Indicator by ${e.card.name.en}: enemies within 6″ lose HIDDEN` }, weight: 1.2, apply: (g0: Game) => addToken(g0, { kind: 'scan', side: u.side, x: p.x, y: p.y }) }]
+    if (!e) return [{ summary: { ko: '전장 아무 곳에 표지: 6″ 안의 적은 은신을 잃음', en: 'Indicator anywhere: enemies within 6″ lose HIDDEN' }, weight: 0.03, apply: (g0: Game) => put(g0, p), pick }]
+    return [{ target: e.uid, summary: { ko: `${e.card.name.ko} 옆에 표지: 6″ 안의 적은 은신을 잃음`, en: `Indicator by ${e.card.name.en}: enemies within 6″ lose HIDDEN` }, weight: 1.2, apply: (g0: Game) => put(g0, p), pick }]
   }
 }
 /** 탐지 표지 6″ 안이면 은신을 잃는다 */
@@ -163,17 +166,45 @@ const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
   }
   return null
 }
+/** 점막 종양 자리 조건: 아군 진입 경계나 아군 점막 종양에서 6″ 안 (시야 필요 없음) */
+export function creepSpreadProblem(g: Game, side: Side, p: { x: number; y: number }) {
+  const ok =
+    entryEdges(g, side).some((s) => {
+      const q = nearestOnSeg(p, s)
+      return Math.hypot(q.x - p.x, q.y - p.y) - TOKEN_R <= 6 + 1e-6
+    }) || (g.tokens ?? []).some((t) => t.kind === 'creepTumor' && t.side === side && Math.hypot(t.x - p.x, t.y - p.y) - 2 * TOKEN_R <= 6 + 1e-6)
+  return ok ? null : { ko: '아군 진입 경계나 점막 종양에서 6″ 안이어야 해요.', en: 'Must be within 6″ of your Entry Edge or a friendly Creep Tumor.' }
+}
 const creepSpread: ActiveHandler = (g, u) => {
   const p = creepSpot(g, u)
-  return p ? [{ summary: { ko: '진입 경계나 점막 종양 6″ 안에 점막 종양 토큰', en: 'Creep Tumor within 6″ of your Entry Edge or a Creep Tumor' }, weight: 0.5, apply: (g0: Game) => addToken(g0, { kind: 'creepTumor', side: u.side, x: p.x, y: p.y }) }] : []
+  const put = (g0: Game, q: { x: number; y: number }) => addToken(g0, { kind: 'creepTumor', side: u.side, x: q.x, y: q.y })
+  return p
+    ? [
+        {
+          summary: { ko: '진입 경계나 점막 종양 6″ 안에 점막 종양 토큰', en: 'Creep Tumor within 6″ of your Entry Edge or a Creep Tumor' },
+          weight: 0.5,
+          apply: (g0: Game) => put(g0, p),
+          pick: {
+            token: { r: TOKEN_R, name: { ko: '점막 종양', en: 'Creep Tumor' } },
+            awayFrom: -1,
+            check: (g0: Game, q: { x: number; y: number }) => creepSpreadProblem(g0, u.side, q),
+            hint: { ko: '아군 진입 경계나 점막 종양에서 6″ 안', en: 'within 6″ of your Entry Edge or a Creep Tumor' },
+            apply: put,
+          },
+        },
+      ]
+    : []
 }
 
 const lowHp = (u: Unit) => u.damage > 0
 
+/** 'X 유닛' (카드 문구의 Roach Unit 등): 이름이 X이거나 '변종 (X)'. 애바퀴(Roachling)처럼 이름만 비슷한 것은 아니다 (사용자 2026-12-19) */
+export const isKind = (u: Unit, kind: string) => u.card.id === kind || u.card.id.endsWith(`(${kind})`)
+
 export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   // 고치 (궤멸충 변태): 게임에 한 번, 활성 바퀴 유닛이 변형 (궤멸충) 1 (11장 MORPH): 잔여 보급품이 있어야 하고, 궤멸충 1기를 바퀴 모형과 베이스 접촉으로 놓은 뒤 바퀴 1기를 없앤다
   'Ravager Morph': (g, u) => {
-    if (u.card.id !== 'Roach' || !u.onField || !alive(u)) return []
+    if (!isKind(u, 'Roach') || !u.onField || !alive(u)) return []
     if (availableSupply(g, u.side) < 1) return []
     const near = u.models[u.models.length - 1]
     return [
@@ -212,7 +243,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     return [{ summary: { ko: `${ally.card.name.ko} 12″ 안에 사보타주 드론 (라운드 종료 시 제거)`, en: `Sabotage Drone within 12″ of ${ally.card.name.en}` }, weight: threatened ? 0.7 : 0.05, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', ally.models[0], true), pick: { cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
   },
   'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
-  'Tactical Retreat': (g, u) => (isEngaged(g, u) ? [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(g0, u.uid, 'noDisengagePenalty') }] : []),
+  'Tactical Retreat': (g, u) => [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: u.disengaged || isEngaged(g, u) ? 0.9 : 0.02, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }],
   'Mark for Death': (g, u) => {
     // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 인구수가 가장 큰 적을 우선
     const foes = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))
@@ -351,7 +382,7 @@ function readyCards(g: Game, side: Side, n: number, except: string): Game {
 const FLANK: Record<string, (u: Unit) => boolean> = {
   'Armed and Ready': bio,
   'Warp In': ground,
-  'Timing Push': (u) => /Zergling/.test(u.card.id),
+  'Timing Push': (u) => isKind(u, 'Zergling'),
 }
 /** 이 쪽이 옆 경계로 전개할 수 있는지 (콤샛 스테이션에 막히지 않았는지) */
 const sideFlank = (g: Game, side: Side) => (g.cards?.[side] ?? []).some((c) => c.ready && c.card.cardAbilities.some((a) => FLANK[a.id]))

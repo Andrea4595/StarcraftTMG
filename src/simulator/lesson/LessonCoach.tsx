@@ -2,8 +2,9 @@
  * 단계별 튜토리얼 화면 조각: 장 고르기 창, '지금 할 일' 코치 상자, 장 끝 화면.
  * 게임 화면(SimulatorApp)은 이것들을 끼워 넣기만 한다.
  */
-import { Fragment, type ReactNode } from 'react'
-import { GraduationCap, Play, Swords, X } from 'lucide-react'
+import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
+import { BookOpen, GraduationCap, Play, Swords, X } from 'lucide-react'
+import { RulebookModal } from '../../components/RulebookModal'
 import { Modal, useModalLayer } from '../../components/Modal'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { useLang, useT } from '../../LangContext'
@@ -26,9 +27,10 @@ function LessonRef({ refNum }: { refNum: string }) {
 /** 튜토리얼 버튼을 누르면: 장 목록 + 연습 로스터로 AI와 한 판 */
 export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: Lesson) => void; onPractice: () => void; onClose: () => void }) {
   const t = useT()
+  const [book, setBook] = useState(false)
   return (
     <Modal title={t('튜토리얼', 'Tutorial')} onClose={onClose} className="sim-lesson-modal">
-      <p className="sim-lesson-lead">{t('스타크래프트 미니어처 게임이 처음이라면 1장부터 따라 해 보세요. 장마다 짧게 끝나요.', 'New to the game? Start with chapter 1. Each chapter is short.')}</p>
+      <p className="sim-lesson-lead">{t('스타크래프트 미니어처 게임이 처음이라면 1장부터 따라 해 보세요. 네 장으로 게임의 감을 잡고, 나머지 규칙은 룰북을 보며 익힌 뒤 AI와 한 판 해 보세요.', 'New to the game? Start with chapter 1. Four short chapters give you the feel; learn the rest from the rulebook, then play the AI.')}</p>
       <div className="sim-lesson-list">
         {LESSONS.map((l, i) => (
           <Fragment key={l.id}>
@@ -42,6 +44,16 @@ export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: 
           </button>
           </Fragment>
         ))}
+        <h4 className="sim-lesson-part">{t('그다음', 'Then')}</h4>
+        <button type="button" className="sim-lesson-item is-practice" onClick={() => setBook(true)}>
+          <span className="sim-lesson-no">
+            <BookOpen size={16} aria-hidden />
+          </span>
+          <span className="sim-lesson-body">
+            <b>{t('룰북 읽기', 'Read the rulebook')}</b>
+            <small>{t('나머지 규칙은 룰북에서 차례대로 익혀요. 처음부터 다음 항목으로 넘기며 읽을 수 있어요.', 'Learn the remaining rules from the rulebook, section by section.')}</small>
+          </span>
+        </button>
         <button type="button" className="sim-lesson-item is-practice" onClick={onPractice}>
           <span className="sim-lesson-no">
             <Swords size={16} aria-hidden />
@@ -52,6 +64,7 @@ export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: 
           </span>
         </button>
       </div>
+      {book && <RulebookModal sectionKey="1" onClose={() => setBook(false)} />}
     </Modal>
   )
 }
@@ -150,6 +163,7 @@ export function LessonIntro({ lesson, onStart, onExit }: { lesson: Lesson; onSta
 /** 장을 마친 화면 */
 export function LessonEnd({ lesson, game, fought, onRetry, onNext, onPractice, onExit }: { lesson: Lesson; game: Game; fought: boolean; onRetry: () => void; onNext?: () => void; onPractice: () => void; onExit: () => void }) {
   const t = useT()
+  const [book, setBook] = useState(false)
   const lost = (side: 'A' | 'B') => game.units.filter((u) => u.side === side).reduce((s, u) => s + ((u.maxModels ?? u.models.length) - u.models.length), 0)
   return (
     <div className="sim-center sim-lesson-end">
@@ -175,6 +189,14 @@ export function LessonEnd({ lesson, game, fought, onRetry, onNext, onPractice, o
           </li>
         ))}
       </ol>
+      {!onNext && (
+        <p className="sim-lesson-finale">
+          {t(
+            '이제 게임의 감은 다 잡았어요! 나머지 규칙은 룰북을 보면서 익혀 보세요. 그리고 AI와 한 판 해 보세요. 시뮬레이터가 할 수 있는 행동과 쓸 수 있는 능력을 그때그때 알려 줘요.',
+            'You have the feel of the game now! Learn the remaining rules from the rulebook, then play a game against the AI. The simulator shows what you can do and which abilities are usable at each moment.',
+          )}
+        </p>
+      )}
       <div className="sim-row">
         {onNext && (
           <button type="button" className="btn sim-primary" onClick={onNext}>
@@ -184,6 +206,11 @@ export function LessonEnd({ lesson, game, fought, onRetry, onNext, onPractice, o
         <button type="button" className={`btn ${onNext ? '' : 'sim-primary'}`} onClick={onPractice}>
           {t('AI와 연습 한 판', 'Practice game vs AI')}
         </button>
+        {!onNext && (
+          <button type="button" className="btn" onClick={() => setBook(true)}>
+            <BookOpen size={14} aria-hidden /> {t('룰북 읽기', 'Read the rulebook')}
+          </button>
+        )}
         <button type="button" className="btn" onClick={onRetry}>
           {t('다시 하기', 'Play again')}
         </button>
@@ -191,6 +218,7 @@ export function LessonEnd({ lesson, game, fought, onRetry, onNext, onPractice, o
           {t('처음 화면', 'Start screen')}
         </button>
       </div>
+      {book && <RulebookModal sectionKey="1" onClose={() => setBook(false)} />}
     </div>
   )
 }
@@ -212,8 +240,9 @@ const PHASE_DOES: Record<string, [string, string]> = {
 /** 튜토리얼 가운데 카드: 판 위 가운데에 떠서 설명 한 토막을 보여 주고, 버튼 하나로 넘어간다 (Esc = 버튼, 정해 둔 장면이면 Esc 없음) */
 function LessonCardShell({ head, children, button, onButton, esc }: { head: ReactNode; children: ReactNode; button: string; onButton: () => void; esc: boolean }) {
   const zIndex = useModalLayer(esc ? onButton : noop)
+  const below = useBelowBoard()
   return (
-    <div className="sim-lcard-back" style={{ zIndex }}>
+    <div className={`sim-lcard-back${below !== null ? ' is-below' : ''}`} style={{ zIndex, ...(below !== null ? { paddingTop: below } : {}) }}>
       <section className="sim-lcard" role="dialog" aria-modal="true">
         <header className="sim-lcard-head">{head}</header>
         <div className="sim-lcard-body">{children}</div>
@@ -227,6 +256,24 @@ function LessonCardShell({ head, children, button, onButton, esc }: { head: Reac
   )
 }
 const noop = () => {}
+/** 받침 따라 이/가: 테란이, 저그가 */
+const iGa = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? '이' : '가') }
+
+/** 좁은 화면: 판이 가려지지 않게 카드를 판 아래로 (쓰러진 모형·피해를 보면서 읽게). 판이 화면 절반을 넘으면 그냥 가운데 */
+function useBelowBoard(): number | null {
+  const [top, setTop] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const b = document.querySelector('svg.sim-board')?.getBoundingClientRect()
+      const narrow = window.innerWidth < 760
+      setTop(narrow && b && b.bottom > 0 && b.bottom < window.innerHeight * 0.5 ? Math.round(b.bottom + 8) : null)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
+  return top
+}
 
 /** 코치 설명 한 토막 (새 설명이 나올 때마다 가운데에) */
 export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Lesson; line: CoachLine; button?: string; onButton: () => void; esc: boolean }) {
@@ -299,8 +346,8 @@ export function PhaseNote({ game, from, to, onClose }: { game: Game; from: Phase
         <p className={`sim-lcard-first sim-lcard-first-${game.firstPlayer}`}>
           <i aria-hidden />
           {to === 'assault'
-            ? t(`이동 단계에서 먼저 패스한 ${first}가 먼저 해요.`, `${first} passed first in Movement, so ${first} goes first.`)
-            : t(`${first}가 먼저 해요.`, `${first} goes first.`)}
+            ? t(`이동 단계에서 먼저 패스한 ${iGa(first)} 먼저 해요.`, `${first} passed first in Movement, so ${first} goes first.`)
+            : t(`${iGa(first)} 먼저 해요.`, `${first} goes first.`)}
         </p>
       )}
     </LessonCardShell>

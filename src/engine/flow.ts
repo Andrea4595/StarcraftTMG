@@ -7,7 +7,7 @@ import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { markCreepCharge, universalCarrier } from './cards'
 import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
-import { adjustCharge, allocateDamage, applyAttack, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
+import { adjustCharge, allocateDamage, applyAttack, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -26,7 +26,7 @@ import { decisionRng, engineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Side } from './types'
-import { beginActivation, zergAfterAttack } from './zerg'
+import { beginActivation, setInfested, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
 /** 방어·회피·피해 직전의 반응을 처리하고 바뀐 굴림을 돌려준다 (바뀐 게 없으면 null) */
@@ -137,6 +137,12 @@ export async function drainHits(h: FlowHooks, g0: Game): Promise<Game> {
  * 방어 굴림이 없는 피해(direct)는 피해 배분 전 반응부터. 반응의 단계 제한은 효과가 난 단계로 본다 (공세 단계 종료 시 효과)
  */
 async function hitsFlow(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
+  const g = await hitsFlow0(h, g0, p)
+  const u = g.units.find((x) => x.uid === p.uid)
+  return p.uninfest && u && u.models.length ? setInfested(g, p.uid, false) : g
+}
+
+async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   const t0 = g0.units.find((u) => u.uid === p.uid)
   if (!t0 || !t0.onField || !alive(t0)) return g0
   const phase = g0.phase
@@ -332,10 +338,6 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   const za = zergAfterAttack(next, roll)
   next = za.game
   for (const l of za.lines) next = say(next, att.side, l)
-  // 템플릿 전이 (8.7.6)
-  const spill = resolveSpillover(next, roll)
-  next = spill.game
-  for (const l of spill.lines) next = addLog(next, att.side, l.ko, l.en, 'spill')
   next = addLog(
     next,
     att.side,
@@ -368,6 +370,41 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
     next = reduced ? universalCarrier(x, roll.target) : x
   }
   if (roll.kind === 'ranged') next = operationalEfficiency(next, roll.attacker, roll.baseWeapon?.id, reduced)
+  h.onGame?.(next)
+  // 템플릿 전이 (8.7.6): 덮인 다른 유닛마다 따로 굴린다. 평소 공격처럼 주사위 창을 보여 주고, 그 유닛 쪽 반응형 능력도 쓸 수 있다
+  for (const sp of roll.template?.spill ?? []) next = await resolveSpill(h, next, roll, sp.uid, sp.n)
+  return next
+}
+
+/** 전이 묶음 하나: 굴림 → (반응) → 적용 → 인구수가 줄었을 때의 반응 */
+async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: string, n: number): Promise<Game> {
+  const u = g.units.find((x) => x.uid === uid)
+  if (!u || !u.onField || !alive(u) || !parent.weapon) return g
+  const s = await runSteps(h, g, rollSpillAttack(g, parent, uid, n))
+  const roll = s.roll
+  const supplyBefore = currentSupply(getUnit(s.game, uid))
+  let next = applyAttack(s.game, roll)
+  const l = spillLine(s.game, roll)
+  next = addLog(next, getUnit(next, roll.attacker).side, l.ko, l.en, 'spill')
+  h.onAttack?.(
+    {
+      round: g.round,
+      phase: g.phase,
+      kind: roll.kind,
+      attacker: roll.attacker,
+      target: uid,
+      weapon: roll.weapon?.id ?? null,
+      damage: roll.totalDamage,
+      removed: roll.removed,
+      supplyBefore,
+      supplyAfter: currentSupply(getUnit(next, uid)),
+    },
+    roll,
+  )
+  h.onGame?.(next)
+  const reduced = currentSupply(getUnit(next, uid)) < supplyBefore
+  const x = await afterSupplyLoss(h, next, uid, supplyBefore)
+  next = reduced ? universalCarrier(x, uid) : x
   h.onGame?.(next)
   return next
 }
