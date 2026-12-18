@@ -4615,3 +4615,8 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-unit-tip.is-below {
   transform: translate(-50%, 18px);
 }
+
+/* 튜토리얼: 마커 3″ 안 양쪽 인구수 합 */
+.sim-marker-tally {
+  font-size: 0.8px;
+}

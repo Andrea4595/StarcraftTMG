@@ -300,6 +300,7 @@ export const FEEL_SCORE: Lesson = {
   units: scoreUnits,
   config: smallConfig(),
   build: scoreBuild,
+  supplyView: true,
   aiPasses: () => true,
   aiCmds: holdFirst,
   over: (g) => again(g) && g.phase === 'control',
@@ -327,8 +328,8 @@ export const FEEL_SCORE: Lesson = {
       }
     return {
       stage: 0,
-      ko: '2라운드예요. 마커 5는 지금 저그 것이에요. 라운드가 끝날 때 마커 근처(3″) 인구수가 많은 쪽이 점령하고, 같으면 원래 주인이 지켜요. 지금은 해병 1 : 바퀴 1이에요. 바퀴는 피해를 많이 입어 1기만 더 잃으면 인구수가 0이 돼요. 왼쪽 저글링은 이미 활성화를 마쳤어요. 1회차는 가깝고 많은 저글링을 쏴 봐요.',
-      en: 'Round 2. Marker 5 is Zerg’s. At round end, more supply within 3″ controls it; on a tie the owner keeps it. Now Marines 1 : Roaches 1. The Roaches are badly hurt: lose one more and their supply is 0. The Zerglings on the left have already activated. Round one: shoot the many, nearby Zerglings.',
+      ko: '2라운드예요. 마커 5는 지금 저그 것이에요. 라운드가 끝날 때 마커 근처(3″) 인구수가 많은 쪽이 점령하고, 같으면 원래 주인이 지켜요. 유닛 이름 옆에 인구수, 마커 위에 3″ 안 인구수 합이 보여요. 지금은 해병 1 : 바퀴 1이에요. 바퀴는 2기라야 인구수 1이라, 1기만 더 잃으면 0이 돼요. 왼쪽 저글링은 이미 활성화를 마쳤어요. 1회차는 가깝고 많은 저글링을 쏴 봐요.',
+      en: 'Round 2. Marker 5 is Zerg’s. At round end, more supply within 3″ controls it; on a tie the owner keeps it. Each unit shows its supply, and the marker shows the totals within 3″: Marines 1 : Roaches 1. Roaches need 2 models for supply 1, so losing one more makes it 0. The Zerglings on the left have already activated. Round one: shoot the many, nearby Zerglings.',
       do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' },
       ref: '8.9.1',
     }

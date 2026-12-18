@@ -57,6 +57,8 @@ export interface Lesson {
   block: (g: Game, me: Side, sel: Unit | null, act: LessonAction) => { ko: string; en: string } | null
   /** 전술 카드 (자원) */
   cards?: () => Partial<Record<Side, TacticalCard[]>>
+  /** 판에 유닛별 현재 인구수와 마커 3″ 안 인구수 합을 보여 준다 */
+  supplyView?: boolean
   /** 이 장에서 보여 줄 발동형 능력 '유닛 카드 id:능력 id' (없으면 능력을 숨긴다) */
   abilities?: string[]
   /** 장 끝 화면에 정리해 보여 줄 것 */
