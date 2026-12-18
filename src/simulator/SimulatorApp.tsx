@@ -2289,7 +2289,7 @@ export function SimulatorApp() {
     : sel && mode?.kind === 'respawn' && !pending
       ? { unit: sel, models: respawnModels(mode).slice(sel.models.length), ok: true }
       : sel && preview
-        ? { unit: sel, models: regrab === null ? preview.models : preview.models.filter((_, k) => k !== regrab), ok: true, bad: preview.bad }
+        ? { unit: sel, models: preview.models, ok: true, bad: preview.bad, lifted: regrab === null ? undefined : preview.models[regrab]?.id }
         : null
 
   const actionButtons = () => {
