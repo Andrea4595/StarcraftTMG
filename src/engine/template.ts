@@ -6,6 +6,7 @@
  */
 import { baseDist } from './shape'
 import { alive, isFlying } from './geometry'
+import { segPolyDist, standOn } from './terrain'
 import type { Game, Model, Unit } from './types'
 
 /** BT 지름 5″ */
@@ -39,6 +40,29 @@ export interface TemplateShape {
   y: number
   /** FT 방향 (라디안) */
   dir?: number
+  /**
+   * 무기 템플릿의 목표점 (대상 모형 베이스 중심, 8.7.6 1단계). 있으면 3단계 조건을 따진다:
+   * 목표점과 같은 고도의 모형만, 선(BT: 목표점에서, FT: 공격 모형에서)이 크기 2 이상 지형에 막히지 않은 모형만.
+   * 공중 모형은 어떤 고도에도 속하지 않아, 공중 대상의 템플릿만 공중 모형에 영향을 준다
+   */
+  at?: { x: number; y: number; air: boolean }
+  /** FT: 선을 긋는 공격 모형 중심 */
+  from?: { x: number; y: number }
+}
+
+const EPS = 1e-6
+
+/** 덮인 모형이 무기 템플릿의 영향을 받는지 (8.7.6 3단계: 같은 고도, 크기 2 이상 지형에 막히지 않음) */
+export function affected(game: Game, t: TemplateShape, unit: Unit, m: Model): boolean {
+  if (!t.at) return true
+  const air = isFlying(unit)
+  if (air !== t.at.air) return false
+  if (air) return true
+  const level = standOn(game, t.at)
+  if (standOn(game, m) !== level) return false
+  const o = t.kind === 'FT' && t.from ? t.from : t.at
+  const under = t.kind === 'FT' && t.from ? standOn(game, t.from) : level
+  return (game.config.terrain ?? []).every((x) => x.size < 2 || x === level || x === under || segPolyDist(o, m, x.poly) > EPS)
 }
 
 /** 이 모형의 베이스가 템플릿에 걸리는지 */
@@ -59,7 +83,7 @@ export function coverage(game: Game, t: TemplateShape, groundOnly: boolean): { u
   const out: { unit: Unit; n: number }[] = []
   for (const u of game.units) {
     if (!u.onField || !alive(u) || (groundOnly && isFlying(u))) continue
-    const n = u.models.filter((m) => covers(t, u, m)).length
+    const n = u.models.filter((m) => covers(t, u, m) && affected(game, t, u, m)).length
     if (n) out.push({ unit: u, n })
   }
   return out
@@ -69,7 +93,7 @@ export function coverage(game: Game, t: TemplateShape, groundOnly: boolean): { u
 export function placeBlast(game: Game, target: Unit, groundOnly: boolean): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
   let best: { shape: TemplateShape; cover: { unit: Unit; n: number }[]; main: number; friendly: number } | null = null
   for (const m of target.models) {
-    const shape: TemplateShape = { kind: 'BT', x: m.x, y: m.y }
+    const shape: TemplateShape = { kind: 'BT', x: m.x, y: m.y, at: { x: m.x, y: m.y, air: isFlying(target) } }
     const cover = coverage(game, shape, groundOnly)
     const main = cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
     const friendly = cover.filter((c) => c.unit.side !== target.side).reduce((n, c) => n + c.n, 0)
@@ -84,7 +108,7 @@ export function placeFlamer(game: Game, attacker: Unit, from: Model, target: Uni
   for (const m of target.models) {
     const dir = Math.atan2(m.y - from.y, m.x - from.x)
     const edge = attacker.base.a
-    const shape: TemplateShape = { kind: 'FT', x: from.x + Math.cos(dir) * edge, y: from.y + Math.sin(dir) * edge, dir }
+    const shape: TemplateShape = { kind: 'FT', x: from.x + Math.cos(dir) * edge, y: from.y + Math.sin(dir) * edge, dir, at: { x: m.x, y: m.y, air: isFlying(target) }, from: { x: from.x, y: from.y } }
     const cover = coverage(game, shape, groundOnly).filter((c) => c.unit.uid !== attacker.uid)
     const main = cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
     if (!best || main > best.main) best = { shape, cover, main }
