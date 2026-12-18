@@ -207,15 +207,24 @@ describe('감 잡기 장: 같은 판 두 번', () => {
   test('끼어들기: 돌격 필요 거리가 6″보다 길고 8″ 안이다 (주사위 4로 속도 4면 닿고 2면 못 닿는다)', async () => {
     const { chargeNeed } = await import('../../engine')
     const l = L('feelReact')
-    let g = l.build!(newGame(l.config, l.units))
+    let g = l.build!(newGame(l.config, l.units, l.cards?.()))
     const lings = g.units.find((u) => u.card.id === 'Zergling')!
     const need = chargeNeed(g, lings, g.units.find((u) => u.card.id === 'Marine')!)
     expect(need).toBeGreaterThan(6)
     expect(need).toBeLessThanOrEqual(8)
-    g = l.auto!(g)!.next(g)
+    const pick = (o: 'use' | 'skip') => {
+      const ask = l.auto!(g)!.ask!
+      expect(ask.options.length).toBe(1)
+      const r = ask.pick(g, o === 'use' ? ask.options[0] : null)
+      if (!('game' in r)) throw new Error('refused')
+      return r.game
+    }
+    expect('refuse' in l.auto!(g)!.ask!.pick(g, l.auto!(g)!.ask!.options[0])).toBe(true)
+    g = pick('skip')
     expect(g.units.find((u) => u.card.id === 'Marine')!.models.length).toBe(4)
     g = l.auto!(g)!.next(g)
-    g = l.auto!(g)!.next(g)
+    g = pick('use')
+    expect(g.units.find((u) => u.card.id === 'Zergling')!.activated).toBe(true)
     g = l.auto!(g)!.next(g)
     expect(l.over!(g)).toBe(true)
   })

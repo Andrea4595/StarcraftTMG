@@ -423,3 +423,18 @@
   text-align: left;
   line-height: 1.55;
 }
+.sim-lcard-charge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-h);
+}
+.sim-lcard-charge .sim-die {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.sim-lcard-ok {
+  color: #34d399;
+}

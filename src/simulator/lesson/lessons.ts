@@ -6,7 +6,7 @@
  * 처음 하는 사람이 한 번에 하나만 배우게, 설명은 짧게 하고 할 일은 따로 한 줄로 보여 준다.
  */
 import { MISSION_CARDS } from '../../data/scenario'
-import { alive, eligibleUnits, type AttackRoll, type Cmd, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type Side, type Unit, type UnitSetup } from '../../engine'
+import { alive, eligibleUnits, type AttackRoll, type Cmd, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type ReactionOption, type Side, type Trigger, type Unit, type UnitSetup } from '../../engine'
 import type { LadderData } from '../diceLadderData'
 import { RACE_DATA } from '../races'
 import type { TacticalCard, UnitCard } from '../../types'
@@ -84,6 +84,8 @@ export interface LessonAuto {
   line: CoachLine
   button: { ko: string; en: string }
   next: (g: Game) => Game
+  /** 카드 버튼 대신 실제 게임의 반응 묻는 창을 띄운다. 고른 것(null = 쓰지 않기)으로 다음 장면, 아니면 까닭 */
+  ask?: { trig: Trigger; options: ReactionOption[]; pick: (g: Game, o: ReactionOption | null) => { game: Game } | { refuse: { ko: string; en: string } } }
 }
 
 export const card = (race: string, id: string): UnitCard => {
@@ -172,6 +174,8 @@ export interface CoachLine {
   ref?: string
   /** 주사위 없이 보여 주는 장면: 대충 몇 개 굴려 몇 개가 어떻게 됐는지 한 줄 (가운데 카드) */
   dice?: DiceSummary
+  /** 돌격 굴림 한 줄: 주사위 눈 + 속도 = 돌격 거리, 필요 거리 */
+  charge?: { die: number; speed: number; need: number }
 }
 
 export interface DiceSummary {

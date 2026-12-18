@@ -4,8 +4,9 @@
  *
  * 2 누구를 쏠까 (상성) · 3 무엇으로 이기나 (점령·승점) · 4 상대 차례에 끼어들기 (반응형 능력)
  */
-import { addLog, alive, eligibleUnits, newGame, placeUnit, rollCharge, updateUnit, type Cmd, type Game, type Side, type Unit, type UnitSetup } from '../../engine'
+import { addLog, alive, applyReaction, eligibleUnits, newGame, placeUnit, reactionOptions, rollCharge, updateUnit, type Cmd, type Game, type Side, type Trigger, type Unit, type UnitSetup } from '../../engine'
 import { done, kill } from './conceptLessons'
+import { RACE_DATA } from '../races'
 import { card, placed, rows, smallConfig, type CoachLine, type DiceSummary, type Lesson, type LessonAuto } from './lessons'
 
 const ME: Side = 'A'
@@ -16,8 +17,8 @@ const again = (g: Game) => g.units.some((u) => (u.flags ?? []).includes(AGAIN))
 const hasFlag = (u: Unit | undefined, f: string) => !!u && (u.flags ?? []).includes(f)
 const flag = (g: Game, uid: string, f: string): Game => updateUnit(g, uid, { flags: [...(g.units.find((u) => u.uid === uid)!.flags ?? []), f] })
 /** 같은 판으로 처음부터 (2회차 표시를 붙여서) */
-function restart(l: { config: () => Lesson['config']; units: UnitSetup[]; build: (g: Game) => Game }): Game {
-  const g = l.build(newGame(l.config(), l.units))
+function restart(l: { config: () => Lesson['config']; units: UnitSetup[]; build: (g: Game) => Game; cards?: Lesson['cards'] }): Game {
+  const g = l.build(newGame(l.config(), l.units, l.cards?.()))
   return flag(g, g.units[0].uid, AGAIN)
 }
 const shotAt = (g: Game, side: Side, id: string, target: string) => hasFlag(unitOf(g, side, id), `tut:shot:${target}`)
@@ -113,8 +114,8 @@ function surgeAuto(g: Game): LessonAuto | null {
     line: {
       dice: lastDice,
       stage: 2,
-      ko: '같은 주사위 수로 저글링 8기와 바퀴 1기를 쓰러뜨렸어요. 무기마다 상성 유형(경장갑, 장갑 등)이 있어서, 맞는 상대를 쏘면 훨씬 세요. 쏘기 전에 무기의 상성 유형과 상대의 특성을 맞춰 보세요.',
-      en: 'Same dice, but 8 Zerglings and a Roach fell. Each weapon has a Surge type (Light, Armoured…); hitting the right target is far stronger. Match the weapon’s Surge type to the target’s tags.',
+      ko: '같은 주사위 수로 저글링 8기와 바퀴 1기를 쓰러뜨렸어요. 상성이 맞는 상대를 쏘면 훨씬 세요.',
+      en: 'Same dice, but 8 Zerglings and a Roach fell. Shooting the Surge match is far stronger.',
       ref: '8.7.4',
     },
     button: { ko: '정리 보기', en: 'Wrap up' },
@@ -269,8 +270,8 @@ function scoreAuto(g: Game): LessonAuto | null {
   return {
     line: {
       stage: 2,
-      ko: '바퀴 1기만 잡았는데, 마커 근처에 저그 인구수가 없어 테란이 마커를 빼앗았어요. 최전선 임무는 이번 라운드에 빼앗은 마커가 3점이라, 쓰러뜨린 인구수 1점까지 4 : 0이에요. 적을 많이 잡는 것보다 임무 카드가 주는 점수를 노리는 게 이기는 길이에요.',
-      en: 'Just one Roach down, but no Zerg supply is near the marker, so Terran takes it. In Frontlines a marker taken this round is worth 3, plus 1 for destroyed supply: 4 : 0. Chasing the mission card beats chasing kills.',
+      ko: '바퀴 1기만 잡았는데 테란이 마커를 빼앗았어요. 최전선에서 이번 라운드에 빼앗은 마커는 3점, 쓰러뜨린 인구수 1점까지 4 : 0이에요.',
+      en: 'Just one Roach down, yet Terran took the marker. In Frontlines a marker taken this round is worth 3, plus 1 for destroyed supply: 4 : 0.',
       ref: '8.9.2',
     },
     button: { ko: '정리 보기', en: 'Wrap up' },
@@ -354,52 +355,69 @@ const reactBuild = (g: Game) => ({
   firstPlayer: 'B' as Side,
 })
 
+/** 충격탄 비용(1)을 낼 병영 한 장 */
+const reactCards = () => ({ A: [RACE_DATA.find((r) => r.id === 'terran')!.tacticalCards.find((c) => c.id === 'Barracks')!] })
+
 function reactAuto(g: Game): LessonAuto | null {
   const L = unitOf(g, 'B', 'Zergling')
   const M = unitOf(g, ME, 'Marine')
   const twice = again(g)
-  if (!L.activated)
+  if (!L.activated) {
+    // 실제 게임처럼 반응 묻는 창으로: 저글링이 돌격을 선언한 순간
+    const trig: Trigger = { kind: 'chargeDeclared', unit: L.uid, target: M.uid }
+    const options = reactionOptions(g, ME, trig).filter((o) => o.ability.id === 'Concussive Shells')
     return {
       line: {
         stage: twice ? 2 : 0,
         ko: twice
           ? '같은 판이에요. 저글링이 다시 돌격을 선언했어요. 이번엔 충격탄을 써요: 돌격하는 저글링이 속도(2) 약화를 얻어요.'
-          : '저그 차례: 저글링이 해병에게 돌격을 선언했어요. 바로 이 순간, 8″ 안의 아군이 돌격 대상이 되면 불곰은 반응형 능력 충격탄(비용 1)을 쓸 수 있어요. 1회차는 그냥 넘겨 볼게요.',
+          : '저그 차례: 저글링이 해병에게 돌격을 선언했어요. 바로 이 순간, 불곰은 반응형 능력 충격탄을 쓸 수 있어요. 시뮬레이터는 이렇게 쓸 수 있는 순간마다 물어봐요. 1회차는 그냥 넘겨 볼게요.',
         en: twice
           ? 'Same board. The Zerglings declare a charge again. This time fire Concussive Shells: the charging Zerglings get Speed (2) weakened.'
-          : 'Zerg turn: the Zerglings declare a charge on the Marines. Right now, with a friendly unit within 8″ being charged, the Marauders may use the Reaction Concussive Shells (cost 1). Round one: let it pass.',
+          : 'Zerg turn: the Zerglings declare a charge on the Marines. Right now the Marauders may use the Reaction Concussive Shells. The simulator asks you at every such moment. Round one: let it pass.',
+        do: twice ? { ko: "'충격탄'을 누르세요.", en: 'Press Concussive Shells.' } : { ko: "'쓰지 않기'를 누르세요.", en: "Press Don't use." },
         ref: '2.7.3',
       },
-      button: twice ? { ko: '충격탄 쓰기', en: 'Use Concussive Shells' } : { ko: '쓰지 않고 넘기기', en: 'Let it pass' },
-      next: (x) => {
-        if (twice) {
-          const y = addLog(addLog(x, ME, '불곰 · 충격탄: 저글링 속도(2) 약화', 'Marauders · Concussive Shells: Zerglings Speed (2) weakened'), 'B', '저글링 → 해병 돌격 실패 (2 + 4 = 6″, 약 7″ 필요)', 'Zerglings fail to charge (2 + 4 = 6″, about 7″ needed)')
-          return done(y, 'B', ['Zergling'], ME)
-        }
-        const r = rollCharge(x, L.uid, M.uid, () => 0.55)
-        let y = r.models ? placeUnit(x, L.uid, r.models) : x
-        y = addLog(y, 'B', '저글링 → 해병 돌격 성공 (4 + 4 = 8″)', 'Zerglings charge the Marines (4 + 4 = 8″)')
-        y = addLog(kill(y, M.uid, 2), 'B', '파괴적인 돌진: 해병 2기 쓰러짐', 'Devastating Charge: 2 Marines down')
-        return done(y, 'B', ['Zergling'], ME)
+      button: { ko: '알겠어요', en: 'Got it' },
+      next: (x) => x,
+      ask: {
+        trig,
+        options,
+        pick: (x, o) => {
+          if (twice) {
+            if (!o) return { refuse: { ko: '이번엔 충격탄을 써 봐요', en: 'Use Concussive Shells this time' } }
+            const y = addLog(applyReaction(x, o), 'B', '저글링 → 해병 돌격 실패 (2 + 4 = 6″, 약 7″ 필요)', 'Zerglings fail to charge (2 + 4 = 6″, about 7″ needed)')
+            return { game: done(y, 'B', ['Zergling'], ME) }
+          }
+          if (o) return { refuse: { ko: "1회차는 '쓰지 않기'로 넘겨 봐요 (2회차와 비교해요)", en: "Round one: press Don't use (to compare later)" } }
+          const r = rollCharge(x, L.uid, M.uid, () => 0.55)
+          let y = r.models ? placeUnit(x, L.uid, r.models) : x
+          y = addLog(y, 'B', '저글링 → 해병 돌격 성공 (4 + 4 = 8″)', 'Zerglings charge the Marines (4 + 4 = 8″)')
+          y = addLog(kill(y, M.uid, 2), 'B', '파괴적인 돌진: 해병 2기 쓰러짐', 'Devastating Charge: 2 Marines down')
+          return { game: done(y, 'B', ['Zergling'], ME) }
+        },
       },
     }
+  }
   if (!twice)
     return {
       line: {
         stage: 1,
-        ko: '돌격 거리는 속도 4 + 주사위 4 = 8″라, 약 7″ 떨어진 해병에게 닿았어요. 파괴적인 돌진으로 해병 2기가 쓰러졌고, 전투 단계에서 저글링에게 더 밀릴 거예요. 이번엔 충격탄을 써 볼까요?',
-        en: 'Charge distance 4 + 4 = 8″ reached the Marines about 7″ away. Devastating Charge took down 2, and Combat will be rough. Try Concussive Shells?',
+        ko: '돌격 거리가 8″라 약 7″ 떨어진 해병에게 닿았어요. 파괴적인 돌진으로 해병 2기가 쓰러졌어요. 이번엔 충격탄을 써 볼까요?',
+        en: 'An 8″ charge reached the Marines about 7″ away, and Devastating Charge took down 2. Try Concussive Shells?',
+        charge: { die: 4, speed: 4, need: 7 },
         dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 8, hit: 4, blocked: 0, dmg: 4, hitOn: 5, armOn: 5 }),
         ref: '8.7.7',
       },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
-      next: () => restart({ config: () => smallConfig(), units: reactUnits, build: reactBuild }),
+      next: () => restart({ config: () => smallConfig(), units: reactUnits, build: reactBuild, cards: reactCards }),
     }
   return {
     line: {
       stage: 2,
-      ko: '속도가 2로 줄어 같은 주사위 4에도 돌격 거리는 2 + 4 = 6″, 해병까지 약 7″라 돌격이 실패했어요. 이제 테란이 저글링을 쏠 차례예요. 반응형 능력은 상대 차례의 정해진 순간에만 쓸 수 있어 실제 게임에서는 놓치기 쉬워요. 시뮬레이터는 쓸 수 있는 순간마다 물어보니, 어느 순간에 어떤 능력을 쓸 수 있는지 여기서 익혀 두세요.',
-      en: 'With Speed 2 the same roll of 4 gives 2 + 4 = 6″, short of the ~7″ needed: it fails, and now Terran gets to shoot. Reactions only work at set moments on the opponent’s turn, so they are easy to miss in real games. The simulator asks you every time one is usable, so learn here which abilities fit which moments.',
+      ko: '속도가 2로 줄어 같은 주사위 4로도 6″, 해병까지 약 7″라 돌격이 실패했어요. 이제 테란이 먼저 쏠 수 있어요.',
+      en: 'With Speed 2 the same roll of 4 gives only 6″, short of the ~7″ needed: the charge fails, and Terran shoots first.',
+      charge: { die: 4, speed: 2, need: 7 },
       ref: '2.7.3',
     },
     button: { ko: '정리 보기', en: 'Wrap up' },
@@ -428,6 +446,7 @@ export const FEEL_REACT: Lesson = {
   units: reactUnits,
   config: smallConfig(),
   build: reactBuild,
+  cards: reactCards,
   over: (g) => again(g) && g.phase === 'control',
   auto: reactAuto,
   coach: () => ({ stage: 0, ko: '', en: '' }),
