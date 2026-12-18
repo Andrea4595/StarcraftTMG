@@ -225,6 +225,8 @@ describe('감 잡기 장: 같은 판 두 번', () => {
     g = l.auto!(g)!.next(g)
     g = pick('use')
     expect(g.units.find((u) => u.card.id === 'Zergling')!.activated).toBe(true)
+    expect(g.cards!.A.every((c) => !c.ready)).toBe(true)
+    g = l.auto!(g)!.next(g)
     g = l.auto!(g)!.next(g)
     expect(l.over!(g)).toBe(true)
   })
