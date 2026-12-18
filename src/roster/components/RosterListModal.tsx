@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { Modal } from '../../components/Modal'
+import { Segmented } from '../../components/Segmented'
 import { useRosterStore } from '../RosterContext'
 import { listedRosters } from '../opponent'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
@@ -136,54 +137,48 @@ export function RosterPickList({
 
       <div className="roster-list-controls">
         {raceOptions.length > 1 && (
-          <div className="roster-list-seg" role="radiogroup" aria-label={t('종족', 'Race')}>
-            {[null, ...raceOptions.map((r) => r.id)].map((id) => {
-              const race = id ? races.find((x) => x.id === id) : undefined
-              const color = id ? RACE_THEME_COLORS[id] : undefined
-              const on = activeRace === id
-              return (
-                <button
-                  key={id ?? 'all'}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  className={`roster-list-seg-btn ${on ? 'roster-list-seg-btn-on' : ''}`}
-                  style={color ? ({ '--roster-tab-color': color } as CSSProperties) : undefined}
-                  onClick={() => setRaceFilter(id)}
-                >
-                  {color && <span className="roster-current-dot" aria-hidden="true" />}
-                  {race ? t(raceNameLabel(race.name, 'ko'), race.name) : t('전체', 'All')}
-                </button>
-              )
+          <Segmented
+            variant="pill"
+            label={t('종족', 'Race')}
+            value={activeRace ?? 'all'}
+            onChange={(id) => setRaceFilter(id === 'all' ? null : id)}
+            options={['all', ...raceOptions.map((r) => r.id)].map((id) => {
+              const race = races.find((x) => x.id === id)
+              const color = race ? RACE_THEME_COLORS[race.id] : undefined
+              return {
+                value: id,
+                style: color ? ({ '--roster-tab-color': color } as CSSProperties) : undefined,
+                label: (
+                  <>
+                    {color && <span className="roster-current-dot" aria-hidden="true" />}
+                    {race ? t(raceNameLabel(race.name, 'ko'), race.name) : t('전체', 'All')}
+                  </>
+                ),
+              }
             })}
-          </div>
+          />
         )}
         {/* 광물 한도(교전 규모)로 거르기. 다른 값으로 정한 로스터는 '전체'에서만 보인다 */}
-        <div className="roster-list-seg roster-list-caps" role="radiogroup" aria-label={t('광물 한도', 'Mineral limit')}>
-          {[null, ...MINERAL_CAP_FILTERS].map((cap) => {
-            const on = capFilter === cap
-            return (
-              <button
-                key={cap ?? 'all'}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-label={cap === null ? t('광물 한도 전체', 'Any mineral limit') : t(`광물 한도 ${cap}`, `Mineral limit ${cap}`)}
-                className={`roster-list-seg-btn ${on ? 'roster-list-seg-btn-on' : ''}`}
-                onClick={() => setCapFilter(cap)}
-              >
-                {cap === null ? (
-                  t('전체', 'All')
-                ) : (
-                  <>
-                    <MineralIcon size={13} />
-                    {cap}
-                  </>
-                )}
-              </button>
-            )
-          })}
-        </div>
+        <Segmented
+          variant="pill"
+          className="roster-list-caps"
+          label={t('광물 한도', 'Mineral limit')}
+          value={capFilter ?? 'all'}
+          onChange={(cap) => setCapFilter(cap === 'all' ? null : cap)}
+          options={(['all', ...MINERAL_CAP_FILTERS] as const).map((cap) => ({
+            value: cap,
+            ariaLabel: cap === 'all' ? t('광물 한도 전체', 'Any mineral limit') : t(`광물 한도 ${cap}`, `Mineral limit ${cap}`),
+            label:
+              cap === 'all' ? (
+                t('전체', 'All')
+              ) : (
+                <>
+                  <MineralIcon size={13} />
+                  {cap}
+                </>
+              ),
+          }))}
+        />
       </div>
 
       {filtering && rosters.length === 0 && <p className="roster-list-empty">{t('조건에 맞는 로스터가 없어요', 'No rosters match')}</p>}

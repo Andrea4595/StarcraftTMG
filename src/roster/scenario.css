@@ -491,42 +491,6 @@
   color: var(--text-h);
 }
 
-.scenario-seg {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.scenario-seg-btn {
-  min-width: 72px;
-  padding: 8px 14px;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.scenario-seg-btn + .scenario-seg-btn {
-  border-left: 1px solid var(--border);
-}
-
-.scenario-seg-btn-on {
-  color: #fff;
-  background: var(--accent);
-}
-
-.scenario-seg-btn-red.scenario-seg-btn-on {
-  background: #dc2626;
-}
-
-.scenario-seg-btn-blue.scenario-seg-btn-on {
-  background: #2563eb;
-}
-
 .scenario-draft-list {
   list-style: none;
   margin: 0;

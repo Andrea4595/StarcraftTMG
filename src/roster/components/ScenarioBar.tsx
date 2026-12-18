@@ -10,6 +10,7 @@ import {
 import { useLocalize, useT } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
 import { Modal } from '../../components/Modal'
+import { Segmented } from '../../components/Segmented'
 import { ScenarioDraftModal } from './ScenarioDraftModal'
 import { ScenarioPickList } from './ScenarioCardsSection'
 import { BattlefieldCardView, MissionCardView } from './ScenarioViews'
@@ -52,19 +53,12 @@ function QuickPickModal({ roster, onClose }: { roster: Roster; onClose: () => vo
     >
       <div className="scenario-draft-field">
         <span className="scenario-draft-field-label">{t('내 색상', 'Your colour')}</span>
-        <div className="scenario-seg">
-          {(['red', 'blue'] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`scenario-seg-btn scenario-seg-btn-${c} ${color === c ? 'scenario-seg-btn-on' : ''}`}
-              aria-pressed={color === c}
-              onClick={() => setColor(c)}
-            >
-              {localize(COLOR_LABEL[c])}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t('내 색상', 'Your colour')}
+          value={color}
+          onChange={setColor}
+          options={(['red', 'blue'] as const).map((c) => ({ value: c, label: localize(COLOR_LABEL[c]), tone: c }))}
+        />
       </div>
       <div className="scenario-draft-manual-label">{t('임무 카드', 'Mission Card')}</div>
       <ScenarioPickList kind="mission" scale={scale} selected={missions} max={1} onChange={setMissions} />

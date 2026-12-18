@@ -1,0 +1,86 @@
+/* 공용 고르기 버튼 줄 (Segmented.tsx) */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg-fill {
+  display: flex;
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 72px;
+  padding: 8px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.seg-btn + .seg-btn {
+  border-left: 1px solid var(--border);
+}
+
+.seg-fill .seg-btn {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.seg-btn.is-on {
+  color: #fff;
+  background: var(--accent);
+}
+
+.seg-btn.seg-tone-red.is-on,
+.seg-btn.seg-tone-loss.is-on {
+  background: #dc2626;
+}
+
+.seg-btn.seg-tone-blue.is-on {
+  background: #2563eb;
+}
+
+.seg-btn.seg-tone-win.is-on {
+  background: #16a34a;
+}
+
+.seg-btn.seg-tone-draw.is-on {
+  background: #6b7280;
+}
+
+/* 얇은 알약: 목록 거르기처럼 자리를 적게 차지해야 할 때 */
+.seg-pill {
+  border-radius: 999px;
+  align-self: flex-start;
+}
+
+.seg-pill .seg-btn {
+  min-width: 0;
+  padding: 2px 11px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.seg-pill .seg-btn + .seg-btn {
+  border-left: none;
+}
+
+.seg-pill .seg-btn.is-on {
+  background: var(--accent-bg);
+  color: var(--text-h);
+  font-weight: 700;
+}

@@ -10,6 +10,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { useGameRecords } from '../gameRecords'
 import { pointsTotal } from '../gameState'
 import { Modal } from '../../components/Modal'
+import { Segmented } from '../../components/Segmented'
 import { BattlefieldIcon, MissionIcon } from './scenarioIcons'
 import { ScenarioDetailModal, type ScenarioDetail } from './ScenarioCardsSection'
 import '../gameHistory.css'
@@ -297,22 +298,16 @@ function GameHistoryModal({ onClose }: { onClose: () => void }) {
         <>
           <div className="game-history-filter">
             <span className="game-history-filter-label">{t('내 종족', 'My race')}</span>
-            <div className="scenario-seg">
-              {[null, ...RACES.map((r) => r.id)].map((id) => (
-                <button
-                  key={id ?? 'all'}
-                  type="button"
-                  className={`scenario-seg-btn ${myRace === id ? 'scenario-seg-btn-on' : ''}`}
-                  aria-pressed={myRace === id}
-                  onClick={() => {
-                    setMyRace(id)
-                    setMyFaction(null)
-                  }}
-                >
-                  {id ? raceName(id) : t('전체', 'All')}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              fill
+              label={t('내 종족', 'My race')}
+              value={myRace ?? 'all'}
+              onChange={(id) => {
+                setMyRace(id === 'all' ? null : id)
+                setMyFaction(null)
+              }}
+              options={['all' as const, ...RACES.map((r) => r.id)].map((id) => ({ value: id, label: id === 'all' ? t('전체', 'All') : raceName(id) }))}
+            />
             {factionOptions.length > 0 && (
               <div className="game-history-chips" role="group" aria-label={t('내 진영', 'My faction')}>
                 {[null, ...factionOptions.map((c) => c.id)].map((id) => (

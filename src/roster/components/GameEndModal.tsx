@@ -9,6 +9,7 @@ import { useGameRecords } from '../gameRecords'
 import { gameScoreTotals } from '../gameState'
 import { makeId } from '../makeId'
 import { Modal } from '../../components/Modal'
+import { Segmented } from '../../components/Segmented'
 import { RESULT_LABEL } from './GameHistory'
 import '../gameHistory.css'
 
@@ -106,39 +107,27 @@ export function GameEndModal({
 
       <div className="scenario-draft-field">
         <span className="scenario-draft-field-label">{t('결과', 'Result')}</span>
-        <div className="scenario-seg">
-          {(['win', 'draw', 'loss'] as const).map((r) => (
-            <button
-              key={r}
-              type="button"
-              className={`scenario-seg-btn game-end-result-${r} ${result === r ? 'scenario-seg-btn-on' : ''}`}
-              aria-pressed={result === r}
-              onClick={() => setResult(r)}
-            >
-              {localize(RESULT_LABEL[r])}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          fill
+          label={t('결과', 'Result')}
+          value={result}
+          onChange={setResult}
+          options={(['win', 'draw', 'loss'] as const).map((r) => ({ value: r, label: localize(RESULT_LABEL[r]), tone: r }))}
+        />
       </div>
 
       <div className="scenario-draft-field">
         <span className="scenario-draft-field-label">{t('상대 종족', 'Opponent race')}</span>
-        <div className="scenario-seg game-end-race-seg">
-          {races.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              className={`scenario-seg-btn ${opponentRaceId === r.id ? 'scenario-seg-btn-on' : ''}`}
-              aria-pressed={opponentRaceId === r.id}
-              onClick={() => {
-                setOpponentRaceId(opponentRaceId === r.id ? null : r.id)
-                setOpponentFactionId(null)
-              }}
-            >
-              {raceNameLabel(r.name, lang)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          fill
+          label={t('상대 종족', 'Opponent race')}
+          value={opponentRaceId}
+          onChange={(id) => {
+            setOpponentRaceId(opponentRaceId === id ? null : id)
+            setOpponentFactionId(null)
+          }}
+          options={races.map((r) => ({ value: r.id, label: raceNameLabel(r.name, lang) }))}
+        />
       </div>
 
       {opponentRaceId && (
@@ -151,7 +140,7 @@ export function GameEndModal({
                 <button
                   key={c.id}
                   type="button"
-                  className={`scenario-seg-btn game-end-faction-btn ${opponentFactionId === c.id ? 'scenario-seg-btn-on' : ''}`}
+                  className={`seg-btn game-end-faction-btn ${opponentFactionId === c.id ? 'is-on' : ''}`}
                   aria-pressed={opponentFactionId === c.id}
                   onClick={() => setOpponentFactionId(opponentFactionId === c.id ? null : c.id)}
                 >
