@@ -137,7 +137,7 @@ import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
-import { LessonCoach, LessonEnd, LessonPicker } from './lesson/LessonCoach'
+import { LessonCoach, LessonEnd, LessonIntro, LessonPicker } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 
@@ -210,6 +210,10 @@ export function SimulatorApp() {
   const lessonPrev = useRef<SetupState | null>(null)
   /** 장의 마지막 라운드가 끝났다 (다음 라운드로 넘어가지 않고 장 끝 화면) */
   const lessonOver = !!lesson && !!game && (game.round > lesson.rounds || game.phase === 'gameOver' || !!lesson.over?.(game))
+  /** 장 시작 화면 ('이 장에서 배울 것')을 보는 중 */
+  const [lessonIntro, setLessonIntro] = useState(false)
+  /** 튜토리얼 시작 전·끝난 뒤에는 상대가 움직이지 않는다 */
+  const lessonWait = lessonOver || (!!lesson && lessonIntro)
   /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
@@ -568,7 +572,7 @@ export function SimulatorApp() {
   useEffect(() => {
     if (!game) roundAskedRef.current = null
     // 새 라운드 선공 굴림 대결 창을 닫은 뒤에 묻는다
-    if (!game || lessonOver || running || pending || gating || prompt || roundRoll || !needsRoundStart(game)) return
+    if (!game || lessonWait || running || pending || gating || prompt || roundRoll || !needsRoundStart(game)) return
     // 친구와 대전: 방을 만든 쪽만 라운드를 시작한다 (상대 기기는 그 기록을 따라간다)
     if (!canSys()) return
     // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
@@ -576,7 +580,7 @@ export function SimulatorApp() {
     roundAskedRef.current = `${game.round}`
     void exec(game, { t: 'roundStart' }).then(commit)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt, roundRoll, lessonOver])
+  }, [game, running, pending, gating, prompt, roundRoll, lessonWait])
 
   /* ───────── 친구와 대전: 상대가 보낸 기록을 차례로 실행한다 (다시 들어오면 처음부터 빨리 따라간다) ───────── */
   const netNext = lockRef.current?.next
@@ -692,7 +696,7 @@ export function SimulatorApp() {
   useEffect(() => {
     if (aiSpeed === 'step' && aiWait) return
     // 새 라운드 선공 굴림 대결 창이 떠 있는 동안은 기다린다 (창 뒤에서 먼저 움직이지 않게)
-    if (!game || lessonOver || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
+    if (!game || lessonWait || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
     if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
     const aiSide = game.turn
@@ -704,7 +708,7 @@ export function SimulatorApp() {
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonOver])
+  }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonWait])
 
   /* AI 대 AI 관전: 주사위·돌격·득점 창의 다음 버튼을 저절로 누른다 */
   const phase = game?.phase
@@ -816,6 +820,7 @@ export function SimulatorApp() {
     setRandomPicks(null)
     setSetup((s) => ({ ...s, races: { A: 'terran', B: 'zerg' }, units: l.units, rosters: {}, ai: { A: false, B: true } }))
     setLesson(l)
+    setLessonIntro(true)
     lessonFought.current = false
     setDecisionRng(seeded(l.seed + 1))
     const g1 = newGame(l.config, l.units, l.cards?.())
@@ -924,6 +929,13 @@ export function SimulatorApp() {
       onExit={() => leaveLesson()}
     />
   )
+  if (lesson && lessonIntro && !lessonOver)
+    return (
+      <div className="sim-app" style={themeVars}>
+        <Header lang={lang} setLang={setLang} />
+        <LessonIntro lesson={lesson} onStart={() => setLessonIntro(false)} onExit={() => leaveLesson()} />
+      </div>
+    )
   if (lesson && lessonOver) {
     const i = LESSONS.indexOf(lesson)
     const next = LESSONS[i + 1]

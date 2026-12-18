@@ -2,7 +2,7 @@
  * 단계별 튜토리얼 화면 조각: 장 고르기 창, '지금 할 일' 코치 상자, 장 끝 화면.
  * 게임 화면(SimulatorApp)은 이것들을 끼워 넣기만 한다.
  */
-import { GraduationCap, Swords, X } from 'lucide-react'
+import { GraduationCap, Play, Swords, X } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { useLang, useT } from '../../LangContext'
@@ -51,31 +51,65 @@ export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: 
   )
 }
 
-/** '지금 할 일' 상자: 진행 칸 + 한 줄 안내 + 규칙서 번호 */
+/** 코치 상자: 지금 배우는 것 (진행 칸 이름) + 짧은 설명 + 할 일 한 줄 + 규칙서 번호 */
 export function LessonCoach({ lesson, line, onExit }: { lesson: Lesson; line: CoachLine; onExit: () => void }) {
   const t = useT()
   const { lang } = useLang()
-  if (!line.ko) return null
+  if (!line.ko && !line.do) return null
+  const stage = lesson.stages[Math.min(line.stage, lesson.stages.length - 1)]
+  const text = lang === 'en' ? line.en : line.ko
   return (
     <div className="sim-lesson-coach" role="status" aria-live="polite">
       <div className="sim-lesson-coach-top">
         <GraduationCap size={16} aria-hidden className="sim-lesson-cap" />
         <b className="sim-lesson-coach-title">{t(`${lesson.no}장 · ${lesson.title.ko}`, `Ch. ${lesson.no} · ${lesson.title.en}`)}</b>
-        <ol className="sim-lesson-stages" aria-label={t('진행', 'Progress')}>
-          {lesson.stages.map((s, i) => (
-            <li key={i} className={i < line.stage ? 'is-done' : i === line.stage ? 'is-on' : ''} title={t(s.ko, s.en)}>
-              {t(s.ko, s.en)}
-            </li>
+        <span className="sim-lesson-step" aria-label={t('진행', 'Progress')}>
+          {lesson.stages.map((_, i) => (
+            <i key={i} className={i < line.stage ? 'is-done' : i === line.stage ? 'is-on' : ''} />
           ))}
-        </ol>
+        </span>
         <button type="button" className="sim-lesson-exit" aria-label={t('튜토리얼 그만하기', 'Quit tutorial')} title={t('튜토리얼 그만하기', 'Quit tutorial')} onClick={onExit}>
           <X size={16} aria-hidden />
         </button>
       </div>
-      <p className="sim-lesson-now">
-        <small>{t('지금 할 일', 'Now')}</small>
-        {lang === 'en' ? line.en : line.ko} {line.ref && <LessonRef refNum={line.ref} />}
+      <p className="sim-lesson-topic">
+        <small>{t('배우는 것', 'Learning')}</small> {t(stage.ko, stage.en)}
       </p>
+      {text && (
+        <p className="sim-lesson-now">
+          {text} {!line.do && line.ref && <LessonRef refNum={line.ref} />}
+        </p>
+      )}
+      {line.do && (
+        <p className="sim-lesson-do">
+          <Play size={12} aria-hidden /> {t(line.do.ko, line.do.en)} {line.ref && <LessonRef refNum={line.ref} />}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** 장을 시작하기 전: 이 장에서 배울 것 */
+export function LessonIntro({ lesson, onStart, onExit }: { lesson: Lesson; onStart: () => void; onExit: () => void }) {
+  const t = useT()
+  return (
+    <div className="sim-center sim-lesson-end sim-lesson-intro">
+      <GraduationCap size={36} aria-hidden className="sim-lesson-cap" />
+      <h2>{t(`${lesson.no}장 · ${lesson.title.ko}`, `Chapter ${lesson.no} · ${lesson.title.en}`)}</h2>
+      <p className="sim-lesson-intro-lead">{t('이 장에서 배울 것', 'In this chapter')}</p>
+      <ol className="sim-lesson-recap">
+        {lesson.goals.map((r, i) => (
+          <li key={i}>{t(r.ko, r.en)}</li>
+        ))}
+      </ol>
+      <div className="sim-row">
+        <button type="button" className="btn sim-primary" onClick={onStart}>
+          {t('시작', 'Start')}
+        </button>
+        <button type="button" className="btn" onClick={onExit}>
+          {t('처음 화면', 'Start screen')}
+        </button>
+      </div>
     </div>
   )
 }

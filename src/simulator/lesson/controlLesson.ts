@@ -10,7 +10,7 @@ import { canShoot, card, frontlines, terranVsZerg, type CoachLine, type Lesson, 
 const ME: Side = 'A'
 
 const stages = [
-  { ko: '공세', en: 'Assault' },
+  { ko: '인구수', en: 'Supply' },
   { ko: '전투', en: 'Combat' },
   { ko: '점령', en: 'Control' },
   { ko: '승점', en: 'VP' },
@@ -37,7 +37,7 @@ function coach(g: Game, ui: LessonUi): CoachLine {
     const nowEn = r ? ` Marker 5 now: Terran ${r.totals.A} : Zerg ${r.totals.B} → ${r.after === 'A' ? 'Terran' : r.after === 'B' ? 'Zerg' : 'nobody'}.` : ''
     return {
       stage: 2,
-      ko: `마커 3″ 안 유닛의 '현재 인구수'를 더해 많은 쪽이 점령해요. 모형 수가 아니라 인구수예요. 같으면 원래 점령한 쪽이 그대로 가져요.${now}`,
+      ko: `마커 3″ 안 유닛의 인구수를 더해 많은 쪽이 점령해요 (모형 수가 아니라 인구수).${now}`,
       en: `Add up the Current Supply of units within 3″; the higher total Controls it. Supply, not model count. On a tie the controller keeps it.${nowEn}`,
       ref: '8.9.1',
     }
@@ -45,35 +45,37 @@ function coach(g: Game, ui: LessonUi): CoachLine {
   if (g.phase === 'vp')
     return {
       stage: 3,
-      ko: '점령했다고 바로 점수가 되는 건 아니에요. 승점은 임무 카드대로 따로 받아요. 최전선은 파괴한 적 인구수만큼, 그리고 2라운드부터 점령 중인 마커마다 1점, 이번 라운드에 빼앗은 마커는 2점을 더 줘요.',
+      ko: '점령 = 점수가 아니에요. 승점은 임무 카드가 정해요. 이번 임무는 쓰러뜨린 적 인구수 + 점령한 마커 1점 + 이번에 빼앗은 마커 2점이에요.',
       en: 'Control is not VP. VP follow the mission card: Frontlines gives VP for enemy Supply destroyed, plus 1 per Controlled marker from round 2, and 2 more for a marker taken this round.',
       ref: '8.9.2',
     }
   if (ui.pending === 'attack')
-    return { stage: g.phase === 'combat' ? 1 : 0, ko: '주사위가 굴러가요. 저글링이 몇 기 남는지 보세요. 7기 → 6기가 되면 인구수가 1 → 0으로 떨어져요.', en: 'Watch how many Zerglings remain: 7 → 6 drops their Supply from 1 to 0.', ref: '6.1' }
+    return { stage: g.phase === 'combat' ? 1 : 0, ko: '저글링이 몇 기 남는지 보세요. 7기 → 6기가 되면 인구수가 1 → 0으로 떨어져요.', en: 'Watch how many Zerglings remain: 7 → 6 drops their Supply from 1 to 0.', do: { ko: '아래 버튼을 눌러 다음 단계로 가요.', en: 'Press the button below to go on.' }, ref: '6.1' }
   if (g.phase === 'combat')
     return { stage: 1, ko: '교전 중인 유닛끼리 근접 공격해요. 끝나면 득점 단계로 넘어가요.', en: 'Engaged units fight; then Scoring starts.', ref: '8.8' }
   const myTurn = g.turn === ME && !g.passed.includes(ME)
   if (!myTurn)
     return { stage: 0, ko: '상대 차례예요. 저글링은 해병에게 돌격해 마커 근처를 지키려 할 거예요.', en: "Opponent's turn. The Zerglings will try to charge and hold the marker.", ref: '8.7.7' }
   if (!eligibleUnits(g, ME).length)
-    return { stage: 0, ko: '모든 유닛이 행동했어요. 패스하면 전투, 그다음 득점 단계예요.', en: 'Everyone has acted. Pass; Combat and then Scoring follow.', ref: '8.6.2' }
-  if (ui.mode === 'shoot') return { stage: 0, ko: '마커 위쪽 저글링을 누르세요.', en: 'Tap the Zerglings above the marker.', ref: '8.7.3' }
+    return { stage: 0, ko: '모든 유닛이 행동했어요. 전투 다음에 득점 단계가 와요.', en: 'Everyone has acted. Combat, then Scoring.', do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' }, ref: '8.6.2' }
+  if (ui.mode === 'shoot') return { stage: 0, ko: '', en: '', do: { ko: '마커 위쪽 저글링을 누르세요.', en: 'Tap the Zerglings above the marker.' }, ref: '8.7.3' }
   if (ui.selected)
     return canShoot(g, ui.selected)
-      ? { stage: 0, ko: "'사격'을 누르세요.", en: 'Press Shoot.', ref: '8.7.3' }
-      : { stage: 0, ko: '쏠 적이 없으면 질주로 자리를 옮기거나 위치 사수로 활성화를 끝내요.', en: 'No target: Run to reposition or Hold to end the activation.', ref: '8.7.1' }
+      ? { stage: 0, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
+      : { stage: 0, ko: '쏠 적이 없어요.', en: 'No target.', do: { ko: "'위치 사수'를 누르세요.", en: 'Press Hold.' }, ref: '8.7.1' }
   if (lings && currentSupply(lings) > 0)
     return {
       stage: 0,
-      ko: `저그가 지난 라운드에 마커 5를 점령했어요. 마커 3″ 안 인구수는 해병 1 : 저글링 ${currentSupply(lings)}로 같아서 이대로면 저그가 계속 가져요. 저글링은 ${lings.models.length}기라 인구수 1인데, 6기 이하가 되면 0이 돼요. 쏴서 줄여 보세요.`,
-      en: `Zerg Controlled marker 5 last round. Supply within 3″ is Marines 1 : Zerglings ${currentSupply(lings)}, a tie, so Zerg keeps it. ${lings.models.length} Zerglings are Supply 1; at 6 or fewer they are 0. Shoot them down.`,
+      ko: `마커 5는 지금 저그 것이에요. 마커 근처 인구수가 해병 1 : 저글링 ${currentSupply(lings)}로 같으면 원래 주인이 그대로 가져요. 저글링은 ${lings.models.length}기라 인구수 1인데, 6기 이하로 줄면 0이 돼요.`,
+      en: `Marker 5 is Zerg's. Near it, Supply is Marines 1 : Zerglings ${currentSupply(lings)}; a tie keeps the old owner. ${lings.models.length} Zerglings are Supply 1; at 6 or fewer they are 0.`,
+      do: { ko: '해병으로 저글링을 쏴서 줄이세요.', en: 'Shoot the Zerglings down with the Marines.' },
       ref: '8.9.1',
     }
   return {
     stage: 0,
-    ko: '저글링 인구수가 0이 됐어요. 이제 마커 3″ 안 인구수는 테란이 더 많아요. 남은 유닛도 활성화해 보세요.',
-    en: 'The Zerglings are down to Supply 0, so Terran now has more Supply at the marker. Activate your other unit too.',
+    ko: '저글링 인구수가 0이 됐어요. 이제 마커 근처 인구수는 테란이 더 많아요.',
+    en: 'The Zerglings are down to Supply 0, so Terran now has more Supply at the marker.',
+    do: { ko: '남은 유닛도 활성화하세요.', en: 'Activate your other unit too.' },
     ref: '8.9.1',
   }
 }
@@ -89,10 +91,16 @@ export const CONTROL_LESSON: Lesson = {
   rounds: 2,
   seed: 33,
   stages,
+  goals: [
+    { ko: '마커 가까이(3″) 있는 유닛의 인구수를 더해 많은 쪽이 마커를 점령해요.', en: 'Add up the Supply of units near a marker (3″); the higher side Controls it.' },
+    { ko: '모형이 줄면 인구수가 떨어질 수 있어요.', en: 'Losing models can drop a unit’s Supply.' },
+    { ko: '점령했다고 바로 승점이 되진 않아요. 승점은 임무 카드가 정해요.', en: 'Control is not VP; the mission card gives VP.' },
+  ],
   units: [
     { side: 'A', card: card('terran', 'Marine'), models: 4 },
     { side: 'A', card: card('terran', 'Marauder'), models: 2 },
     { side: 'B', card: card('zerg', 'Zergling'), models: 7 },
+    // 판 밖 예비 병력 (저글링이 다 쓰러져도 '전멸'로 게임이 끝나지 않게)
     { side: 'B', card: card('zerg', 'Roach'), models: 2 },
   ],
   config: {

@@ -6,12 +6,12 @@
  * 2. 불곰 → 붙어 있는 저글링: 상성 유형(중장갑)이 안 맞아 상성 주사위는 버리고, 교전 중이라 회피 굴림.
  */
 import { alive, eligibleUnits, type Game, type Side, type Unit } from '../../engine'
-import { canShoot, card, frontlines, terranVsZerg, type CoachLine, type Lesson, type LessonUi } from './lessons'
+import { canShoot, card, evadeText, frontlines, terranVsZerg, type CoachLine, type Lesson, type LessonUi } from './lessons'
 
 const ME: Side = 'A'
 
 const stages = [
-  { ko: '준비', en: 'Setup' },
+  { ko: '주사위 수', en: 'Dice count' },
   { ko: '명중', en: 'Hit' },
   { ko: '상성', en: 'Surge' },
   { ko: '방어', en: 'Armour' },
@@ -38,6 +38,8 @@ function build(g0: Game): Game {
   return { ...g0, units, phase: 'assault', round: 1, turn: ME, firstPlayer: ME, passed: [], roundAsked: 1 }
 }
 
+const NEXT = { ko: '아래 버튼을 눌러 다음 단계로 가요.', en: 'Press the button below to go on.' }
+
 function coach(g: Game, ui: LessonUi): CoachLine {
   const marine = myUnit(g, 'Marine')
   const r = ui.roll
@@ -50,50 +52,56 @@ function coach(g: Game, ui: LessonUi): CoachLine {
       case 'cards':
         return {
           stage: st,
-          ko: `공격하는 모형 수 × 무기 타수만큼 주사위를 만들어요 (${r.models} × ${r.perModel}). 사거리 안에 적이 보이는 모형만 굴려요.`,
+          ko: `주사위 수 = 공격하는 모형 수 × 무기 타수 (${r.models} × ${r.perModel}).`,
           en: `Attacking models × Rate of Attack gives the dice (${r.models} × ${r.perModel}). Only models with a visible enemy in range roll.`,
+          do: NEXT,
           ref: '8.7.4',
         }
       case 'hit':
         return {
           stage: st,
-          ko: `무기의 명중 수치(${r.hitTarget}+) 이상이 나오면 성공이에요. 실패한 주사위는 버리고, 성공한 주사위만 다음 단계로 가요.`,
+          ko: `명중 수치(${r.hitTarget}+) 이상이면 맞아요. 빗나간 주사위는 버려요.`,
           en: `Each die at or above the Hit value (${r.hitTarget}+) succeeds. Misses are discarded; hits go on.`,
+          do: NEXT,
           ref: '8.7.4',
         }
       case 'surge':
         return r.surge?.applies
           ? {
               stage: st,
-              ko: `대상의 전투 분류가 무기 상성 유형과 같아요. 상성 주사위(${r.surge.die})가 나온 만큼 성공 주사위가 방어 굴림 없이 바로 피해가 돼요.`,
+              ko: `상성: 해병 총은 경장갑에 강하고, 저글링은 경장갑이에요. 그래서 상성 주사위(${r.surge.die})가 나온 수만큼 명중이 방어를 건너뛰고 바로 피해가 돼요.`,
               en: `The target's type matches the weapon's Surge type, so as many hits as the Surge die (${r.surge.die}) shows skip the armour roll and become damage.`,
-              ref: '8.7.4',
+              do: NEXT,
+          ref: '8.7.4',
             }
           : {
               stage: st,
-              ko: '대상의 전투 분류가 무기 상성 유형과 달라요. 그럴 땐 상성 주사위를 통째로 버리고, 성공 주사위는 모두 방어 굴림으로 가요.',
+              ko: '상성이 안 맞아요: 불곰 무기는 중장갑에 강한데 저글링은 경장갑이에요. 그래서 상성 주사위는 버리고, 명중은 모두 방어 굴림으로 가요.',
               en: "The target's type does not match the Surge type, so the Surge die is ignored and every hit goes to the armour roll.",
-              ref: '8.7.4',
+              do: NEXT,
+          ref: '8.7.4',
             }
       case 'defense':
         return {
           stage: st,
-          ko: `${mismatch ? '저글링은 경장갑이라 불곰의 상성 유형(중장갑)과 맞지 않아 상성 주사위는 버렸어요. ' : ''}이제 맞는 쪽이 남은 주사위를 방어 수치(${r.armTarget}+)로 굴려요. 성공하면 막아서 버리고, 실패한 주사위는 피해 주사위가 돼요.`,
+          ko: `${mismatch ? '상성이 안 맞아 상성 주사위는 버렸어요. ' : ''}맞는 쪽이 방어 수치(${r.armTarget}+)로 굴려요. 성공하면 막고, 실패하면 피해 주사위가 돼요.`,
           en: `${mismatch ? "The Surge type (Armoured) doesn't match Light Zerglings, so the Surge die was ignored. " : ''}The defender rolls the remaining dice against Armour (${r.armTarget}+). Saves are discarded; failures become damage dice.`,
+          do: NEXT,
           ref: '8.7.4',
         }
       case 'evade':
         return {
           stage: st,
-          ko: `교전 중인 유닛을 사격하면 맞는 쪽이 회피 굴림을 한 번 더 해요. 피해 주사위마다 회피 수치(${r.evade?.target ?? '-'}+) 이상이면 피해요.`,
-          en: `Shooting an Engaged unit lets it roll Evade: each damage die at or above Evade (${r.evade?.target ?? '-'}+) is avoided.`,
+          ...evadeText(r),
+          do: NEXT,
           ref: '8.7.4',
         }
       case 'damage':
         return {
           stage: st,
-          ko: `남은 피해 주사위 × 무기 피해(${r.damagePer})만큼 피해를 줘요. 모형 체력만큼 채울 때마다 한 기씩 제거하고, 모자란 만큼은 피해 마커로 남아요.`,
+          ko: `피해 = 남은 주사위 × 무기 피해(${r.damagePer}). 체력이 다 찬 모형부터 하나씩 제거해요.`,
           en: `Damage dice × weapon Damage (${r.damagePer}). Each time a model's HP is filled it is removed; the rest stays as a damage marker.`,
+          do: NEXT,
           ref: '8.7.4',
         }
     }
@@ -103,32 +111,35 @@ function coach(g: Game, ui: LessonUi): CoachLine {
   if (!myTurn)
     return {
       stage: 0,
-      ko: '상대 차례예요. 상대도 같은 순서로 주사위를 굴려요. 내 유닛이 맞으면 내가 방어 굴림을 해요.',
+      ko: '상대 차례예요. 상대도 같은 순서로 주사위를 굴려요.',
       en: "Opponent's turn. It rolls in the same order; when your unit is hit, you roll its armour.",
       ref: '8.7.4',
     }
   const sel = ui.selected
-  if (ui.mode === 'shoot') return { stage: 0, ko: '쏠 저글링을 판에서 누르세요.', en: 'Tap the Zerglings to shoot.', ref: '8.7.3' }
+  if (ui.mode === 'shoot') return { stage: 0, ko: '', en: '', do: { ko: '쏠 저글링을 판에서 누르세요.', en: 'Tap the Zerglings to shoot.' }, ref: '8.7.3' }
   if (sel && isMarine(sel))
     return {
       stage: 0,
-      ko: "'사격'을 누르세요. 해병의 C-14 가우스 소총은 상성 유형이 경장갑이라, 경장갑인 저글링에게 잘 들어요.",
-      en: "Press Shoot. The Marines' C-14 Rifle has Surge type Light, and Zerglings are Light.",
+      ko: '해병 총은 저글링 같은 경장갑에 강해요 (상성).',
+      en: "The Marines' rifle is strong against Light units like Zerglings (Surge).",
+      do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' },
       ref: '8.7.3',
     }
   if (sel)
     return {
       stage: 0,
-      ko: "'사격'을 누르세요. 불곰은 저글링과 교전 중이라 붙어 있는 저글링만 쏠 수 있어요. 불곰 무기는 상성 유형이 중장갑이에요.",
-      en: 'Press Shoot. The Marauders are Engaged, so they can only shoot the Zerglings they touch. Their Surge type is Armoured.',
+      ko: '불곰은 저글링과 붙어 있어요 (교전 중). 붙어 있는 저글링만 쏠 수 있어요.',
+      en: 'The Marauders are Engaged, so they can only shoot the Zerglings they touch.',
+      do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' },
       ref: '8.7.3',
     }
   if (marine && !marine.activated && alive(marine))
-    return { stage: 0, ko: '해병을 골라 위쪽 저글링을 쏴 보세요. 주사위가 어디로 가는지 한 단계씩 봐요.', en: 'Pick the Marines and shoot the Zerglings above. Follow each die step by step.', ref: '8.7.4' }
+    return { stage: 0, ko: '주사위가 어디로 가는지 한 단계씩 봐요.', en: 'Follow each die step by step.', do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' }, ref: '8.7.4' }
   return {
     stage: 0,
-    ko: '이번엔 불곰이에요. 불곰과 맞붙은 저글링을 쏘면 무엇이 달라지는지 봐요.',
-    en: 'Now the Marauders. See what changes when you shoot the Zerglings they are Engaged with.',
+    ko: '이번엔 불곰이 붙어 있는 저글링을 쏴요. 무엇이 달라지는지 봐요.',
+    en: 'Now the Marauders shoot the Zerglings they touch. See what changes.',
+    do: { ko: '불곰을 고르세요.', en: 'Pick the Marauders.' },
     ref: '8.7.4',
   }
 }
@@ -144,6 +155,11 @@ export const DICE_LESSON: Lesson = {
   rounds: 1,
   seed: 21,
   stages,
+  goals: [
+    { ko: '주사위는 명중 → 상성 → 방어 → 회피 → 피해 순서로 굴려요.', en: 'Dice go Hit → Surge → Armour → Evade → Damage.' },
+    { ko: '무기와 대상이 맞으면(상성) 일부 명중이 방어를 건너뛰어요.', en: 'A matching Surge lets some hits skip armour.' },
+    { ko: '붙어 있는(교전 중인) 유닛을 쏘면 맞는 쪽이 회피 굴림을 해요.', en: 'Shooting an Engaged unit gives it an Evade roll.' },
+  ],
   units: [
     { side: 'A', card: card('terran', 'Marine'), models: 6 },
     { side: 'A', card: card('terran', 'Marauder'), models: 2 },
