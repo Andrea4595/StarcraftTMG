@@ -231,7 +231,8 @@ export function SimulatorApp() {
   /** 유물 사냥: 사람이 고른 집을 유닛 (마커 번호 → uid, null = 들지 않음) */
   const [relicPicks, setRelicPicks] = useState<RelicPicks>({})
   /** 승점 획득을 나눠 보여 주는 단계: 0 파괴한 인구수, 1 마커 점수, 2 합계 */
-  const [vpStep, setVpStep] = useState(0)
+  /** 득점 2단계 탭: 처음엔 합계 (반영 버튼이 있는 곳). 파괴한 인구수·마커 점수는 탭으로 자세히 (UI/UX 평가 2026-12-18) */
+  const [vpStep, setVpStep] = useState(2)
   /** 라운드 종료 시 표지 옆 전개를 사람에게 묻는 중 (드롭십·대군주·차원 분광기) */
   const [dropStage, setDropStage] = useState(false)
   /** 능력 선택지에 마우스를 올렸을 때 보여 줄 사거리 */
@@ -1593,7 +1594,7 @@ export function SimulatorApp() {
           onClick={() => {
             const next = applyMarkerControl(g, markers)
             setVpGain(roundScore(next).total)
-            setVpStep(0)
+            setVpStep(2)
             setGame(next)
           }}
         >
@@ -1811,7 +1812,7 @@ export function SimulatorApp() {
               onClick={() => {
                 const next = addLog(scoreRound(g, vpGain, score.lines, relicPicks), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
                 setVpGain(null)
-                setVpStep(0)
+                setVpStep(2)
                 setRelicPicks({})
                 closeRound(next)
               }}
