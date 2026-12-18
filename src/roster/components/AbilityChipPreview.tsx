@@ -26,7 +26,7 @@ export type ChipPreviewContent =
     }
 
 /**
- * 능력 칩 설명창. 칩 바로 아래(자리가 없으면 위)에 떠서 능력 설명을 보여주고, 창을 누르면 지금처럼
+ * 능력 칩 설명창. 마우스는 칩 아래, 터치는 엄지에 가리지 않게 칩 위에 (자리가 없으면 반대쪽) 떠서 능력 설명을 보여주고, 창을 누르면 지금처럼
  * 상세 모달을 연다. 마우스: 칩에 올리면 뜨고 벗어나면 닫힌다. 터치: 칩을 누르면 뜨고, 바깥을 누르거나
  * 화면을 움직이면 닫힌다. 업그레이드라면 창 안의 PTS 버튼으로 바로 적용/해제한다 (무기 표의 각 줄도).
  */
@@ -65,9 +65,14 @@ export function AbilityChipPreview({
     const left = Math.max(8, Math.min(anchor.left, vw - w - 8))
     const below = anchor.bottom + 6
     const above = anchor.top - 6 - h
-    const top = below + h <= vh - 8 || above < 8 ? below : above
+    // 터치는 엄지에 가리지 않게 칩 위가 먼저, 마우스는 칩 아래가 먼저. 먼저 고른 쪽에 자리가 없으면 반대쪽
+    const fitsBelow = below + h <= vh - 8
+    const fitsAbove = above >= 8
+    const top = hover
+      ? fitsBelow || !fitsAbove ? below : above
+      : fitsAbove || !fitsBelow ? Math.max(8, above) : below
     setPos({ left, top })
-  }, [anchor, content])
+  }, [anchor, content, hover])
 
   // 맨 위 모달이 없을 때만 Esc로 닫는다 (모달이 떠 있으면 Esc는 모달 몫)
   useEffect(() => {
