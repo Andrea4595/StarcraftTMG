@@ -3138,12 +3138,20 @@
   .sim-header.has-center {
     position: static;
   }
-  /* 폰: 임무·전장은 이름 없이 버튼만 (누르면 카드) */
-  .sim-header.has-center .sim-topleft-name {
-    display: none;
-  }
   .sim-header.has-center .sim-header-left .sim-cardbar-side {
     flex: none;
+  }
+  /* 폰: 로스터·임무·전장은 승점 줄 아래 자기 줄에. 이름이 길면 잘리지 않게 줄을 바꾼다 */
+  .sim-header.has-center .sim-header-left {
+    order: 15;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    overflow: visible;
+    row-gap: 6px;
+  }
+  .sim-header.has-center .sim-settings {
+    margin-left: auto;
   }
 }
 @media (min-width: 1100px) and (max-width: 1599px) {
@@ -3386,6 +3394,14 @@ a.sim-settings-item:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+.sim-scenario-btn .scenario-icon {
+  flex: none;
+}
+/* 임무·전장 버튼: 아이콘 + 카드 이름 (사용자 2026-12-18). 이름은 줄이지 않고 줄 전체가 가로로 넘긴다 */
+.sim-header-left .sim-cardbar-side.sim-scenario-btn {
+  max-width: none;
+  overflow: visible;
 }
 .sim-roster-btn.is-on {
   border-color: var(--accent, #22c55e);

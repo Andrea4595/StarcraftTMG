@@ -117,6 +117,7 @@ import { Choice, DecisionCard } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
+import { BattlefieldIcon, MissionIcon } from '../roster/components/scenarioIcons'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, type RandomPicks, type SetupState } from './SetupScreen'
@@ -1102,13 +1103,25 @@ export function SimulatorApp() {
         </button>
       )}
       {g.config.mission.id && (
-        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}>
-          {t('임무', 'Mission')}<span className="sim-topleft-name"> · {localize(g.config.mission.name)}</span>
+        <button
+          type="button"
+          className="sim-cardbar-side sim-roster-btn sim-scenario-btn"
+          title={t('임무 카드', 'Mission card')}
+          onClick={() => setScenarioOpen({ kind: 'mission', id: g.config.mission.id! })}
+        >
+          <MissionIcon id={g.config.mission.id} size={14} />
+          <span className="sim-scenario-name">{localize(g.config.mission.name)}</span>
         </button>
       )}
       {g.config.deployment && (
-        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}>
-          {t('전장', 'Deployment')}<span className="sim-topleft-name"> · {localize(g.config.deployment.name)}</span>
+        <button
+          type="button"
+          className="sim-cardbar-side sim-roster-btn sim-scenario-btn"
+          title={t('전장 카드', 'Deployment card')}
+          onClick={() => setScenarioOpen({ kind: 'battlefield', id: g.config.deployment!.id.replace(/^deploy:/, '') })}
+        >
+          <BattlefieldIcon id={g.config.deployment.id.replace(/^deploy:/, '')} scale={setup.scale} size={14} />
+          <span className="sim-scenario-name">{localize(g.config.deployment.name)}</span>
         </button>
       )}
     </>
