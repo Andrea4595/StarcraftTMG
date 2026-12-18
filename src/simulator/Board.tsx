@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { accessOutline, fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
@@ -374,6 +375,7 @@ export function Board({
   onTapBoard,
   onHoverBoard,
   hover,
+  unitTips,
   onTapUnit,
   recent,
   threats,
@@ -423,6 +425,8 @@ export function Board({
   /** 마우스가 판 위에서 움직일 때 (null이면 판 밖으로 나감) */
   onHoverBoard?: (p: { x: number; y: number } | null) => void
   hover?: HoverGhost | null
+  /** 유닛 uid → 짧은 안내 (사격·돌격 대상이 못 되는 이유). 마우스를 올리거나 누르면 그 자리에 뜬다 */
+  unitTips?: Record<string, string> | null
   /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
   lead?: { uid: string; id: number } | null
   /** 대상을 고르는 중이면 true: 대상이 될 수 있는 유닛과 고른 유닛만 밝게 두고 나머지는 어둡게 */
@@ -589,6 +593,23 @@ export function Board({
   const touchRef = useRef(false)
   const firstTap = useRef<{ x: number; y: number } | null>(null)
   const [tapMark, setTapMark] = useState<{ x: number; y: number } | null>(null)
+  /** 떠 있는 유닛 안내 (화면 좌표) */
+  const [tipAt, setTipAt] = useState<{ uid: string; x: number; y: number } | null>(null)
+  const tipKey = unitTips ? Object.keys(unitTips).join() : ''
+  useEffect(() => setTipAt(null), [tipKey])
+  /** 판 좌표 p에 있는 안내 대상 유닛 (모형 베이스 안, 여유 tol인치) */
+  const tipUnitAt = (p: { x: number; y: number }, tol: number): string | null => {
+    if (!unitTips) return null
+    let best: { uid: string; d: number } | null = null
+    for (const u of game.units) {
+      if (!unitTips[u.uid] || !u.onField || !alive(u)) continue
+      for (const m of u.models) {
+        const d = Math.hypot(m.x - p.x, m.y - p.y) - u.r
+        if (d <= tol && (!best || d < best.d)) best = { uid: u.uid, d }
+      }
+    }
+    return best?.uid ?? null
+  }
   useEffect(() => {
     firstTap.current = null
     setTapMark(null)
@@ -709,6 +730,10 @@ export function Board({
         }
         const p = toBoard(e)
         if (!p) return
+        if (unitTips) {
+          const tu = tipUnitAt(p, touchRef.current ? pxToIn(14) : 0)
+          setTipAt(tu ? { uid: tu, x: e.clientX, y: e.clientY } : null)
+        }
         // 넓은 판정: 손가락 끝(약 14px) 안에 모형이 있으면 그 모형을 누른 것으로
         if (touchRef.current && snapTaps && onTapUnit) {
           const tol = pxToIn(14)
@@ -741,9 +766,18 @@ export function Board({
           rotateDrag.onTurn(Math.atan2(p.y - d.at.y, p.x - d.at.x))
           return
         }
+        if (unitTips && e.pointerType !== 'touch') {
+          const p = toBoard(e)
+          const tu = p ? tipUnitAt(p, 0) : null
+          setTipAt(tu ? { uid: tu, x: e.clientX, y: e.clientY } : null)
+        }
         if (onHoverBoard && e.pointerType !== 'touch' && !(touchRef.current && confirmTaps)) onHoverBoard(toBoard(e))
       }}
-      onPointerLeave={onHoverBoard ? (e) => e.pointerType !== 'touch' && onHoverBoard(null) : undefined}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'touch') return
+        setTipAt(null)
+        onHoverBoard?.(null)
+      }}
       role="img"
       aria-label={t('전장', 'Battlefield')}
     >
@@ -968,6 +1002,7 @@ export function Board({
               // 터치로 자리를 놓는 중이면 모형 위를 눌러도 판을 누른 것처럼 (두 번 탭 확정)
               if (touchRef.current && confirmTaps) return
               e.stopPropagation()
+              if (unitTips) setTipAt(unitTips[u.uid] ? { uid: u.uid, x: e.clientX, y: e.clientY } : null)
               const p = toBoard(e)
               const hit = p && u.onField ? u.models.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)) : undefined
               onTapUnit(u.uid, hit?.id, p?.x, p?.y, touchRef.current)
@@ -1219,6 +1254,17 @@ export function Board({
         )
       })()}
     </svg>
+    {tipAt && unitTips?.[tipAt.uid] &&
+      createPortal(
+        <div
+          className={`sim-unit-tip ${tipAt.y < 90 ? 'is-below' : ''}`}
+          role="tooltip"
+          style={{ left: Math.min(Math.max(tipAt.x, 130), window.innerWidth - 130), top: tipAt.y }}
+        >
+          {unitTips[tipAt.uid]}
+        </div>,
+        document.body,
+      )}
     {(zoom || focusView) && (
       <button type="button" className="sim-zoom-reset" onClick={() => userZoom(null, false)} aria-label={t('판 전체 보기', 'Show whole board')}>
         {t('전체 보기', 'Fit')} ×{(full.w / target.w).toFixed(1)}
