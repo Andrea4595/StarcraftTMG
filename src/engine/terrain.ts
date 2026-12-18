@@ -119,23 +119,60 @@ export function engageable(g: Game, am: Pt, bm: Pt): boolean {
   return ts.every((t) => t === ta || !blocksMove(t) || segPolyDist(am, bm, t.poly) > EPS)
 }
 
-/** 접근 지점 바로 바깥·안쪽 자리 (모형 중심): 테두리에서 r만큼 */
-function accessSides(t: Terrain, ap: Pt, r: number): { out: Pt; in: Pt } {
-  // 접근 지점이 놓인 변의 바깥 방향
-  let best = { d: Infinity, nx: 0, ny: 0 }
+/** 접근 지점 너비: 사다리·문이 놓인 변을 따라 3″ (크기 3 이상도 지나는 틈 폭, 4.6) */
+export const ACCESS_WIDTH = 3
+
+/**
+ * 접근 지점이 차지하는 테두리 구간: 접근 지점이 놓인 변을 따라 가운데에서 양쪽으로 ACCESS_WIDTH/2 (변 끝을 넘지 않는다).
+ * n은 지붕 바깥 방향 단위 벡터
+ */
+export function accessSpan(t: Terrain, ap: Pt): { a: Pt; b: Pt; n: Pt } {
+  let best = { d: Infinity, a: ap, b: ap }
   for (let i = 0, j = t.poly.length - 1; i < t.poly.length; j = i++) {
-    const a = t.poly[j]
-    const b = t.poly[i]
-    const d = segPointDist(ap, a, b)
-    if (d < best.d) {
-      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1
-      best = { d, nx: -(b.y - a.y) / L, ny: (b.x - a.x) / L }
+    const d = segPointDist(ap, t.poly[j], t.poly[i])
+    if (d < best.d) best = { d, a: t.poly[j], b: t.poly[i] }
+  }
+  const L = Math.hypot(best.b.x - best.a.x, best.b.y - best.a.y) || 1
+  const ux = (best.b.x - best.a.x) / L
+  const uy = (best.b.y - best.a.y) / L
+  // 변 위 접근 지점 자리 (변 시작점에서의 거리)
+  const k = (ap.x - best.a.x) * ux + (ap.y - best.a.y) * uy
+  const lo = Math.max(0, k - ACCESS_WIDTH / 2)
+  const hi = Math.min(L, k + ACCESS_WIDTH / 2)
+  let n = { x: -uy, y: ux }
+  const mid = { x: best.a.x + ux * k, y: best.a.y + uy * k }
+  if (pointInPoly({ x: mid.x + n.x * 0.05, y: mid.y + n.y * 0.05 }, t.poly)) n = { x: -n.x, y: -n.y }
+  return { a: { x: best.a.x + ux * lo, y: best.a.y + uy * lo }, b: { x: best.a.x + ux * hi, y: best.a.y + uy * hi }, n }
+}
+
+/** 그릴 접근 지점 모양: 구간을 따라 두께 thick인 띠 (테두리 위에 걸친다) */
+export function accessOutline(t: Terrain, ap: Pt, thick = 0.4): Pt[] {
+  const { a, b, n } = accessSpan(t, ap)
+  const h = thick / 2
+  return [
+    { x: a.x + n.x * h, y: a.y + n.y * h },
+    { x: b.x + n.x * h, y: b.y + n.y * h },
+    { x: b.x - n.x * h, y: b.y - n.y * h },
+    { x: a.x - n.x * h, y: a.y - n.y * h },
+  ]
+}
+
+/** 접근 지점을 지나는 자리들 (모형 중심): 구간 안에서 베이스가 들어가는 가운데·양 끝, 테두리 바깥·안쪽으로 r만큼 */
+function accessLegs(t: Terrain, r: number): { out: Pt; in: Pt }[] {
+  const out: { out: Pt; in: Pt }[] = []
+  for (const ap of t.access ?? []) {
+    const { a, b, n } = accessSpan(t, ap)
+    const L = Math.hypot(b.x - a.x, b.y - a.y)
+    const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    const half = L / 2 - r
+    const offs = half > 0.05 ? [0, -half, half] : [0]
+    for (const o of offs) {
+      const p = L ? { x: c.x + ((b.x - a.x) / L) * o, y: c.y + ((b.y - a.y) / L) * o } : c
+      const d = r + 0.05
+      out.push({ out: { x: p.x + n.x * d, y: p.y + n.y * d }, in: { x: p.x - n.x * d, y: p.y - n.y * d } })
     }
   }
-  let o = { x: ap.x + best.nx * (r + 0.05), y: ap.y + best.ny * (r + 0.05) }
-  let i = { x: ap.x - best.nx * (r + 0.05), y: ap.y - best.ny * (r + 0.05) }
-  if (pointInPoly(o, t.poly)) [o, i] = [i, o]
-  return { out: o, in: i }
+  return out
 }
 
 /**
@@ -147,7 +184,7 @@ export function elevationPath(g: Game, unit: Unit, from: Pt, to: Pt, groundPath:
   const tf = standOn(g, from)
   const tt = standOn(g, to)
   if (tf === tt) return groundPath(from, to)
-  const legs = (t: Terrain) => (t.access ?? []).map((ap) => accessSides(t, ap, r))
+  const legs = (t: Terrain) => accessLegs(t, r)
   // 지붕에서 내려와 지면 길로
   const down = (p: Pt, t: Terrain) => legs(t).map((s) => ({ at: s.out, len: Math.hypot(p.x - s.out.x, p.y - s.out.y) }))
   const starts = tf ? down(from, tf) : [{ at: from, len: 0 }]
@@ -251,6 +288,29 @@ export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt, cl: Map<Terrain
   return true
 }
 
+/**
+ * 대형 연결선이 지형을 지나지 않는지 (4.4). 높이가 다른 두 모형 사이 연결선은 접근 지점을 지날 수 있다 (8.5.3 ELEVATION):
+ * 선이 지붕 테두리를 넘는 곳이 그 지붕의 접근 지점(베이스가 지날 너비)이면 그 지붕은 막지 않는다
+ */
+export function linkTerrainClear(g: Game, unit: Unit, a: Pt, b: Pt): boolean {
+  if (flying(unit)) return true
+  const ta = standOn(g, a)
+  const tb = standOn(g, b)
+  const cl = clearances(g, unit, a, b)
+  if (ta !== tb) {
+    for (const t of [ta, tb]) {
+      if (!t) continue
+      // 연결선이 접근 지점 구간을 지나야 한다
+      if (!(t.access ?? []).some((ap) => {
+        const sp = accessSpan(t, ap)
+        return segSegDist(a, b, sp.a, sp.b) <= 0.02
+      })) return false
+      cl.delete(t)
+    }
+  }
+  return pathClear(g, unit, a, b, cl)
+}
+
 /** 지형을 돌아가는 가장 짧은 경로 길이 (대표 모형 중심). max보다 길면 Infinity */
 export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number, bl: Blocker[] = modelBlockers(g, unit, from)): number {
   bl = bl.filter((b) => Math.hypot(to.x - b.x, to.y - b.y) >= b.r)
@@ -342,7 +402,7 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]
   const tt = standOn(g, to)
   if (!flying(unit) && !raptor(unit) && tf !== tt) {
     const r = innerR(unit.base)
-    const outs = (t: Terrain | null): (Pt | null)[] => (t ? (t.access ?? []).map((ap) => accessSides(t, ap, r).out) : [null])
+    const outs = (t: Terrain | null): (Pt | null)[] => (t ? accessLegs(t, r).map((s) => s.out) : [null])
     let best: Pt[] = [from]
     let bestLen = Infinity
     for (const a of outs(tf))

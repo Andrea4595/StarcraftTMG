@@ -17,6 +17,7 @@ import {
   isEngaged,
   meleeAttackers,
   modOf,
+  netMod,
   speedOf,
 } from './geometry'
 import { currentSupply as currentSupplyOf, d6, getUnit, updateUnit, weaponCanTarget } from './game'
@@ -24,7 +25,7 @@ import { placeBlast, placeFlamer, type TemplateShape } from './template'
 import { impactBonus } from './zerg'
 import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
-import { seeingModels } from './terrain'
+import { modelSees, seeingModels } from './terrain'
 import { sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
 import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
 
@@ -202,7 +203,9 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   let evadeReason: AttackRoll['evadeReason']
   // 회피 (8.7.4 4단계): 원거리 공격에서 대상이 교전 중일 때. 근접전은 능력·키워드가 허용할 때만
   const engagedRanged = head.kind === 'ranged' && isEngaged(game, target)
-  const passive = passiveEvade(game, getUnit(game, head.attacker), target, head.kind)
+  const passive =
+    passiveEvade(game, getUnit(game, head.attacker), target, head.kind) ??
+    (head.indirectUnseen ? { ko: '간접 사격: 대상이 시야 밖이라 회피 굴림을 해요.', en: 'INDIRECT FIRE: target is out of Line of Sight, so it may Evade.' } : null)
   if (engagedRanged || passive || (mods.evade?.allowed && head.kind !== 'impact')) {
     const anti = head.weapon ? (keywordNums(head.weapon, 'ANTI-EVADE')?.[0] ?? 0) : 0
     const base = parseTarget(target.card.stat.eva) ?? 7
@@ -230,7 +233,9 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   const reduced = Math.min(raw, mods.reduce ?? 0)
   const totalDamage = raw - reduced
   const cap = head.weapon ? keywordNums(head.weapon, 'CONCENTRATED FIRE')?.[0] : undefined
-  const { removed, marker } = allocateDamage(target, totalDamage, cap ?? Infinity)
+  // 보이는 모형이 다 제거되면 남은 피해는 버린다 (8.7.4 5단계)
+  const seeCap = head.visible ? head.visible.length : Infinity
+  const { removed, marker } = allocateDamage(target, totalDamage, Math.min(cap ?? Infinity, seeCap))
   const shieldBonus = target.shielded ? (target.card.stat.shld ?? 0) : 0
   return {
     ...head,
@@ -289,14 +294,21 @@ export function rollAttack(
   const perModel = (typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1) + locked
   // 원거리 무기 명중 약화(예: 쇠약 타액)는 명중 수치를 올린다
   const hitBase = parseTarget(weapon.stat.hit) ?? 4
-  const hitMod = (attacker.mods ?? []).filter((m) => m.stat === 'hit' && (kind === 'ranged' || m.weapons === 'all')).reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
+  const hitMod = netMod((attacker.mods ?? []).filter((m) => m.stat === 'hit' && (kind === 'ranged' || m.weapons === 'all')))
   const hitTarget = Math.min(6, Math.max(2, hitBase - hitMod))
   let models: number
   let longRange = 0
   let burst = 0
+  let visible: number[] | undefined
+  let indirectUnseen = false
   if (kind === 'ranged' && weapon.stat.rng !== 'E') {
     const normal = weapon.stat.rng
     const max = maxRange(weapon)
+    const inReach = attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6)
+    // 보이는 모형 (8.7.4 5단계): 교전 중인 대상은 시야를 보지 않는다 (8.7.5). 간접 사격은 보이지 않는 모형도 제거 (FAQ keywords-4)
+    const seen = target.models.filter((n) => inReach.some((m) => modelSees(game, attacker, m, target, n, sizeOf)))
+    if (hasKeyword(weapon, 'INDIRECT FIRE')) indirectUnseen = seen.length === 0
+    else if (!isEngaged(game, target) && seen.length < target.models.length) visible = seen.map((n) => n.id)
     const shooters = armedModels(attacker, weapon, losModels(game, attacker, target, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6)))
     models = shooters.length
     longRange = shooters.filter((m) => nearestTo(m, attacker, target) > normal + 1e-6).length * perModel
@@ -381,6 +393,8 @@ export function rollAttack(
       template,
       lockedIn: locked ? locked * models : undefined,
       notes: eff.notes.length ? eff.notes : undefined,
+      visible,
+      indirectUnseen: indirectUnseen || undefined,
     },
     target,
     rng,
@@ -449,8 +463,15 @@ export function rollImpact(
  * 사상자 제거. 교전 중이면 8.7.5 우선순위(교전 범위 밖 → 범위 안 → 베이스 접촉).
  * 교전 중이 아니면 방어자가 고르는데, 엔진은 공격자에게서 먼 모형부터 뺀다. 전문가 무기를 든 모형은 나중에.
  */
-function removeCasualties(game: Game, target: Unit, attacker: Unit, n: number): Model[] {
+function removeCasualties(game: Game, target: Unit, attacker: Unit, n: number, visible?: number[]): Model[] {
   const enemies = engagedWith(game, target)
+  if (visible && !enemies.length) {
+    // 보이는 모형만 제거한다 (8.7.4 5단계)
+    const seen = new Set(visible)
+    const pick = removeCasualties(game, { ...target, models: target.models.filter((m) => seen.has(m.id)) }, attacker, n)
+    const gone = new Set(target.models.filter((m) => seen.has(m.id) && !pick.some((p) => p.id === m.id)).map((m) => m.id))
+    return target.models.filter((m) => !gone.has(m.id))
+  }
   const nearest = (m: Model, us: Unit[]) => {
     let d = Infinity
     for (const e of us) for (const a of e.models) d = Math.min(d, baseDist(m, target.base, a, e.base))
@@ -467,14 +488,26 @@ function removeCasualties(game: Game, target: Unit, attacker: Unit, n: number): 
   const carriers = new Set(Object.values(target.specialists ?? {}))
   const keep = (m: Model) => (carriers.has(m.id) ? (enemies.length ? 0.5 : 1000) : 0)
   const order = [...target.models].sort((a, b) => rank(a) + keep(a) - rank(b) - keep(b))
-  const gone = new Set(order.slice(0, n).map((m) => m.id))
-  return target.models.filter((m) => !gone.has(m.id))
+  if (!enemies.length) {
+    const gone = new Set(order.slice(0, n).map((m) => m.id))
+    return target.models.filter((m) => !gone.has(m.id))
+  }
+  // 2·3순위에서는 어느 적 유닛과의 교전도 끊지 않는 모형을 먼저 고른다 (8.7.5, FAQ attack-5)
+  const inEr = (m: Model, e: Unit) => e.models.some((a) => baseDist(m, target.base, a, e.base) <= ENGAGE + 1e-6)
+  let left = order
+  for (let k = 0; k < n && left.length; k++) {
+    const holds = enemies.filter((e) => left.some((m) => inEr(m, e)))
+    const pick = left.find((m) => rank(m) < 1 || holds.every((e) => left.some((o) => o !== m && inEr(o, e)))) ?? left[0]
+    left = left.filter((m) => m !== pick)
+  }
+  const stay = new Set(left.map((m) => m.id))
+  return target.models.filter((m) => stay.has(m.id))
 }
 
 export function applyAttack(game: Game, roll: AttackRoll): Game {
   const target = getUnit(game, roll.target)
   const attacker = getUnit(game, roll.attacker)
-  const models = removeCasualties(game, target, attacker, roll.removed)
+  const models = removeCasualties(game, target, attacker, roll.removed, roll.visible)
   // 보호막은 첫 모형이 빠지거나 받은 피해가 보호막 수치를 넘으면 끝난다
   const shielded = target.shielded && roll.removed === 0 && roll.totalDamage + roll.priorMarker <= (target.card.stat.shld ?? 0)
   return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models })
@@ -502,12 +535,14 @@ function spillover(game: Game, roll: AttackRoll, rng: Rng): { game: Game; lines:
   for (const sp of roll.template.spill) {
     const u = g.units.find((x) => x.uid === sp.uid)
     if (!u || !u.onField || !alive(u)) continue
-    const n = Math.min(sp.n, u.models.length)
+    // 수호 방패는 전이 묶음에도 따로 적용 (FAQ templates-3)
+    const n = Math.max(0, Math.min(sp.n, u.models.length) - (roll.kind === 'ranged' && guardianShield(g, u) ? 1 : 0))
     const hits = Array.from({ length: n }, () => d6(rng)).filter((v) => v >= hitT).length
     const arm = parseTarget(u.card.stat.arm) ?? 7
     const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(u, 'arm') - armourBonus(g, u).x))
     const dmgDice = Array.from({ length: hits }, () => d6(rng)).filter((v) => v < armT).length
-    const per = pierceDamage(roll.weapon, u) ?? roll.weapon.stat.dmg
+    // 무기 키워드(관통 등)는 전이 묶음에 적용하지 않는다 (FAQ templates-4)
+    const per = roll.weapon.stat.dmg
     const r = applyDirectDamage(g, u.uid, dmgDice * per)
     g = r.game
     lines.push({

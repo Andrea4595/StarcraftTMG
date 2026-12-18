@@ -6,6 +6,7 @@ import { SimFeedbackModal } from './SimFeedback'
 import type { WeaponProfile } from '../types'
 import {
   alive,
+  unitDist,
   availableSupply,
   chargeOdds,
   chargeProblem,
@@ -41,6 +42,7 @@ import {
   routeLength,
   alongRoute,
   travel,
+  elevationShort,
   isEngaged,
   modelsInRange,
   newGame,
@@ -250,12 +252,15 @@ export function SimulatorApp() {
     const now = game?.phase ?? null
     prevPhase.current = now
     if (!lesson?.phaseNotes || lessonOver || !p || !now || p === now) return
-    if (p === 'rolloff' || p === 'setup' || now === 'vp' || now === 'gameOver') return
+    // 이동 단계로 돌아오는 건 장을 다시 시작할 때뿐 (튜토리얼은 한 라운드 안에서 끝난다)
+    if (p === 'rolloff' || p === 'setup' || now === 'vp' || now === 'gameOver' || now === 'movement') return
     setPhaseNote({ from: p, to: now })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.phase])
-  /** 튜토리얼 시작 전·끝난 뒤·단계 안내 중에는 상대가 움직이지 않는다 */
-  const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote))
+  /** 튜토리얼: 주사위 없이 정해 둔 장면 (Lesson.auto). 있으면 고르기 창 대신 코치 상자 버튼으로 넘어간다 */
+  const lessonAuto = lesson && game && !lessonOver ? (lesson.auto?.(game) ?? null) : null
+  /** 튜토리얼 시작 전·끝난 뒤·단계 안내·정해 둔 장면 중에는 상대가 움직이지 않는다 */
+  const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote || !!lessonAuto))
   /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
@@ -303,6 +308,8 @@ export function SimulatorApp() {
   const [chargeFix, setChargeFix] = useState<{ q: ChargeFixAsk; models: Model[]; pick: number | null; reason?: string; bad?: Model; done: (m: Model[] | null) => void } | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
+  /** 대표 모형을 고지대 쪽으로 눌렀는데 속도가 모자라 당겨 놓았을 때의 안내 (놓는 동안만 보인다) */
+  const [reachNote, setReachNote] = useState<string | null>(null)
   /** 다음에 놓을 모형의 방향 (타원형 베이스: 돌린 뒤 놓는다). null이면 기본 방향 */
   const [nextRot, setNextRot] = useState<number | null>(null)
   /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
@@ -334,11 +341,14 @@ export function SimulatorApp() {
   /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
   const [hoverTerrain, setHoverTerrain] = useState<string | null>(null)
   /** 대상이 있는 능력 선택지에 마우스를 올리면(터치는 첫 탭) 그 대상 유닛을 판에서 강조 (사용자 요청 2026-12-18) */
-  const [hoverTarget, setHoverTarget] = useState<string | null>(null)
+  const [hoverTarget, setHoverTarget] = useState<string[] | null>(null)
   const [touchArmed, setTouchArmed] = useState<string | null>(null)
+  /** 같은 카드·같은 능력의 대상 고르기 (선택지 하나로 묶고, 판이나 목록에서 대상을 고른다) */
+  const [targetPick, setTargetPick] = useState<{ key: string; opts: ActiveOption[] } | null>(null)
   useEffect(() => {
     setHoverTarget(null)
     setTouchArmed(null)
+    setTargetPick(null)
   }, [selected, mode, game])
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
@@ -625,6 +635,12 @@ export function SimulatorApp() {
     setNotice((o) => ({ seq: (o?.seq ?? 0) + 1, ...n }))
     setNoticeOpen(false)
   }
+  /** 판의 흔적('방금' 포함)을 지운다: 새 판을 시작할 때 (튜토리얼 장 넘기기·다시 하기) */
+  const clearTrail = () => {
+    actStart.current = null
+    setRecent(null)
+    setNotice(null)
+  }
   const [aiSpeed, setAiSpeed] = useState<AiSpeed>('normal')
   /** '한 행동씩' 보기: 다음 AI 활성화를 기다리는 중 */
   const [aiWait, setAiWait] = useState(false)
@@ -875,7 +891,15 @@ export function SimulatorApp() {
     const timer = window.setTimeout(() => {
       setActing(null)
       // 튜토리얼 장에 따라 상대는 아무것도 하지 않고 패스만 한다 (예: 잠복한 바퀴가 질주해 잠복을 풀지 않게)
-      void run((h) => (lesson?.aiPasses?.(game) ? applyCommand(h, game, { t: 'pass', side: aiSide }) : aiActivation(h, game, aiSide))).then((next) => commit(next))
+      const scripted = lesson?.aiCmds?.(game)
+      void run(async (h) => {
+        if (scripted) {
+          let x = game
+          for (const c of scripted) x = await applyCommand(h, x, c)
+          return x
+        }
+        return lesson?.aiPasses?.(game) ? applyCommand(h, game, { t: 'pass', side: aiSide }) : aiActivation(h, game, aiSide)
+      }).then((next) => commit(next))
     }, AI_DELAY[aiSpeed])
     return () => window.clearTimeout(timer)
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
@@ -1043,6 +1067,7 @@ export function SimulatorApp() {
     prevPhase.current = null
     lessonFought.current = false
     setDecisionRng(seeded(l.seed + 1))
+    clearTrail()
     const g1 = newGame(l.config, l.units, l.cards?.())
     const g0 = l.build ? l.build(g1) : g1
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current }
@@ -1157,7 +1182,16 @@ export function SimulatorApp() {
   const lessonCoach = lesson && !lessonOver && (
     <LessonCoach
       lesson={lesson}
-      line={lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null, prompt: prompt ? { kind: prompt.trig.kind, abilities: prompt.options.map((o) => o.ability.id) } : null })}
+      action={lessonAuto ? { label: t(lessonAuto.button.ko, lessonAuto.button.en), onClick: () => {
+            clearSelection()
+            const n = lessonAuto.next(g)
+            // 같은 판을 처음부터 다시 하면 흔적을 지우고, 아니면 한 장면을 한 행동으로 쳐서 판에 흔적(이동·쓰러진 모형)을 남긴다
+            if (n.phase === 'movement' && g.phase !== 'movement') {
+              clearTrail()
+              setGame(n)
+            } else setGame({ ...n, actSeq: (n.actSeq ?? 0) + 1 })
+          } } : undefined}
+      line={lessonAuto ? lessonAuto.line : lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null, prompt: prompt ? { kind: prompt.trig.kind, abilities: prompt.options.map((o) => o.ability.id) } : null })}
       onExit={() => leaveLesson()}
     />
   )
@@ -1309,6 +1343,15 @@ export function SimulatorApp() {
     })
   }
 
+  /** 능력 선택지 쓰기: 낼 카드를 고를 수 있으면 먼저 묻는다 */
+  const fireOption = (o: ActiveOption) => {
+    setTouchArmed(null)
+    setHoverTarget(null)
+    setTargetPick(null)
+    const side = getUnit(g, o.unit).side
+    if (hasPayChoice(g, side, o.cost, o.card)) setPaying({ side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
+    else void triggerActive(g, o)
+  }
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number, touch?: boolean) => {
     if (chargeFix) {
       // 돌격 자리 조정: 돌격한 유닛 모형을 눌러 고르고, 고른 뒤에는 어디를 누르든 그 자리로 옮긴다
@@ -1319,6 +1362,12 @@ export function SimulatorApp() {
       return
     }
     if (pending || gating || prompt || running) return
+    // 능력 대상 고르는 중: 빛나는 대상을 누르면 그 대상으로 쓴다 (다른 유닛은 무시)
+    if (targetPick) {
+      const o = targetPick.opts.find((x) => x.target === uid)
+      if (o) fireOption(o)
+      return
+    }
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
     if (sidearm && !mode && uid !== sidearm.uid) return
     if (acting && !mode && uid !== acting) return
@@ -1474,6 +1523,8 @@ export function SimulatorApp() {
     const u = tl ? withLead(rawSel!, tl) : sel!
     let lead = leadAt(x, y, u)
     let check = checkLead(g, u, lead, placeKind!, route)
+    // 고지대(높이가 다른 자리)를 눌렀는데 속도가 모자라면: 접근 지점을 거쳐 누른 자리까지 필요한 거리 (안내용)
+    const short = placeKind !== 'deploy' ? elevationShort(g, u, inBoard({ ...u.models[0], x, y })) : null
     if (!check.ok && placeKind !== 'deploy') {
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })
@@ -1489,7 +1540,7 @@ export function SimulatorApp() {
         }
       }
     }
-    return { u, lead, check, tl }
+    return { u, lead, check, tl, short }
   }
 
   /** 나머지 모형: 대표 모형의 대형 거리 쪽으로 당긴 자리 */
@@ -1540,13 +1591,14 @@ export function SimulatorApp() {
     const placed = preview?.models ?? []
     if (placed.length >= sel.models.length) return null
     if (placed.length === 0) {
-      const { u, lead, check } = firstLead(hoverAt.x, hoverAt.y)
+      const { u, lead, check, short } = firstLead(hoverAt.x, hoverAt.y)
       if (placeKind === 'deploy') return { unit: u, m: lead, ok: check.ok }
       const from = u.models[0]
       const dist = travel(g, u, from, lead)
       const path = fireWallRoute(g, u, from, lead)
       const speed = speedOf(u, g)
-      return { unit: u, m: lead, ok: check.ok, path, label: `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″` }
+      const label = `${Number.isFinite(dist) ? dist.toFixed(1) : '—'}″ / ${speed}″`
+      return { unit: u, m: lead, ok: check.ok, path, label: short ? `${label} · ${t(`고지대 ${short.toFixed(1)}″ 필요`, `High ground needs ${short.toFixed(1)}″`)}` : label }
     }
     const m = restAt(hoverAt.x, hoverAt.y, placed)
     return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
@@ -1673,7 +1725,15 @@ export function SimulatorApp() {
     if (placed.length >= sel.models.length) return
     if (placed.length === 0) {
       // 1단계: 대표 모형 (8.5.3 / 8.5.5)
-      const { u, lead, check, tl } = firstLead(x, y)
+      const { u, lead, check, tl, short } = firstLead(x, y)
+      setReachNote(
+        short
+          ? t(
+              `고지대는 접근 지점으로만 오르내려요. 누른 자리까지 약 ${short.toFixed(1)}″라 속도 ${speedOf(u, g)}″로는 닿지 않아서, 갈 수 있는 끝까지 옮겼어요. 나머지 모형은 연결선이 접근 지점을 지나면 대표 모형 ${cohesionOf(u)}″ 안의 지붕 위에도 놓을 수 있어요.`,
+              `High ground is reached only through an Access Point. That spot is about ${short.toFixed(1)}″ away, beyond Speed ${speedOf(u, g)}″, so the model goes as far as it can. Other models can still be set on the roof within ${cohesionOf(u)}″ if their Coherency Link passes through the Access Point.`,
+            )
+          : null,
+      )
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
       if (tl) setLeadId(tl.id)
       // 닿지 못하는 먼 곳을 누르면: 대표 모형은 갈 수 있는 끝까지, 나머지도 그쪽으로 최대한 앞에 한 번에 놓는다
@@ -1994,7 +2054,7 @@ export function SimulatorApp() {
   }
 
   /** 능력 선택지에서 가리킨 대상 유닛 (판에서 그 유닛만 밝게 테두리) */
-  const shownTarget = !pending && hoverTarget && g.units.some((u) => u.uid === hoverTarget && u.onField && alive(u)) ? hoverTarget : null
+  const shownTargets = pending ? [] : (hoverTarget ?? targetPick?.opts.map((o) => o.target!) ?? []).filter((uid) => g.units.some((u) => u.uid === uid && u.onField && alive(u)))
   const highlight: BoardHighlight = chargeFix
     ? chargeFix.pick !== null && chargeFix.pick > 0
       ? { kind: 'cohesion', lead: chargeFix.models[0], base: getUnit(g, chargeFix.q.unit).base, dist: cohesionOf(getUnit(g, chargeFix.q.unit)), label: `${t('대형', 'Coherency')} ${cohesionOf(getUnit(g, chargeFix.q.unit))}″` }
@@ -2146,25 +2206,93 @@ export function SimulatorApp() {
         costNote={o.costNote ? localize(o.costNote) : undefined}
         onHover={(on) => {
           setHoverRange(on ? abilityRange(o.ability, o) : null)
-          if (o.target) setHoverTarget(on ? o.target : null)
+          if (o.target) setHoverTarget(on ? [o.target] : null)
         }}
-        on={!!o.target && hoverTarget === o.target && touchArmed === o.id}
+        on={!!o.target && touchArmed === o.id}
         disabled={gating}
         onClick={(touch) => {
           // 터치: 대상이 있는 능력은 첫 탭에 대상을 판에서 보여 주고, 한 번 더 누르면 쓴다
           if (touch && o.target && touchArmed !== o.id) {
             setTouchArmed(o.id)
-            setHoverTarget(o.target)
+            setHoverTarget([o.target])
             return
           }
-          setTouchArmed(null)
-          setHoverTarget(null)
-          if (hasPayChoice(g, sel.side, o.cost, o.card)) setPaying({ side: sel.side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
-          else void triggerActive(g, o)
+          fireOption(o)
         }}
       />
     )
-    const abilityBtns = abilityOpts.map(abilityChoice)
+    /** 대상만 다른 같은 능력: 효과 글의 대상 이름을 '대상'으로 바꿔 한 줄로 */
+    const groupSummary = (o: ActiveOption) => {
+      const name = o.target ? getUnit(g, o.target).card.name : null
+      if (!name) return localize(o.summary)
+      const PART: Record<string, string> = { 을: '을', 를: '을', 이: '이', 가: '이', 은: '은', 는: '은' }
+      return localize({
+        ko: o.summary.ko.replace(new RegExp(`${name.ko}(을|를|이|가|은|는)?`), (_m, p?: string) => `대상${p ? PART[p] : ''}`),
+        en: o.summary.en.replace(name.en, 'the target'),
+      })
+    }
+    const groupChoice = (key: string, gr: ActiveOption[]) => {
+      const o = gr[0]
+      const open = targetPick?.key === key
+      return (
+        <Choice
+          key={`grp:${key}`}
+          tone="ability"
+          label={localize(o.ability.name)}
+          sub={
+            <>
+              {groupSummary(o)}
+              <br />
+              <b>{open ? t('판에서 빛나는 대상을 누르거나 아래에서 골라요', 'Tap a highlighted target on the board, or pick below') : t(`대상 ${gr.length}개 중 하나를 골라요`, `Pick one of ${gr.length} targets`)}</b>
+            </>
+          }
+          cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
+          costNote={o.costNote ? localize(o.costNote) : undefined}
+          onHover={(on) => {
+            setHoverRange(on ? abilityRange(o.ability, o) : null)
+            if (!open) setHoverTarget(on ? gr.map((x) => x.target!) : null)
+          }}
+          on={open}
+          disabled={gating}
+          onClick={() => {
+            setHoverTarget(null)
+            setTouchArmed(null)
+            setTargetPick(open ? null : { key, opts: gr })
+          }}
+        >
+          {open && (
+            <div className="sim-target-list">
+              {gr.map((x) => {
+                const u = getUnit(g, x.target!)
+                return (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="sim-target-pick"
+                    disabled={gating}
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && setHoverTarget([u.uid])}
+                    onPointerLeave={(e) => e.pointerType === 'mouse' && setHoverTarget(null)}
+                    onClick={() => fireOption(x)}
+                  >
+                    <b>{localize(u.card.name)}</b> {t(`${u.models.length}기`, `×${u.models.length}`)} · {Math.round(unitDist(sel, u))}″
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </Choice>
+      )
+    }
+    /** 같은 카드의 같은 능력이 대상만 다르면 하나로 묶는다 (사용자 요청 2026-12-19) */
+    const abilityList = (opts: ActiveOption[]) => {
+      const groups = new Map<string, ActiveOption[]>()
+      for (const o of opts) {
+        const key = o.target ? `${o.ability.id}|${o.card ?? ''}` : o.id
+        groups.set(key, [...(groups.get(key) ?? []), o])
+      }
+      return [...groups].map(([key, gr]) => (gr.length > 1 ? groupChoice(key, gr) : abilityChoice(gr[0])))
+    }
+    const abilityBtns = abilityList(abilityOpts)
     const blockedBtns = afterAct === sel.uid || lesson ? [] : blockedActives(g, sel.uid)
       // 다른 단계에 쓰는 능력은 아예 보이지 않는다 (사용자 요청)
       .filter((b) => b.why !== 'phase')
@@ -2196,7 +2324,7 @@ export function SimulatorApp() {
         (mode.kind === 'melee' && ATTACK_ONLY.has(id)) ||
         (mode.kind === 'charge' && CHARGE_ONLY.has(id)))
     const withAbilities = (list: React.ReactNode[]) =>
-      mode ? [...abilityOpts.filter((o) => forMode(o.ability.id)).map(abilityChoice), ...list] : [...abilityBtns, ...list, ...blockedBtns]
+      mode ? [...abilityList(abilityOpts.filter((o) => forMode(o.ability.id))), ...list] : [...abilityBtns, ...list, ...blockedBtns]
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
     if (afterAct === sel.uid) {
       return [
@@ -2657,6 +2785,7 @@ export function SimulatorApp() {
                   placed={preview?.models ?? []}
                   ok={!!preview?.ok}
                   reason={preview?.reason}
+                  note={preview?.models.length ? (reachNote ?? undefined) : undefined}
                   onAuto={autoRest}
                   onUndo={undoPlace}
                   onRotate={isRound(sel.base) ? undefined : rotateLast}
@@ -3229,6 +3358,7 @@ export function SimulatorApp() {
             placed={preview?.models ?? []}
             ok={!!preview?.ok}
             reason={preview?.reason}
+            note={preview?.models.length ? (reachNote ?? undefined) : undefined}
             onAuto={autoRest}
             onUndo={undoPlace}
             onRotate={isRound(sel.base) ? undefined : rotateLast}
@@ -3320,7 +3450,7 @@ export function SimulatorApp() {
             selected={selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : (boardPreview ?? tipPreview)}
-            targetable={pending ? [] : shownTarget ? [shownTarget] : targetable}
+            targetable={pending ? [] : shownTargets.length ? shownTargets : targetable}
             showControl
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
@@ -3329,7 +3459,7 @@ export function SimulatorApp() {
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
-            targeting={!pending && (!!shownTarget || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
@@ -3392,7 +3522,7 @@ export function SimulatorApp() {
               )
             })}
           {/* 라운드 시작 같은 질문이 떠 있는 동안에는 그 질문만 답하면 된다 (유닛 고르기는 답한 뒤에). 공격·돌격 중 반응은 진행 창을 그대로 둔다 */}
-          {!(prompt && !pending) && !pending && panel}
+          {!(prompt && !pending) && !pending && !lessonAuto && panel}
           {pending && (
             <DiceOverlay style={themeVars} fixed>
               {lessonCoach}
@@ -3597,6 +3727,8 @@ function PlacementSteps(props: {
   placed: Model[]
   ok: boolean
   reason?: string
+  /** 이유 안내 (오류가 아닌 참고) */
+  note?: string
   onAuto: () => void
   onUndo: () => void
   onRotate?: (delta: number) => void
@@ -3684,6 +3816,11 @@ function PlacementSteps(props: {
               ? `Oval base: to change its facing, undo and place it again (now ${facingDeg(props.nextRot)}°).`
               : `Oval base: press where it goes and drag toward where it should face, then release to place it (now ${facingDeg(props.nextRot)}°). The facing carries over to the next models. Turning the leading model while moving counts the distance its base edge travels against Speed.`,
           )}
+        </p>
+      )}
+      {props.note && (
+        <p className="sim-note">
+          {props.note} <RuleRefButton num="8.5.3">8.5.3</RuleRefButton>
         </p>
       )}
       {reason && <p className="sim-bad">{reason}</p>}

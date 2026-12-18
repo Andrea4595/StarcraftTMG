@@ -45,6 +45,8 @@ export type Trigger =
   | { kind: 'debuffed'; unit: string }
   /** 유닛이 활성화를 마쳤을 때 */
   | { kind: 'activationEnded'; unit: string }
+  /** 활성화 밖에서 예비 병력의 유닛이 전장에 들어왔을 때 (라운드 종료 시 표지·수송선 전개, 깜짝이야!) */
+  | { kind: 'entered'; unit: string }
   /** 대표 모형이 이동·이탈·질주를 마쳤을 때 */
   | { kind: 'moveEnded'; unit: string }
   /** 배치(PLACE) 효과를 마쳤을 때 */
@@ -578,9 +580,11 @@ const HANDLERS: Record<string, Handler> = {
   /* ── 활성화를 마쳤을 때 ── */
   Overwatch: overwatch(8, false),
   'Photon Overcharge': ({ game, side, trig }) => {
-    if (trig.kind !== 'activationEnded' || game.phase !== 'movement') return []
+    // 이동 단계 활성화로 들어온 유닛은 활성화를 마칠 때, 라운드 종료 시 들어온 유닛은 들어온 즉시
+    const inAct = trig.kind === 'activationEnded' && game.phase === 'movement'
+    if (!inAct && trig.kind !== 'entered') return []
     const e = getUnit(game, trig.unit)
-    if (e.side === side || !e.onField || !alive(e) || !(e.flags ?? []).includes('offEdge')) return []
+    if (e.side === side || !e.onField || !alive(e) || (inAct && !(e.flags ?? []).includes('offEdge'))) return []
     return [{ about: e.uid, summary: { ko: `${e.card.name.ko}에 명중 3(1)`, en: `HITS 3 (1) on ${e.card.name.en}` }, effect: { hits: { unit: e.uid, n: 3, dmg: 1 } }, weight: 1.5 }]
   },
   'Brutal Instinct': ({ game, side, trig }) => {

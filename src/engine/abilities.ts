@@ -15,7 +15,7 @@ import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, st
 import { autoPlaceRest, baseRadius, checkPlacement, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
 import { exposure } from './ai'
-import { alive, baseDist, hasTag, isEngaged, speedOf, unitDist } from './geometry'
+import { alive, baseDist, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { resolveHits } from './attack'
 import { fireWallSpot } from './barrierAi'
@@ -149,7 +149,7 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
   }
   // 사거리 약화 (광학 섬광탄)와 장거리 사격 금지
   if (!isMelee(w)) {
-    const rngMod = (att.mods ?? []).filter((m) => m.stat === 'rng').reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
+    const rngMod = netMod((att.mods ?? []).filter((m) => m.stat === 'rng'))
     if (rngMod && typeof stat.rng === 'number') stat.rng = Math.max(0, stat.rng + rngMod)
     if (hasFlag(att, 'noLongRange')) stat.keyword = stat.keyword.filter((k) => k.name !== 'LONG RANGE')
   }
@@ -489,7 +489,10 @@ export function addFlag(g: Game, uid: string, f: string): Game {
 }
 /** 비살상 피해 (11장): 피해 마커에 더하고 모형은 빼지 않는다 */
 export function nonLethal(g: Game, uid: string, x: number): Game {
-  return updateUnit(g, uid, { damage: getUnit(g, uid).damage + x })
+  const u = getUnit(g, uid)
+  const damage = u.damage + x
+  // 비살상 피해도 최종 피해에 더해져 보호막 수치를 넘으면 보호막 가동 상태를 잃는다 (FAQ units-3)
+  return updateUnit(g, uid, { damage, shielded: u.shielded && damage <= (u.card.stat.shld ?? 0) })
 }
 /** 치유(X) */
 export function heal(g: Game, uid: string, x: number): Game {

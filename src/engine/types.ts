@@ -318,6 +318,10 @@ export interface AttackRoll {
   shieldBonus?: number
   /** 점사(CONCENTRATED FIRE)으로 제거 수 상한 */
   concentrated?: number
+  /** 원거리 공격에서 공격 유닛에게 보이는 대상 모형 id (8.7.4 5단계: 보이는 모형만 제거). 없으면 제한 없음 */
+  visible?: number[]
+  /** 간접 사격인데 대상이 시야 밖이라 회피 굴림 (11장 INDIRECT FIRE) */
+  indirectUnseen?: boolean
   armTarget: number
   defDice: number[]
   evade: { target: number; dice: number[] } | null

@@ -56,7 +56,7 @@ export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: 
 }
 
 /** 코치 상자: 지금 배우는 것 (진행 칸 이름) + 짧은 설명 + 할 일 한 줄 + 규칙서 번호 */
-export function LessonCoach({ lesson, line, onExit }: { lesson: Lesson; line: CoachLine; onExit: () => void }) {
+export function LessonCoach({ lesson, line, onExit, action }: { lesson: Lesson; line: CoachLine; onExit: () => void; action?: { label: string; onClick: () => void } }) {
   const t = useT()
   const { lang } = useLang()
   if (!line.ko && !line.do) return null
@@ -88,6 +88,13 @@ export function LessonCoach({ lesson, line, onExit }: { lesson: Lesson; line: Co
         <p className="sim-lesson-do">
           <Play size={12} aria-hidden /> {t(line.do.ko, line.do.en)} {line.ref && <LessonRef refNum={line.ref} />}
         </p>
+      )}
+      {action && (
+        <div className="sim-lesson-action">
+          <button type="button" className="btn sim-primary" onClick={action.onClick}>
+            {action.label} →
+          </button>
+        </div>
       )}
     </div>
   )
