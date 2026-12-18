@@ -145,7 +145,7 @@ function turnsAuto(g: Game): LessonAuto | null {
         next: (x) => done(addLog(kill(x, L.uid, L.models.length), 'A', '해병 사격: 저글링 모두 쓰러짐', 'Marines shoot: all Zerglings down'), 'A', ['Marine'], 'B'),
       }
     return {
-      line: { dice: { what: { ko: '해병 사격', en: 'Marines shoot' }, n: 12, hit: 9, blocked: 1, evaded: 0, dmg: 8, hitOn: 3, armOn: 6 }, stage: 2, ko: '저글링이 모두 쓰러졌어요! 아까와 달리 해병과 붙어 있지 않아서 회피 굴림을 못 했어요. 저글링은 방어(6+)는 약하고 회피(4+)는 높은 유닛이라, 붙기 전에 먼저 맞으면 약해요. 판도 유닛도 같은데 먼저 패스한 쪽이 바뀌자 결과가 뒤집혔어요. 대신 불곰은 이동 단계에서 쉬었어요. 먼저 패스하면 남은 유닛은 그 단계에 더 못 움직여요.', en: 'All Zerglings are gone! Unlike before, they were not Engaged, so they could not Evade. Zerglings have weak Armour (6+) but high Evade (4+), so getting shot first hurts them. Same board, same units, but passing first flipped the result. The cost: the Marauders sat out the Movement phase.', ref: '8.7.4' },
+      line: { dice: { what: { ko: '해병 사격', en: 'Marines shoot' }, n: 12, hit: 9, blocked: 1, evaded: 0, dmg: 8, hitOn: 3, armOn: 6 }, stage: 2, ko: '저글링이 모두 쓰러졌어요! 붙기 전이라 회피를 못 했거든요. 먼저 패스한 쪽만 바뀌었는데 결과가 뒤집혔어요.', en: 'All Zerglings are gone! They were not Engaged yet, so they could not Evade. Only who passed first changed, and the result flipped.', ref: '8.7.4' },
       button: { ko: '정리 보기', en: 'Wrap up' },
       next: (x) => ({ ...x, phase: 'control' }),
     }
@@ -224,6 +224,7 @@ export const TURNS_LESSON: Lesson = {
     { ko: '양쪽은 유닛을 하나씩 번갈아 활성화해요.', en: 'Players alternate, one unit at a time.', ref: '8.2' },
     { ko: '먼저 패스한 쪽이 선공 마커를 가져가 다음 단계를 먼저 시작해요.', en: 'The first to pass takes the First Player Marker and starts the next phase.', ref: '8.4.2' },
     { ko: '먼저 움직이면 먼저 붙거나 먼저 쏠 수 있어요. 붙어 있는 유닛은 사격을 쉽게 막아요.', en: 'Going first lets you charge or shoot first. Engaged units shrug off shooting.', ref: '8.7.4' },
+    { ko: '저글링은 방어(6+)는 약하고 회피(4+)는 높아서, 붙기 전에 먼저 맞으면 약해요.', en: 'Zerglings have weak Armour (6+) but high Evade (4+): getting shot before they engage hurts.', ref: '8.7.4' },
     { ko: '대신 패스하면 그 단계에 남은 유닛은 더 못 움직여요. 언제 패스할지가 작전이에요.', en: 'But after passing, your remaining units sit out the phase. When to pass is a tactic.', ref: '8.2.1' },
   ],
 }
