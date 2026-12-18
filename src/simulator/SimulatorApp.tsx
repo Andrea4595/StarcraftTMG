@@ -2242,8 +2242,12 @@ export function SimulatorApp() {
           sub={
             <>
               {groupSummary(o)}
-              <br />
-              <b>{open ? t('판에서 빛나는 대상을 누르거나 아래에서 골라요', 'Tap a highlighted target on the board, or pick below') : t(`대상 ${gr.length}개 중 하나를 골라요`, `Pick one of ${gr.length} targets`)}</b>
+              {!open && (
+                <>
+                  <br />
+                  <b>{t(`대상 ${gr.length}개 중 하나를 골라요`, `Pick one of ${gr.length} targets`)}</b>
+                </>
+              )}
             </>
           }
           cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
