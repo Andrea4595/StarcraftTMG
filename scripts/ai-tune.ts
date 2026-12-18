@@ -99,7 +99,9 @@ function mutate(p: AiParams): AiParams {
   const n = 1 + Math.floor(rng() * 3)
   for (let i = 0; i < n; i++) {
     const k = AI_PARAM_KEYS[Math.floor(rng() * AI_PARAM_KEYS.length)]
-    c[k] = Math.round(Math.min(3, Math.max(0.2, c[k] * Math.exp((rng() * 2 - 1) * 0.5))) * 100) / 100
+    // 기본 0(꺼짐)인 손잡이는 곱해서는 못 움직이니 작은 값에서 켜 본다
+    const from = c[k] === 0 ? 0.5 : c[k]
+    c[k] = Math.round(Math.min(3, Math.max(0.2, from * Math.exp((rng() * 2 - 1) * 0.5))) * 100) / 100
   }
   return c
 }

@@ -21,9 +21,11 @@ export interface AiParams {
   meleePos: number
   /** 돌격 행동의 가중치 */
   charge: number
+  /** 활성화 순서 판단 (0 = 끔, 기본 끔: 시험지 120판에서 효과가 안 보여 야간 학습이 값을 찾게 둔다): 위험한 유닛 먼저, 반응형 근접 유닛은 아껴 두기 */
+  tempo: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 
 let current: Partial<Record<Side, AiParams>> = {}
@@ -34,4 +36,4 @@ export function setAiParams(p: Partial<Record<Side, Partial<AiParams>>>): void {
   for (const s of Object.keys(p) as Side[]) current[s] = { ...DEFAULT_AI, ...p[s] }
 }
 
-export const aiParam = (side: Side, k: keyof AiParams): number => current[side]?.[k] ?? 1
+export const aiParam = (side: Side, k: keyof AiParams): number => current[side]?.[k] ?? DEFAULT_AI[k]
