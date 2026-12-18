@@ -352,7 +352,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     enemies(g, u).some((e) => within(u, e, 14))
       ? [{ summary: { ko: '파동 글레이브 타수 +1', en: 'Glaive Cannon gains BUFF RoA (1)' }, weight: 1, apply: (g0: Game) => addBoost(g0, u.uid, { name: a.name, weapons: ['Glaive Cannon'], roa: 1 }) }]
       : [],
-  'Wrath of the Highlord': alarak((g, u, emp) => ({ ko: `${emp ? 6 : 4}″ 질주`, en: `${emp ? 6 : 4}″ Run`, weight: threatNear(g, u, 12) ? 0.6 : 0.1, apply: (x) => x, place: emp ? 6 : 4 })),
+  'Wrath of the Highlord': alarak((g, u, emp) => ({ ko: `${emp ? 6 : 4}″ 질주`, en: `${emp ? 6 : 4}″ Run`, weight: threatNear(g, u, 12) ? 0.6 : 0.1, apply: (x) => addFlag(x, u.uid, 'runPlace'), place: emp ? 6 : 4 })),
   'Destruction Wave': alarak((g, u, emp) => {
     const foe = [...enemies(g, u).filter((e) => within(u, e, 8))].sort((p, q) => q.models.length - p.models.length)[0]
     if (!foe) return null
@@ -620,6 +620,6 @@ export function contactFor(game: Game, uid: string, target: string): Game | null
 export function removeExploded(game: Game, uid: string): Game {
   const u = game.units.find((x) => x.uid === uid)
   if (!u || !hasFlag(u, 'explode')) return game
-  return updateUnit(game, uid, { models: [], onField: false, lastModels: u.models })
+  return updateUnit(game, uid, { models: [], onField: false, lastModels: u.models, damage: 0 })
 }
 
