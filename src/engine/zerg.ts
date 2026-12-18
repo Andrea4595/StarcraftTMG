@@ -33,7 +33,9 @@ import {
   TOKEN_R,
   withStatus,
   within,
+  seesPoint,
   type ActiveHandler,
+  type SummonPick,
 } from './abilities'
 import type { AttackRoll, Game, Model, Side, Token, Unit } from './types'
 
@@ -611,11 +613,35 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         summary: covered ? { ko: '근접 아군이 사격 유닛에게 다가갈 길목에 암흑 구름 토큰', en: 'Set a Dark Swarm token on the melee approach to enemy shooters' } : { ko: '4″ 안에 암흑 구름 토큰 (반응: 그 근처 아군 회피)', en: 'Set a Dark Swarm token within 4″' },
         weight: covered ? Math.min(2.5, 0.8 + covered * 0.15) : threatNear(g, u, 24) ? 1 : 0.2,
         apply: (g0: Game) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: at.x, y: at.y, owner: u.uid }),
+        // 사람은 4″ 안, 시야가 닿는 빈자리를 직접 고른다
+        pick: { token: { r: TOKEN_R, name: { ko: '암흑 구름', en: 'Dark Swarm' } }, near: { units: [u.uid], within: 4 }, los: u.uid, awayFrom: -1, apply: (g0: Game, p: Pt) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
       },
     ]
   },
   Plague: (g, u) => {
     const out: ReturnType<ActiveHandler> = []
+    const run = (shape: { kind: 'BT'; x: number; y: number }, need: number) => (g0: Game) => {
+      let g1 = g0
+      for (const c of coverage(g0, shape, false)) {
+        const dice = Array.from({ length: 2 + c.n }, () => Math.floor(engineRng() * 6) + 1)
+        const hits = dice.filter((v) => v >= need).length
+        const cu = getUnit(g1, c.unit.uid)
+        g1 = updateUnit(g1, cu.uid, { statuses: withStatus(cu, 'HIDDEN', false) })
+        if (hits) g1 = nonLethal(g1, cu.uid, hits)
+        g1 = addLog(g1, u.side, `역병 → ${cu.card.name.ko}: 주사위 ${dice.join(' ')} → 비살상 피해 ${hits}, 은신 해제`, `Plague → ${cu.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}, loses HIDDEN`)
+      }
+      return g1
+    }
+    // 사람은 템플릿 자리를 직접 고른다: 통째로 10″ 안, 중심이 이 유닛 시야 안 (모형과 겹쳐도 된다)
+    const pickFor = (x: number): SummonPick => ({
+      token: { r: 2.5, name: { ko: `역병 템플릿 (BM ${x})`, en: `Plague template (${x} BM)` } },
+      near: { units: [u.uid], within: 10, wholly: true },
+      awayFrom: -1,
+      template: true,
+      check: (g0, p) => (seesPoint(g0, getUnit(g0, u.uid), p, 0.05) ? null : { ko: '템플릿 중심에 시야가 닿지 않아요 (7.1).', en: 'No Line of Sight to the template centre (7.1).' }),
+      hint: { ko: `중심이 시야 안, ${6 - x}+마다 비살상 피해 1`, en: `centre in Line of Sight, NON-LETHAL 1 per ${6 - x}+` },
+      apply: (g0, p) => run({ kind: 'BT', x: p.x, y: p.y }, 6 - x)(g0),
+    })
     for (const e of enemies(g, u)) {
       // 템플릿이 통째로 10″ 안: 중심이 10 − 2.5″ 안
       // 이 유닛의 시야 안 (11장 Plague: Line of Sight of this Unit)
@@ -633,18 +659,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
           target: e.uid,
           summary: { ko: `${e.card.name.ko} 쪽 역병 (BM ${x}: ${need}+마다 비살상 피해 1)`, en: `Plague on ${e.card.name.en} (${x} BM: NON-LETHAL 1 per ${need}+)` },
           weight: Math.max(0, val - x * 0.4),
-          apply: (g0: Game) => {
-            let g1 = g0
-            for (const c of coverage(g0, shape, false)) {
-              const dice = Array.from({ length: 2 + c.n }, () => Math.floor(engineRng() * 6) + 1)
-              const hits = dice.filter((v) => v >= need).length
-              const cu = getUnit(g1, c.unit.uid)
-              g1 = updateUnit(g1, cu.uid, { statuses: withStatus(cu, 'HIDDEN', false) })
-              if (hits) g1 = nonLethal(g1, cu.uid, hits)
-              g1 = addLog(g1, u.side, `역병 → ${cu.card.name.ko}: 주사위 ${dice.join(' ')} → 비살상 피해 ${hits}, 은신 해제`, `Plague → ${cu.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}, loses HIDDEN`)
-            }
-            return g1
-          },
+          apply: run(shape, need),
+          pick: pickFor(x),
           cost1: x,
           template: shape,
         } as never)
@@ -699,6 +715,13 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: '베이스에 닿게 점막 종양 토큰', en: 'Set a Creep Tumor token in base contact' },
         weight,
         apply: (g0: Game) => addToken(g0, { kind: 'creepTumor', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+        pick: {
+          token: { r: TOKEN_R, name: { ko: '점막 종양', en: 'Creep Tumor' } },
+          awayFrom: -1,
+          check: (g0: Game, p: Pt) => (tokenDist(getUnit(g0, u.uid), p) <= 0.1 ? null : { ko: '이 유닛 베이스에 닿게 놓아야 해요.', en: 'Must be in base contact with this Unit.' }),
+          hint: { ko: '이 유닛 베이스에 닿게', en: 'in base contact with this Unit' },
+          apply: (g0: Game, p: Pt) => addToken(g0, { kind: 'creepTumor', side: u.side, x: p.x, y: p.y, owner: u.uid }),
+        },
       },
     ]
   },
@@ -748,6 +771,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: '12″ 안에 땅굴 토큰 (라운드 종료 시 그 자리로 이동)', en: 'Set a Ravager Burrow token within 12″ (move there at End of Round)' },
         weight: 0.7,
         apply: (g0: Game) => addToken(g0, { kind: 'ravagerBurrow', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
+        pick: { token: { r: TOKEN_R, name: { ko: '궤멸충 잠복', en: 'Ravager Burrow' } }, near: { units: [u.uid], within: 12, wholly: true }, awayFrom: -1, apply: (g0: Game, p: Pt) => addToken(g0, { kind: 'ravagerBurrow', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
       },
     ]
   },
@@ -827,6 +851,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     const set = (at: Pt) => (g0: Game) =>
       addToken({ ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'bileBomb' && t.owner === u.uid)) }, { kind: 'bileBomb', side: u.side, x: at.x, y: at.y, owner: u.uid, round: g0.round })
     const reach = (p: Pt) => tokenDist(u, p) <= 24 + 1e-6
+    // 사람은 24″ 안 자리를 직접 고른다
+    const pick: SummonPick = { token: { r: TOKEN_R, name: { ko: '담즙 폭탄', en: 'Bile Bomb' } }, near: { units: [u.uid], within: 24 }, awayFrom: -1, apply: (g0, p) => set(p)(g0) }
     // 점막이 없는 아군 지상 저그가 6″ 안에 몇이나 (쏜 뒤 생길 점막 종양의 쓸모)
     const creepUse = (p: Pt) => friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Ground') && !onCreep(g, f) && f.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= 6)).length
     const out: ReturnType<ActiveHandler> = []
@@ -839,6 +865,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: `${e.card.name.ko} 옆에 담즙 폭탄 토큰 (그 3″ 안은 사거리·은신 무시)`, en: `Bile Bomb token by ${e.card.name.en} (Range and HIDDEN ignored within 3″)` },
         weight: (within(u, e, 12) ? 0.3 : 1.3) + 0.3 * Math.min(3, creepUse(spot)),
         apply: set(spot),
+        pick,
       })
     }
     // 마커 막기: 이번 라운드에 그 마커로 들어올 수 있는 적이 있으면
@@ -852,7 +879,12 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: `${mk.n}번 마커에 담즙 폭탄 토큰 (들어오는 적을 사거리·시야 없이 노림)`, en: `Bile Bomb token on marker ${mk.n} (deny: enemies entering can be shot regardless of Range/LoS)` },
         weight: 0.6 + 0.4 * Math.min(3, comers) + (g.markerControl[mk.n] === u.side ? 0.4 : 0) + 0.2 * Math.min(3, creepUse(spot)),
         apply: set(spot),
+        pick,
       })
+    }
+    if (!out.length) {
+      const spot = spotNear(g, u.models[0], reach, 6)
+      if (spot) out.push({ summary: { ko: '24″ 안에 담즙 폭탄 토큰', en: 'Bile Bomb token within 24″' }, weight: 0.03, apply: set(spot), pick })
     }
     return out
   },
