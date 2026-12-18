@@ -132,7 +132,7 @@ import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
-import { Board, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
+import { Board, boardSettled, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
 import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
@@ -497,12 +497,12 @@ export function SimulatorApp() {
     },
     onGame: commit,
     busy: setGating,
-    beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)),
+    beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)).then(boardSettled),
     // 다시 들어와 지난 기록을 따라가는 동안은 주사위 창 없이 바로
     showAttack: (_g, roll, step) =>
       lockRef.current?.catchingUp ? autoAttackSteps(roll, step) : new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
     // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
-    afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500))),
+    afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled)),
     showCharge: (_g, roll, again) =>
       lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
     onAttack: (e, roll) => {
@@ -888,7 +888,11 @@ export function SimulatorApp() {
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
     if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
     const aiSide = game.turn
-    const timer = window.setTimeout(() => {
+    let gone = false
+    const timer = window.setTimeout(async () => {
+      // 앞 유닛이 놓이기 직전에 다음 판단(무거운 계산)으로 화면이 멈칫하지 않게, 모형이 다 멈춘 뒤에 생각한다
+      await boardSettled()
+      if (gone) return
       setActing(null)
       // 튜토리얼 장에 따라 상대는 아무것도 하지 않고 패스만 한다 (예: 잠복한 바퀴가 질주해 잠복을 풀지 않게)
       const scripted = lesson?.aiCmds?.(game)
@@ -901,7 +905,10 @@ export function SimulatorApp() {
         return lesson?.aiPasses?.(game) ? applyCommand(h, game, { t: 'pass', side: aiSide }) : aiActivation(h, game, aiSide)
       }).then((next) => commit(next))
     }, AI_DELAY[aiSpeed])
-    return () => window.clearTimeout(timer)
+    return () => {
+      gone = true
+      window.clearTimeout(timer)
+    }
     // run·hooks는 매번 새로 만들어지지만 게임 상태만 읽는다
   }, [game, running, pending, gating, prompt, roundRoll, setup.ai, aiSpeed, aiWait, lessonWait])
 
