@@ -4,7 +4,7 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
+import { setAiParams, type AiParams, alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
@@ -23,6 +23,8 @@ export interface Matchup {
   terrainSeed?: number
   /** 지형 테마 (없으면 로스트 템플) */
   terrainTheme?: TerrainThemeId
+  /** 쪽마다 AI 가중치 손잡이 (반복 대전으로 조정할 때, 없으면 기본값) */
+  aiParams?: Partial<Record<Side, Partial<AiParams>>>
 }
 
 export function matchupConfig(m: Matchup): GameConfig {
@@ -72,9 +74,10 @@ export function matchupGame(m: Matchup): Game {
   return newGame(matchupConfig(m), setups, cards)
 }
 
-export const swapSides = (m: Matchup): Matchup => ({ ...m, rosters: { A: m.rosters.B, B: m.rosters.A } })
+export const swapSides = (m: Matchup): Matchup => ({ ...m, rosters: { A: m.rosters.B, B: m.rosters.A }, aiParams: m.aiParams && { A: m.aiParams.B, B: m.aiParams.A } })
 
 export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void; override?: FlowHooks['override']; focus?: string } = {}): Promise<BattleTrace> {
+  setAiParams(m.aiParams ?? {})
   const setups: UnitSetup[] = []
   const costs: { cost: number; summonedBy?: string }[] = []
   const cards: Partial<Record<Side, NonNullable<ReturnType<typeof importRoster>>['cards']>> = {}
