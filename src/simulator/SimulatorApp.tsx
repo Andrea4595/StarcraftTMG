@@ -398,14 +398,18 @@ export function SimulatorApp() {
       const r = diffActivation(s, game)
       if (r) {
         setRecent(r)
-        // 방금 한 행동은 위쪽 알림으로 (AI 쪽 행동만. 둘 다 사람이면 양쪽 다)
+        // 방금 한 행동은 위쪽 알림으로 (AI 쪽 행동만. 둘 다 사람이면 양쪽 다).
+        // 이동·질주·위치 사수처럼 판의 화살표로 보이는 행동은 알리지 않고, 공격·능력·카드·모형 제거만 알린다
         const aiGame = setup.ai.A || setup.ai.B
-        if (r.lines.length && (!aiGame || (r.side && setup.ai[r.side]))) {
+        const notable = r.attacks.length > 0 || r.lost.length > 0 || r.lines.some((l) => l.use)
+        if (notable && r.lines.length && (!aiGame || (r.side && setup.ai[r.side]))) {
           // 능력 이름은 초록 밑줄: 누르면 그 능력의 카드 글
           const terms = termIndex(game, lang)
           const txt = (l: { ko: string; en: string }) => linkTerms(lang === 'en' ? l.en : l.ko, terms, setTermOpen)
           const lines = r.lines.slice(-4)
           showTopToast({
+            // 한 번에 하나만: 새 행동이 오면 앞 알림을 바꾼다 (지난 행동은 전체 기록에)
+            key: 'sim-recent',
             ms: 12000,
             lines: [
               <>
@@ -1639,12 +1643,6 @@ export function SimulatorApp() {
               </div>
               <p>{killText}</p>
             </div>
-            <p className="sim-help">
-              {t(
-                '이번 라운드에 상대 유닛의 현재 인구수가 줄어든 만큼 승점이에요. 유닛이 완전히 파괴되지 않아도 남은 모형 수가 아래 분대 칸으로 내려가면 인구수가 줄어요.',
-                'Score the enemy current supply lost this round. A unit need not be destroyed: dropping to a lower squad tier lowers its supply.',
-              )}
-            </p>
             <div className="sim-vp-breakdown">
               {(['A', 'B'] as Side[]).map((s) => {
                 const lost = destroyedSupply(g, s)
@@ -1690,11 +1688,11 @@ export function SimulatorApp() {
                 <p key={i}>{l}</p>
               ))}
             </div>
-            <p className="sim-help">
-              {score.manual
-                ? t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 합계에서 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself in Total.')
-                : t('방금 정한 점령 결과에 임무 카드 조건을 적용해요.', 'The mission card is applied to the control just decided.')}
-            </p>
+            {score.manual && (
+              <p className="sim-help">
+                {t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 합계에서 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself in Total.')}
+              </p>
+            )}
             <div className="sim-vp-breakdown">
               {(['A', 'B'] as Side[]).map((s) => {
                 const mine = score.lines.filter((l) => l.side === s && l.kind === 'marker')
@@ -1879,7 +1877,10 @@ export function SimulatorApp() {
       </div>
     )
   } else {
-    const help = modeHelp() ?? phaseHelp()
+    const mHelp = modeHelp()
+    const help = mHelp ?? phaseHelp()
+    // 단계 설명은 내 차례에 이 단계 첫 활성화 전까지만 (같은 설명을 매번 되풀이하지 않는다). 행동 중 안내는 늘 보인다
+    const showHelp = !!mHelp || (myTurn && !g.units.some((u) => u.side === turnSide && u.activated))
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
@@ -1897,10 +1898,6 @@ export function SimulatorApp() {
             </h3>
             <div>
               {t('위 로스터에서 테두리가 빛나는 유닛을 누르세요.', 'Tap a highlighted unit in the roster above.')} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
-              <span className="sim-supply">
-                {' · '}
-                {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
-              </span>
             </div>
             {g.phase !== 'combat' && (
               <div className="sim-row">
@@ -1935,13 +1932,11 @@ export function SimulatorApp() {
                   : t('활성화할 유닛이 없어요', 'No unit to activate')
           }
           hint={
-            <>
-              <ShortHelp key={help.ref + help.ko.slice(0, 12)} text={lang === 'en' ? help.en : help.ko} more={t('더 보기', 'More')} /> <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
-              <span className="sim-supply">
-                {' · '}
-                {t('보급품 한도', 'Supply limit')} {fmt(supplyLimit(g))}
-              </span>
-            </>
+            showHelp ? (
+              <>
+                <ShortHelp key={help.ref + help.ko.slice(0, 12)} text={lang === 'en' ? help.en : help.ko} more={t('더 보기', 'More')} /> <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
+              </>
+            ) : undefined
           }
           footer={
             (sel && !sidearm && !acting) || (myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting) ? (
@@ -2123,19 +2118,12 @@ export function SimulatorApp() {
           {prompt && !pending && reactionPrompt}
           {ACTIVE_PHASES.includes(g.phase) &&
             g.passed.map((ps, i) => {
-              const other: Side = ps === 'A' ? 'B' : 'A'
-              const both = g.passed.length === 2
               const marker = i === 0 && g.phase !== 'combat'
               const nextPhase = g.phase === 'movement' ? t('공세', 'Assault') : t('전투', 'Combat')
               return (
                 <div key={ps} className={`sim-pass-banner sim-pass-${ps}`} role="status">
                   <b>{t(`${sideName(ps)} 패스`, `${sideName(ps)} passed`)}</b>
-                  <span>
-                    {both
-                      ? t('양쪽 모두 패스했어요.', 'Both sides passed.')
-                      : t(`이번 단계는 ${sideName(other)}만 남은 유닛을 이어서 활성화해요.`, `${sideName(other)} keeps activating its remaining units this phase.`)}
-                    {marker && t(` ${nextPhase} 단계 선공 마커를 가져가요.`, ` Takes the ${nextPhase} Phase first player marker.`)}
-                  </span>
+                  {marker && <span>{t(`${nextPhase} 단계 선공 마커를 가져가요`, `Takes the ${nextPhase} first player marker`)}</span>}
                 </div>
               )
             })}

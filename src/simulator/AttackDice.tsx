@@ -158,6 +158,9 @@ function stepsOf(roll: AttackRoll): Step[] {
 
 type GateStep = 'defense' | 'evade' | 'damage'
 
+/** 단계 강조 이름 중 무기 카드 값 / 대상 카드 값 */
+const WEAPON_HL = ['roa', 'hit', 'surge', 'sdie', 'dmg']
+const TARGET_HL = ['shld', 'eva', 'arm', 'hp', 'tags']
 export function AttackDice({
   game,
   roll,
@@ -362,9 +365,14 @@ export function AttackDice({
           : t('모든 방어 주사위로 막아서 공격이 여기서 끝나요.', 'Every die was saved, so the attack ends here.')
 
   /** 무기 프로필과 방어자 스탯. hl: 이번 단계에서 보는 값 (CSS로 해당 칸을 강조) */
-  const statCards = (hl: string[], kw: string[] = []) => (
-    <div className={`sim-dice-cards ${hl.map((h) => `sim-hl-${h}`).join(' ')}`}>
-      {roll.weapon && (
+  const statCards = (hl: string[], kw: string[] = [], focus = true) => {
+    // 굴림 단계에서는 이번 단계에 쓰는 값이 있는 카드만, 나머지 칸은 흐리게 (준비 단계는 전부)
+    const showWeapon = !focus || kw.length > 0 || hl.some((h) => WEAPON_HL.includes(h))
+    const showTarget = !focus || hl.some((h) => TARGET_HL.includes(h))
+    if (!showWeapon && !showTarget) return null
+    return (
+    <div className={`sim-dice-cards ${focus ? 'is-focus' : ''} ${hl.map((h) => `sim-hl-${h}`).join(' ')}`}>
+      {roll.weapon && showWeapon && (
         <div
           className="game-card sim-mini-card"
           ref={(el) => {
@@ -380,7 +388,7 @@ export function AttackDice({
           <WeaponTable rows={[{ weapon: roll.weapon }]} />
         </div>
       )}
-      <div className="game-card sim-mini-card">
+      {showTarget && <div className="game-card sim-mini-card">
         <div className="sim-mini-card-head">
           {name(target)}{'\u00a0·\u00a0'}
           <span className="sim-mini-card-tags">
@@ -393,9 +401,10 @@ export function AttackDice({
           </span>
         </div>
         <StatBoxes unit={target.card} />
-      </div>
+      </div>}
     </div>
-  )
+    )
+  }
   const stepHl: Record<Step, string[]> = {
     cards: [],
     hit: ['roa', 'hit', ...(!roll.surge && roll.weapon && roll.weapon.stat.surge.length ? ['surge', 'tags'] : [])],
@@ -467,7 +476,7 @@ export function AttackDice({
 
       {show('cards') && (
       <>
-      {statCards([])}
+      {statCards([], [], false)}
 
       <div className="sim-dice-pool">
         {t(
