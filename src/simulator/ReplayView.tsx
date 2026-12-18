@@ -11,6 +11,7 @@ import { useLang, useT } from '../LangContext'
 import type { Side } from '../engine'
 import { Board } from './Board'
 import { diffActivation, snapshot } from './recent'
+import { movedUnits, unitPts } from './camera'
 import { frameDetails, type Replay, type ReplayChat } from './replay'
 
 const PHASE: Record<string, [string, string]> = {
@@ -98,6 +99,18 @@ export function ReplayView({
     return diffActivation(s, f.game)
   }, [f, at, frames])
 
+  // 지도 포커스: 이 단계에서 움직인 모형과 공격한·맞은 유닛을 크게 비춘다
+  const focus = useMemo(() => {
+    if (!f || !recent || at === 0) return null
+    const prev = frames[at - 1].game
+    const pts = [
+      ...movedUnits(prev, f.game).flatMap((m) => m.pts),
+      ...unitPts(f.game, recent.attacks.flatMap((a) => [a.attacker, a.target])),
+      ...recent.lost.map((l) => ({ x: l.m.x, y: l.m.y })),
+    ]
+    return pts.length ? { key: at, pts } : null
+  }, [f, at, frames, recent])
+
   const details = f && at > 0 ? frameDetails(frames[at - 1].game, f, lang !== 'en', false) : []
   const said = chat.filter((c) => {
     const k = frames.findIndex((fr) => fr.end >= c.n)
@@ -136,7 +149,7 @@ export function ReplayView({
             </div>
             <div className="sim-replay-body">
               <div className="sim-replay-board">
-                <Board game={g} flip={flip} selected={null} highlight={null} preview={null} targetable={[]} showControl recent={recent} />
+                <Board game={g} flip={flip} selected={null} highlight={null} preview={null} targetable={[]} showControl recent={recent} focus={focus} />
               </div>
               <div className="sim-replay-side">
                 <div className="sim-replay-step" aria-live="polite">

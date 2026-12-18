@@ -34,6 +34,18 @@ export interface BoardThreat {
   label: string
 }
 
+/**
+ * 지도 포커스: 지금 보여 주는 장면(돌격·공격·상대 이동 등)이 일어나는 곳을 크게 비춘다.
+ * pts(판 인치)를 모두 담는 칸으로 판을 확대하고, key가 바뀌면 새 칸으로 부드럽게 옮겨 간다.
+ * 사람이 판을 확대·이동하거나 '전체 보기'를 누르면 그 포커스는 그만둔다.
+ */
+export interface BoardFocus {
+  key: string | number
+  pts: Pt[]
+  /** 칸 둘레 여유(인치), 기본 3 */
+  pad?: number
+}
+
 /** 마우스를 올린 자리에 미리 보이는 모형 (놓을 자리, 이동 경로·거리) */
 export interface HoverGhost {
   unit: Unit
@@ -309,7 +321,10 @@ export function Board({
   snapTaps,
   flip,
   chargeTags,
+  focus,
 }: {
+  /** 지도 포커스 (null이면 원래 보기로 돌아간다) */
+  focus?: BoardFocus | null
   /** 돌격 대상 고르는 중: 대상마다 필요 거리와 필요 눈 (고른 유닛 → 대상 점선 + 가운데 표) */
   chargeTags?: { from: string; tags: { uid: string; text: string; tone: 'good' | 'mid' | 'hard' }[] } | null
   /** 판을 180° 돌려 본다 (친구와 대전에서 적색 쪽: 자기 진입 경계가 아래). 글씨는 바로 선다 */
@@ -371,7 +386,59 @@ export function Board({
     const y = Math.min(Math.max(cy - vh / 2, full.y), full.y + full.h - vh)
     return { x, y, w: vw, h: vh }
   }
-  const view = zoom ? clampView(zoom.z, zoom.cx, zoom.cy) : full
+  // 지도 포커스: 사람이 손대면 그 포커스(key)는 그만둔다
+  const [dropped, setDropped] = useState<string | number | null>(null)
+  const focusOn = focus && focus.pts.length && focus.key !== dropped ? focus : null
+  const focusView = focusOn ? fitFocus(focusOn) : null
+  function fitFocus(f: BoardFocus) {
+    const pad = f.pad ?? 3
+    let x0 = Math.min(...f.pts.map((p) => p.x)) - pad
+    let x1 = Math.max(...f.pts.map((p) => p.x)) + pad
+    let y0 = Math.min(...f.pts.map((p) => p.y)) - pad
+    let y1 = Math.max(...f.pts.map((p) => p.y)) + pad
+    if (flip) [x0, x1, y0, y1] = [w - x1, w - x0, h - y1, h - y0]
+    // 너무 크게 키우지 않는다: 화면에서 1인치가 40px 남짓까지 (폰은 더, 큰 화면은 덜 확대)
+    const px = svgRef.current?.getBoundingClientRect().width || 800
+    const maxZ = Math.min(3.2, Math.max(1, (40 * full.w) / px))
+    const z = Math.min(maxZ, full.w / Math.max(1, x1 - x0), full.h / Math.max(1, y1 - y0))
+    if (z < 1.15) return null
+    return clampView(z, (x0 + x1) / 2, (y0 + y1) / 2)
+  }
+  const target = focusView ?? (zoom ? clampView(zoom.z, zoom.cx, zoom.cy) : full)
+  // 보이는 칸은 목표 칸으로 미끄러져 간다 (손가락으로 움직일 때는 바로)
+  const [view, setView] = useState(target)
+  const snapView = useRef(false)
+  const shownRef = useRef(view)
+  shownRef.current = view
+  useEffect(() => {
+    const from = shownRef.current
+    const same = Math.abs(from.x - target.x) + Math.abs(from.y - target.y) + Math.abs(from.w - target.w) + Math.abs(from.h - target.h) < 0.01
+    if (same) return
+    if (snapView.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      snapView.current = false
+      setView(target)
+      return
+    }
+    const t0 = performance.now()
+    const dur = 550
+    let raf = 0
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur)
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2
+      setView({ x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, w: from.w + (target.w - from.w) * e, h: from.h + (target.h - from.h) * e })
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [target.x, target.y, target.w, target.h])
+  /** 사람이 판을 확대·이동: 포커스를 그만두고 지금 보이는 칸에서 이어 간다 */
+  const userZoom = (z: { z: number; cx: number; cy: number } | null, snap = true) => {
+    snapView.current = snap
+    if (focusRef.current) setDropped(focusRef.current.key)
+    setZoom(z)
+  }
+  const focusRef = useRef(focusOn)
+  focusRef.current = focusOn
   // 한 손가락 끌기는 돌리기에 쓴다 (판 옮기기는 두 손가락으로)
   const rotateDragRef = useRef(rotateDrag)
   rotateDragRef.current = rotateDrag
@@ -402,11 +469,11 @@ export function Board({
         e.preventDefault()
         const [a, b] = [e.touches[0], e.touches[1]]
         const z = Math.min(4, Math.max(1, (pinch.z * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) / pinch.d))
-        if (z < 1.05) return setZoom(null)
+        if (z < 1.05) return userZoom(null)
         const { fx, fy } = frac((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
         const vw = full.w / z
         const vh = full.h / z
-        setZoom({ z, cx: pinch.bx - fx * vw + vw / 2, cy: pinch.by - fy * vh + vh / 2 })
+        userZoom({ z, cx: pinch.bx - fx * vw + vw / 2, cy: pinch.by - fy * vh + vh / 2 })
       } else if (pan && e.touches.length === 1) {
         const dx = e.touches[0].clientX - pan.sx
         const dy = e.touches[0].clientY - pan.sy
@@ -417,7 +484,7 @@ export function Board({
         const v = viewRef.current
         const z = full.w / v.w
         const c = clampView(z, pan.cx - (dx / r.width) * v.w, pan.cy - (dy / r.height) * v.h)
-        setZoom({ z, cx: c.x + c.w / 2, cy: c.y + c.h / 2 })
+        userZoom({ z, cx: c.x + c.w / 2, cy: c.y + c.h / 2 })
       }
     }
     const end = (e: TouchEvent) => {
@@ -1012,9 +1079,9 @@ export function Board({
         )
       })()}
     </svg>
-    {zoom && (
-      <button type="button" className="sim-zoom-reset" onClick={() => setZoom(null)} aria-label={t('판 전체 보기', 'Show whole board')}>
-        {t('전체 보기', 'Fit')} ×{zoom.z.toFixed(1)}
+    {(zoom || focusView) && (
+      <button type="button" className="sim-zoom-reset" onClick={() => userZoom(null, false)} aria-label={t('판 전체 보기', 'Show whole board')}>
+        {t('전체 보기', 'Fit')} ×{(full.w / target.w).toFixed(1)}
       </button>
     )}
     </>
