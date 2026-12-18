@@ -248,7 +248,11 @@ function allyAuraScore(game: Game, unit: Unit, moved: Unit): number {
     const near = moved.models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - moved.r - 0.6 <= 4)
     if (!near) continue
     if (owner.uid === unit.uid) s += 0.8
-    else if (!isFlying(unit) && tokenDist(owner, t) <= 4 + 1e-6) s += 0.5
+    else if (!isFlying(unit) && tokenDist(owner, t) <= 4 + 1e-6) {
+      // 사격 위협 속에서 다가가는 근접 유닛: 엄폐 대신 구름의 회피를 받는다 (사용자 2026-12-18)
+      const shot = !prefersRanged(unit) && game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && weaponsFor(e, 'Assault').some((w) => typeof w.stat.rng === 'number' && unitDist(moved, e) <= w.stat.rng))
+      s += shot ? 1.2 : 0.5
+    }
   }
   const peUser = unit.card.abilities.some((a) => a.kind === 'rule' && typeof a.cost === 'number' && a.cost > 0)
   for (const p of friends) {
