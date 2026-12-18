@@ -121,12 +121,12 @@ export function ScenarioPickList({
               </button>
               <button
                 type="button"
-                className="roster-entry-detail-icon-btn scenario-pick-view"
+                className="scenario-pick-view"
                 onClick={() => setDetail({ kind, id: c.id })}
                 aria-label={t('카드 보기', 'View card')}
                 title={t('카드 보기', 'View card')}
               >
-                <Search size={13} strokeWidth={2.4} aria-hidden="true" />
+                <Search size={22} strokeWidth={2.4} aria-hidden="true" />
               </button>
             </li>
           )
