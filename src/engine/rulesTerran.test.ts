@@ -647,6 +647,7 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
   })
 
   it('치명적인 홀로그램: 미끼 4″ 안 적을 노리는 아군 무기 정밀(1)', () => {
+    expect(has(holoDecoy, 'Lethal Hologram')).toBe(true)
     let g = setup([{ side: 'A', card: holoDecoy, models: 1 }, { side: 'A', card: marine, models: 3 }, { side: 'B', card: roach, models: 1 }])
     g = put(put(put(g, 'A-' + holoDecoy.id, 15, 15), 'A-Marine', 15, 25), 'B-Roach', 15, 12)
     expect(kws(g, 'A-Marine', 'B-Roach', weapon(marine, 'C-14 Rifle'))).toContain('PRECISION(1)')
@@ -655,6 +656,7 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
   })
 
   it('깜짝이야! (홀로 미끼): 라운드 끝에 예비 병력의 노바를 미끼와 대형 거리 안에', () => {
+    expect(has(holoDecoy, 'Surprise!')).toBe(true)
     let g = setup([{ side: 'A', card: holoDecoy, models: 1 }, { side: 'A', card: novaStealthMode, models: 1 }, { side: 'B', card: zergling, models: 1 }])
     g = put(put(g, 'A-' + holoDecoy.id, 15, 15), 'B-Zergling', 2, 2)
     g = resolveDelayed(g, 'roundEnd')
@@ -690,6 +692,7 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
   })
 
   it('특공대 나가신다!: 예비 병력에서 전개 대상이 되면 흥분제 CP -1', () => {
+    expect(has(raynorsRaiderMarine, 'Raiders Roll!')).toBe(true)
     const g = setup([{ side: 'A', card: raynorsRaiderMarine, models: 4 }, { side: 'B', card: zergling, models: 1 }])
     const o = opt(g, 'A-' + raynorsRaiderMarine.id, 'Stimpack')
     expect(o).toHaveLength(1)
@@ -698,6 +701,7 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
   })
 
   it('신속 증원: 다른 아군에서 배치(10), 적 8″ 밖, 구조물은 안 됨, 활성화 종료', () => {
+    expect(has(raynorsRaiderMarine, 'Rapid Reinforcements')).toBe(true)
     let g = setup([{ side: 'A', card: raynorsRaiderMarine, models: 3 }, { side: 'A', card: goliath, models: 1 }, { side: 'B', card: zergling, models: 2 }])
     const uid = 'A-' + raynorsRaiderMarine.id
     g = put(put(g, 'A-Goliath', 15, 15), 'B-Zergling', 15, 2)

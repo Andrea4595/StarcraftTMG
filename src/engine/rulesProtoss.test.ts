@@ -165,6 +165,7 @@ describe('프로토스 사도·광전사·추적자', () => {
   })
 
   it('핏빛 파편 점멸: 점멸 전에 적을 고르면 그 적에게 타수 +1, 그 적 쪽으로 배치', () => {
+    expect(has(slayer, 'Bloodshard Blink')).toBe(true)
     let g = setup([{ side: 'A', card: slayer, models: 2 }, { side: 'B', card: marine, models: 2 }])
     const s = 'A-' + slayer.id
     g = { ...put(put(g, s, 15, 24), 'B-Marine', 15, 12), phase: 'movement' }
@@ -592,6 +593,7 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
   })
 
   it('상승의 사슬 (탈다림): 잃은 인구수 4+ 첫 무기 정밀(1), 6+ 치명타(1)', () => {
+    expect(cardHas(taldarim, 'Chain of Ascension')).toBe(true)
     expect(cardHas(taldarim, '4 or more') && cardHas(taldarim, '6 or more')).toBe(true)
     const victims: UnitSetup[] = [zealot, stalker, immortal, highTemplar, slayer].map((card) => ({ side: 'A' as const, card, models: card.squad[card.squad.length - 1].modelMax }))
     let g = setup([{ side: 'A', card: adept, models: 2 }, ...victims, { side: 'B', card: marine, models: 1 }], { A: [taldarim] })
@@ -665,6 +667,7 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
   })
 
   it('선조의 지혜 (기사단 기록 보관소): 지원 유닛의 PE 능력 비용 -1, 라운드에 한 번', () => {
+    expect(cardHas(templarArchives, 'Ancestral Wisdom')).toBe(true)
     let g = setup([{ side: 'A', card: highTemplar, models: 1 }, { side: 'A', card: zealot, models: 1 }], { A: [templarArchives] })
     const d = cardDiscount(g, getUnit(g, 'A-High Templar'))
     expect(d).toBeTruthy()
