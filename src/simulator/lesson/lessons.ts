@@ -9,7 +9,7 @@ import { alive, eligibleUnits, type AttackRoll, isEngaged, rangedTargetProblem, 
 import { RACE_DATA } from '../races'
 import type { UnitCard } from '../../types'
 
-export type LessonId = 'basics' | 'dice'
+export type LessonId = 'basics' | 'dice' | 'control'
 export type DiceStep = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
 
 export interface Lesson {
