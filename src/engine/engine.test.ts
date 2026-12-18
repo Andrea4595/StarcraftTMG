@@ -101,7 +101,7 @@ describe('인구수와 보급품 (6.2)', () => {
     const m = { ...getUnit(g, 'A-Marine'), models: getUnit(g, 'A-Marine').models.slice(0, 4) }
     expect(currentSupply(m)).toBe(1)
   })
-  it('보급품 한도는 임무 카드 보급품 + 라운드마다 증가, 마지막 라운드는 무제한', () => {
+  it('5.5 보급품 한도는 임무 카드 보급품 + 라운드마다 증가, 마지막 라운드는 무제한', () => {
     const g = setup()
     expect(supplyLimit(g)).toBe(3)
     expect(supplyLimit({ ...g, round: 3 })).toBe(5)
@@ -592,7 +592,7 @@ describe('무기 키워드·보호막·업그레이드 (11장)', () => {
     expect(rangedTargetProblem(g, getUnit(g, 'A-Marauder'), getUnit(g, 'B-Zergling'), kwWeapon([]))).not.toBeNull()
     expect(rangedTargetProblem(g, getUnit(g, 'A-Marauder'), getUnit(g, 'B-Zergling'), kwWeapon([{ name: 'PINPOINT' }]))).toBeNull()
   })
-  it('로스터 업그레이드: FOR 무기를 바꿔 끼운다 (전문가 무기 아닌 것)', () => {
+  it('5.2 로스터 업그레이드: FOR 무기를 바꿔 끼운다 (전문가 무기 아닌 것)', () => {
     const up = marine.upgrades.find((u) => u.forId && u.ability.kind === 'weapon' && !u.ability.stat.keyword.some((k) => k.name === 'SPECIALIST'))
     expect(up).toBeTruthy()
     if (!up) return

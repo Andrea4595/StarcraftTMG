@@ -35,7 +35,7 @@ function game(): Game {
 }
 
 describe('전술 카드 능력', () => {
-  it('카드 활성 능력: 그 카드를 소모하고, 첫 무기에 효과', () => {
+  it('5.3 카드 활성 능력: 그 카드를 소모하고, 첫 무기에 효과', () => {
     let g: Game = { ...game(), phase: 'assault' }
     const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Infantry Weapons')
     expect(o?.card).toBeTruthy()

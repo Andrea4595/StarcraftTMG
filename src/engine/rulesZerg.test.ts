@@ -521,7 +521,7 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(kws(g, 'A-Zergling', 'B-Marine', melee(zergling))).toContain('PRECISION(1)')
   })
 
-  it('저그 점막·감염: 군단 진영 카드가 점막·바이러스 카드 한 장을 요구', () => {
+  it('5.4 저그 점막·감염: 군단 진영 카드가 점막·바이러스 카드 한 장을 요구', () => {
     expect(cardHas(kerrigansSwarm, 'Zerg Creep') && cardHas(stukovsForces, 'Infestation')).toBe(true)
     expect(requiredCardGroupOf(zerg, { factionCardId: kerrigansSwarm.id } as never)).toBeTruthy()
     expect(requiredCardGroupOf(zerg, { factionCardId: stukovsForces.id } as never)).toBeTruthy()

@@ -146,7 +146,9 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   const t0 = g0.units.find((u) => u.uid === p.uid)
   if (!t0 || !t0.onField || !alive(t0)) return g0
   const phase = g0.phase
-  let g: Game = { ...g0, phase: p.phase }
+  // 단계 끝에 생긴 효과(사이오닉 폭풍 등)는 활성화 밖: 반응은 선공 마커를 가진 쪽부터 (FAQ abilities-16)
+  let g: Game = { ...g0, phase: p.phase, ...(p.phase !== phase ? { outside: true } : {}) }
+  const back = (x: Game): Game => ({ ...x, phase, outside: g0.outside })
   const attacker = p.src && g.units.some((u) => u.uid === p.src) ? p.src : p.uid
   const base: AttackRoll = {
     kind: 'impact',
@@ -184,7 +186,7 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
       for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
     }
     const t = getUnit(g, p.uid)
-    if (!t.onField || !alive(t)) return { ...g, phase }
+    if (!t.onField || !alive(t)) return back(g)
     const armT = hitsArmTarget(g, t)
     const defDice = Array.from({ length: p.x }, () => d6(engineRng))
     let left = Math.max(0, defDice.filter((v) => v < armT).length - (mods.tough ?? 0))
@@ -221,7 +223,7 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
     total = Math.max(0, total - (mods.reduce ?? 0))
   }
   const t = getUnit(g, p.uid)
-  if (!t.onField || !alive(t)) return { ...g, phase }
+  if (!t.onField || !alive(t)) return back(g)
   const supplyBefore = currentSupply(t)
   const r = withDamageSource(p.src, () => applyDirectDamage(g, p.uid, total))
   const cut = mods.reduce ? { ko: ` (반응으로 -${mods.reduce})`, en: ` (-${mods.reduce} by reaction)` } : { ko: '', en: '' }
@@ -233,7 +235,7 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   )
   h.onGame?.(g)
   g = await afterSupplyLoss(h, g, p.uid, supplyBefore)
-  return { ...g, phase }
+  return back(g)
 }
 
 /** 인구수가 줄었거나 유닛이 파괴됐으면 그 순간의 반응 (인구수 0인 유닛이 파괴돼도 감염은 묻는다) */

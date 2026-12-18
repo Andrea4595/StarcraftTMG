@@ -37,8 +37,11 @@ import { sizeOf } from './abilities'
 import { guardianShield } from './protoss'
 import { sentry } from '../data/protoss/units/sentry'
 import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
-import { checkDeploy } from './game'
-import { reactionOptions } from './reactions'
+import { advance, checkDeploy, pass, startFirstRound } from './game'
+import { aiOptions } from './ai'
+import { checkPlacement as checkPlace } from './geometry'
+import { addMod } from './abilities'
+import { reactionOptions, reactionOrder } from './reactions'
 import { marauder } from '../data/terran/units/marauder'
 import type { WeaponProfile } from '../types'
 
@@ -135,12 +138,25 @@ describe('FAQ 2: 유닛·이동', () => {
     expect(linkClear(g, z, z.models[0], z.models[1])).toBe(false)
   })
 
-  it('movement-7: \'쪽으로\' 이동(돌진)은 대표 모형을 갈 수 있는 최대 거리만큼 옮긴다', () => {
+  it('movement-7·4.5: \'쪽으로\' 이동(돌진)은 대표 모형을 갈 수 있는 최대 거리만큼 옮긴다', () => {
     let g = setup([{ side: 'A', card: hydralisk, models: 1 }, { side: 'B', card: marine, models: 1 }])
     g = at(at(g, 'A-Hydralisk', [[15, 26]]), 'B-Marine', [[15, 4]])
     const spd = speedOf(getUnit(g, 'A-Hydralisk'), g)
     const after = lungeMove(g, 'A-Hydralisk', 'B-Marine')
     expect(getUnit(after, 'A-Hydralisk').models[0].y).toBeCloseTo(26 - spd, 5)
+  })
+
+  it('movement-9: 틈새 판정에서 고지대 가장자리는 통과 불가 지형 (크기 3은 3″ 틈, 크기 2 이하는 1″)', () => {
+    // 지붕 가장자리와 벽 사이 2″ 틈: 해병(크기 2)은 곧장, 골리앗(크기 3)은 돌아간다
+    const roof = { id: 'gap-roof', kind: 'building', size: 3, top: true, poly: [{ x: 5, y: 10 }, { x: 14, y: 10 }, { x: 14, y: 14 }, { x: 5, y: 14 }], access: [{ x: 9, y: 10 }] } as Terrain
+    let g = setup([{ side: 'B', card: marine, models: 1 }, { side: 'A', card: goliath, models: 1 }], [roof, wall(16, 10, 25, 14, 2)])
+    g = at(at(g, 'B-Marine', [[15, 20]]), 'A-Goliath', [[15, 20]])
+    const straight = (uid: string) => {
+      const u = getUnit(g, uid)
+      return travel(g, u, u.models[0], { ...u.models[0], x: 15, y: 4 })
+    }
+    expect(straight('B-Marine')).toBeCloseTo(16, 1)
+    expect(straight('A-Goliath')).toBeGreaterThan(16.5)
   })
 
   it('movement-10: 이어지지 않은 고지대 사이는 곧장 건너지 못한다 (사다리로 내려갔다 올라간다)', () => {
@@ -244,6 +260,12 @@ describe('FAQ 2: 능력', () => {
     expect(shells([wall(16.4, 17, 16.6, 23, 3)])).toBe(false)
   })
 
+  it('abilities-16: 활성화 밖(단계 끝 효과)의 반응은 선공 마커를 가진 플레이어부터', () => {
+    const g = { ...setup([]), turn: 'B' as const, firstPlayer: 'A' as const }
+    expect(reactionOrder(g)).toEqual(['B', 'A'])
+    expect(reactionOrder({ ...g, outside: true })).toEqual(['A', 'B'])
+  })
+
   it('abilities-17: 영역을 노리는 능력(사이오닉 폭풍)은 구조물에도 영향을 준다', () => {
     let g = setup([{ side: 'B', card: omegaWorm, models: 1 }])
     g = put(g, 'B-' + omegaWorm.id, 15, 15)
@@ -320,6 +342,24 @@ describe('FAQ 2: 키워드·템플릿', () => {
     expect(r.evade?.dice.length).toBe(r.surged)
   })
 
+  it('keywords-6: \'범위 안에 있는 동안\' 효과는 행동마다 다시 확인한다 (수호 방패 4″)', () => {
+    let g = setup([{ side: 'A', card: sentry, models: 1 }, { side: 'A', card: zealot, models: 1 }])
+    g = addFlag(at(at(g, 'A-Sentry', [[15, 25]]), 'A-Zealot', [[15, 15]]), 'A-Sentry', 'Guardian Shield')
+    expect(guardianShield(g, getUnit(g, 'A-Zealot'))).toBe(false)
+    g = at(g, 'A-Zealot', [[15, 22]])
+    expect(guardianShield(g, getUnit(g, 'A-Zealot'))).toBe(true)
+  })
+
+  it('keywords-8: 정밀은 모형마다가 아니라 무기 묶음(주사위 풀 전체)에 한 번 적용한다', () => {
+    let g = setup([{ side: 'B', card: marine, models: 5 }, { side: 'A', card: zealot, models: 2 }])
+    g = { ...put(put(g, 'B-Marine', 15, 22), 'A-Zealot', 15, 14), phase: 'assault' }
+    const prec = { ...rifle, stat: { ...rifle.stat, keyword: [...rifle.stat.keyword, { name: 'PRECISION', suffix: '(2)' }] } } as WeaponProfile
+    // 모든 주사위 1: 명중은 정밀로 바꾼 2개뿐 (모형 5기 × 2가 아님)
+    const r = rollAttack(g, 'B-Marine', 'A-Zealot', prec, 'ranged', () => 0)
+    expect(r.hitDice.length).toBeGreaterThan(2)
+    expect(r.hits).toBe(2)
+  })
+
   it('templates-1: 사이오닉 폭풍은 공중 유닛도 베이스가 놓인 고도로 보고 덮는다', () => {
     let g = setup([{ side: 'B', card: raven, models: 1 }])
     g = at(g, 'B-Raven', [[15, 15]])
@@ -334,3 +374,88 @@ describe('FAQ 2: 키워드·템플릿', () => {
     expect(ids).not.toContain('B-Raven')
   })
 })
+
+describe('규칙서 절차 2 (3·5·7·8장)', () => {
+  it('3.1·3.5: D3은 D6을 절반으로 올림, D3+1은 굴린 뒤 1을 더한다', () => {
+    let g = setup([{ side: 'B', card: marine, models: 1 }, { side: 'A', card: zergling, models: 1 }])
+    g = { ...at(at(g, 'B-Marine', [[15, 20]]), 'A-Zergling', [[15, 14]]), phase: 'assault' }
+    const surge = (w: WeaponProfile, v: number) => rollAttack(g, 'B-Marine', 'A-Zergling', w, 'ranged', () => v).surge?.value
+    expect(surge(rifle, 0.99)).toBe(3)
+    expect(surge(rifle, 0)).toBe(1)
+    const plus = { ...rifle, stat: { ...rifle.stat, sDie: 'D3+1' } } as WeaponProfile
+    expect(surge(plus, 0.99)).toBe(4)
+    expect(surge(plus, 0)).toBe(2)
+  })
+
+  it('3.4: 이름이 다른 출처의 수정치는 누적된다 (가속 점막 +1과 속도 강화)', () => {
+    const config = setup([]).config
+    let g: Game = { ...newGame(config, [{ side: 'A', card: zergling, models: 1 }], { A: [acceleratingCreep, PAY(1)], B: [PAY(1)] }), phase: 'movement', turn: 'A' }
+    g = { ...at(g, 'A-Zergling', [[15, 25]]), tokens: [{ kind: 'creepTumor', side: 'A', x: 15, y: 27 } as never] }
+    const plain = speedOf(getUnit(g, 'A-Zergling'))
+    expect(speedOf(getUnit(g, 'A-Zergling'), g)).toBe(plain + 1)
+    g = addMod(g, 'A-Zergling', { stat: 'spd', x: 3, debuff: false, name: { ko: '시험', en: 'Test' } })
+    expect(speedOf(getUnit(g, 'A-Zergling'), g)).toBe(plain + 1 + 3)
+  })
+
+  it('3.7: 수정치가 아무리 나빠도 명중 수치는 6+까지, 자연 6은 성공한다', () => {
+    let g = setup([{ side: 'B', card: marine, models: 2 }, { side: 'A', card: zealot, models: 1 }])
+    g = { ...put(put(g, 'B-Marine', 15, 22), 'A-Zealot', 15, 14), phase: 'assault' }
+    g = addMod(g, 'B-Marine', { stat: 'hit', x: 5, debuff: true, name: { ko: '시험', en: 'Test' } })
+    const r = rollAttack(g, 'B-Marine', 'A-Zealot', rifle, 'ranged', () => 0.99)
+    expect(r.hitTarget).toBe(6)
+    expect(r.hits).toBe(r.hitDice.length)
+  })
+
+  it('5.6·8.3: 전개 카드 영향권은 진입 경계 쪽에 있다', () => {
+    const g = setup([{ side: 'A', card: zealot, models: 1 }])
+    const z = getUnit(g, 'A-Zealot')
+    expect(inZone(g, 'A', { ...z.models[0], x: 15, y: 29 }, z.base)).toBe(true)
+    expect(inZone(g, 'A', { ...z.models[0], x: 15, y: 15 }, z.base)).toBe(false)
+  })
+
+  it('7.3·7.3.1: 토큰은 크기 0 지형: 지나갈 수는 있지만 겹쳐서 끝날 수 없다', () => {
+    let g = setup([{ side: 'A', card: zealot, models: 1 }])
+    g = at(g, 'A-Zealot', [[15, 25]])
+    g = addToken(g, { kind: 'psionicStorm', side: 'B', x: 15, y: 20, owner: 'x' } as never)
+    const z = getUnit(g, 'A-Zealot')
+    expect(travel(g, z, z.models[0], { ...z.models[0], x: 15, y: 15 })).toBeCloseTo(10, 1)
+    expect(checkPlace(g, z, [{ ...z.models[0], x: 15, y: 20 }]).ok).toBe(false)
+  })
+
+  it('7.3.2: 임무 마커는 이동과 시야를 막지 않는다', () => {
+    let g = setup([{ side: 'A', card: zealot, models: 1 }])
+    g = at(g, 'A-Zealot', [[5, 20]])
+    const z = getUnit(g, 'A-Zealot')
+    // 마커 1이 (5, 15)에 있다
+    expect(travel(g, z, z.models[0], { ...z.models[0], x: 5, y: 10 })).toBeCloseTo(10, 1)
+    expect(checkPlace(g, z, [{ ...z.models[0], x: 5, y: 15 }]).ok).toBe(true)
+  })
+
+  it('8.1·8.4·8.5.1·8.6·8.6.1·8.7.2·8.8·8.9: 라운드는 이동 → 공세 → 전투 → 득점·정리, 단계마다 번갈아 활성화하고 둘 다 패스하면 넘어간다', () => {
+    let g = startFirstRound(setup([{ side: 'A', card: zealot, models: 1 }, { side: 'B', card: marine, models: 1 }]), 'A')
+    const order: string[] = [g.phase]
+    for (let i = 0; i < 3; i++) {
+      g = advance(pass(g, g.turn))
+      g = advance(pass(g, g.turn))
+      order.push(g.phase)
+    }
+    expect(order).toEqual(['movement', 'assault', 'combat', 'control'])
+  })
+
+  it('8.5·8.7: 이동 단계 행동은 이동·버티기·전개, 공세 단계는 사격·돌격·달리기, 근접 공격은 전투 단계에서만', () => {
+    let g = setup([{ side: 'B', card: marine, models: 2 }, { side: 'A', card: zealot, models: 1 }, { side: 'A', card: zergling, models: 1 }])
+    g = { ...put(put(g, 'B-Marine', 15, 22), 'A-Zealot', 15, 16), phase: 'movement', turn: 'A' }
+    const kinds = (side: 'A' | 'B', uid: string) => new Set(aiOptions(g, side, uid).map((o) => o.plan.kind))
+    const move = kinds('A', 'A-Zealot')
+    expect([...move].every((k) => ['move', 'hold', 'ability'].includes(k))).toBe(true)
+    expect(move.has('move')).toBe(true)
+    expect([...kinds('A', 'A-Zergling')].every((k) => ['deploy', 'hold', 'ability'].includes(k))).toBe(true)
+    g = { ...g, phase: 'assault' }
+    const assault = kinds('A', 'A-Zealot')
+    expect(assault.has('charge')).toBe(true)
+    expect(assault.has('melee') || assault.has('deploy')).toBe(false)
+    g = { ...put(g, 'A-Zealot', 15, 20.6), phase: 'combat' }
+    expect([...kinds('A', 'A-Zealot')].every((k) => ['melee', 'hold', 'ability'].includes(k))).toBe(true)
+  })
+})
+
