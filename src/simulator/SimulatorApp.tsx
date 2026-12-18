@@ -2288,7 +2288,13 @@ export function SimulatorApp() {
   })()
 
   /** 돌격 자리 조정 중이면 고친 자리를 판에 보여 준다 */
-  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : g
+  // 기준점만 고르는 능력(염동력 밀치기): 마우스 자리로 옮긴 방벽을 판에 미리 보여 준다
+  const freePreview = (() => {
+    if (!hoverAt || !sel || mode?.kind !== 'summon' || !mode.pick.free || pending) return null
+    const at = snapPick(g, sel.side, mode.pick, hoverAt)
+    return at ? mode.pick.apply(g, at) : null
+  })()
+  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : (freePreview ?? g)
   const fixUnit = chargeFix ? getUnit(fixGame, chargeFix.q.unit) : null
   const boardPreview: BoardPreview | null = fixUnit
     ? chargeFix?.bad
