@@ -65,10 +65,16 @@ export function coverage(game: Game, t: TemplateShape, groundOnly: boolean): { u
   return out
 }
 
-/** 폭발 템플릿: 대상 모형 베이스를 최대한 덮도록 그 중심에 놓는다. 대상 유닛을 가장 많이 덮는 모형을 고른다 */
-export function placeBlast(game: Game, target: Unit, groundOnly: boolean): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
+/** 사람이 고른 목표점 모형 (8.7.6 1단계): 그 모형이 대상 유닛에 있으면 그 모형만, 없으면 전부 후보 */
+function aimed(target: Unit, aim?: number): Model[] {
+  const m = aim === undefined ? undefined : target.models.find((x) => x.id === aim)
+  return m ? [m] : target.models
+}
+
+/** 폭발 템플릿: 대상 모형 베이스를 최대한 덮도록 그 중심에 놓는다. aim이 없으면 대상 유닛을 가장 많이 덮는 모형을 고른다 */
+export function placeBlast(game: Game, target: Unit, groundOnly: boolean, aim?: number): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
   let best: { shape: TemplateShape; cover: { unit: Unit; n: number }[]; main: number; friendly: number } | null = null
-  for (const m of target.models) {
+  for (const m of aimed(target, aim)) {
     const shape: TemplateShape = { kind: 'BT', x: m.x, y: m.y }
     const cover = coverage(game, shape, groundOnly)
     const main = cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
@@ -78,10 +84,10 @@ export function placeBlast(game: Game, target: Unit, groundOnly: boolean): { sha
   return { shape: best!.shape, cover: best!.cover }
 }
 
-/** 화염 템플릿: 공격 모형 베이스 가장자리에서 대상 모형 쪽으로 */
-export function placeFlamer(game: Game, attacker: Unit, from: Model, target: Unit, groundOnly: boolean): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
+/** 화염 템플릿: 공격 모형 베이스 가장자리에서 대상 모형(aim이 있으면 그 모형) 쪽으로 */
+export function placeFlamer(game: Game, attacker: Unit, from: Model, target: Unit, groundOnly: boolean, aim?: number): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
   let best: { shape: TemplateShape; cover: { unit: Unit; n: number }[]; main: number } | null = null
-  for (const m of target.models) {
+  for (const m of aimed(target, aim)) {
     const dir = Math.atan2(m.y - from.y, m.x - from.x)
     const edge = attacker.base.a
     const shape: TemplateShape = { kind: 'FT', x: from.x + Math.cos(dir) * edge, y: from.y + Math.sin(dir) * edge, dir }

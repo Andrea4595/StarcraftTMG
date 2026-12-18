@@ -65,7 +65,7 @@ export type Cmd =
   | { t: 'pileIn'; side: Side; unit: string; models: Model[] }
   | { t: 'hold'; side: Side; unit: string }
   | { t: 'mission'; side: Side; unit: string; action: string }
-  | { t: 'attack'; side: Side; unit: string; target: string; weapon: string; kind: 'ranged' | 'melee' }
+  | { t: 'attack'; side: Side; unit: string; target: string; weapon: string; kind: 'ranged' | 'melee'; aim?: number }
   | { t: 'charge'; side: Side; unit: string; target: string }
   | { t: 'end'; side: Side; unit: string }
   /* 유물 사냥: 떨어진 마커 놓기 (at이 없으면 자동 자리) */
@@ -266,7 +266,7 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       return a ? a.apply(g) : g
     }
     case 'attack':
-      return attack(h, g, cmd.unit, cmd.target, weaponById(g, cmd.unit, cmd.weapon), cmd.kind)
+      return attack(h, g, cmd.unit, cmd.target, weaponById(g, cmd.unit, cmd.weapon), cmd.kind, cmd.aim)
     case 'charge': {
       const dashing = hasFlag(getUnit(g, cmd.unit), 'dashing')
       const x = (await charge(h, g, cmd.unit, cmd.target)).game

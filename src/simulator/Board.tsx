@@ -346,7 +346,7 @@ export function Board({
   /** 다시 놓일 모형 (지금 자리는 무시해도 되는 모형): 어둡게 그린다 */
   loose?: { uid: string; ids: number[] } | null
   /** 누른 모형과 그 자리(인치)도 함께 알려 준다 */
-  onTapUnit?: (uid: string, modelId?: number, x?: number, y?: number) => void
+  onTapUnit?: (uid: string, modelId?: number, x?: number, y?: number, touch?: boolean) => void
 }) {
   const t = useT()
   const localize = useLocalize()
@@ -503,7 +503,7 @@ export function Board({
     <>
     <svg
       ref={svgRef}
-      className={`sim-board ${flip ? 'is-flipped' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
+      className={`sim-board ${flip ? 'is-flipped' : ''} ${templates?.length && targetable.length ? 'is-aiming' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       onPointerDown={(e) => {
         touchRef.current = e.pointerType === 'touch'
@@ -522,12 +522,13 @@ export function Board({
               if (d <= tol && (!best || d < best.d)) best = { u, m, d }
             }
           }
-          if (best) return onTapUnit(best.u.uid, best.m.id, p.x, p.y)
+          if (best) return onTapUnit(best.u.uid, best.m.id, p.x, p.y, true)
         }
         tapBoard(p)
       }}
-      onMouseMove={onHoverBoard ? (e) => !(touchRef.current && confirmTaps) && onHoverBoard(toBoard(e)) : undefined}
-      onMouseLeave={onHoverBoard ? () => onHoverBoard(null) : undefined}
+      // 손가락으로 끄는 것은 가리키기가 아니다 (터치는 두 번 탭으로 미리 보고 확정)
+      onPointerMove={onHoverBoard ? (e) => e.pointerType !== 'touch' && !(touchRef.current && confirmTaps) && onHoverBoard(toBoard(e)) : undefined}
+      onPointerLeave={onHoverBoard ? (e) => e.pointerType !== 'touch' && onHoverBoard(null) : undefined}
       role="img"
       aria-label={t('전장', 'Battlefield')}
     >
@@ -746,7 +747,7 @@ export function Board({
               e.stopPropagation()
               const p = toBoard(e)
               const hit = p && u.onField ? u.models.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)) : undefined
-              onTapUnit(u.uid, hit?.id, p?.x, p?.y)
+              onTapUnit(u.uid, hit?.id, p?.x, p?.y, touchRef.current)
             }}
           >
             {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}

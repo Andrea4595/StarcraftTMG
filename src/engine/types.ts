@@ -124,6 +124,8 @@ export interface AttackMods {
   reduce?: number
   /** 원거리 공격 주사위 수를 줄인다 (점 방어 레이저) */
   fewerDice?: number
+  /** 템플릿 목표점으로 사람이 고른 대상 모형 id (8.7.6 1단계). 없으면 가장 많이 덮는 자리 */
+  aim?: number
   /** 쓴 반응형 능력 (단계별 안내) */
   used?: { step: 'target' | 'defense' | 'evade' | 'damage'; name: Rule; source: Rule; ko: string; en: string }[]
 }
