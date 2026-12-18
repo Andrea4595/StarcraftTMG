@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useT } from '../../LangContext'
 import { Modal } from '../../components/Modal'
+import { Tabs } from '../../components/Tabs'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
 import { EMPTY_ROLLOFF_ROLL, rollOffTotal, rollTwoD6, type RollOffRoll } from '../rollOff'
 import type { RaceData, Roster } from '../../types'
@@ -476,20 +477,7 @@ export function DiceHelperModal({ onClose, races, roster }: { onClose: () => voi
       footer={mode === 'attack' ? footer : undefined}
       className={`modal-panel-narrow dice-modal ${mode === 'calc' ? 'dice-modal-calc' : ''}`}
     >
-      <div className="dice-mode-tabs" role="tablist" style={{ gridTemplateColumns: `repeat(${modes.length}, 1fr)` }}>
-        {modes.map((m) => (
-          <button
-            type="button"
-            role="tab"
-            key={m}
-            aria-selected={mode === m}
-            className={`dice-mode-tab ${mode === m ? 'is-active' : ''}`}
-            onClick={() => selectMode(m)}
-          >
-            {modeLabel[m]}
-          </button>
-        ))}
-      </div>
+      <Tabs className="dice-mode-tabs" value={mode} onChange={selectMode} tabs={modes.map((m) => ({ id: m, label: modeLabel[m] }))} />
 
       {mode === 'single' && <SingleDie />}
       {mode === 'rolloff' && <RollOff />}

@@ -5,6 +5,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { phaseLabel } from '../../components/card/gameTerms'
 import { Modal } from '../../components/Modal'
+import { Tabs } from '../../components/Tabs'
 import { useOpponent } from '../opponent'
 import { TimingEffectList } from './RoundGuideModal'
 import { opponentAlerts, type OpponentReaction } from '../opponentAlerts'
@@ -179,20 +180,7 @@ export function AlertsButton({ races, race, roster }: { races: RaceData[]; race:
           className="modal-panel-narrow"
           subHeader={
             tabs.length > 0 && (
-              <div className="round-guide-tabs alerts-tabs" role="tablist">
-                {tabs.map((x) => (
-                  <button
-                    type="button"
-                    role="tab"
-                    key={x.id}
-                    aria-selected={x.id === tab}
-                    className={`round-guide-tab ${x.id === tab ? 'is-active' : ''}`}
-                    onClick={() => setTab(x.id)}
-                  >
-                    {x.label}
-                  </button>
-                ))}
-              </div>
+              <Tabs tabs={tabs} value={tab} onChange={setTab} />
             )
           }
         >

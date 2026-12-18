@@ -4,6 +4,7 @@ import { SquareStack, Users } from 'lucide-react'
 import { useLang, useLocalize, useT } from '../../LangContext'
 import { RuleRefButton } from '../../components/RuleRefButton'
 import { Modal } from '../../components/Modal'
+import { Tabs } from '../../components/Tabs'
 import { MissionIcon } from './scenarioIcons'
 import { roundTimingEffects, type RoundTiming, type RoundTimingEffect } from '../roundTimingEffects'
 import '../roundGuide.css'
@@ -348,21 +349,20 @@ export function RoundGuideModal({ race, roster, onClose }: { race: RaceData; ros
       onClose={onClose}
       className="modal-panel-narrow"
       subHeader={
-        <div className="round-guide-tabs" role="tablist">
-          {PHASES.map((p, i) => (
-            <button
-              type="button"
-              role="tab"
-              key={p.ref}
-              aria-selected={i === index}
-              className={`round-guide-tab ${i === index ? 'is-active' : ''}`}
-              onClick={() => setIndex(i)}
-            >
-              <span className="round-guide-tab-num">{i + 1}</span>
-              {t(...p.tab)}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          className="round-guide-tabs"
+          value={index}
+          onChange={setIndex}
+          tabs={PHASES.map((p, i) => ({
+            id: i,
+            label: (
+              <>
+                <span className="round-guide-tab-num">{i + 1}</span>
+                {t(...p.tab)}
+              </>
+            ),
+          }))}
+        />
       }
     >
       <div className="round-guide-phase-title">
