@@ -99,6 +99,7 @@ import {
   type PlaceKind,
   type DeployRoute,
   deployRoutes,
+  REINFORCE_RANGE,
   modelSees,
   sizeOf,
   dropChoices,
@@ -1289,7 +1290,8 @@ export function SimulatorApp() {
   }
 
   const route: DeployRoute = mode?.kind === 'deploy' ? (mode.route ?? { kind: 'edge' }) : { kind: 'edge' }
-  const gateUnit = route.kind === 'gate' ? g.units.find((u) => u.uid === route.via) : undefined
+  const gateUnit = route.kind === 'gate' || route.kind === 'reinforce' ? g.units.find((u) => u.uid === route.via) : undefined
+  const reinforce = route.kind === 'reinforce'
   const deployHint =
     route.kind === 'drop'
       ? { ko: '대표 모형 베이스를 🎯 표지에 닿게 놓고, 나머지는 대형 안에 놓아요.', en: 'Place the leading model touching the 🎯 indicator, the rest in coherency.' }
@@ -1297,6 +1299,8 @@ export function SimulatorApp() {
       ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model.' }
       : route.kind === 'flank' && sel
         ? { ko: `${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 속도 ${speedOf(sel, g)}″만큼 들어와요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.`, en: `Enter up to Speed ${speedOf(sel, g)}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge, no model within 10″ of an enemy model.` }
+      : gateUnit && sel && reinforce
+        ? { ko: `신속 증원: ${localize(gateUnit.card.name)}에서 ${REINFORCE_RANGE}″ 안에 놓아요. 어떤 모형도 적 모형 8″ 안에는 못 놓고, 전개하면 활성화가 끝나요.`, en: `Rapid Reinforcements: within ${REINFORCE_RANGE}″ of ${localize(gateUnit.card.name)}, no model within 8″ of an enemy model. The activation then ends.` }
       : gateUnit && sel
         ? { ko: `${localize(gateUnit.card.name)}의 베이스가 진입 경계예요. 그 베이스에 닿게 둔 뒤 속도 ${speedOf(sel, g)}″만큼 들어와요.`, en: `${localize(gateUnit.card.name)}'s base is the Entry Edge. Move up to Speed ${speedOf(sel, g)}″ from it.` }
         : undefined
@@ -1333,7 +1337,7 @@ export function SimulatorApp() {
       if (gateUnit) {
         // 아군 베이스가 진입 경계: 그 베이스에서 속도만큼
         const c = gateUnit.models[0]
-        const reach = speed + gateUnit.base.a + Math.max(ex, ey)
+        const reach = reinforce ? REINFORCE_RANGE + gateUnit.base.a - Math.max(ex, ey) : speed + gateUnit.base.a + Math.max(ex, ey)
         const d = Math.hypot(x - c.x, y - c.y)
         const k = d > reach ? reach / d : 1
         lead = inBoard({ id: u.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
@@ -1902,7 +1906,7 @@ export function SimulatorApp() {
       : sel && mode?.kind === 'deploy'
       ? gateUnit
         ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)
-          { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g) }
+          { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + (reinforce ? REINFORCE_RANGE : 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g)) }
         : route.kind === 'flank' || route.kind === 'drop'
           ? null
           : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
@@ -2095,6 +2099,8 @@ export function SimulatorApp() {
                   })()
                 : r.kind === 'drop'
                   ? null
+                  : r.kind === 'reinforce'
+                  ? btn(t(`전개: 신속 증원 (${localize(getUnit(g, r.via).card.name)}에서 ${REINFORCE_RANGE}″)`, `Deploy: Rapid Reinforcements (${REINFORCE_RANGE}″ from ${localize(getUnit(g, r.via).card.name)})`), { kind: 'deploy', route: r })
                   : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
         ))
       return withAbilities(

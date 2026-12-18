@@ -265,6 +265,7 @@ describe('잔해 (코프룰루 폐허)', () => {
 describe('거대 (LARGE)', () => {
   it('지나가거나 위에 끝난 크기 0·1 지형을 없앤다. 다른 유닛은 그대로', async () => {
     const { siegeTank } = await import('../data/terran/units/siegeTank')
+    expect(siegeTank.abilities.some((a) => a.id === 'Large')).toBe(true)
     const low: Terrain = { id: 'b', kind: 'barricade', size: 1, poly: [{ x: 4, y: 10 }, { x: 8, y: 10 }, { x: 8, y: 10.6 }, { x: 4, y: 10.6 }] }
     const config: GameConfig = {
       board: { w: 24, h: 24 },
