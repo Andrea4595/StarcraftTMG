@@ -313,6 +313,9 @@ export function SimulatorApp() {
   /** 사람이 비용을 낼 카드를 고르는 중: 능력(o) 또는 반응(react) */
   const [paying, setPaying] = useState<{ side: Side; cost: number; except?: string; what: string; go: (keys: string[]) => void; cancel?: () => void } | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
+  /** 노릴 수 없는 적을 눌렀을 때: 그 유닛과 이유를 패널에 강조 (사용자 2026-12-18) */
+  const [blockTap, setBlockTap] = useState<{ uid: string; seq: number } | null>(null)
+  useEffect(() => setBlockTap(null), [mode, selected])
   /** 돌격 뒤 자리 조정 중 (8.7.7 4단계): models는 지금 자리 (첫째가 대표 모형), pick은 옮길 모형 순번 */
   const [chargeFix, setChargeFix] = useState<{ q: ChargeFixAsk; models: Model[]; pick: number | null; reason?: string; bad?: Model; done: (m: Model[] | null) => void } | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
@@ -1488,10 +1491,10 @@ export function SimulatorApp() {
       }
       setAim(null)
       if (mode.kind === 'shoot') {
-        if (rangedTargetProblem(g, sel, u, mode.weapon)) return
+        if (rangedTargetProblem(g, sel, u, mode.weapon)) return setBlockTap((o) => ({ uid, seq: (o?.seq ?? 0) + 1 }))
         void startAttack(g, sel.uid, uid, mode.weapon, 'ranged', aimAt)
       } else if (mode.kind === 'charge') {
-        if (chargeProblem(g, sel, u)) return
+        if (chargeProblem(g, sel, u)) return setBlockTap((o) => ({ uid, seq: (o?.seq ?? 0) + 1 }))
         void startCharge(g, sel.uid, uid)
       } else {
         if (!engagedWith(g, sel).some((e) => e.uid === uid)) return
@@ -2132,6 +2135,22 @@ export function SimulatorApp() {
           )
           .map((u) => u.uid)
       : []
+  /** 사격·돌격 대상을 고르는 중: 노릴 수 없는 적과 그 이유 (같은 이유끼리 묶음) */
+  const targetBlocks: { why: string; uids: string[] }[] = []
+  if (sel && mode && (mode.kind === 'shoot' || mode.kind === 'charge') && !pending) {
+    for (const u of g.units) {
+      if (u.side === sel.side || !u.onField || !alive(u) || targetable.includes(u.uid)) continue
+      if (lesson?.targetOk && !lesson.targetOk(g, sel, u)) continue
+      const p = mode.kind === 'shoot' ? rangedTargetProblem(g, sel, u, mode.weapon) : chargeProblem(g, sel, u)
+      if (!p) continue
+      const why = lang === 'en' ? p.en : p.ko
+      const grp = targetBlocks.find((b) => b.why === why)
+      if (grp) grp.uids.push(u.uid)
+      else targetBlocks.push({ why, uids: [u.uid] })
+    }
+    // 방금 누른 유닛의 이유를 맨 위로
+    if (blockTap) targetBlocks.sort((a, b) => Number(b.uids.includes(blockTap.uid)) - Number(a.uids.includes(blockTap.uid)))
+  }
   /** 돌격 대상 고르는 중: 대상마다 필요 눈 (8.7.7). 판에는 돌격 거리를 늘리는 능력(케리건 도약 등)을 생각해 13+까지 */
   const chargeReach: Map<string, ChargeOdds> | null =
     sel && !pending && mode?.kind === 'charge'
@@ -3522,6 +3541,14 @@ export function SimulatorApp() {
         >
           {supplyBar}
           {myTurn && !sidearm && !acting && tipBox}
+          {myTurn && blockTap && (() => {
+            const b = targetBlocks.find((x) => x.uids.includes(blockTap.uid))
+            return b ? (
+              <p key={blockTap.seq} className="sim-bad sim-target-why" role="status">
+                <b>{localize(getUnit(g, blockTap.uid).card.name)}</b> {b.why}
+              </p>
+            ) : null
+          })()}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
                 <Choice
@@ -3532,6 +3559,33 @@ export function SimulatorApp() {
                 />
               ))
             : acts}
+          {myTurn && targetBlocks.length > 0 && (
+            <div className="sim-target-blocks">
+              <b>{mode?.kind === 'charge' ? t('돌격할 수 없는 적', 'Cannot charge') : t('노릴 수 없는 적', 'Cannot target')}</b>
+              <ul>
+                {targetBlocks.map((b) => {
+                  const hit = !!blockTap && b.uids.includes(blockTap.uid)
+                  return (
+                    <li key={b.why}>
+                      <span className="sim-target-blocks-who">
+                        {b.uids.map((id, i) => {
+                          const u = getUnit(g, id)
+                          const nm = localize(u.card.name)
+                          return (
+                            <Fragment key={id}>
+                              {i > 0 && ', '}
+                              {hit && blockTap?.uid === id ? <strong key={blockTap.seq} className="sim-target-blocks-flash">{nm}</strong> : nm}
+                            </Fragment>
+                          )
+                        })}
+                      </span>{' '}
+                      {b.why}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
         </DecisionCard>}
         {myTurn && eligible.length === 0 && !lessonWait && (
           <AutoPass
