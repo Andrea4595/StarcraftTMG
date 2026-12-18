@@ -45,6 +45,7 @@ import { warpPrism } from '../data/protoss/tactical/warpPrism'
 import { gateway } from '../data/protoss/tactical/gateway'
 import { cardDiscount, chainOfAscension, flankCards } from './cards'
 import { afterAction, resolveDelayed } from '.'
+import { aiOptions } from './ai'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
   activeOptions,
@@ -530,7 +531,10 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
   it('집행자의 의지 (태사다르): 적 둘에 표지 (이동 단계)', () => {
     let g = setup([{ side: 'A', card: tassadar, models: 1 }, { side: 'B', card: zealot, models: 3 }, { side: 'B', card: marine, models: 3 }])
     g = put(put(put(g, 'A-Tassadar', 15, 24), 'B-Zealot', 10, 10), 'B-Marine', 20, 10)
-    g = applyActive(g, opt(g, 'A-Tassadar', "Executor's Will")[0])
+    const ex = opt(g, 'A-Tassadar', "Executor's Will")
+    // 적 둘을 고른다: 적이 둘이면 쌍 하나
+    expect(ex).toHaveLength(1)
+    g = applyActive(g, ex[0])
     expect(g.units.filter((u) => u.flags?.includes('Executor:A'))).toHaveLength(2)
   })
 
@@ -638,7 +642,10 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     const r = opt(g, 'A-Stalker', 'Strategic Recall')
     expect(r[0].ends).toBe(true)
     expect(getUnit(applyActive(g, r[0]), 'A-Stalker').onField).toBe(false)
-    expect(getUnit(applyActive(g, opt(g, 'A-Stalker', 'Personal Transport')[0]), 'A-Stalker').onField).toBe(false)
+    const pt = applyActive(g, opt(g, 'A-Stalker', 'Personal Transport')[0])
+    expect(getUnit(pt, 'A-Stalker').onField).toBe(false)
+    // 그다음 전개 행동: 같은 활성화에서 전개할 수 있다
+    expect(aiOptions(pt, 'A', 'A-Stalker').some((o) => o.plan.kind === 'deploy')).toBe(true)
   })
 
   it('감시 (관측선): 표지 6″ 안 적은 은신을 잃는다', () => {
@@ -657,6 +664,9 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     g = updateUnit(g, 'B-Marine', { flags: ['offEdge'] })
     const o = reactionOptions(g, 'A', trig).find((x) => x.ability.id === 'Photon Overcharge')
     expect(o?.effect.hits).toEqual({ unit: 'B-Marine', n: 3, dmg: 1 })
+    // 라운드 종료 시 표지로 들어온 유닛도 (들어온 즉시)
+    const g2 = { ...updateUnit(g, 'B-Marine', { flags: [] }), phase: 'vp' as const }
+    expect(reactionOptions(g2, 'A', { kind: 'entered', unit: 'B-Marine' }).some((x) => x.ability.id === 'Photon Overcharge')).toBe(true)
   })
 
   it('로봇공학의 대가: 기계 유닛 치유(2)', () => {
