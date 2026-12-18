@@ -29,7 +29,7 @@ import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
 import { modelSees, seeingModels } from './terrain'
 import { sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, SpillGroup, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
 function recorder(rng: Rng, stream: number[] = []): { rng: Rng; stream: number[] } {
@@ -421,7 +421,25 @@ export function rollAttack(
     rng,
     mods,
   )
+  // 전이 (8.7.6): 주사위 화면에 보이도록 공격 굴림과 함께 미리 굴린다. 적용은 resolveSpillover
+  if (out.template?.spill.length && out.weapon) out.template = { ...out.template, spill: out.template.spill.map((sp) => rollSpill(game, out, sp, rng)) }
   return { ...out, stream: rec.stream }
+}
+
+/** 전이 묶음 하나 굴리기: 덮인 모형마다 1개, 무기 명중. 타수 수정치·상성·무기 키워드 없음 (FAQ templates-4), 수호 방패는 따로 (FAQ templates-3) */
+function rollSpill(game: Game, roll: AttackRoll, sp: SpillGroup, rng: Rng): SpillGroup {
+  const u = game.units.find((x) => x.uid === sp.uid)
+  if (!u || !u.onField || !alive(u) || !roll.weapon) return sp
+  const shield = roll.kind === 'ranged' && guardianShield(game, u) ? 1 : 0
+  const n = Math.max(0, Math.min(sp.n, u.models.length) - shield)
+  const hitTarget = parseTarget(roll.weapon.stat.hit) ?? 4
+  const hitDice = Array.from({ length: n }, () => d6(rng))
+  const hits = hitDice.filter((v) => v >= hitTarget).length
+  const arm = parseTarget(u.card.stat.arm) ?? 7
+  const armTarget = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(u, 'arm') - armourBonus(game, u).x))
+  const armDice = Array.from({ length: hits }, () => d6(rng))
+  const damage = armDice.filter((v) => v < armTarget).length * roll.weapon.stat.dmg
+  return { ...sp, shield: shield || undefined, hitTarget, hitDice, armTarget, armDice, damage, removed: allocateDamage(u, damage).removed }
 }
 
 /** 카드 능력 문장에서 충격(X) Y를 읽는다 (예: 저글링·바퀴의 파괴적인 돌진) */
@@ -555,23 +573,19 @@ function spillover(game: Game, roll: AttackRoll, rng: Rng): { game: Game; lines:
   let g = game
   const lines: { ko: string; en: string }[] = []
   if (!roll.template || !roll.weapon) return { game, lines }
-  const hitT = parseTarget(roll.weapon.stat.hit) ?? 4
-  for (const sp of roll.template.spill) {
-    const u = g.units.find((x) => x.uid === sp.uid)
+  for (const sp0 of roll.template.spill) {
+    const u = g.units.find((x) => x.uid === sp0.uid)
     if (!u || !u.onField || !alive(u)) continue
-    // 수호 방패는 전이 묶음에도 따로 적용 (FAQ templates-3)
-    const n = Math.max(0, Math.min(sp.n, u.models.length) - (roll.kind === 'ranged' && guardianShield(g, u) ? 1 : 0))
-    const hits = Array.from({ length: n }, () => d6(rng)).filter((v) => v >= hitT).length
-    const arm = parseTarget(u.card.stat.arm) ?? 7
-    const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(u, 'arm') - armourBonus(g, u).x))
-    const dmgDice = Array.from({ length: hits }, () => d6(rng)).filter((v) => v < armT).length
-    // 무기 키워드(관통 등)는 전이 묶음에 적용하지 않는다 (FAQ templates-4)
-    const per = roll.weapon.stat.dmg
-    const r = applyDirectDamage(g, u.uid, dmgDice * per)
+    // 미리 굴린 결과가 없으면 (예전 굴림) 지금 굴린다
+    const sp = sp0.hitDice ? sp0 : rollSpill(g, roll, sp0, rng)
+    const hits = (sp.hitDice ?? []).filter((v) => v >= (sp.hitTarget ?? 4)).length
+    const dmg = sp.damage ?? 0
+    const r = applyDirectDamage(g, u.uid, dmg)
     g = r.game
+    const n = sp.hitDice?.length ?? 0
     lines.push({
-      ko: `전이 → ${u.card.name.ko}: 주사위 ${n}, 명중 ${hits}, 피해 ${dmgDice * per}, ${r.removed}기 제거`,
-      en: `Spillover → ${u.card.name.en}: ${n} dice, ${hits} hits, ${dmgDice * per} damage, ${r.removed} removed`,
+      ko: `전이 → ${u.card.name.ko}: 주사위 ${n}, 명중 ${hits}, 피해 ${dmg}, ${r.removed}기 제거`,
+      en: `Spillover → ${u.card.name.en}: ${n} dice, ${hits} hits, ${dmg} damage, ${r.removed} removed`,
     })
   }
   return { game: g, lines }

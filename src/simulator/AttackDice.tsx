@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { DiceLadder } from './DiceLadder'
+import { DieFace } from '../components/DieFace'
 import { ladderFromRoll, type LadderStep } from './diceLadderData'
 import { AutoFill } from './DiceOverlay'
 import { WeaponTable } from '../components/card/WeaponTable'
@@ -15,8 +16,10 @@ const ROLL_MS = 750
 /** 앞 단계 주사위를 옮기는 애니메이션 시간 */
 const CARRY_MS = 750
 
-type Step = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
-const ALL_STEPS: Step[] = ['cards', 'hit', 'surge', 'defense', 'evade', 'damage']
+type Step = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage' | 'spill'
+const ALL_STEPS: Step[] = ['cards', 'hit', 'surge', 'defense', 'evade', 'damage', 'spill']
+/** 템플릿 전이 묶음 (미리 굴린 것만) */
+const spillsOf = (roll: AttackRoll) => (roll.template?.spill ?? []).filter((sp) => sp.hitDice)
 
 /**
  * 공격 한 번을 명중 → 상성 → 방어 → 회피 → 피해 순서로 한 단계씩 보여 준다(8.7.4).
@@ -29,6 +32,7 @@ function stepsOf(roll: AttackRoll): Step[] {
   if (roll.defDice.length > 0) steps.push('defense')
   if (roll.evade && roll.evade.dice.length > 0) steps.push('evade')
   if (roll.damageDice > 0) steps.push('damage')
+  if (spillsOf(roll).length) steps.push('spill')
   return steps
 }
 
@@ -102,10 +106,12 @@ export function AttackDice({
   const evadeOk = roll.evade ? roll.evade.dice.filter((v) => v >= roll.evade!.target).sort((a, b) => b - a) : []
   const evadeFail = roll.evade ? roll.evade.dice.filter((v) => v < roll.evade!.target).sort((a, b) => b - a) : []
   const roa = roll.perModel
+  const spills = spillsOf(roll)
+  const spillDamage = spills.reduce((n, sp) => n + (sp.damage ?? 0), 0)
   const ladderData = ladderFromRoll(roll)
   const ladder = (s: Step) => {
     const prev = steps[view - 1]
-    return <DiceLadder key={`${view}${still}`} data={ladderData} upTo={s as LadderStep} prev={prev && prev !== 'cards' ? prev : undefined} animate={!still} />
+    return <DiceLadder key={`${view}${still}`} data={ladderData} upTo={s as LadderStep} prev={prev && prev !== 'cards' && prev !== 'spill' ? prev : undefined} animate={!still} />
   }
   const name = (u: typeof attacker) => localize(u.card.name)
   const weaponName = roll.weapon ? localize(roll.weapon.name) : roll.impact ? localize(roll.impact.name) : ''
@@ -117,6 +123,7 @@ export function AttackDice({
     defense: t('방어 굴림 →', 'Armour roll →'),
     evade: t('회피 굴림 →', 'Evade roll →'),
     damage: t('피해 →', 'Damage →'),
+    spill: t('전이 →', 'Spillover →'),
   }
   const tabLabel: Record<Step, string> = {
     cards: t('준비', 'Setup'),
@@ -125,6 +132,7 @@ export function AttackDice({
     defense: t('방어', 'Armour'),
     evade: t('회피', 'Evade'),
     damage: t('피해', 'Damage'),
+    spill: t('전이', 'Spillover'),
   }
   /** 탭에 붙는 그 단계의 결과 */
   const tabCount: Partial<Record<Step, string>> = {
@@ -134,6 +142,7 @@ export function AttackDice({
     defense: t(`막음 ${saved.length}`, `${saved.length} saved`),
     evade: roll.evade ? t(`피함 ${evadeOk.length}`, `${evadeOk.length} evaded`) : undefined,
     damage: t(`합계 ${roll.totalDamage}`, `total ${roll.totalDamage}`),
+    spill: t(`피해 ${spillDamage}`, `${spillDamage} dmg`),
   }
   /**
    * 다음 단계로 (toEnd면 결과까지). 그 사이에 반응 시점(방어 굴림 직전 → 회피 굴림 직전 → 피해를 받을 때)이
@@ -193,16 +202,16 @@ export function AttackDice({
 
   const last = stepIndex === steps.length - 1
   const atFront = view === stepIndex
-  const nextText = last ? (roll.totalDamage > 0 ? t('피해 적용', 'Apply damage') : t('공격 끝내기', 'End attack')) : stepLabel[steps[stepIndex + 1]]
+  const nextText = last ? (roll.totalDamage + spillDamage > 0 ? t('피해 적용', 'Apply damage') : t('공격 끝내기', 'End attack')) : stepLabel[steps[stepIndex + 1]]
   /** 끝난 이유 (피해 단계까지 가지 않을 때) */
   const endNote =
     roll.damageDice > 0
       ? null
       : roll.hits === 0
-        ? t('명중한 주사위가 없어 공격이 여기서 끝나요.', 'No hits, so the attack ends here.')
+        ? t(`명중한 주사위가 없어 ${spills.length ? '대상은 피해가 없어요' : '공격이 여기서 끝나요'}.`, spills.length ? 'No hits on the target.' : 'No hits, so the attack ends here.')
         : roll.evade && roll.evade.dice.length > 0
-          ? t('모든 피해 주사위를 회피해서 공격이 여기서 끝나요.', 'Every damage die was evaded, so the attack ends here.')
-          : t('모든 방어 주사위로 막아서 공격이 여기서 끝나요.', 'Every die was saved, so the attack ends here.')
+          ? t(`모든 피해 주사위를 회피해서 ${spills.length ? '대상은 피해가 없어요' : '공격이 여기서 끝나요'}.`, spills.length ? 'Every damage die was evaded; the target takes no damage.' : 'Every damage die was evaded, so the attack ends here.')
+          : t(`모든 방어 주사위로 막아서 ${spills.length ? '대상은 피해가 없어요' : '공격이 여기서 끝나요'}.`, spills.length ? 'Every die was saved; the target takes no damage.' : 'Every die was saved, so the attack ends here.')
 
   /** 무기 프로필과 방어자 스탯. hl: 이번 단계에서 보는 값 (CSS로 해당 칸을 강조) */
   const statCards = (hl: string[], kw: string[] = [], focus = true) => {
@@ -252,6 +261,7 @@ export function AttackDice({
     defense: ['arm'],
     evade: ['eva'],
     damage: ['dmg', 'hp', ...(target.card.stat.shld !== null ? ['shld'] : [])],
+    spill: [],
   }
   /** 이번 단계에서 실제로 효과를 내는 무기 키워드 (그 칩만 강조) */
   const stepKw: Record<Step, string[]> = {
@@ -261,6 +271,7 @@ export function AttackDice({
     defense: [],
     evade: ['ANTI-EVADE'],
     damage: [...(roll.pierce ? ['PIERCE'] : []), ...(roll.concentrated !== undefined ? ['CONCENTRATED FIRE'] : [])],
+    spill: [],
   }
   const hpText = target.card.stat.hp
   const killedAll = roll.removed >= target.models.length
@@ -295,7 +306,7 @@ export function AttackDice({
       )}
       {/* 단계 탭: 지금 단계만 보여 주고, 지나온 단계는 눌러서 다시 본다 */}
       <div className="sim-dice-tabs" role="tablist">
-        {ALL_STEPS.map((st) => {
+        {ALL_STEPS.filter((st) => st !== 'spill' || spills.length).map((st) => {
           const i = steps.indexOf(st)
           // 이번 공격에 없는 단계도 자리는 지킨다 (탭이 공격마다 옮겨 다니지 않게). 지나간 뒤에야 '없음'
           if (i < 0) {
@@ -328,7 +339,7 @@ export function AttackDice({
       </div>
 
       {/* 주사위를 맨 위에, 나머지 설명은 그 아래 */}
-      {viewStep !== 'cards' && ladder(viewStep)}
+      {viewStep !== 'cards' && viewStep !== 'spill' && ladder(viewStep)}
 
       {show('cards') && (
       <>
@@ -395,7 +406,7 @@ export function AttackDice({
               <RuleRefButton num="8.7.4">8.7.4</RuleRefButton>
             </p>
           )}
-          {roll.surge && (
+          {roll.surge && !roll.template && (
             <p className="sim-dice-note">
               {t(
                 `빨간 주사위는 함께 굴린 상성 주사위(${roll.surge.die})예요: ${roll.surge.value}`,
@@ -434,6 +445,15 @@ export function AttackDice({
                 : t('이 무기는 상성 주사위가 없어요', 'This weapon has no Surge die')}
             </em>
           </div>
+          {roll.surge && roll.template && (
+            <p className="sim-dice-note">
+              {t(
+                `${roll.template.kind === 'BT' ? '폭발' : '화염'} 템플릿은 상성 주사위를 굴리지 않아요. 덮인 대상 모형 수 ${roll.template.covered}기가 상성 결과예요${roll.surge.value > roll.template.covered ? ` (템플릿을 쓰지 않은 모형의 상성 주사위 ${roll.surge.value - roll.template.covered} 더해 ${roll.surge.value})` : ''}.`,
+                `Templates don't roll a Surge die: the ${roll.template.covered} target models covered are the Surge result${roll.surge.value > roll.template.covered ? ` (+${roll.surge.value - roll.template.covered} from the other models' Surge die = ${roll.surge.value})` : ''}.`,
+              )}{' '}
+              <RuleRefButton num="8.7.6">8.7.6</RuleRefButton>
+            </p>
+          )}
           {roll.surge && roll.weapon && (
             <p className="sim-dice-note">
               {roll.surge.applies
@@ -578,7 +598,62 @@ export function AttackDice({
         </section>
       )}
 
-      {last && view === stepIndex && endNote && <p className="sim-dice-end sim-reveal">{endNote}</p>}
+      {show('spill') && (
+        <section className="sim-step">
+          <div className="sim-step-head">
+            <span className="sim-step-num">{num('spill')}</span>
+            {t('전이', 'Spillover')}
+            <em>{t('함께 덮인 다른 유닛마다 따로 굴려요', 'rolled separately for each other covered unit')}</em>
+          </div>
+          <p className="sim-dice-note">
+            {t(
+              '덮인 모형마다 주사위 1개로 명중 굴림, 이어서 그 유닛의 방어 굴림. 타수 수정치·상성·무기 키워드는 쓰지 않아요.',
+              'One die per covered model for the hit roll, then that unit\'s Armour Roll. No RoA modifier, Surge or weapon keywords.',
+            )}{' '}
+            <RuleRefButton num="8.7.6">8.7.6</RuleRefButton>
+          </p>
+          {spills.map((sp) => {
+            const u = game.units.find((x) => x.uid === sp.uid)
+            if (!u) return null
+            const hitD = [...(sp.hitDice ?? [])].sort((a, b) => b - a)
+            const armD = [...(sp.armDice ?? [])].sort((a, b) => b - a)
+            return (
+              <div key={sp.uid} className={`sim-spill ${still ? '' : 'sim-reveal'}`}>
+                <b className="sim-spill-name">
+                  {name(u)} · {t(`덮인 모형 ${sp.n}기`, `${sp.n} covered`)}
+                  {sp.shield ? t(` (수호 방패 −${sp.shield})`, ` (Guardian Shield −${sp.shield})`) : ''}
+                </b>
+                <div className="sim-spill-row">
+                  <span className="sim-spill-label">{t(`명중 ${sp.hitTarget}+`, `Hit ${sp.hitTarget}+`)}</span>
+                  {hitD.length ? hitD.map((v, i) => (
+                    <span key={i} className={`sim-die${v >= (sp.hitTarget ?? 4) ? '' : ' is-miss'}`}>
+                      <DieFace value={v} />
+                    </span>
+                  )) : <span className="sim-spill-none">{t('주사위 없음', 'no dice')}</span>}
+                </div>
+                {armD.length > 0 && (
+                  <div className="sim-spill-row">
+                    <span className="sim-spill-label">{(sp.armTarget ?? 7) >= 7 ? t('방어 없음', 'No save') : t(`방어 ${sp.armTarget}+`, `Armour ${sp.armTarget}+`)}</span>
+                    {armD.map((v, i) => (
+                      <span key={i} className={`sim-die sim-die-def${v >= (sp.armTarget ?? 7) ? '' : ' is-miss'}`}>
+                        <DieFace value={v} />
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <p className="sim-spill-sum">
+                  {t(
+                    `피해 ${sp.damage ?? 0}${sp.removed ? ` → 모형 ${sp.removed}기 제거` : ''}`,
+                    `${sp.damage ?? 0} damage${sp.removed ? ` → ${sp.removed} removed` : ''}`,
+                  )}
+                </p>
+              </div>
+            )
+          })}
+        </section>
+      )}
+
+      {(last || steps[stepIndex + 1] === 'spill') && view === stepIndex && viewStep !== 'spill' && endNote && <p className="sim-dice-end sim-reveal">{endNote}</p>}
       {show('hit') && statCards(stepHl.hit, stepKw.hit)}
       {show('surge') && statCards(stepHl.surge, stepKw.surge)}
       {show('defense') && statCards(stepHl.defense, stepKw.defense)}

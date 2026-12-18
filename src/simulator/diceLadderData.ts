@@ -51,7 +51,8 @@ export function ladderFromRoll(roll: AttackRoll): LadderData {
   const toughN = roll.toughIdx?.length ?? 0
   return {
     hit: { dice: roll.hitDice, ok: hitOk, target: roll.hitTarget, forced: roll.precisionIdx, harder, notes: hitNotes, label: roll.kind === 'impact' ? { ko: '충격', en: 'Impact' } : undefined },
-    surge: roll.surge ? { value: roll.surge.value, applies: roll.surge.applies } : undefined,
+    // 템플릿은 상성 주사위를 굴리지 않는다 (덮인 모형 수가 상성 결과, 8.7.6): 빨간 주사위 칸 없음
+    surge: roll.surge && !roll.template ? { value: roll.surge.value, applies: roll.surge.applies } : undefined,
     skip,
     armour: { dice: roll.defDice, ok: roll.defDice.map((v, i) => v >= roll.armTarget || !!roll.toughIdx?.includes(i)),
       target: roll.armTarget,
