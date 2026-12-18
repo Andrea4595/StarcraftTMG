@@ -138,8 +138,9 @@
   color: var(--text);
 }
 
-.btn.scenario-pick-view {
+.scenario-pick-view {
   flex: 0 0 auto;
+  align-self: center;
 }
 
 /* ── 카드 상세 ── */

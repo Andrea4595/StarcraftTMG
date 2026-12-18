@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Search } from 'lucide-react'
 import type { Roster } from '../../types'
 import {
   BATTLEFIELD_CARDS,
@@ -60,7 +61,7 @@ export function ScenarioDetailModal({
 }
 
 /**
- * 임무 또는 전장 카드 목록에서 최대 max장을 고르는 목록. 줄을 누르면 고르거나 빼고, 오른쪽 '보기'로 카드 내용을 연다.
+ * 임무 또는 전장 카드 목록에서 최대 max장을 고르는 목록. 줄을 누르면 고르거나 빼고, 오른쪽 돋보기로 카드 내용을 연다.
  * 로스터 편집과 게임 준비(상대 카드 직접 고르기) 양쪽에서 쓴다.
  */
 export function ScenarioPickList({
@@ -118,8 +119,14 @@ export function ScenarioPickList({
                   )}
                 </span>
               </button>
-              <button type="button" className="btn scenario-pick-view" onClick={() => setDetail({ kind, id: c.id })}>
-                {t('보기', 'View')}
+              <button
+                type="button"
+                className="roster-entry-detail-icon-btn scenario-pick-view"
+                onClick={() => setDetail({ kind, id: c.id })}
+                aria-label={t('카드 보기', 'View card')}
+                title={t('카드 보기', 'View card')}
+              >
+                <Search size={13} strokeWidth={2.4} aria-hidden="true" />
               </button>
             </li>
           )
