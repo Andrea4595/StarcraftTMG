@@ -779,7 +779,8 @@ export function SimulatorApp() {
     setLesson(l)
     lessonFought.current = false
     setDecisionRng(seeded(l.seed + 1))
-    const g0 = l.build ? l.build(newGame(l.config, l.units)) : newGame(l.config, l.units)
+    const g1 = newGame(l.config, l.units, l.cards?.())
+    const g0 = l.build ? l.build(g1) : g1
     if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current }
     setGame(g0)
   }
@@ -880,7 +881,7 @@ export function SimulatorApp() {
   const lessonCoach = lesson && !lessonOver && (
     <LessonCoach
       lesson={lesson}
-      line={lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null })}
+      line={lesson.coach(g, { me: 'A', selected: sel, mode: mode?.kind ?? null, pending: pending?.kind ?? null, rolled: !!g.rolled && !!rolloff && !rolloff.rolling, diceStep, roll: pending?.kind === 'attack' ? pending.roll : null, prompt: prompt ? { kind: prompt.trig.kind, abilities: prompt.options.map((o) => o.ability.id) } : null })}
       onExit={() => leaveLesson()}
     />
   )
@@ -1614,7 +1615,7 @@ export function SimulatorApp() {
     const stillWhy = t('속도가 없는 구조물이라 움직일 수 없어요.', 'A structure with no Speed cannot move.')
     // 사람이 자리를 고르는 능력 (토큰·소환)은 대상별로 나누지 않고 하나로
     const pickedOnce = new Set<string>()
-    const abilityOpts = (lesson ? [] : activeOptions(g, sel.uid, afterAct === sel.uid))
+    const abilityOpts = (lesson && !lesson.abilities ? [] : activeOptions(g, sel.uid, afterAct === sel.uid).filter((o) => !lesson?.abilities || lesson.abilities.includes(`${sel.card.id}:${o.ability.id}`)))
       .filter((o) => !o.pick || isAi(sel.side) || (!pickedOnce.has(o.ability.id) && !!pickedOnce.add(o.ability.id)))
       .map((o) => o.pick && !isAi(sel.side) ? { ...o, summary: { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o)
     const abilityChoice = (o: ActiveOption) => (
