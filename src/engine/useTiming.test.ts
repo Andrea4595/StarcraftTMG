@@ -110,7 +110,7 @@ describe('자, 빨리빨리! 대형 재배치', () => {
 
   it('사람: 대표 모형 2″, 나머지는 대표 모형 앞 대형 거리까지 갈 수 있다', async () => {
     const { applyCommand, checkMove, autoPlaceRest } = await import('.')
-    let g = await setup()
+    let g: Game = await setup()
     const o = activeOptions(g, 'A-Marine').find((x) => x.ability.id === 'Go! Go! Go!')!
     g = await applyCommand({}, g, { t: 'ability', side: 'A', unit: 'A-Marine', id: o.id, manual: true })
     const u = getUnit(g, 'A-Marine')
