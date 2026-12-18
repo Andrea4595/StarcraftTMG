@@ -119,7 +119,7 @@ import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
-import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
+import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, type RandomPicks, type SetupState } from './SetupScreen'
 import { useMediaQuery } from '../roster/useMediaQuery'
 import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
@@ -189,6 +189,8 @@ export function SimulatorApp() {
   }, [lang])
   const [setup, setSetup] = useState<SetupState>(defaultSetup)
   const [game, setGame] = useState<Game | null>(null)
+  /** 이번 판을 시작할 때 무작위로 정해진 판·임무·지형 테마 (선공 정하기 화면에서 알린다) */
+  const [randomPicks, setRandomPicks] = useState<RandomPicks | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   /** 행동을 마친 뒤 능력을 고르는 중인 유닛 (2.7.1) */
   const [afterAct, setAfterAct] = useState<string | null>(null)
@@ -514,7 +516,10 @@ export function SimulatorApp() {
   }
 
   const startGame = (quick?: SetupState) => {
-    const s = quick ?? setup
+    const chosen = quick ?? setup
+    // '무작위'로 둔 판·임무·지형 테마는 지금 정한다. 기록에는 정해진 값이 들어가 다시 돌려도 같은 판이 나온다
+    const { setup: s, picks } = resolveRandom(chosen)
+    setRandomPicks(Object.keys(picks).length ? picks : null)
     // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
     const seed = Math.floor(Math.random() * 2 ** 31)
     setEngineRng(seeded(seed))
@@ -526,8 +531,8 @@ export function SimulatorApp() {
     recorder.current = r
     setGame(g0)
     setRolloff(null)
-    // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다)
-    setSetup({ ...s, terrainSeed: newTerrainSeed() })
+    // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
+    setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
   }
 
   if (!game) {
@@ -1448,6 +1453,31 @@ export function SimulatorApp() {
       <div className="sim-app" style={themeVars}>
         <Header lang={lang} setLang={setLang} center={phaseBar} />
         <div className="sim-center">
+          {randomPicks && (
+            <section className="sim-random-reveal" aria-label={t('무작위로 정해진 것', 'Decided at random')}>
+              <h3>🎲 {t('무작위로 정했어요', 'Decided at random')}</h3>
+              <dl>
+                {randomPicks.deployment && (
+                  <>
+                    <dt>{t('전장 카드', 'Deployment')}</dt>
+                    <dd>{localize(randomPicks.deployment)}</dd>
+                  </>
+                )}
+                {randomPicks.mission && (
+                  <>
+                    <dt>{t('임무', 'Mission')}</dt>
+                    <dd>{localize(randomPicks.mission)}</dd>
+                  </>
+                )}
+                {randomPicks.theme && (
+                  <>
+                    <dt>{t('지형 테마', 'Terrain theme')}</dt>
+                    <dd>{localize(randomPicks.theme)}</dd>
+                  </>
+                )}
+              </dl>
+            </section>
+          )}
           <h2>{t('선공 마커 정하기', 'First Player Marker')}</h2>
           <p>
             {t(
