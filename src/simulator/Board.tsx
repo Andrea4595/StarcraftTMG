@@ -920,12 +920,21 @@ export function Board({
                         // 점령이 바뀌는 마커를 경합하는 유닛: 머리 위(이름표가 위에 있으면 그 위)에 현재 인구수
                         const top = Math.min(...models.map((m) => m.y)) - u.r
                         const y = Math.min(top - 0.35, spot.y < top ? spot.y - 0.95 : Infinity)
-                        const txt = t(`인구수 ${flipSupply.get(u.uid)}`, `Supply ${flipSupply.get(u.uid)}`)
-                        const pw = labelWidth(txt) * 0.85 + 0.5
+                        // 로스터와 같은 파란 네모를 인구수만큼 (0이면 ✕)
+                        const n = flipSupply.get(u.uid) ?? 0
+                        const sq = 0.55
+                        const gap = 0.18
+                        const pw = n ? n * sq + (n - 1) * gap : sq
+                        const x0 = cx - pw / 2
                         return (
-                          <g className={`sim-supply-tag sim-supply-tag-${u.side}`} pointerEvents="none">
-                            <rect x={cx - pw / 2} y={y - 0.82} width={pw} height={0.95} rx={0.3} />
-                            <text x={cx} y={y - 0.12} textAnchor="middle">{txt}</text>
+                          <g className="sim-supply-tag" pointerEvents="none">
+                            <title>{t(`현재 인구수 ${n}`, `Current supply ${n}`)}</title>
+                            <rect className="sim-supply-tag-bg" x={x0 - 0.15} y={y - sq - 0.15} width={pw + 0.3} height={sq + 0.3} rx={0.2} />
+                            {n ? (
+                              Array.from({ length: n }, (_, i) => <rect key={i} className="sim-supply-sq" x={x0 + i * (sq + gap)} y={y - sq} width={sq} height={sq} rx={0.1} />)
+                            ) : (
+                              <text className="sim-supply-none" x={cx} y={y - 0.08} textAnchor="middle">✕</text>
+                            )}
                           </g>
                         )
                       })()}
