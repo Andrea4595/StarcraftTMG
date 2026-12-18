@@ -4,6 +4,7 @@
  * - 지속 능력: 무기·방어·회피·대상 지정·인구수에 끼어든다
  * - 활성 능력: 활성화 중인 유닛이 행동 직전에 쓴다 (10.2). 이름별 라운드당 한 번 (REPEATABLE 제외)
  */
+import { josa } from '../korean'
 import { reportDamage, withDamageSource } from './damageLog'
 import type { Keyword, Rule, RuleAbility, UnitCard, WeaponProfile } from '../types'
 import { terran } from '../data/terran'
@@ -426,6 +427,11 @@ export interface ActiveOption {
 
 const PHASE_OF: Record<string, string> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
 const joinNote = (a: Rule | undefined, b: Rule): Rule => (a ? { ko: `${a.ko}, ${b.ko}`, en: `${a.en}, ${b.en}` } : b)
+/** 비용 감소 안내: 'OO으로 비용 1 감소'. 카드에서 오면 카드 이름까지 (사관학교 고급 훈련 과정으로 비용 1 감소) */
+const cutNote = (src: Rule, extra?: Rule): Rule => ({
+  ko: `${josa(src.ko, '으로/로')} 비용 1 감소${extra ? `: ${extra.ko}` : ''}`,
+  en: `Cost −1 from ${src.en}${extra ? `: ${extra.en}` : ''}`,
+})
 const repeatable = (a: RuleAbility) => /REPEATABLE/.test(a.rule.en)
 
 export function addMod(g: Game, uid: string, mod: UnitMod): Game {
@@ -756,9 +762,9 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       const base = { ...o, id: `${u.uid}:${a.id}:${o.target ?? ''}:${o.summary.en}`, unit: u.uid, ability: a, cost }
       const withLink = (x: ActiveOption): ActiveOption =>
         linked
-          ? { ...x, costNote: joinNote(x.costNote, { ko: '사이오닉 연결 -1', en: 'Psionic Link -1' }), apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
+          ? { ...x, costNote: joinNote(x.costNote, cutNote({ ko: '사이오닉 연결', en: 'Psionic Link' })), apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
           : disc
-            ? { ...x, costNote: joinNote(x.costNote, { ko: `${disc.label.ko} -1`, en: `${disc.label.en} -1` }), apply: (g0) => disc.apply(x.apply(g0)) }
+            ? { ...x, costNote: joinNote(x.costNote, cutNote(disc.label)), apply: (g0) => disc.apply(x.apply(g0)) }
             : x
       if (cost <= ready) out.push(withLink(base))
       // 흡수: 4″ 안 아군 모형 1기로 BM 1
@@ -768,7 +774,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
             ...base,
             id: `${base.id}:consume`,
             cost: cost - 1,
-            costNote: { ko: `흡수 -1: ${fodder.card.name.ko} 1기 제거`, en: `Consume -1: remove 1 ${fodder.card.name.en}` },
+            costNote: cutNote({ ko: '흡수', en: 'Consume' }, { ko: `${fodder.card.name.ko} 1기 제거`, en: `remove 1 ${fodder.card.name.en}` }),
             // 모형 1기가 BM 1개보다 싼 먹이(저글링·군단충 등, 사용자 2026-12-18)면 늘 흡수한다: 아낀 BM을 다른 능력에 쓴다
             weight: !isStructure(fodder) && modelPts(fodder) <= CHEAP_FODDER_PTS ? o.weight + 0.5 : o.weight - 0.3 - fodder.card.stat.hp * 0.2,
             apply: (g0) => o.apply(removeOneModel(g0, fodder.uid)),

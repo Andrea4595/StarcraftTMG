@@ -429,7 +429,7 @@ export function cardDiscount(g: Game, u: Unit): { label: { ko: string; en: strin
     const c = cardOf(g, u.side, id)
     if (!c || (g.onceUsed ?? []).includes(`${u.side}:${id}:${g.round}`)) continue
     const name = c.card.cardAbilities.find((a) => a.id === id)!.name
-    return { label: name, apply: (g0: Game) => ({ ...g0, onceUsed: [...(g0.onceUsed ?? []), `${u.side}:${id}:${g0.round}`] }) }
+    return { label: { ko: `${c.card.name.ko} ${name.ko}`, en: `${c.card.name.en} ${name.en}` }, apply: (g0: Game) => ({ ...g0, onceUsed: [...(g0.onceUsed ?? []), `${u.side}:${id}:${g0.round}`] }) }
   }
   return null
 }

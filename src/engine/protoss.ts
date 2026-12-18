@@ -595,7 +595,7 @@ function storm(need: number): ActiveHandler {
 /** 이번에 쓸 수 있는 비용 감소 (사이오닉 연결 제외): 칼라이의 독창성, 우리의 마음은 하나, 칼라의 선물 */
 export function protossDiscount(game: Game, u: Unit): { label: Rule; apply: (g: Game) => Game } | null {
   const pylon = game.units.find((p) => p.side === u.side && p.onField && alive(p) && hasAbility(p, 'Khalai Ingenuity') && !hasFlag(p, 'Khalai Ingenuity') && unitDist(p, u) <= 4 + 1e-6)
-  if (pylon) return { label: { ko: '칼라이의 독창성', en: 'Khalai Ingenuity' }, apply: (g) => addFlag(g, pylon.uid, 'Khalai Ingenuity') }
+  if (pylon) return { label: { ko: `${pylon.card.name.ko} 칼라이의 독창성`, en: `${pylon.card.name.en} Khalai Ingenuity` }, apply: (g) => addFlag(g, pylon.uid, 'Khalai Ingenuity') }
   if (hasAbility(u, 'Our Minds as One') && currentSupply(u) === 2 && !hasFlag(u, 'Our Minds as One')) return { label: { ko: '우리의 마음은 하나', en: 'Our Minds as One' }, apply: (g) => addFlag(g, u.uid, 'Our Minds as One') }
   if (hasFlag(u, "Khala's Gift") && !hasFlag(u, "Khala's Gift used")) return { label: { ko: '칼라의 선물', en: "Khala's Gift" }, apply: (g) => addFlag(g, u.uid, "Khala's Gift used") }
   return null
