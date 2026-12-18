@@ -9,7 +9,7 @@
 import { withDamageSource } from './damageLog'
 import { decisionRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
-import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
+import { applyDirectDamage, hasKeyword, rangedTargetProblem, hitsLogged } from './attack'
 import { addBoost, addFlag, hasStatus, heal, isStructure, passiveEvade, sizeOf, withStatus } from './abilities'
 import { CHEAP_FODDER_PTS, canBurrow, consumeFodder, distFrom, lungeMove, modelPts, removeOneModel, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered, applyZealousRound, feedbackAfter, zealousRoundOk } from './protoss'
@@ -33,8 +33,8 @@ export type Trigger =
   | { kind: 'damage'; roll: AttackRoll }
   /** 공격을 모두 처리한 직후 */
   | { kind: 'attackDone'; roll: AttackRoll; removed: number }
-  /** 유닛의 현재 인구수가 줄었을 때 */
-  | { kind: 'supplyReduced'; unit: string }
+  /** 유닛의 현재 인구수가 줄었을 때. destroyedOnly: 인구수 0인 유닛이 파괴됐다 (인구수는 줄지 않음: 감염만 해당) */
+  | { kind: 'supplyReduced'; unit: string; destroyedOnly?: true }
   /** 돌격 선언 */
   | { kind: 'chargeDeclared'; unit: string; target: string; targets?: string[] }
   /** 돌격 거리 주사위를 굴린 뒤 */
@@ -145,7 +145,7 @@ function attackerSide(game: Game, trig: Trigger): Side | null {
     case 'beforeEvade':
     case 'damage':
     case 'attackDone':
-      return getUnit(game, trig.roll.attacker).side
+      return game.units.find((u) => u.uid === trig.roll.attacker)?.side ?? null
     default:
       return null
   }
@@ -486,7 +486,7 @@ const HANDLERS: Record<string, Handler> = {
 
   /* ── 인구수가 줄었을 때 ── */
   'Bound by the Khala': ({ game, side, trig, unit }) => {
-    if (trig.kind !== 'supplyReduced' || !unit) return []
+    if (trig.kind !== 'supplyReduced' || trig.destroyedOnly || !unit) return []
     const hit = getUnit(game, trig.unit)
     if (hit.side !== side || hit.uid === unit.uid || unitDist(unit, hit) > 8 + 1e-6) return []
     if (!(game.cards?.[side] ?? []).some((c) => !c.ready && !c.card.isUnique)) return []
@@ -501,13 +501,13 @@ const HANDLERS: Record<string, Handler> = {
   },
 
   'Bloodshard Monument': ({ game, side, trig, unit }) => {
-    if (trig.kind !== 'supplyReduced' || !unit) return []
+    if (trig.kind !== 'supplyReduced' || trig.destroyedOnly || !unit) return []
     const hit = getUnit(game, trig.unit)
     if (unitDist(unit, hit) > 8 + 1e-6 || !(game.cards?.[side] ?? []).some((c) => !c.ready && !c.card.isUnique)) return []
     return [{ about: hit.uid, summary: { ko: '소모한 비고유 전술 카드 한 장을 준비 상태로', en: 'Return one Non-Unique Exhausted Tactical Card to Ready' }, effect: { readyCard: true }, weight: 2 }]
   },
   'Seek Bloodshed': ({ game, side, trig, unit }) => {
-    if (trig.kind !== 'supplyReduced' || !unit) return []
+    if (trig.kind !== 'supplyReduced' || trig.destroyedOnly || !unit) return []
     const hit = getUnit(game, trig.unit)
     if (hit.side !== side || hit.uid === unit.uid || !hit.onField || unitDist(unit, hit) > 12 + 1e-6 || engagedNow(game, unit)) return []
     const near = game.units.some((e) => e.side !== side && e.onField && alive(e) && unitDist(hit, e) <= 8)
@@ -585,11 +585,10 @@ const HANDLERS: Record<string, Handler> = {
   /* ── 활성화를 마쳤을 때 ── */
   Overwatch: overwatch(8, false),
   'Photon Overcharge': ({ game, side, trig }) => {
-    // 이동 단계 활성화로 들어온 유닛은 활성화를 마칠 때, 라운드 종료 시 들어온 유닛은 들어온 즉시
-    const inAct = trig.kind === 'activationEnded' && game.phase === 'movement'
-    if (!inAct && trig.kind !== 'entered') return []
+    // 자기 진입 경계가 아닌 곳으로 들어온 즉시: 잠복 기습·옆 경계·신속 증원 전개 (commands.ts deploy), 라운드 종료 시 표지·수송선
+    if (trig.kind !== 'entered') return []
     const e = getUnit(game, trig.unit)
-    if (e.side === side || !e.onField || !alive(e) || (inAct && !(e.flags ?? []).includes('offEdge'))) return []
+    if (e.side === side || !e.onField || !alive(e)) return []
     return [{ about: e.uid, summary: { ko: `${e.card.name.ko}에 명중 3(1)`, en: `HITS 3 (1) on ${e.card.name.en}` }, effect: { hits: { unit: e.uid, n: 3, dmg: 1 } }, weight: 1.5 }]
   },
   'Brutal Instinct': ({ game, side, trig }) => {
@@ -912,8 +911,7 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   if (e.lunge) g = lungeMove(g, e.lunge.unit, e.lunge.toward)
   if (e.flags) for (const f of e.flags.add) g = addFlag(g, e.flags.unit, f)
   if (e.hits) {
-    const r = resolveHits(g, e.hits.unit, e.hits.n, e.hits.dmg, false)
-    g = addLog(r.game, opt.side, `${opt.ability.name.ko}: ${r.text.ko}`, `${opt.ability.name.en}: ${r.text.en}`)
+    g = hitsLogged(g, e.hits.unit, e.hits.n, e.hits.dmg, false, opt.ability.name, opt.side)
   }
   if (e.burrow) g = setBurrowed(g, e.burrow.unit, e.burrow.on)
   if (e.explode) {
@@ -923,8 +921,7 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   if (e.blast) {
     const src = getUnit(g, e.blast.unit)
     for (const t of g.units.filter((x) => x.side !== src.side && x.onField && alive(x) && unitDist(src, x) <= 2 + 1e-6)) {
-      const r = resolveHits(g, t.uid, e.blast.n, 1, false)
-      g = addLog(r.game, src.side, `자폭: ${r.text.ko}`, `Detonation: ${r.text.en}`)
+      g = hitsLogged(g, t.uid, e.blast.n, 1, false, opt.ability.name, src.side)
     }
   }
   if (e.activate) g = updateUnit(g, e.activate, { activated: true })

@@ -12,7 +12,7 @@ import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTier
 import { markerLive } from './missions'
 import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
-import { resolveHits, applyDirectDamage, maxRange } from './attack'
+import { hitsLogged, applyDirectDamage, maxRange } from './attack'
 import { coverage } from './template'
 import {
   addBoost,
@@ -423,8 +423,7 @@ export function resolveBile(game: Game): Game {
       let g1 = g
       // 강력한 담즙: 적 유닛은 방어 굴림 전에 방어(1) 약화
       if (t.potent && u.side !== t.side) g1 = addMod(g1, u.uid, { stat: 'arm', x: 1, debuff: true, name: { ko: '강력한 담즙', en: 'Potent Bile' } })
-      const r = withDamageSource(t.owner, () => resolveHits(g1, u.uid, 5, 1, false))
-      g = addLog(r.game, t.side, `부식성 담즙: ${r.text.ko}`, `Corrosive Bile: ${r.text.en}`)
+      g = withDamageSource(t.owner, () => hitsLogged(g1, u.uid, 5, 1, false, { ko: '부식성 담즙', en: 'Corrosive Bile' }, t.side))
     }
   }
   return g

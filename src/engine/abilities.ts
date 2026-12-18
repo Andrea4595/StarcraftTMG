@@ -17,7 +17,7 @@ import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_
 import { exposure } from './ai'
 import { alive, baseDist, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
-import { resolveHits } from './attack'
+import { hitsLogged } from './attack'
 import { fireWallSpot } from './barrierAi'
 import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
@@ -980,8 +980,7 @@ function haveANiceDay(game: Game): Game {
   for (const d of game.units.filter((u) => u.onField && alive(u) && hasAbility(u, 'Have a Nice Day'))) {
     for (const t of g.units.filter((x) => x.uid !== d.uid && x.onField && alive(x) && unitDist(d, x) <= 3 + 1e-6)) {
       for (let k = 0; k < (isStructure(t) ? 2 : 1); k++) {
-        const r = withDamageSource(d.uid, () => resolveHits(g, t.uid, 5, 1, false))
-        if (r.text.ko) g = addLog(r.game, d.side, `좋은 하루 되세요: ${r.text.ko}`, `Have a Nice Day: ${r.text.en}`)
+        g = withDamageSource(d.uid, () => hitsLogged(g, t.uid, 5, 1, false, { ko: '좋은 하루 되세요', en: 'Have a Nice Day' }, d.side))
       }
     }
   }
@@ -1025,8 +1024,7 @@ export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game 
       g = addLog(g, src.side, `추적 미사일: ${tgt.card.name.ko}이 조건을 벗어나 빗나감`, `Seeker Missile misses ${tgt.card.name.en}`)
       continue
     }
-    const r = withDamageSource(src.uid, () => resolveHits(g, tgt.uid, 4, 2, isEngaged(g, tgt)))
-    g = addLog(r.game, src.side, `추적 미사일: ${r.text.ko}`, `Seeker Missile: ${r.text.en}`)
+    g = withDamageSource(src.uid, () => hitsLogged(g, tgt.uid, 4, 2, isEngaged(g, tgt), { ko: '추적 미사일', en: 'Seeker Missile' }, src.side))
   }
   return g
 }
@@ -1140,10 +1138,8 @@ export function triggerTokens(game: Game, uid: string, before: { x: number; y: n
     }
     if (!near && !crossed) continue
     g = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== tk) }
-    const r = withDamageSource(tk.owner, () => resolveHits(g, uid, 5, 1, false))
-    g = r.game
+    g = withDamageSource(tk.owner, () => hitsLogged(g, uid, 5, 1, false, { ko: '화염 벽', en: 'Fire Wall' }, tk.side))
     noImpact = true
-    lines.push({ ko: `화염 벽: ${r.text.ko}`, en: `Fire Wall: ${r.text.en}` })
   }
   return { game: g, lines, noImpact }
 }

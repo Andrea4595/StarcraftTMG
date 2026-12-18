@@ -7,7 +7,9 @@ import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { markCreepCharge, universalCarrier } from './cards'
 import { addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
-import { adjustCharge, applyAttack, chargeProblem, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
+import { adjustCharge, allocateDamage, applyAttack, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, resolveSpillover, rerollWith, rollAttack, rollCharge, rollImpact } from './attack'
+import { withDamageSource } from './damageLog'
+import { parseTarget } from '../roster/combatCalc'
 import {
   addLog,
   currentSupply,
@@ -23,7 +25,7 @@ import { aiReaction, cardPressure, applyReaction, mergeMods, reactionOptions, re
 import { decisionRng, engineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Side } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Side } from './types'
 import { beginActivation, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
@@ -106,6 +108,8 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
     used.push(pick)
     h.onReaction?.(g, pick, trig)
     h.onGame?.(g)
+    // 반응이 낸 명중 X(Y) (광자 과충전, 폭파): 그 자리에서 방어 굴림 전 반응을 묻고 굴린다
+    g = await drainHits(h, g)
     const debuffed = pick.effect.addMod?.mod.debuff ? pick.effect.addMod.unit : pick.effect.status ? pick.effect.status.unit : null
     if (debuffed) {
       const r = await gate(h, g, { kind: 'debuffed', unit: debuffed })
@@ -114,6 +118,117 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
     }
   }
   return { game: g, used }
+}
+
+/* ───────── 명중 X(Y)·공격 아닌 피해 (11장 HITS X (Y): 8.7.4 3~4단계) ───────── */
+
+/** 쌓아 둔 명중 X(Y)·피해를 차례로 처리한다 (game.deferHits 동안 능력·카드·토큰이 쌓은 것) */
+export async function drainHits(h: FlowHooks, g0: Game): Promise<Game> {
+  let g = g0
+  while (g.pendingHits?.length) {
+    const [p, ...rest] = g.pendingHits
+    g = await hitsFlow(h, { ...g, pendingHits: rest.length ? rest : undefined }, p)
+  }
+  return g
+}
+
+/**
+ * 명중 X(Y) 하나: 방어 굴림 직전 반응 (갑피·보병 장갑 등) → 방어 굴림 → (회피) → 피해 배분 전 반응 (수혈·생명 유지 등) → 피해 → 인구수 감소 반응.
+ * 방어 굴림이 없는 피해(direct)는 피해 배분 전 반응부터. 반응의 단계 제한은 효과가 난 단계로 본다 (공세 단계 종료 시 효과)
+ */
+async function hitsFlow(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
+  const t0 = g0.units.find((u) => u.uid === p.uid)
+  if (!t0 || !t0.onField || !alive(t0)) return g0
+  const phase = g0.phase
+  let g: Game = { ...g0, phase: p.phase }
+  const attacker = p.src && g.units.some((u) => u.uid === p.src) ? p.src : p.uid
+  const base: AttackRoll = {
+    kind: 'impact',
+    hitsOf: p.label,
+    attacker,
+    target: p.uid,
+    weapon: null,
+    models: 0,
+    perModel: 0,
+    hitTarget: 7,
+    hitDice: [],
+    surge: null,
+    hits: p.x ?? 0,
+    surged: 0,
+    armTarget: hitsArmTarget(g, t0),
+    defDice: [],
+    evade: null,
+    evadeReason: { ko: '', en: '' },
+    damagePer: p.dmg,
+    pierce: false,
+    damageDice: 0,
+    totalDamage: 0,
+    priorMarker: t0.damage,
+    removed: 0,
+    newMarker: t0.damage,
+  }
+  let mods: AttackMods = {}
+  let total = p.dmg
+  let text = { ko: '', en: '' }
+  if (p.x !== undefined) {
+    // 방어 굴림 직전
+    if (p.x > 0) {
+      const r = await gate(h, g, { kind: 'beforeArmour', roll: base })
+      g = r.game
+      for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
+    }
+    const t = getUnit(g, p.uid)
+    if (!t.onField || !alive(t)) return { ...g, phase }
+    const armT = hitsArmTarget(g, t)
+    const defDice = Array.from({ length: p.x }, () => d6(engineRng))
+    let left = Math.max(0, defDice.filter((v) => v < armT).length - (mods.tough ?? 0))
+    let ev = 0
+    if (left > 0 && hitsEvade(g, t, !!p.evade, p.src)) {
+      const evTarget = (fixed?: number, mod = 0) => fixed ?? Math.max(2, Math.min(7, (parseTarget(t.card.stat.eva) ?? 7) - mod))
+      const r = await gate(h, g, { kind: 'beforeEvade', roll: { ...base, mods, evade: { target: evTarget(mods.evade?.fixed, mods.evade?.mod), dice: Array.from({ length: left }, () => 0) } } })
+      g = r.game
+      for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
+      const e = evTarget(mods.evade?.fixed, mods.evade?.fixed !== undefined ? 0 : mods.evade?.mod)
+      ev = Array.from({ length: left }, () => d6(engineRng)).filter((v) => v >= e).length
+      left -= ev
+    }
+    total = left * p.dmg
+    text = {
+      ko: `명중 ${p.x}(${p.dmg}): 못 막음 ${left + ev}${ev ? `, 회피 ${ev}` : ''}`,
+      en: `HITS ${p.x} (${p.dmg}): ${left + ev} unsaved${ev ? `, ${ev} evaded` : ''}`,
+    }
+  }
+  // 피해 배분 전
+  if (total > 0) {
+    const t = getUnit(g, p.uid)
+    const r = await gate(h, g, { kind: 'damage', roll: { ...base, mods, totalDamage: total, removed: allocateDamage(t, total).removed } })
+    g = r.game
+    for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
+    total = Math.max(0, total - (mods.reduce ?? 0))
+  }
+  const t = getUnit(g, p.uid)
+  if (!t.onField || !alive(t)) return { ...g, phase }
+  const supplyBefore = currentSupply(t)
+  const r = withDamageSource(p.src, () => applyDirectDamage(g, p.uid, total))
+  const cut = mods.reduce ? { ko: ` (반응으로 -${mods.reduce})`, en: ` (-${mods.reduce} by reaction)` } : { ko: '', en: '' }
+  g = addLog(
+    r.game,
+    p.side,
+    `${p.label.ko}: ${t.card.name.ko} ${text.ko ? `${text.ko} → ` : ''}피해 ${total}${cut.ko}, ${r.removed}기 제거`,
+    `${p.label.en}: ${t.card.name.en} ${text.en ? `${text.en} → ` : ''}${total} damage${cut.en}, ${r.removed} removed`,
+  )
+  h.onGame?.(g)
+  g = await afterSupplyLoss(h, g, p.uid, supplyBefore)
+  return { ...g, phase }
+}
+
+/** 인구수가 줄었거나 유닛이 파괴됐으면 그 순간의 반응 (인구수 0인 유닛이 파괴돼도 감염은 묻는다) */
+async function afterSupplyLoss(h: FlowHooks, g: Game, uid: string, supplyBefore: number): Promise<Game> {
+  const u = getUnit(g, uid)
+  const reduced = currentSupply(u) < supplyBefore
+  const destroyed = !alive(u) || !u.models.length
+  if (!reduced && !destroyed) return g
+  return (await gate(h, g, { kind: 'supplyReduced', unit: uid, ...(reduced ? {} : { destroyedOnly: true as const }) })).game
 }
 
 export const usedNote = (o: ReactionOption, step: NonNullable<AttackMods['used']>[number]['step']) => ({
@@ -247,7 +362,11 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   for (const uid of za.debuffed) next = (await gate(h, next, { kind: 'debuffed', unit: uid })).game
   next = (await gate(h, next, { kind: 'attackDone', roll, removed: roll.removed })).game
   const reduced = currentSupply(getUnit(next, roll.target)) < supplyBefore
-  if (reduced) next = universalCarrier((await gate(h, next, { kind: 'supplyReduced', unit: roll.target })).game, roll.target)
+  const tgtAfter = getUnit(next, roll.target)
+  if (reduced || !alive(tgtAfter) || !tgtAfter.models.length) {
+    const x = await afterSupplyLoss(h, next, roll.target, supplyBefore)
+    next = reduced ? universalCarrier(x, roll.target) : x
+  }
   if (roll.kind === 'ranged') next = operationalEfficiency(next, roll.attacker, roll.baseWeapon?.id, reduced)
   h.onGame?.(next)
   return next
@@ -324,6 +443,7 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   const tk = triggerTokens(g, uid, unit.models)
   g = tk.game
   for (const l of tk.lines) g = say(g, unit.side, l)
+  g = await drainHits(h, g)
   h.onGame?.(g)
   await h.afterChargeMove?.(g)
   // 돌격 성공 직후의 반응 (테란 돌격: 충격(1) 4+)
@@ -395,7 +515,7 @@ async function splitImpacts(h: FlowHooks, g0: Game, uid: string, ids: string[], 
  * needsPlace가 true면 사람이 자리를 골라야 한다.
  */
 export async function activateAbility(h: FlowHooks, g0: Game, o: ActiveOption, autoPlace: boolean): Promise<{ game: Game; needsPlace: boolean }> {
-  let next = applyActive(beginActivation(g0, o.unit), o)
+  let next = await drainHits(h, applyActive(beginActivation(g0, o.unit), o))
   let needsPlace = false
   if (o.place) {
     if (autoPlace || o.place.toward || o.place.at) {

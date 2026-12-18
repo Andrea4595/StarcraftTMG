@@ -41,12 +41,12 @@ describe('화염 벽 토큰 (40×100mm)', () => {
   it('대표 모형 경로가 토큰을 지나면 터진다 (돌아갈 거리가 없을 때)', () => {
     const g = walker(8)
     const r = triggerTokens(g, g.units[0].uid, [{ x: 10, y: 6 }])
-    expect(r.lines.length).toBe(1)
+    expect(r.game.log.filter((l) => l.ko.startsWith('화염 벽')).length).toBe(1)
     expect(r.game.tokens?.length ?? 0).toBe(0)
   })
   it('속도 안에서 돌아갈 수 있으면 돌아간 길로 본다', () => {
     const g = walker(14)
     const r = triggerTokens(g, g.units[0].uid, [{ x: 10, y: 6 }])
-    expect(r.lines.length).toBe(0)
+    expect(r.game.log.filter((l) => l.ko.startsWith('화염 벽')).length).toBe(0)
   })
 })

@@ -1,7 +1,7 @@
 /** 원거리 공격·돌격·근접전 공격 (기본 규칙서 8.7.3~8.7.7, 8.8.1, 11장 충격·관통) */
 import { engineRng } from './rng'
 import { currentDamageSource, reportDamage, withDamageSource } from './damageLog'
-import type { WeaponProfile } from '../types'
+import type { Rule, WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
 import {
   CONTACT,
@@ -22,14 +22,14 @@ import {
   netMod,
   speedOf,
 } from './geometry'
-import { currentSupply as currentSupplyOf, d6, getUnit, updateUnit, weaponCanTarget } from './game'
+import { addLog, currentSupply as currentSupplyOf, d6, getUnit, updateUnit, weaponCanTarget } from './game'
 import { placeBlast, placeFlamer, type TemplateShape } from './template'
 import { impactBonus } from './zerg'
 import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
 import { modelSees, seeingModels } from './terrain'
 import { sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Unit } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, Rng, Side, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
 function recorder(rng: Rng, stream: number[] = []): { rng: Rng; stream: number[] } {
@@ -579,16 +579,10 @@ function spillover(game: Game, roll: AttackRoll, rng: Rng): { game: Game; lines:
 export function resolveHits(game: Game, uid: string, x: number, dmg: number, evade: boolean, rng: Rng = engineRng): { game: Game; text: { ko: string; en: string } } {
   const t = getUnit(game, uid)
   if (!t.onField || !alive(t)) return { game, text: { ko: '', en: '' } }
-  const arm = parseTarget(t.card.stat.arm) ?? 7
-  const armT = arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(t, 'arm') - armourBonus(game, t).x))
+  const armT = hitsArmTarget(game, t)
   let dice = Array.from({ length: x }, () => d6(rng)).filter((v) => v < armT).length
   let ev = 0
-  // 전투 방패·민첩함: 적 특수 능력의 피해에 늘 회피 굴림 (효과를 낸 유닛이 아군이면 아님)
-  if (!evade && (hasFlag(t, 'Combat Shield') || hasAbility(t, 'Nimble'))) {
-    const src = currentDamageSource()
-    const from = src ? game.units.find((u) => u.uid === src) : undefined
-    evade = !from || from.side !== t.side
-  }
+  evade = hitsEvade(game, t, evade)
   if (evade) {
     const e = parseTarget(t.card.stat.eva) ?? 7
     ev = Array.from({ length: dice }, () => d6(rng)).filter((v) => v >= e).length
@@ -602,6 +596,38 @@ export function resolveHits(game: Game, uid: string, x: number, dmg: number, eva
       en: `${t.card.name.en} HITS ${x} (${dmg}): ${dice + ev} unsaved${evade ? `, ${ev} evaded` : ''} → ${dice * dmg} damage, ${r.removed} removed`,
     },
   }
+}
+
+/** 명중 X(Y)의 방어 굴림 목표 (7이면 못 막는다) */
+export function hitsArmTarget(game: Game, t: Unit): number {
+  const arm = parseTarget(t.card.stat.arm) ?? 7
+  return arm >= 7 ? 7 : Math.max(2, Math.min(6, arm - modOf(t, 'arm') - armourBonus(game, t).x))
+}
+
+/** 명중 X(Y)에 회피 굴림을 하는지: 효과가 허락하거나, 전투 방패·민첩함이면 적 특수 능력의 피해에 늘 (효과를 낸 유닛이 아군이면 아님) */
+export function hitsEvade(game: Game, t: Unit, evade: boolean, src: string | null = currentDamageSource()): boolean {
+  if (evade || !(hasFlag(t, 'Combat Shield') || hasAbility(t, 'Nimble'))) return evade
+  const from = src ? game.units.find((u) => u.uid === src) : undefined
+  return !from || from.side !== t.side
+}
+
+/**
+ * 능력·카드·토큰의 명중 X(Y)를 기록과 함께 준다. 명령을 처리하는 중이면(game.deferHits) 바로 굴리지 않고 쌓아 둔다:
+ * 흐름이 방어 굴림 전·피해 배분 전 반응을 물은 뒤 굴린다 (flow.ts drainHits)
+ */
+export function hitsLogged(game: Game, uid: string, x: number, dmg: number, evade: boolean, label: Rule, side: Side | null): Game {
+  if (game.deferHits) return { ...game, pendingHits: [...(game.pendingHits ?? []), { uid, x, dmg, evade, src: currentDamageSource(), phase: game.phase, label, side }] }
+  const r = resolveHits(game, uid, x, dmg, evade)
+  return r.text.ko ? addLog(r.game, side, `${label.ko}: ${r.text.ko}`, `${label.en}: ${r.text.en}`) : r.game
+}
+
+/** 능력·토큰의 공격 아닌 피해 (방어 굴림 없음). deferHits면 쌓아 두고 피해 배분 전 반응을 묻는다 */
+export function damageLogged(game: Game, uid: string, amount: number, label: Rule, side: Side | null): Game {
+  if (game.deferHits) return { ...game, pendingHits: [...(game.pendingHits ?? []), { uid, dmg: amount, src: currentDamageSource(), phase: game.phase, label, side }] }
+  const t = getUnit(game, uid)
+  if (!t.onField || !alive(t)) return game
+  const r = applyDirectDamage(game, uid, amount)
+  return addLog(r.game, side, `${label.ko}: ${t.card.name.ko} 피해 ${amount}, ${r.removed}기 제거`, `${label.en}: ${t.card.name.en} ${amount} damage, ${r.removed} removed`)
 }
 
 /** 돌격 굴림 (8.7.7 2~3단계): 속도 + D6. 성공하면 배치까지 계산해 둔다 */

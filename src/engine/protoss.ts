@@ -6,7 +6,7 @@ import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
 import { addLog, currentSupply, getUnit, indicatorDeploy, updateUnit } from './game'
 import { alive, chargePlacement, hasTag, isEngaged, isFlying, unitDist, engagedWith } from './geometry'
-import { applyDirectDamage, resolveHits } from './attack'
+import { applyDirectDamage, damageLogged, hitsLogged } from './attack'
 import { coverage } from './template'
 import {
   addBoost,
@@ -167,8 +167,8 @@ export function resolveStorms(game: Game, phase: 'movement' | 'assault'): Game {
         g = nonLethal(g, c.unit.uid, hits)
         g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 비살상 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → NON-LETHAL ${hits}`)
       } else {
-        const r = withDamageSource(src, () => applyDirectDamage(g, c.unit.uid, hits))
-        g = addLog(r.game, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 피해 ${hits}, ${r.removed}기 제거`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → ${hits} damage, ${r.removed} removed`)
+        g = addLog(g, t.side, `사이오닉 폭풍 → ${c.unit.card.name.ko}: ${dice.join(' ')} → 피해 ${hits}`, `Psionic Storm → ${c.unit.card.name.en}: ${dice.join(' ')} → ${hits} damage`)
+        g = withDamageSource(src, () => damageLogged(g, c.unit.uid, hits, { ko: '사이오닉 폭풍', en: 'Psionic Storm' }, t.side))
       }
     }
   }
@@ -362,8 +362,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       en: `${foe.card.name.en} suffers HITS ${n} (1)`,
       weight: 1.2,
       apply: (x) => {
-        const r = resolveHits(x, foe.uid, n, 1, false)
-        return addLog(r.game, u.side, `파괴의 파동: ${r.text.ko}`, `Destruction Wave: ${r.text.en}`)
+        return hitsLogged(x, foe.uid, n, 1, false, { ko: '파괴의 파동', en: 'Destruction Wave' }, u.side)
       },
     }
   }),
@@ -513,7 +512,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: `역장 방벽 2″ 안 유닛 ${hit.length}개에 피해 1`, en: `${hit.length} unit(s) within 2″ of Force Walls suffer 1 Damage` },
         // 비용 없는 피해: 적이 더 많이 걸리면 늘 친다
         weight: val > 0 ? 2 + Math.min(3, val) : 0,
-        apply: (g0: Game) => hit.reduce((x, h) => addLog(applyDirectDamage(x, h.uid, 1).game, u.side, `사이오닉 번개: ${h.card.name.ko} 피해 1`, `Psi Lightning: ${h.card.name.en} 1 damage`), g0),
+        apply: (g0: Game) => hit.reduce((x, h) => damageLogged(x, h.uid, 1, { ko: '사이오닉 번개', en: 'Psi Lightning' }, u.side), g0),
       },
     ]
   },
@@ -548,10 +547,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       {
         summary: { ko: `교전 중인 적 ${foes.length}개 유닛에 명중 4(1)`, en: `Engaged enemies suffer HITS 4 (1)` },
         weight: foes.length * 1.2,
-        apply: (g0: Game) => foes.reduce((x, f) => {
-          const r = resolveHits(x, f.uid, 4, 1, false)
-          return addLog(r.game, u.side, `그림자 일격: ${r.text.ko}`, `Shadow Strike: ${r.text.en}`)
-        }, g0),
+        apply: (g0: Game) => foes.reduce((x, f) => hitsLogged(x, f.uid, 4, 1, false, { ko: '그림자 일격', en: 'Shadow Strike' }, u.side), g0),
       },
     ]
   },
