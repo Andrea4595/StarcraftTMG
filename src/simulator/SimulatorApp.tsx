@@ -2188,6 +2188,8 @@ export function SimulatorApp() {
             onTapUnit={onTapUnit}
             threats={threats}
             rotate={rotateTool}
+            confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place')}
+            snapTaps={!pending && (!mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
           />
         </div>
         <div className="sim-panel">
