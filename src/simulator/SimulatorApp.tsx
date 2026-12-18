@@ -119,6 +119,7 @@ import { PhaseBadge } from '../components/card/PhaseBadge'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
 import { DieFace } from '../components/DieFace'
+import { Stepper } from '../components/Stepper'
 import { Board, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
@@ -1761,13 +1762,7 @@ export function SimulatorApp() {
               {(['A', 'B'] as Side[]).map((s) => (
                 <div key={s} className="sim-stepper">
                   {side(s)}
-                  <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: Math.max(0, vpGain[s] - 1) })}>
-                    −
-                  </button>
-                  <span>+{vpGain[s]}</span>
-                  <button type="button" className="btn" onClick={() => setVpGain({ ...vpGain, [s]: vpGain[s] + 1 })}>
-                    +
-                  </button>
+                  <Stepper value={vpGain[s]} display={`+${vpGain[s]}`} onChange={(v) => setVpGain({ ...vpGain, [s]: v })} label={t('승점', 'VPs')} />
                 </div>
               ))}
             </div>

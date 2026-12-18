@@ -121,49 +121,6 @@
   font-size: 12.5px;
 }
 
-.calc-stepper {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: stretch;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-.calc-stepper button {
-  width: 34px;
-  min-height: 34px;
-  border: none;
-  background: transparent;
-  color: var(--text-h);
-  font-size: 17px;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.calc-stepper button:disabled {
-  color: color-mix(in srgb, var(--text) 40%, transparent);
-  cursor: default;
-}
-
-.calc-stepper-value {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 38px;
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  color: var(--text-h);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.calc-stepper.is-set .calc-stepper-value {
-  background: var(--accent-bg);
-  color: var(--accent);
-}
-
 .calc-switch {
   position: relative;
   flex: 0 0 auto;

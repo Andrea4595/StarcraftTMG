@@ -24,6 +24,7 @@ import {
 } from '../combatEffects'
 import type { AttackEffect } from '../../data/attackEffects'
 import '../combatCalc.css'
+import { Stepper } from '../../components/Stepper'
 
 /** 고를 수 있는 유닛 하나. key로 고른 상태를 기억한다 */
 interface PickOption {
@@ -74,24 +75,8 @@ function catalogOptions(races: RaceData[], lang: Lang): PickOption[] {
   return out
 }
 
-function Stepper({ value, onChange, min = 0, max = 99, signed = false, highlight = false, label }: {
-  value: number
-  onChange: (v: number) => void
-  min?: number
-  max?: number
-  signed?: boolean
-  highlight?: boolean
-  label: string
-}) {
-  const shown = signed && value > 0 ? `+${value}` : signed && value < 0 ? `−${-value}` : String(value)
-  return (
-    <span className={`calc-stepper ${highlight ? 'is-set' : ''}`} role="group" aria-label={label}>
-      <button type="button" onClick={() => onChange(value - 1)} disabled={value <= min} aria-label={`${label} −1`}>−</button>
-      <span className="calc-stepper-value">{shown}</span>
-      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`${label} +1`}>+</button>
-    </span>
-  )
-}
+/** 수정치처럼 부호가 의미 있는 값: +1, −2 */
+const signedText = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : String(v))
 
 function Switch({ on, onChange, disabled = false, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
@@ -407,12 +392,12 @@ function AttackerCard({ options, pick, onPick, weapons, weapon, onWeapon, attack
       {template !== null ? (
         <div className="calc-row">
           <span>{t('템플릿에 덮인 대상 모형', 'Target models under the template')}</span>
-          <Stepper value={situation.templateModels} min={1} onChange={(v) => setSituation({ ...situation, templateModels: v })} label={t('덮인 모형', 'Covered models')} />
+          <Stepper max={99} value={situation.templateModels} min={1} onChange={(v) => setSituation({ ...situation, templateModels: v })} label={t('덮인 모형', 'Covered models')} />
         </div>
       ) : (
         <div className="calc-row">
           <span>{t('공격하는 모형', 'Attacking models')}</span>
-          <Stepper value={attackers} min={1} onChange={setAttackers} label={t('공격하는 모형', 'Attacking models')} />
+          <Stepper max={99} value={attackers} min={1} onChange={setAttackers} label={t('공격하는 모형', 'Attacking models')} />
         </div>
       )}
       {burst && (
@@ -471,11 +456,11 @@ function TargetCard({ options, pick, onPick, visible, setVisible, marker, setMar
       <div className="calc-kw">{u.tags.filter((tag) => tag.name !== 'Unique').map((tag) => localizeTag(tag.name, lang)).join(' · ')}</div>
       <div className="calc-row">
         <span>{t('보이는 모형', 'Visible models')}</span>
-        <Stepper value={visible} min={1} onChange={setVisible} label={t('보이는 모형', 'Visible models')} />
+        <Stepper max={99} value={visible} min={1} onChange={setVisible} label={t('보이는 모형', 'Visible models')} />
       </div>
       <div className="calc-row">
         <span>{t('피해 마커', 'Damage markers')}</span>
-        <Stepper value={marker} onChange={setMarker} label={t('피해 마커', 'Damage markers')} />
+        <Stepper max={99} value={marker} onChange={setMarker} label={t('피해 마커', 'Damage markers')} />
       </div>
       {st.shld !== null && st.shld > 0 && (
         <div className="calc-row">
@@ -697,7 +682,8 @@ function ManualCard({ build, manual, setManual, evadePossible, lang }: {
                 <Stepper
                   value={f.value}
                   min={minOf(row.field, f)}
-                  signed={row.signed}
+                  max={99}
+                  display={row.signed ? signedText(f.value) : undefined}
                   highlight={isSet}
                   onChange={(v) => change(row.field, f, v)}
                   label={localize(row.label, lang)}

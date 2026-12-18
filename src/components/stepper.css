@@ -1,0 +1,95 @@
+/* 공용 − 값 + 버튼 (Stepper.tsx) */
+.stepper {
+  --stepper-h: 34px;
+  --stepper-btn-w: 34px;
+  --stepper-value-w: 38px;
+  --stepper-font: 17px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  height: var(--stepper-h);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+  vertical-align: middle;
+}
+
+.stepper-sm {
+  --stepper-h: 30px;
+  --stepper-btn-w: 30px;
+  --stepper-value-w: 34px;
+  --stepper-font: 15px;
+}
+
+.stepper-lg {
+  --stepper-h: 48px;
+  --stepper-btn-w: 48px;
+  --stepper-value-w: 52px;
+  --stepper-font: 24px;
+  border-radius: 10px;
+}
+
+.stepper-btn {
+  width: var(--stepper-btn-w);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  font-size: var(--stepper-font);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.stepper-btn:hover:not(:disabled) {
+  background: var(--accent-bg);
+}
+
+.stepper-btn:disabled {
+  color: color-mix(in srgb, var(--text) 40%, transparent);
+  cursor: default;
+}
+
+.stepper-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--stepper-value-w);
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  color: var(--text-h);
+  font-size: var(--stepper-font);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper.is-set .stepper-value {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.stepper-input {
+  width: calc(var(--stepper-value-w) + 8px);
+  border-top: none;
+  border-bottom: none;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--stepper-font);
+  font-weight: 700;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.stepper-input::-webkit-outer-spin-button,
+.stepper-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

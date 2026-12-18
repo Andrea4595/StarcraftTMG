@@ -10,6 +10,7 @@ import {
 } from '../ownedModels'
 import { useOwnedModels } from '../ownedModelsStore'
 import { Modal } from '../../components/Modal'
+import { Stepper } from '../../components/Stepper'
 import '../ownedModels.css'
 
 /**
@@ -129,40 +130,14 @@ function OwnedModelsModal({ race, roster, onClose }: { race: RaceData; roster: R
                   {t(`필요 ${need}`, `Need ${need}`)}
                 </span>
               )}
-              <div className="owned-models-stepper">
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={owned <= 0}
-                  onClick={() => setCount(kind.id, owned - 1)}
-                  aria-label={t(`${name} 하나 빼기`, `One less ${name}`)}
-                >
-                  −
-                </button>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={999}
-                  className="owned-models-input"
-                  aria-label={t(`가진 ${name} 모형 수`, `${name} models owned`)}
-                  value={tracked || kind.id in counts ? owned : ''}
-                  placeholder="0"
-                  onFocus={(e) => e.currentTarget.select()}
-                  onChange={(e) => {
-                    const n = Number(e.target.value)
-                    if (e.target.value !== '' && Number.isFinite(n)) setCount(kind.id, n)
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setCount(kind.id, owned + 1)}
-                  aria-label={t(`${name} 하나 더하기`, `One more ${name}`)}
-                >
-                  +
-                </button>
-              </div>
+              <Stepper
+                value={owned}
+                onChange={(n) => setCount(kind.id, n)}
+                label={t(`가진 ${name} 모형 수`, `${name} models owned`)}
+                max={999}
+                editable
+                empty={!(tracked || kind.id in counts)}
+              />
             </li>
           )
         })}
