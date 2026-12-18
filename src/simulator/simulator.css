@@ -3322,3 +3322,55 @@ button.sim-settings-item.sim-settings-link {
 button.sim-settings-item.sim-settings-link:hover {
   background: var(--sim-ok-bg);
 }
+
+/* '방금' 띠: 상대 행동·새 라운드 선공 소식. 판·머리말·창을 가리지 않게 패널 맨 위에, 다음 소식까지 남는다 */
+.sim-notice {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text);
+  background: var(--code-bg);
+  color: var(--text-h);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: sim-notice-in 0.9s ease-out;
+}
+.sim-notice-A { border-left-color: var(--sim-A); }
+.sim-notice-B { border-left-color: var(--sim-B); }
+.sim-notice-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sim-notice-tag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sim-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+.sim-notice-A .sim-notice-side { color: var(--sim-A); }
+.sim-notice-B .sim-notice-side { color: var(--sim-B); }
+.sim-notice-more {
+  flex: none;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sim-notice-sub {
+  margin-top: 2px;
+  padding-left: 38px;
+  color: var(--text);
+  font-size: 12px;
+}
+@keyframes sim-notice-in {
+  0% { background: var(--accent-bg); }
+  100% { background: var(--code-bg); }
+}
