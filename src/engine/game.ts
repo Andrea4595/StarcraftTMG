@@ -89,10 +89,10 @@ function withUpgrades(
   }
 }
 
-let modelSeq = 1
-
 export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<Record<Side, TacticalCard[]>>): Game {
   const count: Record<string, number> = {}
+  // 모형 번호는 판마다 1부터 (같은 설정이면 어느 기기에서든 같은 처음 상태)
+  let modelSeq = 1
   const units: Unit[] = setup.map(({ side, card: baseCard, models, upgrades }) => {
     const { card, weaponModels, specialists: specSlots, swappedOut: swapSlots } = withUpgrades(baseCard, upgrades)
     const key = `${side}-${card.id}`

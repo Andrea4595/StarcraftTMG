@@ -4,7 +4,7 @@ import { marauder } from '../data/terran/units/marauder'
 import { zergling } from '../data/zerg/units/zergling'
 import { roach } from '../data/zerg/units/roach'
 import { BATTLEFIELD_CARDS, MISSION_CARDS } from '../data/scenario'
-import { newGame, playGame, seeded, setEngineRng, type AttackEvent, type Game, type GameConfig } from '.'
+import { newGame, playGame, seeded, setDecisionRng, setEngineRng, type AttackEvent, type Game, type GameConfig } from '.'
 
 const mission = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const card = BATTLEFIELD_CARDS.find((c) => c.id === 'breakthrough')!.sides.standard
@@ -18,6 +18,7 @@ const config: GameConfig = {
 
 async function run(seed: number): Promise<{ game: Game; attacks: AttackEvent[] }> {
   const prev = setEngineRng(seeded(seed))
+  const prevD = setDecisionRng(seeded(seed + 1))
   try {
     const attacks: AttackEvent[] = []
     const g0 = newGame(config, [
@@ -30,6 +31,7 @@ async function run(seed: number): Promise<{ game: Game; attacks: AttackEvent[] }
     return { game, attacks }
   } finally {
     setEngineRng(prev)
+    setDecisionRng(prevD)
   }
 }
 
