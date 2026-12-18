@@ -2,7 +2,7 @@
  * 단계별 튜토리얼 화면 조각: 장 고르기 창, '지금 할 일' 코치 상자, 장 끝 화면.
  * 게임 화면(SimulatorApp)은 이것들을 끼워 넣기만 한다.
  */
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
 import { GraduationCap, Play, Swords, X } from 'lucide-react'
 import { Modal, useModalLayer } from '../../components/Modal'
 import { RuleRefButton } from '../../components/RuleRefButton'
@@ -212,8 +212,9 @@ const PHASE_DOES: Record<string, [string, string]> = {
 /** 튜토리얼 가운데 카드: 판 위 가운데에 떠서 설명 한 토막을 보여 주고, 버튼 하나로 넘어간다 (Esc = 버튼, 정해 둔 장면이면 Esc 없음) */
 function LessonCardShell({ head, children, button, onButton, esc }: { head: ReactNode; children: ReactNode; button: string; onButton: () => void; esc: boolean }) {
   const zIndex = useModalLayer(esc ? onButton : noop)
+  const below = useBelowBoard()
   return (
-    <div className="sim-lcard-back" style={{ zIndex }}>
+    <div className={`sim-lcard-back${below !== null ? ' is-below' : ''}`} style={{ zIndex, ...(below !== null ? { paddingTop: below } : {}) }}>
       <section className="sim-lcard" role="dialog" aria-modal="true">
         <header className="sim-lcard-head">{head}</header>
         <div className="sim-lcard-body">{children}</div>
@@ -227,6 +228,24 @@ function LessonCardShell({ head, children, button, onButton, esc }: { head: Reac
   )
 }
 const noop = () => {}
+/** 받침 따라 이/가: 테란이, 저그가 */
+const iGa = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? '이' : '가') }
+
+/** 좁은 화면: 판이 가려지지 않게 카드를 판 아래로 (쓰러진 모형·피해를 보면서 읽게). 판이 화면 절반을 넘으면 그냥 가운데 */
+function useBelowBoard(): number | null {
+  const [top, setTop] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const b = document.querySelector('svg.sim-board')?.getBoundingClientRect()
+      const narrow = window.innerWidth < 760
+      setTop(narrow && b && b.bottom > 0 && b.bottom < window.innerHeight * 0.5 ? Math.round(b.bottom + 8) : null)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
+  return top
+}
 
 /** 코치 설명 한 토막 (새 설명이 나올 때마다 가운데에) */
 export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Lesson; line: CoachLine; button?: string; onButton: () => void; esc: boolean }) {
@@ -299,8 +318,8 @@ export function PhaseNote({ game, from, to, onClose }: { game: Game; from: Phase
         <p className={`sim-lcard-first sim-lcard-first-${game.firstPlayer}`}>
           <i aria-hidden />
           {to === 'assault'
-            ? t(`이동 단계에서 먼저 패스한 ${first}가 먼저 해요.`, `${first} passed first in Movement, so ${first} goes first.`)
-            : t(`${first}가 먼저 해요.`, `${first} goes first.`)}
+            ? t(`이동 단계에서 먼저 패스한 ${iGa(first)} 먼저 해요.`, `${first} passed first in Movement, so ${first} goes first.`)
+            : t(`${iGa(first)} 먼저 해요.`, `${first} goes first.`)}
         </p>
       )}
     </LessonCardShell>

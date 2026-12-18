@@ -369,11 +369,17 @@ export const BASICS_LESSON: Lesson = {
 
 /** 요약 숫자 → 주사위 사다리 값 (눈은 정해진 규칙으로 지어낸다: 성공 열은 목표 이상, 실패 열은 목표 미만) */
 export function summaryLadder(d: DiceSummary): LadderData {
+  // 작은 해시: 줄마다·열마다 다른 값 (주기가 짧으면 두 줄로 나뉠 때 똑같아 보인다)
+  const h = (i: number, seed: number) => {
+    let x = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(seed + 7, 0x85ebca6b) ^ d.n * 131
+    x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d)
+    return (x ^ (x >>> 13)) >>> 0
+  }
   const roll = (n: number, ok: number, target: number, seed: number) => {
-    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => ((a * 5 + seed) % 7) - ((b * 5 + seed) % 7) || a - b)
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => h(a, seed) - h(b, seed))
     const good = new Set(order.slice(0, ok))
     const dice = Array.from({ length: n }, (_, i) =>
-      good.has(i) ? Math.min(6, target + ((i * 3 + seed) % Math.max(1, 7 - target))) : 1 + ((i * 5 + seed) % Math.max(1, target - 1)),
+      good.has(i) ? Math.min(6, target + (h(i, seed + 50) % Math.max(1, 7 - target))) : 1 + (h(i, seed + 90) % Math.max(1, target - 1)),
     )
     return { dice, ok: dice.map((_, i) => good.has(i)), target }
   }
