@@ -127,7 +127,7 @@ import { SquadTable } from '../components/card/SquadTable'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
 import { Board, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
-import { movedUnits, unitPts } from './camera'
+import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
@@ -1893,6 +1893,34 @@ export function SimulatorApp() {
               ? { kind: 'range', unit: sel, range: hoverRange }
               : null
 
+  /**
+   * 고르기 포커스 (사용자 요청 2026-12-18): 여러 대상 중 하나를 고르거나 범위 안 자리를 고를 때
+   * 고를 수 있는 곳(대상 유닛들 + 고르는 유닛, 범위 원)을 판에서 크게 비춘다. 장면 포커스(주사위·상대 이동)가 우선
+   */
+  const pickFocus: BoardFocus | null = (() => {
+    if (pending || running) return null
+    if (relicDrop) return { key: `pick:relic:${relicDrop.n}`, pts: aroundPts([relicDrop.near], relicDrop.r + 2) }
+    if (!myTurn || !sel || !mode || chargeFix) return null
+    const own = unitPts(g, [sel.uid])
+    const r0 = Math.max(sel.base.a, sel.base.b)
+    switch (mode.kind) {
+      case 'shoot':
+      case 'charge':
+      case 'melee':
+        return targetable.length ? { key: `pick:${sel.uid}:${mode.kind}:${'weapon' in mode ? mode.weapon.id : ''}`, pts: [...own, ...unitPts(g, targetable)] } : null
+      case 'place':
+        return { key: `pick:${sel.uid}:place`, pts: aroundPts(own.slice(0, 1), mode.range + r0) }
+      case 'respawn':
+        return { key: `pick:${sel.uid}:respawn`, pts: aroundPts(own, r0 * 3) }
+      case 'summon': {
+        const near = mode.pick.near
+        return near ? { key: `pick:${sel.uid}:summon`, pts: aroundPts(unitPts(g, near.units), near.within + 0.5) } : null
+      }
+      default:
+        return null
+    }
+  })()
+
   /** 이동·질주·이탈·전개 중: 고스트(마우스 자리, 없으면 놓은 대표 모형)를 칠 수 있는 적 무기마다 사거리 테두리 */
   const ghostLead = placeKind && !pending ? (hoverGhost && !(preview?.models.length) ? hoverGhost.m : preview?.models[0]) : undefined
   const threats: BoardThreat[] = (() => {
@@ -3119,7 +3147,7 @@ export function SimulatorApp() {
           <Board
             game={fixGame}
             flip={flipBoard}
-            focus={focus}
+            focus={focus ?? pickFocus}
             recent={pending ? null : recent}
             selected={selected}
             highlight={pending ? null : highlight}
