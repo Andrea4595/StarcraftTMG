@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Columns3, MessageSquareWarning, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Columns3, Compass, Lightbulb, MessageSquareWarning, Settings } from 'lucide-react'
+import { planTarget, planUnit, tipPlans, tipText } from './tip'
+import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
 import type { WeaponProfile } from '../types'
 import {
@@ -95,6 +97,7 @@ import {
   type AttackRoll,
   type ChargeRoll,
   type Game,
+  type AiPlan,
   type Model,
   type PlaceKind,
   type DeployRoute,
@@ -497,6 +500,29 @@ export function SimulatorApp() {
     return () => document.removeEventListener('keydown', key)
   }, [])
 
+  // 추천: 이 게임 상태에서 AI라면 고를 행동 (게임이 바뀌면 사라진다)
+  const [tipState, setTipState] = useState<{ g: Game; plans: AiPlan[]; i: number } | null>(null)
+  // 화면 둘러보기: 이 기기에서 처음 사람이 차례를 받을 때 한 번 (설정에서 다시 보기)
+  const [tour, setTour] = useState(false)
+  const humanTurnNow = !!game && ACTIVE_PHASES.includes(game.phase) && !setup.ai[game.turn]
+  useEffect(() => {
+    if (!humanTurnNow || tour) return
+    try {
+      if (localStorage.getItem(TOUR_KEY)) return
+    } catch {
+      return
+    }
+    setTour(true)
+  }, [humanTurnNow, tour])
+  const endTour = () => {
+    setTour(false)
+    try {
+      localStorage.setItem(TOUR_KEY, '1')
+    } catch {
+      /* 저장 못 해도 그만 */
+    }
+  }
+
   if (!game) {
     return (
       <div className="sim-app" style={themeVars}>
@@ -532,6 +558,35 @@ export function SimulatorApp() {
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
   const myTurn = ACTIVE_PHASES.includes(g.phase) && !isAi(g.turn)
   const turnSide = g.turn
+  const tip = tipState && tipState.g === g && myTurn ? tipState : null
+  const tipPlan = tip && tip.plans.length ? tip.plans[tip.i % tip.plans.length] : null
+  const tipUid = tipPlan && planUnit(tipPlan)
+  const tipTarget = tipPlan && planTarget(tipPlan)
+  /** 추천 단추: 누를 때마다 다음 추천 (유닛마다 하나, 최대 3개) */
+  const tipButton = (
+    <button type="button" className="btn sim-tip-btn" onClick={() => setTipState({ g, plans: tip ? tip.plans : tipPlans(g, turnSide), i: tip ? tip.i + 1 : 0 })}>
+      <Lightbulb size={15} aria-hidden /> {tip && tip.plans.length > 1 ? t('다른 추천', 'Another') : t('추천', 'Suggest')}
+    </button>
+  )
+  const tipBox = tip && (
+    <div className="sim-tip" role="status">
+      <Lightbulb size={16} aria-hidden className="sim-tip-icon" />
+      <span className="sim-tip-text">
+        <small>{t('AI라면', 'The AI would')}</small>
+        {tipPlan ? t(tipText(g, tipPlan, localize).ko, tipText(g, tipPlan, localize).en) : t('지금은 패스해도 좋아요', 'Passing is fine now')}
+      </span>
+      {tipUid && selected !== tipUid && (
+        <button type="button" className="btn sim-tip-pick" onClick={() => onTapUnit(tipUid)}>
+          {t('이 유닛 고르기', 'Pick this unit')}
+        </button>
+      )}
+      <button type="button" className="sim-tip-close" aria-label={t('추천 닫기', 'Close suggestion')} onClick={() => setTipState(null)}>
+        ×
+      </button>
+    </div>
+  )
+  const tipPreview: BoardPreview | null =
+    tipPlan && (tipPlan.kind === 'deploy' || tipPlan.kind === 'move') ? { unit: getUnit(g, tipPlan.unit), models: tipPlan.models, ok: true } : null
 
   /* ───────── 행동 처리 ───────── */
   const finish = (next0: Game, uid: string, skipAfter = false) => {
@@ -1902,8 +1957,10 @@ export function SimulatorApp() {
             <div>
               {t('위 로스터에서 테두리가 빛나는 유닛을 누르세요.', 'Tap a highlighted unit in the roster above.')} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
             </div>
-            {g.phase !== 'combat' && (
-              <div className="sim-row">
+            {tipBox}
+            <div className="sim-row">
+              {tipButton}
+              {g.phase !== 'combat' && (
                 <button
                   type="button"
                   className="btn"
@@ -1914,8 +1971,8 @@ export function SimulatorApp() {
                 >
                   {t('패스', 'Pass')}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </>
         ),
       }
@@ -1942,8 +1999,9 @@ export function SimulatorApp() {
             ) : undefined
           }
           footer={
-            (sel && !sidearm && !acting) || (myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting) ? (
+            (sel && !sidearm && !acting) || (myTurn && eligible.length > 0 && !sidearm && !acting) ? (
               <>
+                {myTurn && eligible.length > 0 && !sidearm && !acting && tipButton}
                 {sel && !sidearm && !acting && (
                   <button type="button" className="btn" onClick={clearSelection}>
                     {t('선택 취소', 'Deselect')}
@@ -1965,6 +2023,7 @@ export function SimulatorApp() {
             ) : undefined
           }
         >
+          {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
                 <Choice
@@ -2064,6 +2123,7 @@ export function SimulatorApp() {
         setLang={setLang}
         left={topLeft}
         center={phaseBar}
+        onTour={() => setTour(true)}
         settings={
           (setup.ai.A || setup.ai.B) && (
             <AiSpeedControl
@@ -2085,6 +2145,7 @@ export function SimulatorApp() {
         }
       />
       {termOpen && <TermModal hit={termOpen} onClose={() => setTermOpen(null)} />}
+      {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
       {cardBar}
       {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
@@ -2096,7 +2157,7 @@ export function SimulatorApp() {
             recent={pending ? null : recent}
             selected={selected}
             highlight={pending ? null : highlight}
-            preview={pending ? null : boardPreview}
+            preview={pending ? null : (boardPreview ?? tipPreview)}
             targetable={pending ? [] : targetable}
             showControl
             onTapBoard={onTapBoard}
@@ -2104,7 +2165,7 @@ export function SimulatorApp() {
             hover={hoverGhost}
             lead={leadModel && sel ? { uid: sel.uid, id: leadModel.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
-            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : null}
+            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
@@ -2198,7 +2259,10 @@ function Header({
   left,
   center,
   settings,
+  onTour,
 }: {
+  /** 화면 둘러보기 다시 보기 (게임 중에만) */
+  onTour?: () => void
   lang: string
   setLang: (l: 'ko' | 'en') => void
   extra?: React.ReactNode
@@ -2245,6 +2309,19 @@ function Header({
               <ArrowLeft size={16} aria-hidden /> {t('로스터 화면으로 돌아가기', 'Back to rosters')}
             </a>
             {settings && <div className="sim-settings-item">{settings}</div>}
+            {onTour && (
+              <button
+                type="button"
+                className="sim-settings-item sim-settings-link"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onTour()
+                }}
+              >
+                <Compass size={16} aria-hidden /> {t('화면 둘러보기', 'Screen tour')}
+              </button>
+            )}
             <button
               type="button"
               className="sim-settings-item sim-settings-link"
