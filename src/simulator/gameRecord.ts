@@ -5,7 +5,7 @@
  */
 import { getStorage, ref, uploadString } from 'firebase/storage'
 import { app, auth } from '../firebase'
-import type { AiOption, AiPlan, AttackRoll, Game, Side, UnitSetup } from '../engine'
+import type { AiOption, AiPlan, AttackRoll, ChoiceEntry, ChoiceLog, Game, Side, UnitSetup } from '../engine'
 import type { SetupState } from './SetupScreen'
 
 export interface AiDecision {
@@ -37,6 +37,8 @@ export interface GameRecord {
     units: { side: Side; card: string; models: number; upgrades: string[] }[]
   }
   config: Game['config']
+  /** 선택 기록 (명령·반응 답) + 주사위 시드: 처음 상태와 함께면 판 전체가 다시 나온다 */
+  choices?: ChoiceLog
   decisions: AiDecision[]
   attacks: unknown[]
   log: Game['log']
@@ -72,7 +74,7 @@ export class Recorder {
   status: 'idle' | 'saving' | 'saved' | 'signedOut' | 'error' = 'idle'
   onStatus?: (s: Recorder['status']) => void
 
-  constructor(setup: SetupState, game: Game) {
+  constructor(setup: SetupState, game: Game, seed?: number) {
     const now = new Date()
     this.rec = {
       version: 1,
@@ -91,6 +93,7 @@ export class Recorder {
         units: setup.units.map(summarizeUnit),
       },
       config: game.config,
+      ...(seed !== undefined ? { choices: { v: 1 as const, seed, entries: [] } } : {}),
       decisions: [],
       attacks: [],
       log: [],
@@ -111,6 +114,11 @@ export class Recorder {
       options: sorted.slice(0, 8).map((o) => ({ plan: planSummary(o.plan), weight: Math.round(o.weight * 1000) / 1000 })),
       total: Math.round(options.reduce((n, o) => n + o.weight, 0) * 1000) / 1000,
     })
+    this.dirty = true
+  }
+
+  choice(e: ChoiceEntry) {
+    this.rec.choices?.entries.push(e)
     this.dirty = true
   }
 

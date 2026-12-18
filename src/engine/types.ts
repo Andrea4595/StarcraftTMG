@@ -208,6 +208,10 @@ export interface Game {
   delayed?: DelayedEffect[]
   /** 전장의 토큰 (7.3.1) */
   tokens?: Token[]
+  /** 마지막 굴림 대결 (첫 라운드 3.2, 승점이 같은 새 라운드 8.9.6): 화면이 주사위를 보여 주고, 첫 라운드는 이긴 쪽이 선공을 정한다 */
+  /** 지금까지 소환·설치한 유닛 수 (소환 uid 번호) */
+  summons?: number
+  rolled?: { round: number; A: [number, number]; B: [number, number]; winner: Side }
 }
 
 export interface Token {

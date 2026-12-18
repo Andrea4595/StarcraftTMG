@@ -323,25 +323,16 @@ export function SetupScreen({ value, onChange, onStart }: { value: SetupState; o
   const canStart = !!value.rosters?.A && !!value.rosters?.B && value.units.some((u) => u.side === 'A') && value.units.some((u) => u.side === 'B')
   return (
     <div className="sim-setup">
-      <section className="sim-quick" aria-label={t('바로 AI와 한 판', 'Quick game vs AI')}>
-        <div className="sim-quick-text">
-          <b>{t('바로 AI와 한 판', 'Quick game vs AI')}</b>
-          <small>{t('로스터 없이 연습용 800 광물 로스터로 시작해요', 'Start with a ready-made 800-mineral practice roster')}</small>
-        </div>
-        <div className="sim-quick-btns">
-          {(['terran', 'zerg'] as const).map((race) => (
-            <button
-              key={race}
-              type="button"
-              className="btn sim-quick-btn"
-              style={{ '--roster-tab-color': RACE_THEME_COLORS[race] } as CSSProperties}
-              onClick={() => onStart(quickSetup(value, race))}
-            >
-              {race === 'terran' ? t('테란으로', 'As Terran') : t('저그로', 'As Zerg')}
-            </button>
-          ))}
-        </div>
-      </section>
+      <div className="sim-quick">
+        <button
+          type="button"
+          className="btn sim-quick-btn"
+          title={t('연습용 테란 로스터로 AI 저그와 바로 한 판', 'Play a practice Terran roster against the AI Zerg')}
+          onClick={() => onStart(quickSetup(value, 'terran'))}
+        >
+          {t('튜토리얼', 'Tutorial')}
+        </button>
+      </div>
       <div className="sim-setup-sides">
         {side('B')}
         {side('A')}

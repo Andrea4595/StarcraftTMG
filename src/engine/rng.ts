@@ -16,6 +16,21 @@ export function setEngineRng(rng: Rng): Rng {
   return prev
 }
 
+let decider: Rng = Math.random
+
+/**
+ * 자동 상대가 고를 때 쓰는 무작위 (가중치 추첨). 주사위(engineRng)와 따로 둔다:
+ * 같은 시드 + 같은 선택 기록이면 누가 골랐든(AI·사람·다른 기기) 주사위가 같은 순서로 나와야 하기 때문이다.
+ */
+export const decisionRng: Rng = () => decider()
+
+/** 자동 상대의 무작위 함수를 바꾼다. 이전 것을 돌려준다 */
+export function setDecisionRng(rng: Rng): Rng {
+  const prev = decider
+  decider = rng
+  return prev
+}
+
 /** 시드로 재현되는 무작위 함수 (mulberry32) */
 export function seeded(seed: number): Rng {
   let a = seed >>> 0

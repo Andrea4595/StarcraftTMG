@@ -7,7 +7,7 @@
  * 사람 쪽은 화면이 쓸지 묻고, 자동 상대는 weight(전술적 이득)로 무작위로 고른다.
  */
 import { withDamageSource } from './damageLog'
-import { engineRng } from './rng'
+import { decisionRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, resolveHits } from './attack'
 import { addBoost, addFlag, hasStatus, heal, isStructure, sizeOf, withStatus } from './abilities'
@@ -940,7 +940,7 @@ export function stepOf(trig: Trigger): 'target' | 'defense' | 'evade' | 'damage'
 }
 
 /** 자동 상대: 가중치대로 무작위 (쓰지 않기 = 자원을 아끼는 값). 이득이 0이면 고르지 않는다 */
-export function aiReaction(options: ReactionOption[], rng: Rng = engineRng, pressure = 0): ReactionOption | null {
+export function aiReaction(options: ReactionOption[], rng: Rng = decisionRng, pressure = 0): ReactionOption | null {
   const useful = options.filter((o) => o.weight > 0)
   if (!useful.length) return null
   // 라운드 안에 못 쓸 자원이 남으면 반응에 쓰는 비용 부담이 줄어든다

@@ -5,9 +5,7 @@ import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
 import type { WeaponProfile } from '../types'
 import {
-  addLog,
   alive,
-  applyMarkerControl,
   availableSupply,
   chargeProblem,
   autoPlaceRest,
@@ -23,8 +21,6 @@ import {
   checkMove,
   clampMove,
   currentSupply,
-  rollOff,
-  disengagePenaltyApplies,
   eligibleUnits,
   engagedWith,
   getUnit,
@@ -40,11 +36,7 @@ import {
   isEngaged,
   modelsInRange,
   newGame,
-  nextRound,
   other,
-  pass,
-  advance,
-  placeUnit,
   rangedTargetProblem,
   maxRange,
   resolveMarkers,
@@ -57,12 +49,9 @@ import {
   pileInPlacement,
   PILE_IN,
   destroyedSupply,
-  scoreRound,
   roundScore,
   speedOf,
-  startFirstRound,
   supplyLimit,
-  updateUnit,
   weaponsFor,
   effectiveWeapon,
   aiReaction,
@@ -75,7 +64,6 @@ import {
   placeTo,
   entryEdges,
   nearestOnSeg,
-  triggerTokens,
   hasPayChoice,
   hasStatus,
   onCreep,
@@ -83,15 +71,6 @@ import {
   missionActions,
   aiActivation,
   needsRoundStart,
-  roundStart,
-  attack,
-  charge,
-  endActivation,
-  activateAbility,
-  afterMove,
-  afterPlace,
-  dashTargets,
-  engineRng,
   type FlowHooks,
   type StepGate,
   type ActiveOption,
@@ -105,17 +84,21 @@ import {
   type PlaceKind,
   type DeployRoute,
   deployRoutes,
-  afterDeploy,
-  clearDropPoint,
   modelSees,
   sizeOf,
   dropChoices,
   type Side,
   type Unit,
-  placeDroppedRelic,
   relicDropProblem,
   relicPickups,
   type RelicPicks,
+
+  abilityCmd,
+  applyCommand,
+  pendingDash,
+  seeded,
+  setEngineRng,
+  type Cmd,
 } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
@@ -143,7 +126,7 @@ import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -171,6 +154,8 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 }
 
 const ACTIVE_PHASES = ['movement', 'assault', 'combat']
+/** 대표 모형이 닿지 못하는 곳을 이만큼(″) 넘게 누르면 나머지 모형까지 한 번에 놓는다 */
+const FAR_TAP = 0.5
 
 /** 사격하는 유닛의 어느 모형에서도 지형에 가려 보이지 않는 적 모형 (7.1) */
 function unseenModels(g: Game, sel: Unit): Record<string, number[]> {
@@ -321,6 +306,7 @@ export function SimulatorApp() {
       actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
     },
     onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
+    onChoice: (e) => recorder.current?.choice(e),
   })
   /** 흐름 하나를 돌린다 (돌리는 동안 running) */
   async function run<T>(f: (h: FlowHooks) => Promise<T>): Promise<T> {
@@ -333,9 +319,12 @@ export function SimulatorApp() {
     }
   }
 
+  /** 명령 하나를 실행한다 (선택 기록에 남는다: commands.ts). 화면의 모든 진행은 이것으로 */
+  const exec = (g0: Game, cmd: Cmd) => run((h) => applyCommand(h, g0, cmd))
+
   /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
   async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
-    const next = await run((h) => attack(h, g0, attacker, target, weapon, kind))
+    const next = await exec(g0, { t: 'attack', side: getUnit(g0, attacker).side, unit: attacker, target, weapon: weapon.id, kind })
     const used = [...(sidearm?.uid === attacker ? sidearm.used : []), weapon.id]
     const me = getUnit(next, attacker)
     if (me.onField && alive(me) && remainingWeapons(next, me, used).length) {
@@ -351,8 +340,7 @@ export function SimulatorApp() {
 
   /** 사람의 돌격 */
   async function startCharge(g0: Game, unit: string, target: string) {
-    const r = await run((h) => charge(h, g0, unit, target))
-    finish(r.game, unit)
+    finish(await exec(g0, { t: 'charge', side: getUnit(g0, unit).side, unit, target }), unit)
   }
 
   const themeVars = useMemo(() => sideColorVars(setup.races), [setup.races])
@@ -453,11 +441,7 @@ export function SimulatorApp() {
     // 같은 라운드는 한 번만 묻는다. 결과는 run이 끝나기 전에 반영해야 '쓰지 않기' 뒤에 다시 묻지 않는다
     if (roundAskedRef.current === `${game.round}`) return
     roundAskedRef.current = `${game.round}`
-    void run(async (h) => {
-      const next = await roundStart(h, game)
-      commit(next)
-      return next
-    })
+    void exec(game, { t: 'roundStart' }).then(commit)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, running, pending, gating, prompt, roundRoll])
 
@@ -538,8 +522,13 @@ export function SimulatorApp() {
           onChange={setSetup}
           onStart={(quick) => {
             const s = quick ?? setup
+            // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
+            const seed = Math.floor(Math.random() * 2 ** 31)
+            setEngineRng(seeded(seed))
             const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
-            const r = new Recorder(s, g0)
+            const r = new Recorder(s, g0, seed)
+            // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
+            if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current }
             r.onStatus = setRecStatus
             recorder.current = r
             setGame(g0)
@@ -609,8 +598,8 @@ export function SimulatorApp() {
   const finish = (next0: Game, uid: string, skipAfter = false) => {
     setPileDone(null)
     setAfterAct(null)
-    // 번개 질주: 활성화를 끝내지 않고 다른 적에게 두 번째 돌격
-    const dash = dashTargets(next0, uid)
+    // 번개 질주: 활성화를 끝내지 않고 다른 적에게 두 번째 돌격 (돌격 명령이 'dashing'으로 바꿔 둔다)
+    const dash = { game: next0, targets: pendingDash(next0, uid) }
     if (dash.targets.length) {
       commit(dash.game)
       setActing(uid)
@@ -631,24 +620,24 @@ export function SimulatorApp() {
     }
     setActing(null)
     clearSelection()
-    void run((h) => endActivation(h, dash.game, uid)).then(commit)
+    void exec(dash.game, { t: 'end', side: getUnit(dash.game, uid).side, unit: uid }).then(commit)
   }
 
   /** 활성 능력 사용 (10.2) */
   async function triggerActive(g0: Game, o: ActiveOption) {
     setActing(o.unit)
-    // 소환·설치: 비용·기록은 먼저 처리하고, 자리는 사람이 판에서 고른다
-    if (o.pick && !isAi(getUnit(g0, o.unit).side)) {
-      const r = await run((h) => activateAbility(h, g0, { ...o, apply: (x) => x, ends: false }, false))
-      commit(r.game)
+    const side = getUnit(g0, o.unit).side
+    const human = !isAi(side)
+    const after = afterAct === o.unit
+    // 소환·설치: 자리를 판에서 고르면 비용을 치르고 바로 놓는다 (명령 하나)
+    if (o.pick && human) {
       setSelected(o.unit)
-      setMode({ kind: 'summon', pick: o.pick, ends: o.ends })
+      setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }) })
       return
     }
-    // 사람이 두는 쪽: 자동 상대가 골라 둔 배치 자리(at)는 버리고 판에서 직접 고른다
-    const human = !isAi(getUnit(g0, o.unit).side)
-    const o1 = human && o.place?.at && !o.place.toward ? { ...o, place: { ...o.place, at: undefined } } : o
-    const r = await run((h) => activateAbility(h, g0, o1, !human))
+    // 사람이 두는 쪽: 자동 상대가 골라 둔 배치 자리(at)는 버리고 판에서 직접 고른다 (다음 'place' 명령)
+    const next = await exec(g0, human ? { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) } : abilityCmd(side, o, { after }))
+    const r = { game: next, needsPlace: human && !!o.place && !o.place.toward }
     commit(r.game)
     if (r.needsPlace) {
       setSelected(o.unit)
@@ -843,28 +832,21 @@ export function SimulatorApp() {
   }
 
   /** 득점을 마친 뒤 라운드를 닫는다: 표지 옆 전개를 먼저 묻고, 다음 라운드로 */
-  function closeRound(next0: Game) {
-    let next = next0
+  async function closeRound(next0: Game) {
+    const next = next0
     if (next.phase !== 'gameOver' && humanDrop(next)) {
       setDropStage(true)
-      setGame(next)
+      commit(next)
       return
     }
     setDropStage(false)
-    if (next.phase !== 'gameOver') {
-      const r = nextRound(next, engineRng)
-      next = addLog(
-        r.game,
-        r.game.firstPlayer,
-        r.rolloff ? `승점이 같아 굴림 대결 (${r.rolloff.A}:${r.rolloff.B}), 선공 마커` : '승점이 적어 선공 마커',
-        r.rolloff ? `Tied VPs, roll-off (${r.rolloff.A}:${r.rolloff.B}), First Player` : 'Fewer VPs: First Player',
-      )
-      // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 굴림 대결은 가운데 창으로, 아니면 위쪽 알림
-      const fp = sideName(r.game.firstPlayer)
-      if (r.rolloff) setRoundRoll({ A: r.rolloff.dice.A, B: r.rolloff.dice.B, first: r.game.firstPlayer, round: r.game.round })
-      else showNotice({ lines: [t(`${r.game.round}라운드 선공 마커: ${fp}`, `Round ${r.game.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
-    }
-    setGame(next)
+    if (next.phase === 'gameOver') return commit(next)
+    const r = await exec(next, { t: 'nextRound' })
+    // 새 라운드 선공 마커 (8.9.6): 승점이 적은 쪽, 같으면 굴림 대결(2D6). 굴림 대결은 가운데 창으로, 아니면 위쪽 알림
+    const fp = sideName(r.firstPlayer)
+    if (r.rolled) setRoundRoll({ A: r.rolled.A, B: r.rolled.B, first: r.firstPlayer, round: r.round })
+    else showNotice({ lines: [t(`${r.round}라운드 선공 마커: ${fp}`, `Round ${r.round} First Player: ${fp}`), t('승점이 적은 쪽이 가져가요 (8.9.6)', 'Fewer VPs takes it (8.9.6)')] })
+    commit(r)
   }
 
   function onTapBoard(x: number, y: number) {
@@ -873,19 +855,18 @@ export function SimulatorApp() {
       const bad = relicDropProblem(g, relicDrop, { x, y })
       if (bad) return setPreview({ models: [], ok: false, reason: localize(bad) })
       setPreview(null)
-      return commit(placeDroppedRelic(g, relicDrop.n, { x, y }))
+      return void exec(g, { t: 'relicDrop', side: relicDrop.by, n: relicDrop.n, at: { x, y } }).then(commit)
     }
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'summon' && !pending) {
       const bad = pickProblem(g, sel.side, mode.pick, { x, y })
       if (bad) return setPreview({ models: [], ok: false, reason: msg(bad) })
-      const next = mode.pick.apply(g, { x, y })
-      if (next === g) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
+      if (mode.pick.apply(g, { x, y }) === g) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
       setPreview(null)
       const ends = mode.ends
+      const uid = sel.uid
       setMode(null)
-      if (ends) finish(next, sel.uid, true)
-      else commit(next)
+      void exec(g, { ...mode.cmd, pickAt: { x, y } }).then((next) => (ends ? finish(next, uid, true) : commit(next)))
       return
     }
     if (sel && mode?.kind === 'place' && !pending) {
@@ -893,9 +874,7 @@ export function SimulatorApp() {
       if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
       setPreview(null)
       setMode(null)
-      const placed = addLog(placeUnit(g, sel.uid, models), sel.side, `${localize(sel.card.name)} 배치(${mode.range})`, `${localize(sel.card.name)} PLACE (${mode.range})`)
-      const uid = sel.uid
-      void run((h) => afterPlace(h, placed, uid)).then(commit)
+      void exec(g, { t: 'place', side: sel.side, unit: sel.uid, models, range: mode.range }).then(commit)
       return
     }
     if (!sel || !placeKind || pending || needLead) return
@@ -906,6 +885,14 @@ export function SimulatorApp() {
       const lead = leadAt(x, y)
       const check = checkLead(g, sel, lead, placeKind, route)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
+      // 닿지 못하는 먼 곳을 누르면: 대표 모형은 갈 수 있는 끝까지, 나머지도 그쪽으로 최대한 앞에 한 번에 놓는다
+      if (sel.models.length > 1 && Math.hypot(x - lead.x, y - lead.y) > FAR_TAP) {
+        // 그쪽으로 다 못 놓으면 대표 모형 둘레 가까운 자리부터 (나머지 자동으로 놓기와 같게)
+        for (const toward of [{ x, y }, undefined]) {
+          const all = autoPlaceRest(g, sel, [lead], toward)
+          if (all.length >= sel.models.length) return setPlaced(all)
+        }
+      }
       return setPlaced([lead])
     }
     // 2단계: 나머지 모형을 대표 모형의 대형 거리 안에 하나씩 (4.4)
@@ -942,8 +929,7 @@ export function SimulatorApp() {
   }
   const confirmPileIn = () => {
     if (!sel || !preview?.ok) return
-    const name = localize(sel.card.name)
-    setGame(addLog(placeUnit(g, sel.uid, preview.models), sel.side, `${name} 대열 정비`, `${name} piles in`))
+    void exec(g, { t: 'pileIn', side: sel.side, unit: sel.uid, models: preview.models }).then(commit)
     setPileDone(sel.uid)
     setMode(null)
     setPreview(null)
@@ -994,44 +980,27 @@ export function SimulatorApp() {
 
   const confirmPlacement = () => {
     if (!sel || !mode || !preview?.ok || preview.models.length < sel.models.length) return
-    const name = localize(sel.card.name)
-    let next = placeUnit(g, sel.uid, preview.models)
-    const tk = triggerTokens(next, sel.uid, sel.onField ? sel.models : [])
-    next = tk.game
-    for (const l of tk.lines) next = addLog(next, sel.side, l.ko, l.en)
-    if (mode.kind === 'deploy' && route.kind === 'drop') {
-      next = clearDropPoint(afterDeploy(next, sel.uid, route), route)
-      next = addLog(next, sel.side, `${name}가 표지 옆에 전개 (라운드 종료)`, `${name} deploys at the indicator (End of Round)`)
-      setMode(null)
-      setPreview(null)
-      setSelected(null)
-      return closeRound(next)
-    }
+    const { uid, side } = sel
+    const models = preview.models
     if (mode.kind === 'deploy') {
-      next = afterDeploy(next, sel.uid, route)
-      const via = route.kind === 'ambush' ? t(' (잠복 기습)', ' (Burrow Ambush)') : route.kind === 'flank' ? t(' (옆 경계)', ' (side edge)') : gateUnit ? t(` (${localize(gateUnit.card.name)}에서)`, ` (from ${localize(gateUnit.card.name)})`) : ''
-      next = addLog(next, sel.side, `${name} 전개${via}`, `${name} deploys${via}`)
+      const drop = route.kind === 'drop'
+      if (drop) {
+        setMode(null)
+        setPreview(null)
+        setSelected(null)
+      }
+      void exec(g, { t: 'deploy', side, unit: uid, models, route }).then((next) => (drop ? closeRound(next) : finish(next, uid)))
+      return
     }
-    if (mode.kind === 'move') next = addLog(next, sel.side, `${name} 이동`, `${name} moves`)
-    if (mode.kind === 'run') next = addLog(next, sel.side, `${name} 질주`, `${name} runs`)
-    if (mode.kind === 'disengage') {
-      const penalty = disengagePenaltyApplies(g, sel)
-      next = updateUnit(next, sel.uid, { disengaged: penalty })
-      next = addLog(next, sel.side, `${name} 이탈${penalty ? ' (이번 공세 단계 사격·돌격 불가)' : ''}`, `${name} disengages${penalty ? ' (no shooting or charging this Assault Phase)' : ''}`)
-    }
-    if (mode.kind === 'deploy') finish(next, sel.uid)
-    else void finishMove(next, sel.uid)
-  }
-
-  /** 이동·질주·이탈을 마친 뒤 (오메가 망: 예비 병력으로 복귀) */
-  async function finishMove(next: Game, uid: string) {
-    finish(await run((h) => afterMove(h, next, uid)), uid)
+    const how = mode.kind === 'disengage' ? 'disengage' : mode.kind === 'run' ? 'run' : 'move'
+    // 이동·질주·이탈 뒤 반응(오메가 망: 예비 병력으로 복귀)까지 명령 안에서
+    void exec(g, { t: 'move', side, unit: uid, models, how }).then((next) => finish(next, uid))
   }
 
   const hold = () => {
     if (!sel) return
-    const name = localize(sel.card.name)
-    finish(addLog(g, sel.side, `${name} 위치 사수`, `${name} holds`), sel.uid)
+    const uid = sel.uid
+    void exec(g, { t: 'hold', side: sel.side, unit: uid }).then((next) => finish(next, uid))
   }
 
   /* ───────── 화면 조각 ───────── */
@@ -1337,7 +1306,8 @@ export function SimulatorApp() {
             onHover={a.terrain ? (on) => setHoverTerrain(on ? a.terrain! : null) : undefined}
             onClick={() => {
               setHoverTerrain(null)
-              finish(a.apply(g), sel.uid)
+              const uid = sel.uid
+              void exec(g, { t: 'mission', side: sel.side, unit: uid, action: a.id }).then((next) => finish(next, uid))
             }}
           />
         )),
@@ -1445,20 +1415,19 @@ export function SimulatorApp() {
 
   /* ───────── 롤오프 ───────── */
   if (g.phase === 'rolloff') {
+    // 주사위는 명령('rollOff')이 굴려 게임에 남긴다 (g.rolled). 화면은 잠깐 굴리는 모습을 보여 준 뒤 그 값을 편다
     const roll = () => {
       setRolloff({ A: [1, 1], B: [1, 1], rolling: true })
-      window.setTimeout(() => {
-        const r = rollOff(engineRng)
-        setRolloff({ A: r.A, B: r.B, rolling: false })
-      }, 700)
+      void exec(g, { t: 'rollOff' }).then((next) => {
+        commit(next)
+        window.setTimeout(() => setRolloff(next.rolled ? { A: next.rolled.A, B: next.rolled.B, rolling: false } : null), 700)
+      })
     }
     const total = (s: Side) => (rolloff ? rolloff[s][0] + rolloff[s][1] : 0)
-    const winner: Side | null = rolloff && !rolloff.rolling ? (total('A') > total('B') ? 'A' : 'B') : null
+    const winner: Side | null = rolloff && !rolloff.rolling && g.rolled ? g.rolled.winner : null
     const begin = (goFirst: Side) => {
       if (!winner) return
-      let next = addLog(g, winner, `굴림 대결 승리 (${total('A')} : ${total('B')}), ${sideName(goFirst)}부터 활성화`, `Wins the roll-off (${total('A')}:${total('B')}); ${sideName(goFirst)} activates first`)
-      next = startFirstRound(next, winner, goFirst)
-      setGame(next)
+      void exec(g, { t: 'first', side: winner, goFirst }).then(commit)
     }
     return (
       <div className="sim-app" style={themeVars}>
@@ -1568,7 +1537,7 @@ export function SimulatorApp() {
             </>
           }
         >
-          <Choice label={t('이 자리에 둔다', 'Keep it here')} sub={t('자동으로 고른 자리 그대로', 'Keep the auto-picked spot')} onClick={() => { setPreview(null); commit(placeDroppedRelic(g, relicDrop.n)) }} />
+          <Choice label={t('이 자리에 둔다', 'Keep it here')} sub={t('자동으로 고른 자리 그대로', 'Keep the auto-picked spot')} onClick={() => { setPreview(null); void exec(g, { t: 'relicDrop', side: relicDrop.by, n: relicDrop.n }).then(commit) }} />
         </DecisionCard>
       </div>
     )
@@ -1633,7 +1602,7 @@ export function SimulatorApp() {
                     />
                   )
                 }),
-                <Choice key="skip" label={t('전개하지 않음', "Don't deploy")} sub={t('표지를 치우고 다음 라운드로', 'Remove the indicator and go on')} onClick={() => closeRound(clearDropPoint(g, d))} />,
+                <Choice key="skip" label={t('전개하지 않음', "Don't deploy")} sub={t('표지를 치우고 다음 라운드로', 'Remove the indicator and go on')} onClick={() => void exec(g, { t: 'dropSkip', side: d.side, x: d.x, y: d.y }).then(closeRound)} />,
               ]}
         </DecisionCard>
       </div>
@@ -1679,12 +1648,13 @@ export function SimulatorApp() {
         <button
           type="button"
           className="btn sim-primary"
-          onClick={() => {
-            const next = applyMarkerControl(g, markers)
-            setVpGain(roundScore(next).total)
-            setVpStep(2)
-            setGame(next)
-          }}
+          onClick={() =>
+            void exec(g, { t: 'control' }).then((next) => {
+              setVpGain(roundScore(next).total)
+              setVpStep(2)
+              commit(next)
+            })
+          }
         >
           {t('다음: 승점 획득', 'Next: score VPs')}
         </button>
@@ -1898,11 +1868,11 @@ export function SimulatorApp() {
               type="button"
               className="btn sim-primary"
               onClick={() => {
-                const next = addLog(scoreRound(g, vpGain, score.lines, relicPicks), null, `${g.round}라운드 승점 +${vpGain.A} : +${vpGain.B}`, `Round ${g.round} VPs +${vpGain.A} : +${vpGain.B}`)
+                const picks = relicPicks
                 setVpGain(null)
                 setVpStep(2)
                 setRelicPicks({})
-                closeRound(next)
+                void exec(g, { t: 'score', picks }).then(closeRound)
               }}
             >
               {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
@@ -1990,7 +1960,7 @@ export function SimulatorApp() {
                   type="button"
                   className="btn"
                   onClick={() => {
-                    setGame(advance(pass(g, turnSide)))
+                    void exec(g, { t: 'pass', side: turnSide }).then(commit)
                     clearSelection()
                   }}
                 >
@@ -2037,7 +2007,7 @@ export function SimulatorApp() {
                     type="button"
                     className="btn"
                     onClick={() => {
-                      setGame(advance(pass(g, turnSide)))
+                      void exec(g, { t: 'pass', side: turnSide }).then(commit)
                       clearSelection()
                     }}
                   >
@@ -2065,7 +2035,7 @@ export function SimulatorApp() {
             key={`${g.round}-${g.phase}-${g.log.length}`}
             text={onlyPassReason(g, turnSide)}
             onPass={() => {
-              setGame(advance(pass(g, turnSide)))
+              void exec(g, { t: 'pass', side: turnSide }).then(commit)
               clearSelection()
             }}
           />
@@ -2450,6 +2420,7 @@ function PlacementSteps(props: {
                   `The ${kind === 'disengage' ? 'model farthest from the enemy' : 'front model toward the nearest enemy'} (white ring) is the leading model. Tap a spot within Speed ${speed}″.`,
                 )
               : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
+          {n > 1 && step1 && t('갈 수 있는 거리보다 먼 곳을 누르면 그쪽 끝까지 나머지 모형도 한 번에 놓여요.', 'Tap beyond its reach to place the whole unit as far as it can go in one go.')}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
           {props.canRepick && (
             <button type="button" className="btn sim-repick" onClick={props.onRepick}>
