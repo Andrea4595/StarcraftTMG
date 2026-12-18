@@ -241,12 +241,12 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       const route = cmd.route
       let x = afterDeploy(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, route)
       if (route.kind === 'drop') return addLog(clearDropPoint(x, route), cmd.side, `${n.ko}가 표지 옆에 전개 (라운드 종료)`, `${n.en} deploys at the indicator (End of Round)`)
-      const via = route.kind === 'gate' ? nm(route.via) : null
+      const via = route.kind === 'gate' || route.kind === 'reinforce' ? nm(route.via) : null
       x = addLog(
         x,
         cmd.side,
-        `${n.ko} 전개${route.kind === 'ambush' ? ' (잠복 기습)' : via ? ` (${via.ko}에서)` : route.kind === 'flank' ? ' (옆 경계)' : ''}`,
-        `${n.en} deploys${route.kind === 'ambush' ? ' (Burrow Ambush)' : via ? ` (from ${via.en})` : route.kind === 'flank' ? ' (flank)' : ''}`,
+        `${n.ko} 전개${route.kind === 'ambush' ? ' (잠복 기습)' : route.kind === 'reinforce' && via ? ` (신속 증원: ${via.ko}에서)` : via ? ` (${via.ko}에서)` : route.kind === 'flank' ? ' (옆 경계)' : ''}`,
+        `${n.en} deploys${route.kind === 'ambush' ? ' (Burrow Ambush)' : route.kind === 'reinforce' && via ? ` (Rapid Reinforcements from ${via.en})` : via ? ` (from ${via.en})` : route.kind === 'flank' ? ' (flank)' : ''}`,
       )
       return x
     }

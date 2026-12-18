@@ -272,7 +272,7 @@ function nextPhase(game0: Game): Game {
 /**
  * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
  */
-export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'; x: number; y: number } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number }
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'; x: number; y: number } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number } | { kind: 'reinforce'; via: string }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
@@ -291,6 +291,10 @@ export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
   if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Burrow Ambush')) out.push({ kind: 'ambush' })
   for (const g of game.units)
     if (g.side === unit.side && g.uid !== unit.uid && g.onField && alive(g) && gateAbility(g) && currentSupply(unit) <= gateLeft(g, unit)) out.push({ kind: 'gate', via: g.uid })
+  // 신속 증원 (레이너 특공대): 다른 아군 유닛에서 배치(10), 적 모형 8″ 밖. 구조물에서는 안 된다 (FAQ)
+  if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Rapid Reinforcements'))
+    for (const f of game.units)
+      if (f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f) && f.models.length && !f.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Structure')) out.push({ kind: 'reinforce', via: f.uid })
   // 진입 경계가 아닌 옆 경계 (무장 완료, 차원 전송, 타이밍 러시): 카드를 소모
   const fc = flankCards(game, unit)[0]
   if (fc) out.push({ kind: 'flank', card: fc.key, edge: 'L' }, { kind: 'flank', card: fc.key, edge: 'R' })
@@ -354,6 +358,9 @@ export function clearDropPoint(game: Game, p: { x: number; y: number }): Game {
 /** 잠복 기습: 어떤 모형도 적 모형 10″ 안에 놓을 수 없다 */
 const AMBUSH_RANGE = 18
 const AMBUSH_CLEAR = 10
+/** 신속 증원: 배치(10), 적 모형 8″ 밖 */
+export const REINFORCE_RANGE = 10
+const REINFORCE_CLEAR = 8
 function nearEnemy(game: Game, unit: Unit, m: Model, d: number): boolean {
   return game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && e.models.some((n) => baseDist(m, unit.base, n, e.base) <= d + 1e-6))
 }
@@ -378,6 +385,15 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
     if (depth > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge.` }
     const clear = route.clear ?? AMBUSH_CLEAR
     if (nearEnemy(game, unit, lead, clear)) return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
+    return { ok: true }
+  }
+  if (route.kind === 'reinforce') {
+    const src = game.units.find((u) => u.uid === route.via)
+    if (!src || !src.onField) return { ok: false, ko: '그 유닛이 전장에 없어요.', en: 'That Unit is not on the battlefield.' }
+    // 배치(10): 대표 모형이 그 유닛에서 10″ 안에 온전히
+    const d = Math.min(...src.models.map((m) => baseDist(lead, unit.base, m, src.base))) + 2 * Math.max(unit.base.a, unit.base.b)
+    if (d > REINFORCE_RANGE + 1e-6) return { ok: false, ko: `신속 증원: 대표 모형은 ${src.card.name.ko}에서 ${REINFORCE_RANGE}″ 안에 온전히 놓아요.`, en: `Rapid Reinforcements: the leading model must be wholly within ${REINFORCE_RANGE}″ of ${src.card.name.en}.` }
+    if (nearEnemy(game, unit, lead, REINFORCE_CLEAR)) return { ok: false, ko: `신속 증원: 적 모형 ${REINFORCE_CLEAR}″ 안에는 놓을 수 없어요.`, en: `Rapid Reinforcements: not within ${REINFORCE_CLEAR}″ of an enemy model.` }
     return { ok: true }
   }
   if (route.kind === 'gate') {
@@ -406,8 +422,8 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
   if (!r.ok) return r
   // 상대 영향권 안에서는 전개를 끝낼 수 없다 (8.3.3)
   if (models.some((m) => inZone(game, other(unit.side), m, unit.base))) return { ok: false, ko: '상대 영향권 안에서는 전개를 끝낼 수 없어요 (8.3.3).', en: "Cannot end a Deploy inside the opponent's Zone of Influence (8.3.3)." }
-  const clear = route.kind === 'flank' ? (route.clear ?? AMBUSH_CLEAR) : AMBUSH_CLEAR
-  if ((route.kind === 'ambush' || route.kind === 'flank') && models.some((m) => nearEnemy(game, unit, m, clear)))
+  const clear = route.kind === 'flank' ? (route.clear ?? AMBUSH_CLEAR) : route.kind === 'reinforce' ? REINFORCE_CLEAR : AMBUSH_CLEAR
+  if ((route.kind === 'ambush' || route.kind === 'flank' || route.kind === 'reinforce') && models.some((m) => nearEnemy(game, unit, m, clear)))
     return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
   return checkPlacement(game, unit, models)
 }
@@ -422,6 +438,8 @@ export function afterDeploy(game0: Game, uid: string, route: DeployRoute): Game 
     if (c) game = addLog(game, side, `카드: ${c.card.name.ko} 소모 (옆 경계 전개)`, `Card: ${c.card.name.en} exhausted (side-edge deploy)`)
   }
   game = creepRemoval(game, uid)
+  // 신속 증원: 이 유닛의 활성화는 끝난다 (행동 뒤 능력 없음)
+  if (route.kind === 'reinforce') game = updateUnit(game, uid, { flags: [...(getUnit(game, uid).flags ?? []), 'activationOver'] })
   // 자기 진입 경계가 아닌 곳으로 들어왔다 (광자 과충전)
   if (route.kind !== 'edge') game = updateUnit(game, uid, { flags: [...(getUnit(game, uid).flags ?? []), 'offEdge'] })
   if (route.kind !== 'gate') return game

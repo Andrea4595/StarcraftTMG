@@ -98,10 +98,6 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
       stat.keyword = addKeyword(stat.keyword, { name: 'ANTI-EVADE', suffix: '(1)' })
       note('슬러그 탄: 8″ 안이라 회피 억제(1)', 'Slugthrower: ANTI-EVADE (1) within 8″')
     }
-    if (ab('Rapid Reinforcements')) {
-      stat.keyword = addKeyword(stat.keyword, { name: 'ANTI-EVADE', suffix: '(1)' })
-      note('신속 증원: 8″ 안이라 회피 억제(1)', 'Rapid Reinforcements: ANTI-EVADE (1) within 8″')
-    }
     if (ab('Grenades - Frag')) {
       stat.sDie = 'D6'
       note('파편 수류탄: 8″ 안이라 상성 주사위 D6', 'Frag Grenades: S Dice D6 within 8″')
@@ -729,6 +725,8 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
   // 셔틀: 예비 병력에서 쓰는 능력
   const fromReserves = !u.onField && u.models.length > 0 && game.phase === 'movement'
   if ((!u.onField && !fromReserves) || !alive(u)) return []
+  // 신속 증원 등: 활성화가 끝났다
+  if (after && hasFlag(u, 'activationOver')) return []
   const phase = PHASE_OF[game.phase]
   const out: ActiveOption[] = []
   const ready = resourcesReady(game, u.side)

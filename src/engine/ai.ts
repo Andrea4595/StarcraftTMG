@@ -731,6 +731,14 @@ function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
       // 옆 경계: 속도만큼 들어온 줄에서 마커·적 높이 쪽
       const x = route.edge === 'L' ? speedOf(unit, game) - unit.r - 0.2 : game.config.board.w - speedOf(unit, game) + unit.r + 0.2
       for (const yy of [...liveMarkers(game).map((m) => m.y), ...enemies.map((e) => e.models[0].y), h / 2]) for (const dy of [0, 2, -2, 4, -4, 6, -6]) spots.push({ x, y: yy + dy })
+    } else if (route.kind === 'reinforce') {
+      // 신속 증원: 그 유닛 둘레 10″ 안, 마커 쪽 자리
+      const src = game.units.find((u) => u.uid === route.via)!
+      const c = src.models[0]
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2
+        for (const d of [8, 6, 4, 2.5]) spots.push({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d })
+      }
     } else if (route.kind === 'gate') {
       const src = game.units.find((u) => u.uid === route.via)!
       const c = src.models[0]
