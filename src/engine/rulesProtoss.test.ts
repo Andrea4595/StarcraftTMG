@@ -63,6 +63,8 @@ import {
   nextRound,
   passiveEvade,
   placeUnit,
+  afterDeploy,
+  type Model,
   reactionOptions,
   resolveHits,
   rollAttack,
@@ -654,7 +656,13 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     const pt = applyActive(g, opt(g, 'A-Stalker', 'Personal Transport')[0])
     expect(getUnit(pt, 'A-Stalker').onField).toBe(false)
     // 그다음 전개 행동: 같은 활성화에서 전개할 수 있다
-    expect(aiOptions(pt, 'A', 'A-Stalker').some((o) => o.plan.kind === 'deploy')).toBe(true)
+    // 그다음 전개 행동은 꼭 해야 한다: 같은 활성화에서 전개 말고 다른 선택지가 없다
+    const plans = aiOptions(pt, 'A', 'A-Stalker').map((o) => o.plan.kind)
+    expect(plans.length).toBeGreaterThan(0)
+    expect(plans.every((k) => k === 'deploy')).toBe(true)
+    // 전개하면 표시가 사라진다
+    const dep = aiOptions(pt, 'A', 'A-Stalker')[0].plan as { models: Model[] }
+    expect(getUnit(afterDeploy(placeUnit(pt, 'A-Stalker', dep.models), 'A-Stalker', { kind: 'edge' }), 'A-Stalker').flags ?? []).not.toContain('transport')
   })
 
   it('감시 (관측선): 표지 6″ 안 적은 은신을 잃는다', () => {

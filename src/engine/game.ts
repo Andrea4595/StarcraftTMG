@@ -449,7 +449,8 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
 
 /** 전개를 마친 뒤: 아군 베이스 진입 경계를 쓴 인구수를 적어 둔다 */
 export function afterDeploy(game0: Game, uid: string, route: DeployRoute): Game {
-  let game = updateUnit(game0, uid, { flags: [...new Set([...(getUnit(game0, uid).flags ?? []), 'deployed'])] })
+  // 'transport': 개인 수송선으로 예비 병력에 돌아가 이번 활성화에 꼭 전개해야 했다
+  let game = updateUnit(game0, uid, { flags: [...new Set([...(getUnit(game0, uid).flags ?? []).filter((f) => f !== 'transport'), 'deployed'])] })
   if (route.kind === 'flank' && route.card && game.cards) {
     const side = getUnit(game, uid).side
     const c = game.cards[side].find((x) => x.key === route.card)

@@ -8,7 +8,7 @@
  */
 import type { WeaponProfile } from '../types'
 import { aiFreeMove } from './ai'
-import { activeOptions, placeTo, triggerTokens, hasFlag, type ActiveOption } from './abilities'
+import { activeOptions, placeTo, triggerTokens, hasFlag, type ActiveOption, type SummonPick } from './abilities'
 import { chargeProblem } from './attack'
 import {
   addLog,
@@ -58,7 +58,7 @@ export type Cmd =
    * 활성 능력 (10.2). id는 activeOptions의 id. manual이면 고른 사람이 배치(PLACE) 자리를 따로 정한다(다음 'place').
    * at은 자동 상대가 골라 둔 배치 자리, pickAt은 소환·설치 자리 (값을 치르고 바로 놓는다), respawnAt은 재생성으로 되돌릴 모형 자리
    */
-  | { t: 'ability'; side: Side; unit: string; id: string; after?: boolean; manual?: boolean; at?: XY; pickAt?: XY; respawnAt?: XY[]; payWith?: string[] }
+  | { t: 'ability'; side: Side; unit: string; id: string; after?: boolean; manual?: boolean; at?: XY; pickAt?: XY; pickAts?: XY[]; respawnAt?: XY[]; payWith?: string[] }
   | { t: 'place'; side: Side; unit: string; models: Model[]; range: number }
   | { t: 'deploy'; side: Side; unit: string; models: Model[]; route: DeployRoute }
   /** free: 카드 효과의 짧은 이동 (자, 빨리빨리!, 행동 수에 안 셈). 앞선 'ability' 명령이 그 거리(Unit.freeMove)를 남겨 둔다 */
@@ -209,10 +209,18 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
     case 'ability': {
       const o0 = findActive(g, cmd.unit, cmd.id, cmd.after)
       const o = cmd.payWith ? { ...o0, payWith: cmd.payWith } : o0
-      if (cmd.pickAt && o.pick) {
-        // 소환·설치: 값을 치르고 고른 자리에 놓는다
+      const pts = cmd.pickAts ?? (cmd.pickAt ? [cmd.pickAt] : null)
+      if (pts && o.pick) {
+        // 소환·설치: 값을 치르고 고른 자리에 놓는다. 여러 개면 (모형마다 토큰 하나) 차례로
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
-        return o.pick.apply(r.game, cmd.pickAt)
+        let x = r.game
+        let pk: SummonPick | null = o.pick
+        for (const p of pts) {
+          if (!pk) break
+          x = pk.apply(x, p)
+          pk = pk.more?.(x) ?? null
+        }
+        return x
       }
       if (cmd.respawnAt && o.respawn) {
         // 재생성: 값을 치르고 사람이 고른 자리에 되돌린다

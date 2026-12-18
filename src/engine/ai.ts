@@ -857,6 +857,12 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     // 움직이지 못하는 유닛(부패주둥이 등)에는 이동·돌격·충격·속도 효과가 쓸모없다
     const still = immobile(unit)
     const useless = (o: ActiveOption) => still && /\b(Speed|Charge|IMPACT|Move|Run|PLACE)\b/i.test(o.summary.en + ' ' + o.ability.rule.en.split('.')[0])
+    // 개인 수송선: 예비 병력으로 돌아간 뒤 반드시 전개한다. 놓을 자리가 없으면 그대로 활성화를 끝낸다
+    if (!unit.onField && unit.flags?.includes('transport')) {
+      const dep = game.phase === 'movement' ? deployOptions(game, unit) : []
+      out.push(...(dep.length ? dep : [{ plan: { kind: 'hold' as const, unit: unit.uid }, weight: 0.05 }]))
+      continue
+    }
     for (const raw of activeOptions(game, unit.uid)) {
       if (raw.weight <= 0 || useless(raw)) continue
       // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
