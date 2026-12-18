@@ -2,7 +2,8 @@
  * 리플레이 화면 (멀티 플레이 4단계): 지난 판을 처음부터 단계별로 다시 본다.
  * 처음·한 단계 뒤로·재생·한 단계 앞으로·끝, 막대로 아무 자리나, 라운드 단추로 그 라운드 처음으로.
  * 판 아래에는 그 단계의 기록 줄(공격 주사위·움직인 거리 포함)과 그때 나눈 채팅을 보여 준다.
- * 키보드: ← → 한 단계, 스페이스 재생/멈춤, Home·End 처음·끝.
+ * 재생 속도는 0.5×·1×·2×·4× 중에서 고르고, 다음에 열 때도 그대로 쓴다.
+ * 키보드: ← → 한 단계, 스페이스 재생/멈춤, Home·End 처음·끝, + − 속도.
  */
 import { ChevronLeft, ChevronRight, Download, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
@@ -25,6 +26,8 @@ const PHASE: Record<string, [string, string]> = {
 }
 
 const STEP_MS = 1400
+const SPEEDS = [0.5, 1, 2, 4]
+const SPEED_KEY = 'sim.replaySpeed'
 
 export function ReplayView({
   replay,
@@ -51,6 +54,14 @@ export function ReplayView({
   const last = Math.max(0, frames.length - 1)
   const [i, setI] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [speed, setSpeedState] = useState(() => {
+    const v = Number(localStorage.getItem(SPEED_KEY))
+    return SPEEDS.includes(v) ? v : 1
+  })
+  const setSpeed = (v: number) => {
+    setSpeedState(v)
+    localStorage.setItem(SPEED_KEY, String(v))
+  }
   const at = Math.min(i, last)
   const f = frames[at]
 
@@ -61,9 +72,9 @@ export function ReplayView({
       setPlaying(false)
       return
     }
-    const id = window.setTimeout(() => setI(at + 1), STEP_MS)
+    const id = window.setTimeout(() => setI(at + 1), STEP_MS / speed)
     return () => window.clearTimeout(id)
-  }, [playing, at, last])
+  }, [playing, at, last, speed])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -74,13 +85,18 @@ export function ReplayView({
       else if (e.key === 'Home') setI(0)
       else if (e.key === 'End') setI(last)
       else if (e.key === ' ') setPlaying((p) => !p)
-      else return
+      else if (e.key === '+' || e.key === '=' || e.key === '-') {
+        const k = SPEEDS.indexOf(speed) + (e.key === '-' ? -1 : 1)
+        if (k >= 0 && k < SPEEDS.length) setSpeed(SPEEDS[k])
+        e.preventDefault()
+        return
+      } else return
       e.preventDefault()
       if (e.key !== ' ') setPlaying(false)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [last])
+  }, [last, speed])
 
   // 라운드마다 첫 단계
   const roundStarts = useMemo(() => {
@@ -211,6 +227,14 @@ export function ReplayView({
                 <span className="sim-replay-count">
                   {at} / {last}
                 </span>
+              </div>
+              <div className="sim-replay-speed" role="group" aria-label={t('재생 속도', 'Playback speed')}>
+                <span>{t('속도', 'Speed')}</span>
+                {SPEEDS.map((v) => (
+                  <button key={v} type="button" className={`btn ${speed === v ? 'is-on' : ''}`} aria-pressed={speed === v} onClick={() => setSpeed(v)}>
+                    {v}×
+                  </button>
+                ))}
               </div>
               <input type="range" className="sim-replay-range" min={0} max={last} value={at} onChange={(e) => go(Number(e.target.value))} aria-label={t('단계', 'Step')} />
               {roundStarts.length > 1 && (

@@ -4194,6 +4194,22 @@ button.sim-settings-item.sim-settings-link:hover {
   gap: 6px;
 }
 
+.sim-replay-speed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.9em;
+}
+
+.sim-replay-speed .btn {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-replay-speed .btn.is-on,
 .sim-replay-rounds .btn.is-on {
   border-color: var(--sim-A);
   color: var(--text-h);
