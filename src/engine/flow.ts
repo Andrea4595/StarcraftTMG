@@ -351,7 +351,7 @@ export async function activateAbility(h: FlowHooks, g0: Game, o: ActiveOption, a
     if (autoPlace || o.place.toward || o.place.at) {
       // 자동 상대가 고른 자리가 있으면 그리로 (bestPlace), 없으면 가장 가까운 적 쪽
       const models = o.place.at && !o.place.toward ? (placeTo(next, o.place.unit, o.place.at.x, o.place.at.y, o.place.range) ?? aiPlaceTarget(next, o.place.unit, o.place.range)) : aiPlaceTarget(next, o.place.unit, o.place.range, o.place.toward)
-      if (models) next = await afterPlace(h, placeUnit(next, o.place.unit, models), o.place.unit)
+      if (models) next = await afterPlace(h, placeUnit(next, o.place.unit, models, getUnit(next, o.place.unit).flags?.includes('runPlace') ? 'move' : 'place'), o.place.unit)
     } else needsPlace = true
   }
   h.onGame?.(next)

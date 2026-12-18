@@ -48,7 +48,18 @@ export const speedOf = (u: Unit, game?: Game) => {
   return Math.max(0, base + modOf(u, 'spd') + (game ? creepSpeedBonus(game, u) + cardSpeedBonus(game, u) - voidPrisonSlow(game, u) : 0))
 }
 /** 강화·약화 합계. 값 특성(속도)은 강화 +, 약화 -. 목표 수치(명중·방어)는 호출하는 쪽에서 부호를 바꾼다 */
-export const modOf = (u: Unit, stat: 'spd' | 'hit' | 'arm' | 'rng') => (u.mods ?? []).filter((m) => m.stat === stat).reduce((n, m) => n + (m.debuff ? -m.x : m.x), 0)
+export const modOf = (u: Unit, stat: 'spd' | 'hit' | 'arm' | 'rng') => netMod((u.mods ?? []).filter((m) => m.stat === stat))
+/**
+ * 강화·약화는 키워드라 중첩되지 않는다 (2.6.1, FAQ abilities-7): 이름이 달라도 가장 큰 강화 하나와 가장 큰 약화 하나만 센다.
+ * 키워드가 아닌 고정 수정치(가속 점막 등)는 mods가 아니라 따로 더한다.
+ */
+export function netMod(mods: { x: number; debuff: boolean }[]): number {
+  let up = 0
+  let down = 0
+  for (const m of mods) if (m.debuff) down = Math.max(down, m.x)
+  else up = Math.max(up, m.x)
+  return up - down
+}
 /** 수평 대형 거리 (4.4): 기본 3″, 분대(Squadron) 능력이 있으면 4″ */
 /** 속도가 없는 유닛 (부패주둥이 같은 생체 구조물): 전개만 하고 이동·질주·이탈·돌격은 못 한다 */
 export const immobile = (u: Unit) => !u.card.stat.spd

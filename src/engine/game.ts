@@ -226,7 +226,9 @@ export function finishActivation(game: Game, uid: string): Game {
   // 카사르 디 템플라리: 곧바로 한 행동을 마친 유닛은 비살상 피해
   if (g.forcedNext?.uid === uid) {
     const x = g.forcedNext.nonLethal ?? 0
-    g = { ...updateUnit(g, uid, { damage: getUnit(g, uid).damage + x }), forcedNext: undefined }
+    const hit = getUnit(g, uid)
+    // 비살상 피해: 보호막 수치를 넘으면 보호막 가동 상태를 잃는다 (FAQ units-3)
+    g = { ...updateUnit(g, uid, { damage: hit.damage + x, shielded: hit.shielded && hit.damage + x <= (hit.card.stat.shld ?? 0) }), forcedNext: undefined }
   }
   // 집행자의 의지: 공세 단계에 표지가 붙은 적이 활성화를 마치면 표지를 붙인 쪽이 아군 둘을 잇달아 활성화. 적이 활성화를 마치면 표지는 모두 치운다
   if (g.phase === 'assault') {
@@ -441,10 +443,13 @@ export function afterDeploy(game0: Game, uid: string, route: DeployRoute): Game 
   // 신속 증원: 이 유닛의 활성화는 끝난다 (행동 뒤 능력 없음)
   if (route.kind === 'reinforce') game = updateUnit(game, uid, { flags: [...(getUnit(game, uid).flags ?? []), 'activationOver'] })
   // 자기 진입 경계가 아닌 곳으로 들어왔다 (광자 과충전)
-  if (route.kind !== 'edge') game = updateUnit(game, uid, { flags: [...(getUnit(game, uid).flags ?? []), 'offEdge'] })
+  // 오메가 벌레·수정탑 베이스는 아군 진입 경계라 여기에 들지 않는다 (FAQ deployment-3)
+  if (route.kind !== 'edge' && route.kind !== 'gate') game = updateUnit(game, uid, { flags: [...(getUnit(game, uid).flags ?? []), 'offEdge'] })
   if (route.kind !== 'gate') return game
   const src = game.units.find((u) => u.uid === route.via)
   if (!src) return game
+  // 수정탑으로 전개하면 활성화가 바로 끝난다 (FAQ deployment-4)
+  if (gateAbility(src) === 'Warp Conduit') game = updateUnit(game, uid, { flags: [...(getUnit(game, uid).flags ?? []), 'activationOver'] })
   return updateUnit(game, src.uid, { flags: [...(src.flags ?? []), `gate:${currentSupply(getUnit(game, uid))}`] })
 }
 
@@ -503,22 +508,24 @@ export function elevationShort(game: Game, unit: Unit, to: Model): number | null
 }
 
 /** 모형을 옮긴다. 움직이면 정지 상태를 잃는다 (11장 STATIONARY) */
-export function placeUnit(game: Game, uid: string, models: Model[]): Game {
+/** how 'place': 배치(PLACE) 효과. 이동이 아니라 역장을 부수지 않고(FAQ abilities-12), 지형을 밟지 않으며, 점막 종양도 치우지 않는다 (FAQ keywords-2) */
+export function placeUnit(game: Game, uid: string, models: Model[], how: 'move' | 'place' = 'move'): Game {
   const u = getUnit(game, uid)
   const moved = !u.onField || models.some((m) => {
     const o = u.models.find((x) => x.id === m.id)
     return !o || Math.hypot(o.x - m.x, o.y - m.y) > 1e-6
   })
-  const g00 = u.onField && moved ? crushForceFields(game, u, u.models[0], models[0]) : game
+  const isPlace = how === 'place'
+  const g00 = u.onField && moved && !isPlace ? crushForceFields(game, u, u.models[0], models[0]) : game
   // 풀숲은 지나가거나 위에 끝나면 없어진다
   // 거대(LARGE): 지나가거나 위에 끝난 크기 0·1 지형도 없어진다
-  const gone = moved ? trampledGrass(g00, u, u.onField ? u.models[0] : null, models) : []
+  const gone = moved && !isPlace ? trampledGrass(g00, u, u.onField ? u.models[0] : null, models) : []
   const crushed = (g00.config.terrain ?? []).filter((t) => gone.includes(t.id) && t.kind !== 'grass').length
   const g0r = removeTerrain(g00, gone)
   const g0 = crushed ? addLog(g0r, u.side, `${u.card.name.ko} 거대: 크기 0·1 지형 ${crushed}개를 밀어 버렸다`, `${u.card.name.en} Large: crushed ${crushed} Size 0-1 terrain piece(s)`) : g0r
   const g = updateUnit(g0, uid, { models, onField: true, statuses: moved ? withStatus(u, 'STATIONARY', false) : u.statuses })
   // 잠복한 유닛은 움직이면 잠복이 풀린다 (굴착 발톱: 교전 중이 아닐 때 이동·질주로는 안 풀림)
-  const g2 = moved && u.onField ? creepRemoval(g, uid) : g
+  const g2 = moved && u.onField && !isPlace ? creepRemoval(g, uid) : g
   // 위치 변환: 겹친 토큰은 대표 모형 옆으로 옮긴다
   const g3 = moved ? displaceTokens(g2, uid) : g2
   return moved && u.onField ? burrowAfterMove(g3, uid, isEngaged(game, u)) : g3

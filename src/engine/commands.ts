@@ -240,7 +240,7 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
     }
     case 'place': {
       const n = nm(cmd.unit)
-      const placed = addLog(placeUnit(g, cmd.unit, cmd.models), cmd.side, `${n.ko} 배치(${cmd.range})`, `${n.en} PLACE (${cmd.range})`)
+      const placed = addLog(placeUnit(g, cmd.unit, cmd.models, getUnit(g, cmd.unit).flags?.includes('runPlace') ? 'move' : 'place'), cmd.side, `${n.ko} 배치(${cmd.range})`, `${n.en} PLACE (${cmd.range})`)
       return afterPlace(h, placed, cmd.unit)
     }
     case 'deploy': {
@@ -269,6 +269,10 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
         const x = updateUnit(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, { freeMove: undefined })
         return stayed ? x : addLog(x, cmd.side, `${n.ko} ${d}″ 이동 (행동 수에 안 셈)`, `${n.en} moves ${d}″ (free)`)
       }
+      // 0″ 이동·질주는 위치 사수로 본다 (FAQ movement-6)
+      const was = getUnit(g, cmd.unit)
+      if (cmd.how !== 'disengage' && was.onField && cmd.models.every((m) => was.models.some((o) => o.id === m.id && Math.hypot(o.x - m.x, o.y - m.y) < 1e-6)))
+        return addLog(g, cmd.side, `${n.ko} 위치 사수 (움직이지 않음)`, `${n.en} holds (did not move)`)
       let x = placeAndTokens(g, cmd.side, cmd.unit, cmd.models)
       if (cmd.how === 'disengage') {
         const penalty = disengagePenaltyApplies(g, getUnit(g, cmd.unit))
