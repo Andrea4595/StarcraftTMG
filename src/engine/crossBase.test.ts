@@ -27,13 +27,17 @@ function game(): Game {
 describe('십자(+) 베이스 (밤까마귀)', () => {
   const cross = baseOf(raven)
   const m = { x: 0, y: 0, rot: 0 }
-  it('100mm 십자, 막대 너비 25mm', () => {
+  it('100mm 십자, 막대 너비 가운데 10mm → 끝 3mm', () => {
     expect(cross.a).toBeCloseTo(100 / 25.4 / 2)
-    expect(cross.arm).toBeCloseTo(25 / 25.4 / 2)
+    expect(cross.arm).toBeCloseTo(10 / 25.4 / 2)
+    expect(cross.tip).toBeCloseTo(3 / 25.4 / 2)
+    // 끝에서는 막대 바로 옆(1.5mm 밖)이 베이스 밖, 가운데 근처에서는 같은 자리가 안
+    expect(sdPoint(cross.a - 0.01, 1.5 / 25.4 + 0.01, m, cross)).toBeGreaterThan(0)
+    expect(sdPoint(0.3, 1.5 / 25.4 + 0.01, m, cross)).toBeLessThan(0)
   })
   it('귀퉁이 빈 곳은 베이스 밖, 막대 위는 안', () => {
     expect(sdPoint(1.2, 1.2, m, cross)).toBeGreaterThan(0)
-    expect(sdPoint(1.5, 0.2, m, cross)).toBeLessThan(0)
+    expect(sdPoint(1.5, 0.05, m, cross)).toBeLessThan(0)
     expect(sdPoint(3, 0, m, cross)).toBeCloseTo(3 - cross.a)
   })
   it('45° 돌리면 판 위로 뻗는 길이가 줄어든다', () => {
