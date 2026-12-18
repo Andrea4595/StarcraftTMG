@@ -4239,3 +4239,37 @@ button.sim-settings-item.sim-settings-link:hover {
     --sim-tag: #94a3b8;
   }
 }
+
+/* 전개 현황 (사용자 2026-12-18): ■ 전장 · 깜빡이는 ■ 지금 전개할 유닛 · □ 예비 병력, 보급품 한도를 넘는 칸은 회색. 5칸마다 틈 */
+.sim-supply-bar {
+  --sim-sq: var(--sim-A);
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 2px 0 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+.sim-supply-bar-B { --sim-sq: var(--sim-B); }
+.sim-supply-bar-label { font-weight: 700; color: var(--text-h); }
+.sim-supply-bar-marks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sim-supply-bar-group { display: inline-flex; gap: 3px; }
+.sim-supply-sq {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1.5px solid var(--sim-sq);
+}
+.sim-supply-sq.is-field { background: var(--sim-sq); }
+.sim-supply-sq.is-next { background: var(--sim-sq); animation: sim-supply-next 1s ease-in-out infinite alternate; }
+.sim-supply-sq.is-over { border-color: #6b7280; background: none; opacity: 0.55; }
+.sim-supply-bar-num { font-variant-numeric: tabular-nums; }
+.sim-supply-bar-num b { color: var(--text-h); font-size: 15px; }
+@keyframes sim-supply-next { from { opacity: 1; } to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .sim-supply-sq.is-next { animation: none; background: repeating-linear-gradient(45deg, var(--sim-sq) 0 2px, transparent 2px 4px); }
+}
+.sim-supply-bar-add { color: var(--sim-sq); font-weight: 700; }
