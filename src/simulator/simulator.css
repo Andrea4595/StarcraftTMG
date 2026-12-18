@@ -4763,3 +4763,30 @@ button.sim-settings-item.sim-settings-link:hover {
   color: #d33;
   font-size: 12px;
 }
+
+/* 상대가 공격을 시작할 때: 주사위 전에 공격자·방어자만 밝힌다 */
+.sim-spot-dim {
+  fill: rgba(0, 0, 0, 0.62);
+  animation: sim-spot-in 0.3s ease-out;
+}
+.sim-spot-tag rect {
+  fill: #111827;
+  stroke-width: 0.12;
+}
+.sim-spot-tag text {
+  fill: #fff;
+  font-weight: 700;
+}
+.sim-spot-tag-A rect { stroke: var(--sim-A); }
+.sim-spot-tag-B rect { stroke: var(--sim-B); }
+.sim-spot-tag-def rect { stroke: #f87171; }
+.sim-spot-tag {
+  animation: sim-spot-in 0.3s ease-out;
+}
+@keyframes sim-spot-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-spot-dim, .sim-spot-tag { animation: none; }
+}

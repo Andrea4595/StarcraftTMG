@@ -372,6 +372,7 @@ export function Board({
   idle,
   templates,
   attackLine,
+  spotlight,
   onTapBoard,
   onHoverBoard,
   hover,
@@ -418,6 +419,8 @@ export function Board({
   templates?: TemplateShape[]
   /** 지금 처리 중인 공격: 누가 누구를 (공격 유닛·대상 유닛 둘레와 화살표) */
   attackLine?: { from: string; to: string } | null
+  /** 상대(AI·친구)가 공격을 시작할 때 주사위 전에 잠깐: 공격자·방어자만 밝히고 나머지는 어둡게 (둘레·화살표는 attackLine) */
+  spotlight?: { attacker: string; target: string } | null
   game: Game
   selected: string | null
   highlight: BoardHighlight
@@ -1142,6 +1145,23 @@ export function Board({
                 )),
             )
         : null}
+      {/* 상대 공격 직전: 공격자·방어자 둘레만 남기고 판을 어둡게 (화살표·둘레·이름표는 이 위에) */}
+      {spotlight &&
+        (() => {
+          const us = [spotlight.attacker, spotlight.target].map((id) => game.units.find((u) => u.uid === id)).filter((u): u is Unit => !!u && u.models.length > 0)
+          if (us.length < 2) return null
+          return (
+            <g pointerEvents="none">
+              <defs>
+                <mask id="sim-spot-mask">
+                  <rect x={-w} y={-h} width={w * 3} height={h * 3} fill="white" />
+                  {us.flatMap((u) => u.models.map((m) => <circle key={`${u.uid}-${m.id}`} cx={m.x} cy={m.y} r={u.r + 1.1} fill="black" />))}
+                </mask>
+              </defs>
+              <rect className="sim-spot-dim" x={-w} y={-h} width={w * 3} height={h * 3} mask="url(#sim-spot-mask)" />
+            </g>
+          )
+        })()}
       {attackLine &&
         (() => {
           const a = game.units.find((u) => u.uid === attackLine.from)
@@ -1265,6 +1285,39 @@ export function Board({
           </g>
         )
       })()}
+      {spotlight &&
+        (() => {
+          const a = game.units.find((u) => u.uid === spotlight.attacker)
+          const b = game.units.find((u) => u.uid === spotlight.target)
+          if (!a || !b || !a.models.length || !b.models.length) return null
+          // 화면 쪽 좌표 (뒤집힌 판이면 돌린 자리): 글씨가 늘 바로 선다
+          const sp = (m: Pt) => (flip ? { x: w - m.x, y: h - m.y } : { x: m.x, y: m.y })
+          const fs = pxToIn(13)
+          const tag = (u: Unit, text: string, cls: string) => {
+            const pts = u.models.map(sp)
+            // 이름표(보통 위)를 가리지 않게 아래에 단다
+            const low = pts.reduce((p, q) => (q.y > p.y ? q : p))
+            const cx = pts.reduce((n, q) => n + q.x, 0) / pts.length
+            const wd = labelWidth(text) * (fs / 0.8) + fs
+            const ht = fs * 1.5
+            const x = Math.min(Math.max(cx, view.x + wd / 2 + fs * 0.3), view.x + view.w - wd / 2 - fs * 0.3)
+            const y = Math.min(low.y + u.r + fs * 0.5, view.y + view.h - ht - fs * 0.3)
+            return (
+              <g className={`sim-spot-tag ${cls}`}>
+                <rect x={x - wd / 2} y={y} width={wd} height={ht} rx={ht / 2} />
+                <text x={x} y={y + ht / 2 + fs * 0.36} fontSize={fs} textAnchor="middle">
+                  {text}
+                </text>
+              </g>
+            )
+          }
+          return (
+            <g className="sim-spotlight" pointerEvents="none">
+              {tag(a, t('공격자', 'Attacker'), `sim-spot-tag-${a.side}`)}
+              {tag(b, t('방어자', 'Defender'), 'sim-spot-tag-def')}
+            </g>
+          )
+        })()}
     </svg>
     {tipAt && unitTips?.[tipAt.uid] &&
       createPortal(

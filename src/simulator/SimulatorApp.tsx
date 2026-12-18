@@ -274,6 +274,8 @@ export function SimulatorApp() {
   const lessonWait = lessonOver || (!!lesson && (lessonIntro || !!phaseNote || !!lessonAuto || cardOpen))
   /** 튜토리얼: 주사위 창에서 보고 있는 단계 */
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
+  /** 상대 공격 직전: 공격자·방어자 비추기 */
+  const [spotlight, setSpotlight] = useState<{ attacker: string; target: string } | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
   const lessonFought = useRef(false)
   useEffect(() => {
@@ -559,8 +561,20 @@ export function SimulatorApp() {
     busy: setGating,
     beat: () => new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 450 : aiSpeed === 'slow' ? 1600 : 1000)).then(boardSettled).then(untilResumed),
     // 다시 들어와 지난 기록을 따라가는 동안은 주사위 창 없이 바로
-    showAttack: (_g, roll, step) =>
-      lockRef.current?.catchingUp ? autoAttackSteps(roll, step) : new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
+    showAttack: async (g0, roll, step) => {
+      if (lockRef.current?.catchingUp) return autoAttackSteps(roll, step)
+      // 상대(AI·친구)가 공격을 시작하면 주사위 전에 공격자·방어자를 판에서 잠깐 비춘다 (충격은 돌격 이동 때 이미 비춤)
+      const side = g0.units.find((u) => u.uid === roll.attacker)?.side
+      if (side && !isLocal(side) && roll.kind !== 'impact') {
+        setSpotlight({ attacker: roll.attacker, target: roll.target })
+        aimAt(unitPts(g0, [roll.attacker, roll.target]), null)
+        await new Promise<void>((r) => setTimeout(r, aiSpeed === 'fast' ? 700 : aiSpeed === 'slow' ? 1900 : 1300)).then(boardSettled).then(untilResumed)
+      }
+      return new Promise<AttackRoll>((done) => {
+        setSpotlight(null)
+        setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })
+      })
+    },
     // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
     afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled).then(untilResumed)),
     showCharge: (_g, roll, again) =>
@@ -607,6 +621,7 @@ export function SimulatorApp() {
       return await f(hooks())
     } finally {
       runningRef.current = false
+      setSpotlight(null)
       setPending(null)
       setRunning(false)
     }
@@ -3784,7 +3799,8 @@ export function SimulatorApp() {
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : (aimPreview?.template?.shapes ?? pickTemplate)}
-            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
+            spotlight={spotlight}
+            attackLine={spotlight ? { from: spotlight.attacker, to: spotlight.target } : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
