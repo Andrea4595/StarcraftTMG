@@ -126,6 +126,17 @@ describe('템플릿·소환·토큰·배치 (8.7.6, 11장)', () => {
     expect(r.hitDice.length).toBe(r.template!.covered + 4)
     expect(r.surge?.value).toBe(r.template!.covered)
   })
+  it('폭발 템플릿: 사람이 고른 대상 모형(aim)이 목표점이 된다', () => {
+    let g = game()
+    g = placeUnit(g, 'B-Zergling', formation(getUnit(g, 'B-Zergling'), 12, 12, g.config.board))
+    g = applyActive(g, activeOptions(g, 'A-Siege Tank').find((o) => o.ability.id === 'Mode Transformation')!)
+    const w = weaponsFor(getUnit(g, 'A-Siege Tank'), 'Assault')[0]
+    const lings = getUnit(g, 'B-Zergling').models
+    const edge = lings.reduce((a, b) => (b.x > a.x ? b : a))
+    const r = rollAttack({ ...g, phase: 'assault' }, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => 0.99, { aim: edge.id })
+    expect(r.template?.shapes[0]).toMatchObject({ x: edge.x, y: edge.y })
+    expect(r.hitDice.length).toBe(r.template!.covered + 4)
+  })
   it('자동 포탑 설치: 구조물은 활성화할 수 없고 라운드 끝에 사라진다', () => {
     const g = game()
     const raven = { side: 'A' as const }

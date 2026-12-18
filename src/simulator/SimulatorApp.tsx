@@ -38,6 +38,8 @@ import {
   newGame,
   other,
   rangedTargetProblem,
+  rollAttack,
+  usesTemplate,
   maxRange,
   resolveMarkers,
   specialWinLead,
@@ -248,6 +250,8 @@ export function SimulatorApp() {
   const [afterAct, setAfterAct] = useState<string | null>(null)
   /** 판 위 마우스 자리 (이동·전개 고스트) */
   const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null)
+  /** 템플릿 무기 목표점으로 가리킨 대상 모형 (마우스는 올려 둔 모형, 터치는 첫 탭) */
+  const [aimRaw, setAim] = useState<{ uid: string; mid: number; key: string } | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
@@ -459,8 +463,8 @@ export function SimulatorApp() {
   })
 
   /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
-  async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
-    const next = await exec(g0, { t: 'attack', side: getUnit(g0, attacker).side, unit: attacker, target, weapon: weapon.id, kind })
+  async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aimAt?: number) {
+    const next = await exec(g0, { t: 'attack', side: getUnit(g0, attacker).side, unit: attacker, target, weapon: weapon.id, kind, ...(aimAt !== undefined ? { aim: aimAt } : {}) })
     const used = [...(sidearm?.uid === attacker ? sidearm.used : []), weapon.id]
     const me = getUnit(next, attacker)
     if (me.onField && alive(me) && remainingWeapons(next, me, used).length) {
@@ -1055,7 +1059,7 @@ export function SimulatorApp() {
     else if (afterAct === o.unit && !r.needsPlace && !activeOptions(r.game, o.unit, true).length) finish(r.game, o.unit, true)
   }
 
-  const onTapUnit = (uid: string, mid?: number, x?: number, y?: number) => {
+  const onTapUnit = (uid: string, mid?: number, x?: number, y?: number, touch?: boolean) => {
     if (pending || gating || prompt || running) return
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
     if (sidearm && !mode && uid !== sidearm.uid) return
@@ -1086,15 +1090,22 @@ export function SimulatorApp() {
       return
     }
     if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
+      // 템플릿 무기: 누른 모형이 목표점. 터치는 첫 탭에 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 확정
+      const aimAt = templateKind && mid !== undefined && targetable.includes(uid) ? mid : undefined
+      if (aimAt !== undefined && touch && !(aim?.uid === uid && aim.mid === aimAt)) {
+        setAim({ uid, mid: aimAt, key: aimKey })
+        return
+      }
+      setAim(null)
       if (mode.kind === 'shoot') {
         if (rangedTargetProblem(g, sel, u, mode.weapon)) return
-        void startAttack(g, sel.uid, uid, mode.weapon, 'ranged')
+        void startAttack(g, sel.uid, uid, mode.weapon, 'ranged', aimAt)
       } else if (mode.kind === 'charge') {
         if (chargeProblem(g, sel, u)) return
         void startCharge(g, sel.uid, uid)
       } else {
         if (!engagedWith(g, sel).some((e) => e.uid === uid)) return
-        void startAttack(g, sel.uid, uid, mode.weapon, 'melee')
+        void startAttack(g, sel.uid, uid, mode.weapon, 'melee', aimAt)
       }
       setMode(null)
       return
@@ -1596,6 +1607,54 @@ export function SimulatorApp() {
           )
           .map((u) => u.uid)
       : []
+  /** 지금 고른 무기가 템플릿 무기면 그 종류 (8.7.6) */
+  const templateKind = sel && !pending && (mode?.kind === 'shoot' || mode?.kind === 'melee') ? usesTemplate(sel, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee') : null
+  /** 가리킨 모형을 목표점으로 놓았을 때의 템플릿 (실제 공격과 같은 계산, 주사위는 버린다) */
+  /** 가리킨 모형은 같은 유닛·같은 무기를 고른 동안만 유효 */
+  const aimKey = sel && (mode?.kind === 'shoot' || mode?.kind === 'melee') ? `${sel.uid}|${mode.kind}|${mode.weapon.id}` : ''
+  const aim = templateKind && aimRaw?.key === aimKey && targetable.includes(aimRaw.uid) ? aimRaw : null
+  const aimPreview = (() => {
+    if (!aim || !sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee')) return null
+    const r = rollAttack(g, sel.uid, aim.uid, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee', () => 0, { aim: aim.mid })
+    return { target: aim.uid, template: r.template ?? null }
+  })()
+  /** 템플릿 무기 대상 고르기 안내: 가리킨 모형이 있으면 덮이는 수까지 */
+  const templateHint = (): { ko: string; en: string } => {
+    // 손가락이 주 입력이면 터치 안내, 아니면 마우스 안내
+    const how = window.matchMedia?.('(pointer: coarse)').matches
+      ? { ko: '목표점으로 삼을 적 모형을 한 번 눌러 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 공격해요.', en: 'Tap an enemy model to preview the template, tap the same model again to attack.' }
+      : { ko: '적 모형 위에 마우스를 올리면 템플릿 자리를 미리 보여 줘요. 누르면 그 모형을 목표점으로 공격해요.', en: 'Hover an enemy model to preview the template, click to attack with it as the aim point.' }
+    if (!aimPreview) return how
+    const tp = aimPreview.template
+    if (!tp)
+      return {
+        ko: `이 모형 쪽으로는 템플릿이 타수보다 많이 덮지 못해 보통 사격으로 굴려요. ${how.ko}`,
+        en: `Toward this model the template covers no more than normal attacks, so it rolls normally. ${how.en}`,
+      }
+    const spill = tp.spill.reduce((n, x) => n + x.n, 0)
+    return {
+      ko: `대상 모형 ${tp.covered}기를 덮어요${spill ? ` · 다른 유닛 ${spill}기는 전이(점선 고리)` : ''}. ${how.ko}`,
+      en: `Covers ${tp.covered} target models${spill ? ` · ${spill} other models take Spillover (dashed rings)` : ''}. ${how.en}`,
+    }
+  }
+  /** 마우스가 가리키는 대상 모형 (베이스 위) */
+  const aimFromPoint = (p: { x: number; y: number } | null) => {
+    let next: { uid: string; mid: number; key: string } | null = null
+    if (p && templateKind) {
+      let best = Infinity
+      for (const uid of targetable) {
+        const u = getUnit(g, uid)
+        for (const m of u.models) {
+          const d = Math.hypot(m.x - p.x, m.y - p.y) - u.r
+          if (d <= 0.15 && d < best) {
+            best = d
+            next = { uid, mid: m.id, key: aimKey }
+          }
+        }
+      }
+    }
+    setAim((a) => (a?.uid === next?.uid && a?.mid === next?.mid && a?.key === next?.key ? a : next))
+  }
 
   const highlight: BoardHighlight = relicDrop
     ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
@@ -1871,10 +1930,12 @@ export function SimulatorApp() {
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
       case 'shoot':
+        if (templateKind) return { ...templateHint(), ref: '8.7.6' }
         return { ko: '빨간 고리 안(사거리)에 있는 적 유닛을 누르세요. 점선 테두리 모형은 보이는 모형, 흐린 모형은 지형에 가려 안 보이는 모형이에요.', en: 'Tap an enemy unit within the red rings. Dashed outlines mark models you can see; faded models are hidden by terrain.', ref: '8.7.3' }
       case 'charge':
         return { ko: `돌격할 적 유닛을 누르세요. 속도 ${speedOf(sel, g)} + D6 안에 교전 범위(1″)까지 닿으면 성공해요. 시야는 필요 없어요.`, en: `Tap the unit to charge. Speed ${speedOf(sel, g)} + D6 must reach Engagement Range (1″). No line of sight needed.`, ref: '8.7.7' }
       case 'melee':
+        if (templateKind) return { ...templateHint(), ref: '8.7.6' }
         return { ko: '교전 중인 적 유닛을 누르세요. 전투열과 지원열 모형이 공격해요.', en: 'Tap the Engaged enemy. Fighting and Supporting Rank models attack.', ref: '8.8.1' }
       case 'pilein':
         if (needLead)
@@ -2739,11 +2800,11 @@ export function SimulatorApp() {
             targetable={pending ? [] : targetable}
             showControl
             onTapBoard={onTapBoard}
-            onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : undefined}
+            onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={hoverGhost}
             lead={shownLead && sel ? { uid: sel.uid, id: shownLead.id } : null}
-            templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : undefined}
-            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
+            templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
+            attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}

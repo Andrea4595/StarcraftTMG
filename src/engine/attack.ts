@@ -253,6 +253,13 @@ export function rerollWith(game: Game, roll: AttackRoll, mods: AttackMods, targe
   return rollAttack(game, roll.attacker, target, roll.baseWeapon ?? roll.weapon!, roll.kind as 'ranged' | 'melee', replay.rng, mods, replay.stream)
 }
 
+/** 이 무기로 이 공격을 하면 템플릿을 쓰는지 (8.7.6): 폭발 템플릿(타수 BT) 또는 화염 템플릿 능력 */
+export function usesTemplate(attacker: Unit, baseWeapon: WeaponProfile, kind: 'ranged' | 'melee'): 'BT' | 'FT' | null {
+  if (typeof baseWeapon.stat.roa === 'string' && /^BT/.test(baseWeapon.stat.roa)) return 'BT'
+  if ((kind === 'ranged' && hasAbility(attacker, 'Fire it Up') && baseWeapon.id === 'Perdition Flamethrower') || (kind === 'melee' && hasAbility(attacker, 'Need A Light?') && baseWeapon.id === 'Flame Strike')) return 'FT'
+  return null
+}
+
 export function rollAttack(
   game: Game,
   attackerId: string,
@@ -295,15 +302,12 @@ export function rollAttack(
   let templateDice = 0
   const bt = typeof baseWeapon.stat.roa === 'string' ? /^BT(?:\+(\d+))?/.exec(baseWeapon.stat.roa) : null
   if (bt && models > 0) {
-    const pl = placeBlast(game, target, groundOnly)
+    const pl = placeBlast(game, target, groundOnly, mods.aim)
     const main = pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
     templateDice = main + Number(bt[1] ?? 0)
     models = 0
     template = { kind: 'BT', covered: main, shapes: [pl.shape], spill: pl.cover.filter((c) => c.unit.uid !== target.uid).map((c) => ({ uid: c.unit.uid, n: c.n })) }
-  } else if (
-    models > 0 &&
-    ((kind === 'ranged' && hasAbility(attacker, 'Fire it Up') && baseWeapon.id === 'Perdition Flamethrower') || (kind === 'melee' && hasAbility(attacker, 'Need A Light?') && baseWeapon.id === 'Flame Strike'))
-  ) {
+  } else if (models > 0 && usesTemplate(attacker, baseWeapon, kind) === 'FT') {
     // 현재 인구수가 2면 2기까지. 덮는 수가 타수보다 많을 때만 템플릿을 쓴다
     const k = currentSupplyOf(attacker) >= 2 ? 2 : 1
     const shapes: TemplateShape[] = []
@@ -311,7 +315,7 @@ export function rollAttack(
     let covered = 0
     for (const m of attacker.models.slice(0, models)) {
       if (shapes.length >= k) break
-      const pl = placeFlamer(game, attacker, m, target, groundOnly)
+      const pl = placeFlamer(game, attacker, m, target, groundOnly, mods.aim)
       const main = pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
       if (main <= perModel) continue
       shapes.push(pl.shape)

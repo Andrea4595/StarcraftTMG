@@ -168,14 +168,19 @@ async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ g
 }
 
 /** 공격 선언 → 대상 지정 반응 → 굴림 */
-export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee'): Promise<{ game: Game; roll: AttackRoll }> {
+export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number): Promise<{ game: Game; roll: AttackRoll }> {
   const g0 = beginActivation(g00, attacker)
   const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-  let mods: AttackMods = {}
+  let mods: AttackMods = aim !== undefined ? { aim } : {}
   let tgt = target
   for (const o of r.used) {
     mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
     if (o.effect.redirect) tgt = o.effect.redirect
+  }
+  // 대상이 바뀌면 고른 목표점은 다른 유닛의 모형이라 버린다
+  if (tgt !== target && mods.aim !== undefined) {
+    mods = { ...mods }
+    delete mods.aim
   }
   h.onGame?.(r.game)
   return { game: r.game, roll: rollAttack(r.game, attacker, tgt, weapon, kind, engineRng, mods) }
@@ -232,8 +237,8 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
 }
 
 /** 공격 하나: 선언 → 굴림 → 적용 */
-export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee'): Promise<Game> {
-  const d = await declareAttack(h, g, attacker, target, weapon, kind)
+export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number): Promise<Game> {
+  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim)
   const s = await runSteps(h, d.game, d.roll)
   return resolveAttack(h, s.game, s.roll)
 }

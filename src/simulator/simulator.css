@@ -1913,6 +1913,17 @@
   stroke-width: 0.14;
   pointer-events: none;
 }
+/* 템플릿 무기 목표점 미리 보기: 대상 고리는 흐리게, 덮이는 모형 고리는 굵게 */
+.sim-board.is-aiming .sim-target-ring {
+  opacity: 0.3;
+}
+.sim-board.is-aiming .sim-template-hit:not(.spill) {
+  stroke-width: 0.22;
+}
+.sim-board.is-aiming .sim-template {
+  fill: #f9731647;
+  stroke-width: 0.12;
+}
 .sim-template-hit.spill {
   stroke: #8b95a7;
   stroke-width: 0.12;
