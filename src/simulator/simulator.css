@@ -4248,6 +4248,8 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-near .sim-range-fill {
   fill: var(--sim-ok);
   opacity: 0.1;
+}
+
 /* 전개 현황 (사용자 2026-12-18): ■ 전장 · 깜빡이는 ■ 지금 전개할 유닛 · □ 예비 병력, 보급품 한도를 넘는 칸은 회색. 5칸마다 틈 */
 .sim-supply-bar {
   --sim-sq: var(--sim-A);
