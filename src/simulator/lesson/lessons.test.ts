@@ -45,3 +45,14 @@ describe('3장 점령과 승점', () => {
     expect(controlStart(g2)!.after).toBe('A')
   })
 })
+
+describe('4장 능력과 반응', () => {
+  test('이동 단계 해병에게 전투 자극제(비용 1)를 쓸 수 있다', async () => {
+    const { ABILITY_LESSON } = await import('./abilityLesson')
+    const { activeOptions } = await import('../../engine')
+    const g = ABILITY_LESSON.build!(newGame(ABILITY_LESSON.config, ABILITY_LESSON.units, ABILITY_LESSON.cards?.()))
+    const marine = g.units.find((u) => u.card.id === 'Marine')!
+    const opts = activeOptions(g, marine.uid, false).map((o) => o.ability.id)
+    expect(opts).toContain('Stimpack')
+  })
+})

@@ -7,9 +7,9 @@
 import { MISSION_CARDS } from '../../data/scenario'
 import { alive, eligibleUnits, type AttackRoll, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type Side, type Unit, type UnitSetup } from '../../engine'
 import { RACE_DATA } from '../races'
-import type { UnitCard } from '../../types'
+import type { TacticalCard, UnitCard } from '../../types'
 
-export type LessonId = 'basics' | 'dice' | 'control'
+export type LessonId = 'basics' | 'dice' | 'control' | 'abilities'
 export type DiceStep = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
 
 export interface Lesson {
@@ -32,6 +32,10 @@ export interface Lesson {
   coach: (g: Game, ui: LessonUi) => CoachLine
   /** 지금 막는 행동이면 그 까닭 */
   block: (g: Game, me: Side, sel: Unit | null, act: LessonAction) => { ko: string; en: string } | null
+  /** 전술 카드 (자원) */
+  cards?: () => Partial<Record<Side, TacticalCard[]>>
+  /** 이 장에서 보여 줄 발동형 능력 '유닛 카드 id:능력 id' (없으면 능력을 숨긴다) */
+  abilities?: string[]
   /** 장 끝 화면에 정리해 보여 줄 것 */
   recap: { ko: string; en: string; ref: string }[]
   /** 장이 끝났나 (없으면 rounds 라운드가 끝날 때) */
@@ -80,6 +84,8 @@ export interface LessonUi {
   /** 주사위 창에서 보고 있는 단계와 그 굴림 */
   diceStep?: DiceStep | null
   roll?: AttackRoll | null
+  /** 반응형 능력을 묻는 중: 계기와 쓸 수 있는 능력 */
+  prompt?: { kind: string; abilities: string[] } | null
 }
 
 export interface CoachLine {

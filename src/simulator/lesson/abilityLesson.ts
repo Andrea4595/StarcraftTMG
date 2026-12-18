@@ -1,0 +1,132 @@
+/**
+ * 4장 능력과 반응: 2라운드 이동 단계, 이미 놓인 판에서 시작한다. 테란은 병영 두 장(자원 1씩)을 가지고 있다.
+ * 1. 해병이 발동형 능력 '전투 자극제'(비용 1)를 쓰고 움직인다: 자원은 전술 카드를 소모해서 낸다 (2.7.1, 10.5.1).
+ * 2. 공세 단계에 저글링이 돌격을 선언하면, 불곰의 반응형 능력 '충격탄'을 쓸지 묻는다 (2.7.3).
+ * 3. 지속형 능력(저글링 분대, 파괴적인 돌진)은 따로 쓰지 않아도 늘 켜져 있다 (2.7.2).
+ */
+import { eligibleUnits, type Game, type Side, type Unit } from '../../engine'
+import { RACE_DATA } from '../races'
+import { canShoot, card, frontlines, terranVsZerg, type CoachLine, type Lesson, type LessonUi } from './lessons'
+
+const ME: Side = 'A'
+
+const stages = [
+  { ko: '발동형', en: 'Active' },
+  { ko: '반응형', en: 'Reaction' },
+  { ko: '사격', en: 'Shoot' },
+  { ko: '전투', en: 'Combat' },
+]
+
+const stimUsed = (g: Game) => g.log.some((l) => l.side === ME && l.use === 'ability' && l.en.includes('Stimpack'))
+const isMarine = (u: Unit) => u.card.id === 'Marine'
+
+/** 해병은 왼쪽 아래, 불곰은 해병 옆, 저글링은 위쪽 가운데 (이동 뒤 돌격 거리) */
+function build(g0: Game): Game {
+  const units = g0.units.map((u) => ({ ...u, models: u.models.map((m) => ({ ...m })), onField: true }))
+  const put = (u: Unit, spots: [number, number][]) => u.models.forEach((m, i) => Object.assign(m, { x: spots[i][0], y: spots[i][1] }))
+  const [marine, marauder, lings] = units
+  put(marine, [[6, 10.2], [7.2, 10.2], [8.4, 10.2], [6.6, 9], [7.8, 9], [9, 9]])
+  put(marauder, [[12, 10], [13.8, 10]])
+  put(lings, [[10, 1.6], [11.2, 1.6], [12.4, 1.6], [13.6, 1.6], [10.6, 2.8], [11.8, 2.8], [13, 2.8], [14.2, 2.8]])
+  return { ...g0, units, phase: 'movement', round: 2, turn: ME, firstPlayer: ME, passed: [], roundAsked: 2 }
+}
+
+function coach(g: Game, ui: LessonUi): CoachLine {
+  if (ui.prompt)
+    return ui.prompt.abilities.includes('Concussive Shells')
+      ? {
+          stage: 1,
+          ko: '반응형 능력은 상대 차례라도 정해진 순간에 끼어들어 써요. 저글링이 돌격을 선언한 지금, 불곰의 충격탄을 쓰면 저글링 속도가 2 줄어 돌격이 짧아져요. 비용 1은 남은 병영으로 내요.',
+          en: "Reactions interrupt the opponent at a set moment. The Zerglings just declared a Charge: Concussive Shells gives them -2 Speed, shortening the charge. Pay 1 with the other Barracks.",
+          ref: '2.7.3',
+        }
+      : { stage: 1, ko: '반응형 능력을 쓸 수 있는 순간이에요. 쓸지 말지 고르세요.', en: 'A Reaction can be used now. Use it or not.', ref: '2.7.3' }
+  if (ui.pending === 'charge')
+    return { stage: 1, ko: '돌격 굴림: 속도 + 주사위 1개. 충격탄을 썼다면 저글링 속도가 2 줄어 있어요.', en: 'Charge roll: Speed + 1D6. With Concussive Shells the Zerglings have -2 Speed.', ref: '8.7.7' }
+  if (ui.pending === 'attack')
+    return {
+      stage: g.phase === 'combat' ? 3 : 2,
+      ko: '주사위를 따라가 보세요. 전투 자극제를 쓴 해병은 정밀(3)이라, 빗나간 주사위 3개까지 명중으로 바꿔요. 저글링의 파괴적인 돌진처럼 지속형 능력은 쓰지 않아도 늘 켜져 있어요.',
+      en: 'Follow the dice. Stimmed Marines have PRECISION (3): up to 3 misses become hits. Passive abilities like Devastating Charge are always on.',
+      ref: '2.7.2',
+    }
+  const myTurn = g.turn === ME && !g.passed.includes(ME)
+  const sel = ui.selected
+  if (g.phase === 'movement') {
+    if (!myTurn) return { stage: 0, ko: '상대 차례예요. 저글링이 다가오고 있어요.', en: "Opponent's turn. The Zerglings close in.", ref: '8.4' }
+    if (!stimUsed(g)) {
+      if (sel && isMarine(sel))
+        return {
+          stage: 0,
+          ko: "능력 버튼 '전투 자극제'를 누르세요. 발동형 능력은 활성화한 유닛이 행동 전이나 후에 써요. 비용 1은 준비된 전술 카드(병영) 한 장을 소모해서 내요. 소모한 카드는 라운드가 끝나면 다시 준비돼요.",
+          en: "Press the Stimpack ability. An Active ability is used by the activated unit before or after its action. Its cost of 1 is paid by exhausting a ready tactical card (Barracks), which readies again at round end.",
+          ref: '10.5.1',
+        }
+      return { stage: 0, ko: "해병을 골라 보세요. 이번 장은 능력을 써 봐요. 내 전술 카드는 병영 두 장(자원 1씩)이고, '로스터' 버튼에서 볼 수 있어요.", en: "Pick the Marines. This chapter is about abilities. Your tactical cards are two Barracks (1 resource each); see them under 'Roster'.", ref: '2.7' }
+    }
+    if (ui.mode === 'move') return { stage: 0, ko: '전투 자극제로 속도가 3 늘었어요. 해병 옆 빨간 2는 비살상 피해 2예요 (모형은 죽지 않아요). 해병을 앞으로 옮겨 보세요.', en: 'Stimpack gave +3 Speed. The red 2 is NON-LETHAL damage (no model dies). Move the Marines forward.', ref: '8.5.3' }
+    if (sel && isMarine(sel)) return { stage: 0, ko: "이제 '이동'을 고르세요. 능력은 행동 전후에 쓰고, 행동은 따로 하나 해요.", en: 'Now pick Move. Abilities go before or after the action; the action is separate.', ref: '2.7.1' }
+    if (!eligibleUnits(g, ME).length) return { stage: 0, ko: '패스하면 공세 단계로 넘어가요.', en: 'Pass to go on to Assault.', ref: '8.4.2' }
+    return { stage: 0, ko: '불곰도 움직이거나 위치 사수해요. 불곰의 충격탄은 반응형이라 지금 쓰지 않고 나중에 물어봐요.', en: 'Move or Hold the Marauders. Their Concussive Shells is a Reaction, asked later.', ref: '2.7.3' }
+  }
+  if (g.phase === 'assault') {
+    if (!myTurn) return { stage: 1, ko: '상대 차례예요. 저글링이 돌격을 선언하면 반응형 능력을 쓸지 물어봐요.', en: "Opponent's turn. If the Zerglings declare a Charge, you'll be asked about your Reaction.", ref: '2.7.3' }
+    if (ui.mode === 'shoot') return { stage: 2, ko: '쏠 저글링을 누르세요.', en: 'Tap the Zerglings.', ref: '8.7.3' }
+    if (sel && canShoot(g, sel)) return { stage: 2, ko: "'사격'을 누르세요.", en: 'Press Shoot.', ref: '8.7.3' }
+    if (sel) return { stage: 2, ko: '쏠 적이 없으면 위치 사수로 끝내요.', en: 'No target: Hold.', ref: '8.7.2' }
+    if (!eligibleUnits(g, ME).length) return { stage: 2, ko: '패스하면 전투 단계로 넘어가요.', en: 'Pass to go on to Combat.', ref: '8.6.2' }
+    return { stage: 2, ko: '유닛을 골라 저글링을 쏘세요.', en: 'Pick a unit and shoot the Zerglings.', ref: '8.7.3' }
+  }
+  if (g.phase === 'combat') return { stage: 3, ko: '교전 중인 유닛은 근접 공격해요. 전투 자극제의 정밀(3)은 근접 무기에도 붙어요.', en: 'Engaged units fight. Stimpack PRECISION (3) applies to melee weapons too.', ref: '8.8' }
+  return { stage: 3, ko: '', en: '' }
+}
+
+export const ABILITY_LESSON: Lesson = {
+  id: 'abilities',
+  no: 4,
+  title: { ko: '능력과 반응', en: 'Abilities and reactions' },
+  summary: {
+    ko: '전투 자극제(발동형)와 충격탄(반응형)을 직접 써 봐요. 능력 비용은 전술 카드를 소모해서 내요.',
+    en: 'Use Stimpack (Active) and Concussive Shells (Reaction). Costs are paid by exhausting tactical cards.',
+  },
+  rounds: 2,
+  seed: 44,
+  stages,
+  units: [
+    { side: 'A', card: card('terran', 'Marine'), models: 6 },
+    { side: 'A', card: card('terran', 'Marauder'), models: 2 },
+    { side: 'B', card: card('zerg', 'Zergling'), models: 8 },
+  ],
+  cards: () => {
+    const barracks = RACE_DATA.find((r) => r.id === 'terran')!.tacticalCards.find((c) => c.id === 'Barracks')!
+    return { A: [barracks, barracks] }
+  },
+  abilities: ['Marine:Stimpack'],
+  config: {
+    board: { w: 24, h: 12 },
+    markers: [{ n: 5, x: 12, y: 6 }],
+    terrain: [],
+    mission: { id: frontlines.id, name: frontlines.name, side: frontlines.sides.skirmish },
+    players: terranVsZerg(),
+  },
+  build,
+  coach,
+  block: (g, me, sel, act) => {
+    if (g.phase === 'movement') {
+      if (sel && isMarine(sel) && !stimUsed(g) && (act === 'move' || act === 'hold')) return { ko: '먼저 전투 자극제를 써 봐요', en: 'Use Stimpack first' }
+      if (act === 'pass' && eligibleUnits(g, me).length) return { ko: '먼저 남은 유닛을 활성화해 봐요', en: 'Activate your remaining units first' }
+      return null
+    }
+    if (g.phase === 'assault') {
+      if (act === 'pass') return eligibleUnits(g, me).length ? { ko: '먼저 남은 유닛을 활성화해 봐요', en: 'Activate your remaining units first' } : null
+      if (sel && act !== 'shoot' && canShoot(g, sel)) return { ko: '지금은 사격해 봐요', en: 'Shoot this time' }
+    }
+    return null
+  },
+  recap: [
+    { ko: '발동형 능력: 활성화한 유닛이 행동 바로 전이나 바로 뒤에 직접 써요.', en: 'Active: used by the activated unit right before or after its action.', ref: '2.7.1' },
+    { ko: '지속형 능력: 따로 쓰지 않아도 늘 켜져 있어요.', en: 'Passive: always on.', ref: '2.7.2' },
+    { ko: '반응형 능력: 상대 차례라도 정해진 순간(돌격 선언, 공격 대상 지정 등)에 끼어들어 써요.', en: 'Reaction: interrupts at its trigger (charge declared, targeted…), even on the opponent’s turn.', ref: '2.7.3' },
+    { ko: '능력 비용은 준비된 전술·진영 카드를 소모해 내고, 카드는 라운드가 끝나면 다시 준비돼요.', en: 'Costs are paid by exhausting ready cards, which ready again at round end.', ref: '10.5.2' },
+  ],
+}
