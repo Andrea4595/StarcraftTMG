@@ -205,11 +205,24 @@ describe('고지대 (11장 ELEVATION LEVEL)', () => {
     // 대표 모형은 사다리 바로 앞 지면, 나머지 하나는 사다리 바로 안쪽 지붕 위
     const lead = at(12, 14 + r + 0.1, 1)
     expect(linkClear(g, m, lead, at(12, 14 - r - 0.1, 2))).toBe(true)
+    // 접근 지점은 3″ 너비: 가운데에서 1.2″ 비켜 넘는 선도 된다
+    expect(linkClear(g, m, at(13.2, 14 + r + 0.1, 1), at(13.2, 14 - r - 0.1, 2))).toBe(true)
     // 사다리에서 먼 곳으로 지붕 테두리를 넘는 선은 막힌다
     expect(linkClear(g, m, at(9.5, 14 + r + 0.1, 1), at(9.5, 14 - r - 0.1, 2))).toBe(false)
     // 지붕 위 모형끼리는 이어지고, 사다리 안쪽 모형을 거쳐 대표 모형까지 닿는다
     const sq = { ...m, models: [lead, at(12, 14 - r - 0.1, 2), at(12 + 2 * r + 0.1, 14 - r - 0.1, 3)] }
     expect(checkPlacement(g, sq, sq.models).ok).toBe(true)
+  })
+
+  it('접근 지점은 3″ 너비라 구간 끝 쪽으로도 오른다', async () => {
+    const { accessSpan } = await import('.')
+    const sp = accessSpan(roof, roof.access![0])
+    expect(Math.hypot(sp.b.x - sp.a.x, sp.b.y - sp.a.y)).toBeCloseTo(3)
+    const g = game([roof])
+    const m = getUnit(g, 'A-Marine')
+    // 사다리 가운데에서 1″ 옆 아래에서 곧장 위로: 가운데로 돌지 않아 짧다
+    const up = travel(g, m, { ...m.models[0], x: 13, y: 16 }, { ...m.models[0], x: 13, y: 12 })
+    expect(up).toBeLessThan(4.3)
   })
 
   it('지붕까지 속도가 모자라면 필요한 거리를 알려 준다', () => {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { accessOutline, fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -837,7 +837,7 @@ export function Board({
             <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
             {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
             {(tr.access ?? []).map((ap, i) => (
-              <rect key={i} className="sim-access" x={ap.x - 0.45} y={ap.y - 0.2} width={0.9} height={0.4} rx={0.08} />
+              <path key={i} className="sim-access" d={`M${accessOutline(tr, ap).map((p) => `${p.x},${p.y}`).join('L')}Z`} />
             ))}
             {/* 크기는 마우스를 올렸을 때만 보인다 */}
             <text x={cx} y={cy + 0.3} textAnchor="middle">
