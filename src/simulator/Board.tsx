@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, facingOf, isRound, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -498,6 +498,10 @@ export function Board({
   for (let i = 2; i < h; i += 2) grid.push(<line key={`h${i}`} x1={0} y1={i} x2={w} y2={i} />)
   const dimActivated = game.phase === 'movement' || game.phase === 'assault' || game.phase === 'combat'
   const name = (s: Side) => game.config.players[s].name
+  // 득점 1단계(점령 판정): 점령하는 쪽이 바뀌는 마커와, 그 마커를 경합하는 유닛의 현재 인구수
+  const flips = game.phase === 'control' ? resolveMarkers(game).filter((r) => r.after && r.after !== r.before) : []
+  const flipTo = new Map(flips.map((r) => [r.n, r.after as Side]))
+  const flipSupply = new Map(flips.flatMap((r) => r.contest.map((c) => [c.unit.uid, c.supply] as const)))
   const labelText = (u: Unit) => `${localize(u.card.name)} ${u.models.length}${dimActivated && u.activated ? ' ✓' : ''}`
   const labelSpots = placeUnitLabels(
     game.units
@@ -739,7 +743,8 @@ export function Board({
       )}
 
       {game.config.markers.map((mk) => {
-        const ctrl = game.markerControl[mk.n]
+        const to = flipTo.get(mk.n)
+        const ctrl = to ?? game.markerControl[mk.n]
         const color = ctrl ? `var(--sim-${ctrl})` : '#ca8a04'
         const live = markerLive(game, mk.n)
         const sab = game.mission?.sabotage?.[mk.n]
@@ -755,6 +760,8 @@ export function Board({
               strokeWidth={0.07}
               strokeDasharray={ctrl ? undefined : '0.3 0.2'}
             />
+            {/* 이번 판정에서 점령하는 쪽이 바뀌는 마커: 새 주인 색으로 두껍게 깜빡인다 */}
+            {to && <circle className={`sim-marker-flip sim-marker-flip-${to}`} cx={mk.x} cy={mk.y} r={MARKER_R + CONTROL_RANGE} />}
             {/* 마커 친화도 (9.2.1): 1·3 적색, 2·4 청색, 5 중립 */}
             <circle className={`sim-marker sim-marker-${markerColor(mk.n)}`} cx={mk.x} cy={mk.y} r={MARKER_R} strokeWidth={0.1} />
             <text className={`sim-marker-label sim-marker-label-${markerColor(mk.n)}`} x={mk.x} y={mk.y + 0.2} textAnchor="middle">
@@ -772,7 +779,7 @@ export function Board({
             )}
             {ctrl && (
               <text className={`sim-unit-label sim-control-label sim-unit-label-${ctrl}`} x={mk.x} y={mk.y + MARKER_R + CONTROL_RANGE - 0.25} textAnchor="middle">
-                {t(`${name(ctrl)} 점령`, `${name(ctrl)} controls`)}
+                {to ? t(`${name(ctrl)} 새로 점령`, `${name(ctrl)} takes control`) : t(`${name(ctrl)} 점령`, `${name(ctrl)} controls`)}
               </text>
             )}
           </g>
@@ -842,6 +849,19 @@ export function Board({
                       {u.damage > 0 && <DamageDie x={right} y={spot.y} n={u.damage} />}
                       {/* 상태 아이콘: 피해 주사위 다음 */}
                       <StatusIcons x={right + (u.damage > 0 ? 1.15 : 0)} y={spot.y} badges={statusBadges(game, u)} />
+                      {flipSupply.has(u.uid) && (() => {
+                        // 점령이 바뀌는 마커를 경합하는 유닛: 머리 위(이름표가 위에 있으면 그 위)에 현재 인구수
+                        const top = Math.min(...models.map((m) => m.y)) - u.r
+                        const y = Math.min(top - 0.35, spot.y < top ? spot.y - 0.95 : Infinity)
+                        const txt = t(`인구수 ${flipSupply.get(u.uid)}`, `Supply ${flipSupply.get(u.uid)}`)
+                        const pw = labelWidth(txt) * 0.85 + 0.5
+                        return (
+                          <g className={`sim-supply-tag sim-supply-tag-${u.side}`} pointerEvents="none">
+                            <rect x={cx - pw / 2} y={y - 0.82} width={pw} height={0.95} rx={0.3} />
+                            <text x={cx} y={y - 0.12} textAnchor="middle">{txt}</text>
+                          </g>
+                        )
+                      })()}
                     </>
                   )
                 })()}
