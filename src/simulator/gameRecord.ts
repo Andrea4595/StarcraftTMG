@@ -7,6 +7,7 @@ import { getStorage, ref, uploadString } from 'firebase/storage'
 import { app, auth } from '../firebase'
 import type { AiOption, AiPlan, AttackRoll, ChoiceEntry, ChoiceLog, Game, Side, UnitSetup } from '../engine'
 import type { SetupState } from './SetupScreen'
+import { saveBase } from './savedGame'
 
 export interface AiDecision {
   seq: number
@@ -35,6 +36,8 @@ export interface GameRecord {
     terrainSeed: number
     rosters: Partial<Record<Side, string>>
     units: { side: Side; card: string; models: number; upgrades: string[] }[]
+    /** 다시 돌리기용: 양쪽 로스터(카드 포함, 압축)와 유닛을 넣은 쪽 순서. 로스터로 시작한 판만 (scripts/replay-logs.ts) */
+    replay?: { rosters: Record<Side, string>; order: Side[] }
   }
   config: Game['config']
   /** 선택 기록 (명령·반응 답) + 주사위 시드: 처음 상태와 함께면 판 전체가 다시 나온다 */
@@ -102,6 +105,7 @@ export class Recorder {
         terrainSeed: setup.terrainSeed,
         rosters: { A: setup.rosters?.A?.name, B: setup.rosters?.B?.name },
         units: setup.units.map(summarizeUnit),
+        ...(saveBase(setup) ? { replay: saveBase(setup)! } : {}),
       },
       config: game.config,
       ...(seed !== undefined ? { choices: { v: 1 as const, seed, entries: [] } } : {}),
