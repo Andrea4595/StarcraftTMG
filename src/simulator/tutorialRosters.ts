@@ -16,7 +16,7 @@ export const TUTORIAL_ROSTERS: Record<'terran' | 'zerg', Roster> = {
       { id: 'tt-marine', unitId: 'Marine', squadTierIndex: 2, upgradeIndexes: [0] },
       { id: 'tt-marauder', unitId: 'Marauder', squadTierIndex: 1, upgradeIndexes: [0] },
       { id: 'tt-medic', unitId: 'Medic', squadTierIndex: 1, upgradeIndexes: [] },
-      { id: 'tt-tank', unitId: 'Siege Tank', squadTierIndex: 0, upgradeIndexes: [] },
+      { id: 'tt-tank', unitId: 'Siege Tank', squadTierIndex: 0, upgradeIndexes: [0] },
     ],
   },
   zerg: {

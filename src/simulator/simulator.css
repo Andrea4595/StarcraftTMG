@@ -739,15 +739,11 @@
   flex: 1 1 180px;
 }
 
-/* 튜토리얼: 연습 로스터로 AI와 바로 한 판 (사용자 2026-12-18: 버튼 하나면 충분) */
-.sim-quick {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.sim-quick-btn {
-  padding: 6px 14px !important;
+/* 튜토리얼: 연습 로스터로 AI와 바로 한 판. 시작 화면 제목 줄 ⚙ 옆 (사용자 2026-12-18: 한 줄을 다 차지하지 않게) */
+.sim-tutorial-btn {
+  padding: 6px 12px !important;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .sim-start {
@@ -2358,11 +2354,6 @@
   flex: 1;
   min-width: 0;
 }
-.sim-app .btn.sim-dice-btn {
-  flex: none;
-  padding: 0 10px;
-  font-size: 16px;
-}
 
 .sim-seg {
   display: flex;
@@ -2729,10 +2720,69 @@
   }
 }
 .sim-preview-board {
+  position: relative;
   padding: 0;
   border: none;
   background: none;
   cursor: pointer;
+}
+/* 무작위로 둔 판·지형: 게임을 시작할 때 정한다 */
+.sim-preview-unknown-mark {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--text);
+  opacity: 0.5;
+}
+.sim-preview-random-note {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sim-preview-random {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.sim-preview-random b {
+  color: var(--text-h);
+  font-size: 15px;
+}
+/* 게임 시작 때 무작위로 정해진 것 (선공 정하기 화면 위) */
+.sim-random-reveal {
+  margin: 0 auto 12px;
+  padding: 10px 14px;
+  max-width: 420px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--sim-panel-bg, transparent);
+  text-align: left;
+}
+.sim-random-reveal h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.sim-random-reveal dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+.sim-random-reveal dt {
+  color: var(--text);
+}
+.sim-random-reveal dd {
+  margin: 0;
+  color: var(--text-h);
+  font-weight: 600;
 }
 .sim-preview-map {
   display: block;
@@ -3271,15 +3321,16 @@ a.sim-settings-item:hover {
     grid-column: 3;
     grid-row: 1 / span 3;
   }
-  .sim-quick {
+  .sim-setup-game {
     grid-column: 2;
     grid-row: 1;
   }
-  .sim-setup-game {
+  .sim-setup > .sim-start {
     grid-column: 2;
     grid-row: 2;
+    align-self: start;
   }
-  .sim-setup > .sim-start {
+  .sim-setup > .sim-invite {
     grid-column: 2;
     grid-row: 3;
     align-self: start;
@@ -3588,6 +3639,36 @@ button.sim-settings-item.sim-settings-link:hover {
   }
 }
 
+/* 폰: 첫 탭 자리 표시 (한 번 더 누르면 놓임) */
+.sim-tap-mark circle {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: #fff;
+  stroke-width: 0.08;
+  stroke-dasharray: 0.3 0.2;
+}
+.sim-tap-mark text {
+  fill: #fff;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.75);
+  stroke-width: 0.25;
+}
+
+/* 폰: 판 확대 중 '전체 보기' */
+.sim-zoom-reset {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(15, 17, 21, 0.85);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+
 /* 친구와 대전 (멀티 플레이): 방 대기·참가 화면 */
 .sim-net {
   max-width: 560px;
@@ -3678,4 +3759,9 @@ button.sim-settings-item.sim-settings-link:hover {
   font-size: 13px;
   color: var(--text-h);
   pointer-events: none;
+}
+
+/* 친구와 대전 버튼: 게임 시작 아래 */
+.sim-invite {
+  padding: 10px !important;
 }

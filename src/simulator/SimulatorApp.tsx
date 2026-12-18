@@ -121,7 +121,7 @@ import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
-import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, withRoster, type SetupState } from './SetupScreen'
+import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { importRoster } from './rosterImport'
@@ -160,6 +160,8 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 }
 
 const ACTIVE_PHASES = ['movement', 'assault', 'combat']
+/** 대표 모형이 닿지 못하는 곳을 이만큼(″) 넘게 누르면 나머지 모형까지 한 번에 놓는다 */
+const FAR_TAP = 0.5
 
 /** 사격하는 유닛의 어느 모형에서도 지형에 가려 보이지 않는 적 모형 (7.1) */
 function unseenModels(g: Game, sel: Unit): Record<string, number[]> {
@@ -210,6 +212,8 @@ export function SimulatorApp() {
     setNetWait(false)
     history.replaceState(null, '', location.pathname)
   }
+  /** 이번 판을 시작할 때 무작위로 정해진 판·임무·지형 테마 (선공 정하기 화면에서 알린다) */
+  const [randomPicks, setRandomPicks] = useState<RandomPicks | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   /** 행동을 마친 뒤 능력을 고르는 중인 유닛 (2.7.1) */
   const [afterAct, setAfterAct] = useState<string | null>(null)
@@ -228,6 +232,9 @@ export function SimulatorApp() {
   const [nextRot, setNextRot] = useState<number | null>(null)
   /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
   const [leadId, setLeadId] = useState<number | null>(null)
+  /** '대표 모형 다시 고르기'를 눌러 자동으로 고른 대표 모형을 끈 상태 */
+  const [leadManual, setLeadManual] = useState(false)
+  useEffect(() => setLeadManual(false), [mode?.kind, selected])
   /** 이번 활성화에 대열 정비를 마친 유닛 (8.8.1 1단계는 한 번만) */
   const [pileDone, setPileDone] = useState<string | null>(null)
   /** 보조 무기(SIDEARM)를 더 쓸 수 있어 활성화를 이어 가는 유닛과 이미 쓴 무기 */
@@ -375,6 +382,15 @@ export function SimulatorApp() {
     if (L && !fromNet && (runningRef.current || L.next)) return new Promise<Game>(() => {})
     return run((h) => applyCommand(h, g0, cmd))
   }
+  // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)
+  const freeMoving = useRef<string | null>(null)
+  useEffect(() => {
+    const uid = freeMoving.current
+    if (!uid || !game || mode?.kind === 'move' || running) return
+    freeMoving.current = null
+    const u = game.units.find((x) => x.uid === uid)
+    if (u?.freeMove !== undefined) void exec(game, { t: 'move', side: u.side, unit: uid, models: u.models, how: 'free' }).then(commit)
+  })
 
   /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
   async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee') {
@@ -588,8 +604,10 @@ export function SimulatorApp() {
     if (!a) return
     setNetView({ kind: 'loading' })
     try {
+      // '무작위'로 둔 판·임무·지형 테마는 방을 만들 때 정한다 (두 기기가 같은 판)
+      const r = resolveRandom(setup).setup
       const id = await createRoom(
-        { presetId: setup.presetId, missionId: setup.missionId, scale: setup.scale, terrainSeed: setup.terrainSeed, terrainTheme: setup.terrainTheme ?? 'random' },
+        { presetId: r.presetId, missionId: r.missionId, scale: r.scale, terrainSeed: r.terrainSeed, terrainTheme: r.terrainTheme ?? 'random' },
         a.roster,
       )
       history.replaceState(null, '', `${location.pathname}?room=${id}`)
@@ -677,6 +695,26 @@ export function SimulatorApp() {
     }
   }
 
+  const startGame = (quick?: SetupState) => {
+    const chosen = quick ?? setup
+    // '무작위'로 둔 판·임무·지형 테마는 지금 정한다. 기록에는 정해진 값이 들어가 다시 돌려도 같은 판이 나온다
+    const { setup: s, picks } = resolveRandom(chosen)
+    setRandomPicks(Object.keys(picks).length ? picks : null)
+    // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
+    const seed = Math.floor(Math.random() * 2 ** 31)
+    setEngineRng(seeded(seed))
+    const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
+    const r = new Recorder(s, g0, seed)
+    // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current }
+    r.onStatus = setRecStatus
+    recorder.current = r
+    setGame(g0)
+    setRolloff(null)
+    // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
+    setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
+  }
+
   if (!game && netView) {
     return (
       <div className="sim-app" style={themeVars}>
@@ -701,27 +739,25 @@ export function SimulatorApp() {
   if (!game) {
     return (
       <div className="sim-app" style={themeVars}>
-        <Header lang={lang} setLang={setLang} />
+        <Header
+          lang={lang}
+          setLang={setLang}
+          extra={
+            <button
+              type="button"
+              className="btn sim-tutorial-btn"
+              title={t('연습용 테란 로스터로 AI 저그와 바로 한 판', 'Play a practice Terran roster against the AI Zerg')}
+              onClick={() => startGame(quickSetup(setup, 'terran'))}
+            >
+              {t('튜토리얼', 'Tutorial')}
+            </button>
+          }
+        />
         <SetupScreen
           value={setup}
           onChange={setSetup}
           onInvite={() => void invite()}
-          onStart={(quick) => {
-            const s = quick ?? setup
-            // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
-            const seed = Math.floor(Math.random() * 2 ** 31)
-            setEngineRng(seeded(seed))
-            const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
-            const r = new Recorder(s, g0, seed)
-            // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
-            if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current }
-            r.onStatus = setRecStatus
-            recorder.current = r
-            setGame(g0)
-            setRolloff(null)
-            // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다)
-            setSetup({ ...s, terrainSeed: newTerrainSeed() })
-          }}
+          onStart={startGame}
         />
       </div>
     )
@@ -733,7 +769,18 @@ export function SimulatorApp() {
   const rawSel = selected ? getUnit(g, selected) : null
   /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
   const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'pilein'
-  const leadModel = rawSel && pickLead && leadId !== null ? rawSel.models.find((m) => m.id === leadId) : undefined
+  // 대표 모형은 기본으로 자동: 이동·질주·대열 정비는 가장 가까운 적 쪽 맨 앞 모형, 이탈은 적에게서 가장 먼 모형. 바꿀 때만 직접 누른다
+  const autoLead = (() => {
+    if (!rawSel || !pickLead || leadManual || rawSel.models.length < 2 || isAi(rawSel.side)) return undefined
+    const foes = (mode?.kind === 'pilein' ? engagedWith(g, rawSel) : g.units.filter((u) => u.side !== rawSel.side && u.onField && alive(u))).flatMap((u) => u.models)
+    if (!foes.length) return undefined
+    const near = (m: { x: number; y: number }) => Math.min(...foes.map((f) => Math.hypot(f.x - m.x, f.y - m.y)))
+    const pool = mode?.kind === 'pilein' ? rawSel.models.filter((m) => pileInMovable(g, rawSel, m)) : rawSel.models
+    if (!pool.length) return undefined
+    const sign = mode?.kind === 'disengage' ? -1 : 1
+    return pool.reduce((best, m) => (sign * near(m) < sign * near(best) ? m : best))
+  })()
+  const leadModel = rawSel && pickLead ? (leadId !== null ? rawSel.models.find((m) => m.id === leadId) : autoLead) : undefined
   // 고른 대표 모형을 맨 앞에 두면 엔진은 models[0]을 대표 모형으로 본다
   const sel = rawSel && leadModel ? { ...rawSel, models: [leadModel, ...rawSel.models.filter((m) => m.id !== leadModel.id)] } : rawSel
   const needLead = !!sel && pickLead && !leadModel && sel.models.length > 1
@@ -808,6 +855,16 @@ export function SimulatorApp() {
     if (o.pick && human) {
       setSelected(o.unit)
       setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }) })
+      return
+    }
+    // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
+    if (o.freeMove !== undefined && human) {
+      commit(await exec(g0, { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }))
+      freeMoving.current = o.unit
+      setSelected(o.unit)
+      setPreview(null)
+      setLeadId(null)
+      setMode({ kind: 'move' })
       return
     }
     // 사람이 두는 쪽: 자동 상대가 골라 둔 배치 자리(at)는 버리고 판에서 직접 고른다 (다음 'place' 명령)
@@ -1092,6 +1149,14 @@ export function SimulatorApp() {
       const lead = leadAt(x, y)
       const check = checkLead(g, sel, lead, placeKind, route)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
+      // 닿지 못하는 먼 곳을 누르면: 대표 모형은 갈 수 있는 끝까지, 나머지도 그쪽으로 최대한 앞에 한 번에 놓는다
+      if (sel.models.length > 1 && Math.hypot(x - lead.x, y - lead.y) > FAR_TAP) {
+        // 그쪽으로 다 못 놓으면 대표 모형 둘레 가까운 자리부터 (나머지 자동으로 놓기와 같게)
+        for (const toward of [{ x, y }, undefined]) {
+          const all = autoPlaceRest(g, sel, [lead], toward)
+          if (all.length >= sel.models.length) return setPlaced(all)
+        }
+      }
       return setPlaced([lead])
     }
     // 2단계: 나머지 모형을 대표 모형의 대형 거리 안에 하나씩 (4.4)
@@ -1189,6 +1254,16 @@ export function SimulatorApp() {
         setSelected(null)
       }
       void exec(g, { t: 'deploy', side, unit: uid, models, route }).then((next) => (drop ? closeRound(next) : finish(next, uid)))
+      return
+    }
+    // 카드 효과의 짧은 이동: 행동이 아니므로 활성화를 이어 간다
+    if (mode.kind === 'move' && sel.freeMove !== undefined) {
+      freeMoving.current = null
+      setMode(null)
+      setPreview(null)
+      setLeadId(null)
+      setNextRot(null)
+      void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => (afterAct === uid && !activeOptions(next, uid, true).length ? finish(next, uid, true) : commit(next)))
       return
     }
     const how = mode.kind === 'disengage' ? 'disengage' : mode.kind === 'run' ? 'run' : 'move'
@@ -1564,7 +1639,7 @@ export function SimulatorApp() {
       case 'move':
       case 'run':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
-        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (속도 ${speedOf(sel, g)}″). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (Speed ${speedOf(sel, g)}″). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
+        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (${sel.freeMove !== undefined ? `카드 효과 ${sel.freeMove}″, 행동 수에 안 셈` : `속도 ${speedOf(sel, g)}″`}). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (${sel.freeMove !== undefined ? `card effect ${sel.freeMove}″, free` : `Speed ${speedOf(sel, g)}″`}). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
@@ -1632,6 +1707,31 @@ export function SimulatorApp() {
       <div className="sim-app" style={themeVars}>
         <Header lang={lang} setLang={setLang} center={phaseBar} />
         <div className="sim-center">
+          {randomPicks && (
+            <section className="sim-random-reveal" aria-label={t('무작위로 정해진 것', 'Decided at random')}>
+              <h3>🎲 {t('무작위로 정했어요', 'Decided at random')}</h3>
+              <dl>
+                {randomPicks.deployment && (
+                  <>
+                    <dt>{t('전장 카드', 'Deployment')}</dt>
+                    <dd>{localize(randomPicks.deployment)}</dd>
+                  </>
+                )}
+                {randomPicks.mission && (
+                  <>
+                    <dt>{t('임무', 'Mission')}</dt>
+                    <dd>{localize(randomPicks.mission)}</dd>
+                  </>
+                )}
+                {randomPicks.theme && (
+                  <>
+                    <dt>{t('지형 테마', 'Terrain theme')}</dt>
+                    <dd>{localize(randomPicks.theme)}</dd>
+                  </>
+                )}
+              </dl>
+            </section>
+          )}
           <h2>{t('선공 마커 정하기', 'First Player Marker')}</h2>
           <p>
             {t(
@@ -2278,7 +2378,7 @@ export function SimulatorApp() {
                 {t('대열 정비 확정', 'Confirm pile-in')}
               </button>
               {!needLead && (
-                <button type="button" className="btn" onClick={() => { setPreview(null); setLeadId(null) }}>
+                <button type="button" className="btn" onClick={() => { setPreview(null); setLeadId(null); setLeadManual(true) }}>
                   {t('대표 모형 다시 고르기', 'Choose another leading model')}
                 </button>
               )}
@@ -2293,8 +2393,9 @@ export function SimulatorApp() {
             unit={sel}
             kind={placeKind}
             needLead={needLead}
+            autoLead={leadId === null && !!autoLead}
             canRepick={pickLead && !needLead && sel.models.length > 1 && !preview?.models.length}
-            onRepick={() => setLeadId(null)}
+            onRepick={() => { setLeadId(null); setLeadManual(true) }}
             placed={preview?.models ?? []}
             ok={!!preview?.ok}
             reason={preview?.reason}
@@ -2398,6 +2499,8 @@ export function SimulatorApp() {
             onTapUnit={onTapUnit}
             threats={threats}
             rotate={rotateTool}
+            confirmTaps={!pending && !!sel && !needLead && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place')}
+            snapTaps={!pending && (!mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
           />
         </div>
         <div className="sim-panel">
@@ -2582,6 +2685,8 @@ function PlacementSteps(props: {
   unit: Unit
   kind: PlaceKind
   needLead: boolean
+  /** 대표 모형을 자동으로 골라 둠 */
+  autoLead?: boolean
   canRepick: boolean
   onRepick: () => void
   placed: Model[]
@@ -2637,7 +2742,13 @@ function PlacementSteps(props: {
             ? props.leadHint
               ? t(props.leadHint.ko, props.leadHint.en)
               : t(`판 밖에서 진입 경계에 닿게 둔 뒤 속도 ${speed}″만큼 들어와요. 자리를 누르세요.`, `Starts off the table touching your entry edge and moves up to Speed ${speed}″. Tap a spot.`)
-            : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
+            : props.autoLead
+              ? t(
+                  `${kind === 'disengage' ? '적에게서 가장 먼' : '가장 가까운 적 쪽 맨 앞'} 모형(흰 테두리)을 대표 모형으로 골라 뒀어요. 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`,
+                  `The ${kind === 'disengage' ? 'model farthest from the enemy' : 'front model toward the nearest enemy'} (white ring) is the leading model. Tap a spot within Speed ${speed}″.`,
+                )
+              : t(`고른 대표 모형을 속도 ${speed}″ 안에서 옮길 자리를 누르세요.`, `Tap a spot within Speed ${speed}″ for the chosen leading model.`)}{' '}
+          {n > 1 && step1 && t('갈 수 있는 거리보다 먼 곳을 누르면 그쪽 끝까지 나머지 모형도 한 번에 놓여요.', 'Tap beyond its reach to place the whole unit as far as it can go in one go.')}{' '}
           <RuleRefButton num={kind === 'deploy' ? '8.5.5' : '8.5.3'}>{kind === 'deploy' ? '8.5.5' : '8.5.3'}</RuleRefButton>
           {props.canRepick && (
             <button type="button" className="btn sim-repick" onClick={props.onRepick}>
