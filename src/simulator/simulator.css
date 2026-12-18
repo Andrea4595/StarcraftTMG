@@ -1548,11 +1548,10 @@
   .sim-marker-flip { animation: none; }
 }
 
-/* 점령이 바뀌는 마커 안 유닛의 현재 인구수 (머리 위) */
-.sim-supply-tag rect { stroke: rgba(0, 0, 0, 0.5); stroke-width: 0.06px; }
-.sim-supply-tag-A rect { fill: var(--sim-A); }
-.sim-supply-tag-B rect { fill: var(--sim-B); }
-.sim-supply-tag text { font-size: 0.62px; font-weight: 800; fill: #fff; }
+/* 점령이 바뀌는 마커 안 유닛의 현재 인구수 (머리 위): 로스터와 같은 파란 네모를 인구수만큼 */
+.sim-supply-tag-bg { fill: rgba(15, 17, 23, 0.78); stroke: rgba(255, 255, 255, 0.25); stroke-width: 0.05px; }
+.sim-supply-sq { fill: #5b9dff; }
+.sim-supply-none { font-size: 0.6px; font-weight: 800; fill: #9aa0ad; }
 
 /* 주사위 단계마다 지금 보는 무기·스탯 값 강조: 열 제목과 값을 하나의 둥근 기둥으로 */
 .sim-dice-cards .card-weapon-table {
