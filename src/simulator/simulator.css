@@ -4351,3 +4351,50 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-target-pick:hover {
   border-color: #f87171;
 }
+
+/* ───────── AI 대전 일시정지 (사용자 2026-12-18) ───────── */
+.sim-pause-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.sim-pause-btn.is-paused {
+  border-color: var(--sim-ok);
+  color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+}
+.sim-paused-pill {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+@media (max-width: 1099px) {
+  .sim-header.has-center .sim-pause-btn {
+    order: 3;
+  }
+}
+@media (max-width: 699px) {
+  .sim-header.has-center .sim-pause-btn {
+    order: 22;
+    padding: 3px 8px;
+  }
+  .sim-header.has-center .sim-pause-label {
+    display: none;
+  }
+}
