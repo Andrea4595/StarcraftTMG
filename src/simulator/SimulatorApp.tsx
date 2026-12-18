@@ -6,6 +6,7 @@ import { SimFeedbackModal } from './SimFeedback'
 import type { WeaponProfile } from '../types'
 import {
   alive,
+  unitDist,
   availableSupply,
   chargeOdds,
   chargeProblem,
@@ -334,11 +335,14 @@ export function SimulatorApp() {
   /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
   const [hoverTerrain, setHoverTerrain] = useState<string | null>(null)
   /** 대상이 있는 능력 선택지에 마우스를 올리면(터치는 첫 탭) 그 대상 유닛을 판에서 강조 (사용자 요청 2026-12-18) */
-  const [hoverTarget, setHoverTarget] = useState<string | null>(null)
+  const [hoverTarget, setHoverTarget] = useState<string[] | null>(null)
   const [touchArmed, setTouchArmed] = useState<string | null>(null)
+  /** 같은 카드·같은 능력의 대상 고르기 (선택지 하나로 묶고, 판이나 목록에서 대상을 고른다) */
+  const [targetPick, setTargetPick] = useState<{ key: string; opts: ActiveOption[] } | null>(null)
   useEffect(() => {
     setHoverTarget(null)
     setTouchArmed(null)
+    setTargetPick(null)
   }, [selected, mode, game])
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
@@ -1309,6 +1313,15 @@ export function SimulatorApp() {
     })
   }
 
+  /** 능력 선택지 쓰기: 낼 카드를 고를 수 있으면 먼저 묻는다 */
+  const fireOption = (o: ActiveOption) => {
+    setTouchArmed(null)
+    setHoverTarget(null)
+    setTargetPick(null)
+    const side = getUnit(g, o.unit).side
+    if (hasPayChoice(g, side, o.cost, o.card)) setPaying({ side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
+    else void triggerActive(g, o)
+  }
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number, touch?: boolean) => {
     if (chargeFix) {
       // 돌격 자리 조정: 돌격한 유닛 모형을 눌러 고르고, 고른 뒤에는 어디를 누르든 그 자리로 옮긴다
@@ -1319,6 +1332,12 @@ export function SimulatorApp() {
       return
     }
     if (pending || gating || prompt || running) return
+    // 능력 대상 고르는 중: 빛나는 대상을 누르면 그 대상으로 쓴다 (다른 유닛은 무시)
+    if (targetPick) {
+      const o = targetPick.opts.find((x) => x.target === uid)
+      if (o) fireOption(o)
+      return
+    }
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
     if (sidearm && !mode && uid !== sidearm.uid) return
     if (acting && !mode && uid !== acting) return
@@ -1994,7 +2013,7 @@ export function SimulatorApp() {
   }
 
   /** 능력 선택지에서 가리킨 대상 유닛 (판에서 그 유닛만 밝게 테두리) */
-  const shownTarget = !pending && hoverTarget && g.units.some((u) => u.uid === hoverTarget && u.onField && alive(u)) ? hoverTarget : null
+  const shownTargets = pending ? [] : (hoverTarget ?? targetPick?.opts.map((o) => o.target!) ?? []).filter((uid) => g.units.some((u) => u.uid === uid && u.onField && alive(u)))
   const highlight: BoardHighlight = chargeFix
     ? chargeFix.pick !== null && chargeFix.pick > 0
       ? { kind: 'cohesion', lead: chargeFix.models[0], base: getUnit(g, chargeFix.q.unit).base, dist: cohesionOf(getUnit(g, chargeFix.q.unit)), label: `${t('대형', 'Coherency')} ${cohesionOf(getUnit(g, chargeFix.q.unit))}″` }
@@ -2146,25 +2165,93 @@ export function SimulatorApp() {
         costNote={o.costNote ? localize(o.costNote) : undefined}
         onHover={(on) => {
           setHoverRange(on ? abilityRange(o.ability, o) : null)
-          if (o.target) setHoverTarget(on ? o.target : null)
+          if (o.target) setHoverTarget(on ? [o.target] : null)
         }}
-        on={!!o.target && hoverTarget === o.target && touchArmed === o.id}
+        on={!!o.target && touchArmed === o.id}
         disabled={gating}
         onClick={(touch) => {
           // 터치: 대상이 있는 능력은 첫 탭에 대상을 판에서 보여 주고, 한 번 더 누르면 쓴다
           if (touch && o.target && touchArmed !== o.id) {
             setTouchArmed(o.id)
-            setHoverTarget(o.target)
+            setHoverTarget([o.target])
             return
           }
-          setTouchArmed(null)
-          setHoverTarget(null)
-          if (hasPayChoice(g, sel.side, o.cost, o.card)) setPaying({ side: sel.side, cost: o.cost, except: o.card, what: localize(o.ability.name), go: (keys) => void triggerActive(g, { ...o, payWith: keys }) })
-          else void triggerActive(g, o)
+          fireOption(o)
         }}
       />
     )
-    const abilityBtns = abilityOpts.map(abilityChoice)
+    /** 대상만 다른 같은 능력: 효과 글의 대상 이름을 '대상'으로 바꿔 한 줄로 */
+    const groupSummary = (o: ActiveOption) => {
+      const name = o.target ? getUnit(g, o.target).card.name : null
+      if (!name) return localize(o.summary)
+      const PART: Record<string, string> = { 을: '을', 를: '을', 이: '이', 가: '이', 은: '은', 는: '은' }
+      return localize({
+        ko: o.summary.ko.replace(new RegExp(`${name.ko}(을|를|이|가|은|는)?`), (_m, p?: string) => `대상${p ? PART[p] : ''}`),
+        en: o.summary.en.replace(name.en, 'the target'),
+      })
+    }
+    const groupChoice = (key: string, gr: ActiveOption[]) => {
+      const o = gr[0]
+      const open = targetPick?.key === key
+      return (
+        <Choice
+          key={`grp:${key}`}
+          tone="ability"
+          label={localize(o.ability.name)}
+          sub={
+            <>
+              {groupSummary(o)}
+              <br />
+              <b>{open ? t('판에서 빛나는 대상을 누르거나 아래에서 골라요', 'Tap a highlighted target on the board, or pick below') : t(`대상 ${gr.length}개 중 하나를 골라요`, `Pick one of ${gr.length} targets`)}</b>
+            </>
+          }
+          cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
+          costNote={o.costNote ? localize(o.costNote) : undefined}
+          onHover={(on) => {
+            setHoverRange(on ? abilityRange(o.ability, o) : null)
+            if (!open) setHoverTarget(on ? gr.map((x) => x.target!) : null)
+          }}
+          on={open}
+          disabled={gating}
+          onClick={() => {
+            setHoverTarget(null)
+            setTouchArmed(null)
+            setTargetPick(open ? null : { key, opts: gr })
+          }}
+        >
+          {open && (
+            <div className="sim-target-list">
+              {gr.map((x) => {
+                const u = getUnit(g, x.target!)
+                return (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="sim-target-pick"
+                    disabled={gating}
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && setHoverTarget([u.uid])}
+                    onPointerLeave={(e) => e.pointerType === 'mouse' && setHoverTarget(null)}
+                    onClick={() => fireOption(x)}
+                  >
+                    <b>{localize(u.card.name)}</b> {t(`${u.models.length}기`, `×${u.models.length}`)} · {Math.round(unitDist(sel, u))}″
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </Choice>
+      )
+    }
+    /** 같은 카드의 같은 능력이 대상만 다르면 하나로 묶는다 (사용자 요청 2026-12-19) */
+    const abilityList = (opts: ActiveOption[]) => {
+      const groups = new Map<string, ActiveOption[]>()
+      for (const o of opts) {
+        const key = o.target ? `${o.ability.id}|${o.card ?? ''}` : o.id
+        groups.set(key, [...(groups.get(key) ?? []), o])
+      }
+      return [...groups].map(([key, gr]) => (gr.length > 1 ? groupChoice(key, gr) : abilityChoice(gr[0])))
+    }
+    const abilityBtns = abilityList(abilityOpts)
     const blockedBtns = afterAct === sel.uid || lesson ? [] : blockedActives(g, sel.uid)
       // 다른 단계에 쓰는 능력은 아예 보이지 않는다 (사용자 요청)
       .filter((b) => b.why !== 'phase')
@@ -2196,7 +2283,7 @@ export function SimulatorApp() {
         (mode.kind === 'melee' && ATTACK_ONLY.has(id)) ||
         (mode.kind === 'charge' && CHARGE_ONLY.has(id)))
     const withAbilities = (list: React.ReactNode[]) =>
-      mode ? [...abilityOpts.filter((o) => forMode(o.ability.id)).map(abilityChoice), ...list] : [...abilityBtns, ...list, ...blockedBtns]
+      mode ? [...abilityList(abilityOpts.filter((o) => forMode(o.ability.id))), ...list] : [...abilityBtns, ...list, ...blockedBtns]
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
     if (afterAct === sel.uid) {
       return [
@@ -3320,7 +3407,7 @@ export function SimulatorApp() {
             selected={selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : (boardPreview ?? tipPreview)}
-            targetable={pending ? [] : shownTarget ? [shownTarget] : targetable}
+            targetable={pending ? [] : shownTargets.length ? shownTargets : targetable}
             showControl
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
@@ -3329,7 +3416,7 @@ export function SimulatorApp() {
             lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
-            targeting={!pending && (!!shownTarget || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
+            targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
