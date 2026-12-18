@@ -2802,7 +2802,8 @@ export function SimulatorApp() {
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={hoverGhost}
-            lead={shownLead && sel ? { uid: sel.uid, id: shownLead.id } : null}
+            // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다
+            lead={shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : aimPreview?.template?.shapes}
             attackLine={pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
