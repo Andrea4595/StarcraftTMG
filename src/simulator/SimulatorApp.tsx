@@ -1425,6 +1425,11 @@ export function SimulatorApp() {
         <small>{t('AI라면', 'The AI would')}</small>
         {tipPlan ? t(tipText(g, tipPlan, localize).ko, tipText(g, tipPlan, localize).en) : t('지금은 패스해도 좋아요', 'Passing is fine now')}
       </span>
+      {tipPlan && !lesson && (
+        <button type="button" className="btn sim-tip-pick sim-tip-do" disabled={running} onClick={() => void playTip(g, tipPlan)}>
+          {t('추천대로 두기', 'Do it')}
+        </button>
+      )}
       {tipUid && selected !== tipUid && (
         <button type="button" className="btn sim-tip-pick" onClick={() => onTapUnit(tipUid)}>
           {t('이 유닛 고르기', 'Pick this unit')}
@@ -1435,6 +1440,14 @@ export function SimulatorApp() {
       </button>
     </div>
   )
+  /** '추천대로 두기': 추천한 수를 그대로 실행하고, 이어지는 선택(능력 다음 행동·보조 무기)도 AI 판단으로 활성화를 끝까지. 주사위 창·반응은 평소대로 */
+  async function playTip(g0: Game, plan: AiPlan) {
+    const L = lockRef.current
+    if (runningRef.current || (L && L.next)) return
+    setTipState(null)
+    clearSelection()
+    commit(await run((h) => aiActivation(h, g0, g0.turn, plan)))
+  }
   const tipPreview: BoardPreview | null =
     tipPlan && (tipPlan.kind === 'deploy' || tipPlan.kind === 'move') ? { unit: getUnit(g, tipPlan.unit), models: tipPlan.models, ok: true } : null
 

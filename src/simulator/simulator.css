@@ -3607,6 +3607,11 @@ button.sim-settings-item.sim-settings-link:hover {
   padding: 4px 10px !important;
   font-size: 12px !important;
 }
+.sim-tip-do {
+  border-color: #facc15 !important;
+  color: var(--text-h) !important;
+  font-weight: 600;
+}
 .sim-tip-close {
   border: none;
   background: none;
