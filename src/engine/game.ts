@@ -191,7 +191,10 @@ export function availableSupply(game: Game, side: Side): number {
 
 /** 이번 단계에 이 쪽이 활성화할 수 있는 유닛 */
 export function eligibleUnits(game: Game, side: Side): Unit[] {
+  const f = game.forcedNext && game.units.find((u) => u.uid === game.forcedNext?.uid)
+  const forced = f && alive(f) && f.onField && !f.activated ? f : null
   return game.units.filter((u) => {
+    if (forced && forced.side === side && u.uid !== forced.uid) return false
     if (u.side !== side || !alive(u) || u.activated || isStructure(u)) return false
     if (game.phase === 'movement') return u.onField || currentSupply(u) <= availableSupply(game, side)
     if (game.phase === 'assault') return u.onField
@@ -220,6 +223,11 @@ export function pass(game: Game, side: Side): Game {
 export function finishActivation(game: Game, uid: string): Game {
   const unit = getUnit(game, uid)
   let g = relicUpkeep(updateUnit(game, uid, { activated: true }))
+  // 카사르 디 템플라리: 곧바로 한 행동을 마친 유닛은 비살상 피해
+  if (g.forcedNext?.uid === uid) {
+    const x = g.forcedNext.nonLethal ?? 0
+    g = { ...updateUnit(g, uid, { damage: getUnit(g, uid).damage + x }), forcedNext: undefined }
+  }
   // 집행자의 의지: 공세 단계에 표지가 붙은 적이 활성화를 마치면 표지를 붙인 쪽이 아군 둘을 잇달아 활성화. 적이 활성화를 마치면 표지는 모두 치운다
   if (g.phase === 'assault') {
     const by = other(unit.side)
@@ -251,7 +259,7 @@ export function advance(game: Game, justActed?: Side): Game {
 }
 
 function nextPhase(game0: Game): Game {
-  const game = game0.bonusTurn || game0.firstClaim ? { ...game0, bonusTurn: undefined, firstClaim: undefined } : game0
+  const game = game0.bonusTurn || game0.firstClaim || game0.forcedNext ? { ...game0, bonusTurn: undefined, firstClaim: undefined, forcedNext: undefined } : game0
   // 테란의 끈기: 선공 마커를 가져간 쪽
   const first = game0.firstClaim ?? game.passed[0]
   if (game.phase === 'movement') return advance(startPhase(resolveStorms(game, 'movement'), 'assault', first))

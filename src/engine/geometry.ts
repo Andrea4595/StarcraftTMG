@@ -284,7 +284,7 @@ export function formation(unit: Unit, x: number, y: number, bounds?: { w: number
   return unit.models.map((m, i) => out[i] ?? { id: m.id, x, y, rot })
 }
 
-function onBoard(game: Game, m: Model, base: Base) {
+export function onBoard(game: Game, m: Model, base: Base) {
   const { w, h } = game.config.board
   const { ex, ey } = extent(m, base)
   return m.x - ex >= -EPS && m.x + ex <= w + EPS && m.y - ey >= -EPS && m.y + ey <= h + EPS
@@ -362,7 +362,9 @@ function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed:
     withinCohesion(unit, newLead, m) &&
     // 지형 위에 걸치거나 대표 모형과 다른 높이(지붕/지면)에 놓을 수 없다
     (isFlying(unit) || (!overlapsTerrain(game, unit, m) && standOn(game, m) === standOn(game, newLead))) &&
-    others.every((o) => o.side === unit.side || isTarget(o) || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE))
+    others.every((o) => o.side === unit.side || isTarget(o) || o.models.every((n) => baseDist(m, unit.base, n, o.base) >= ENGAGE)) &&
+    // 대형 연결선 (4.4): 이미 놓은 모형 하나와 지형·다른 유닛 모형(붙을 적 제외)에 막히지 않는 선으로 이어진다
+    (isFlying(unit) || placed.some((p) => pathClear(game, unit, p, m) && others.every((o) => isTarget(o) || o.models.every((n) => segDist(p, m, n) >= Math.min(o.base.a, o.base.b) - 0.02))))
   /** 베이스가 닿는 자리를 방향마다 찾는다 (원형·타원형 모두) */
   const contactSpots = (n: Model, nb: Base, steps: number): Model[] => {
     const out: Model[] = []

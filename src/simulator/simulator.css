@@ -3094,7 +3094,8 @@
   font-size: 14px;
 }
 /* 좁은 화면 게임 중 (UI/UX 평가 2026-12-18): 제목은 숨기고 두 줄로.
-   첫 줄 = 라운드 · 단계, 둘째 줄 = 승점 · 보급품 한도 · 로스터/임무/전장 · ⚙. 폰에서는 고정하지 않아 판을 가리지 않는다 */
+   첫 줄 = 라운드 · 단계, 둘째 줄 = 승점 · 보급품 한도 · 로스터/임무/전장 · ⚙.
+   폰에서는 라운드·단계 줄을 맨 아래로 내리고, 스크롤하면 그 줄만 위에 붙어 남는다 (사용자 2026-12-18) */
 @media (max-width: 1099px) {
   .sim-header.has-center {
     flex-wrap: wrap;
@@ -3151,7 +3152,17 @@
 }
 @media (max-width: 699px) {
   .sim-header.has-center {
-    position: static;
+    /* 위로 밀 높이는 Header가 잰다 (--sim-head-stick) */
+    top: var(--sim-head-stick, 0px);
+  }
+  .sim-header.has-center::after {
+    display: none;
+  }
+  .sim-header.has-center .sim-round {
+    order: 20;
+  }
+  .sim-header.has-center .sim-phase-steps {
+    order: 21;
   }
   .sim-header.has-center .sim-header-left .sim-cardbar-side {
     flex: none;
