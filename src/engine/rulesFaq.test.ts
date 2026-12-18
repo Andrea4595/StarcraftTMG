@@ -214,7 +214,7 @@ describe('FAQ: 공격', () => {
 })
 
 describe('FAQ: 사상자', () => {
-  it('attack-5: 여러 적과 교전 중이면 어느 적과의 교전도 끊지 않는 모형부터 제거한다', () => {
+  it('8.7.5·attack-5: 여러 적과 교전 중이면 어느 적과의 교전도 끊지 않는 모형부터 제거한다', () => {
     let g = setup([{ side: 'B', card: marine, models: 3 }, { side: 'A', card: zealot, models: 1 }, { side: 'A', card: stalker, models: 1 }])
     const m = getUnit(g, 'B-Marine').models
     g = placeUnit(g, 'B-Marine', [{ ...m[0], x: 10, y: 15 }, { ...m[1], x: 13, y: 15 }, { ...m[2], x: 14.3, y: 15 }])
@@ -296,7 +296,7 @@ describe('FAQ: 템플릿', () => {
 })
 
 describe('FAQ: 2차', () => {
-  it('units-4: 파괴된 유닛은 돌아올 수 없다 (활성화 후보에서 빠진다)', () => {
+  it('7.4·units-4: 파괴된 유닛은 돌아올 수 없다 (활성화 후보에서 빠진다)', () => {
     let g = setup([{ side: 'B', card: marine, models: 3 }])
     g = put(g, 'B-Marine', 15, 15)
     g = applyDirectDamage(g, 'B-Marine', 99).game

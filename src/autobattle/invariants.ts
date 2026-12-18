@@ -6,21 +6,37 @@
  * - offBoard: 판 위 모형 베이스가 판 밖으로 나감 (8.5.3)
  * - overlap: 판 위 두 모형 베이스가 겹침 (8.5.3, 공중 유닛도 겹친 채 끝낼 수 없다)
  * - terrain: 지나갈 수 없는 지형·크기 0·1 지형·지붕 가장자리에 걸친 모형 (8.5.3, 11장)
- * - elevation: 한 유닛 모형들이 서로 다른 높이에 있음 (엔진 가정. 지형을 넘나드는 랩터 변종은 뺀다)
+ * - elevation: 한 유닛 모형들이 서로 다른 높이에 있는데 대형 연결선이 접근 지점으로 이어지지 않음
+ *   (FAQ movement-5: 연결선이 접근 지점을 지나면 높이가 달라도 된다. 지형을 넘나드는 랩터 변종은 뺀다)
  * - coherency: 움직인 뒤 대형 거리·대형 연결선이 깨짐 (4.4). 사상자로 깨진 것은 규칙상 허용이라 뺀다
  * - doubleActivation: 한 단계에 같은 유닛이 두 번 활성화됨 (명령·카사르 디 템플라리처럼 활성화 마커를 치운 만큼은 허용)
  * - damage: 피해 마커가 음수거나, 모형 없는 유닛에 피해가 남음
  * - engage: 움직이거나 새로 놓인 유닛이 돌격이 아닌데 적의 교전 범위(1″) 안에서 끝남 (8.5.3, 7.2). 전투 단계의 근접 이동, 돌격 성공·자리 조정은 허용
  * - supply: 전장의 현재 인구수 합이 보급품 한도를 넘음 (6.2, 8.5.5, 11장 SUMMON)
+ * - alternation: 상대에게 활성화할 유닛이 남았는데 같은 플레이어가 잇달아 활성화함 (8.4). 추가 활성화(카사르 등)는 뺀다
+ * - firstActivation: 단계의 첫 활성화가 선공 마커를 가진 플레이어가 아님 (8.4). 선공 쪽에 활성화할 유닛이 없으면 뺀다
+ * - oncePerGame: 게임당 한 번 능력을 같은 유닛(또는 같은 플레이어)이 두 번 씀 (2.7.1)
  */
 import { CONTACT, alive, coherencyLinked, engagedWith, inCoherency, isFlying, onBoard } from '../engine/geometry'
-import { availableSupply } from '../engine/game'
+import { availableSupply, eligibleUnits } from '../engine/game'
 import { baseDist } from '../engine/shape'
 import { overlapsTerrain, standOn } from '../engine/terrain'
 import { hasAbility, hasFlag } from '../engine/abilities'
 import type { Game, Unit } from '../engine/types'
 
-export type InvariantKind = 'offBoard' | 'overlap' | 'terrain' | 'elevation' | 'coherency' | 'doubleActivation' | 'damage' | 'engage' | 'supply'
+export type InvariantKind =
+  | 'offBoard'
+  | 'overlap'
+  | 'terrain'
+  | 'elevation'
+  | 'coherency'
+  | 'doubleActivation'
+  | 'damage'
+  | 'engage'
+  | 'supply'
+  | 'alternation'
+  | 'firstActivation'
+  | 'oncePerGame'
 
 export interface Violation {
   kind: InvariantKind
@@ -50,6 +66,11 @@ export function invariantChecker(): (g: Game) => Violation[] {
   let logLen = 0
   let lastAbility = ''
   let stage = ''
+  // 직전 상태: 플레이어별 활성화할 수 있는 유닛 수, 추가 활성화 여부
+  let prevEligible: Record<'A' | 'B', number> | null = null
+  let prevExtra = false
+  let prevFirst: 'A' | 'B' | null = null
+  let lastActor: 'A' | 'B' | null = null
 
   return (g) => {
     const out: Violation[] = []
@@ -65,6 +86,7 @@ export function invariantChecker(): (g: Game) => Violation[] {
       activations.clear()
       resets.clear()
       prevActivated.clear()
+      lastActor = null
     }
     const units = field(g)
     for (const u of units) {
@@ -75,7 +97,7 @@ export function invariantChecker(): (g: Game) => Violation[] {
       }
       if (!isFlying(u) && u.models.length > 1 && !hasAbility(u, 'Raptor Strain')) {
         const tops = new Set(u.models.map((m) => standOn(g, m)?.id ?? 'ground'))
-        if (tops.size > 1) flag('elevation', u, [...tops].join('/'))
+        if (tops.size > 1 && !coherencyLinked(g, u, u.models)) flag('elevation', u, [...tops].join('/'))
       }
       // 대형: 이번 상태에서 움직였고 모형 수는 그대로일 때만
       const moved = prevPos.has(u.uid) && prevPos.get(u.uid) !== posKey(u) && prevIds.get(u.uid) === idsKey(u)
@@ -85,6 +107,7 @@ export function invariantChecker(): (g: Game) => Violation[] {
       }
       if (u.damage < 0) flag('damage', u, `damage ${u.damage}`)
     }
+    const actors: Unit[] = []
     for (const u of g.units) {
       if (!alive(u) && u.damage > 0) flag('damage', u, `dead with damage ${u.damage}`)
       // 활성화: 이번 단계에 false → true로 바뀐 횟수
@@ -94,9 +117,30 @@ export function invariantChecker(): (g: Game) => Violation[] {
         const n = (activations.get(u.uid) ?? 0) + 1
         activations.set(u.uid, n)
         if (n > 1 + (resets.get(u.uid) ?? 0)) flag('doubleActivation', u, `${n} times`)
+        actors.push(u)
       }
       prevActivated.set(u.uid, u.activated)
+      // 게임당 한 번
+      const used = u.gameUsed ?? []
+      const dup = used.find((id, i) => used.indexOf(id) !== i)
+      if (dup) flag('oncePerGame', u, dup)
     }
+    const once = g.onceUsed ?? []
+    const dupOnce = once.find((id, i) => once.indexOf(id) !== i)
+    const anyUnit = g.units[0]
+    if (dupOnce && anyUnit) flag('oncePerGame', anyUnit, dupOnce)
+    // 번갈아 활성화 (8.4): 한 상태에 한 유닛만 새로 활성화될 때 본다 (반응으로 함께 활성화되는 경우는 뺀다)
+    if (actors.length === 1 && prevEligible && ['movement', 'assault', 'combat'].includes(g.phase)) {
+      const u = actors[0]
+      const foe = u.side === 'A' ? 'B' : 'A'
+      // 첫 라운드 이동 단계는 굴림 대결 승자가 먼저 할 쪽을 고를 수 있어 뺀다 (8.1)
+      const chosen = g.round === 1 && g.phase === 'movement'
+      if (lastActor === null && !chosen && prevFirst && u.side !== prevFirst && prevEligible[prevFirst] > 0 && !prevExtra) flag('firstActivation', u, `first player ${prevFirst}`)
+      // 활성화 마커를 치우고 다시 활성화(명령 등)한 것은 추가 활성화다
+      const again = (resets.get(u.uid) ?? 0) > 0
+      if (lastActor === u.side && prevEligible[foe] > 0 && !prevExtra && !again) flag('alternation', u, `${u.side} twice while ${foe} had ${prevEligible[foe]}`)
+      lastActor = u.side
+    } else if (actors.length) lastActor = actors[actors.length - 1].side
     // 교전 범위: 이번 상태에 움직였거나 새로 놓인 유닛이 새 적과 교전하게 됐는데 돌격이 아니면 위반
     const fresh = g.log.slice(Math.min(logLen, g.log.length))
     const charged = fresh.some((l) => / charges |charge position|Explosive Charge|Proximity Detonation/.test(l.en))
@@ -134,6 +178,11 @@ export function invariantChecker(): (g: Game) => Violation[] {
       prevPos.delete(uid)
       prevEngaged.delete(uid)
     }
+    // 패스한 쪽은 더 활성화하지 않는다 (8.2.1)
+    const can = (side: 'A' | 'B') => (g.passed.includes(side) ? 0 : eligibleUnits(g, side).length)
+    prevEligible = { A: can('A'), B: can('B') }
+    prevExtra = !!(g.bonusTurn || g.forcedNext || g.firstClaim)
+    prevFirst = g.firstPlayer
     logLen = g.log.length
     open.clear()
     for (const k of now) open.add(k)

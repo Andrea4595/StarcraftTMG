@@ -93,7 +93,7 @@ function place(game: Game, uid: string, x: number, y: number): Game {
 const withModels = (game: Game, uid: string, models: Model[]) => placeUnit(game, uid, models)
 
 describe('인구수와 보급품 (6.2)', () => {
-  it('남은 모형 수가 속한 분대 칸의 인구수를 쓴다', () => {
+  it('6.1: 남은 모형 수가 속한 분대 칸의 인구수를 쓴다', () => {
     const g = setup()
     expect(currentSupply(getUnit(g, 'B-Zergling'))).toBe(1)
     const z = { ...getUnit(g, 'B-Zergling'), models: getUnit(g, 'B-Zergling').models.slice(0, 3) }
@@ -120,7 +120,7 @@ describe('전개 (8.5.5)', () => {
     // 4.5″ 들어오면 거부
     expect(checkDeploy(g, m, formation(m, 6, 16 - 4.5 + m.r)).ok).toBe(false)
   })
-  it('잔여 보급품이 모자라면 전개할 수 없다', () => {
+  it('8.3.1·8.3.2: 잔여 보급품이 모자라면 전개할 수 없다', () => {
     let g = setup()
     g = { ...g, config: { ...g.config, mission: { ...g.config.mission, side: { ...g.config.mission.side, supply: 1 } } } }
     g = place(g, 'A-Marine', 6, 16 - 4 + getUnit(g, 'A-Marine').r)
@@ -130,7 +130,7 @@ describe('전개 (8.5.5)', () => {
 })
 
 describe('대형 (4.4)', () => {
-  it('베이스 가장자리끼리 재서 대표 모형의 3″ 안에 완전히 들어와야 한다', () => {
+  it('4.1·4.2: 베이스 가장자리끼리 재서 대표 모형의 3″ 안에 완전히 들어와야 한다', () => {
     const g = setup()
     const m = getUnit(g, 'A-Marine')
     const lead = { id: m.models[0].id, x: 12, y: 12 }
@@ -140,7 +140,7 @@ describe('대형 (4.4)', () => {
     // 같은 유닛 모형끼리 겹치면 안 된다
     expect(checkModelSpot(g, m, [lead], { id: 1, x: 12.3, y: 12 }, lead).ok).toBe(false)
   })
-  it('대표 모형을 먼저 놓고, 남은 모형은 대형을 지키며 하나씩 채운다', () => {
+  it('4.3: 대표 모형을 먼저 놓고, 남은 모형은 대형을 지키며 하나씩 채운다', () => {
     const g = setup()
     const m = getUnit(g, 'A-Marine')
     const lead = { id: m.models[0].id, x: 12, y: 16 - 4 + m.r }
@@ -272,7 +272,7 @@ describe('임무 마커 점령 (8.9.1)', () => {
     expect(r.totals).toEqual({ A: 1, B: 0 })
     expect(r.after).toBe('A')
   })
-  it('사상자 때문에 대표 모형과 멀어져도 대형 붕괴가 되지 않는다 (4.4)', () => {
+  it('movement-1: 사상자 때문에 대표 모형과 멀어져도 대형 붕괴가 되지 않는다 (4.4)', () => {
     let g = setup()
     // 처음 대표 모형이 빠져 남은 첫 모형과 마커 쪽 모형 사이가 3″를 넘는다
     g = withModels(g, 'A-Marine', [
@@ -300,7 +300,7 @@ describe('임무 마커 점령 (8.9.1)', () => {
 })
 
 describe('교대 활성화와 패스 (8.2, 8.4.2)', () => {
-  it('먼저 패스한 쪽이 다음 단계 선공 마커를 가져간다', () => {
+  it('8.4.1·8.6.2: 먼저 패스한 쪽이 다음 단계 선공 마커를 가져간다', () => {
     let g = startFirstRound(setup(), 'B')
     expect(g.phase).toBe('movement')
     expect(g.turn).toBe('B')
