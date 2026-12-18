@@ -10,6 +10,7 @@ import { card, placed, rows, smallConfig, type CoachLine, type DiceSummary, type
 
 const ME: Side = 'A'
 const AGAIN = 'tut:again'
+const LAST_SHOT = 'tut:lastShot'
 const unitOf = (g: Game, side: Side, id: string) => g.units.find((u) => u.side === side && u.card.id === id)!
 const again = (g: Game) => g.units.some((u) => (u.flags ?? []).includes(AGAIN))
 const hasFlag = (u: Unit | undefined, f: string) => !!u && (u.flags ?? []).includes(f)
@@ -28,6 +29,8 @@ function shot(g: Game, cmd: Extract<Cmd, { t: 'attack' }>, removed: number, left
   let x = kill(g, tgt.uid, removed)
   if (leftover && alive(x.units.find((u) => u.uid === tgt.uid)!)) x = updateUnit(x, tgt.uid, { damage: leftover })
   x = flag(addLog(x, ME, log.ko, log.en), me.uid, `tut:shot:${tgt.card.id}`)
+  // 마지막으로 쏜 유닛 (다음 장면 카드에 그 굴림을 보여 준다)
+  x = { ...x, units: x.units.map((u) => (u.side === ME ? { ...u, flags: (u.flags ?? []).filter((f) => f !== LAST_SHOT).concat(u.uid === me.uid ? [LAST_SHOT] : []) } : u)) }
   // 번갈아 하기: 상대가 아직 패스하지 않았으면 상대 차례 (이 장들의 상대는 패스만 한다)
   return done(x, ME, [me.card.id], x.passed.includes('B') ? ME : 'B')
 }
@@ -92,9 +95,12 @@ function surgeAuto(g: Game): LessonAuto | null {
   const both = ['Marine', 'Marauder'].every((id) => unitOf(g, ME, id).activated)
   if (!both) return null
   const twice = again(g)
+  const lastId = (['Marine', 'Marauder'] as const).find((id) => hasFlag(unitOf(g, ME, id), LAST_SHOT))
+  const lastDice = lastId ? SURGE_RESULT[`${lastId}>${surgePair(g, lastId)}`].dice : undefined
   if (!twice)
     return {
       line: {
+        dice: lastDice,
         stage: 1,
         ko: '두 번 쏴서 저글링 4기만 쓰러뜨렸어요. 바퀴는 피해 3만 입고 한 기도 안 쓰러졌고, 저글링도 반이 남아 곧 몰려와요. 이번엔 같은 판에서 쏠 상대를 바꿔 볼까요?',
         en: 'Two volleys, only 4 Zerglings down. The Roaches took just 3 damage, none fell, and half the Zerglings are coming. Same board again, swapping targets?',
@@ -105,6 +111,7 @@ function surgeAuto(g: Game): LessonAuto | null {
     }
   return {
     line: {
+      dice: lastDice,
       stage: 2,
       ko: '같은 주사위 수로 저글링 8기와 바퀴 1기를 쓰러뜨렸어요. 무기마다 상성 유형(경장갑, 장갑 등)이 있어서, 맞는 상대를 쏘면 훨씬 세요. 쏘기 전에 무기의 상성 유형과 상대의 특성을 맞춰 보세요.',
       en: 'Same dice, but 8 Zerglings and a Roach fell. Each weapon has a Surge type (Light, Armoured…); hitting the right target is far stronger. Match the weapon’s Surge type to the target’s tags.',
