@@ -1443,13 +1443,14 @@
 }
 
 .sim-dice-tab {
-  flex: 1 0 auto;
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  min-width: 52px;
-  padding: 5px 6px;
+  min-width: 46px;
+  padding: 5px 4px;
+  white-space: nowrap;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: transparent;
@@ -1480,6 +1481,12 @@
 .sim-dice-tab.is-later {
   opacity: 0.4;
   cursor: default;
+}
+
+/* 이번 공격에 없던 단계: 자리만 지키고 점선 */
+.sim-dice-tab.is-skip {
+  border-style: dashed;
+  opacity: 0.3;
 }
 
 /* 단계 사이 주사위 옮기기 */

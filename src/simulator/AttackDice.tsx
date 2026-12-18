@@ -141,6 +141,7 @@ function Tray({ slots, label, rollLabel, still, roll }: { slots: Slot[]; label: 
 }
 
 type Step = 'cards' | 'hit' | 'surge' | 'defense' | 'evade' | 'damage'
+const ALL_STEPS: Step[] = ['cards', 'hit', 'surge', 'defense', 'evade', 'damage']
 
 /**
  * 공격 한 번을 명중 → 상성 → 방어 → 회피 → 피해 순서로 한 단계씩 보여 준다(8.7.4).
@@ -288,12 +289,12 @@ export function AttackDice({
   }
   /** 탭에 붙는 그 단계의 결과 */
   const tabCount: Partial<Record<Step, string>> = {
-    cards: `${roll.hitDice.length}${t('개', '')}`,
-    hit: `${sortedHits.length}/${roll.hitDice.length}`,
-    surge: `${roll.surged}`,
-    defense: `${saved.length}/${roll.defDice.length}`,
-    evade: roll.evade ? `${evadeOk.length}/${roll.evade.dice.length}` : undefined,
-    damage: `${roll.totalDamage}`,
+    cards: t(`주사위 ${roll.hitDice.length}`, `${roll.hitDice.length} dice`),
+    hit: t(`성공 ${sortedHits.length}`, `${sortedHits.length} hit`),
+    surge: t(`발동 ${roll.surged}`, `${roll.surged} triggered`),
+    defense: t(`막음 ${saved.length}`, `${saved.length} saved`),
+    evade: roll.evade ? t(`피함 ${evadeOk.length}`, `${evadeOk.length} evaded`) : undefined,
+    damage: t(`합계 ${roll.totalDamage}`, `total ${roll.totalDamage}`),
   }
   /**
    * 다음 단계로 (toEnd면 결과까지). 그 사이에 반응 시점(방어 굴림 직전 → 회피 굴림 직전 → 피해를 받을 때)이
@@ -455,7 +456,19 @@ export function AttackDice({
       )}
       {/* 단계 탭: 지금 단계만 보여 주고, 지나온 단계는 눌러서 다시 본다 */}
       <div className="sim-dice-tabs" role="tablist">
-        {steps.map((st, i) => (
+        {ALL_STEPS.map((st) => {
+          const i = steps.indexOf(st)
+          // 이번 공격에 없는 단계도 자리는 지킨다 (탭이 공격마다 옮겨 다니지 않게). 지나간 뒤에야 '없음'
+          if (i < 0) {
+            const passed = last || ALL_STEPS.indexOf(steps[stepIndex]) > ALL_STEPS.indexOf(st)
+            return (
+              <button key={st} type="button" role="tab" aria-selected={false} className={`sim-dice-tab is-later${passed ? ' is-skip' : ''}`} disabled>
+                {st === 'surge' ? t('상성', 'Surge') : tabLabel[st]}
+                {passed && <small>{t('없음', 'none')}</small>}
+              </button>
+            )
+          }
+          return (
           <button
             key={st}
             type="button"
@@ -471,7 +484,8 @@ export function AttackDice({
             {tabLabel[st]}
             {i <= stepIndex && tabCount[st] !== undefined && <small>{tabCount[st]}</small>}
           </button>
-        ))}
+          )
+        })}
       </div>
 
       {show('cards') && (
@@ -684,10 +698,15 @@ export function AttackDice({
             <p>
               {killedAll
                 ? t(`${name(target)} 체력 ${hpText} → 모형 ${roll.removed}기를 모두 제거, 유닛이 파괴돼요.`, `${name(target)} HP ${hpText} → all ${roll.removed} models removed; the unit is destroyed.`)
-                : t(
-                    `${name(target)} 체력 ${hpText} → 모형 ${roll.removed}기 제거, ${target.models.length}기 → ${target.models.length - roll.removed}기${roll.newMarker ? `, 남은 피해 ${josa(String(roll.newMarker), '은/는')} 피해 마커로` : ''}.`,
-                    `${name(target)} HP ${hpText} → ${roll.removed} models removed, ${target.models.length} → ${target.models.length - roll.removed}${roll.newMarker ? `; ${roll.newMarker} left over becomes a damage marker` : ''}.`,
-                  )}
+                : roll.removed === 0
+                  ? t(
+                      `${name(target)} 체력 ${hpText} → 모형은 그대로 ${target.models.length}기${roll.newMarker ? `, 피해 ${josa(String(roll.newMarker), '은/는')} 피해 마커로 남아요` : ''}.`,
+                      `${name(target)} HP ${hpText} → no model removed (${target.models.length} left)${roll.newMarker ? `; ${roll.newMarker} stays as a damage marker` : ''}.`,
+                    )
+                  : t(
+                      `${name(target)} 체력 ${hpText} → 모형 ${roll.removed}기 제거, ${target.models.length - roll.removed}기 남음${roll.newMarker ? `, 남은 피해 ${josa(String(roll.newMarker), '은/는')} 피해 마커로` : ''}.`,
+                      `${name(target)} HP ${hpText} → ${roll.removed} models removed, ${target.models.length - roll.removed} left${roll.newMarker ? `; ${roll.newMarker} left over becomes a damage marker` : ''}.`,
+                    )}
             </p>
             {roll.pierce && roll.weapon && (
               <p className="sim-dice-note">
