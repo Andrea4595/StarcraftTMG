@@ -7,6 +7,7 @@
  * 고를 것이 없어 어느 쪽이 실행해도 같다. whoDecides가 지금 기다리는 쪽을 알려 준다.
  */
 import type { WeaponProfile } from '../types'
+import { aiFreeMove } from './ai'
 import { activeOptions, placeTo, triggerTokens, hasFlag, type ActiveOption } from './abilities'
 import { chargeProblem } from './attack'
 import {
@@ -198,6 +199,14 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
         // 짧은 이동: 값을 치르고 그 거리를 남겨 둔다 (자리는 다음 'move' free 명령)
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
         return updateUnit(r.game, cmd.unit, { freeMove: o.freeMove })
+      }
+      if (o.freeMove !== undefined) {
+        // 자동 상대의 짧은 이동: 대표 모형 dist″ + 대형 안 재배치로 가장 나은 자리 (aiFreeMove)
+        const models = aiFreeMove(g, cmd.unit, o.freeMove)
+        const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
+        if (!models) return r.game
+        const n = nm(cmd.unit)
+        return addLog(placeAndTokens(r.game, cmd.side, cmd.unit, models), cmd.side, `${n.ko} ${o.freeMove}″ 이동 (행동 수에 안 셈)`, `${n.en} moves ${o.freeMove}″ (free)`)
       }
       if (cmd.manual) {
         // 사람이 둔다: 자동으로 골라 둔 자리는 버린다 (자리는 다음 'place' 명령)
