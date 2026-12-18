@@ -739,14 +739,11 @@
   flex: 1 1 180px;
 }
 
-/* 튜토리얼: 연습 로스터로 AI와 바로 한 판 (사용자 2026-12-18: 버튼 하나면 충분) */
-.sim-quick {
-  display: flex;
-  justify-content: flex-end;
-}
-.sim-quick-btn {
-  padding: 6px 14px !important;
+/* 튜토리얼: 연습 로스터로 AI와 바로 한 판. 시작 화면 제목 줄 ⚙ 옆 (사용자 2026-12-18: 한 줄을 다 차지하지 않게) */
+.sim-tutorial-btn {
+  padding: 6px 12px !important;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .sim-start {
@@ -3255,7 +3252,7 @@ a.sim-settings-item:hover {
   .sim-setup {
     display: grid;
     grid-template-columns: minmax(300px, 1fr) minmax(520px, 1.5fr) minmax(300px, 1fr);
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto 1fr;
     align-items: start;
     max-width: 1760px;
   }
@@ -3264,23 +3261,19 @@ a.sim-settings-item:hover {
   }
   .sim-setup-side-B {
     grid-column: 1;
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 2;
   }
   .sim-setup-side-A {
     grid-column: 3;
-    grid-row: 1 / span 3;
-  }
-  .sim-quick {
-    grid-column: 2;
-    grid-row: 1;
+    grid-row: 1 / span 2;
   }
   .sim-setup-game {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 1;
   }
   .sim-setup > .sim-start {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 2;
     align-self: start;
   }
 }

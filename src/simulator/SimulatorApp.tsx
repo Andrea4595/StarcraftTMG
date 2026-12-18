@@ -119,7 +119,7 @@ import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
 import { setFeedbackContext } from '../roster/feedback'
 import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
-import { SetupScreen, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
+import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, sideColorVars, type SetupState } from './SetupScreen'
 import { useMediaQuery } from '../roster/useMediaQuery'
 import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
@@ -510,29 +510,44 @@ export function SimulatorApp() {
     }
   }
 
+  const startGame = (quick?: SetupState) => {
+    const s = quick ?? setup
+    // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
+    const seed = Math.floor(Math.random() * 2 ** 31)
+    setEngineRng(seeded(seed))
+    const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
+    const r = new Recorder(s, g0, seed)
+    // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current }
+    r.onStatus = setRecStatus
+    recorder.current = r
+    setGame(g0)
+    setRolloff(null)
+    // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다)
+    setSetup({ ...s, terrainSeed: newTerrainSeed() })
+  }
+
   if (!game) {
     return (
       <div className="sim-app" style={themeVars}>
-        <Header lang={lang} setLang={setLang} />
+        <Header
+          lang={lang}
+          setLang={setLang}
+          extra={
+            <button
+              type="button"
+              className="btn sim-tutorial-btn"
+              title={t('연습용 테란 로스터로 AI 저그와 바로 한 판', 'Play a practice Terran roster against the AI Zerg')}
+              onClick={() => startGame(quickSetup(setup, 'terran'))}
+            >
+              {t('튜토리얼', 'Tutorial')}
+            </button>
+          }
+        />
         <SetupScreen
           value={setup}
           onChange={setSetup}
-          onStart={(quick) => {
-            const s = quick ?? setup
-            // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
-            const seed = Math.floor(Math.random() * 2 ** 31)
-            setEngineRng(seeded(seed))
-            const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
-            const r = new Recorder(s, g0, seed)
-            // 개발 중 검사용 (브라우저에서 기록을 다시 돌려 같은 판인지 본다)
-            if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed, rec: r, game: () => gameRef.current }
-            r.onStatus = setRecStatus
-            recorder.current = r
-            setGame(g0)
-            setRolloff(null)
-            // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다)
-            setSetup({ ...s, terrainSeed: newTerrainSeed() })
-          }}
+          onStart={startGame}
         />
       </div>
     )
