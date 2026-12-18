@@ -1,7 +1,7 @@
 import type { Roster, TacticalCard, UnitCard } from '../types'
 import type { Side, UnitSetup } from '../engine'
 import { decodeSharedRoster } from '../roster/rosterShare'
-import { RACE_DATA, supported } from './races'
+import { RACE_DATA, isSummon, supported } from './races'
 
 /** 로스터 앱이 이 기기에 저장해 둔 로스터 (로그인했으면 동기화된 것도 여기 함께 있다) */
 const STORAGE_KEY = 'tmg-roster-builder-state'
@@ -42,7 +42,8 @@ export function importRoster(roster: Roster, side: Side): ImportedRoster | null 
   for (const e of roster.units) {
     const card = race.units.find((u) => u.id === e.unitId)
     const tier = card?.squad[e.squadTierIndex]
-    if (!card || !tier) continue
+    // 소환물은 로스터에 딸려 오지만 예비 병력이 아니다: 게임 중 능력·카드로 꺼낸다
+    if (!card || !tier || isSummon(card)) continue
     if (!supported(card)) skipped.push(card)
     else {
       entryIds.push(e.id)
