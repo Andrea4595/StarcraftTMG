@@ -198,10 +198,13 @@ const creepSpread: ActiveHandler = (g, u) => {
 
 const lowHp = (u: Unit) => u.damage > 0
 
+/** 'X 유닛' (카드 문구의 Roach Unit 등): 이름이 X이거나 '변종 (X)'. 애바퀴(Roachling)처럼 이름만 비슷한 것은 아니다 (사용자 2026-12-19) */
+export const isKind = (u: Unit, kind: string) => u.card.id === kind || u.card.id.endsWith(`(${kind})`)
+
 export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   // 고치 (궤멸충 변태): 게임에 한 번, 활성 바퀴 유닛이 변형 (궤멸충) 1 (11장 MORPH): 잔여 보급품이 있어야 하고, 궤멸충 1기를 바퀴 모형과 베이스 접촉으로 놓은 뒤 바퀴 1기를 없앤다
   'Ravager Morph': (g, u) => {
-    if (u.card.id !== 'Roach' || !u.onField || !alive(u)) return []
+    if (!isKind(u, 'Roach') || !u.onField || !alive(u)) return []
     if (availableSupply(g, u.side) < 1) return []
     const near = u.models[u.models.length - 1]
     return [
@@ -379,7 +382,7 @@ function readyCards(g: Game, side: Side, n: number, except: string): Game {
 const FLANK: Record<string, (u: Unit) => boolean> = {
   'Armed and Ready': bio,
   'Warp In': ground,
-  'Timing Push': (u) => /Zergling/.test(u.card.id),
+  'Timing Push': (u) => isKind(u, 'Zergling'),
 }
 /** 이 쪽이 옆 경계로 전개할 수 있는지 (콤샛 스테이션에 막히지 않았는지) */
 const sideFlank = (g: Game, side: Side) => (g.cards?.[side] ?? []).some((c) => c.ready && c.card.cardAbilities.some((a) => FLANK[a.id]))
