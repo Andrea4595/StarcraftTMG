@@ -11,8 +11,24 @@ import {
 import { useOwnedModels } from '../ownedModelsStore'
 import { Modal } from '../../components/Modal'
 import { Stepper } from '../../components/Stepper'
-import { OwnedModelsExportModal } from './OwnedModelsLink'
+import { ownedModelsText } from '../ownedModelsText'
+import { terran } from '../../data/terran'
+import { zerg } from '../../data/zerg'
+import { protoss } from '../../data/protoss'
 import '../ownedModels.css'
+
+const RACES: RaceData[] = [terran, zerg, protoss]
+
+function downloadText(fileName: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 /**
  * 유닛 목록 제목 옆의 '보유 모형' 버튼. 보유 모형을 적은 종족이면 이 로스터를 가진 모형으로 짤 수 있는지를
@@ -50,7 +66,6 @@ export function OwnedModelsCheck({ race, roster }: { race: RaceData; roster: Ros
 
 function OwnedModelsModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
   const t = useT()
-  const [exportOpen, setExportOpen] = useState(false)
   const localize = useLocalize()
   const { counts, setCount } = useOwnedModels()
   const kinds = raceModelKinds(race)
@@ -58,6 +73,17 @@ function OwnedModelsModal({ race, roster, onClose }: { race: RaceData; roster: R
   const tracked = raceHasOwnedCounts(race, counts)
   const shortages = tracked ? rosterModelShortages(race, roster, counts) : []
   const raceLabel = t(raceNameLabel(race.name, 'ko'), race.name)
+
+  /** 모든 종족의 보유 모형 목록을 텍스트 파일로 내려받는다 */
+  const download = () => {
+    const date = new Date().toISOString().slice(0, 10)
+    const text = ownedModelsText(RACES, counts, {
+      title: t(`보유 모형 (${date})`, `Owned models (${date})`),
+      race: (r) => t(raceNameLabel(r.name, 'ko'), r.name),
+      kind: (k) => localize(k.name),
+    })
+    downloadText(`owned-models-${date}.txt`, text)
+  }
 
   /** 아직 아무것도 적지 않은 종족에서, 이 로스터에 필요한 수만큼 한 번에 채워 시작한다 */
   const fillFromRoster = () => {
@@ -151,11 +177,10 @@ function OwnedModelsModal({ race, roster, onClose }: { race: RaceData; roster: R
         )}
       </p>
       <div className="owned-models-link-row">
-        <button type="button" className="btn" onClick={() => setExportOpen(true)}>
-          {t('🔗 링크로 내보내기', '🔗 Export as link')}
+        <button type="button" className="btn" onClick={download} disabled={Object.keys(counts).length === 0}>
+          {t('📄 텍스트로 내려받기', '📄 Download as text')}
         </button>
       </div>
-      {exportOpen && <OwnedModelsExportModal onClose={() => setExportOpen(false)} />}
     </Modal>
   )
 }

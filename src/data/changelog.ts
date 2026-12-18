@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     items: [
-      { ko: '보유 모형 창에서 \'링크로 내보내기\': 모든 종족의 보유 수를 링크로 복사·공유하고, 다른 기기에서 열면 그 값으로 바꿀 수 있음', en: "Owned models window: 'Export as link' copies or shares your counts for every race; opening the link on another device can load them" },
+      { ko: '보유 모형 창에서 \'텍스트로 내려받기\': 모든 종족의 보유 모형 목록을 텍스트 파일로 받음', en: "Owned models window: 'Download as text' saves your owned model list for every race as a text file" },
       { ko: '빌더 능력 칩에 마우스를 올리면 설명창이 뜸. 업그레이드 칩은 눌러서 바로 적용/해제, 설명창을 누르면 자세히 (폰은 칩을 누르면 설명창)', en: 'Hovering an ability chip in the builder shows its text; click an upgrade chip to add/remove it, click the popup for details (on phones, tap the chip)' },
       { ko: '임무·전장 카드 목록의 \'보기\' 버튼을 줄 오른쪽 돋보기 칸으로', en: "The 'View' button in mission and deployment card lists is now a magnifier area at the right of each row" },
       { ko: '+/− 숫자 버튼, 고르기 버튼 줄, 창 위쪽 탭을 화면마다 같은 모양으로 맞춤', en: 'Number +/− buttons, choice button rows and window tabs now look the same everywhere' },
