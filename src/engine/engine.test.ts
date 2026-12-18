@@ -241,7 +241,7 @@ describe('공격 대상 (8.7.3)', () => {
 describe('돌격과 근접전 (8.7.7, 8.8.1)', () => {
   it('속도 + D6이 필요한 거리 이상이면 성공하고 대표 모형이 교전 범위에 들어간다', () => {
     let g = setup()
-    g = place(g, 'A-Marine', 12, 12)
+    g = place(g, 'A-Marine', 12, 14)
     g = place(g, 'B-Zergling', 12, 2.5)
     const fail = rollCharge(g, 'B-Zergling', 'A-Marine', dice(1))
     expect(fail.need).toBeGreaterThan(5)

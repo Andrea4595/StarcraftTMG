@@ -42,8 +42,27 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
   if (!byGame) cache.set(game, (byGame = new Map()))
   const hit = byGame.get(key)
   if (hit) return hit
+  // 대표 모형은 플레이어가 고른다 (1.x Leading Model): 가장 짧게 닿는 모형으로.
+  // 직선 거리 - 교전 범위는 실제 길이의 하한이라, 이미 찾은 것보다 하한이 길면 더 볼 필요가 없다
+  const gapTo = (m: Model) => Math.min(...target.models.map((n) => baseDist(m, unit.base, n, target.base)))
+  const order = unit.models.map((m) => ({ m, lb: Math.max(0, gapTo(m) - ENGAGE) })).sort((a, b) => a.lb - b.lb)
+  let best: ChargePose[] = []
+  let bestCost = Infinity
+  for (const { m, lb } of order) {
+    if (lb > maxDist + EPS || lb >= bestCost - EPS) break
+    const poses = posesFrom(game, unit, target, maxDist, m)
+    const cost = poses.length ? Math.min(...poses.map((p) => p.cost)) : Infinity
+    if (cost < bestCost - EPS) {
+      bestCost = cost
+      best = poses
+    }
+  }
+  byGame.set(key, best)
+  return best
+}
 
-  const start = unit.models[0]
+/** 대표 모형 start 하나로 찾은 돌격 자리들 (규칙 우선순위 순) */
+function posesFrom(game: Game, unit: Unit, target: Unit, maxDist: number, start: Model): ChargePose[] {
   const base = unit.base
   const { w, h } = game.config.board
   const block = blockers(game, unit)
@@ -212,7 +231,6 @@ export function chargePoses(game: Game, unit: Unit, target: Unit, maxDist: numbe
   }
   // 규칙 우선순위: 베이스 접촉 → 가능한 한 가깝게 → 덜 움직인 자리
   poses.sort((a, b) => (a.gap <= 0.03 ? 0 : 1) - (b.gap <= 0.03 ? 0 : 1) || a.gap - b.gap || a.cost - b.cost)
-  byGame.set(key, poses)
   return poses
 }
 
