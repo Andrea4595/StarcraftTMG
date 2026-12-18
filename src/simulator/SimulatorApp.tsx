@@ -3747,6 +3747,7 @@ export function SimulatorApp() {
             flip={flipBoard}
             focus={focus ?? pickFocus}
             recent={pending ? null : recent}
+            supplyView={!!lesson?.supplyView}
             selected={selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : (boardPreview ?? tipPreview)}

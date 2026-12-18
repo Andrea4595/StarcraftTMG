@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { accessOutline, fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { accessOutline, fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import type { RecentAction } from './recent'
@@ -378,6 +378,7 @@ export function Board({
   unitTips,
   onTapUnit,
   recent,
+  supplyView,
   threats,
   rotateDrag,
   confirmTaps,
@@ -410,6 +411,8 @@ export function Board({
   /** 적 사거리 (이동 중 위협 범위) */
   threats?: BoardThreat[] | null
   /** 직전 활성화의 흔적 */
+  /** 튜토리얼 점령 장: 유닛 이름 옆 현재 인구수, 마커 위에 3″ 안 양쪽 인구수 합 */
+  supplyView?: boolean
   recent?: RecentAction | null
   /** 지금 공격의 템플릿 (8.7.6) */
   templates?: TemplateShape[]
@@ -673,7 +676,8 @@ export function Board({
   const flips = game.phase === 'control' ? resolveMarkers(game).filter((r) => r.after && r.after !== r.before) : []
   const flipTo = new Map(flips.map((r) => [r.n, r.after as Side]))
   const flipSupply = new Map(flips.flatMap((r) => r.contest.map((c) => [c.unit.uid, c.supply] as const)))
-  const labelText = (u: Unit) => `${localize(u.card.name)} ${u.models.length}${dimActivated && u.activated ? ' ✓' : ''}`
+  const labelText = (u: Unit) => `${localize(u.card.name)} ${u.models.length}${supplyView ? t(` · 인구수 ${currentSupply(u)}`, ` · supply ${currentSupply(u)}`) : ''}${dimActivated && u.activated ? ' ✓' : ''}`
+  const tallies = supplyView ? new Map(resolveMarkers(game).map((r) => [r.n, r.totals])) : null
   const labelSpots = placeUnitLabels(
     game.units
       .filter((u) => alive(u) && u.onField && u.models.length)
@@ -964,6 +968,14 @@ export function Board({
             {!live && (
               <text className="sim-unit-label sim-marker-note" x={mk.x} y={mk.y + MARKER_R + 0.7} textAnchor="middle">
                 {carrier ? `${localize(carrier.card.name)} ${t("운반 중", "carrying")}` : t('비활성', 'Inactive')}
+              </text>
+            )}
+            {/* 튜토리얼: 3″ 안 양쪽 인구수 합 (점령 판정 8.9.1) */}
+            {tallies?.get(mk.n) && (
+              <text className="sim-unit-label sim-marker-tally" x={mk.x + MARKER_R + CONTROL_RANGE + 0.3} y={mk.y + 0.3} textAnchor="start">
+                <tspan className="sim-unit-label-A">{`${name('A')} ${tallies.get(mk.n)!.A}`}</tspan>
+                <tspan>{' : '}</tspan>
+                <tspan className="sim-unit-label-B">{`${name('B')} ${tallies.get(mk.n)!.B}`}</tspan>
               </text>
             )}
             {ctrl && (
