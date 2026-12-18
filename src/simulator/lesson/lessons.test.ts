@@ -232,8 +232,9 @@ describe('감 잡기 장: 같은 판 두 번', () => {
     expect(ready('A')).toEqual([])
     expect(marine().models.length).toBe(5)
     g = l.auto!(g)!.next(g)
-    g = l.auto!(g)!.next(g) // 갑피 + 사격
+    g = l.auto!(g)!.next(g) // 명중 굴림 → 갑피
     expect(ready('B')).toEqual([])
+    g = l.auto!(g)!.next(g) // 방어 굴림
     expect(g.units.find((u) => u.uid === near.uid)!.models.length).toBe(2)
     expect(l.over!(g)).toBe(false)
     g = l.auto!(g)!.next(g)

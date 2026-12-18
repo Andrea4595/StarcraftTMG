@@ -376,6 +376,8 @@ function armourTrig(attacker: Unit, target: Unit, hits: number, surged: number):
 }
 
 const IMPACT_SEEN = 'tut:impactSeen'
+const IMPACT_DICE = dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 6, hit: 4, blocked: 1, tough: 1, impact: true, dmg: 3, hitOn: 5, armOn: 5 })
+const SHOT_DICE = dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 10, hit: 7, surge: 3, blocked: 1, tough: 1, evaded: 2, dmg: 4, hitOn: 3, armOn: 6, evadeOn: 4, why: { ko: '교전 중이라 사격을 회피할 수 있어요', en: 'Engaged, so it may Evade shooting' } })
 const SHOT_SEEN = 'tut:shotSeen'
 
 function reactAuto(g: Game): LessonAuto | null {
@@ -454,8 +456,9 @@ function reactAuto(g: Game): LessonAuto | null {
     return {
       line: {
         stage: 1,
-        ko: '파괴적인 돌진: 돌격에 성공해 바로 충격(1) 5+ 굴림, 명중 4개예요. 해병이 방어 굴림을 하기 직전, 공학 연구소의 보병 장갑을 쓸 수 있어요. 방어 주사위 중 실패 1개를 성공으로 바꿔 줘요(강인함 1).',
-        en: 'Devastating Charge: IMPACT (1) 5+ right after the charge, 4 hits. Just before the Marines’ Armour Roll, Engineering Bay’s Infantry Armor can turn one failed save into a success (TOUGH 1).',
+        ko: '파괴적인 돌진: 돌격에 성공하면 바로 충격 굴림을 해요. 명중 4개. 해병이 방어 굴림을 하기 직전인 지금, 보병 장갑을 쓸 수 있어요: 실패한 방어 주사위 1개를 성공으로 바꿔요(강인함 1).',
+        en: 'Devastating Charge: a successful charge rolls IMPACT right away. 4 hits. Now, just before the Marines’ Armour Roll, Infantry Armor can turn one failed save into a success (TOUGH 1).',
+        dice: { ...IMPACT_DICE, upTo: 'hit' },
         do: { ko: "'보병 장갑'을 누르세요.", en: 'Press Infantry Armor.' },
         ref: '8.7.7',
       },
@@ -481,40 +484,50 @@ function reactAuto(g: Game): LessonAuto | null {
         stage: 1,
         ko: '방어 5+는 하나도 안 나왔지만, 보병 장갑으로 1개를 막았어요. 피해 3: 해병 1기가 쓰러지고 1기는 부상이에요. 안 썼다면 2기가 쓰러졌어요. 공학 연구소도 소모됐어요(이 카드 능력은 카드 소모가 비용이에요).',
         en: 'No 5+ saves, but Infantry Armor blocked one. 3 damage: one Marine down, one wounded. Without it, two would have fallen. Engineering Bay is exhausted (exhausting it is the cost).',
-        dice: dice('파괴적인 돌진: 충격(1) 5+', 'Devastating Charge: IMPACT (1) 5+', { n: 6, hit: 4, blocked: 1, tough: 1, impact: true, dmg: 3, hitOn: 5, armOn: 5 }),
+        dice: { ...IMPACT_DICE, prev: 'hit' },
         ref: '2.7.3',
       },
       button: { ko: '해병 차례', en: 'Marines’ turn' },
       next: (x) => flag(x, M.uid, IMPACT_SEEN),
     }
-  // ③ 해병 반격 사격 → 저그가 갑피
+  // ③ 해병 반격 사격: 명중 굴림 → 저그가 갑피 → 방어·회피·피해
   if (!hasFlag(M, SHOT_SEEN)) {
     const used = (g.cards?.B ?? []).every((c) => !c.ready)
     if (!used)
       return {
         line: {
           stage: 2,
-          ko: '테란 차례: 해병이 붙어 온 저글링을 쏴요. 명중 7개(상성 3개는 바로 피해). 그런데 이번엔 저그가 끼어들어요: 진화장의 갑피로 저글링 방어 굴림에 강인함(1)을 얻어요.',
-          en: 'Terran turn: the Marines shoot the Zerglings on them. 7 hits (3 Surge straight to damage). Now Zerg interrupts: Evolution Chamber’s Carapace gives the Zerglings TOUGH (1) for the Armour Roll.',
+          ko: '테란 차례: 해병이 붙어 온 저글링을 쏴요. 명중 7개, 그중 3개는 상성이라 방어 없이 피해가 돼요. 이제 저글링이 방어 굴림을 하기 직전이에요.',
+          en: 'Terran turn: the Marines shoot the Zerglings on them. 7 hits, 3 of them Surge (no save). The Zerglings are about to make their Armour Roll.',
+          dice: { ...SHOT_DICE, upTo: 'surge' },
+          ref: '8.7.4',
+        },
+        button: { ko: '저그 반응 보기', en: 'Zerg reacts' },
+        next: (x) => {
+          const o = reactionOptions(x, 'B', armourTrig(M, near, 7, 3)).find((r) => r.ability.id === 'Carapace')
+          return addLog(o ? applyReaction(x, o) : x, 'B', '갑피: 저글링 강인함(1)', 'Carapace: Zerglings TOUGH (1)')
+        },
+      }
+    if (g.units.find((u) => u.uid === near.uid)!.models.length > 2)
+      return {
+        line: {
+          stage: 2,
+          ko: '이번엔 저그가 끼어들어요. 진화장을 소모해 갑피를 썼어요: 이번 방어 굴림에 저글링이 강인함(1)을 얻어요.',
+          en: 'Now Zerg interrupts: exhausting Evolution Chamber for Carapace, the Zerglings get TOUGH (1) for this Armour Roll.',
           ref: '2.7.3',
         },
-        button: { ko: '결과 보기', en: 'See the result' },
+        button: { ko: '방어 굴림', en: 'Armour Roll' },
         next: (x) => {
-          const trig = armourTrig(M, near, 7, 3)
-          const o = reactionOptions(x, 'B', trig).find((r) => r.ability.id === 'Carapace')
-          let y = o ? applyReaction(x, o) : x
-          y = addLog(y, 'B', '갑피: 저글링 강인함(1)', 'Carapace: Zerglings TOUGH (1)')
-          y = kill(y, near.uid, 4)
-          y = addLog(y, ME, '해병 → 저글링 사격: 저글링 4기 쓰러짐', 'Marines shoot the Zerglings: 4 down')
+          const y = addLog(kill(x, near.uid, 4), ME, '해병 → 저글링 사격: 저글링 4기 쓰러짐', 'Marines shoot the Zerglings: 4 down')
           return done(y, ME, ['Marine'], ME)
         },
       }
     return {
       line: {
         stage: 2,
-        ko: '갑피로 1개를 더 막고, 붙어 있어서 회피도 2개 했어요. 저글링 4기가 쓰러지고 2기가 남았어요. 이렇게 한 번 부딪히는 동안 양쪽이 반응형 능력을 세 번 썼어요.',
-        en: 'Carapace blocked one more, and being engaged they Evaded two. Four Zerglings fell, two remain. One clash, three Reactions from both sides.',
-        dice: dice('해병 사격 → 저글링', 'Marines → Zerglings', { n: 10, hit: 7, surge: 3, blocked: 1, tough: 1, evaded: 2, dmg: 4, hitOn: 3, armOn: 6, evadeOn: 4, why: { ko: '교전 중이라 사격을 회피할 수 있어요', en: 'Engaged, so it may Evade shooting' } }),
+        ko: '갑피로 1개를 막고, 붙어 있어서 회피도 2개 했어요. 저글링 4기가 쓰러지고 2기가 남았어요. 한 번 부딪히는 동안 양쪽이 반응형 능력을 세 번 썼어요.',
+        en: 'Carapace blocked one, and being engaged they Evaded two. Four Zerglings fell, two remain. One clash, three Reactions from both sides.',
+        dice: { ...SHOT_DICE, prev: 'surge' },
         ref: '8.7.4',
       },
       button: { ko: '정리 보기', en: 'Wrap up' },

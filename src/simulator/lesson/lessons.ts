@@ -7,7 +7,7 @@
  */
 import { MISSION_CARDS } from '../../data/scenario'
 import { alive, eligibleUnits, type AttackRoll, type Cmd, isEngaged, rangedTargetProblem, weaponsFor, chargeProblem, type Game, type GameConfig, type ReactionOption, type Side, type Trigger, type Unit, type UnitSetup } from '../../engine'
-import type { LadderData } from '../diceLadderData'
+import type { LadderData, LadderStep } from '../diceLadderData'
 import { RACE_DATA } from '../races'
 import type { TacticalCard, UnitCard } from '../../types'
 
@@ -192,6 +192,10 @@ export interface DiceSummary {
   tough?: number
   /** 충격 굴림이면 첫 줄 이름을 '충격'으로 */
   impact?: boolean
+  /** 이 단계까지만 보여 준다 (반응을 묻기 전: 명중 굴림까지) */
+  upTo?: LadderStep
+  /** 앞 카드에서 이미 보여 준 단계 (그다음 줄만 새로 굴린다) */
+  prev?: LadderStep
   evaded?: number
   dmg: number
   /** 주사위 사다리에 그릴 목표 눈: 명중 n+, 방어 n+, 회피 n+ (회피 굴림이 있을 때) */
