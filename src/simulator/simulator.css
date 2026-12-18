@@ -1907,6 +1907,17 @@
   stroke-width: 0.08;
   pointer-events: none;
 }
+.sim-template-hit {
+  fill: none;
+  stroke: #f97316;
+  stroke-width: 0.14;
+  pointer-events: none;
+}
+.sim-template-hit.spill {
+  stroke: #8b95a7;
+  stroke-width: 0.12;
+  stroke-dasharray: 0.25 0.18;
+}
 .sim-token circle,
 .sim-token-fireWall polygon {
   fill: #f9731655;
