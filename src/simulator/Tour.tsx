@@ -69,11 +69,33 @@ export function Tour({ steps, onDone }: { steps: TourStep[]; onDone: () => void 
   }, [step])
 
   useLayoutEffect(() => {
-    const el = step && findTarget(step.sel)
-    el?.scrollIntoView({ block: 'nearest' })
-    measure()
+    // 짚을 칸이 화면 밖이면 그쪽으로 스크롤한다. 게임 화면이 차례가 올 때 스스로 스크롤하기도 해서 조금 뒤에도 다시 본다
+    // (폰에서 짚은 칸이 화면 위로 밀려 말풍선이 안 보였다, 사용자 2026-12-18)
+    const reveal = () => {
+      const el = step && findTarget(step.sel)
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      const vh = window.innerHeight
+      const root = document.scrollingElement ?? document.documentElement
+      if (r.top < 8) root.scrollTop += r.top - 8
+      else if (r.bottom > vh - 8 && r.height < vh) root.scrollTop += r.bottom - vh + 8
+      measure()
+    }
+    reveal()
+    const raf = requestAnimationFrame(reveal)
+    const late = [150, 400, 900].map((ms) => window.setTimeout(reveal, ms))
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
+    window.addEventListener('scroll', measure, true)
+    window.visualViewport?.addEventListener('resize', measure)
+    window.visualViewport?.addEventListener('scroll', measure)
+    return () => {
+      cancelAnimationFrame(raf)
+      late.forEach((id) => window.clearTimeout(id))
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure, true)
+      window.visualViewport?.removeEventListener('resize', measure)
+      window.visualViewport?.removeEventListener('scroll', measure)
+    }
   }, [step, measure])
 
   if (!step) return null
