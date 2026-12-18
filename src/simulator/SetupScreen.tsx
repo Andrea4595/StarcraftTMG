@@ -252,7 +252,8 @@ export function BoardPreview({ value }: { value: SetupState }) {
 /** 연습 로스터로 바로 한 판: 내 종족은 청색(아래), 상대 종족은 적색(위)·AI. 판·임무·지형은 지금 고른 그대로 */
 export function quickSetup(v: SetupState, mine: 'terran' | 'zerg'): SetupState {
   const other = mine === 'terran' ? 'zerg' : 'terran'
-  const base: SetupState = { ...v, units: [], rosters: {}, ai: { A: false, B: true } }
+  // 처음 하는 사람용: 임무는 튜토리얼에서 배운 최전선으로 고정 (유물 사냥 같은 특수 임무가 걸리지 않게)
+  const base: SetupState = { ...v, units: [], rosters: {}, ai: { A: false, B: true }, missionId: 'frontlines' }
   const a = importRoster(TUTORIAL_ROSTERS[mine], 'A')!
   const b = importRoster(TUTORIAL_ROSTERS[other], 'B')!
   return withRoster(withRoster(base, 'A', a), 'B', b)

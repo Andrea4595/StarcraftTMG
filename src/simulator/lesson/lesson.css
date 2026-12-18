@@ -88,33 +88,53 @@
   font-size: 13px;
   white-space: nowrap;
 }
-.sim-lesson-stages {
-  display: flex;
+/* 진행 점: 지난 칸 ✓색, 지금 칸 길게 */
+.sim-lesson-step {
+  display: inline-flex;
+  align-items: center;
   gap: 3px;
-  margin: 0 0 0 auto;
-  padding: 0;
-  list-style: none;
-  font-size: 11px;
+  margin-left: auto;
 }
-.sim-lesson-stages li {
-  padding: 1px 6px;
+.sim-lesson-step i {
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
-  color: var(--text);
-  opacity: 0.55;
-  white-space: nowrap;
+  background: var(--border);
 }
-.sim-lesson-stages li.is-done {
-  opacity: 0.85;
-}
-.sim-lesson-stages li.is-done::before {
-  content: '✓ ';
-  color: #2dd4bf;
-}
-.sim-lesson-stages li.is-on {
-  opacity: 1;
+.sim-lesson-step i.is-done {
   background: #2dd4bf;
-  color: #062a26;
+  opacity: 0.6;
+}
+.sim-lesson-step i.is-on {
+  width: 16px;
+  background: #2dd4bf;
+}
+.sim-lesson-topic {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 15px;
   font-weight: 700;
+}
+.sim-lesson-topic small {
+  font-size: 11px;
+  font-weight: 400;
+  color: #2dd4bf;
+  margin-right: 4px;
+}
+.sim-lesson-do {
+  margin: 0;
+  color: var(--text-h);
+  font-weight: 700;
+  line-height: 1.5;
+}
+.sim-lesson-do svg {
+  color: #2dd4bf;
+  vertical-align: -1px;
+}
+.sim-lesson-intro-lead {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text-h);
 }
 .sim-lesson-exit {
   flex: none;
@@ -127,21 +147,8 @@
 }
 .sim-lesson-now {
   margin: 0;
-  color: var(--text-h);
-  font-weight: 600;
+  color: var(--text);
   line-height: 1.55;
-}
-.sim-lesson-now small {
-  display: block;
-  font-weight: 400;
-  font-size: 11px;
-  color: #2dd4bf;
-}
-/* 좁은 화면: 진행 칸은 지금 칸만 */
-@media (max-width: 520px) {
-  .sim-lesson-stages li:not(.is-on) {
-    display: none;
-  }
 }
 
 /* 굴림 대결 화면에서는 가운데 열 폭에 맞춘다 */
@@ -171,7 +178,8 @@
   font-size: 13px;
 }
 @media (prefers-color-scheme: light) {
-  .sim-lesson-now small,
+  .sim-lesson-topic small,
+  .sim-lesson-do svg,
   .sim-lesson-cap,
   .sim-lesson-no {
     color: #0f766e;

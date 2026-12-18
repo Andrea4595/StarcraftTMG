@@ -77,37 +77,39 @@ function coach(g: Game, ui: LessonUi): CoachLine {
       if (sel && isMarine(sel))
         return {
           stage: 1,
-          ko: "능력 버튼 '스캐너 탐색'(궤도 사령부 카드)을 누르세요. 마커 위 바퀴 옆에 탐지 표지를 놓아, 그 6″ 안의 적은 은신을 잃어요.",
+          ko: '스캐너 탐색(궤도 사령부 카드)은 탐지 표지를 놓아, 그 6″ 안의 적이 은신을 잃게 해요.',
+        do: { ko: "'스캐너 탐색'을 누르세요.", en: 'Press Scanner Sweep.' },
           en: "Press 'Scanner Sweep' (Orbital Command card). It sets an indicator by the Roaches on the marker; enemies within 6″ lose HIDDEN.",
           ref: '11:HIDDEN',
         }
       return {
         stage: 0,
-        ko: '바퀴 두 무리가 잠복해 있어요 (이름 옆 ‘잠’ 표시). 잠복하면 은신도 같이 얻고, 크기는 0이 되며, 움직이면 잠복이 풀려요. 은신한 유닛은 4″ 안에서만 노릴 수 있어요. 해병을 골라 보세요.',
+        ko: '바퀴 두 무리가 땅속에 잠복해 있어요 (이름 옆 ‘잠’). 잠복하면 은신도 같이 얻어서, 4″ 안에서만 노릴 수 있어요.',
+        do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' },
         en: 'Two Roach units are Burrowed (the ‘B’ badge by their names). Burrowing also gives HIDDEN and Size 0, and moving ends it. A HIDDEN unit can only be targeted from within 4″. Pick the Marines.',
         ref: '11:BURROWED',
       }
     }
     if (sel && isMarine(sel) && eligibleUnits(g, ME).some((u) => u.uid === sel.uid))
-      return { stage: 1, ko: "마커 위 바퀴는 이제 은신이 아니에요. 해병은 '위치 사수'로 제자리에 두고 공세 단계에 멀리서 쏴요.", en: 'The Roaches on the marker are no longer HIDDEN. Hold the Marines and shoot from range in Assault.', ref: '8.5.6' }
+      return { stage: 1, ko: '마커 위 바퀴는 이제 은신이 아니라 멀리서도 노릴 수 있어요.', en: 'The Roaches on the marker are no longer HIDDEN and can be targeted from afar.', do: { ko: "'위치 사수'를 누르세요 (공세 단계에 쏴요).", en: 'Press Hold (shoot in Assault).' }, ref: '8.5.6' }
     const md = g.units.find((u) => u.side === ME && isMarauder(u))
     if (md && eligibleUnits(g, ME).some((u) => u.uid === md.uid)) {
-      if (ui.mode === 'move') return { stage: 2, ko: '오른쪽 위 바퀴의 4″ 안으로 옮기세요. 다만 잠복 유닛의 교전 범위(1″) 안에서 멈출 수는 없어요.', en: 'Move within 4″ of the Roaches top right, but not within 1″ (their Engagement Range).', ref: '11:HIDDEN' }
-      return { stage: 2, ko: "오른쪽 위 바퀴는 아직 은신이에요. 불곰을 골라 '이동'으로 4″ 안까지 다가가세요.", en: 'The top-right Roaches are still HIDDEN. Pick the Marauders and Move within 4″.', ref: '11:HIDDEN' }
+      if (ui.mode === 'move') return { stage: 2, ko: '바퀴에 1″보다 가까이 붙을 수는 없어요.', en: 'You cannot end within 1″ of them.', do: { ko: '오른쪽 위 바퀴의 4″ 안으로 옮기세요.', en: 'Move within 4″ of the top-right Roaches.' }, ref: '11:HIDDEN' }
+      return { stage: 2, ko: '오른쪽 위 바퀴는 아직 은신이에요. 4″ 안으로 다가가야 쏠 수 있어요.', en: 'The top-right Roaches are still HIDDEN. Get within 4″ to shoot them.', do: { ko: "불곰을 골라 '이동'을 누르세요.", en: 'Pick the Marauders and press Move.' }, ref: '11:HIDDEN' }
     }
-    return { stage: 2, ko: '패스하면 공세 단계로 넘어가요.', en: 'Pass to go on to Assault.', ref: '8.4.2' }
+    return { stage: 2, ko: '', en: '', do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' }, ref: '8.4.2' }
   }
   if (g.phase === 'assault') {
     if (!myTurn) return { stage: 2, ko: '상대 차례예요. 잠복한 바퀴는 쏠 수 없고, 움직이면 잠복이 풀려서 이번엔 그대로 있어요.', en: "Opponent's turn. Burrowed Roaches cannot shoot, and moving would end Burrowed, so they stay.", ref: '11:BURROWED' }
     if (ui.mode === 'shoot')
       return sel && isMarauder(sel)
-        ? { stage: 2, ko: '오른쪽 위 바퀴를 누르세요. 4″ 안에 들어온 불곰만 노릴 수 있어요.', en: 'Tap the top-right Roaches. Only Marauders within 4″ may target them.', ref: '11:HIDDEN' }
-        : { stage: 1, ko: '마커 위 바퀴를 누르세요.', en: 'Tap the Roaches on the marker.', ref: '8.7.3' }
+        ? { stage: 2, ko: '', en: '', do: { ko: '오른쪽 위 바퀴를 누르세요.', en: 'Tap the top-right Roaches.' }, ref: '11:HIDDEN' }
+        : { stage: 1, ko: '', en: '', do: { ko: '마커 위 바퀴를 누르세요.', en: 'Tap the Roaches on the marker.' }, ref: '8.7.3' }
     if (sel && isMarauder(sel) && far && !within4(sel, far) && !canShoot(g, sel))
-      return { stage: 2, ko: '불곰이 4″ 밖이라 은신한 바퀴를 못 노려요. 위치 사수로 끝내요.', en: 'The Marauders are beyond 4″, so they cannot target the HIDDEN Roaches. Hold.', ref: '11:HIDDEN' }
-    if (sel && canShoot(g, sel)) return { stage: isMarauder(sel) ? 2 : 1, ko: "'사격'을 누르세요.", en: 'Press Shoot.', ref: '8.7.3' }
-    if (!eligibleUnits(g, ME).length) return { stage: 2, ko: '패스하면 전투, 그다음 득점 단계예요.', en: 'Pass; Combat and then Scoring follow.', ref: '8.6.2' }
-    return { stage: 1, ko: '해병으로 마커 위 바퀴를, 불곰으로 오른쪽 위 바퀴를 쏘세요.', en: 'Shoot the marker Roaches with the Marines and the top-right Roaches with the Marauders.', ref: '8.7.3' }
+      return { stage: 2, ko: '불곰이 4″ 밖이라 은신한 바퀴를 못 노려요.', en: 'The Marauders are beyond 4″, so they cannot target the HIDDEN Roaches.', do: { ko: "'위치 사수'를 누르세요.", en: 'Press Hold.' }, ref: '11:HIDDEN' }
+    if (sel && canShoot(g, sel)) return { stage: isMarauder(sel) ? 2 : 1, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
+    if (!eligibleUnits(g, ME).length) return { stage: 2, ko: '', en: '', do: { ko: "'패스'를 누르세요.", en: 'Press Pass.' }, ref: '8.6.2' }
+    return { stage: 1, ko: '해병은 마커 위 바퀴를, 불곰은 오른쪽 위 바퀴를 쏴요.', en: 'Marines shoot the marker Roaches, Marauders the top-right ones.', do: { ko: '해병을 고르세요.', en: 'Pick the Marines.' }, ref: '8.7.3' }
   }
   return { stage: 3, ko: '', en: '' }
 }
@@ -123,6 +125,11 @@ export const STEALTH_LESSON: Lesson = {
   rounds: 2,
   seed: 55,
   stages,
+  goals: [
+    { ko: '은신한 유닛은 4″ 안에서만 노릴 수 있고, 맞으면 회피 굴림을 해요.', en: 'HIDDEN units can only be targeted from within 4″ and Evade every attack.' },
+    { ko: '잠복하면 은신도 얻고, 마커를 점령하지 못해요.', en: 'Burrowed units are also HIDDEN and cannot Control markers.' },
+    { ko: '탐지(스캐너 탐색)로 은신을 벗길 수 있어요.', en: 'Detection (Scanner Sweep) removes HIDDEN.' },
+  ],
   units: [
     { side: 'A', card: card('terran', 'Marine'), models: 6 },
     { side: 'A', card: card('terran', 'Marauder'), models: 2 },
