@@ -4,7 +4,7 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
+import { alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
@@ -56,6 +56,22 @@ function entryCosts(r: Roster): { cost: number; summonedBy?: string }[] {
   })
 }
 
+/** AI 선택용 무작위: 주사위 시드에서 갈라 낸다 */
+export const decisionSeed = (seed: number) => seeded((seed ^ 0x5bd1e995) >>> 0)
+
+/** 매치업의 처음 게임 (로스터 → 유닛·카드) */
+export function matchupGame(m: Matchup): Game {
+  const setups: UnitSetup[] = []
+  const cards: Partial<Record<Side, NonNullable<ReturnType<typeof importRoster>>['cards']>> = {}
+  for (const side of ['A', 'B'] as Side[]) {
+    const imp = importRoster(m.rosters[side], side)
+    if (!imp) throw new Error(`bad roster ${side}`)
+    setups.push(...imp.units)
+    cards[side] = imp.cards
+  }
+  return newGame(matchupConfig(m), setups, cards)
+}
+
 export const swapSides = (m: Matchup): Matchup => ({ ...m, rosters: { A: m.rosters.B, B: m.rosters.A } })
 
 export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts: { log?: (line: string) => void; maxSteps?: number; onGame?: (g: Game) => void; override?: FlowHooks['override']; focus?: string } = {}): Promise<BattleTrace> {
@@ -73,6 +89,8 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
   const effects: (DamageEvent & { round: number })[] = []
   const prevListener = setDamageListener((e) => effects.push({ ...e, round }))
   const prev = setEngineRng(seeded(seed))
+  // AI가 고르는 무작위는 주사위와 따로 (같은 시드면 같은 판)
+  const prevDecide = setDecisionRng(decisionSeed(seed))
   try {
     const g0 = newGame(matchupConfig(m), setups, cards)
     const units = g0.units.map((u, i) => {
@@ -333,6 +351,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
     }
   } finally {
     setEngineRng(prev)
+    setDecisionRng(prevDecide)
     setDamageListener(prevListener)
   }
 }
