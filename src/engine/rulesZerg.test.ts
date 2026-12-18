@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { zergling } from '../data/zerg/units/zergling'
 import { roach } from '../data/zerg/units/roach'
+import { infestedGoliath } from '../data/zerg/units/infestedGoliath'
 import { bileLauncher } from '../data/zerg/units/bileLauncher'
 import { corpserRoach } from '../data/zerg/units/corpserRoach'
 import { hydralisk } from '../data/zerg/units/hydralisk'
@@ -698,5 +699,18 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     g = put(put(g, 'B-Goliath', 15, 10), 'A-Zergling', 15, 25)
     g = setInfested(g, 'B-Goliath', true)
     expect(activeOptions(g, 'B-Goliath').filter((o) => /PLACE|\bset\b/i.test(o.ability.rule.en))).toHaveLength(0)
+  })
+})
+
+describe('이름 키워드 (사용자 2026-12-19: 유닛 이름은 키워드처럼)', () => {
+  it('표적 고정 (감염된 골리앗): \'아군 골리앗 유닛\'에 감염된 골리앗 자신도 든다', () => {
+    const uid = 'A-' + infestedGoliath.id
+    let g = setup([{ side: 'A', card: infestedGoliath, models: 1 }, { side: 'B', card: roach, models: 1 }])
+    g = put(put(g, uid, 10, 24), 'B-Roach', 10, 14)
+    const o = opt(g, uid, 'Target Lock')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    const w = effectiveWeapon(g, getUnit(g, uid), getUnit(g, 'B-Roach'), weapon(infestedGoliath, 'Autocannon')).weapon
+    expect(w.stat.sDie).toBe('D3+1')
   })
 })
