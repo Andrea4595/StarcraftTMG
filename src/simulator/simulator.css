@@ -4465,11 +4465,6 @@ button.sim-settings-item.sim-settings-link:hover {
   height: 100%;
 }
 
-.sim-ladder-surge.sim-die {
-  width: 20px;
-  height: 20px;
-}
-
 .sim-die.is-skip {
   outline: 2px solid #ef4444;
   outline-offset: -1px;
