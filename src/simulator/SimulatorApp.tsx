@@ -47,6 +47,7 @@ import {
   newGame,
   other,
   rangedTargetProblem,
+  templateAimModels,
   rollAttack,
   usesTemplate,
   maxRange,
@@ -1500,7 +1501,7 @@ export function SimulatorApp() {
     if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
       if (lesson?.targetOk && !lesson.targetOk(g, sel, u)) return
       // 템플릿 무기: 누른 모형이 목표점. 터치는 첫 탭에 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 확정
-      const aimAt = templateKind && mid !== undefined && targetable.includes(uid) ? mid : undefined
+      const aimAt = templateKind && mid !== undefined && targetable.includes(uid) && aimOk(uid, mid) ? mid : undefined
       if (aimAt !== undefined && touch && !(aim?.uid === uid && aim.mid === aimAt)) {
         setAim({ uid, mid: aimAt, key: aimKey })
         return
@@ -2238,6 +2239,9 @@ export function SimulatorApp() {
       en: `Covers ${tp.covered} target models${spill ? ` · ${spill} other models take Spillover (dashed rings)` : ''}. ${how.en}`,
     }
   }
+  /** 템플릿 목표점이 될 수 있는 모형인가 (사거리·시야 안, 8.7.3/8.7.6) */
+  const aimOk = (uid: string, mid: number) =>
+    !sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee') || templateAimModels(g, sel, getUnit(g, uid), mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee').includes(mid)
   /** 마우스가 가리키는 대상 모형 (베이스 위) */
   const aimFromPoint = (p: { x: number; y: number } | null) => {
     let next: { uid: string; mid: number; key: string } | null = null
@@ -2246,6 +2250,7 @@ export function SimulatorApp() {
       for (const uid of targetable) {
         const u = getUnit(g, uid)
         for (const m of u.models) {
+          if (!aimOk(uid, m.id)) continue
           const d = Math.hypot(m.x - p.x, m.y - p.y) - u.r
           if (d <= 0.15 && d < best) {
             best = d

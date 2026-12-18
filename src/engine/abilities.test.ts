@@ -19,6 +19,8 @@ import {
   newGame,
   placeUnit,
   rangedTargetProblem,
+  templateAimModels,
+  maxRange,
   rollAttack,
   resolveAttack,
   autoAttackSteps,
@@ -174,6 +176,25 @@ describe('템플릿·소환·토큰·배치 (8.7.6, 11장)', () => {
     const r = rollAttack({ ...g, phase: 'assault' }, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => 0.99, { aim: edge.id })
     expect(r.template?.shapes[0]).toMatchObject({ x: edge.x, y: edge.y })
     expect(r.hitDice.length).toBe(r.template!.covered + 4)
+  })
+  it('8.7.3/8.7.6 폭발 템플릿: 사거리 밖 대상 모형은 목표점이 될 수 없다', () => {
+    let g = game()
+    g = applyActive(g, activeOptions(g, 'A-Siege Tank').find((o) => o.ability.id === 'Mode Transformation')!)
+    g = { ...g, phase: 'assault' }
+    const tank = getUnit(g, 'A-Siege Tank')
+    const w = weaponsFor(tank, 'Assault')[0]
+    const max = maxRange(w)
+    const t = tank.models[0]
+    const lings = getUnit(g, 'B-Zergling').models
+    const gap = tank.base.a + getUnit(g, 'B-Zergling').base.a
+    const near = { ...lings[0], x: t.x, y: t.y + gap + max - 1 }
+    const far = { ...lings[1], x: t.x, y: t.y + gap + max + 3 }
+    g = placeUnit(g, 'B-Zergling', [near, far])
+    const target = getUnit(g, 'B-Zergling')
+    expect(rangedTargetProblem(g, tank, target, w)).toBeNull()
+    expect(templateAimModels(g, tank, target, w, 'ranged')).toEqual([near.id])
+    const r = rollAttack(g, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => 0.99, { aim: far.id })
+    expect(r.template?.shapes[0]).toMatchObject({ x: near.x, y: near.y })
   })
   it('자동 포탑 설치: 구조물은 활성화할 수 없고 라운드 끝에 사라진다', () => {
     const g = game()
