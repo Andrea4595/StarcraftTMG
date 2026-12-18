@@ -28,7 +28,6 @@ import {
   pickProblem,
   cardById,
   type SummonPick,
-  impactOf,
   fireWallRoute,
   routeLength,
   alongRoute,
@@ -413,6 +412,8 @@ export function SimulatorApp() {
     // 다시 들어와 지난 기록을 따라가는 동안은 주사위 창 없이 바로
     showAttack: (_g, roll, step) =>
       lockRef.current?.catchingUp ? autoAttackSteps(roll, step) : new Promise<AttackRoll>((done) => setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })),
+    // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
+    afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500))),
     showCharge: (_g, roll, again) =>
       lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
     onAttack: (e, roll) => {
@@ -2049,7 +2050,7 @@ export function SimulatorApp() {
       />
     )
   } else if (pending?.kind === 'charge') {
-    panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} autoMs={autoDiceMs} onDone={() => pending.done()} />
+    panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} autoMs={autoDiceMs} onDone={() => { setPending(null); pending.done() }} />
   } else if (relicDrop && !running) {
     panel = (
       <div className="sim-panel-body">
@@ -3210,7 +3211,7 @@ function ChargeView({ game, roll, onDone, still, busy, autoMs }: { game: Game; r
       {!rolling && (
         <button type="button" className={`btn sim-primary ${autoMs ? 'sim-auto-btn' : ''}`} disabled={busy} onClick={onDone}>
           {autoMs && !busy && <AutoFill ms={autoMs} onEnd={onDone} />}
-          {roll.success && impactOf(unit) ? t('충격 굴림 →', 'Impact roll →') : t('확인', 'OK')}
+          {roll.success ? t('돌격 이동 보기 →', 'See the charge move →') : t('확인', 'OK')}
         </button>
       )}
     </div>
