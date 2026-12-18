@@ -57,6 +57,9 @@ interface GameRow {
   prism: number
   artanisDeploy: number
   prismRisk: number
+  /** 잠복 기습을 가진 유닛의 전개 수와 그중 잠복 기습으로 나온 수 */
+  ambushable: number
+  ambush: number
   /** 근접·충격으로 없앤 모형 */
   meleeKills: number
   guards: GuardTally
@@ -108,6 +111,8 @@ if (process.argv.includes('--worker')) {
       let prism = 0
       let artanisDeploy = 0
       let prismRisk = 0
+      let ambushable = 0
+      let ambush = 0
       const t0 = Date.now()
       const t = await runBattle({ ...mm, aiParams: { [cs]: job.cand, [os]: job.base } }, seed * 2 + (swap ? 1 : 0), `b${seed}${swap ? 'x' : ''}`, {
         onGame: (g) => {
@@ -121,6 +126,10 @@ if (process.argv.includes('--worker')) {
             prismRisk += exposure(g, f, f.models)
           }
           if (plan.kind === 'deploy' && getUnit(g, plan.unit).card.id === 'Artanis') artanisDeploy++
+          if (plan.kind === 'deploy' && getUnit(g, plan.unit).card.abilities.some((a) => a.kind === 'rule' && a.id === 'Burrow Ambush')) {
+            ambushable++
+            if (plan.route?.kind === 'ambush') ambush++
+          }
           if (plan.kind !== 'charge') return
           charges++
           chargePSum += chargeOdds(g, getUnit(g, plan.unit), getUnit(g, plan.target)).p
@@ -148,6 +157,8 @@ if (process.argv.includes('--worker')) {
         prism,
         artanisDeploy,
         prismRisk,
+        ambushable,
+        ambush,
         meleeKills: t.attacks.reduce((n, a) => n + (a.kind !== 'ranged' ? a.removed : 0), 0),
         guards,
         ms: Date.now() - t0,
@@ -239,6 +250,8 @@ const summary = {
     /** 아르타니스가 나온 방법 중 바꿔 나오기 비율, 바꿔 준 아군의 평균 노출 */
     artanisViaPrism: sum((r) => (r.prism ?? 0) + (r.artanisDeploy ?? 0)) ? r2(sum((r) => r.prism ?? 0) / sum((r) => (r.prism ?? 0) + (r.artanisDeploy ?? 0))) : null,
     prismRisk: sum((r) => r.prism ?? 0) ? r2(sum((r) => r.prismRisk ?? 0) / sum((r) => r.prism ?? 0)) : null,
+    /** 잠복 기습을 가진 유닛이 잠복 기습으로 전개한 비율 */
+    ambushRate: sum((r) => r.ambushable ?? 0) ? r2(sum((r) => r.ambush ?? 0) / sum((r) => r.ambushable ?? 0)) : null,
     meleeKillsPerGame: r2(sum((r) => r.meleeKills ?? 0) / rows.length),
     supportNearWard: guard('supportNearWard'),
     partnerNear: guard('partnerNear'),

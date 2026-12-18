@@ -741,6 +741,18 @@ function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
     if (route.kind === 'ambush') {
       for (const mk of liveMarkers(game))
         for (const dy of [0, 2, -2, 4, -4]) for (const dx of [0, 2, -2, 4, -4]) spots.push({ x: mk.x + dx, y: mk.y + dy })
+      // 진입 경계에서 마커·적·가운데 쪽으로 18″까지: 마커 위가 적 10″ 안이면 그 앞까지라도 치고 나간다
+      for (const seg of entryEdges(game, unit.side))
+        for (const tp of targets) {
+          const b0 = nearestOnSeg(tp, seg)
+          const dx = tp.x - b0.x
+          const dy = tp.y - b0.y
+          const L = Math.hypot(dx, dy) || 1
+          for (const depth of [18, 16, 14, 12, 10, 8]) {
+            const d = Math.min(L, depth - unit.r - 0.1)
+            for (const side of [0, 2, -2]) spots.push({ x: b0.x + (dx / L) * d - (dy / L) * side, y: b0.y + (dy / L) * d + (dx / L) * side })
+          }
+        }
     } else if (route.kind === 'flank') {
       // 옆 경계: 속도만큼 들어온 줄에서 마커·적 높이 쪽
       const x = route.edge === 'L' ? speedOf(unit, game) - unit.r - 0.2 : game.config.board.w - speedOf(unit, game) + unit.r + 0.2
@@ -772,7 +784,26 @@ function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
     }
     if (best) out.push(best)
   }
-  return out
+  return ambushFirst(game, unit, out)
+}
+
+/**
+ * 잠복 기습 (사용자 2026-12-19): 18″ 전진 배치로 중요 거점을 먼저 차지할 수 있어 좋다.
+ * 보통 전개(진입 경계에서 이동) 자리에서 이번 라운드 공세 단계 돌격각(성공 확률 50% 이상)이 나오지 않으면 잠복 기습으로 전개한다
+ */
+function ambushFirst(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  const amb = opts.find((o) => o.plan.kind === 'deploy' && o.plan.route?.kind === 'ambush')
+  if (!amb) return opts
+  const melee = weaponsFor(unit, 'Combat')[0]
+  const chargeAngle = (o: AiOption) => {
+    if (!melee || prefersRanged(unit) || o.plan.kind !== 'deploy') return false
+    const placed: Unit = { ...unit, models: o.plan.models, onField: true }
+    const g: Game = { ...game, units: game.units.map((u) => (u.uid === unit.uid ? placed : u)) }
+    return enemiesOf(g, unit.side).some((e) => !chargeProblem(g, placed, e) && chargeOdds(g, placed, e).p >= 0.5)
+  }
+  const plain = opts.filter((o) => o.plan.kind === 'deploy' && !o.plan.route)
+  if (plain.some(chargeAngle)) return opts
+  return opts.map((o) => (o === amb ? { ...o, weight: o.weight + 3 } : o.plan.kind === 'deploy' && !o.plan.route ? { ...o, weight: o.weight * 0.03 } : o))
 }
 
 /** 지금 이 쪽이 할 수 있는 행동과 가중치 */
