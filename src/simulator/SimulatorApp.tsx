@@ -130,6 +130,9 @@ import { StatBoxes } from '../components/card/StatBoxes'
 import { PhaseBadge } from '../components/card/PhaseBadge'
 import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
+import { KeywordButton } from '../components/card/KeywordButton'
+import { keywordEntryForName } from '../components/card/keywordHighlight'
+import type { KeywordEntry } from '../data/keywords'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
 import { Board, boardSettled, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
@@ -3910,22 +3913,41 @@ function PlacementSteps(props: {
 const STATUS_KO: Record<string, string> = { STATIONARY: '정지', HIDDEN: '은신', BURROWED: '잠복', 'SIEGE MODE': '공성 모드', INFESTATION: '감염' }
 const STAT_KO: Record<string, string> = { spd: '속도', hit: '명중', arm: '방어', rng: '사거리' }
 
-/** 유닛 상태·강화·약화 */
+/** 감염은 키워드 사전에 없어 카드 글(감염 확산 등)에서 모아 둔 설명을 쓴다 */
+const INFESTATION_ENTRY: KeywordEntry = {
+  id: 'INFESTATION',
+  name: { ko: '감염', en: 'INFESTATION' },
+  definition: {
+    ko: '감염된 부대원의 감염 확산 등으로 얻는 상태입니다. 특수 능력을 수행할 때 이 효과는 약화 효과로 취급합니다. 감염된 부대원은 감염 상태인 적 유닛을 공격할 때 정밀(2)을 얻습니다.',
+    en: 'A Status gained from effects such as the Infested Trooper\'s Spread Infestation. For the purposes of resolving Special Abilities, it is treated as a DEBUFF. Infested Troopers gain PRECISION (2) when attacking a Unit with the INFESTATION Status.',
+  },
+}
+function statusEntry(s: string): KeywordEntry | undefined {
+  return s === 'INFESTATION' ? INFESTATION_ENTRY : keywordEntryForName(s)
+}
+
+/** 유닛 상태·강화·약화. 상태 칩은 누르면 그 상태의 룰을 띄운다 */
 function StatusChips({ unit, game }: { unit: Unit; game: Game }) {
   const t = useT()
   const localize = useLocalize()
-  const chips: { label: string; bad?: boolean }[] = []
-  for (const s of unit.statuses ?? []) chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION' })
-  if (onCreep(game, unit)) chips.push({ label: t('점막 위', 'ON CREEP') })
+  const chips: { label: string; bad?: boolean; entry?: KeywordEntry }[] = []
+  for (const s of unit.statuses ?? []) chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION', entry: statusEntry(s) })
+  if (onCreep(game, unit)) chips.push({ label: t('점막 위', 'ON CREEP'), entry: keywordEntryForName('ON CREEP') })
   for (const m of unit.mods ?? []) chips.push({ label: `${localize(m.name)}: ${t(STAT_KO[m.stat], m.stat)} ${m.debuff ? '-' : '+'}${m.x}`, bad: m.debuff })
   if (!chips.length) return null
   return (
     <div className="sim-status-chips">
-      {chips.map((c, i) => (
-        <span key={i} className={`sim-status ${c.bad ? 'is-bad' : ''}`}>
-          {c.label}
-        </span>
-      ))}
+      {chips.map((c, i) =>
+        c.entry ? (
+          <KeywordButton key={i} entry={c.entry} className={`sim-status is-link ${c.bad ? 'is-bad' : ''}`}>
+            {c.label}
+          </KeywordButton>
+        ) : (
+          <span key={i} className={`sim-status ${c.bad ? 'is-bad' : ''}`}>
+            {c.label}
+          </span>
+        ),
+      )}
     </div>
   )
 }
