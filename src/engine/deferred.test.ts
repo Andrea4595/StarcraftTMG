@@ -1,3 +1,5 @@
+import { corpserRoach } from '../data/zerg/units/corpserRoach'
+import { roachling } from '../data/zerg/units/roachling'
 import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { raynorsRaiderMarine } from '../data/terran/units/raynorsRaiderMarine'
@@ -195,6 +197,18 @@ describe('저그 카드', () => {
     expect(getUnit(g2, 'B-Roach').models).toHaveLength(1)
     const rav = g2.units.find((u) => u.card.id === 'Ravager')!
     expect(rav.onField && rav.activated).toBe(true)
+  })
+
+  it('궤멸충 변태: 변종 바퀴(시체·독성 바퀴)도 바퀴 유닛, 애바퀴는 아니다 (사용자 2026-12-19)', () => {
+    let g = setup([
+      { side: 'B', card: corpserRoach, models: 2 },
+      { side: 'B', card: roachling, models: 1 },
+      { side: 'A', card: marine, models: 1 },
+    ], [], { B: [cocoon] })
+    g = put(put(put(g, 'B-Corpser (Roach)', 15, 8), 'B-Roachling', 5, 5), 'A-Marine', 15, 24)
+    g = { ...g, phase: 'movement', turn: 'B' }
+    expect(activeOptions(g, 'B-Corpser (Roach)').some((x) => x.ability.id === 'Ravager Morph')).toBe(true)
+    expect(activeOptions(g, 'B-Roachling').some((x) => x.ability.id === 'Ravager Morph')).toBe(false)
   })
 
   it('퍼져가는 감염: 감염된 적은 반응을 쓸 수 없다', () => {
