@@ -68,7 +68,8 @@ const seed0 = Number(arg('seed', '1'))
 const out = arg('out', 'ai-tune-out')
 mkdirSync(out, { recursive: true })
 const startFile = arg('start', '')
-let best: AiParams = startFile && existsSync(startFile) ? { ...DEFAULT_AI, ...JSON.parse(readFileSync(startFile, 'utf8')) } : { ...DEFAULT_AI }
+// 한 수 앞 보기는 판이 몇 배 느려서 학습 중에는 양쪽 모두 끈다 (가중치 손잡이만 찾는다). best.json에는 남기지 않아 시험지 비교 때는 기본값(켬)을 쓴다
+let best: AiParams = { ...DEFAULT_AI, ...(startFile && existsSync(startFile) ? JSON.parse(readFileSync(startFile, 'utf8')) : {}), look: 0 }
 const rng = seededRng(seed0 * 7919)
 
 function evaluate(cand: AiParams, base: AiParams, seeds: number[]): Promise<{ margin: number; win: number }[]> {
@@ -120,7 +121,8 @@ for (let it = 0; it < iters; it++) {
   if (accept) best = cand
   const rec = { it, cand, margin: Math.round(margin * 100) / 100, wins, losses, draws: r.length - wins - losses, accept, sec: Math.round((Date.now() - t0) / 1000) }
   appendFileSync(join(out, 'tune.jsonl'), JSON.stringify(rec) + '\n')
-  writeFileSync(join(out, 'best.json'), JSON.stringify(best, null, 2))
+  const { look: _look, ...saved } = best
+  writeFileSync(join(out, 'best.json'), JSON.stringify(saved, null, 2))
   console.log(`#${it} ${accept ? '채택' : '기각'} 승${wins} 패${losses} 무${rec.draws} VP차 ${rec.margin} (${rec.sec}s) ${JSON.stringify(cand)}`)
 }
 console.log('best', JSON.stringify(best))
