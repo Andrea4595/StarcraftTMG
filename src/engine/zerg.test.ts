@@ -35,6 +35,10 @@ import {
   reactionOptions,
   updateUnit,
   setBurrowed,
+  respawnAt,
+  respawnCap,
+  respawnSpotAt,
+  baseDist,
   type Game,
   type GameConfig,
 } from '.'
@@ -159,6 +163,34 @@ describe('저그 능력', () => {
     const after = getUnit(g, u.uid).models.length
     expect(after).toBeGreaterThan(5)
     expect(after).toBeLessThanOrEqual(8)
+  })
+
+  it('재생성: 사람이 누른 쪽에 베이스를 맞대 되돌리고, 한도를 넘지 않는다', () => {
+    let g = game()
+    const u = getUnit(g, 'B-Swarmling (Zergling)')
+    g = updateUnit(g, u.uid, { models: u.models.slice(0, 5) })
+    const o = opt(g, u.uid, 'Zergling Reconstitution')
+    expect(o?.respawn).toBeTruthy()
+    const cap = respawnCap(g, u.uid, o!.respawn!.x)
+    const before = getUnit(g, u.uid)
+    const m0 = before.models[0]
+    // 첫 모형 바로 왼쪽(멀리)을 누르면 그 쪽에 붙는다
+    const tap = { x: m0.x - 5, y: m0.y }
+    const c = respawnSpotAt(g, u.uid, before.models, tap)
+    if (c) {
+      const near = Math.min(...before.models.map((m) => baseDist(m, before.base, c, before.base)))
+      expect(near).toBeGreaterThanOrEqual(0)
+      expect(near).toBeLessThan(0.05)
+    }
+    const pts = Array.from({ length: cap + 3 }, (_, i) => ({ x: m0.x - 5, y: m0.y + i }))
+    const r = respawnAt(g, u.uid, o!.respawn!.x, pts)
+    expect(cap).toBeGreaterThan(0)
+    expect(c).toBeTruthy()
+    expect(r.n).toBeGreaterThan(0)
+    expect(r.n).toBeLessThanOrEqual(cap)
+    expect(getUnit(r.game, u.uid).models.length).toBe(5 + r.n)
+    const ids = getUnit(r.game, u.uid).models.map((m) => m.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('잠복 대기: 정지 상태 히드라는 이번 라운드 첫 원거리 공격에 회피 굴림', () => {

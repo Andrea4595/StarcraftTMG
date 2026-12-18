@@ -31,6 +31,7 @@ import {
 import { alive } from './geometry'
 import { missionActions, placeDroppedRelic, type RelicPicks } from './missions'
 import { engineRng } from './rng'
+import { respawnAt } from './zerg'
 import { roundScore } from './scoring'
 import type { Game, Model, Side } from './types'
 import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, endActivation, needsRoundStart, roundStart, type FlowHooks } from './flow'
@@ -55,9 +56,9 @@ export type Cmd =
   | { t: 'pass'; side: Side }
   /**
    * 활성 능력 (10.2). id는 activeOptions의 id. manual이면 고른 사람이 배치(PLACE) 자리를 따로 정한다(다음 'place').
-   * at은 자동 상대가 골라 둔 배치 자리, pickAt은 소환·설치 자리 (값을 치르고 바로 놓는다)
+   * at은 자동 상대가 골라 둔 배치 자리, pickAt은 소환·설치 자리 (값을 치르고 바로 놓는다), respawnAt은 재생성으로 되돌릴 모형 자리
    */
-  | { t: 'ability'; side: Side; unit: string; id: string; after?: boolean; manual?: boolean; at?: XY; pickAt?: XY; payWith?: string[] }
+  | { t: 'ability'; side: Side; unit: string; id: string; after?: boolean; manual?: boolean; at?: XY; pickAt?: XY; respawnAt?: XY[]; payWith?: string[] }
   | { t: 'place'; side: Side; unit: string; models: Model[]; range: number }
   | { t: 'deploy'; side: Side; unit: string; models: Model[]; route: DeployRoute }
   /** free: 카드 효과의 짧은 이동 (자, 빨리빨리!, 행동 수에 안 셈). 앞선 'ability' 명령이 그 거리(Unit.freeMove)를 남겨 둔다 */
@@ -201,6 +202,13 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
         // 소환·설치: 값을 치르고 고른 자리에 놓는다
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
         return o.pick.apply(r.game, cmd.pickAt)
+      }
+      if (cmd.respawnAt && o.respawn) {
+        // 재생성: 값을 치르고 사람이 고른 자리에 되돌린다
+        const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
+        const res = respawnAt(r.game, o.respawn.unit, o.respawn.x, cmd.respawnAt)
+        const n = nm(o.respawn.unit)
+        return addLog(res.game, cmd.side, `${n.ko} 재생성(${o.respawn.x}): ${res.n}기 복귀`, `${n.en} RESPAWN (${o.respawn.x}): ${res.n} returned`)
       }
       if (cmd.manual && o.freeMove !== undefined) {
         // 짧은 이동: 값을 치르고 그 거리를 남겨 둔다 (자리는 다음 'move' free 명령)
