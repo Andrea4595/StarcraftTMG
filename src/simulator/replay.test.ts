@@ -4,7 +4,7 @@ import { randomRoster } from '../autobattle/rosterGen'
 import { pick, seededRng } from '../autobattle/rng'
 import { stableState } from '../autobattle/replayCheck'
 import { decisionSeed, matchupGame, type Matchup } from '../autobattle/runner'
-import { engineRng, playGame, seeded, setDecisionRng, setEngineRng, type ChoiceEntry } from '../engine'
+import { engineRng, playGame, seeded, setAiParams, setDecisionRng, setEngineRng, type ChoiceEntry } from '../engine'
 import { RACE_DATA } from './races'
 import { buildReplay, replayText } from './replay'
 
@@ -23,6 +23,8 @@ describe('리플레이·텍스트 기록', () => {
     const prevE = setEngineRng(seeded(seed))
     const prevD = setDecisionRng(decisionSeed(seed))
     const entries: ChoiceEntry[] = []
+    // 한 수 앞 보기는 판이 몇 배 느려진다: 기록·재생 시험에는 상관없으니 끈다
+    setAiParams({ A: { look: 0 }, B: { look: 0 } })
     const end = await playGame({ onChoice: (e) => entries.push(e) }, matchupGame(m), 4000)
     // 진행 중인 판의 주사위는 리플레이 뒤에도 그대로여야 한다
     const live = seeded(5)
@@ -32,6 +34,7 @@ describe('리플레이·텍스트 기록', () => {
     expect(engineRng()).toBe(want)
     setEngineRng(prevE)
     setDecisionRng(prevD)
+    setAiParams({})
 
     expect(rp.error).toBeUndefined()
     expect(stableState(rp.frames[rp.frames.length - 1].game)).toBe(stableState(end))
