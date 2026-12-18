@@ -64,6 +64,7 @@ import {
   speedOf,
   supplyLimit,
   weaponsFor,
+  weaponUsable,
   effectiveWeapon,
   aiReaction,
   activeOptions,
@@ -2658,6 +2659,7 @@ export function SimulatorApp() {
     }
     if (g.phase === 'combat') {
       const canPile = pileDone !== sel.uid && sel.models.some((m) => pileInMovable(g, sel, m))
+      const meleeAll = sel.card.abilities.filter((a): a is WeaponProfile => a.kind === 'weapon' && a.phase === 'Combat')
       return withAbilities([
         btn(
           pileDone === sel.uid ? t('대열 정비 끝', 'Piled in') : t('대열 정비 (선택)', 'Pile in (optional)'),
@@ -2665,10 +2667,20 @@ export function SimulatorApp() {
           !canPile,
           pileDone === sel.uid ? undefined : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
         ),
-        ...weaponsFor(sel, 'Combat').map((w) =>
-          btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w }, burrowed, burrowed ? t('잠복 중에는 근접 공격을 못 해요. 대열 정비를 하면 잠복이 풀려요.', 'BURROWED units cannot fight. Pile in to unburrow first.') : undefined),
-        ),
+        // 공성 모드처럼 지금 못 쓰는 근접 무기도 보여 주되 막아 두고 이유를 적는다. 쓸 무기가 없으면 '공격하지 않기'로 넘어간다
+        ...meleeAll.map((w) => {
+          const off = !weaponUsable(sel, w)
+          const why = off
+            ? siege
+              ? t('공성 모드라 근접 공격을 못 해요.', 'Cannot fight in Siege Mode.')
+              : t('공성 모드일 때만 쓰는 무기예요.', 'Usable only in Siege Mode.')
+            : burrowed
+              ? t('잠복 중에는 근접 공격을 못 해요. 대열 정비를 하면 잠복이 풀려요.', 'BURROWED units cannot fight. Pile in to unburrow first.')
+              : undefined
+          return btn(t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`), { kind: 'melee', weapon: w }, off || burrowed, why)
+        }),
         ...(burrowed && weaponsFor(sel, 'Combat').length ? [btn(t('공격하지 않기', 'Do not attack'), 'hold')] : []),
+        ...(!weaponsFor(sel, 'Combat').length ? [btn(t('위치 사수', 'Hold'), 'hold')] : []),
       ])
     }
     return null
