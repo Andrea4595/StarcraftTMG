@@ -42,6 +42,8 @@ function loadState(): OwnedState {
 interface OwnedModelsStore {
   counts: OwnedCounts
   setCount: (kindId: string, count: number) => void
+  /** 보유 모형 수 전체를 이 값으로 바꾼다 (보유 모형 링크로 가져올 때) */
+  replaceCounts: (counts: OwnedCounts) => void
 }
 
 const OwnedModelsContext = createContext<OwnedModelsStore | null>(null)
@@ -113,6 +115,8 @@ export function OwnedModelsProvider({ children }: { children: ReactNode }) {
         counts: { ...prev.counts, [kindId]: Math.max(0, Math.min(999, Math.floor(count))) },
         updatedAt: Math.max(Date.now(), prev.updatedAt + 1),
       })),
+    replaceCounts: (counts) =>
+      setState((prev) => ({ counts: { ...counts }, updatedAt: Math.max(Date.now(), prev.updatedAt + 1) })),
   }
   return <OwnedModelsContext.Provider value={store}>{children}</OwnedModelsContext.Provider>
 }
