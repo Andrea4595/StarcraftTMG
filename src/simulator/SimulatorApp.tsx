@@ -165,7 +165,7 @@ import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 import { entryRoute } from './entryPath'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }> } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
@@ -1283,6 +1283,7 @@ export function SimulatorApp() {
 
   /** 활성 능력 사용 (10.2) */
   async function triggerActive(g0: Game, o: ActiveOption) {
+    const wasActing = acting
     setActing(o.unit)
     const side = getUnit(g0, o.unit).side
     const human = !isAi(side)
@@ -1290,14 +1291,14 @@ export function SimulatorApp() {
     // 소환·설치: 자리를 판에서 고르면 비용을 치르고 바로 놓는다 (명령 하나)
     if (o.pick && human) {
       setSelected(o.unit)
-      setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }) })
+      setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }), wasActing })
       return
     }
     // 재생성: 되돌릴 모형 자리를 판에서 고른다 (확정하면 비용을 치르고 한 번에 놓는다)
     if (o.respawn && human) {
       setSelected(o.unit)
       setPreview(null)
-      setMode({ kind: 'respawn', x: o.respawn.x, max: respawnCap(g0, o.respawn.unit, o.respawn.x), spots: [], ends: o.ends, after, cmd: abilityCmd(side, o, { after }) })
+      setMode({ kind: 'respawn', x: o.respawn.x, max: respawnCap(g0, o.respawn.unit, o.respawn.x), spots: [], ends: o.ends, after, cmd: abilityCmd(side, o, { after }), wasActing })
       return
     }
     // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
@@ -2327,6 +2328,26 @@ export function SimulatorApp() {
       ((mode.kind === 'shoot' && (RANGED_ONLY.has(id) || ATTACK_ONLY.has(id))) ||
         (mode.kind === 'melee' && ATTACK_ONLY.has(id)) ||
         (mode.kind === 'charge' && CHARGE_ONLY.has(id)))
+    // 능력을 골라 진행하는 동안 (자리 고르기·재생성 자리·대상 고르기)에는 그 능력이 끝날 때까지
+    // 이동·위치 사수 같은 다른 행동과 능력을 숨기고, 취소만 남긴다 (사용자 2026-12-18)
+    const cancelAbility = (
+      <Choice
+        key="cancel-ability"
+        label={t('취소', 'Cancel')}
+        sub={t('이 능력을 쓰지 않고 돌아가요', 'Go back without using this ability')}
+        disabled={gating}
+        onClick={() => {
+          if (mode?.kind === 'summon' || mode?.kind === 'respawn') setActing(mode.wasActing ?? null)
+          setMode(null)
+          setTargetPick(null)
+          setPreview(null)
+          setHoverAt(null)
+          setHoverTarget(null)
+        }}
+      />
+    )
+    if (mode?.kind === 'summon') return [cancelAbility]
+    if (targetPick) return [groupChoice(targetPick.key, targetPick.opts), cancelAbility]
     const withAbilities = (list: React.ReactNode[]) =>
       mode ? [...abilityList(abilityOpts.filter((o) => forMode(o.ability.id))), ...list] : [...abilityBtns, ...list, ...blockedBtns]
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
@@ -3177,7 +3198,7 @@ export function SimulatorApp() {
         <SupplyBar game={g} side={turnSide} nextUid={deploying ? sel.uid : null} />
       ) : null
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
-    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place')
+    const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place' || mode?.kind === 'respawn')
     const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt
     if (pickInRoster)
       rosterPick = {
@@ -3223,6 +3244,11 @@ export function SimulatorApp() {
               ? isRemote(g.turn)
                 ? t('상대가 고르는 중…', 'opponent is choosing…')
                 : t('자동으로 고르는 중…', 'thinking…')
+              : sel && mode?.kind === 'summon'
+                ? (() => {
+                    const nm = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
+                    return t(`${localize(sel.card.name)} · ${nm} 놓기`, `${localize(sel.card.name)} · set ${nm}`)
+                  })()
               : sel && acts
                 ? t(`${localize(sel.card.name)} · 무엇을 할까요?`, `${localize(sel.card.name)} · what to do?`)
                 : eligible.length
@@ -3307,6 +3333,17 @@ export function SimulatorApp() {
               )}
               <button type="button" className="btn" onClick={() => confirmRespawn(null)}>
                 {t('자동으로 놓기', 'Set automatically')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setActing(mode.wasActing ?? null)
+                  setPreview(null)
+                  setMode(null)
+                }}
+              >
+                {t('취소', 'Cancel')}
               </button>
             </div>
           </div>
