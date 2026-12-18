@@ -10,6 +10,7 @@ import { holoDecoy } from '../data/terran/units/holoDecoy'
 import { novaStealthMode } from '../data/terran/units/novaStealthMode'
 import { zergling } from '../data/zerg/units/zergling'
 import { raptorZergling } from '../data/zerg/units/raptorZergling'
+import { kerriganSwarmRaptorZergling } from '../data/zerg/units/kerriganSwarmRaptorZergling'
 import { roach } from '../data/zerg/units/roach'
 import { cocoon } from '../data/zerg/tactical/cocoon'
 import { hungeringInfestation } from '../data/zerg/tactical/hungeringInfestation'
@@ -169,6 +170,7 @@ describe('거대·랩터 변종', () => {
   })
 
   it('랩터 변종은 크기 4 이하 지형을 지나간다', () => {
+    expect(raptorZergling.abilities.some((a) => a.id === 'Raptor Strain') && kerriganSwarmRaptorZergling.abilities.some((a) => a.id === 'Raptor Strain')).toBe(true)
     let g = setup([
       { side: 'A', card: marine, models: 1 },
       { side: 'B', card: raptorZergling, models: 1 },

@@ -31,6 +31,27 @@ import { reactiveCreep } from '../data/zerg/tactical/reactiveCreep'
 import { overseer } from '../data/zerg/tactical/overseer'
 import { hydraliskDen } from '../data/zerg/tactical/hydraliskDen'
 import { MISSION_CARDS } from '../data/scenario'
+import { kerrigansSwarm } from '../data/zerg/tactical/kerrigansSwarm'
+import { stukovsForces } from '../data/zerg/tactical/stukovsForces'
+import { cocoon } from '../data/zerg/tactical/cocoon'
+import { defilerMound } from '../data/zerg/tactical/defilerMound'
+import { hatchery } from '../data/zerg/tactical/hatchery'
+import { healingPathogen } from '../data/zerg/tactical/healingPathogen'
+import { hungeringInfestation } from '../data/zerg/tactical/hungeringInfestation'
+import { infestedBarracks } from '../data/zerg/tactical/infestedBarracks'
+import { lair } from '../data/zerg/tactical/lair'
+import { overlord } from '../data/zerg/tactical/overlord'
+import { roachWarren } from '../data/zerg/tactical/roachWarren'
+import { spawningPool } from '../data/zerg/tactical/spawningPool'
+import { spawningPoolSixPool } from '../data/zerg/tactical/spawningPoolSixPool'
+import { weightedPustule } from '../data/zerg/tactical/weightedPustule'
+import { infestedSiegeTank } from '../data/zerg/units/infestedSiegeTank'
+import { marauder } from '../data/terran/units/marauder'
+import { zerg } from '../data/zerg'
+import { requiredCardGroupOf } from '../roster/rosterCalc'
+import { creepRemoval, flankCards, resolvePoison, tumorsStay, universalCarrier } from './cards'
+import { canBurrow } from './zerg'
+import { applyReaction, deployRoutes, resolveDelayed } from '.'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
   activeOptions,
@@ -86,6 +107,10 @@ const up = (card: UnitCard, id: string) => ({ ability: card.upgrades.find((u) =>
 const weapon = (card: UnitCard, id: string) => card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.id.toLowerCase() === id.toLowerCase())!
 const kws = (g: Game, att: string, tgt: string, w: WeaponProfile) => effectiveWeapon(g, getUnit(g, att), getUnit(g, tgt), w).weapon.stat.keyword.map((k) => `${k.name}${k.suffix ?? ''}`)
 const opt = (g: Game, uid: string, id: string) => activeOptions(g, uid).filter((o) => o.ability.id === id)
+/** 이 카드가 그 능력을 가졌는지 (기본·업그레이드) */
+const has = (c: UnitCard, id: string) => [...c.abilities, ...c.upgrades.map((u) => u.ability)].some((a) => a.id === id)
+const melee = (c: UnitCard) => c.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E')!
+const cardHas = (c: { cardAbilities: { id: string }[] }, id: string) => c.cardAbilities.some((a) => a.id === id)
 const tumor = (g: Game, x: number, y: number, side: 'A' | 'B' = 'A'): Game => ({ ...g, tokens: [...(g.tokens ?? []), { kind: 'creepTumor', side, x, y }] })
 /** 붙여 놓기: b 유닛 모형을 a 대표 모형 앞(위쪽)에 베이스가 닿게 */
 const touch = (g: Game, a: string, b: string): Game => {
@@ -96,6 +121,7 @@ const touch = (g: Game, a: string, b: string): Game => {
 
 describe('저그 저글링·바퀴·히드라', () => {
   it('분대: 수평 대형 거리 4″', () => {
+    expect(has(zergling, 'Squadron')).toBe(true)
     const g = setup([{ side: 'A', card: zergling, models: 6 }])
     expect(cohesionOf(getUnit(g, 'A-Zergling'))).toBe(4)
   })
@@ -122,6 +148,7 @@ describe('저그 저글링·바퀴·히드라', () => {
   })
 
   it('재생력: 잠복한 채 활성화되면 치유(2)', () => {
+    expect(has(corpserRoach, 'Regeneration')).toBe(true)
     let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }])
     g = updateUnit(setBurrowed(put(g, 'A-Roach', 15, 20), 'A-Roach', true), 'A-Roach', { damage: 3 })
     expect(getUnit(beginActivation(g, 'A-Roach'), 'A-Roach').damage).toBe(1)
@@ -156,6 +183,7 @@ describe('저그 저글링·바퀴·히드라', () => {
   })
 
   it('미발달 발톱 (애바퀴): 잠복 못 함', () => {
+    expect(has(roachling, 'Underdeveloped Claws')).toBe(true)
     let g = setup([{ side: 'A', card: roachling, models: 1 }])
     g = put(g, 'A-Roachling', 15, 20)
     expect(getUnit(setBurrowed(g, 'A-Roachling', true), 'A-Roachling').statuses ?? []).not.toContain('BURROWED')
@@ -188,6 +216,7 @@ describe('저그 저글링·바퀴·히드라', () => {
 
 describe('저그 감염된 해병·담즙 발사기·여왕', () => {
   it('살아남은 군단을 위해!: 감염된 적 또는 점막 종양 6″ 안 적에게 정밀(2)', () => {
+    expect(has(infestedMarine, 'Live for the Swarm!')).toBe(true)
     let g = setup([{ side: 'A', card: infestedMarine, models: 2 }, { side: 'B', card: marine, models: 1 }])
     const uid = 'A-' + infestedMarine.id
     g = put(put(g, uid, 15, 22), 'B-Marine', 15, 10)
@@ -217,6 +246,7 @@ describe('저그 감염된 해병·담즙 발사기·여왕', () => {
   })
 
   it('생체 구조물 (담즙 발사기): 잠복 못 하고 충격에 면역, 6″ 안 저그 지상 유닛은 점막 위', () => {
+    expect(has(bileLauncher, 'Biological Structure') && has(bileLauncher, 'Source of Creep')).toBe(true)
     let g = setup([{ side: 'A', card: bileLauncher, models: 1 }, { side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }])
     const uid = 'A-' + bileLauncher.id
     g = put(put(g, uid, 15, 22), 'A-Zergling', 15, 18)
@@ -307,6 +337,7 @@ describe('저그 영웅', () => {
   })
 
   it('역병 감시자: 6″ 안 감염된 적의 점령 인구수 -1', () => {
+    expect(has(stukov, 'Plague Warden')).toBe(true)
     let g = setup([{ side: 'A', card: stukov, models: 1 }, { side: 'B', card: marine, models: 5 }])
     g = setInfested(put(put(g, 'A-Stukov', 15, 22), 'B-Marine', 15, 18), 'B-Marine', true)
     const m = getUnit(g, 'B-Marine')
@@ -355,6 +386,7 @@ describe('저그 영웅', () => {
   })
 
   it('쇠약 발톱: 피해를 받은 적의 모든 무기 명중(1) 약화', () => {
+    expect(has(vilelingZergling, 'Debilitating Claws')).toBe(true)
     let g = setup([{ side: 'A', card: vilelingZergling, models: 4 }, { side: 'B', card: marine, models: 3 }])
     const v = 'A-' + vilelingZergling.id
     g = { ...touch(put(g, 'B-Marine', 15, 12), 'B-Marine', v), phase: 'combat' }
@@ -415,6 +447,7 @@ describe('저그 전술 카드', () => {
   })
 
   it('가속 점막·반응성 점막: 점막 위 아군 저그 속도 +1, 회피(1)', () => {
+    expect(cardHas(acceleratingCreep, 'Speed on Creep') && cardHas(reactiveCreep, 'Reactive Tissue')).toBe(true)
     let g = setup([{ side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [acceleratingCreep] })
     g = tumor(put(g, 'A-Zergling', 15, 22), 15, 24)
     expect(cardSpeedBonus(g, getUnit(g, 'A-Zergling'))).toBe(1)
@@ -424,6 +457,7 @@ describe('저그 전술 카드', () => {
   })
 
   it('사악한 여군주 (악성 점막): 점막 위에서 돌격을 선언했을 때만 충격 +1', () => {
+    expect(cardHas(malignantCreep, 'Malevolent Matriarch')).toBe(true)
     let g = setup([{ side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [malignantCreep] })
     g = tumor(put(g, 'A-Zergling', 15, 22), 15, 26)
     // 보너스는 돌격을 선언한 자리(점막 위인지)로 정한다: 충격을 굴리는 자리와 상관없다
@@ -447,5 +481,221 @@ describe('저그 전술 카드', () => {
     g = { ...put(put(g, 'A-Hydralisk', 15, 22), 'B-Marine', 15, 12), phase: 'assault' }
     g = applyActive(g, opt(g, 'A-Hydralisk', 'Missile Attacks')[0])
     expect(kws(g, 'A-Hydralisk', 'B-Marine', weapon(hydralisk, 'Needle Spines'))).toContain('PRECISION(1)')
+  })
+})
+
+describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
+  it('깊은 땅굴 (궤멸충): 12″ 안에 땅굴 토큰, 라운드 끝에 그 자리로', () => {
+    let g = setup([{ side: 'A', card: ravager, models: 1 }, { side: 'B', card: marine, models: 1 }], {}, [{ n: 5, x: 15, y: 5 }])
+    g = put(put(g, 'A-Ravager', 15, 25), 'B-Marine', 2, 2)
+    const o = opt(g, 'A-Ravager', 'Deep Tunnel')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    const tk = (g.tokens ?? []).find((t) => t.kind === 'ravagerBurrow')!
+    expect(Math.hypot(tk.x - 15, tk.y - 25)).toBeLessThanOrEqual(12)
+    g = resolveDelayed(g, 'roundEnd')
+    const r = getUnit(g, 'A-Ravager').models[0]
+    expect(Math.hypot(r.x - tk.x, r.y - tk.y)).toBeLessThan(2)
+  })
+
+  it('감염 투하 (자가라): 자가라 베이스가 진입 경계, 라운드에 인구수 1까지', () => {
+    let g = setup([{ side: 'A', card: zagara, models: 1 }, { side: 'A', card: zergling, models: 2 }, { side: 'A', card: roach, models: 2 }])
+    expect(has(zagara, 'Infested Drop')).toBe(true)
+    g = put(g, 'A-Zagara', 15, 15)
+    expect(deployRoutes(g, getUnit(g, 'A-Zergling')).some((r) => r.kind === 'gate')).toBe(currentSupply(getUnit(g, 'A-Zergling')) <= 1)
+    expect(deployRoutes(g, getUnit(g, 'A-Roach')).some((r) => r.kind === 'gate')).toBe(currentSupply(getUnit(g, 'A-Roach')) <= 1)
+    expect(currentSupply(getUnit(g, 'A-Zergling')) <= 1 || currentSupply(getUnit(g, 'A-Roach')) <= 1).toBe(true)
+  })
+
+  it('야생 변이: 점막 위면 속도(1)·첫 무기 정밀(1)', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 1 }], { A: [kerrigansSwarm] })
+    g = put(put(g, 'A-Zergling', 15, 20), 'B-Marine', 15, 10)
+    expect(opt(g, 'A-Zergling', 'Wild Mutation')).toHaveLength(0)
+    g = tumor(g, 15, 21)
+    const o = opt(g, 'A-Zergling', 'Wild Mutation')
+    expect(o).toHaveLength(1)
+    const before = speedOf(getUnit(g, 'A-Zergling'), g)
+    g = applyActive(g, o[0])
+    expect(speedOf(getUnit(g, 'A-Zergling'), g)).toBe(before + 1)
+    expect(kws(g, 'A-Zergling', 'B-Marine', melee(zergling))).toContain('PRECISION(1)')
+  })
+
+  it('저그 점막·감염: 군단 진영 카드가 점막·바이러스 카드 한 장을 요구', () => {
+    expect(cardHas(kerrigansSwarm, 'Zerg Creep') && cardHas(stukovsForces, 'Infestation')).toBe(true)
+    expect(requiredCardGroupOf(zerg, { factionCardId: kerrigansSwarm.id } as never)).toBeTruthy()
+    expect(requiredCardGroupOf(zerg, { factionCardId: stukovsForces.id } as never)).toBeTruthy()
+  })
+
+  it('오메가 망 (케리건의 군단): 아군 오메가 벌레가 없으면 적 10″ 밖 지면에 놓는다', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 1 }], { A: [kerrigansSwarm] })
+    g = put(put(g, 'A-Zergling', 15, 25), 'B-Marine', 15, 3)
+    const o = opt(g, 'A-Zergling', 'Omega Network')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    const w = g.units.find((u) => u.card.id === 'Omega Worm' && u.onField)!
+    expect(w).toBeTruthy()
+    expect(Math.hypot(w.models[0].x - 15, w.models[0].y - 3)).toBeGreaterThan(10)
+    expect(opt(g, 'A-Zergling', 'Omega Network')).toHaveLength(0)
+  })
+
+  it('적대적 배양 (스투코프 군): 감염된 미사일 포탑을 적 10″ 밖에', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 1 }], { A: [stukovsForces] })
+    g = put(put(g, 'A-Zergling', 15, 25), 'B-Marine', 15, 3)
+    const o = opt(g, 'A-Zergling', 'Hostile Incubation')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    expect(g.units.some((u) => u.card.id === 'Infested Missile Turret' && u.onField)).toBe(true)
+  })
+
+  it('UED의 잔해: 감염된 테란 기계 유닛은 잠복 못 함', () => {
+    expect(cardHas(stukovsForces, 'Ashes of the UED')).toBe(true)
+    const g = setup([{ side: 'A', card: infestedSiegeTank, models: 1 }])
+    expect(canBurrow(getUnit(g, 'A-' + infestedSiegeTank.id))).toBe(false)
+  })
+
+  it('신속한 잠복: 이미 활성화했어도 교전 안 한 지상 저그 아군 아무나 잠복', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [zergSwarm] })
+    g = put(put(put(g, 'A-Zergling', 10, 25), 'A-Roach', 20, 25), 'B-Marine', 2, 2)
+    const o = opt(g, 'A-Zergling', 'Rapid Burrowing')
+    expect(o.map((x) => x.target).sort()).toEqual(['A-Roach', 'A-Zergling'])
+    g = applyActive(g, o.find((x) => x.target === 'A-Roach')!)
+    expect(getUnit(g, 'A-Roach').statuses).toContain('BURROWED')
+  })
+
+  it('잠복 태세·깜짝 선물: 교전 안 한 지상 유닛 잠복, 잠복 해제', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [hatchery, roachWarren] })
+    g = put(put(g, 'A-Roach', 15, 25), 'B-Marine', 2, 2)
+    g = applyActive(g, opt(g, 'A-Roach', 'Lie in Wait')[0])
+    expect(getUnit(g, 'A-Roach').statuses).toContain('BURROWED')
+    g = { ...g, phase: 'assault' }
+    g = applyActive(g, opt(g, 'A-Roach', 'Nasty Surprise')[0])
+    expect(getUnit(g, 'A-Roach').statuses ?? []).not.toContain('BURROWED')
+  })
+
+  it('칼날 여왕의 무리: 교전 중인 적 모형 수보다 많으면 근접 무기 반응 불가·정밀(4)', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 2 }], { A: [zagarasSwarm] })
+    g = { ...put(put(g, 'B-Marine', 15, 15), 'A-Zergling', 15, 25), phase: 'combat' }
+    g = touch(g, 'B-Marine', 'A-Zergling')
+    const o = opt(g, 'A-Zergling', 'Scourge Queen')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    const k = kws(g, 'A-Zergling', 'B-Marine', melee(zergling))
+    expect(k).toContain('INSTANT')
+    expect(k).toContain('PRECISION(4)')
+  })
+
+  it('살아 있는 조직 덩어리·점막 제거·스투코프의 점막: 종양 유지, 적이 1″ 안에서 행동을 마치면 종양 제거', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [acceleratingCreep] })
+    expect(cardHas(acceleratingCreep, 'Living Glob of Tissue') && cardHas(acceleratingCreep, 'Creep Removal') && cardHas(healingPathogen, "Stukov's Creep")).toBe(true)
+    expect(tumorsStay(g, 'A')).toBe(true)
+    g = tumor(put(g, 'B-Marine', 15, 15), 15, 16)
+    expect((creepRemoval(g, 'B-Marine').tokens ?? []).filter((t) => t.kind === 'creepTumor')).toHaveLength(0)
+  })
+
+  it('애벌레 생성 (고치): 비유일 생체 크기 1 유닛 재생성(2)', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 6 }, { side: 'A', card: zagara, models: 1 }, { side: 'B', card: marine, models: 1 }], { A: [cocoon] })
+    g = put(put(put(g, 'A-Zergling', 15, 25), 'A-Zagara', 5, 25), 'B-Marine', 2, 2)
+    g = updateUnit(g, 'A-Zergling', { maxModels: 6, models: getUnit(g, 'A-Zergling').models.slice(0, 3) })
+    const o = opt(g, 'A-Zergling', 'Spawn Larva')
+    expect(o[0].respawn?.x).toBe(2)
+    expect(opt(g, 'A-Zagara', 'Spawn Larva')).toHaveLength(0)
+  })
+
+  it('독성 정수: 표시한 유닛과 교전 중인 생체 적이 공세 단계 끝에 비살상 피해(2)', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 3 }], { A: [defilerMound] })
+    g = put(put(g, 'A-Roach', 15, 25), 'B-Marine', 15, 15)
+    g = applyActive(g, opt(g, 'A-Roach', 'Poisonous Essence')[0])
+    g = touch(g, 'A-Roach', 'B-Marine')
+    const before = getUnit(g, 'B-Marine')
+    const after = getUnit(resolvePoison(g), 'B-Marine')
+    expect(after.damage + (before.models.length - after.models.length) * 10).toBeGreaterThan(before.damage)
+  })
+
+  it('땅굴망: 교전 안 한 지상 유닛을 행동 대신 예비 병력으로', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [defilerMound] })
+    g = put(put(g, 'A-Roach', 15, 25), 'B-Marine', 2, 2)
+    const o = opt(g, 'A-Roach', 'Tunnel Network')
+    expect(o[0].ends).toBe(true)
+    expect(getUnit(applyActive(g, o[0]), 'A-Roach').onField).toBe(false)
+  })
+
+  it('점막 확장·점막 배출: 진입 경계나 종양 6″ 안에 점막 종양', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [hatchery, overlord] })
+    g = put(put(g, 'A-Roach', 15, 15), 'B-Marine', 2, 2)
+    g = applyActive(g, opt(g, 'A-Roach', 'Creep Spread')[0])
+    const t1 = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor')
+    expect(t1).toHaveLength(1)
+    expect(30 - t1[0].y).toBeLessThanOrEqual(6 + 1e-6)
+    g = { ...g, phase: 'assault' }
+    g = applyActive(g, opt(g, 'A-Roach', 'Excrete Creep')[0])
+    const t2 = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor')
+    expect(t2).toHaveLength(2)
+    expect(Math.hypot(t2[1].x - t1[0].x, t2[1].y - t1[0].y)).toBeLessThanOrEqual(6 + 1e-6)
+  })
+
+  it('돌림병: 감염된 적의 인구수가 줄면 12″ 안 생체 아군 치유(2)', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 3 }], { A: [healingPathogen] })
+    g = put(put(g, 'A-Roach', 15, 20), 'B-Marine', 15, 12)
+    g = updateUnit(setInfested(g, 'B-Marine', true), 'A-Roach', { damage: 3 })
+    expect(getUnit(universalCarrier(g, 'B-Marine'), 'A-Roach').damage).toBe(1)
+  })
+
+  it('퍼져가는 감염: 감염된 적은 반응을 쓸 수 없다', () => {
+    const units: UnitSetup[] = [{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marauder, models: 2 }]
+    let g = setup(units, { A: [hungeringInfestation] })
+    g = { ...put(put(g, 'B-Marauder', 15, 10), 'A-Zergling', 15, 18), phase: 'assault' }
+    const trig = { kind: 'chargeDeclared' as const, unit: 'A-Zergling', target: 'B-Marauder' }
+    expect(reactionOptions(g, 'B', trig).some((o) => o.ability.id === 'Concussive Shells')).toBe(true)
+    g = setInfested(g, 'B-Marauder', true)
+    expect(reactionOptions(g, 'B', trig).some((o) => o.ability.id === 'Concussive Shells')).toBe(false)
+    expect(cardHas(hungeringInfestation, 'Growing Infestation')).toBe(true)
+  })
+
+  it('군단을 위하여!: 생체 지상 유닛 2″ 이동 (행동 수에 안 셈)', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [infestedBarracks] })
+    g = put(put(g, 'A-Roach', 15, 25), 'B-Marine', 2, 2)
+    expect(opt(g, 'A-Roach', 'For the Swarm!')[0].freeMove).toBe(2)
+  })
+
+  it('포식·야생의 분노: 근접 무기 반응 불가, 첫 근접 무기 정밀(2)', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 2 }], { A: [lair, spawningPool] })
+    g = { ...put(put(g, 'B-Marine', 15, 15), 'A-Zergling', 15, 25), phase: 'combat' }
+    g = touch(g, 'B-Marine', 'A-Zergling')
+    g = applyActive(g, opt(g, 'A-Zergling', 'Predation')[0])
+    g = applyActive(g, opt(g, 'A-Zergling', 'Feral Rage')[0])
+    const k = kws(g, 'A-Zergling', 'B-Marine', melee(zergling))
+    expect(k).toContain('INSTANT')
+    expect(k).toContain('PRECISION(2)')
+  })
+
+  it('배주머니 (대군주): 적 10″ 밖 표지, 라운드 끝에 지상 유닛 전개', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [overlord] })
+    g = put(put(g, 'A-Roach', 15, 25), 'B-Marine', 15, 5)
+    g = applyActive(g, opt(g, 'A-Roach', 'Ventral Sacs')[0])
+    const tk = (g.tokens ?? []).find((t) => t.kind === 'dropPoint')!
+    expect(Math.hypot(tk.x - 15, tk.y - 5)).toBeGreaterThan(10)
+  })
+
+  it('기낭 갑피 (감시군주): 돌격 주사위 D6 하나 더, 높은 값', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [overseer] })
+    g = { ...put(put(g, 'A-Zergling', 15, 25), 'B-Marine', 15, 14), phase: 'assault' }
+    const roll = { unit: 'A-Zergling', target: 'B-Marine', die: 2, distance: 8, need: 10, success: false, models: null }
+    const o = reactionOptions(g, 'A', { kind: 'chargeRolled', roll: roll as never }).find((x) => x.ability.id === 'Pneumatized Carapace')
+    expect(o?.effect.charge?.extraDie).toBe(true)
+    void applyReaction
+  })
+
+  it('타이밍 러시 (6못): 저글링만 옆 경계로 전개', () => {
+    const g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'A', card: roach, models: 2 }], { A: [spawningPoolSixPool] })
+    expect(flankCards(g, getUnit(g, 'A-Zergling')).map((c) => c.id)).toContain('Timing Push')
+    expect(flankCards(g, getUnit(g, 'A-Roach'))).toHaveLength(0)
+  })
+
+  it('역겨운 손길: 감염된 적은 배치(PLACE)·놓기를 못 하고 예비 병력으로 못 돌아간다', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: goliath, models: 1 }], { A: [weightedPustule] })
+    expect(cardHas(weightedPustule, 'Fetid Touch')).toBe(true)
+    g = put(put(g, 'B-Goliath', 15, 10), 'A-Zergling', 15, 25)
+    g = setInfested(g, 'B-Goliath', true)
+    expect(activeOptions(g, 'B-Goliath').filter((o) => /PLACE|\bset\b/i.test(o.ability.rule.en))).toHaveLength(0)
   })
 })

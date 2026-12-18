@@ -4,7 +4,7 @@
  */
 import type { Keyword } from '../types'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
-import { alive, baseDist, hasTag, isEngaged, isFlying, unitDist } from './geometry'
+import { alive, baseDist, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, nonLethal, summonUnit, threatNear, withStatus, type ActiveHandler } from './abilities'
 import { addToken, distFrom, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
@@ -65,7 +65,7 @@ function safeSpot(g: Game, side: Side, d: number, near?: { x: number; y: number 
 }
 
 /** 구조물·드론 소환: 예비 병력에 같은 카드가 있으면 그 유닛을, 없으면 새로 */
-function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number }, timed = false, within = 3): Game {
+function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number }, timed = false, within = 3, minFoe = 1): Game {
   const reserve = g.units.find((u) => u.side === side && !u.onField && alive(u) && u.card.id === cardId)
   let g1: Game
   let uid: string
@@ -75,7 +75,7 @@ function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number
     uid = reserve.uid
   } else {
     const before = g.units.length
-    g1 = summonUnit(g, cardId, side, at, within)
+    g1 = summonUnit(g, cardId, side, at, within, undefined, minFoe)
     if (g1.units.length === before) return g
     uid = g1.units[g1.units.length - 1].uid
   }
@@ -92,7 +92,7 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
         weight: 0.9,
         apply: (g0: Game) => {
           const p = safeSpot(g0, u.side, 10)
-          return p ? setUnit(g0, u.side, cardId, p) : g0
+          return p ? setUnit(g0, u.side, cardId, p, false, 3, 10) : g0
         },
         pick: { cardId, awayFrom: 10, groundOnly: true, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, cardId, p, false, 0) },
       },
@@ -151,8 +151,9 @@ function dropPoint(): ActiveHandler {
 const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
   const tumors = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === u.side)
   const mk = g.config.markers[0] ?? { x: g.config.board.w / 2, y: g.config.board.h / 2 }
-  const edgeY = u.side === 'A' ? g.config.board.h : 0
-  const from = [...tumors, { x: mk.x, y: edgeY }]
+  // 진입 경계 위에서 마커에 가장 가까운 점 (배치 방식마다 경계가 다르다)
+  const edges = entryEdges(g, u.side).map((s) => nearestOnSeg(mk, s))
+  const from = [...tumors, ...edges.sort((p, q) => Math.hypot(p.x - mk.x, p.y - mk.y) - Math.hypot(q.x - mk.x, q.y - mk.y))]
   for (const f of from) {
     const d = Math.hypot(mk.x - f.x, mk.y - f.y) || 1
     const k = Math.min(6, d)
@@ -266,6 +267,8 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     return [{ summary: { ko: '근접 무기 반응 불가·정밀(4)', en: 'Close Combat Weapons gain INSTANT and PRECISION (4)' }, weight: 1.5, apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '칼날 여왕의 무리', en: 'Scourge Queen' }, weapons: 'melee', keywords: [kw('INSTANT'), kw('PRECISION', 4)] }) }]
   },
   'Hostile Incubation': structureCard('Infested Missile Turret', '감염된 미사일 포탑', 'an Infested Missile Turret'),
+  // 오메가 망 (케리건의 군단 진영 카드): 오메가 벌레를 적 10″ 밖 지면에. 벌레 자신의 '오메가 망' (진입 경계)은 지속 능력이라 따로 처리
+  'Omega Network': structureCard('Omega Worm', '오메가 벌레', 'an Omega Worm'),
   'Spawn Larva': (_g, u) => {
     if (!bio(u) || u.card.isUnique || (u.card.stat.siz ?? 1) !== 1) return []
     const max = u.maxModels ?? u.models.length

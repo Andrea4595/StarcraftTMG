@@ -249,7 +249,8 @@ export const neverEngaged = (u: Unit) => hasAbility(u, 'Decoy')
  * 유닛을 전장에 새로 놓는다 (소환·설치). near 둘레에서 놓을 수 있는 첫 자리 (교전 범위 밖).
  * at이 있으면 거기서 within″ 안, 적에게 가장 가까운 자리를 고른다.
  */
-export function summonUnit(game: Game, cardId: string, side: Side, near: { x: number; y: number }, within: number, parent?: string): Game {
+/** minFoe: 적 모형과 이 거리보다 멀어야 한다 (구조물 카드: 10″) */
+export function summonUnit(game: Game, cardId: string, side: Side, near: { x: number; y: number }, within: number, parent?: string, minFoe = 1): Game {
   const card = cardById(cardId)
   if (!card) return game
   // 번호는 게임 안에 둔다: 같은 기록이면 어느 기기에서든 같은 uid (멀티 플레이·리플레이)
@@ -281,7 +282,7 @@ export function summonUnit(game: Game, cardId: string, side: Side, near: { x: nu
       const u = { ...proto, models: [lead] }
       if (!checkPlacement(game, u, [lead]).ok) continue
       const d = foes.length ? Math.min(...foes.map((e) => unitDist(u, e))) : 0
-      if (d <= 1 + 1e-6) continue
+      if (d <= minFoe + 1e-6) continue
       if (!best || d < best.d) best = { models: [lead], d }
     }
   if (!best) return game

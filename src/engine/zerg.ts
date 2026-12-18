@@ -114,7 +114,8 @@ export function creepSpeedBonus(game: Game, u: Unit): number {
 /* ───────── 잠복 ───────── */
 
 export const isBurrowed = (u: Unit) => hasStatus(u, 'BURROWED')
-export const canBurrow = (u: Unit) => !hasAbility(u, 'Biological Structure') && !hasAbility(u, 'Underdeveloped Claws')
+// UED의 잔해 (스투코프 군): 감염된 테란 기계 유닛은 잠복 못 함
+export const canBurrow = (u: Unit) => !hasAbility(u, 'Biological Structure') && !hasAbility(u, 'Underdeveloped Claws') && !(hasTag(u, 'Mechanical') && hasTag(u, 'Infested'))
 
 /** 잠복 상태를 얻거나 잃는다. 얻으면 은신도 얻고, 잃으면 은신도 잃는다 */
 export function setBurrowed(game: Game, uid: string, on: boolean): Game {
