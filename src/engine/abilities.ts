@@ -651,15 +651,20 @@ export function blockedActives(game: Game, uid: string): BlockedActive[] {
 }
 
 /** 돌격 거리·충격 굴림만 돕는 능력: 행동을 마친 뒤나 돌격할 수 없을 때는 쓸모가 없다 */
-const CHARGE_ONLY = new Set(['Charge', 'Metabolic Boost', 'Leap', 'Adrenal Overload', 'Extended Claws'])
+export const CHARGE_ONLY = new Set(['Charge', 'Metabolic Boost', 'Leap', 'Adrenal Overload', 'Extended Claws'])
+
+/** 원거리 무기만 강화하는 능력: 원거리 공격은 공세 단계에만 하므로 전투 단계에는, 공세 단계에 행동을 마친 뒤에는 쓸모없다 */
+const RANGED_ONLY = new Set(['Vehicle Weapons', 'Infantry Weapons', "Let's Have a Blast!", "Pound 'Em Flat!", 'Missile Attacks', 'Ground Weapons', 'Weapons of the Firstborn'])
 
 /** 자기 무기만 강화하는 능력: 전투 단계에 행동(근접 공격)을 마친 뒤에는 이번 라운드에 더 공격할 일이 없다 */
-const ATTACK_ONLY = new Set(['Stimpack', 'Commando Stimpack', 'Super Stimpack', 'Vehicle Weapons', 'Infantry Weapons', 'Missile Attacks', 'Ancient Pride', 'Ground Weapons'])
+const ATTACK_ONLY = new Set(['Stimpack', 'Commando Stimpack', 'Super Stimpack', 'Ancient Pride', 'Feral Rage', 'Quick Strikes', 'Predation', 'Scourge Queen'])
 
 /** 이 능력이 지금 쓸모없는 '함정 버튼'인지 */
 function pointless(game: Game, u: Unit, id: string, after: boolean): boolean {
   if (CHARGE_ONLY.has(id) && chargeUseless(u, after)) return true
-  return ATTACK_ONLY.has(id) && after && game.phase === 'combat'
+  if (RANGED_ONLY.has(id)) return game.phase === 'combat' || (after && game.phase === 'assault')
+  // 공세 단계에 행동을 마친 뒤: 교전 중이 아니면 전투 단계에 근접 공격할 일도 없다
+  return ATTACK_ONLY.has(id) && after && (game.phase === 'combat' || (game.phase === 'assault' && !isEngaged(game, u)))
 }
 
 /** 돌격을 도울 뿐인 능력을 이번 활성화에 더 쓸 데가 없는지 (행동을 마쳤거나 이탈해서 돌격 불가, 8.5.4) */

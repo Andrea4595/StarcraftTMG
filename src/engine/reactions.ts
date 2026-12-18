@@ -194,7 +194,9 @@ export function chooseCards(game: Game, side: Side, cost: number, except?: strin
   if (cost <= 0) return []
   if (payWith) {
     const set = payableCards(game, side, except).filter((c) => payWith.includes(c.key))
-    if (set.length === payWith.length && set.reduce((a, c) => a + c.card.resource, 0) >= cost) return set
+    const sum = set.reduce((a, c) => a + c.card.resource, 0)
+    // 한 장을 빼도 모자라지 않으면 필요 이상으로 고른 것: 받지 않고 자동으로 고른다
+    if (set.length === payWith.length && sum >= cost && !set.some((c) => sum - c.card.resource >= cost)) return set
   }
   const ready = (game.cards?.[side] ?? []).filter((c) => c.ready && c.key !== except && c.card.resource > 0)
   let best: { set: CardState[]; waste: number; keep: number } | null = null
