@@ -52,6 +52,7 @@ import { zerg } from '../data/zerg'
 import { requiredCardGroupOf } from '../roster/rosterCalc'
 import { creepRemoval, flankCards, resolvePoison, tumorsStay, universalCarrier } from './cards'
 import { canBurrow } from './zerg'
+import { checkPlacement } from './geometry'
 import { applyReaction, deployRoutes, resolveDelayed } from '.'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
@@ -591,6 +592,24 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(tumorsStay(g, 'A')).toBe(true)
     g = tumor(put(g, 'B-Marine', 15, 15), 15, 16)
     expect((creepRemoval(g, 'B-Marine').tokens ?? []).filter((t) => t.kind === 'creepTumor')).toHaveLength(0)
+  })
+
+  it('7.3.1·위치 변환: 점막 종양 위로 이동을 끝낼 수 있고, 끝나면 종양이 치워진다', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [acceleratingCreep] })
+    g = tumor(put(g, 'B-Marine', 5, 5), 15, 16)
+    const on = [{ ...getUnit(g, 'B-Marine').models[0], x: 15, y: 16 }]
+    expect(checkPlacement(g, getUnit(g, 'B-Marine'), on).ok).toBe(true)
+    g = placeUnit(g, 'B-Marine', on)
+    expect((g.tokens ?? []).filter((t) => t.kind === 'creepTumor')).toHaveLength(0)
+    // 아군 종양: 치워지지 않고 대표 모형 옆으로 밀려난다. 카드가 없으면 위치 변환도 없다
+    let h = tumor(put(g, 'A-Zergling', 5, 25), 20, 25)
+    const lead = { ...getUnit(h, 'A-Zergling').models[0], x: 20, y: 25 }
+    expect(checkPlacement(h, getUnit(h, 'A-Zergling'), [lead]).ok).toBe(true)
+    h = placeUnit(h, 'A-Zergling', [lead, ...getUnit(h, 'A-Zergling').models.slice(1).map((m) => ({ ...m, x: 20, y: 26.2 }))])
+    const tt = (h.tokens ?? []).find((t) => t.kind === 'creepTumor')!
+    expect(Math.hypot(tt.x - 20, tt.y - 25)).toBeGreaterThan(0.5)
+    const bare = tumor(setup([{ side: 'B', card: marine, models: 1 }]), 15, 16)
+    expect(checkPlacement(bare, getUnit(bare, 'B-Marine'), [{ ...getUnit(bare, 'B-Marine').models[0], x: 15, y: 16 }]).ok).toBe(false)
   })
 
   it('애벌레 생성 (고치): 비유일 생체 크기 1 유닛 재생성(2)', () => {
