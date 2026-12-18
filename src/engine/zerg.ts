@@ -531,12 +531,13 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       for (const x of [1, 2, 3]) {
         const need = 6 - x
         const p = (7 - need) / 6
+        // 비살상 피해는 남아서 다음 공격에 모형을 쓰러뜨린다: 피해 1을 실제 피해의 0.8로 친다. 은신도 벗긴다
         let val = 0
-        for (const c of cover) val += (c.unit.side === u.side ? -1 : 1) * (2 + c.n) * p * 0.6
+        for (const c of cover) val += (c.unit.side === u.side ? -1 : 1) * (Math.min(c.unit.models.length * (c.unit.card.stat.hp + (c.unit.card.stat.shld ?? 0)), (2 + c.n) * p) * 0.8 + (hasStatus(c.unit, 'HIDDEN') ? 1 : 0))
         out.push({
           target: e.uid,
           summary: { ko: `${e.card.name.ko} 쪽 역병 (BM ${x}: ${need}+마다 비살상 피해 1)`, en: `Plague on ${e.card.name.en} (${x} BM: NON-LETHAL 1 per ${need}+)` },
-          weight: Math.max(0, val - x * 0.6),
+          weight: Math.max(0, val - x * 0.4),
           apply: (g0: Game) => {
             let g1 = g0
             for (const c of coverage(g0, shape, false)) {
