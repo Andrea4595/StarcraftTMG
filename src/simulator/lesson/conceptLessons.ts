@@ -99,7 +99,7 @@ function turnsAuto(g: Game): LessonAuto | null {
   if (g.phase === 'assault' && !twice) {
     if (!L.activated)
       return {
-        line: { stage: 1, ko: '이동 단계에서 저그가 먼저 패스했으니, 공세 단계는 저그가 먼저예요. 저글링이 해병에게 돌격해요. 저글링은 돌격에 성공하면 파괴적인 돌진으로 바로 피해를 줘요.', en: 'Zerg passed first in Movement, so Zerg goes first in Assault. The Zerglings charge the Marines, and Devastating Charge hits right away.', ref: '8.4.2' },
+        line: { stage: 1, ko: '저글링이 해병에게 돌격해요. 저글링은 돌격에 성공하면 파괴적인 돌진으로 바로 피해를 줘요.', en: 'The Zerglings charge the Marines, and Devastating Charge hits right away.', ref: '8.4.2' },
         button: { ko: '돌격 보기', en: 'Watch the charge' },
         next: (x) => {
           const r = rollCharge(x, L.uid, M.uid, () => 0.999)
@@ -140,7 +140,7 @@ function turnsAuto(g: Game): LessonAuto | null {
   if (g.phase === 'assault' && twice) {
     if (alive(L))
       return {
-        line: { stage: 2, ko: '이번엔 테란이 먼저 패스했으니, 공세 단계는 테란이 먼저예요. 저글링이 돌격하기 전에 해병이 먼저 쏴요.', en: 'Terran passed first this time, so Terran goes first in Assault. The Marines shoot before the Zerglings can charge.', ref: '8.4.2' },
+        line: { stage: 2, ko: '저글링이 돌격하기 전에 해병이 먼저 쏴요.', en: 'The Marines shoot before the Zerglings can charge.', ref: '8.4.2' },
         button: { ko: '사격 보기', en: 'Watch the shooting' },
         next: (x) => done(addLog(kill(x, L.uid, L.models.length), 'A', '해병 사격: 저글링 모두 쓰러짐', 'Marines shoot: all Zerglings down'), 'A', ['Marine'], 'B'),
       }
@@ -189,7 +189,7 @@ export const TURNS_LESSON: Lesson = {
     const twice = again(g)
     const left = eligibleUnits(g, ME).length
     if (!myTurn(g)) {
-      if (g.passed.includes(ME)) return { stage: twice ? 2 : 1, ko: '내가 먼저 패스했어요. 그래서 공세 단계는 테란이 먼저예요. 저그는 남은 게 없어 곧 패스해요.', en: 'You passed first, so Terran goes first in Assault.', do: WAIT, ref: '8.4.2' }
+      if (g.passed.includes(ME)) return { stage: twice ? 2 : 1, ko: '내가 먼저 패스했어요. 저그는 남은 게 없어 곧 패스해요.', en: 'You passed first. Zerg has nothing left and will pass.', do: WAIT, ref: '8.4.2' }
       // 저글링이 이미 활성화를 마쳤으면 저그는 패스만 남는다. 해병이 바짝 붙어 왔으면 저글링은 더 다가가지 않고 위치 사수
       if (zerglings(g).activated) return { stage: twice ? 2 : 0, ko: '저그는 움직일 유닛이 남지 않아 곧 패스해요.', en: 'Zerg has nothing left to move and will pass.', do: WAIT, ref: '8.2.1' }
       if (!approach(g)) return { stage: twice ? 2 : 0, ko: '내가 유닛 하나를 움직였으니 이제 상대 차례예요. 해병이 이미 코앞이라 저글링은 그 자리를 지켜요 (위치 사수).', en: 'You moved one unit, so it is the opponent’s turn. The Marines are already close, so the Zerglings Hold.', do: WAIT, ref: '8.2' }
