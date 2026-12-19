@@ -153,28 +153,32 @@ describe('지형 테마', { timeout: 30000 }, () => {
           }
           for (const m of ms) expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
         }
-        // 맞닿은 벽(같은 벽 조각·모서리), 문을 막은 금 간 벽(0.3″)이 아니면 사이가 3″ 이상.
-        // 둘 다에 붙은 조각이 있으면 한 벽의 이웃 조각이라 통로가 아니다
+        // 통로 3″: 0.65″ 미만 틈(가장 작은 베이스도 못 지나간다)은 같은 벽으로 본다
         const gaps = new Map<string, number>()
         const gap = (a: (typeof ts)[number], c: (typeof ts)[number]) => {
           const k = a.id < c.id ? `${a.id}|${c.id}` : `${c.id}|${a.id}`
           if (!gaps.has(k)) gaps.set(k, polyGap(a.poly, c.poly))
           return gaps.get(k)!
         }
-        for (const a of ts)
-          for (const c of ts) {
-            if (a === c) continue
+        // 0.65″ 미만으로 이어진 조각들은 한 벽 덩어리 (외벽·방 하나). 서로 다른 덩어리 사이가 통로다
+        const grp = ts.map((_, i) => i)
+        const root = (i: number): number => (grp[i] === i ? i : (grp[i] = root(grp[i])))
+        ts.forEach((a, i) => ts.forEach((c, j) => { if (i < j && gap(a, c) < 0.65) grp[root(i)] = root(j) }))
+        ts.forEach((a, i) =>
+          ts.forEach((c, j) => {
+            if (i === j) return
             const g = gap(a, c)
-            if (g > 0.35 && g < 2.99) expect(ts.some((o) => o !== a && o !== c && gap(o, a) <= 0.35 && gap(o, c) <= 0.35)).toBe(true)
+            if (root(i) !== root(j)) expect(g).toBeGreaterThanOrEqual(2.99)
             if (a.kind !== 'wall' || c.kind !== 'wall') expect(g).toBeGreaterThan(0.05)
-          }
+          }),
+        )
         const syms = symmetriesFor(b, zs)
         const key = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).sort().join(' ')
         const have = new Set(ts.map((t) => key(t.poly)))
         const map = { rot: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: b.h - p.y }), mirrorY: (p: { x: number; y: number }) => ({ x: p.x, y: b.h - p.y }), mirrorX: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: p.y }), transpose: (p: { x: number; y: number }) => ({ x: p.y, y: p.x }), anti: (p: { x: number; y: number }) => ({ x: b.w - p.y, y: b.h - p.x }) }
         expect(syms.some((s) => ts.every((t) => have.has(key(t.poly.map(map[s])))))).toBe(true)
       }
-    expect(cracked).toBeGreaterThan(5)
+    expect(cracked).toBeGreaterThan(40)
   })
   it('고지대가 점령지(마커)를 품기도 한다', async () => {
     const { defaultTerrain, pointInPoly } = await import('./terrain')
