@@ -62,7 +62,7 @@ export const sentry: UnitCard = {
       cost: 1,
       rule: {
         en: 'All Ranged Attacks targeting a Friendly Unit Within 4" (Line of Sight is not required) are made with 1 fewer die in the Attack Pool.',
-        ko: '4인치 이내의 아군 유닛을 대상으로 하는 모든 원거리 공격은 공격 주사위를 1개 적게 사용합니다(이 효과는 시야를 필요로 하지 않습니다).',
+        ko: '4인치 이내의 아군 유닛을 대상으로 하는 모든 원거리 공격은 공격 주사위에서 주사위를 1개 적게 사용합니다(이 효과는 시야를 필요로 하지 않습니다).',
       },
     },
     {

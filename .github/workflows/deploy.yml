@@ -25,6 +25,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # 게임 기록(engine-logs)에 남겨, 밤마다 기록을 그 판의 코드로 다시 돌려 볼 수 있게
+          VITE_COMMIT: ${{ github.sha }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

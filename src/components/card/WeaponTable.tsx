@@ -1,6 +1,8 @@
 import type { WeaponProfile } from '../../types'
+import './weaponCount.css'
+import { Stepper } from '../Stepper'
 import { KeywordList } from './KeywordText'
-import { useLang, useLocalize } from '../../LangContext'
+import { useLang, useLocalize, useT } from '../../LangContext'
 import { localizeTag } from './tagLabels'
 import { WEAPON_HEADERS, forLine } from './gameTerms'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
@@ -12,7 +14,12 @@ export interface WeaponRow {
   /** 업그레이드로 제공되는 무기일 때만 지정 (미네랄 비용 표시) */
   ptsLabel?: string
   /** 지정하면 PTS 셀이 이 업그레이드를 켜고 끄는 버튼이 된다 */
-  interactive?: { active: boolean; onToggle: () => void }
+  interactive?: {
+    active: boolean
+    onToggle: () => void
+    /** '원하는 모형만' 업그레이드가 켜져 있을 때 고른 모형 수 (수 조절 버튼) */
+    count?: { value: number; max: number; onChange: (n: number) => void }
+  }
   /** 다른 활성화된 업그레이드가 이 무기를 대체해 봉인했음을 표시. 선택되지 못한 업그레이드와 같은 스타일로 어둡게 표시한다 */
   sealed?: boolean
   /** 이 무기를 이름으로 언급(강화)하는, 같은 유닛의 다른 어빌리티 */
@@ -24,13 +31,46 @@ export interface WeaponRow {
    * 목록을 생략해 군더더기를 줄인다.
    */
   compact?: boolean
+  /**
+   * 지정하면 마우스를 올리면 true, 벗어나면 false를 알린다 (시뮬레이터: 판에 사거리 표시).
+   * 터치는 탭할 때마다 켜고 끈다 (hoverOn이 지금 켜져 있는지). 안의 버튼(키워드 칩 등)을 누른 탭은 무시
+   */
+  onHover?: (on: boolean) => void
+  /** onHover로 켜져 있으면 true: 그 무기 줄을 강조한다 */
+  hoverOn?: boolean
 }
 
 export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
   const localize = useLocalize()
   const { lang } = useLang()
   const h = (k: keyof typeof WEAPON_HEADERS) => WEAPON_HEADERS[k][lang]
+  const t = useT()
   const showPts = rows.some((r) => r.ptsLabel !== undefined)
+  /** 고른 모형 수 조절 버튼 (이름 아래에 붙는다) */
+  const countStepper = (row: WeaponRow) => {
+    const c = row.interactive?.count
+    if (!c) return null
+    const name = localize(row.weapon.name)
+    return (
+      <div className="card-weapon-count" onClick={(e) => e.stopPropagation()}>
+        <span className="card-weapon-count-label">{t('고른 모형', 'Models')}</span>
+        <Stepper
+          size="sm"
+          value={c.value}
+          min={1}
+          max={c.max}
+          onChange={c.onChange}
+          label={t(`${name} 고른 모형`, `Models with ${name}`)}
+          display={
+            <>
+              {c.value}
+              <span className="card-weapon-count-max">/ {c.max}</span>
+            </>
+          }
+        />
+      </div>
+    )
+  }
   const columnCount = 9 + (showPts ? 1 : 0)
   return (
     <div className="card-weapon-table-wrap">
@@ -58,6 +98,8 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             [
               (row.interactive && !row.interactive.active) || row.sealed ? 'card-weapon-row-dim' : '',
               row.onClick ? 'card-weapon-row-clickable' : '',
+              row.onHover ? 'card-weapon-row-hoverable' : '',
+              row.hoverOn ? 'card-weapon-row-hover-on' : '',
               ...extra,
             ]
               .filter(Boolean)
@@ -81,8 +123,18 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             ) : (
               row.ptsLabel
             )
+          const hoverProps = row.onHover
+            ? {
+                onPointerEnter: (e: React.PointerEvent) => e.pointerType === 'mouse' && row.onHover!(true),
+                onPointerLeave: (e: React.PointerEvent) => e.pointerType === 'mouse' && row.onHover!(false),
+                onPointerUp: (e: React.PointerEvent) => {
+                  if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return
+                  row.onHover!(!row.hoverOn)
+                },
+              }
+            : {}
           const nameRow = (
-            <tr key={`row-${i}-name`} className={rowClass(['card-weapon-stack-name-row'])} onClick={row.onClick}>
+            <tr key={`row-${i}-name`} className={rowClass(['card-weapon-stack-name-row'])} onClick={row.onClick} {...hoverProps}>
               <td colSpan={columnCount}>
                 <span className="card-weapon-name">{localize(row.weapon.name)}</span>
                 {showFor && <span className="card-weapon-for">{forLine(row.for ?? '', lang)}</span>}
@@ -91,7 +143,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             </tr>
           )
           const labelRow = (
-            <tr key={`row-${i}-labels`} className={rowClass(['card-weapon-stack-label-row'])} onClick={row.onClick}>
+            <tr key={`row-${i}-labels`} className={rowClass(['card-weapon-stack-label-row'])} onClick={row.onClick} {...hoverProps}>
               <td className="card-weapon-name-col" />
               <td>{h('rng')}</td>
               <td>{h('tgt')}</td>
@@ -113,6 +165,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
                 hasKeywords ? 'card-weapon-row-has-keywords' : '',
               ])}
               onClick={row.onClick}
+              {...hoverProps}
             >
               <td className="card-weapon-name-col">
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
@@ -141,13 +194,20 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               key={`row-${i}-keywords`}
               className={rowClass(['card-weapon-stack-keyword-row', hasRelated ? 'card-weapon-row-has-related' : ''])}
               onClick={row.onClick}
+              {...hoverProps}
             >
               <td colSpan={columnCount}>
                 <KeywordList keywords={row.weapon.stat.keyword} chips />
               </td>
             </tr>
           )
-          const weaponRows = [nameRow, labelRow, mainRow, ...(keywordRow ? [keywordRow] : [])]
+          /* 고른 모형 수 조절 줄: 무기 스탯 아래에 붙는다 (넓은 폭·좁은 폭 모두) */
+          const countRow = row.interactive?.count && (
+            <tr key={`row-${i}-count`} className={rowClass(['card-weapon-count-row', hasRelated ? 'card-weapon-row-has-related' : ''])}>
+              <td colSpan={columnCount}>{countStepper(row)}</td>
+            </tr>
+          )
+          const weaponRows = [nameRow, labelRow, mainRow, ...(keywordRow ? [keywordRow] : []), ...(countRow ? [countRow] : [])]
           if (!hasRelated) return weaponRows
           return [
             ...weaponRows,

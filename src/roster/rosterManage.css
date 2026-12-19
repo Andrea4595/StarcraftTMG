@@ -1,0 +1,210 @@
+/* 로스터 관리 기능(텍스트 내보내기, 로스터 복제, 삭제 되돌리기)의 스타일. 공식 이미지 브랜치와 겹치지 않게 따로 둔다 */
+
+.roster-icon-export-text {
+  -webkit-mask-image: url('./assets/exportText.svg');
+  mask-image: url('./assets/exportText.svg');
+}
+
+.roster-text-export {
+  resize: none;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.roster-icon-copy {
+  width: 14px;
+  height: 14px;
+  -webkit-mask-image: url('./assets/copy.svg');
+  mask-image: url('./assets/copy.svg');
+}
+
+/* 내보내기 메뉴: 첫 줄 3칸(텍스트/간소화/상세), 둘째 줄 2칸(링크/시드). 6열 격자에서 2칸·3칸씩 차지한다.
+   모든 타일 높이는 3칸 줄의 정사각형에 맞춘다 */
+.roster-export-choice.roster-export-choice-3-2 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.roster-export-choice-3-2 .roster-export-choice-tile {
+  grid-column: span 3;
+  min-height: calc((100cqw - 20px) / 3);
+}
+
+.roster-export-choice-3-2 .roster-export-choice-tile:nth-child(-n + 3) {
+  grid-column: span 2;
+}
+
+.roster-export-choice-3-2 .roster-export-choice-tile .roster-export-choice-option-desc {
+  font-size: 11px;
+}
+
+/* 상단의 현재 로스터 버튼: 누르면 로스터 목록 창이 뜬다. 종족을 고르면 그 테마색을 쓴다 */
+.roster-current-btn {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--roster-tab-color, var(--accent));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--roster-tab-color, var(--accent));
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.roster-current-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--roster-tab-color, var(--border));
+}
+
+.roster-current-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 전체 로스터 개수. 목록에 더 있다는 걸 알려 준다 */
+.roster-current-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 18px;
+}
+
+.roster-current-caret {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* 로스터 목록 창 */
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.roster-list-search {
+  font-size: 14px;
+  padding: 8px 14px;
+}
+
+.roster-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.roster-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.roster-list-item {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.roster-list-item-active {
+  border-color: var(--roster-tab-color, var(--accent));
+}
+
+.roster-list-item button {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.roster-list-pin {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 10px;
+  opacity: 0.35;
+}
+
+.roster-list-pin-on {
+  opacity: 1;
+  color: var(--accent) !important;
+}
+
+.roster-icon-pin {
+  width: 16px;
+  height: 16px;
+  -webkit-mask-image: url('./assets/pin.svg');
+  mask-image: url('./assets/pin.svg');
+}
+
+.roster-list-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 6px;
+  text-align: left;
+}
+
+.roster-list-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: var(--text-h);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-list-item-active .roster-list-name {
+  color: var(--roster-tab-color, var(--accent));
+}
+
+.roster-list-sub {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-list-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+}
+
+.roster-list-actions button {
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+}
+
+/* 광물 한도 필터 칸의 광물 아이콘 */
+.roster-list-caps .mineral-icon {
+  color: #5b9dff;
+}

@@ -5,13 +5,22 @@ import { abilitySelectionRefFor, findUnit, isCardConsumed, referenceCardSlots, u
 import { useLang, localize, useT } from '../../LangContext'
 import { raceNameLabel } from '../../components/card/gameTerms'
 import { useRosterStore } from '../RosterContext'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
+import { showTopToast } from '../../components/TopToast'
 import { GameReferenceItemModal } from './GameReferenceItemModal'
 import { CardButtonGrid, ResourceSummary, SupplySummary, UnitButtonGrid, type StatusJumpTarget } from './GameStatusPanel'
-import { AbilityDetailModal } from './AbilityDetailModal'
-import { WeaponSummaryModal } from './WeaponSummaryModal'
+import { AbilitySelectionModal } from './AbilitySelectionModal'
+import { DiceHelperModal, DiceIcon } from './DiceHelperModal'
+import { RosterMemoButton } from './RosterMemo'
 import type { AbilitySelectionRef } from './AbilityChipsRow'
 import { UnitCardView } from '../../components/card/UnitCardView'
+import { ScenarioBar } from './ScenarioBar'
+import { GameScoreBar } from './GameScoreBar'
+import { OpponentBar, OpponentViewBar } from './OpponentBar'
+import { useOpponent } from '../opponent'
+import { AlertsButton } from './OpponentAlerts'
+import { readLocalPref, writeLocalPref } from '../localPrefs'
+import { useMediaQuery } from '../useMediaQuery'
 import '../gameReference.css'
 
 /** '전체 복구'를 한 번 누른 뒤 두 번째 누름을 기다리는 시간 */
@@ -19,7 +28,7 @@ const RESTORE_ARM_MS = 3000
 
 /**
  * 소모 처리한 카드를 한 번에 되돌리는 버튼. 실수로 누르지 않도록 두 번 눌러야 실행된다: 첫 번째 누름에서 문구가
- * 바뀌고, RESTORE_ARM_MS 안에 한 번 더 누르면 복구한다. 소모한 카드가 없으면 비활성
+ * 바뀌고, RESTORE_ARM_MS 안에 한 번 더 누르면 복구한다. 소모한 카드가 없으면 아예 보이지 않는다
  */
 function RestoreAllButton({ roster, consumedCount }: { roster: Roster; consumedCount: number }) {
   const store = useRosterStore()
@@ -45,21 +54,29 @@ function RestoreAllButton({ roster, consumedCount }: { roster: Roster; consumedC
       }}
     >
       {armed && consumedCount > 0
-        ? t('한 번 더 눌러 복구', 'Tap again to restore')
-        : `${t('전체 복구', 'Restore all')}${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
+        ? t('한 번 더 눌러 갱신', 'Tap again to refresh')
+        : `${t('전체 갱신', 'Refresh all')}${consumedCount > 0 ? ` (${consumedCount})` : ''}`}
     </button>
   )
 }
 
 function GameReferencePane({
+  races,
   race,
   roster,
   actions,
+  subBar,
+  showScore = true,
 }: {
+  races: RaceData[]
   race: RaceData
   roster: Roster
   /** 헤더 오른쪽 '초기화' 버튼 뒤에 붙는 버튼들 (한 로스터만 볼 때의 나란히 보기/닫기) */
   actions?: ReactNode
+  /** 헤더 아래 줄. 없으면 임무·전장 줄만 둔다 */
+  subBar?: ReactNode
+  /** 라운드·승점 줄을 보일지. 좁은 화면에서 상대 로스터를 보는 동안은 숨긴다 */
+  showScore?: boolean
 }) {
   const { lang } = useLang()
   const t = useT()
@@ -72,6 +89,7 @@ function GameReferencePane({
   /** '유닛 상세' 버튼으로 띄우는 유닛 카드 전체 모달 */
   const [detail, setDetail] = useState<{ entryId: string } | null>(null)
   const [abilityDetail, setAbilityDetail] = useState<AbilitySelectionRef | null>(null)
+  const [diceOpen, setDiceOpen] = useState(false)
 
   const detailContent = (() => {
     if (!detail) return null
@@ -117,26 +135,40 @@ function GameReferencePane({
             <span className="game-ref-header-race">{t(raceNameLabel(race.name, 'ko'), race.name)}</span>
           </div>
           <div className="game-ref-header-actions">
+            <button type="button" className="btn dice-open-btn" onClick={() => setDiceOpen(true)} aria-label={t('주사위', 'Dice')} title={t('주사위', 'Dice')}>
+              <DiceIcon />
+            </button>
+            {/* 상대 전용 로스터(공유 링크로 받은 것)에는 내 메모가 없다 */}
+            {!roster.opponentOnly && <RosterMemoButton roster={roster} />}
+            {/* 반응형 능력·시점 효과·은신 유닛 모아 보기 (상대를 정했으면 상대 것도 탭으로) */}
+            {!roster.opponentOnly && <AlertsButton races={races} race={race} roster={roster} />}
             {/* 한 게임의 진행 기록(유닛 스폰/사망, 카드 소모)을 모두 지운다 */}
             <button
               type="button"
               className="btn"
-              onClick={() => {
-                if (window.confirm(
+              onClick={() =>
+                // 브라우저 기본 확인 창 대신 앱 공용 위쪽 알림에서 한 번 더 확인한다 (로스터 삭제 되돌리기와 같은 자리)
+                showTopToast({
+                  key: 'game-reset',
+                  tone: 'warn',
+                  lines: [
+                    t('이번 게임 기록을 초기화할까요?', 'Reset this game?'),
                     t(
-                      '이번 게임의 플레이 기록(유닛 스폰/사망, 카드 소모)을 모두 초기화할까요?',
-                      'Reset all play records for this game (unit spawns/deaths, used cards)?',
+                      '유닛 전개/파괴, 카드 소모, 임무·전장, 라운드·승점이 모두 지워집니다.',
+                      'Unit spawns/deaths, used cards, mission & deployment, round & VP will all be cleared.',
                     ),
-                  )) {
-                  store.resetGameState(roster.id)
-                }
-              }}
+                  ],
+                  action: { label: t('초기화', 'Reset'), onClick: () => store.resetGameState(roster.id) },
+                })
+              }
             >
               {t('초기화', 'Reset')}
             </button>
             {actions}
           </div>
         </div>
+        {subBar ?? <ScenarioBar races={races} roster={roster} />}
+        {showScore && <GameScoreBar races={races} race={race} roster={roster} />}
       </div>
 
       {/*
@@ -159,7 +191,8 @@ function GameReferencePane({
             <span className="game-ref-section-title-text">{t('전술 카드', 'Tactical Cards')}</span>
             <span className="game-ref-area-header-right">
               <ResourceSummary race={race} roster={roster} />
-              <RestoreAllButton roster={roster} consumedCount={consumedCount} />
+              {/* 소모한 카드가 있을 때만 (없으면 누를 일이 없다) */}
+              {consumedCount > 0 && <RestoreAllButton roster={roster} consumedCount={consumedCount} />}
             </span>
           </div>
           <CardButtonGrid race={race} roster={roster} onOpen={setOpened} />
@@ -177,30 +210,21 @@ function GameReferencePane({
         />
       )}
 
+      {diceOpen && <DiceHelperModal onClose={() => setDiceOpen(false)} races={races} roster={roster} />}
       {detailContent && (
         <Modal title={detailContent.title} onClose={() => setDetail(null)}>
           {detailContent.node}
         </Modal>
       )}
 
-      {abilityDetail?.kind === 'ability' && (
-        <AbilityDetailModal
-          detail={abilityDetail}
+      {abilityDetail && (
+        <AbilitySelectionModal
+          selection={abilityDetail}
+          onSelect={setAbilityDetail}
           onClose={() => setAbilityDetail(null)}
           roster={roster}
           race={race}
-          resourceLabel={race.resourceLabel.abbr}
-          readOnly
-          onSelectAbility={setAbilityDetail}
-        />
-      )}
-      {abilityDetail?.kind === 'weapon-summary' && (
-        <WeaponSummaryModal
-          detail={abilityDetail}
-          onClose={() => setAbilityDetail(null)}
-          roster={roster}
-          race={race}
-          onSelectAbility={setAbilityDetail}
+          editable={false}
         />
       )}
     </div>
@@ -221,7 +245,7 @@ type DuoPrefs = {
 
 function loadDuoPrefs(): DuoPrefs {
   try {
-    const parsed = JSON.parse(localStorage.getItem(DUO_STORAGE_KEY) ?? 'null')
+    const parsed = JSON.parse(readLocalPref(DUO_STORAGE_KEY) ?? 'null')
     if (parsed && typeof parsed === 'object') {
       return {
         partnerId: typeof parsed.partnerId === 'string' ? parsed.partnerId : null,
@@ -232,18 +256,6 @@ function loadDuoPrefs(): DuoPrefs {
     // 손상된 값이면 기본값으로 시작한다
   }
   return { partnerId: null, swapped: false }
-}
-
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const mql = window.matchMedia(query)
-    const onChange = () => setMatches(mql.matches)
-    onChange()
-    mql.addEventListener('change', onChange)
-    return () => mql.removeEventListener('change', onChange)
-  }, [query])
-  return matches
 }
 
 /**
@@ -269,14 +281,34 @@ export function GameReferencePage({
   const [pickerOpen, setPickerOpen] = useState(false)
 
   useEffect(() => {
-    localStorage.setItem(DUO_STORAGE_KEY, JSON.stringify(prefs))
+    writeLocalPref(DUO_STORAGE_KEY, JSON.stringify(prefs))
   }, [prefs])
 
-  /** 함께 띄울 수 있는 로스터: 지금 로스터가 아니고 종족을 고른 로스터 */
-  const candidates = store.rosters.flatMap((r) => {
-    const rRace = races.find((x) => x.id === r.raceId)
-    return r.id !== roster.id && rRace ? [{ roster: r, race: rRace }] : []
-  })
+  const opponent = useOpponent(races, roster)
+  /** 좁은 화면에서 'VS 상대'를 눌러 상대 로스터를 보고 있는지 */
+  const [viewOpponent, setViewOpponent] = useState(false)
+
+  /** 함께 띄울 수 있는 로스터: 지금 로스터가 아니고 종족을 고른 로스터. 상대로 정한 로스터를 맨 앞에 둔다 */
+  const candidates = store.rosters
+    .flatMap((r) => {
+      const rRace = races.find((x) => x.id === r.raceId)
+      const pickable = !r.opponentOnly || r.id === roster.opponentRosterId
+      return r.id !== roster.id && pickable && rRace ? [{ roster: r, race: rRace }] : []
+    })
+    .sort((a, b) => Number(b.roster.id === roster.opponentRosterId) - Number(a.roster.id === roster.opponentRosterId))
+
+  /** 넓은 화면이면 상대를 나란히 띄우고, 좁으면 화면을 상대 로스터로 바꾼다 */
+  const showOpponent = () => {
+    if (!opponent) return
+    if (wide) setPrefs((p) => ({ ...p, partnerId: opponent.roster.id }))
+    else setViewOpponent(true)
+  }
+  const subBarOf = (r: Roster) => (
+    <div className="game-ref-subbar">
+      <ScenarioBar races={races} roster={r} />
+      <OpponentBar races={races} roster={r} onShowOpponent={showOpponent} />
+    </div>
+  )
   const partner = candidates.find((c) => c.roster.id === prefs.partnerId)
   // 화면이 좁아지면(세로로 돌리는 등) 설정은 그대로 두고 지금 로스터만 보여준다
   const duoActive = wide && partner !== undefined
@@ -284,7 +316,7 @@ export function GameReferencePage({
   const picker = pickerOpen && (
     <Modal title={t('함께 볼 로스터 고르기', 'Choose a roster to show alongside')} onClose={() => setPickerOpen(false)} className="modal-panel-narrow">
       {candidates.length === 0 ? (
-        <div className="game-ref-empty">
+        <div className="empty-note">
           {t(
             '함께 볼 로스터가 없습니다. 로스터를 하나 더 만들고 종족을 골라 주세요.',
             'There is no other roster to show. Create another roster and choose its race first.',
@@ -314,11 +346,22 @@ export function GameReferencePage({
   )
 
   if (!duoActive) {
+    const viewing = viewOpponent && opponent ? opponent : null
     return (
       <>
         <GameReferencePane
-          race={race}
-          roster={roster}
+          key={viewing ? viewing.roster.id : roster.id}
+          races={races}
+          race={viewing ? viewing.race : race}
+          roster={viewing ? viewing.roster : roster}
+          showScore={!viewing}
+          subBar={
+            viewing ? (
+              <OpponentViewBar races={races} me={roster} onBack={() => setViewOpponent(false)} />
+            ) : (
+              subBarOf(roster)
+            )
+          }
           actions={
             <>
               {wide && (
@@ -361,7 +404,13 @@ export function GameReferencePage({
       </div>
       <div className="game-ref-duo-panes">
         {panes.map((p) => (
-          <GameReferencePane key={p.roster.id} race={p.race} roster={p.roster} />
+          <GameReferencePane
+            key={p.roster.id}
+            races={races}
+            race={p.race}
+            roster={p.roster}
+            subBar={p.roster.id === roster.id ? subBarOf(roster) : undefined}
+          />
         ))}
       </div>
       {picker}

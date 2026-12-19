@@ -28,7 +28,7 @@ export const raynorsRaiderMarine: UnitCard = {
       enhances: ['C-14 rifle', 'Bayonet'],
       rule: {
         en: 'This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3).',
-        ko: '이 유닛은 비살상 피해(2)를 받고, 속도(3) 강화를 얻습니다. 또한 이 유닛의 C-14 가우스 소총과 모든 근접전 무기는 정밀(3) 특성을 얻습니다.',
+        ko: '이 유닛은 비살상 피해(2)를 받습니다. 이 유닛은 속도(3) 강화를 얻습니다. 추가로, 이 유닛의 C-14 가우스 소총과 모든 근접전 무기는 정밀(3) 특성을 얻습니다.',
       },
     },
     {

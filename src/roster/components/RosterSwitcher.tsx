@@ -1,69 +1,53 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { useRosterStore } from '../RosterContext'
+import { listedRosters } from '../opponent'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { RosterExportButton } from './RosterExportButton'
-import { CreditButton } from './CreditButton'
-import { FaqButton } from '../../components/FaqModal'
 import { AuthButton } from './AuthButton'
+import { GameHistoryButton } from './GameHistory'
+import { AppInfoButton } from './AppInfoButton'
 import { useT } from '../../LangContext'
+import { RosterUndoToast } from './RosterUndoToast'
+import { RosterListModal } from './RosterListModal'
+import '../rosterManage.css'
 
 export function RosterSwitcher({
+  races,
   race,
   roster,
   onOpenReference,
 }: {
+  races: RaceData[]
   race: RaceData | undefined
   roster: Roster | undefined
   onOpenReference: () => void
 }) {
   const store = useRosterStore()
   const t = useT()
+  const [listOpen, setListOpen] = useState(false)
+  const themeColor = roster?.raceId ? RACE_THEME_COLORS[roster.raceId] : undefined
+  const currentStyle = themeColor ? ({ '--roster-tab-color': themeColor } as CSSProperties) : undefined
 
   return (
     <div className="roster-switcher">
-      {store.rosters.map((r) => {
-        const themeColor = r.raceId ? RACE_THEME_COLORS[r.raceId] : undefined
-        const style = themeColor ? ({ '--roster-tab-color': themeColor } as CSSProperties) : undefined
-        return (
-          <div
-            key={r.id}
-            className={`roster-tab ${r.id === store.activeRosterId ? 'roster-tab-active' : ''}`}
-            style={style}
-          >
-            <button type="button" className="roster-tab-select" onClick={() => store.selectRoster(r.id)}>
-              {r.name}
-            </button>
-            <button
-              type="button"
-              className="roster-tab-rename"
-              onClick={() => {
-                const name = window.prompt(t('로스터 이름', 'Roster name'), r.name)
-                if (name) store.renameRoster(r.id, name)
-              }}
-            >
-              ✎
-            </button>
-            <button
-              type="button"
-              className="roster-tab-delete"
-              onClick={() => {
-                if (window.confirm(t(`'${r.name}' 로스터를 삭제할까요?`, `Delete the roster '${r.name}'?`))) store.deleteRoster(r.id)
-              }}
-            >
-              ×
-            </button>
-          </div>
-        )
-      })}
-
       <button
         type="button"
-        className="btn"
-        onClick={() => store.createRoster(t(`로스터 ${store.rosters.length + 1}`, `Roster ${store.rosters.length + 1}`))}
+        className="roster-current-btn"
+        style={currentStyle}
+        onClick={() => setListOpen(true)}
+        aria-haspopup="dialog"
+        aria-label={t('로스터 목록 열기', 'Open roster list')}
       >
-        {t('+ 새 로스터', '+ New Roster')}
+        <span className="roster-current-dot" aria-hidden="true" />
+        <span className="roster-current-name">{roster?.name ?? t('로스터 없음', 'No roster')}</span>
+        <span className="roster-current-count">{listedRosters(store.rosters).length}</span>
+        <span className="roster-current-caret" aria-hidden="true">▾</span>
       </button>
+
+      {listOpen && <RosterListModal races={races} onClose={() => setListOpen(false)} />}
+
+      <RosterUndoToast />
 
       <div className="roster-switcher-actions">
         {race && roster && (
@@ -81,8 +65,8 @@ export function RosterSwitcher({
           </>
         )}
 
-        <FaqButton />
-        <CreditButton />
+        <GameHistoryButton />
+        <AppInfoButton />
         <AuthButton />
       </div>
     </div>

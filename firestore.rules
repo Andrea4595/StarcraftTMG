@@ -1,0 +1,117 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/rosters/{rosterId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/games/{gameId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/settings/{docId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // 사용자 피드백 (공용 컬렉션). 관리자 읽기·답변은 서비스 계정으로만 한다
+    function validText(t) {
+      return t is string && t.size() > 0 && t.size() <= 2000;
+    }
+    function validImages(imgs) {
+      return imgs is list && imgs.size() <= 3 && (imgs.size() == 0 || request.auth != null);
+    }
+    function isAuthor(data) {
+      return request.auth != null && data.get('uid', null) == request.auth.uid;
+    }
+    match /feedback/{fid} {
+      allow create: if validText(request.resource.data.text)
+        && request.resource.data.category in ['bug', 'idea', 'other']
+        && validImages(request.resource.data.images)
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.ua is string && request.resource.data.ua.size() <= 300
+        && (!('source' in request.resource.data) || request.resource.data.source in ['app', 'simulator'])
+        && (!('context' in request.resource.data) || (request.resource.data.context is string && request.resource.data.context.size() <= 200000))
+        && (
+          (request.resource.data.anonymous == true
+            && request.resource.data.keys().hasOnly(['category', 'text', 'images', 'status', 'createdAt', 'ua', 'anonymous', 'source', 'context']))
+          || (request.resource.data.anonymous == false
+            && request.auth != null
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 100
+            && request.resource.data.lastActivityAt == request.time
+            && request.resource.data.authorSeenAt == request.time
+            && request.resource.data.keys().hasOnly(['category', 'text', 'images', 'status', 'createdAt', 'ua', 'anonymous', 'uid', 'authorName', 'lastActivityAt', 'authorSeenAt', 'source', 'context']))
+        );
+      allow read: if isAuthor(resource.data);
+      allow update: if isAuthor(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['authorSeenAt', 'lastActivityAt'])
+        && request.resource.data.authorSeenAt == request.time;
+      match /messages/{mid} {
+        allow read: if isAuthor(get(/databases/$(database)/documents/feedback/$(fid)).data);
+        allow create: if isAuthor(get(/databases/$(database)/documents/feedback/$(fid)).data)
+          && request.resource.data.from == 'user'
+          && validText(request.resource.data.text)
+          && validImages(request.resource.data.images)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['from', 'text', 'images', 'createdAt']);
+      }
+    }
+
+    // 시뮬레이터 멀티 플레이: 방(설정·두 로스터)과 선택 기록(moves). 방을 만든 사람(A)과 링크로 들어온 사람(B)만 쓴다.
+    // 로그인 화면 없이 익명 로그인으로 uid를 받는다. 기록은 덧붙이기만 (같은 번호를 덮어쓸 수 없다)
+    function simPlayers(room) {
+      return get(/databases/$(database)/documents/simRooms/$(room)).data.players;
+    }
+    match /simRooms/{room} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.players.A == request.auth.uid
+        && request.resource.data.players.B == null
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.keys().hasOnly(['v', 'players', 'status', 'setup', 'rosterA', 'rosterB', 'seed', 'createdAt', 'updatedAt', 'build']);
+      allow update: if request.auth != null && (
+        (resource.data.players.B == null
+          && request.resource.data.players.A == resource.data.players.A
+          && request.resource.data.players.B == request.auth.uid
+          && request.resource.data.status == 'playing'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'rosterB', 'status', 'updatedAt']))
+        || ((request.auth.uid == resource.data.players.A || request.auth.uid == resource.data.players.B)
+          && request.resource.data.players == resource.data.players
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+      );
+      match /moves/{n} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.auth.uid in [simPlayers(room).A, simPlayers(room).B]
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.e is string && request.resource.data.e.size() <= 20000
+          && request.resource.data.keys().hasOnly(['i', 'by', 'e', 'at']);
+      }
+      // 게임 채팅: 두 플레이어만 읽고 쓴다. 한 줄 300자, 고치기·지우기 없음
+      match /chat/{msg} {
+        allow read: if request.auth != null
+          && request.auth.uid in [simPlayers(room).A, simPlayers(room).B];
+        allow create: if request.auth != null
+          && request.auth.uid in [simPlayers(room).A, simPlayers(room).B]
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 300
+          && request.resource.data.n is int
+          && request.resource.data.at == request.time
+          && request.resource.data.keys().hasOnly(['by', 'text', 'n', 'at']);
+      }
+    }
+
+    // 시뮬레이터 다시 보기 링크 공유: 처음 설정·로스터·시드·선택 기록(JSON 한 덩어리). 링크를 아는 사람은 로그인 없이 읽는다.
+    // 목록 보기는 막는다 (주소를 아는 기록만). 만든 뒤 고치거나 지울 수 없다
+    match /simReplays/{id} {
+      allow get: if true;
+      allow create: if request.auth != null
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.v == 1
+        && request.resource.data.d is string
+        && request.resource.data.d.size() > 0 && request.resource.data.d.size() <= 900000
+        && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['v', 'd', 'by', 'at']);
+    }
+  }
+}

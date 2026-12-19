@@ -21,7 +21,7 @@ export const twilightCouncil: TacticalCard = {
       cost: 0,
       rule: {
         en: 'Use after a Friendly Unit resolves a PLACE effect. That Unit immediately resolves the HEAL (2) effect.',
-        ko: '아군 유닛이 배치 효과를 해결한 후 사용합니다. 해당 유닛은 즉시 치유(2) 효과를 수행합니다.',
+        ko: '아군 유닛이 배치 효과를 수행한 후 사용합니다. 해당 유닛은 즉시 치유(2) 효과를 수행합니다.',
       },
     },
     {

@@ -1,0 +1,79 @@
+/**
+ * 자동 대전용 무작위 로스터. 로스터 화면과 같은 편성 규칙(rosterViolations)을 지키면서 광물 한도에 가깝게 채운다.
+ * 진영 카드 → (필요하면) 묶음 카드 → 가스 안에서 전술 카드 → 슬롯·광물 안에서 유닛 순서로 고른다.
+ */
+import type { RaceData, Roster, RosterUnitEntry } from '../types'
+import { rosterViolations } from '../roster/rosterValidation'
+import { cardGroupOptions, rosterGasCap, rosterGasTotal, rosterMineralTotal, syncSummonedUnits, isAutoSummonedUnitId } from '../roster/rosterCalc'
+import { supported } from '../simulator/races'
+import { pick, shuffle } from './rng'
+
+/** 이 조건에서 지금 남는 위반 (진영 카드를 아직 안 골랐을 때의 경고 등은 신경 쓰지 않는다) */
+const broken = (race: RaceData, r: Roster) => rosterViolations(race, r).filter((v) => v.id !== 'card-group')
+
+let seq = 0
+
+export interface RosterGenOptions {
+  mineralCap?: number
+  /** 이 유닛들은 꼭 넣는다 (유닛 id) */
+  include?: string[]
+  /** 이 유닛들은 넣지 않는다 */
+  exclude?: string[]
+  /** 더 지켜야 할 조건 (예: 보유 모형 안에서만). 유닛·전술 카드를 넣을 때마다 본다 */
+  fits?: (r: Roster) => boolean
+}
+
+export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenOptions = {}): Roster {
+  const mineralCap = opts.mineralCap ?? 1000
+  let r: Roster = {
+    id: `auto-${race.id}-${++seq}`,
+    name: `auto ${race.id}`,
+    raceId: race.id,
+    factionCardId: pick(rng, race.factionCards).id,
+    mineralCap,
+    tacticalCardIds: [],
+    units: [],
+  }
+  // 묶음 카드 (점막·바이러스 등): 진영 카드가 요구하면 한 장
+  const faction = race.factionCards.find((c) => c.id === r.factionCardId)
+  if (faction?.requiredCardGroup) {
+    const opt = cardGroupOptions(race, faction.requiredCardGroup).filter((c) => !broken(race, syncSummonedUnits(race, { ...r, tacticalCardIds: [c.id] })).length)
+    if (opt.length) r = { ...r, tacticalCardIds: [pick(rng, opt).id] }
+  }
+  // 전술 카드: 가스 한도 안에서
+  for (const c of shuffle(rng, race.tacticalCards.filter((c) => !c.cardGroup))) {
+    const next = { ...r, tacticalCardIds: [...r.tacticalCardIds, c.id] }
+    if (rosterGasTotal(race, next) > rosterGasCap(next)) continue
+    if (broken(race, syncSummonedUnits(race, next)).length) continue
+    if (opts.fits && !opts.fits(syncSummonedUnits(race, next))) continue
+    r = next
+    if (rng() < 0.25) break
+  }
+  r = syncSummonedUnits(race, r)
+  // 유닛: 슬롯·광물 안에서 무작위로, 더 들어갈 게 없을 때까지
+  const pool = race.units.filter((u) => supported(u) && !isAutoSummonedUnitId(race, u.id) && !(opts.exclude ?? []).includes(u.id))
+  const tryAdd = (unitId: string): boolean => {
+    const card = race.units.find((u) => u.id === unitId)
+    if (!card) return false
+    for (const tier of shuffle(rng, card.squad.map((_, i) => i))) {
+      const entry: RosterUnitEntry = { id: `e${++seq}`, unitId, squadTierIndex: tier, upgradeIndexes: [] }
+      // 업그레이드는 반쯤 확률로 하나
+      if (card.upgrades.length && rng() < 0.5) entry.upgradeIndexes = [Math.floor(rng() * card.upgrades.length)]
+      for (const e of entry.upgradeIndexes.length ? [entry, { ...entry, upgradeIndexes: [] }] : [entry]) {
+        const next = syncSummonedUnits(race, { ...r, units: [...r.units, e] })
+        if (rosterMineralTotal(race, next) > mineralCap) continue
+        if (broken(race, next).length) continue
+        if (opts.fits && !opts.fits(next)) continue
+        r = next
+        return true
+      }
+    }
+    return false
+  }
+  for (const id of opts.include ?? []) tryAdd(id)
+  for (let guard = 0; guard < 40; guard++) {
+    const added = shuffle(rng, pool).some((u) => tryAdd(u.id))
+    if (!added) break
+  }
+  return r
+}

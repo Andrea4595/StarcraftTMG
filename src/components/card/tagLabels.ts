@@ -21,9 +21,9 @@ const TAG_LABELS_KO: Record<string, string> = {
   "Zagara's Swarm": '자가라의 군단',
   'Nova Covert Ops': '노바 비밀 작전',
   'Templar Caste': '기사단 계급',
-  Infested: '감염',
+  Infested: '감염된',
   "Tal'darim": '탈다림',
-  "Stukov's Forces": '스투코프의 군대',
+  "Stukov's Forces": '스투코프의 부대',
   Status: '상태',
 }
 

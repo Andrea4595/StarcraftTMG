@@ -33,7 +33,7 @@ export const highTemplar: UnitCard = {
       enhances: ['Psionic Storm'],
       rule: {
         en: "While this Unit's Current Supply Value is 2, it gains the following effects: The first Special Ability resolved by this Unit each Round has its PE cost reduced by 1 (to a minimum of 0). Apply a +1 Modifier to the dice rolled for its Psionic Storm Special Ability.",
-        ko: '이 유닛의 현재 인구수가 2인 동안 다음 효과를 얻습니다. 이 유닛이 라운드마다 처음 처리하는 특수 능력의 PE 비용을 1 감소시킵니다(최소 0). 이 유닛의 사이오닉 폭풍 특수 능력으로 굴리는 주사위에 +1 수정치를 적용합니다.',
+        ko: '이 유닛의 현재 인구수가 2인 동안 다음 효과를 얻습니다. 이 유닛이 라운드마다 처음 수행하는 특수 능력의 PE 비용을 1 감소시킵니다(최소 0). 이 유닛의 사이오닉 폭풍 특수 능력으로 굴리는 주사위에 +1 수정치를 적용합니다.',
       },
     },
     {
@@ -45,7 +45,7 @@ export const highTemplar: UnitCard = {
       cost: 1,
       rule: {
         en: 'Target one Enemy Mechanical or Psionic Unit Within 8". Until the End of the Round, after that Unit resolves an Active or Reaction Special Ability (excluding abilities granted by a Tactical Card or Faction Card), it suffers NON-LETHAL DAMAGE (3).',
-        ko: '8인치 이내에 들어온 적 기계 또는 사이오닉 유닛 1개를 선택합니다. 라운드 종료 시까지 해당 유닛은 발동형 또는 반응형 특수 능력을 처리한 후, 비살상 피해(3)를 받습니다. 전술 카드 또는 진영 카드로 부여된 능력은 제외합니다.',
+        ko: '8인치 이내에 들어온 적 기계 또는 사이오닉 유닛 1개를 선택합니다. 라운드 종료 시까지 해당 유닛은 발동형 또는 반응형 특수 능력을 수행한 후, 비살상 피해(3)를 받습니다. 전술 카드 또는 진영 카드로 부여된 능력은 제외합니다.',
       },
       simulatorFeature: { kind: 'targetOne', side: 'enemy', range: 8 },
     },

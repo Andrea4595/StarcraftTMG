@@ -21,7 +21,7 @@ export const khalai: TacticalCard = {
       cost: 0,
       rule: {
         en: 'If there is no Friendly Pylon on the battlefield, set a Friendly Pylon Unit anywhere on the GROUND LEVEL of the battlefield more than 10" away from any Enemy model. This Round, the Pylon is not eligible to use its Special Abilities (excluding Structure).',
-        ko: '전장에 아군 수정탑이 없다면, 적 모형으로부터 10인치 초과해서 떨어진 전장의 지면 아무 위치에 아군 수정탑 유닛 1개를 놓습니다. 이번 라운드 동안 해당 수정탑은 특수 능력(구조물 제외)을 사용할 수 없습니다.',
+        ko: '전장에 아군 수정탑이 없다면, 적 모형으로부터 10인치 초과 떨어진 전장의 지면 아무 위치에 아군 수정탑 유닛 1개를 놓습니다. 이번 라운드 동안 해당 수정탑은 특수 능력(구조물 제외)을 사용할 수 없습니다.',
       },
       summonsUnitId: 'Pylon',
       simulatorFeature: {

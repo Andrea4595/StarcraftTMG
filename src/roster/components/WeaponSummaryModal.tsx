@@ -1,10 +1,18 @@
 import type { Ability, RaceData, Roster } from '../../types'
-import { abilityActiveState, abilitySelectionRefFor, findUnit, resolveScaledCost, unitWeaponSummaryEntries } from '../rosterCalc'
+import {
+  abilityActiveState,
+  abilitySelectionRefFor,
+  findUnit,
+  perModelUpgradeMax,
+  resolveScaledCost,
+  unitUpgradeCount,
+  unitWeaponSummaryEntries,
+} from '../rosterCalc'
 import { useRosterStore } from '../RosterContext'
 import { useLang, useLocalize } from '../../LangContext'
 import { phaseLabel } from '../../components/card/gameTerms'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { WeaponTable } from '../../components/card/WeaponTable'
 import { PhaseBadge } from '../../components/card/PhaseBadge'
 import { abilityEnhancedBy, abilityResourceCost } from '../../components/card/abilityReferences'
@@ -153,6 +161,16 @@ export function WeaponSummaryBody({
                       active: rosterEntry.upgradeIndexes.includes(toggle.upgradeIndex),
                       onToggle: () =>
                         store.toggleUnitUpgrade(roster.id, rosterEntry.id, toggle.upgradeIndex, toggle.exclusiveWith),
+                      count:
+                        unit?.upgrades[toggle.upgradeIndex]?.perModel &&
+                        rosterEntry.upgradeIndexes.includes(toggle.upgradeIndex)
+                          ? {
+                              value: unitUpgradeCount(unit, rosterEntry, toggle.upgradeIndex),
+                              max: perModelUpgradeMax(unit, rosterEntry),
+                              onChange: (n: number) =>
+                                store.setUnitUpgradeCount(roster.id, rosterEntry.id, toggle.upgradeIndex, n),
+                            }
+                          : undefined,
                     }
                   : undefined,
             }

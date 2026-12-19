@@ -38,7 +38,7 @@ export const infestedMissileTurret: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Enemy Units are Within 8" of this Unit, they lose the HIDDEN Status.',
-        ko: '이 유닛의 8인치 이내에 들어온 적 유닛은 은신 상태를 잃습니다.',
+        ko: '적 유닛이 이 유닛의 8인치 이내에 있는 동안, 해당 유닛은 은신 상태를 잃습니다.',
       },
     },
     {
@@ -50,7 +50,7 @@ export const infestedMissileTurret: UnitCard = {
       cost: 0,
       rule: {
         en: 'A Friendly or Enemy Ground Zerg Unit Within 6" of this Unit, counts as being ON CREEP.',
-        ko: '이 유닛의 6인치 이내에 들어온 아군 또는 적 지상 저그 유닛은 점막 위에 있는 것으로 간주합니다.',
+        ko: '이 유닛의 6인치 이내에 있는 아군 또는 적 지상 저그 유닛은 점막 위에 있는 것으로 간주합니다.',
       },
     },
     {
@@ -62,7 +62,7 @@ export const infestedMissileTurret: UnitCard = {
       cost: 0,
       rule: {
         en: 'When the Supply of an Enemy Unit with the INFESTATION Status is reduced to 0, or when that Unit is Destroyed, you can apply the INFESTATION Status to another Enemy Unit Within 8" of that Unit. For the purposes of resolving Special Abilities, this effect is treated as a DEBUFF.',
-        ko: '감염 상태인 적 유닛의 인구수가 0으로 감소하거나 해당 유닛이 파괴될 때, 그 유닛의 8인치 이내에 있는 다른 적 유닛에게 감염 상태를 적용할 수 있습니다. 특수 능력을 처리할 때 이 효과는 약화 효과로 취급합니다.',
+        ko: '감염 상태인 적 유닛의 인구수가 0으로 감소하거나 해당 유닛이 파괴될 때, 그 유닛의 8인치 이내에 들어온 다른 적 유닛에 감염 상태를 적용할 수 있습니다. 특수 능력을 수행할 때 이 효과는 약화 효과로 취급합니다.',
       },
     },
     {
@@ -74,7 +74,7 @@ export const infestedMissileTurret: UnitCard = {
       cost: 0,
       rule: {
         en: 'This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.',
-        ko: '이 유닛은 어떤 단계에서도 활성화될 수 없으며 행동을 수행할 수 없습니다. 또한 현재 인구수는 0으로 간주되며, 일반적인 "보급 0 규칙"을 무시하고 임무 마커를 점령하거나 이를 두고 경합할 수 없습니다. 별도 언급이 없는 한, 이 유닛은 능력의 대상이 될 수 없습니다.',
+        ko: '이 유닛은 어떤 단계에서도 활성화될 수 없으며 행동을 수행할 수 없습니다. 또한 현재 인구수는 0으로 간주되며, 일반적인 "인구수 0 예외 규칙"을 무시하고 임무 마커를 점령하거나 이를 두고 경합할 수 없습니다. 별도 언급이 없는 한, 이 유닛은 능력의 대상이 될 수 없습니다.',
       },
     },
     {
@@ -96,14 +96,14 @@ export const infestedMissileTurret: UnitCard = {
     {
       kind: 'rule',
       id: 'Ocular Overwatch',
-      name: { en: 'Ocular Overwatch', ko: '감시의 눈' },
+      name: { en: 'Ocular Overwatch', ko: '감시 경계 사격' },
       phase: 'Assault',
       type: 'Reaction',
       cost: 0,
       enhances: ['Firefly Missiles'],
       rule: {
         en: 'When an Enemy Flying Unit ends its Activation Within 14". This Unit immediately performs a Ranged Attack against that Enemy Unit.',
-        ko: '적 공중 유닛이 14인치 이내에서 활성화를 끝낼 때 사용합니다. 이 유닛은 즉시 해당 적 유닛을 대상으로 원거리 공격을 수행합니다.',
+        ko: '적 공중 유닛이 이 유닛의 14인치 이내에 들어온 상태로 활성화를 끝낼 때 사용합니다. 이 유닛은 즉시 해당 적 유닛을 대상으로 원거리 공격을 수행합니다.',
       },
     },
   ],

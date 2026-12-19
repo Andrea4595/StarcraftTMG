@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { showTopToast } from '../../components/TopToast'
+import { factionReason, groupFullReason, groupMismatchReason, uniqueReason } from '../addBlockReason'
 import type { RaceData, Roster, TacticalCard, UnitType } from '../../types'
 import { useRosterStore } from '../RosterContext'
 import {
@@ -17,7 +19,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { localizeTag } from '../../components/card/tagLabels'
 import { UNIT_TYPE_COLORS } from '../unitTypeColor'
 import { unitTypeLabel } from '../../components/card/gameTerms'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { BudgetGauge, gasGaugeSegments } from './BudgetGauge'
 import { SlotUsageRow } from './SlotUsageRow'
 import { AbilityChipsRow, type AbilitySelectionRef } from './AbilityChipsRow'
@@ -168,6 +170,17 @@ function TacticalPickerRow({
   /** 점막/바이러스 카드는 팩션당 정확히 한 장이라, 같은 묶음 카드가 이미 들어 있으면 더 넣을 수 없다 */
   const groupFull = card.cardGroup !== undefined && rosterCardGroupCount(race, roster, card.cardGroup) > 0
   const atMax = (card.isUnique && count > 0) || factionMismatch || groupFull
+  /** 막힌 +를 누르면 왜 못 넣는지 화면 위쪽 알림으로 알려 준다 */
+  const blockReason =
+    card.isUnique && count > 0
+      ? uniqueReason(card.name)
+      : requiredFactionTag && tacticalCardFactionMismatch(card, roster)
+        ? factionReason(card.name, { ko: localizeTag(requiredFactionTag, 'ko'), en: localizeTag(requiredFactionTag, 'en') })
+        : card.cardGroup && tacticalCardGroupMismatch(race, card, roster)
+          ? groupMismatchReason(CARD_GROUP_LABELS[card.cardGroup])
+          : card.cardGroup && groupFull
+            ? groupFullReason(CARD_GROUP_LABELS[card.cardGroup])
+            : undefined
   const cardName = localize(card.name)
 
   return (
@@ -220,11 +233,12 @@ function TacticalPickerRow({
             <button
               type="button"
               className="gallery-qty-btn gallery-qty-btn-add"
-              disabled={atMax}
+              aria-disabled={atMax || undefined}
               onClick={(e) => {
                 e.stopPropagation()
                 onFocusRow()
-                onAdd()
+                if (!atMax) onAdd()
+                else if (blockReason) showTopToast({ key: 'add-block', lines: blockReason[lang] })
               }}
               aria-label={t(`${cardName} 추가`, `Add ${cardName}`)}
             >
@@ -239,6 +253,7 @@ function TacticalPickerRow({
         sourceLabel={cardName}
         onSelectAbility={onSelectAbility}
         localize={localize}
+        resourceLabel={resourceAbbr}
       />
     </div>
   )

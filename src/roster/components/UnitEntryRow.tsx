@@ -1,4 +1,5 @@
 import type { Ability, RaceData, Roster, RosterUnitEntry, UnitCard } from '../../types'
+import { Search } from 'lucide-react'
 import { useRosterStore } from '../RosterContext'
 import {
   FIRE_LABEL,
@@ -26,6 +27,7 @@ import { SkullIcon, SupplyMarks } from './GameStatusPanel'
 import { WaveBadge } from '../../components/card/WaveBadge'
 import { CardArt } from '../../components/card/CardArt'
 import { cardImageFocus, cardImageUrl } from '../../components/card/cardImages'
+import { CardChangedBadge } from './RosterCardChanges'
 
 const isNonSummaryWeapon = (a: Ability) => !(a.kind === 'weapon' && (a.phase === 'Assault' || a.phase === 'Combat'))
 
@@ -37,12 +39,13 @@ export function UnitEntryRow({
   onShowDetail,
   onSelectAbility,
   interactive = true,
+  changed = false,
 }: {
   race: RaceData
   roster: Roster
   unit: UnitCard
   entry: RosterUnitEntry
-  /** 이 유닛의 상세 정보를 모달로 띄운다. '유닛 상세' 버튼을 누르면 호출된다 */
+  /** 이 유닛의 상세 정보를 모달로 띄운다. 유닛 이름이나 그 왼쪽 돋보기를 누르면 호출된다 */
   onShowDetail: () => void
   onSelectAbility: (ref: AbilitySelectionRef) => void
   /**
@@ -52,6 +55,8 @@ export function UnitEntryRow({
    * 값만 강조해 보여줄 뿐 바꿀 수 없으며, 제거/이동 버튼은 아예 나오지 않는다.
    */
   interactive?: boolean
+  /** 앱 업데이트로 이 유닛 카드의 내용이 바뀌었고 아직 확인하지 않았으면 true ('업데이트' 표시) */
+  changed?: boolean
 }) {
   const store = useRosterStore()
   const t = useT()
@@ -107,14 +112,31 @@ export function UnitEntryRow({
 
   return (
     <div
-      className={`roster-entry card-art-has-side ${factionMismatch ? 'roster-entry-faction-mismatch' : ''} ${!interactive && entry.dead ? 'roster-entry-dead' : ''}`}
+      className={`roster-entry card-art-has-side ${interactive ? '' : 'roster-entry-play'} ${factionMismatch ? 'roster-entry-faction-mismatch' : ''} ${!interactive && entry.dead ? 'roster-entry-dead' : ''}`}
     >
       <CardArt src={cardImageUrl(unit.id)} focus={cardImageFocus(unit.id)} className="card-art-side" />
       <div className="roster-entry-header">
         <div className="roster-entry-title">
-          <span className="roster-entry-name">{localize(unit.name)}</span>
+          {/* 편집 화면: 이름 왼쪽 돋보기(또는 이름)를 누르면 유닛 상세. 게임 화면 창은 제목에 이름이 있어 여기서는 뺀다 */}
+          {interactive && (
+            <>
+              <button
+                type="button"
+                className="roster-entry-detail-icon-btn"
+                onClick={onShowDetail}
+                aria-label={t('유닛 상세', 'Unit details')}
+                title={t('유닛 상세', 'Unit details')}
+              >
+                <Search size={13} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+              <button type="button" className="roster-entry-name roster-entry-name-btn" onClick={onShowDetail}>
+                {localize(unit.name)}
+              </button>
+            </>
+          )}
           {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
           <WaveBadge wave={unit.wave} />
+          {changed && <CardChangedBadge />}
           {requiredFactionTag && <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>}
           <span className="roster-entry-tags">
             <KeywordList keywords={unit.tags.filter((t) => t.name !== 'Unique' && t.name !== requiredFactionTag)} />
@@ -123,6 +145,16 @@ export function UnitEntryRow({
         <div className="roster-entry-meta">
           <StatBoxes unit={unit} />
         </div>
+        {/* 비용은 편집 화면에서만, 제거 버튼 왼쪽에 오른쪽 정렬 (게임 중에는 필요 없다). 소환 유닛은 비용 대신 출처 */}
+        {interactive && (
+          <span className="roster-entry-header-cost">
+            {summonSource ? (
+              <span className="roster-entry-summon-source">{summonSource}</span>
+            ) : (
+              <span className="roster-entry-cost">{cost}</span>
+            )}
+          </span>
+        )}
         {interactive && !entry.summonedBy && (
           <button
             type="button"
@@ -156,6 +188,8 @@ export function UnitEntryRow({
           costFor={costFor}
           forFor={forFor}
           upgradeToggleFor={upgradeToggleFor}
+          onToggleUpgrade={(u) => store.toggleUnitUpgrade(roster.id, u.entryId, u.upgradeIndex, u.exclusiveWith)}
+          resourceLabel={race.resourceLabel.abbr}
         />
       ) : (
         /* 플레이 모드: 칩 대신 유닛 상세 모달처럼 지금 적용된 능력·무기를 페이즈별로 모두 펼쳐 보여준다 */
@@ -182,19 +216,6 @@ export function UnitEntryRow({
           />
         </div>
       )}
-
-      <div className="roster-entry-footer">
-        {summonSource ? (
-          <span className="roster-entry-summon-source">{summonSource}</span>
-        ) : (
-          <span className="roster-entry-cost">{cost}</span>
-        )}
-        <div className="roster-entry-footer-right">
-          <button type="button" className="roster-entry-detail-btn" onClick={onShowDetail}>
-            {t('유닛 상세', 'Unit details')}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -219,7 +240,7 @@ export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: Un
           aria-pressed
           onClick={() => store.toggleUnitDead(roster.id, entry.id)}
         >
-          {t('사망 (눌러서 취소)', 'Destroyed (tap to undo)')}
+          {t('파괴됨 (눌러서 취소)', 'Destroyed (tap to undo)')}
         </button>
       </div>
     )
@@ -236,7 +257,7 @@ export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: Un
           className="roster-entry-deploy-btn roster-entry-play-wide-btn"
           onClick={() => store.deployUnit(roster.id, entry.id)}
         >
-          {t('투입', 'Deploy')}
+          {t('전개', 'Deploy')}
           <SupplyMarks status="reserve" supply={supply} lost={rosterSupply - supply} />
         </button>
       </div>
@@ -251,8 +272,8 @@ export function PlaySquadRow({ roster, unit, entry }: { roster: Roster; unit: Un
         type="button"
         className="roster-entry-dead-btn roster-entry-icon-btn"
         aria-pressed={false}
-        aria-label={t('사망', 'Dead')}
-        title={t('사망', 'Dead')}
+        aria-label={t('파괴', 'Destroyed')}
+        title={t('파괴', 'Destroyed')}
         onClick={() => store.toggleUnitDead(roster.id, entry.id)}
       >
         <SkullIcon />

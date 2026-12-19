@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { RaceData, Roster } from '../../types'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { buildTmg1Seed, type Tmg1Note } from '../tmg1Seed'
 import { useLocalize, useT } from '../../LangContext'
+import { CopyShareBox } from './CopyShareBox'
 import './tmg1Seed.css'
 
 /**
@@ -13,16 +14,6 @@ export function Tmg1SeedModal({ race, roster, onClose }: { race: RaceData; roste
   const t = useT()
   const loc = useLocalize()
   const result = useMemo(() => buildTmg1Seed(race, roster), [race, roster])
-  const [copied, setCopied] = useState(false)
-
-  const copy = async (seed: string) => {
-    try {
-      await navigator.clipboard.writeText(seed)
-      setCopied(true)
-    } catch (err) {
-      console.error(err)
-    }
-  }
 
   const noteText = (n: Tmg1Note) => {
     switch (n.kind) {
@@ -41,15 +32,15 @@ export function Tmg1SeedModal({ race, roster, onClose }: { race: RaceData; roste
           `${loc(n.name)} - ${loc(n.upgrade)}: upgrade not in that builder, left out.`,
         )
       case 'limitAdjusted':
-        return t(`미네랄 한도 ${n.from} → ${n.to} (그쪽은 10 단위만 받습니다).`, `Mineral limit ${n.from} → ${n.to} (must be a multiple of 10 there).`)
+        return t(`광물 한도 ${n.from} → ${n.to} (그쪽은 10 단위만 받습니다).`, `Mineral limit ${n.from} → ${n.to} (must be a multiple of 10 there).`)
     }
   }
 
   const failText = (reason: 'noFaction' | 'factionMissing' | 'noUnits') =>
     reason === 'noFaction'
-      ? t('세력 카드를 먼저 고르세요.', 'Pick a faction card first.')
+      ? t('진영 카드를 먼저 고르세요.', 'Pick a faction card first.')
       : reason === 'factionMissing'
-        ? t('이 세력 카드는 그쪽 빌더에 없어 시드를 만들 수 없습니다.', "This faction card isn't in that builder, so no seed can be made.")
+        ? t('이 진영 카드는 그쪽 빌더에 없어 시드를 만들 수 없습니다.', "This faction card isn't in that builder, so no seed can be made.")
         : t('그쪽으로 옮길 수 있는 유닛이 없습니다.', 'No units can be carried over to that builder.')
 
   return (
@@ -57,18 +48,16 @@ export function Tmg1SeedModal({ race, roster, onClose }: { race: RaceData; roste
       <div className="roster-share">
         {result.ok ? (
           <>
-            <p className="roster-share-desc">
-              {t(
+            <CopyShareBox
+              desc={t(
                 'scarmybuilder.kr 아미 빌더의 로스터 보관함에서 시드 가져오기에 붙여 넣으세요.',
                 "Paste this into Import seed in scarmybuilder.kr's roster library.",
               )}
-            </p>
-            <textarea className="roster-share-url tmg1-seed-text" readOnly rows={4} value={result.seed} onFocus={(e) => e.currentTarget.select()} />
-            <div className="roster-export-result-actions">
-              <button type="button" className="btn" onClick={() => copy(result.seed)}>
-                {copied ? t('복사됨 ✓', 'Copied ✓') : t('시드 복사', 'Copy seed')}
-              </button>
-            </div>
+              value={result.seed}
+              rows={4}
+              fieldClassName="tmg1-seed-text"
+              copyLabel={t('시드 복사', 'Copy seed')}
+            />
           </>
         ) : (
           <div className="roster-export-status roster-export-status-error">{failText(result.reason)}</div>

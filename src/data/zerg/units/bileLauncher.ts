@@ -41,7 +41,7 @@ export const bileLauncher: UnitCard = {
       cost: 0,
       rule: {
         en: 'A Friendly or Enemy Ground Zerg Unit Within 6" of this Unit, counts as being ON CREEP.',
-        ko: '이 유닛의 6인치 이내에 들어온 아군 또는 적 지상 저그 유닛은 점막 위에 있는 것으로 간주합니다.',
+        ko: '이 유닛의 6인치 이내에 있는 아군 또는 적 지상 저그 유닛은 점막 위에 있는 것으로 간주합니다.',
       },
     },
     {
@@ -53,7 +53,7 @@ export const bileLauncher: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Enemy Units are Within 6" of this Unit, they lose the HIDDEN Status.',
-        ko: '이 유닛의 6인치 이내에 들어온 적 유닛은 은신 상태를 잃습니다.',
+        ko: '적 유닛이 이 유닛의 6인치 이내에 있는 동안, 해당 유닛은 은신 상태를 잃습니다.',
       },
     },
     {
@@ -79,7 +79,7 @@ export const bileLauncher: UnitCard = {
       placesTokenId: 'Bile Bomb',
       rule: {
         en: "Set a Bile Bomb token on the battlefield Within 24\" of this Unit. When this Unit resolves a Ranged Attack using the Bile Bomb weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 3\" of that token (Line of Sight is not required), ignoring the HIDDEN Status. After the attack is fully resolved, remove the Bile Bomb token from the battlefield. When the Bile Bomb token is about to be removed, set a Creep Tumor token in base-to-base contact with it. The Bile Bomb token has DISPLACEMENT.",
-        ko: '담즙 폭탄 토큰 1개를 전장에 놓습니다. 해당 토큰은 이 유닛의 24인치 이내에 들어온 상태여야 합니다. 이번 라운드에 이 유닛이 담즙 폭탄 무기 프로필을 사용하여 원거리 공격을 처리할 때, 해당 무기의 일반 사거리 수치를 무시할 수 있습니다. 그렇게 한다면, 해당 토큰의 3인치 이내에 들어온 적 유닛 1개를 대상으로 지정할 수 있습니다. 시야는 필요하지 않으며, 은신 상태를 무시합니다. 공격을 완전히 처리한 후 담즙 폭탄 토큰을 전장에서 제거합니다. 담즙 폭탄 토큰이 제거되기 직전, 해당 토큰과 베이스 접촉 상태로 점막 종양 토큰 1개를 놓습니다. 담즙 폭탄 토큰은 위치 변환을 가집니다.',
+        ko: '담즙 폭탄 토큰 1개를 전장에 놓습니다. 해당 토큰은 이 유닛의 24인치 이내에 들어온 상태여야 합니다. 이번 라운드에 이 유닛이 담즙 폭탄 무기 프로필을 사용하여 원거리 공격을 수행할 때, 해당 무기의 일반 사거리 수치를 무시할 수 있습니다. 그렇게 한다면, 해당 토큰의 3인치 이내에 들어온 적 유닛 1개를 대상으로 지정할 수 있습니다. 시야는 필요하지 않으며, 은신 상태를 무시합니다. 공격을 완전히 처리한 후 담즙 폭탄 토큰을 전장에서 제거합니다. 담즙 폭탄 토큰이 제거되기 직전, 해당 토큰과 베이스 접촉 상태로 점막 종양 토큰 1개를 놓습니다. 담즙 폭탄 토큰은 위치 변환을 가집니다.',
       },
       simulatorFeature: {
         kind: 'placeToken',
@@ -112,7 +112,7 @@ export const bileLauncher: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.',
-        ko: '교전 중인 동안, 이 유닛은 교전 중이 아닌 적 유닛을 대상으로 할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 선택될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
+        ko: '이 유닛은 교전 중인 동안에도 교전 중이 아닌 적 유닛을 대상으로 지정할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 지정될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
       },
     },
   ],

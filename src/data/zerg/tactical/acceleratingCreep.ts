@@ -19,7 +19,7 @@ export const acceleratingCreep: TacticalCard = {
       cost: 0,
       rule: {
         en: 'If the active Friendly Zerg Unit is ON CREEP, increase its Speed characteristic by 1.',
-        ko: '활성화된 아군 저그 유닛이 점막 위에 있다면, 해당 유닛의 속도 수치를 1 증가시킵니다.',
+        ko: '활성화된 아군 저그 유닛이 점막 위에 있다면, 해당 유닛의 속도 수치를 +1 증가시킵니다.',
       },
     },
     {

@@ -1,0 +1,19 @@
+/* 눈금(점) 주사위 면: 3×3 격자에 점을 찍는다 */
+.dice-face {
+  width: 76%;
+  height: 76%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+}
+
+.dice-face > span {
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.dice-face > .dice-pip {
+  background: currentColor;
+}

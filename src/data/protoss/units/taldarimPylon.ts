@@ -29,7 +29,7 @@ export const taldarimPylon: UnitCard = {
       cost: 0,
       rule: {
         en: 'This Unit cannot be Activated in any Phase and cannot perform actions. Additionally, its Current Supply Value is treated as 0, and it can never Control or Contest Mission Markers, ignoring the standard Zero Supply Exception. This Unit cannot be a target of an ability, unless stated otherwise.',
-        ko: '이 유닛은 어떤 단계에서도 활성화될 수 없으며 행동을 수행할 수 없습니다. 또한 현재 인구수는 0으로 간주되며, 일반적인 "보급 0 규칙"을 무시하고 임무 마커를 점령하거나 이를 두고 경합할 수 없습니다. 별도 언급이 없는 한, 이 유닛은 능력의 대상이 될 수 없습니다.',
+        ko: '이 유닛은 어떤 단계에서도 활성화될 수 없으며 행동을 수행할 수 없습니다. 또한 현재 인구수는 0으로 간주되며, 일반적인 "인구수 0 예외 규칙"을 무시하고 임무 마커를 점령하거나 이를 두고 경합할 수 없습니다. 별도 언급이 없는 한, 이 유닛은 능력의 대상이 될 수 없습니다.',
       },
     },
     {
@@ -47,13 +47,13 @@ export const taldarimPylon: UnitCard = {
     {
       kind: 'rule',
       id: 'Bloodshard Monument',
-      name: { en: 'Bloodshard Monument', ko: '혈정석 기념비' },
+      name: { en: 'Bloodshard Monument', ko: '혈석 구조물' },
       phase: 'Any',
       type: 'Passive',
       cost: 0,
       rule: {
         en: 'When the Current Supply Value of a Unit Within 8" is reduced. Return one non-Unique Exhausted Tactical Card to the Ready state.',
-        ko: '8인치 이내에 있는 유닛의 현재 인구수가 감소할 때 사용합니다. 유일이 아닌 소모 상태의 전술 카드 1장을 준비 상태로 되돌립니다.',
+        ko: '8인치 이내에 들어온 유닛의 현재 인구수가 감소할 때, 유일이 아닌 소모 상태의 전술 카드 1장을 준비 상태로 되돌립니다.',
       },
     },
     {
@@ -82,7 +82,7 @@ export const taldarimPylon: UnitCard = {
       enhances: ['Overcharged Pylon'],
       rule: {
         en: 'When an Enemy Unit ends its Activation Within 8". This Unit immediately performs a Ranged Attack against that Enemy Unit.',
-        ko: '적 유닛이 8인치 이내에서 활성화를 끝낼 때 사용합니다. 이 유닛은 즉시 해당 적 유닛을 대상으로 원거리 공격을 수행합니다.',
+        ko: '적 유닛이 이 유닛의 8인치 이내에 들어온 상태로 활성화를 끝낼 때 사용합니다. 이 유닛은 즉시 해당 적 유닛을 대상으로 원거리 공격을 수행합니다.',
       },
     },
   ],

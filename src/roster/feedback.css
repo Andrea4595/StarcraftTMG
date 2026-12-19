@@ -1,0 +1,365 @@
+/* 앱 정보 창의 피드백 탭 */
+.feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+  color: var(--text-h);
+}
+
+.feedback-intro,
+.feedback-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  word-break: keep-all;
+}
+
+.feedback-primary-btn.btn {
+  justify-content: center;
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 700;
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.feedback-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.feedback-section-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.feedback-cats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.feedback-cat {
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.feedback-cat.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.feedback-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feedback-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-h);
+  padding: 8px 10px;
+  font: inherit;
+  /* 16px 미만이면 iOS가 입력할 때 화면을 확대한다 */
+  font-size: 16px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.feedback-textarea:focus {
+  outline: none;
+  border-color: var(--accent-border);
+}
+
+.feedback-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feedback-attach.btn {
+  font-size: 13px;
+  min-height: 32px;
+}
+
+.feedback-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.feedback-thumbs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.feedback-thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+
+.feedback-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.feedback-thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: #374151;
+  color: #fff;
+  cursor: pointer;
+}
+
+.feedback-anon {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.feedback-anon input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+}
+
+.feedback-anon small {
+  display: block;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.feedback-login-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  word-break: keep-all;
+}
+
+.feedback-error {
+  margin: 0;
+  font-size: 13px;
+  color: #ef4444;
+}
+
+.feedback-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.feedback-list-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.feedback-list-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.feedback-list-date {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.feedback-list-text {
+  font-size: 14px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+
+.feedback-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.feedback-cat-bug {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.4);
+}
+
+.feedback-cat-idea {
+  color: #2563eb;
+  border-color: rgba(37, 99, 235, 0.4);
+}
+
+.feedback-status-reviewing {
+  color: #b45309;
+  border-color: rgba(180, 83, 9, 0.4);
+}
+
+.feedback-status-done {
+  color: #15803d;
+  border-color: rgba(21, 128, 61, 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  .feedback-cat-bug {
+    color: #f87171;
+  }
+  .feedback-cat-idea {
+    color: #60a5fa;
+  }
+  .feedback-status-reviewing {
+    color: #fbbf24;
+  }
+  .feedback-status-done {
+    color: #4ade80;
+  }
+}
+
+.feedback-new {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.feedback-thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.feedback-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 88%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.feedback-bubble-user {
+  align-self: flex-end;
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+
+.feedback-bubble-admin {
+  align-self: flex-start;
+  background: var(--code-bg);
+}
+
+.feedback-bubble-head {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.feedback-bubble-head span {
+  font-weight: 400;
+}
+
+.feedback-bubble-text {
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.feedback-bubble-images {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.feedback-bubble-images img {
+  width: 80px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.feedback-sent {
+  align-items: center;
+  text-align: center;
+  padding: 24px 0;
+}
+
+.feedback-sent-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}

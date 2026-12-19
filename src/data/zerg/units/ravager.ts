@@ -43,8 +43,8 @@ export const ravager: UnitCard = {
       cost: 1,
       placesTokenId: 'Corrosive Bile',
       rule: {
-        en: "For each model in this Unit, set one Corrosive Bile token on the battlefield Within 14\" of that model. These tokens are not removed if this Unit is Destroyed. At the End of the Assault Phase, each Unit suffers HITS 5 (1) effect for each of this Unit's Corrosive Bile tokens it is Within 1\" of. Then, remove all of this Unit's Corrosive Bile tokens from the battlefield.",
-        ko: '이 유닛의 각 모형마다, 해당 모형에서 14인치 이내에 들어오도록 전장에 부식성 담즙 토큰 하나를 놓습니다. 이 유닛이 파괴되더라도 해당 토큰들은 제거되지 않습니다. 공세 단계 종료 시, 각 유닛은 자신이 1인치 이내에 들어온 이 유닛의 부식성 담즙 토큰 하나마다 명중 5(1) 효과를 받습니다. 그런 다음, 이 유닛의 모든 부식성 담즙 토큰을 전장에서 제거합니다.',
+        en: "For each model in this Unit, set one Corrosive Bile token on the battlefield Within 14\" of that model. These tokens are not removed if this Unit is Destroyed. At the End of the Assault Phase, each Unit suffers HITS 5 (1) effect for each of this Unit's Corrosive Bile tokens it is Within 1\" of. Then, remove all of this Unit's Corrosive Bile tokens from the battlefield. If multiple effects trigger at the End of the Assault Phase, resolve them in the order specified in Part 8.9.4.",
+        ko: '이 유닛의 각 모형마다, 해당 모형에서 14인치 이내에 들어오도록 전장에 부식성 담즙 토큰 하나를 놓습니다. 이 유닛이 파괴되더라도 해당 토큰들은 제거되지 않습니다. 공세 단계 종료 시, 각 유닛은 자신이 1인치 이내에 들어온 이 유닛의 부식성 담즙 토큰 하나마다 명중 5(1) 효과를 받습니다. 그런 다음, 이 유닛의 모든 부식성 담즙 토큰을 전장에서 제거합니다. 공세 단계 종료 시 여러 효과가 발동한다면, 8.9.4 항목에 명시된 순서대로 처리합니다.',
       },
       simulatorFeature: {
         kind: 'placeToken',

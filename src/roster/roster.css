@@ -469,30 +469,6 @@ button.xp-chip:focus-visible {
   padding-bottom: 68px;
 }
 
-/* 유닛 카드 우측 하단의 유닛 상세 모달 여는 버튼. 카드 전체를 눌러도 같은 모달이 뜨지만,
-   이 버튼이 그 상호작용을 눈에 띄게 알려준다 */
-.roster-entry-detail-btn {
-  flex: 0 0 auto;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--text-dim, var(--text));
-  padding: 0 8px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.roster-entry-detail-btn:hover {
-  border-color: var(--accent, var(--border));
-  color: var(--accent, var(--text));
-}
-
 /* 팩션/택티컬 카드 칩: 상세 정보를 보기 위해 클릭 가능한 상태 */
 .roster-tactical-chip-clickable {
   cursor: pointer;
@@ -555,15 +531,23 @@ button.xp-chip:focus-visible {
 }
 
 /* 왼쪽 패널: 로스터 상태 */
+/* 로스터 편집 패널. 화면 양옆을 따라 긋던 테두리는 뺐다 (안의 카드들이 이미 상자라 겹쳐 보였다).
+   폰처럼 좁은 화면에서는 좌우 여백도 없애 카드가 머리줄(로스터 이름 버튼)과 같은 폭을 쓰게 한다 */
 .roster-panel {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
+  --roster-panel-pad-x: 16px;
+  padding: 16px var(--roster-panel-pad-x);
+}
+
+@media (max-width: 600px) {
+  .roster-panel {
+    --roster-panel-pad-x: 0px;
+    padding-top: 8px;
+  }
 }
 
 /*
   미네랄/유닛 타입 슬롯 요약: 왼쪽 패널을 스크롤해도 항상 보이도록 상단에 고정.
-  .roster-panel의 좌우 padding(16px)을 뚫고 나가 폭 전체를 채워야 고정됐을 때
+  .roster-panel의 좌우 padding(--roster-panel-pad-x)을 뚫고 나가 폭 전체를 채워야 고정됐을 때
   패널 경계와 어긋나 보이지 않는다.
 */
 .roster-sticky-summary {
@@ -571,8 +555,8 @@ button.xp-chip:focus-visible {
   top: 0;
   z-index: 2;
   background: var(--bg);
-  margin: 0 -16px;
-  padding: 10px 16px 8px;
+  margin: 0 calc(-1 * var(--roster-panel-pad-x, 16px));
+  padding: 10px var(--roster-panel-pad-x, 16px) 8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -610,14 +594,6 @@ button.xp-chip:focus-visible {
   border-radius: 6px;
   padding: 6px 10px;
   font-size: 13px;
-}
-
-.roster-resource-mineral {
-  --pill-color: #5b9dff;
-}
-
-.roster-resource-gas {
-  --pill-color: #4ade80;
 }
 
 .roster-resource-cp {
@@ -932,8 +908,8 @@ button.roster-slot-pill:hover {
 */
 .roster-entry-header {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: 'name meta remove';
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-areas: 'name meta cost remove';
   align-items: center;
   gap: 10px;
 }
@@ -950,6 +926,57 @@ button.roster-slot-pill:hover {
 .roster-entry-name {
   font-size: 17px;
   font-weight: 700;
+}
+
+/* 편집 화면의 유닛 이름: 누르면 유닛 상세 (왼쪽 돋보기 버튼과 같은 일) */
+.roster-entry-name-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 이름 왼쪽의 돋보기: 유닛 상세를 연다 */
+.roster-entry-detail-icon-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: -2px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.roster-entry-detail-icon-btn:hover,
+.roster-entry-detail-icon-btn:focus-visible {
+  border-color: var(--accent);
+}
+
+/* 유닛 비용: 제거 버튼 바로 왼쪽에 오른쪽 정렬 */
+.roster-entry-header-cost {
+  grid-area: cost;
+  justify-self: end;
+}
+
+.roster-entry-header-cost .roster-entry-cost {
+  font-size: 14px;
+}
+
+/* 게임 화면 유닛 창: 창이 이미 상자라 유닛 카드 테두리를 없애 상자를 한 겹 줄인다 */
+.roster-entry.roster-entry-play {
+  border: none;
+  padding: 0;
 }
 
 .roster-entry-remove {
@@ -986,8 +1013,8 @@ button.roster-slot-pill:hover {
 */
 @media (max-width: 480px) {
   .roster-entry-header {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: 'name remove' 'meta meta';
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas: 'name cost remove' 'meta meta meta';
     row-gap: 6px;
   }
 
@@ -1002,150 +1029,6 @@ button.roster-slot-pill:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-/* 플레이 모드: 스쿼드 칩 줄 맨 오른쪽의 '사망' 토글. 스폰 칩처럼 눌리는 버튼 모양에 빨간 톤 */
-.roster-entry-dead-btn {
-  flex: 0 0 auto;
-  align-self: stretch;
-  border: 1.5px solid rgba(229, 72, 77, 0.6);
-  border-radius: 9px;
-  padding: 0 14px;
-  background: rgba(229, 72, 77, 0.08);
-  box-shadow: 0 2px 0 rgba(229, 72, 77, 0.3);
-  color: #e5484d;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.roster-entry-dead-btn:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-.roster-entry-dead-btn:hover {
-  border-color: #e5484d;
-}
-
-.roster-entry-dead-btn-active {
-  border-color: #e5484d;
-  background: #e5484d;
-  color: #fff;
-}
-
-/* 플레이 모드: 가로로 꽉 찬 버튼(예비 병력의 '투입', 사망한 유닛의 '사망') */
-.roster-entry-play-wide-btn {
-  flex: 1 1 auto;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-/* '투입': 스폰 등급 칩과 같은 파란 버튼 모양. 투입하면 깔리는 서플라이(빈 네모, 잃었으면 빨간 ×)를 함께 보여준다 */
-.roster-entry-deploy-btn {
-  border: 1.5px solid #5b9dff;
-  border-radius: 9px;
-  background: rgba(91, 157, 255, 0.14);
-  box-shadow: 0 2px 0 rgba(91, 157, 255, 0.4);
-  color: #5b9dff;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.roster-entry-deploy-btn:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-.roster-entry-deploy-btn .roster-squad-tier-supply {
-  align-items: center;
-}
-
-.roster-entry-deploy-btn .roster-squad-tier-supply-square-hollow {
-  border: none;
-  background: #5b9dff;
-}
-
-.roster-entry-deploy-btn .game-ref-spawn-bubble-lost {
-  width: 9px;
-  height: 9px;
-  font-size: 15px;
-}
-
-/* 플레이 모드 스쿼드 줄의 아이콘 버튼(사망·복귀): 폭을 줄여 칩과 한 줄에 들어가게 한다 */
-.roster-entry-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 10px;
-}
-
-.roster-entry-icon-btn svg {
-  width: 18px;
-  height: 18px;
-}
-
-.roster-entry-dead-btn.roster-entry-icon-btn svg {
-  fill: currentColor;
-}
-
-/* 투입한 유닛의 스쿼드 줄: 복귀 버튼만 오른쪽에 작게 두고, 등급 칩과 사망 버튼은 남는 폭을 나눠 넓게 채운다 */
-/* 등급 칩 묶음을 풀어 칩 하나하나가 사망 버튼과 같은 폭을 나눠 갖게 한다 */
-.roster-entry-squad-row-deployed .roster-squad-tier-selector {
-  display: contents;
-}
-
-.roster-entry-squad-row-deployed .roster-squad-tier-chip-play {
-  flex: 1 1 0;
-  justify-content: center;
-  min-width: 0;
-}
-
-.roster-entry-squad-row-deployed .roster-entry-dead-btn {
-  flex: 1 1 0;
-}
-
-/* '복귀'(예비 병력으로): 스쿼드 줄 맨 오른쪽. 중립 톤이지만 눌리는 버튼 모양 */
-.roster-entry-return-btn {
-  flex: 0 0 auto;
-  align-self: stretch;
-  margin-left: auto;
-  border: 1.5px solid var(--border);
-  border-radius: 9px;
-  padding: 0 14px;
-  background: transparent;
-  box-shadow: 0 2px 0 var(--border);
-  color: var(--text-h);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.roster-entry-return-btn:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-/* 플레이 모드: 칩 대신 유닛 상세 모달처럼 펼쳐 보여주는 능력·무기 */
-.roster-entry-play-abilities {
-  margin-top: 10px;
-}
-
-/* 사망한 유닛: 카드 배경을 어둡게 깔고 내용을 흐리게 한다. 사망 버튼은 다시 눌러 되돌릴 수 있도록 흐리게 하지 않는다 */
-.roster-entry-dead {
-  background: rgba(0, 0, 0, 0.35);
-}
-
-.roster-entry-dead > :not(.roster-entry-squad-row),
-.roster-entry-dead .roster-squad-tier-selector {
-  opacity: 0.35;
 }
 
 /* 로스터 목록에서는 한 유닛이 차지하는 높이를 줄이기 위해 스탯 박스를 원본 카드보다 작게 표시 */
@@ -1306,50 +1189,12 @@ button.roster-slot-pill:hover {
   opacity: 0.7;
 }
 
-.roster-entry-upgrades {
-  margin-top: 6px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.roster-upgrade-pill {
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 10px;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.roster-upgrade-pill-active {
-  border-color: #4ade80;
-  color: #4ade80;
-  background: rgba(74, 222, 128, 0.12);
-}
-
-.roster-entry-footer {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 /* 유닛 태그(Armoured/Light/Ground 등). 예전엔 카드 하단에 따로 있었지만, 이름 옆이면 라벨 없이도
    무슨 목록인지 알 수 있어 이름 줄에 붙여 보여준다 */
 .roster-entry-tags {
   font-size: 11px;
   opacity: 0.75;
   min-width: 0;
-}
-
-.roster-entry-footer-right {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* 유닛에 투자된 미네랄 비용. 이 컴포넌트(UnitEntryRow)를 플레이 모드 화면도 그대로 재사용해
@@ -1386,11 +1231,6 @@ button.roster-slot-pill:hover {
 .catalog-tier-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-.catalog-tier-btn-active {
-  border-color: var(--gc-blue, #5b9dff);
-  color: var(--gc-blue, #5b9dff);
 }
 
 .catalog-tier-btn-pts {
@@ -1593,13 +1433,6 @@ button.roster-slot-pill:hover {
   margin-top: 0;
 }
 
-/* 모달 본문 내 섹션 구분선 (예: 택티컬 카드 선택 모달의 팩션/택티컬 카드 구분) */
-.modal-section-divider {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: 20px 0;
-}
-
 /*
   택티컬 카드 선택 모달: 고를 수 있는 카드 목록 하나만 보여준다(예전엔 왼쪽에 상세 패널이 따로
   있었지만, 각 행에 어빌리티 칩이 붙은 뒤로는 정보가 겹쳐 제거했다). 이름/비용/제공 슬롯/보유 수량/
@@ -1717,32 +1550,6 @@ button.roster-slot-pill:hover {
   padding: 2px 6px;
 }
 
-/*
-  팩션 카드 행의 '선택' 버튼: 카드 본문 클릭은 상세 모달을 여는 데 쓰이므로, 실제 선택은 이 버튼으로
-  분리한다. 기본은 .gallery-qty-btn과 같은 회색이고, 이미 선택된 카드일 때만 '+' 버튼
-  (.gallery-qty-btn-add)과 같은 녹색으로 바뀌어 선택 상태를 알려준다.
-*/
-.tactical-picker-select-btn {
-  flex: 0 0 auto;
-  margin-left: auto;
-  border: none;
-  border-radius: 999px;
-  /* 게임 카드 안에서는 카드 색(--gc-*)을, 바깥에서는 사이트 테마 색을 따른다 */
-  background: var(--gc-border, var(--border));
-  color: var(--gc-text, var(--text-h));
-  padding: 2px 10px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.6;
-  cursor: pointer;
-}
-
-.tactical-picker-select-btn-active {
-  background: #4ade80;
-  color: #062012;
-}
-
 .tactical-picker-row-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1816,7 +1623,8 @@ button.roster-slot-pill:hover {
   color: #062012;
 }
 
-.gallery-qty-btn:disabled {
+.gallery-qty-btn:disabled,
+.gallery-qty-btn[aria-disabled='true'] {
   background: var(--gc-border, var(--border));
   color: var(--gc-text-disabled, var(--text));
   cursor: not-allowed;
@@ -1829,13 +1637,6 @@ button.roster-slot-pill:hover {
   font-weight: 700;
   font-size: 13px;
   color: var(--gc-text, var(--text-h));
-}
-
-.gallery-unit-tiers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
 }
 
 /* 유닛 선택(모달 1단계): 이름/타입/스쿼드 등급 버튼만 보여주는 작은 타일 */
@@ -2010,6 +1811,74 @@ button.roster-slot-pill:hover {
   text-overflow: ellipsis;
 }
 
+.budget-gauge-segment {
+  cursor: pointer;
+}
+
+.budget-gauge-segment-open {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.8);
+}
+
+/* 칸을 눌렀을 때 그 위에 뜨는 말풍선. left와 같은 비율만큼 왼쪽으로 당겨서 양 끝 칸에서도 막대 밖으로 안 나간다.
+   꼬리도 같은 비율 자리에 두면 정확히 칸 가운데를 가리킨다 */
+.budget-gauge-track-wrap {
+  position: relative;
+}
+
+.budget-gauge-bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  transform: translateX(calc(-1 * var(--bubble-pct, 50%)));
+  z-index: 20;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: min(280px, 90vw);
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--text-h);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: budget-gauge-bubble-in 0.12s ease-out;
+}
+
+.budget-gauge-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: clamp(10px, var(--bubble-pct, 50%), calc(100% - 10px));
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
+  background: var(--code-bg);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+
+.budget-gauge-bubble-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.budget-gauge-bubble-cost {
+  color: var(--gauge-color);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes budget-gauge-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--bubble-pct, 50%))) translateY(4px);
+  }
+}
+
 .budget-gauge-cap-line {
   position: absolute;
   top: 0;
@@ -2137,6 +2006,16 @@ button.roster-slot-pill:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* 유닛 상세 창: 창이 이미 상자라 카드 테두리와 창 안쪽 여백을 없애 상자를 한 겹 줄이고 가로 폭을 넓힌다 */
+.modal-body > .unit-configure {
+  margin: calc(-1 * var(--modal-body-pad));
+}
+
+.unit-configure > .game-card {
+  border: none;
+  border-radius: 0;
 }
 
 /* 내보내기/플레이 모드/크레딧 버튼 묶음: 로스터 탭 목록의 오른쪽 끝에 붙인다.
@@ -2274,14 +2153,6 @@ button.roster-slot-pill:hover {
   width: 22px;
   height: 22px;
   opacity: 0.85;
-}
-
-.roster-export-choice-option-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
 }
 
 .roster-icon-export-detailed {
@@ -2753,16 +2624,34 @@ button.roster-slot-pill:hover {
 .roster-export-simple-upgrades-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
+  margin-top: -2px;
   padding-left: 48px;
 }
 
+/* 고른 업그레이드: 녹색으로 채운 낮은 버블에 검은 글씨. 간소화 시트는 늘 어두운 배경이라 다크 값이 기본이고,
+   라이트 모드에서는 밝은 화면과 어울리게 조금 짙은 녹색을 쓴다 */
 .roster-export-upgrade-chip {
-  border: 1px solid #4ade80;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 10px;
-  color: #4ade80;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 18px;
+  /* line-height 1이면 한글 글리프가 위로 쏠려 보여서 위쪽 여백 1px로 눈에 보이는 가운데에 맞춘다 */
+  padding: 1px 8px 0;
+  border-radius: 999px;
+  background: #4ade80;
+  color: #06180d;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: light) {
+  .roster-export-upgrade-chip {
+    background: #22c55e;
+    color: #04130a;
+  }
 }
 
 /* 로스터 공유 링크 모달 */
