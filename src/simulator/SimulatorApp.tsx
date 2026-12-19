@@ -133,8 +133,8 @@ import {
   replayChoices,
   type Cmd,
 } from '../engine'
-import type { UseShow } from '../engine'
-import { UseCallout } from './UseCallout'
+import type { HitShow, UseShow } from '../engine'
+import { HitCallout, UseCallout } from './UseCallout'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { josa } from '../korean'
 import { RuleRefButton } from '../components/RuleRefButton'
@@ -297,6 +297,8 @@ export function SimulatorApp() {
   const [spotlight, setSpotlight] = useState<{ tags: SpotTag[]; line?: { from: string; to: string; support?: boolean } } | null>(null)
   /** 상대가 반응·카드 능력을 쓴 순간의 알림 (판 위 작은 창, 소모된 카드) */
   const [useCallout, setUseCallout] = useState<{ key: number; use: UseShow } | null>(null)
+  /** 공격 아닌 명중·피해 (단계 끝 추적 미사일·폭풍·담즙, 능력·카드): 판 위 작은 창 */
+  const [hitCallout, setHitCallout] = useState<{ key: number; hit: HitShow; src: string | null; target: string } | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
   const lessonFought = useRef(false)
   useEffect(() => {
@@ -668,6 +670,44 @@ export function SimulatorApp() {
       if (prev) setFocus({ ...prev, key: ++focusSeq.current })
       else releaseFocus()
     },
+    // 공격 아닌 명중·피해: 주사위 창이 없어 판에서 낸 유닛·맞는 유닛을 비추고, 굴리기 전 → 결과 두 번 보여 준다 (양쪽 모두)
+    showHits: async (g0, hit) => {
+      if (lockRef.current?.catchingUp) return
+      const tgt = g0.units.find((u) => u.uid === hit.target)
+      if (!tgt || !tgt.onField || !tgt.models.length) return
+      const src = hit.src && hit.src !== hit.target ? g0.units.find((u) => u.uid === hit.src && u.onField && u.models.length) : undefined
+      const label = t(hit.label.ko, hit.label.en)
+      const res = hit.stage === 'result'
+      const tgtText = !res
+        ? hit.x !== undefined
+          ? t(`명중 ${hit.x}(${hit.dmg})`, `HITS ${hit.x} (${hit.dmg})`)
+          : t(`피해 ${hit.dmg}`, `${hit.dmg} damage`)
+        : hit.destroyed
+          ? t('파괴', 'Destroyed')
+          : hit.total
+            ? t(`피해 ${hit.total}${hit.removed ? ` · ${hit.removed}기 제거` : ''}`, `${hit.total} dmg${hit.removed ? ` · -${hit.removed}` : ''}`)
+            : t('피해 없음', 'No damage')
+      const tags: SpotTag[] = [...(src ? [{ uid: src.uid, text: label, cls: 'side' as const }] : []), { uid: tgt.uid, text: tgtText, cls: res && !hit.total ? 'sim-spot-tag-help' : 'sim-spot-tag-def' }]
+      const prev = focusRef.current
+      setSpotlight({ tags, ...(src ? { line: { from: src.uid, to: tgt.uid } } : {}) })
+      setHitCallout({ key: ++useSeq, hit, src: src ? localize(src.card.name) : null, target: localize(tgt.card.name) })
+      // 판 아래쪽 작은 창이 유닛 이름표를 가리지 않게 화면 아래로 3″ 더 비운다
+      const pts = unitPts(g0, src ? [src.uid, tgt.uid] : [tgt.uid])
+      const low = pts.reduce((a, q) => (flipBoard ? Math.min(a, q.y) : Math.max(a, q.y)), flipBoard ? Infinity : -Infinity)
+      aimAt([...pts, { x: pts.reduce((n, q) => n + q.x, 0) / pts.length, y: low + (flipBoard ? -4 : 4) }], null)
+      const ms = res ? (aiSpeed === 'fast' ? 800 : aiSpeed === 'slow' ? 2000 : 1400) : aiSpeed === 'fast' ? 600 : aiSpeed === 'slow' ? 1700 : 1100
+      await new Promise<void>((r) => setTimeout(r, ms)).then(boardSettled).then(untilResumed)
+      if (!res) return
+      setSpotlight(null)
+      setHitCallout(null)
+      // 단계 끝 효과는 '방금' 띠에도 남긴다 (다음 소식까지)
+      if (hit.phaseEnd) {
+        const line = g0.log[g0.log.length - 1]
+        if (line) showNotice({ side: hit.side ?? undefined, lines: [t(`${PHASE_LABEL[hit.phaseEnd]?.[0] ?? ''} 단계 끝 · ${line.ko}`, `End of ${PHASE_LABEL[hit.phaseEnd]?.[1] ?? ''} · ${line.en}`)] })
+      }
+      if (prev) setFocus({ ...prev, key: ++focusSeq.current })
+      else releaseFocus()
+    },
     // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
     afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled).then(untilResumed)),
     showCharge: (_g, roll, again) =>
@@ -734,6 +774,7 @@ export function SimulatorApp() {
       runningRef.current = false
       setSpotlight(null)
       setUseCallout(null)
+      setHitCallout(null)
       setPending(null)
       setRunning(false)
     }
@@ -4202,6 +4243,7 @@ export function SimulatorApp() {
             </div>
           )}
           {useCallout && <UseCallout key={useCallout.key} use={useCallout.use} sideName={sideName(useCallout.use.side)} />}
+          {hitCallout && !useCallout && <HitCallout key={hitCallout.key} hit={hitCallout.hit} src={hitCallout.src} target={hitCallout.target} sideName={hitCallout.hit.side ? sideName(hitCallout.hit.side) : null} />}
           <Board
             unitTips={targetTips}
             game={fixGame}
@@ -4302,7 +4344,7 @@ export function SimulatorApp() {
             />
           )}
           {pending && (
-            <DiceOverlay style={themeVars} fixed peek={!!useCallout}>
+            <DiceOverlay style={themeVars} fixed peek={!!useCallout || !!hitCallout}>
               {lessonCoachFull}
               {prompt && reactionPrompt}
               {panel}

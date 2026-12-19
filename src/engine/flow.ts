@@ -30,7 +30,7 @@ import { aiReaction, cardPressure, applyReaction, mergeMods, pinReactionPay, rea
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Side } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Phase, Side } from './types'
 import { beginActivation, setInfested, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
@@ -73,6 +73,11 @@ export interface FlowHooks {
   onReaction?: (game: Game, used: ReactionOption, trig: Trigger) => void
   /** 반응형 능력·카드 능력을 쓴 순간 (화면: 상대가 쓴 것이면 판에서 따로 비추고 알린다). 효과를 적용한 판과 함께 */
   showUse?: (game: Game, use: UseShow) => Promise<void>
+  /**
+   * 공격 굴림이 아닌 명중 X(Y)·피해 (단계 끝 추적 미사일·폭풍·담즙, 능력·카드·토큰): 주사위 창이 없어 판에서 따로 보여 준다.
+   * 굴리기 전(start)과 피해를 적용한 직후(result, 판을 그리기 전) 두 번. game은 그 순간의 판 (result는 피해 전 판)
+   */
+  showHits?: (game: Game, hit: HitShow) => Promise<void>
   /** 자동 상대가 고른 행동을 바꾼다 (자동 대전의 반사실 실험용: 같은 시드로 다른 선택을 강제). null이면 그대로 */
   override?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => AiPlan | null
   /** 명령·반응 답을 고를 때마다 (선택 기록: commands.ts) */
@@ -119,6 +124,27 @@ export interface UseShow {
   kind: 'reaction' | 'card' | 'ability'
   /** 이번에 소모된 전술 카드 (능력이 적힌 카드, 비용으로 낸 카드) */
   spent: { key: string; name: { ko: string; en: string } }[]
+}
+
+/** 공격 아닌 명중·피해 안내 (showHits) */
+export interface HitShow {
+  stage: 'start' | 'result'
+  /** 효과를 낸 쪽 (기록의 쪽) */
+  side: Side | null
+  /** 효과를 낸 유닛 (모르면 null) */
+  src: string | null
+  target: string
+  label: { ko: string; en: string }
+  /** 명중 X(Y)의 X (없으면 방어 굴림 없는 피해) */
+  x?: number
+  dmg: number
+  /** 단계가 끝날 때 생긴 효과면 그 단계 (공세 단계 종료 시 추적 미사일 등) */
+  phaseEnd: Phase | null
+  /** result: 준 피해, 없앤 모형 수, 유닛 파괴, 굴림 요약 */
+  total?: number
+  removed?: number
+  destroyed?: boolean
+  detail?: { ko: string; en: string }
 }
 
 /** before → after 사이에 준비 → 소모로 바뀐 카드 */
@@ -212,6 +238,8 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   // 단계 끝에 생긴 효과(사이오닉 폭풍 등)는 활성화 밖: 반응은 선공 마커를 가진 쪽부터 (FAQ abilities-16)
   let g: Game = { ...g0, phase: p.phase, ...(p.phase !== phase ? { outside: true } : {}) }
   const back = (x: Game): Game => ({ ...x, phase, outside: g0.outside })
+  const shown: Omit<HitShow, 'stage'> = { side: p.side, src: p.src, target: p.uid, label: p.label, ...(p.x !== undefined ? { x: p.x } : {}), dmg: p.dmg, phaseEnd: p.phase !== phase ? p.phase : null }
+  if (h.showHits) await h.showHits(g0, { stage: 'start', ...shown })
   const attacker = p.src && g.units.some((u) => u.uid === p.src) ? p.src : p.uid
   const base: AttackRoll = {
     kind: 'impact',
@@ -296,6 +324,10 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
     `${p.label.ko}: ${t.card.name.ko} ${text.ko ? `${text.ko} → ` : ''}피해 ${total}${cut.ko}, ${r.removed}기 제거`,
     `${p.label.en}: ${t.card.name.en} ${text.en ? `${text.en} → ` : ''}${total} damage${cut.en}, ${r.removed} removed`,
   )
+  if (h.showHits) {
+    const after = getUnit(g, p.uid)
+    await h.showHits(back({ ...g, units: g.units.map((u) => (u.uid === p.uid ? t : u)) }), { stage: 'result', ...shown, total, removed: r.removed, destroyed: !alive(after) || !after.models.length, ...(text.ko ? { detail: text } : {}) })
+  }
   h.onGame?.(g)
   g = await afterSupplyLoss(h, g, p.uid, supplyBefore)
   return back(g)
