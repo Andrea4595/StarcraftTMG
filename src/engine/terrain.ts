@@ -1117,10 +1117,16 @@ export function symmetriesFor(board: { w: number; h: number }, zones: ZoneHint[]
  * 금 간 벽 (연구 시설의 부쉬, 사용자 2026-12-20): 길이 len, 두께 wid 벽에 위·아래로 V자 홈이 엇갈려 패여 금이 간 모양.
  * 꼭짓점 2와 7이 홈 끝: crackLines가 그 사이 금과 잔금을 긋는다
  */
-function crackedWall(len: number, wid: number): Pt[] {
+function crackedWall(len: number, wid: number, sym = false): Pt[] {
   const hx = len / 2
   const hy = wid / 2
   const d = wid * 0.3
+  // sym: 홈이 한가운데라 앞뒤·좌우로 뒤집어도 같은 꼴 (대칭 축 위의 조각용)
+  if (sym)
+    return [
+      [-hx, -hy], [-0.2, -hy], [0, -hy + d], [0.2, -hy], [hx, -hy],
+      [hx, hy], [0.2, hy], [0, hy - d], [-0.2, hy], [-hx, hy],
+    ].map(([x, y]) => ({ x, y }))
   return [
     [-hx, -hy], [-0.18, -hy], [0.04, -hy + d], [0.2, -hy], [hx, -hy],
     [hx, hy], [0.14, hy], [-0.06, hy - d], [-0.24, hy], [-hx, hy],
@@ -1242,7 +1248,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   let n = 0
   const put = (ps: Piece[]) => ps.forEach((t) => all.push({ ...t, id: `lab${n++}` }))
   const twinOf = (t: Piece): Piece => ({ ...t, poly: t.poly.map(twinPt) })
-  const plugRate = 0.35
+  const plugRate = 0.5
   /** 문과 그 대칭 짝 문을 막는 금 간 벽 (짝은 꼴째로 옮겨 홈 자리까지 대칭) */
   const plugPair = (d: Door): Piece[] => {
     // 스스로 대칭인 자리(판 가운데 선 위)의 문은 금 간 벽 꼴이 대칭이 아니라 막지 않는다
@@ -1262,6 +1268,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   doors = uniqDoors([...doors, ...doors.map(twinDoor)])
   put(ring(X0, Y0, X1, Y1, doors).filter((t) => okArea(t.poly)))
   const plugged = new Set<string>()
+  const pluggedDoors = new Set<string>()
   const pk = (d: Door) => `${Math.round(d.c.x * 4)},${Math.round(d.c.y * 4)}`
   for (const d of doors) {
     if (plugged.has(pk(d))) continue
@@ -1270,7 +1277,11 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     plugged.add(pk(td))
     if (rnd() >= plugRate || crowded(d, doors)) continue
     const ps = plugPair(d)
-    if (ps.every((t) => okArea(t.poly))) put(ps)
+    if (ps.length && ps.every((t) => okArea(t.poly))) {
+      put(ps)
+      pluggedDoors.add(pk(d))
+      pluggedDoors.add(pk(td))
+    }
   }
 
   // 방·건물: 외벽 안에 대칭 짝으로. 가끔 판 가운데에 스스로 대칭인 방 하나
@@ -1278,7 +1289,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     ps.every((t) => okArea(t.poly) && all.every((o) => polyGap(t.poly, o.poly) >= LANE) && skip.every((o) => polyGap(t.poly, o.poly) >= LANE))
   const roomPieces = (x0: number, y0: number, x1: number, y1: number, ds: Door[], spur: boolean): Piece[] => {
     const ps = ring(x0, y0, x1, y1, ds)
-    for (const d of ds) if (rnd() < 0.3) ps.push(plug(d))
+    for (const d of ds) if (rnd() < 0.45) ps.push(plug(d))
     if (spur) {
       // 방에서 바깥으로 뻗은 짧은 벽: 문이 없는 변 가운데에서
       const sides = [0, 1, 2, 3].filter((sd) => !ds.some((d) => (sd < 2 ? d.horiz && Math.abs(d.c.y - (sd === 0 ? y0 : y1)) < 0.1 : !d.horiz && Math.abs(d.c.x - (sd === 2 ? x0 : x1)) < 0.1)))
@@ -1335,12 +1346,11 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
       x0 = sd === 2 ? X0 : X1 - D
       x1 = x0 + D
     }
-    // 문은 안쪽 변에만 (외벽 쪽 변은 없다)
-    const inner = [0, 1, 2, 3].filter((k) => k !== sd)
-    const ds = [doorOn(x0, y0, x1, y1, inner[Math.floor(rnd() * inner.length)])]
+    // 문은 외벽 맞은편 변에만 (옆 변 문은 외벽 문과 비스듬히 좁은 틈을 만든다)
+    const ds = [doorOn(x0, y0, x1, y1, [1, 0, 3, 2][sd])]
     const onLine = (t: Piece) => t.poly.every((p) => (sd < 2 ? Math.abs(p.y - (sd === 0 ? Y0 : Y1)) : Math.abs(p.x - (sd === 2 ? X0 : X1))) <= T / 2 + 1e-6)
     const ps = ring(x0, y0, x1, y1, ds).filter((t) => !onLine(t))
-    if (rnd() < 0.3) ps.push(plug(ds[0]))
+    if (rnd() < 0.45) ps.push(plug(ds[0]))
     return ps
   }
   for (let tries = 0; tries < 240 && rooms < wantRooms; tries++) {
@@ -1390,9 +1400,98 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     put([c, tc])
     crates++
   }
-  // 옆 벽이 빠져 홀로 남은 모서리 기둥은 치운다
+  // 옆 벽이 빠져 홀로 남은 작은 조각(모서리 기둥 등)은 치운다. 작은 조각끼리 이어져 있으면 덩어리로 보고,
+  // 덩어리가 큰 벽에 붙어 있거나 문을 막은 금 간 벽 곁(0.65″ 안)이면 남긴다 (치우면 금 간 벽 사이가 좁은 틈이 된다)
   const tiny = (t: Terrain) => t.kind === 'wall' && polyArea(t.poly) < 0.65
-  return all.filter((t) => !tiny(t) || all.some((o) => o !== t && o.kind === 'wall' && !tiny(o) && polyGap(t.poly, o.poly) < 0.05))
+  const keep = new Set<Terrain>(all.filter((t) => !tiny(t)))
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const t of all)
+      if (!keep.has(t) && all.some((o) => o !== t && (keep.has(o) || o.kind === 'grass') && polyGap(t.poly, o.poly) < (o.kind === 'grass' ? 0.65 : 0.05))) {
+        keep.add(t)
+        changed = true
+      }
+  }
+  const out = all.filter((t) => keep.has(t))
+
+  // 금 간 벽 늘리기 (사용자 2026-12-20): 벽 조각 일부를 같은 자리·같은 두께의 금 간 벽으로 바꾼다.
+  // 몸으로 밀고 들어가면(부쉬 규칙) 부서져 길이 넓어진다. 자리가 줄기만 하니 통로 3″은 그대로
+  const kOf = (ps: Pt[]) => ps.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).sort().join(' ')
+  const box2 = (t: Terrain) => {
+    const xs = t.poly.map((p) => p.x)
+    const ys = t.poly.map((p) => p.y)
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
+  }
+  const chunkLen = (t: Terrain) => {
+    if (t.kind !== 'wall' || t.poly.length !== 4) return 0
+    const b = box2(t)
+    return Math.min(b.x1 - b.x0, b.y1 - b.y0) <= T + 1e-6 ? Math.max(b.x1 - b.x0, b.y1 - b.y0) : 0
+  }
+  const toCracked = (t: Terrain, sym = false): Terrain => {
+    const b = box2(t)
+    const horiz = b.x1 - b.x0 >= b.y1 - b.y0
+    const c = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }
+    const base = crackedWall(chunkLen(t) - 0.3, T, sym)
+    const poly = base.map((p) => (horiz ? { x: c.x + p.x, y: c.y + p.y } : { x: c.x - p.y, y: c.y + p.x }))
+    return { id: t.id, kind: 'grass', size: 2, poly, look: 'cracked' }
+  }
+  const cracked = new Set<string>()
+  /** 다른 방향 벽이 옆구리에 붙은 조각(T자로 맞닿은 곳)은 바꾸지 않는다 */
+  const sideTouched = (t: Terrain) => {
+    const b = box2(t)
+    const horiz = b.x1 - b.x0 >= b.y1 - b.y0
+    const line = horiz ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2
+    // 조각 끝(모서리)에서 맞닿는 건 괜찮다: 금 간 벽은 양 끝이 조금 줄어 떨어진다
+    const u0 = (horiz ? b.x0 : b.y0) + 0.3
+    const u1 = (horiz ? b.x1 : b.y1) - 0.3
+    return out.some((o) => {
+      if (o === t || polyGap(o.poly, t.poly) >= 0.05) return false
+      const ob = box2(o)
+      if (Math.abs((horiz ? (ob.y0 + ob.y1) / 2 : (ob.x0 + ob.x1) / 2) - line) <= 0.01) return false
+      const v0 = horiz ? ob.x0 : ob.y0
+      const v1 = horiz ? ob.x1 : ob.y1
+      return v1 > u0 && v0 < u1
+    })
+  }
+  const crackPair = (t: Terrain): boolean => {
+    if (sideTouched(t)) return false
+    const k = kOf(t.poly)
+    const tk = kOf(t.poly.map(twinPt))
+    const i = out.indexOf(t)
+    const j = out.findIndex((o) => kOf(o.poly) === tk)
+    if (i < 0 || j < 0 || cracked.has(k)) return false
+    if (i === j) {
+      // 대칭 축 위의 조각은 스스로가 짝: 가운데 홈 꼴로
+      out[i] = toCracked(t, true)
+      cracked.add(k)
+      return true
+    }
+    const c = toCracked(t)
+    out[i] = c
+    out[j] = { ...c, id: out[j].id, poly: c.poly.map(twinPt) }
+    cracked.add(k)
+    cracked.add(tk)
+    return true
+  }
+  // 열린 문(트인 자리) 바로 옆 벽 조각: 대칭 짝으로 하나 이상 (부수면 문이 넓어진다).
+  // 조각 끝 바로 너머가 비어 있으면 트인 자리 옆이다 (문을 막은 금 간 벽이 있으면 비어 있지 않다)
+  const openEnd = (t: Terrain) => {
+    const b = box2(t)
+    const horiz = b.x1 - b.x0 >= b.y1 - b.y0
+    const c = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }
+    const half = chunkLen(t) / 2 + 0.6
+    const probes = horiz ? [{ x: c.x - half, y: c.y }, { x: c.x + half, y: c.y }] : [{ x: c.x, y: c.y - half }, { x: c.x, y: c.y + half }]
+    return probes.some((p) => out.every((o) => o === t || polyDist(p, o.poly) > 0.5))
+  }
+  const nextToDoor = out.filter((t) => chunkLen(t) >= 2 && openEnd(t))
+  let first = true
+  for (let k = nextToDoor.length; k > 0; k--) {
+    const t = nextToDoor.splice(Math.floor(rnd() * k), 1)[0]
+    if ((first || rnd() < 0.3) && crackPair(t)) first = false
+  }
+  // 그 밖의 벽 조각도 조금
+  for (const t of [...out]) if (chunkLen(t) >= 2.5 && rnd() < 0.12) crackPair(t)
+  return out
 }
 const polyArea = (ps: Pt[]) => Math.abs(ps.reduce((a, p, i) => a + p.x * ps[(i + 1) % ps.length].y - ps[(i + 1) % ps.length].x * p.y, 0)) / 2
 const same2 = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05
