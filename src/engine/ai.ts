@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { decisionRng } from './rng'
-import { creepAt, creepGain, isBurrowed, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
+import { creepAt, creepGain, isBurrowed, isInfested, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
 import { markerLive, missionActions } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -34,7 +34,7 @@ import {
   freshMeleeIds,
 } from './geometry'
 import { roleOf } from './roles'
-import { cardPressure } from './reactions'
+import { cardPressure, resourcesReady } from './reactions'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
@@ -1084,8 +1084,8 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       chargeBuffs(out.slice(start))
       chargeCommit(out, start, unit)
       rangedCommit(out, start, unit, game)
-      // 감염체 폭발(스투코프): 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다 (사용자 2026-12-18)
-      if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && units.length > 1) for (const o of out.slice(start)) o.weight *= 0.1
+      // 감염체 폭발(스투코프): 감염을 퍼뜨릴 아군이 그 일을 다 끝낸 뒤 활성화해 한 번에 터뜨린다 (사용자 2026-12-18, 2026-12-20 다듬음)
+      if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && infestPending(game, unit)) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
@@ -1379,4 +1379,24 @@ export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: R
   let r = rng() * total
   for (const o of ranked) if ((r -= o.weight) <= 0) return o.plan
   return ranked[ranked.length - 1].plan
+}
+
+/**
+ * 감염 퍼뜨리기가 아직 남았는지 (스투코프가 기다릴 이유): 아직 활성화하지 않은 다른 아군이 감염 퍼뜨리기를 이번 라운드에 안 썼고,
+ * 쓸 자원이 있고, 닿을 만한 곳(8″ + 속도)에 감염되지 않은 적이 있으면. 다 끝났으면 다른 유닛이 남아 있어도 기다리지 않는다 (사용자 2026-12-20)
+ */
+export function infestPending(game: Game, stukov: Unit): boolean {
+  if (resourcesReady(game, stukov.side) <= 0) return false
+  const foes = enemiesOf(game, stukov.side).filter((e) => !isInfested(e))
+  return game.units.some(
+    (f) =>
+      f.side === stukov.side &&
+      f.uid !== stukov.uid &&
+      f.onField &&
+      alive(f) &&
+      !f.activated &&
+      hasAbility(f, 'Spread Infestation') &&
+      !f.activesUsed?.includes('Spread Infestation') &&
+      foes.some((e) => unitDist(f, e) <= 8 + speedOf(f, game)),
+  )
 }
