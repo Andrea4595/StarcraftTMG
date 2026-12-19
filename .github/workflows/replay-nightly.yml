@@ -47,6 +47,11 @@ jobs:
           d = json.loads(open('/tmp/sa.raw').read(), strict=False)
           body = re.sub(r'-----(BEGIN|END) PRIVATE KEY-----|\s', '', d['private_key'])
           d['private_key'] = '-----BEGIN PRIVATE KEY-----\n' + '\n'.join(textwrap.wrap(body, 64)) + '\n-----END PRIVATE KEY-----\n'
+          # 다른 값에 끼어든 공백·보이지 않는 글자도 걷어 낸다
+          bad = {k: len(v) - len(re.sub(r'[^\x21-\x7e]', '', v)) for k, v in d.items() if isinstance(v, str) and k != 'private_key'}
+          print('stray chars', {k: n for k, n in bad.items() if n}, '| pem body', len(body), 'non-b64', len(re.sub(r'[A-Za-z0-9+/=]', '', body)))
+          for k, v in list(d.items()):
+              if isinstance(v, str) and k != 'private_key': d[k] = re.sub(r'[^\x21-\x7e]', '', v)
           json.dump(d, open('/tmp/sa.json', 'w'))
           PY
           rm -f /tmp/sa.raw
