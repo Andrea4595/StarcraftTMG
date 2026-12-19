@@ -398,6 +398,8 @@ export function SimulatorApp() {
   const [hoverRange, setHoverRange] = useState<number | null>(null)
   /** 잔해 부수기 버튼에 마우스를 올리면 그 잔해를 강조 */
   const [hoverTerrain, setHoverTerrain] = useState<string | null>(null)
+  /** 고른 유닛의 무기 줄(또는 사격 버튼)에 마우스를 올리면(터치는 탭) 그 무기의 사거리를 판에 (사용자 요청 2026-12-19) */
+  const [hoverWeapon, setHoverWeapon] = useState<WeaponProfile | null>(null)
   /** 대상이 있는 능력 선택지에 마우스를 올리면(터치는 첫 탭) 그 대상 유닛을 판에서 강조 (사용자 요청 2026-12-18) */
   const [hoverTarget, setHoverTarget] = useState<string[] | null>(null)
   const [touchArmed, setTouchArmed] = useState<string | null>(null)
@@ -408,6 +410,7 @@ export function SimulatorApp() {
     setTouchArmed(null)
     setTargetPick(null)
   }, [selected, mode, game])
+  useEffect(() => setHoverWeapon(null), [selected, mode])
   /** 반응형 능력을 쓸지 묻는 중 */
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   /** 반응을 처리하는 동안 (자동 상대가 끼어들지 않게) */
@@ -2722,7 +2725,9 @@ export function SimulatorApp() {
             ? { kind: 'terrain', id: hoverTerrain }
             : sel && !mode && hoverRange
               ? { kind: 'range', unit: sel, range: hoverRange }
-              : null
+              : sel && !mode && hoverWeapon && hoverWeapon.stat.rng !== 'E'
+                ? { kind: 'range', unit: { ...sel, models: armedModels(sel, hoverWeapon, sel.models) }, range: hoverWeapon.stat.rng }
+                : null
 
   /**
    * 고르기 포커스 (사용자 요청 2026-12-18): 여러 대상 중 하나를 고르거나 범위 안 자리를 고를 때
@@ -2808,7 +2813,7 @@ export function SimulatorApp() {
     const engaged = isEngaged(g, sel)
     const isOn = (m: Mode | 'hold') =>
       !!mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) && (!('route' in m) || JSON.stringify(m.route) === JSON.stringify('route' in mode ? mode.route : undefined))
-    const btn = (label: string, m: Mode | 'hold', disabled0 = false, why0?: string, sub?: string) => {
+    const btn = (label: string, m: Mode | 'hold', disabled0 = false, why0?: string, sub?: string, onHover?: (on: boolean) => void) => {
       // 튜토리얼: 정해진 행동만 누를 수 있게
       const blocked = !disabled0 && lessonBlock(m === 'hold' ? 'hold' : (m.kind as LessonAction))
       const disabled = disabled0 || !!blocked
@@ -2821,6 +2826,7 @@ export function SimulatorApp() {
         on={isOn(m)}
         disabled={disabled}
         title={why}
+        onHover={onHover}
         onClick={() => {
           setPreview(null)
           setNextRot(null)
@@ -3168,7 +3174,7 @@ export function SimulatorApp() {
     if (g.phase === 'assault') {
       const shots = weaponsFor(sel, 'Assault').map((w) => {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
-        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : t('사거리·시야 안에 대상이 없어요', 'No target in range and sight'), rangeOf(w))
+        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : t('사거리·시야 안에 대상이 없어요', 'No target in range and sight'), rangeOf(w), (on) => setHoverWeapon(on ? w : null))
       })
       const canCharge = !siege && !burrowed && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
       return withAbilities([
@@ -4335,7 +4341,7 @@ export function SimulatorApp() {
             leadHint={deployHint}
           />
         )}
-        {sel && <UnitSummary unit={sel} game={g} />}
+        {sel && <UnitSummary unit={sel} game={g} hoverWeapon={hoverWeapon} onHoverWeapon={setHoverWeapon} />}
         <Log game={g} rec={recStatus} />
       </div>
     )
@@ -4902,7 +4908,7 @@ function UnitStateLine({ unit, game, color }: { unit: Unit; game: Game; color: s
   )
 }
 
-function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
+function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon }: { unit: Unit; game: Game; hoverWeapon?: WeaponProfile | null; onHoverWeapon?: (w: WeaponProfile | null) => void }) {
   const t = useT()
   const localize = useLocalize()
   const weapons = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
@@ -4915,7 +4921,15 @@ function UnitSummary({ unit, game }: { unit: Unit; game: Game }) {
       </div>
       <StatusChips unit={unit} game={game} />
       <StatBoxes unit={unit.card} />
-      {weapons.length > 0 && <WeaponTable rows={weapons.map((w) => ({ weapon: w }))} />}
+      {weapons.length > 0 && (
+        <WeaponTable
+          rows={weapons.map((w) => ({
+            weapon: w,
+            // 근접(E)은 판에 그릴 사거리가 없다
+            ...(onHoverWeapon && w.stat.rng !== 'E' ? { onHover: (on: boolean) => onHoverWeapon(on ? w : null), hoverOn: hoverWeapon?.id === w.id } : {}),
+          }))}
+        />
+      )}
       {game.phase === 'assault' &&
         weapons.map((w) => {
           const counts = game.units
