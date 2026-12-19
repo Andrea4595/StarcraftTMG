@@ -2995,17 +2995,45 @@ export function SimulatorApp() {
       const tgt = getUnit(g, flamePlan.target)
       const actPick = flamePlan.picks.find((p) => p.from === flamePlan.active)
       const goDice = rollAttack(g, sel.uid, tgt.uid, weapon, kind, () => 0, { flames: flamePlan.picks }).hitDice.length
+      // 템플릿을 쓸지는 선택 (불 필요하신가요?: "~할 수 있습니다"): 쓰기·안 쓰기를 늘 둘 다 보여 준다
+      const abilityId = kind === 'melee' ? 'Need A Light?' : 'Fire it Up'
+      const abilityName = [...sel.card.abilities, ...sel.card.upgrades.map((x) => x.ability)].find((a) => a.id === abilityId)?.name
+      const useAs = abilityName ? `${localize(abilityName)} · ` : ''
+      const anyPicks = flamePlan.picks.length ? null : autoFlames(g, sel, tgt, weapon, kind, undefined, undefined, true)
+      const anyDice = anyPicks?.length ? rollAttack(g, sel.uid, tgt.uid, weapon, kind, () => 0, { flames: anyPicks }).hitDice.length : 0
+      const attackWith = (flames: FlamePick[]) => {
+        if (!sel) return
+        setMode(null)
+        void startAttack(g, sel.uid, tgt.uid, weapon, kind, undefined, flames)
+      }
       return [
+        ...(flamePlan.picks.length
+          ? [
+              <Choice
+                key="flame-go"
+                label={t(`화염 템플릿 ${flamePlan.picks.length}개로 공격`, `Attack with ${flamePlan.picks.length} Flamer Template(s)`)}
+                sub={`${useAs}→ ${localize(tgt.card.name)} · ${t(`공격 주사위 ${goDice}개`, `${goDice} attack dice`)}`}
+                disabled={gating}
+                onClick={() => attackWith(flamePlan.picks)}
+              />,
+            ]
+          : anyPicks?.length
+            ? [
+                <Choice
+                  key="flame-use"
+                  label={t('화염 템플릿 쓰기', 'Use Flamer Template')}
+                  sub={`${useAs}${t(`가장 많이 덮는 자리에 놓아요 · 공격 주사위 ${anyDice}개`, `Placed where it covers most · ${anyDice} attack dice`)}`}
+                  disabled={gating}
+                  onClick={() => setFlamePlan({ ...flamePlan, picks: anyPicks, active: anyPicks[0].from })}
+                />,
+              ]
+            : []),
         <Choice
-          key="flame-go"
-          label={flamePlan.picks.length ? t(`화염 템플릿 ${flamePlan.picks.length}개로 공격`, `Attack with ${flamePlan.picks.length} Flamer Template(s)`) : t('템플릿 없이 공격', 'Attack without templates')}
-          sub={`→ ${localize(tgt.card.name)} · ${t(`공격 주사위 ${goDice}개`, `${goDice} attack dice`)}`}
+          key="flame-none"
+          label={t('템플릿 없이 공격', 'Attack without templates')}
+          sub={`${t('타수대로 굴려요', 'Roll normal RoA')} → ${localize(tgt.card.name)} · ${t(`공격 주사위 ${flamePreview.plainDice}개`, `${flamePreview.plainDice} attack dice`)}`}
           disabled={gating}
-          onClick={() => {
-            if (!sel) return
-            setMode(null)
-            void startAttack(g, sel.uid, tgt.uid, weapon, kind, undefined, flamePlan.picks)
-          }}
+          onClick={() => attackWith([])}
         />,
         ...(actPick
           ? [
