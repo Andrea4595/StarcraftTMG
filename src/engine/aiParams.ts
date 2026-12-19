@@ -35,12 +35,14 @@ export interface AiParams {
   lookMore: number
   /** 자동 포탑을 지킬 유닛 옆·돌격 길목에 놓아 돌격을 막는 판단 (1 = 켬, 0 = 예전처럼 적에게 가까운 자리, 사용자 2026-12-19) */
   turretBlock: number
+  /** 한 수 앞 보기에서 내 행동 뒤 이어 돌려 볼 활성화 수 (1 = 상대 응수 한 번, 클수록 이번 단계 끝까지 멀리) */
+  lookDepth: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1, lookDepth: 1 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 
