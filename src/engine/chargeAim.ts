@@ -59,8 +59,21 @@ const reach = (unit: Unit) => CONTROL_RANGE + 3 + 2 * Math.max(unit.base.a, unit
  * 돌격 성공 뒤 자동 배치 (8.7.7 4단계). 마커 경합이 더 나아지는 적법한 자리가 있으면 그 자리로 (돌아 들어가기),
  * 없으면 규칙 우선순위 그대로 가장 짧게 닿는 자리. 자리가 없으면 null.
  */
+const aimCache = new WeakMap<Game, Map<string, AimedCharge | null>>()
+
 export function chargePlacementAimed(game: Game, unit: Unit, target: ChargeTarget, distance: number): AimedCharge | null {
   const targets = chargeTargets(target)
+  const key = `${unit.uid}>${targets.map((t) => t.uid).join('+')}@${distance}`
+  let byGame = aimCache.get(game)
+  if (!byGame) aimCache.set(game, (byGame = new Map()))
+  if (byGame.has(key)) return byGame.get(key)!
+  const out = aimed(game, unit, targets, distance)
+  byGame.set(key, out)
+  return out
+}
+
+function aimed(game: Game, unit: Unit, targets: Unit[], distance: number): AimedCharge | null {
+  const target = targets.length > 1 ? targets : targets[0]
   const pool = chargeLeadPool(game, unit, target, distance)
   if (!pool.length) return null
   const place = (p: ChargePose) => closeIn(game, unit, p.lead, targets, [], 'charge')
@@ -79,7 +92,7 @@ export function chargePlacementAimed(game: Game, unit: Unit, target: ChargeTarge
     const c = cells.get(k)
     if (!c || p.cost < c.p.cost) cells.set(k, { p, d })
   }
-  const cands = [...cells.values()].sort((a, b) => a.d - b.d || a.p.cost - b.p.cost).slice(0, 40)
+  const cands = [...cells.values()].sort((a, b) => a.d - b.d || a.p.cost - b.p.cost).slice(0, 20)
   let best: AimedCharge | null = first ? { models: first, pose: pool[0], nearest: first } : null
   let bestValue = base
   let bestCost = pool[0].cost

@@ -26,6 +26,7 @@ import {
   isFlying,
   immobile,
   speedOf,
+  cohesionOf,
   translate,
   unitDist,
   wholeInZone,
@@ -194,6 +195,9 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
 function chargeMarkerGain(game: Game, unit: Unit, e: Unit, p: number): number {
   if (p <= 0 || !liveMarkers(game).length) return 0
   if (!aiParam(unit.side, 'chargeAim')) return p * markerScore(game, unit, e.models) * 0.3
+  // 대상 둘레에 붙은 모형이 마커 3″ 안에 들 수 없을 만큼 먼 대상이면 계산하지 않는다 (느린 자리 탐색을 아낀다)
+  const reachIn = CONTROL_RANGE + 2 * Math.max(unit.base.a, unit.base.b) + cohesionOf(unit) + 1
+  if (!liveMarkers(game).some((mk) => e.models.some((m) => baseDist(m, e.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= reachIn))) return 0
   const odds = chargeOdds(game, unit, e)
   // 굴림 최대 거리로 찾은 자리 (가장 짧게 닿는 자리와 같은 탐색이라 캐시를 같이 쓴다)
   const top = chargePlacementAimed(game, unit, e, odds.speed + 6 + odds.bonus)
