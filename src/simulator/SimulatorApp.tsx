@@ -1965,6 +1965,8 @@ export function SimulatorApp() {
   /** 득점을 마친 뒤 라운드를 닫는다: 표지 옆 전개를 먼저 묻고, 다음 라운드로 */
   async function closeRound(next0: Game) {
     const next = next0
+    // 튜토리얼: 점수 내역을 본 뒤 다음 라운드로 가지 않고 장면을 이어 간다
+    if (lesson?.holdAfterScore && next.phase !== 'gameOver') return commit(next)
     if (next.phase !== 'gameOver' && humanDrop(next)) {
       setDropStage(true)
       commit(next)
@@ -3471,7 +3473,8 @@ export function SimulatorApp() {
             onClick={() =>
               void exec(g, { t: 'control' }).then((next) => {
                 setVpGain(roundScore(next).total)
-                setVpStep(2)
+                // 튜토리얼은 내역을 처음부터 (파괴한 인구수 → 마커 점수 → 합계)
+                setVpStep(lesson ? 0 : 2)
                 commit(next)
               })
             }
@@ -3701,7 +3704,7 @@ export function SimulatorApp() {
                   void exec(g, { t: 'score', picks }).then(closeRound)
                 }}
               >
-                {t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
+                {lesson?.holdAfterScore ? t('승점 반영', 'Apply VPs') : t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
               </button>
             ) : (
               <NetWaitLine text={t('상대가 승점을 반영하면 다음 라운드로…', 'Waiting for the opponent to apply VPs…')} />
