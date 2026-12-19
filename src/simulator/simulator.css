@@ -5600,7 +5600,7 @@ button.sim-settings-item.sim-settings-link:hover {
   stroke-width: 0.04;
 }
 .sim-ter-gem-glow {
-  fill: rgba(80, 190, 255, 0.22);
+  display: none;
 }
 .sim-ter-gem-set {
   fill: #c9a24a;
@@ -5610,18 +5610,22 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-ter-gem-shine {
   fill: rgba(255, 255, 255, 0.7);
 }
+/* 문양은 지붕에 새긴 장식: 점령 마커처럼 보이지 않게 옅게 (사용자 2026-12-20) */
+.sim-ter-emblem {
+  opacity: 0.4;
+}
 .sim-ter-emblem-ring {
   fill: none;
-  stroke: rgba(214, 176, 84, 0.55);
-  stroke-width: 0.08;
+  stroke: rgba(60, 40, 15, 0.6);
+  stroke-width: 0.06;
 }
 .sim-ter-emblem-wing {
-  fill: #c9a24a;
+  fill: #a88a4c;
   stroke: rgba(60, 40, 10, 0.45);
   stroke-width: 0.04;
 }
 .sim-ter-emblem-ray {
-  stroke: rgba(214, 176, 84, 0.75);
+  stroke: rgba(60, 40, 15, 0.6);
   stroke-width: 0.08;
   stroke-linecap: round;
 }
@@ -5790,4 +5794,8 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-theme-koprulu .sim-terrain-wall polygon {
   fill: #75726c;
   stroke: #9c988f;
+}
+
+.sim-ter-emblem .sim-ter-gem-shine {
+  display: none;
 }
