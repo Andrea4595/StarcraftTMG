@@ -59,3 +59,17 @@
   background: var(--accent-bg);
   font-weight: 600;
 }
+
+/* 설명 글 안에서 시뮬레이터의 '튜토리얼' 버튼을 가리키는 작은 버튼 모양 */
+.beta-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-weight: 600;
+  color: var(--text-h);
+  white-space: nowrap;
+  vertical-align: baseline;
+}

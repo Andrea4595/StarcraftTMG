@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { FlaskConical } from 'lucide-react'
+import { BookOpen, FlaskConical } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
 import { useT } from '../../LangContext'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
@@ -11,6 +12,7 @@ const SEEN_STORAGE_KEY = 'tmg-beta-seen'
 interface BetaFeature {
   id: string
   title: { ko: string; en: string }
+  /** 설명. {tutorial} 자리에는 시뮬레이터의 튜토리얼 버튼 모양(책 아이콘 + 글자)이 들어간다 */
   desc: { ko: string; en: string }
   href: string
 }
@@ -21,12 +23,28 @@ const BETA_FEATURES: BetaFeature[] = [
     id: 'simulator',
     title: { ko: '규칙 엔진 시뮬레이터', en: 'Rules engine simulator' },
     desc: {
-      ko: "내 로스터로 AI와 실제 규칙대로 한 판 두거나, 링크를 보내 친구와 대전해요. 처음이면 위쪽 '튜토리얼'부터 해 보세요.",
-      en: "Play a full game by the rules against the AI with your roster, or send a link to play a friend. New? Start with 'Tutorial' at the top.",
+      ko: "내 로스터로 AI와 실제 규칙대로 한 판 두거나, 링크를 보내 친구와 대전해요. 처음이면 위쪽 {tutorial}부터 해 보세요.",
+      en: "Play a full game by the rules against the AI with your roster, or send a link to play a friend. New? Start with {tutorial} at the top.",
     },
     href: `${import.meta.env.BASE_URL}engine/`,
   },
 ]
+
+/** 설명 글의 {tutorial}을 튜토리얼 버튼 모양으로 바꾼다 */
+function renderDesc(text: string, tutorialLabel: string): ReactNode {
+  const [before, after] = text.split('{tutorial}')
+  if (after === undefined) return text
+  return (
+    <>
+      {before}
+      <span className="beta-inline-btn">
+        <BookOpen size={13} aria-hidden="true" />
+        {tutorialLabel}
+      </span>
+      {after}
+    </>
+  )
+}
 
 const ALL_IDS = BETA_FEATURES.map((f) => f.id).join(',')
 
@@ -73,7 +91,7 @@ export function BetaButton() {
                     {t(f.title.ko, f.title.en)}
                     <span className="beta-tag">beta</span>
                   </h3>
-                  <p className="beta-item-desc">{t(f.desc.ko, f.desc.en)}</p>
+                  <p className="beta-item-desc">{renderDesc(t(f.desc.ko, f.desc.en), t('튜토리얼', 'Tutorial'))}</p>
                 </div>
                 <a className="btn beta-open" href={f.href}>
                   {t('열기', 'Open')}
