@@ -25,16 +25,20 @@ export interface AiParams {
   tempo: number
   /** 한 수 앞 보기 (0 = 끔, 기본 3: 시험지 120판 77승 38패, 사용자 2026-12-19 켬): 가중치 상위 N개 행동을 판 복사본에서 실제로 돌려 보고 상대 응수 뒤 판세가 가장 좋은 것을 고른다. 느려서 야간 학습 손잡이에서는 뺀다 */
   look: number
-  /** 한 수 앞 보기의 판세: 0 = 손으로 만든 점수, 1 = 자동 대전으로 배운 점수 (evalWeights.ts) */
+  /** 한 수 앞 보기의 판세: 0 = 손으로 만든 점수, 1 = 최종 승점 차로 배운 점수 (evalWeights.ts), 2 = 행동 차이로 배운 점수 (evalDiffWeights.ts), 3 = 손 점수 + 2 */
   leval: number
   /** 돌격 판단에 '굴림이 길면 대상 옆을 돌아 마커를 경합' 가치를 넣는다 (1 = 켬, 0 = 예전처럼 대상 자리의 마커 점수만) */
   chargeAim: number
+  /** 한 수 앞 보기 후보 다양화 (1 = 가중치 상위 N개에 더해 행동 종류(사격·돌격·이동·배치·능력·임무)별 최선 하나씩) */
+  lookDiv: number
+  /** 한 수 앞 보기 박빙 재굴림 (1 = 상위 둘의 점수 차가 작으면 둘만 표본을 4개 더) */
+  lookMore: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => k !== 'look' && k !== 'leval')
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 

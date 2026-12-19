@@ -23,6 +23,7 @@ import {
 import { aiParam } from './aiParams'
 import { learnedEval } from './evalFeatures'
 import { EVAL_WEIGHTS } from './evalWeights'
+import { EVAL_DIFF_WEIGHTS } from './evalDiffWeights'
 import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
@@ -803,8 +804,10 @@ const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
  * 지금 점령할 마커 하나 2, 승점 1점 3.
  */
 export function boardEval(g: Game, side: Side): number {
-  if (aiParam(side, 'leval') >= 1) return learnedEval(g, side, EVAL_WEIGHTS)
-  let s = 0
+  const mode = Math.round(aiParam(side, 'leval'))
+  if (mode === 1) return learnedEval(g, side, EVAL_WEIGHTS)
+  if (mode === 2) return learnedEval(g, side, EVAL_DIFF_WEIGHTS)
+  let s = mode === 3 ? learnedEval(g, side, EVAL_DIFF_WEIGHTS) : 0
   for (const u of g.units) {
     if (!alive(u)) continue
     // 파괴 드론: 남은 몸값이 아니라 공세 끝에 터질 값 (3″ 안 적 피해 − 아군 피해)
@@ -824,6 +827,9 @@ export function boardEval(g: Game, side: Side): number {
 let simulating = false
 /** 같은 후보끼리 같은 주사위로 비교하는 표본 수 */
 const LOOK_SAMPLES = 2
+/** 박빙 기준 (판세 점수 차)과 그때 더 굴릴 표본 수 */
+const LOOK_CLOSE = 1
+const LOOK_EXTRA = 4
 
 /**
  * 한 수 앞 보기 (aiParam look = 후보 수, 0이면 끔): 가중치 상위 후보마다 판 복사본에서 이 활성화를 끝까지 돌리고,
@@ -833,33 +839,47 @@ const LOOK_SAMPLES = 2
 async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPlan): Promise<AiPlan> {
   const n = Math.round(aiParam(side, 'look'))
   if (n < 2 || simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
-  const top = [...options].sort((a, b) => b.weight - a.weight).slice(0, n)
-  if (top.length < 2) return picked
+  const sorted = [...options].sort((a, b) => b.weight - a.weight)
+  const top = sorted.slice(0, n)
+  if (!top.length) return picked
   const wMax = top[0].weight
+  // 후보 다양화: 비슷한 이동 셋만 비교하지 않게, 행동 종류마다 가장 나은 것 하나씩 (너무 약한 것은 빼고)
+  if (aiParam(side, 'lookDiv') >= 1)
+    for (const o of sorted)
+      if (o.weight >= 0.05 * wMax && !top.some((t) => t.plan.kind === o.plan.kind)) top.push(o)
+  if (top.length < 2) return picked
   const base = Math.floor(decisionRng() * 1e9)
   simulating = true
   const prevE = setEngineRng(Math.random)
   const prevD = setDecisionRng(Math.random)
   const prevL = setDamageListener(null)
+  /** 후보 하나를 표본 i(같은 시드)로 돌려 본 판세 */
+  const sample = async (o: AiOption, i: number): Promise<number> => {
+    setEngineRng(seeded(base + i))
+    setDecisionRng(seeded(base + 1000 + i))
+    let x = await aiActivation({}, g, side, o.plan)
+    if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+    return boardEval(x, side)
+  }
   try {
-    let best = picked
-    let bestScore = -Infinity
+    const scored: { o: AiOption; sum: number; n: number }[] = []
     for (const o of top) {
-      let tot = 0
-      for (let i = 0; i < LOOK_SAMPLES; i++) {
-        setEngineRng(seeded(base + i))
-        setDecisionRng(seeded(base + 1000 + i))
-        let first = true
-        const forced: FlowHooks = { override: () => (first ? ((first = false), o.plan) : null) }
-        let x = await aiActivation(forced, g, side)
-        if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
-        tot += boardEval(x, side)
-      }
-      // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
-      const score = tot / LOOK_SAMPLES + 0.3 * (o.weight / wMax)
-      if (score > bestScore) [best, bestScore] = [o.plan, score]
+      let sum = 0
+      for (let i = 0; i < LOOK_SAMPLES; i++) sum += await sample(o, i)
+      scored.push({ o, sum, n: LOOK_SAMPLES })
     }
-    return best
+    // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
+    const score = (s: (typeof scored)[number]) => s.sum / s.n + 0.3 * (s.o.weight / wMax)
+    scored.sort((a, b) => score(b) - score(a))
+    // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
+    if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
+      for (const s of scored.slice(0, 2)) {
+        for (let i = LOOK_SAMPLES; i < LOOK_SAMPLES + LOOK_EXTRA; i++) s.sum += await sample(s.o, i)
+        s.n += LOOK_EXTRA
+      }
+      if (score(scored[1]) > score(scored[0])) return scored[1].o.plan
+    }
+    return scored[0].o.plan
   } catch {
     return picked
   } finally {
@@ -974,9 +994,9 @@ export async function roundStart(h: FlowHooks, g: Game): Promise<Game> {
  * AI 대 AI로 한 판을 끝까지 (브라우저 없이). 단계 수 상한으로 멈춤을 막는다.
  * 굴림 대결·득점·다음 라운드도 명령으로 실행하니, h.onChoice로 모으면 판 전체의 선택 기록이 된다
  */
-export async function playGame(h: FlowHooks, g0: Game, maxSteps = 4000): Promise<Game> {
+export async function playGame(h: FlowHooks, g0: Game, maxSteps = 4000, stop?: (g: Game) => boolean): Promise<Game> {
   let g = g0
-  for (let i = 0; i < maxSteps && g.phase !== 'gameOver'; i++) {
+  for (let i = 0; i < maxSteps && g.phase !== 'gameOver' && !stop?.(g); i++) {
     if (g.phase === 'rolloff') g = await applyCommand(h, g, g.rolled ? { t: 'first', side: g.rolled.winner, goFirst: g.rolled.winner } : { t: 'rollOff' })
     else if (needsRoundStart(g)) g = await applyCommand(h, g, { t: 'roundStart' })
     else if (ACTIVE.includes(g.phase)) g = g.passed.includes(g.turn) ? await applyCommand(h, g, { t: 'pass', side: g.turn }) : await aiActivation(h, g, g.turn)
