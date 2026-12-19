@@ -177,7 +177,8 @@ export interface CoachLine {
   /** 주사위 없이 보여 주는 장면: 대충 몇 개 굴려 몇 개가 어떻게 됐는지 한 줄 (가운데 카드) */
   dice?: DiceSummary
   /** 돌격 굴림 한 줄: 주사위 눈 + 속도 = 돌격 거리, 필요 거리 */
-  charge?: { die: number; speed: number; need: number }
+  /** 돌격 굴림: 카드에서 '주사위 굴리기'를 눌러 굴린다. pre = 굴리기 전 설명 (본문은 굴린 뒤에) */
+  charge?: { die: number; speed: number; need: number; pre?: { ko: string; en: string } }
 }
 
 export interface DiceSummary {

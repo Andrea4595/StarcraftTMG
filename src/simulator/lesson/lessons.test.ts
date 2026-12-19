@@ -232,10 +232,12 @@ describe('감 잡기 장: 같은 판 두 번', () => {
     expect(ready('A')).toEqual([])
     expect(marine().models.length).toBe(5)
     g = l.auto!(g)!.next(g)
-    g = l.auto!(g)!.next(g) // 명중 굴림 → 갑피
+    g = l.auto!(g)!.next(g) // 명중 굴림
+    expect(g.log.some((e) => e.ko.includes('수혈'))).toBe(false)
+    g = l.auto!(g)!.next(g) // 방어·회피 → 수혈
     expect(ready('B')).toEqual([])
-    g = l.auto!(g)!.next(g) // 방어 굴림
-    expect(g.units.find((u) => u.uid === near.uid)!.models.length).toBe(2)
+    expect(g.log.some((e) => e.ko.includes('수혈'))).toBe(true)
+    expect(g.units.find((u) => u.uid === near.uid)!.models.length).toBe(4)
     expect(l.over!(g)).toBe(false)
     g = l.auto!(g)!.next(g)
     expect(l.over!(g)).toBe(true)

@@ -438,3 +438,7 @@
 .sim-lcard-ok {
   color: #34d399;
 }
+
+.sim-lcard-charge .sim-die.is-idle {
+  opacity: 0.45;
+}
