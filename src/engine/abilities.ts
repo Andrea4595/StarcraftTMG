@@ -22,7 +22,7 @@ import { parseTarget } from '../roster/combatCalc'
 import { engineRng } from './rng'
 import { fireWallSpot, longPickProblem, longToken } from './barrierAi'
 import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
-import type { Game, Model, Side, Unit, UnitMod, WeaponBoost } from './types'
+import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, lungeMove, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
@@ -1250,24 +1250,28 @@ export function fireWallRoute(g: Game, u: Unit, from: { x: number; y: number }, 
   return reaches && routeLength(avoid) <= Math.max(routeLength(normal), speedOf(u, g)) + 1e-6 ? avoid : normal
 }
 
+/**
+ * 이 화염 벽에 걸리는지: 모형이 토큰 1″ 안에 있거나, 대표 모형이 before[0]에서 지금 자리로 간 길이 토큰을 지나갔으면.
+ * u는 옮긴 뒤 유닛 (game 안의 자리와 달라도 된다: 이동 미리 보기)
+ */
+export function fireWallTouched(game: Game, u: Unit, tk: Token, before: { x: number; y: number }[]): boolean {
+  if (u.models.some((m) => fireWallDist(m, u.base, tk) <= 1 + 1e-6)) return true
+  const from = before[0]
+  const to = u.models[0]
+  if (!from || !to || Math.hypot(to.x - from.x, to.y - from.y) <= 1e-6) return false
+  // 대표 모형이 간 길 (화면에 그리는 길과 같다). 화염 벽을 돌아가는 길로도 갈 수 있었으면 그 길로 간 것으로 본다
+  const route = fireWallRoute(game, u, from, to)
+  const r = boundR(u.base)
+  return route.slice(1).some((b, k) => segTokenDist(tk, route[k], b) < r - 1e-3)
+}
+
 export function triggerTokens(game: Game, uid: string, before: { x: number; y: number }[]): { game: Game; lines: Rule[]; noImpact: boolean } {
   const u = getUnit(game, uid)
   const lines: Rule[] = []
   let g = game
   let noImpact = false
   for (const tk of game.tokens ?? []) {
-    if (tk.kind !== 'fireWall') continue
-    const near = u.models.some((m) => fireWallDist(m, u.base, tk) <= 1 + 1e-6)
-    const from = before[0]
-    const to = u.models[0]
-    let crossed = false
-    if (from && to && Math.hypot(to.x - from.x, to.y - from.y) > 1e-6) {
-      // 대표 모형이 간 길 (화면에 그리는 길과 같다). 화염 벽을 돌아가는 길로도 갈 수 있었으면 그 길로 간 것으로 본다
-      const route = fireWallRoute(game, u, from, to)
-      const r = boundR(u.base)
-      crossed = route.slice(1).some((b, k) => segTokenDist(tk, route[k], b) < r - 1e-3)
-    }
-    if (!near && !crossed) continue
+    if (tk.kind !== 'fireWall' || !fireWallTouched(game, u, tk, before)) continue
     g = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== tk) }
     g = withDamageSource(tk.owner, () => hitsLogged(g, uid, 5, 1, false, { ko: '화염 벽', en: 'Fire Wall' }, tk.side))
     noImpact = true

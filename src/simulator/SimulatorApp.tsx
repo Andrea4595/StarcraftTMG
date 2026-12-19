@@ -42,6 +42,8 @@ import {
   cardById,
   type SummonPick,
   fireWallRoute,
+  hazardHit,
+  hazardsFor,
   routeLength,
   alongRoute,
   elevationShort,
@@ -154,7 +156,7 @@ import { keywordEntryForName } from '../components/card/keywordHighlight'
 import type { KeywordEntry } from '../data/keywords'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
-import { Board, boardSettled, type SpotTag, type BoardFocus, type BoardHighlight, type BoardPreview, type BoardThreat } from './Board'
+import { Board, boardSettled, type SpotTag, type BoardFocus, type BoardHighlight, type BoardHazard, type BoardPreview, type BoardThreat } from './Board'
 import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice } from './AttackDice'
 import { ReactionPrompt, declaredChargeOdds } from './ReactionPrompt'
@@ -2799,6 +2801,28 @@ export function SimulatorApp() {
     return out
   })()
 
+  /**
+   * 위험 범위 (사용자 2026-12-19): 이동·배치·돌격을 고르는 동안 화염 벽·경계 사격·파괴 드론 범위를 미리 그린다.
+   * 고스트(마우스 자리, 없으면 놓은 자리)가 걸리면 그 범위를 강조하고 고스트 위에 경고를 띄운다
+   */
+  const hazards: BoardHazard[] = (() => {
+    if (!sel || !myTurn || pending || !(placeKind || mode?.kind === 'place' || mode?.kind === 'charge')) return []
+    const list = hazardsFor(g, sel)
+    if (!list.length) return []
+    const placed = preview?.models ?? []
+    const lead = mode?.kind === 'place' ? hoverGhost?.m : ghostLead
+    const models = placed.length >= sel.models.length ? placed : lead ? [{ ...lead, id: sel.models[0].id }] : []
+    const from = placeKind === 'deploy' || !sel.onField ? undefined : sel.models[0]
+    const toward = models[0] ?? sel.models[0]
+    return list.map((h) => ({ h, hit: models.length > 0 && hazardHit(g, sel, h, models, from), toward }))
+  })()
+  const hazardWarn = (() => {
+    const hit = hazards.filter((x) => x.hit)
+    const at = mode?.kind === 'place' ? hoverGhost?.m : ghostLead
+    if (!hit.length || !at || !sel) return null
+    return { x: at.x, y: at.y, r: sel.r, text: hit.map((x) => `⚠ ${localize(x.h.name)}: ${localize(x.h.effect)}`).join(' · ') }
+  })()
+
   /** 돌격 자리 조정 중이면 고친 자리를 판에 보여 준다 */
   // 기준점만 고르는 능력(염동력 밀치기): 마우스 자리로 옮긴 방벽을 판에 미리 보여 준다
   const freePreview = (() => {
@@ -3687,6 +3711,7 @@ export function SimulatorApp() {
                   onReset={() => setPreview(null)}
                   onConfirm={() => confirmPlacement()}
                   leadHint={deployHint}
+                  hazard={hazardWarn?.text}
                 />
               )
             : [
@@ -3753,6 +3778,7 @@ export function SimulatorApp() {
                   onReset={() => setPreview(null)}
                   onConfirm={() => confirmPlacement()}
                   leadHint={deployHint}
+                  hazard={hazardWarn?.text}
                 />
               )
             : [
@@ -4360,6 +4386,7 @@ export function SimulatorApp() {
             onConfirm={() => confirmPlacement()}
             onCancel={() => { setMode(null); setPreview(null); setLeadId(null) }}
             leadHint={deployHint}
+            hazard={hazardWarn?.text}
           />
         )}
         {sel && <UnitSummary unit={sel} game={g} hoverWeapon={hoverWeapon} onHoverWeapon={setHoverWeapon} />}
@@ -4473,6 +4500,8 @@ export function SimulatorApp() {
             }
             onTapUnit={onTapUnit}
             threats={threats}
+            hazards={hazards}
+            hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
             confirmTaps={!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
@@ -4760,6 +4789,8 @@ function PlacementSteps(props: {
   onCancel?: () => void
   /** 전개 경로에 따른 1단계 안내 */
   leadHint?: { ko: string; en: string }
+  /** 옮길 자리가 위험 범위(화염 벽·경계 사격 등)에 걸릴 때 경고 */
+  hazard?: string
 }) {
   const t = useT()
   const { unit, kind, placed, ok, reason } = props
@@ -4792,6 +4823,12 @@ function PlacementSteps(props: {
     )
   return (
     <div className="sim-confirm sim-place">
+      {props.hazard && (
+        <p className="sim-hazard-note" role="status">
+          {t('여기로 가면 ', 'If you go here: ')}
+          {props.hazard}
+        </p>
+      )}
       <ol className="sim-place-steps">
         <li className={step1 ? 'is-on' : 'is-done'}>
           <b>{t('1단계 · 대표 모형', 'Step 1 · Leading model')}</b>{' '}
