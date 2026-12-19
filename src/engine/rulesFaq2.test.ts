@@ -38,7 +38,7 @@ import { guardianShield } from './protoss'
 import { sentry } from '../data/protoss/units/sentry'
 import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
 import { advance, checkDeploy, pass, startFirstRound } from './game'
-import { aiOptions, meleeAssign, remainingWeapons } from './ai'
+import { aiOptions, damageValue, meleeAssign, remainingWeapons } from './ai'
 import { applyAttack, meleeTargets } from './attack'
 import { finishActivation } from './game'
 import { checkPlacement as checkPlace } from './geometry'
@@ -501,6 +501,18 @@ describe('규칙서 절차 2 (3·5·7·8장)', () => {
     const opts = aiOptions(g, 'A', 'A-Zergling').filter((o) => o.plan.kind === 'melee')
     const toMarine = opts.find((o) => o.plan.kind === 'melee' && o.plan.target === 'B-Marine')
     expect(toMarine && toMarine.plan.kind === 'melee' && toMarine.plan.models?.length).toBe(4)
+  })
+
+  it('AI 대상 가치: 비싼 모형이 싼 모형보다, 다친 모형 마무리가 새 모형 긁기보다 값지다 (대상 선택 감사 2026-12-20)', () => {
+    let g = setup([{ side: 'A', card: marine, models: 4 }, { side: 'B', card: zergling, models: 4 }, { side: 'B', card: roach, models: 2 }])
+    const zl = getUnit(g, 'B-Zergling')
+    const rc = getUnit(g, 'B-Roach')
+    // 모형 하나씩 없애기: 바퀴 한 기 > 저글링 한 기
+    expect(damageValue(rc, rc.card.stat.hp)).toBeGreaterThan(damageValue(zl, zl.card.stat.hp))
+    // 체력 1 남은 바퀴에 피해 1 = 바퀴 한 기를 없앤다 (새 바퀴에 피해 1보다 훨씬 크다)
+    g = updateUnit(g, 'B-Roach', { damage: rc.card.stat.hp - 1 })
+    expect(damageValue(getUnit(g, 'B-Roach'), 1)).toBeCloseTo(damageValue(rc, rc.card.stat.hp), 5)
+    expect(damageValue(getUnit(g, 'B-Roach'), 1)).toBeGreaterThan(2 * damageValue(rc, 1))
   })
 
   it('8.5·8.7: 이동 단계 행동은 이동·버티기·전개, 공세 단계는 사격·돌격·달리기, 근접 공격은 전투 단계에서만', () => {

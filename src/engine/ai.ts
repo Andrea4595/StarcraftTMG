@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { decisionRng } from './rng'
-import { creepAt, creepGain, isBurrowed, isZerg, tokenDist, uncreepedAllies } from './zerg'
+import { creepAt, creepGain, isBurrowed, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
 import { markerLive, missionActions } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -119,12 +119,35 @@ export function surgeMatches(weapon: WeaponProfile, target: Unit): boolean {
   return weapon.stat.surge.some((t) => target.card.tags.some((x) => x.name === t))
 }
 
-/** 피해의 가치: 빼앗을 인구수 비율을 더해 준다 (작은 유닛을 끝내는 것도 이득) */
+/** 지금 판단하는 쪽 (aiOptions가 정한다): damageValue의 손잡이(ptsValue)를 쪽마다 읽으려고 */
+let valueSide: Side | null = null
+
+/** 모형 1기 점수의 기준값 (유닛 카드 중앙값 근처): 이 점수인 모형 하나를 없애면 인구수 몫과 같은 무게 */
+export const PTS_REF = 90
+
+/**
+ * 피해의 가치: 없앤 모형 × (인구수 몫 절반 + 점수 몫 절반) + 유닛을 끝내면 덤.
+ * 점수 몫이 없으면 비싼 모형과 싼 모형을 같게 봐서 소환물·싼 유닛만 쏜다 (대상 선택 감사 2026-12-20:
+ * 자동 포탑·로치링·홀로 분신·오메가 벌레를 쏘느라 비싼 유닛을 놓친 결정이 많았다).
+ * 점수 0인 소환물을 끝내는 덤은 작게 (그 위협은 attackWeight의 반격 몫과 파괴 드론 몫이 따로 센다)
+ */
 export function damageValue(target: Unit, dmg: number): number {
   const hp = target.card.stat.hp
-  const kills = Math.min(target.models.length, dmg / hp)
+  const mode = aiParam(valueSide ?? (target.side === 'A' ? 'B' : 'A'), 'ptsValue')
+  if (!mode) {
+    const k = Math.min(target.models.length, dmg / hp)
+    return k * (1 + Math.max(1, currentSupply(target)) / Math.max(1, target.models.length)) + (k >= target.models.length - 1e-6 ? 2 : 0)
+  }
+  // 이미 다친 모형을 끝내면 그 모형 하나를 통째로 없앤다: 남은 체력만큼만 쳐도 모형 1기 값 (체력 1 남은 밤까마귀·추적자)
+  const hurt = Math.min(hp - 1e-6, Math.max(0, target.damage))
+  const cash = hurt > 0 ? hurt * Math.min(1, dmg / (hp - hurt)) : 0
+  const kills = Math.min(target.models.length, (dmg + cash) / hp)
   const supply = Math.max(1, currentSupply(target))
-  return kills * (1 + supply / Math.max(1, target.models.length)) + (kills >= target.models.length - 1e-6 ? 2 : 0)
+  const pts = modelPts(target)
+  const base = 1 + supply / Math.max(1, target.models.length)
+  const per = 0.5 * base + 0.5 * (pts / PTS_REF)
+  const wipe = kills >= target.models.length - 1e-6 ? (pts > 0 || currentSupply(target) > 0 ? 2 : 0.5) : 0
+  return kills * per + wipe
 }
 
 /** 파괴 드론(좋은 하루 되세요)이 공세 단계 끝에 이 유닛에 줄 명중 5(1)의 가치. 구조물은 두 번 */
@@ -164,7 +187,13 @@ export const liveDrones = (game: Game): Unit[] =>
  */
 function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
   const dmg = expectedDamage(game, attacker, target, w, kind, n)
-  const v = damageValue(target, dmg)
+  let v = damageValue(target, dmg)
+  // 터지기 전의 파괴 드론을 부수면 그 폭발(우리 유닛 3″ 안)을 막는다
+  if (hasAbility(target, 'Have a Nice Day') && liveDrones(game).includes(target)) {
+    const hpLeft = target.models.length * target.card.stat.hp - target.damage
+    const p = Math.min(1, dmg / Math.max(1, hpLeft))
+    for (const mine of game.units) if (mine.side === attacker.side && mine.onField && alive(mine) && unitDist(target, mine) <= 3) v += p * droneHitValue(mine)
+  }
   if (target.activated || v <= 0) return v
   const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
   if (frac <= 0) return v
@@ -966,6 +995,7 @@ function ambushFirst(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
 
 /** 지금 이 쪽이 할 수 있는 행동과 가중치 */
 export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
+  valueSide = side
   const units = eligibleUnits(game, side).filter((u) => !focus || u.uid === focus)
   const enemies = enemiesOf(game, side)
   const out: AiOption[] = []
