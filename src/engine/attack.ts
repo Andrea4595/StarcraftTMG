@@ -360,6 +360,7 @@ export function rollAttack(
   } else {
     // 여러 적과 교전 (8.8.1 4단계): 이번 활성화에 이미 친 모형은 빼고, 남은 모형이 이 적을 친다
     meleeIds = freshMeleeIds(game, attacker, target, armedModels(attacker, baseWeapon, attacker.models).map((m) => m.id))
+    if (mods.only) meleeIds = meleeIds.filter((id) => mods.only!.includes(id))
     models = meleeIds.length
   }
   const splitBatch = kind === 'melee' && (attacker.meleeDone?.length ?? 0) > 0

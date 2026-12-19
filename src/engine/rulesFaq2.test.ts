@@ -38,7 +38,7 @@ import { guardianShield } from './protoss'
 import { sentry } from '../data/protoss/units/sentry'
 import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
 import { advance, checkDeploy, pass, startFirstRound } from './game'
-import { aiOptions, remainingWeapons } from './ai'
+import { aiOptions, meleeAssign, remainingWeapons } from './ai'
 import { applyAttack, meleeTargets } from './attack'
 import { finishActivation } from './game'
 import { checkPlacement as checkPlace } from './geometry'
@@ -483,6 +483,24 @@ describe('규칙서 절차 2 (3·5·7·8장)', () => {
     expect(remainingWeapons(g, z(), ['Psi Blades'])).toEqual([])
     // 활성화가 끝나면 지운다
     expect(getUnit(finishActivation(g, 'A-Zealot'), 'A-Zealot').meleeDone).toBeUndefined()
+  })
+
+  it('8.8.1 AI 나눠 치기: 둘 다 칠 수 있는 저글링은 중장갑 불곰보다 해병에게 몬다 (사용자 2026-12-19)', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 4 }, { side: 'B', card: marauder, models: 1 }])
+    // 저글링 넷이 한 줄, 위에 해병 넷, 아래 가운데 불곰 하나: 가운데 두 저글링은 둘 다 칠 수 있다
+    g = at(g, 'A-Zergling', [[12, 15], [13.2, 15], [14.4, 15], [15.6, 15]])
+    g = at(g, 'B-Marine', [[12, 16.3], [13.2, 16.3], [14.4, 16.3], [15.6, 16.3]])
+    g = { ...at(g, 'B-Marauder', [[13.8, 13.4]]), phase: 'combat', turn: 'A' }
+    const claws = zergling.abilities.find((a) => a.kind === 'weapon' && a.id === 'Claws') as WeaponProfile
+    const zl = getUnit(g, 'A-Zergling')
+    expect(meleeTargets(g, zl, claws).map((u) => u.uid).sort()).toEqual(['B-Marauder', 'B-Marine'])
+    const plan = meleeAssign(g, zl, claws)
+    expect(plan.get('B-Marine')!.length).toBe(4)
+    expect(plan.get('B-Marauder')!.length).toBe(0)
+    // AI 선택지도 모형을 나눠 적는다
+    const opts = aiOptions(g, 'A', 'A-Zergling').filter((o) => o.plan.kind === 'melee')
+    const toMarine = opts.find((o) => o.plan.kind === 'melee' && o.plan.target === 'B-Marine')
+    expect(toMarine && toMarine.plan.kind === 'melee' && toMarine.plan.models?.length).toBe(4)
   })
 
   it('8.5·8.7: 이동 단계 행동은 이동·버티기·전개, 공세 단계는 사격·돌격·달리기, 근접 공격은 전투 단계에서만', () => {
