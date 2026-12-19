@@ -16,7 +16,7 @@ export const infestedMarine: UnitCard = {
     siz: 2,
   },
   tags: [{ name: 'Biological' }, { name: 'Infested' }, { name: 'Light' }, { name: 'Ground' }],
-  baseSize: { shape: 'circle', diameterMm: 32 },
+  baseSize: { shape: 'circle', diameterMm: 40 },
   squad: [
     { modelMin: 1, modelMax: 3, supply: 1, pts: 160 },
     { modelMin: 4, modelMax: 6, supply: 2, pts: 160 },

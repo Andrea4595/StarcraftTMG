@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     items: [
+      { ko: '감염된 해병·감염된 부대원 베이스 크기를 40mm로 바로잡음', en: 'Infested Marine / Infested Trooper base size corrected to 40mm' },
       { ko: '시뮬레이터 전장 꾸밈: 지형에 그림자·입체 명암·재질(금속 지붕, 바위 면, 나무 상자, 부쉬 잎 등)과 테마별 바닥 질감', en: 'Simulator battlefield look: terrain gets shadows, shading and materials (metal roofs, rock facets, wooden crates, leafy bushes) plus a ground texture per theme' },
       { ko: '시뮬레이터 판의 모형 베이스에 유닛 사진이 보임 (한 모형만 둥글게 잘라서)', en: 'Simulator board: model bases now show the unit photo, cropped to one figure' },
       { ko: "시뮬레이터: '탑승 준비 됐나요?'를 교전 중인 유닛에도 쓸 수 있고, AI가 묶인 유닛 빼내기·마지막 라운드 마커 잡기 같은 결정적인 순간에 씀", en: "Simulator: 'Ready for Pickup?' now works on Engaged units, and the AI saves it for key moments (pulling a pinned unit out, grabbing a marker in the last round)" },
