@@ -234,9 +234,9 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       if (cmd.manual && o.freeMove !== undefined) {
         // 짧은 이동: 값을 치르고 그 거리를 남겨 둔다 (자리는 다음 'move' free 명령)
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
-        return updateUnit(r.game, cmd.unit, { freeMove: o.freeMove })
+        return updateUnit(r.game, o.moveUnit ?? cmd.unit, { freeMove: o.freeMove })
       }
-      if (o.freeMove !== undefined) {
+      if (o.freeMove !== undefined && !o.moveUnit) {
         // 자동 상대의 짧은 이동: 대표 모형 dist″ + 대형 안 재배치로 가장 나은 자리 (aiFreeMove)
         const models = aiFreeMove(g, cmd.unit, o.freeMove)
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
@@ -283,8 +283,9 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       const n = nm(cmd.unit)
       if (cmd.how === 'free') {
         const before = getUnit(g, cmd.unit)
-        const d = before.freeMove ?? 0
-        const stayed = cmd.models.every((m) => before.models.some((o) => o.id === m.id && Math.hypot(o.x - m.x, o.y - m.y) < 1e-6))
+        const moved = Math.max(0, ...cmd.models.map((m) => { const o = before.models.find((x) => x.id === m.id); return o ? Math.hypot(o.x - m.x, o.y - m.y) : 0 }))
+        const d = Math.round(moved * 10) / 10
+        const stayed = moved < 1e-6
         const x = updateUnit(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, { freeMove: undefined })
         return stayed ? x : addLog(x, cmd.side, `${n.ko} ${d}″ 이동 (행동 수에 안 셈)`, `${n.en} moves ${d}″ (free)`)
       }

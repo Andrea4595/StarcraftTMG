@@ -18,6 +18,7 @@ import {
   addBoost,
   addFlag,
   addMod,
+  CONTACT_WITHIN,
   cardById,
   enemies,
   friends,
@@ -561,7 +562,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         },
         pick: {
           cardId: 'Roachling',
-          near: { units: [u.uid], within: 2 },
+          near: { units: [u.uid], within: CONTACT_WITHIN },
           apply: (g0: Game, p: { x: number; y: number }) => {
             const x = summonUnit(g0, 'Roachling', u.side, p, 0, u.uid)
             return x === g0 ? g0 : updateUnit(x, u.uid, { gameUsed: [...(getUnit(x, u.uid).gameUsed ?? []), a.id] })
