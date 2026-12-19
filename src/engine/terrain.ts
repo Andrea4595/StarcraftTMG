@@ -885,7 +885,7 @@ const REFINERY: Template[] = [
   { tier: 'low', make: () => [{ kind: 'barricade', size: 1, poly: box(4, 0.6) }] },
 ]
 
-export type TerrainThemeId = 'lostTemple' | 'koprulu' | 'aiur' | 'refinery'
+export type TerrainThemeId = 'lostTemple' | 'koprulu' | 'aiur' | 'refinery' | 'lab'
 
 /** 지형 테마: 쓰는 틀, 종류별 쌍 수(정규전 54″×36″ 기준, 판 넓이에 비례), 시야 가림막(부쉬·잔해), 도로, 고지대 위 점령지 확률 */
 export interface TerrainTheme {
@@ -900,6 +900,8 @@ export interface TerrainTheme {
   roads?: boolean
   /** 판을 반으로 가르는 벽 (가운데 마커 자리만 통로, 사용자 요청 2026-12-18) */
   divide?: boolean
+  /** 바깥은 비우고 가운데만 크기 1 방벽·상자·부쉬 미로 (연구 시설, 사용자 2026-12-19) */
+  lab?: boolean
   markerHigh: number
 }
 
@@ -949,6 +951,21 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     screen: null,
     divide: true,
     markerHigh: 0.2,
+  },
+  {
+    id: 'lab',
+    name: { ko: '연구 시설', en: 'Research Facility' },
+    blurb: {
+      ko: '바깥은 탁 트였고, 가운데는 낮은 방벽·상자·부쉬가 얽힌 3″ 통로 미로다. 크기 1 지형 위에서는 멈출 수 없어 큰 베이스는 가운데 마커 곁에 자리 잡기 어렵다',
+      en: 'Wide open outskirts around a maze of 3" lanes between low walls, crates and bushes. Nothing can stop on Size 1 terrain, so big bases struggle to settle by the central markers',
+    },
+    templates: [],
+    high: [0, 0],
+    block: [0, 0],
+    low: [0, 0],
+    screen: null,
+    lab: true,
+    markerHigh: 0,
   },
 ]
 /** 예전 이름 marSara(마 사라 폐허)는 코프룰루 폐허 */
@@ -1052,9 +1069,9 @@ export function terrainLayout(board: { w: number; h: number }, markers: Pt[], se
   let bestLanes = -1
   const allowed = zones?.length ? symmetriesFor(board, zones) : undefined
   for (let k = 0; k < 24; k++) {
-    const lay = layTerrain(board, markers, (seed + k * 104729) >>> 0, themeOf(theme), allowed)
-    // 도로가 있는 판은 도로가 사격 통로 노릇을 하니 통로 수를 따지지 않는다
-    const lanes = lay.roads.length || themeOf(theme).divide ? 9 : firingLanes(board, lay.terrain)
+    const lay = layTerrain(board, markers, (seed + k * 104729) >>> 0, themeOf(theme), allowed, zones)
+    // 도로가 있는 판은 도로가 사격 통로 노릇을 하니 통로 수를 따지지 않는다. 연구 시설은 바깥이 다 열려 있다
+    const lanes = lay.roads.length || themeOf(theme).divide || themeOf(theme).lab ? 9 : firingLanes(board, lay.terrain)
     if (lanes >= 2) return lay
     if (lanes > bestLanes) {
       best = lay
@@ -1095,6 +1112,113 @@ export function symmetriesFor(board: { w: number; h: number }, zones: ZoneHint[]
     })
   })
 }
+
+/**
+ * 연구 시설 (사용자 2026-12-19): 판 바깥은 비우고, 가운데 구역만 격자 미로로 채운다.
+ * 격자 칸(4″) 사이 벽 자리마다 낮은 방벽·상자(크기 1)·부쉬·빈칸 중 하나. 통로는 3″ 이상.
+ * 크기 0·1 지형과는 겹쳐서 이동을 끝낼 수 없으니(8.5.3) 남는 빈자리가 좁아 작은 베이스만 가운데 마커 곁에 선다.
+ * 지나가는 것은 자유롭고, 거대(LARGE)는 지나간 크기 0·1 지형을 없앤다. 한 줄로 이어진 방벽은 한 조각으로 합친다.
+ * 격자는 판 가운데에 맞춰 대칭(twinPt)으로 같은 꼴이 된다. 마커·배치 구역(2″)·진입 경계는 비운다
+ */
+function labMaze(board: { w: number; h: number }, markers: Pt[], rnd: () => number, twinPt: (p: Pt) => Pt, zones?: ZoneHint[]): Terrain[] {
+  const { w, h } = board
+  // 칸 4″: 칸 사이 지형은 모두 격자선 위에 있고 선에서 0.5″ 안이라, 나란한 두 지형 사이 통로는 3″ 이상 (사용자 2026-12-20)
+  const C = 4
+  const T = 0.5
+  let nx = Math.max(2, Math.floor((w * 0.6) / C))
+  let ny = Math.max(2, Math.floor((h * 0.65) / C))
+  // 정사각형 판은 대각선 대칭도 쓰니 격자도 정사각형이어야 짝이 격자에 맞는다
+  if (Math.abs(w - h) < 0.01) nx = ny = Math.min(nx, ny)
+  const x0 = w / 2 - (nx * C) / 2
+  const y0 = h / 2 - (ny * C) / 2
+  const zonePolys = (zones ?? []).map((z) => z.poly.map((q) => (Array.isArray(q) ? { x: q[0], y: q[1] } : q)))
+  const MR = 40 / 25.4 / 2
+  const ok = (poly: Pt[]) =>
+    poly.every((p) => p.x >= 1 && p.x <= w - 1 && p.y >= 4 && p.y <= h - 4) &&
+    markers.every((m) => polyDist(m, poly) > MR + 0.15) &&
+    zonePolys.every((z) => polyGap(poly, z) > 2)
+  const key = (p: Pt) => `${Math.round(p.x * 4)},${Math.round(p.y * 4)}`
+  // 벽 자리: 칸 사이 선분 (바깥 테두리 포함). 대칭 짝끼리 같은 것을 고른다
+  type Seg = { a: Pt; b: Pt; edge: boolean }
+  const segs: Seg[] = []
+  for (let j = 0; j <= ny; j++) for (let i = 0; i < nx; i++) segs.push({ a: { x: x0 + i * C, y: y0 + j * C }, b: { x: x0 + (i + 1) * C, y: y0 + j * C }, edge: j === 0 || j === ny })
+  for (let i = 0; i <= nx; i++) for (let j = 0; j < ny; j++) segs.push({ a: { x: x0 + i * C, y: y0 + j * C }, b: { x: x0 + i * C, y: y0 + (j + 1) * C }, edge: i === 0 || i === nx })
+  const pick = new Map<string, 'open' | 'wall' | 'bush' | 'crate'>()
+  const mid = (s: Seg): Pt => ({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 })
+  for (const s of segs) {
+    const k = key(mid(s))
+    if (pick.has(k)) continue
+    const r = rnd()
+    // 바깥 테두리는 드문드문 (드나드는 입구가 많게), 안쪽은 촘촘하게
+    const v = s.edge ? (r < 0.55 ? 'open' : r < 0.8 ? 'wall' : r < 0.92 ? 'bush' : 'crate') : r < 0.22 ? 'open' : r < 0.62 ? 'wall' : r < 0.84 ? 'bush' : 'crate'
+    pick.set(k, v)
+    pick.set(key(twinPt(mid(s))), v)
+  }
+  const out: Terrain[] = []
+  let n = 0
+  const add = (t: Omit<Terrain, 'id'>, twin: boolean) => {
+    if (!ok(t.poly)) return
+    const tw = t.poly.map(twinPt)
+    if (twin && !ok(tw)) return
+    out.push({ ...t, id: `lab${n++}` })
+    if (twin) out.push({ ...t, id: `lab${n++}`, poly: tw })
+  }
+  // 방벽: 같은 줄에 이어진 것은 한 조각으로 (조각 수를 줄인다). 끝은 0.35″ 띄워 맞닿는 방벽 사이에 틈을 둔다
+  const runs: { a: Pt; b: Pt }[] = []
+  const horiz = (s: Seg) => s.a.y === s.b.y
+  // 마커·배치 구역에 걸리는 자리는 미리 빼서, 이어 붙인 긴 방벽이 통째로 빠지지 않게 한다
+  const segPoly = (s: Seg) => (horiz(s) ? rect(s.a.x, s.a.y - T / 2, C, T) : rect(s.a.x - T / 2, s.a.y, T, C))
+  const walls = segs.filter((s) => pick.get(key(mid(s))) === 'wall' && ok(segPoly(s)) && ok(segPoly(s).map(twinPt)))
+  // 다른 방향 방벽이 닿는 마디에서는 끊는다 (+자·T자로 겹치지 않게, 어느 대칭에도 같은 꼴)
+  const touched = new Set<string>()
+  for (const s of walls) for (const p of [s.a, s.b]) touched.add(`${horiz(s) ? 'h' : 'v'}${key(p)}`)
+  const crossAt = (s: Seg, p: Pt) => touched.has(`${horiz(s) ? 'v' : 'h'}${key(p)}`)
+  for (const s of walls) {
+    const last = runs[runs.length - 1]
+    if (last && horiz(s) === (last.a.y === last.b.y) && same2(last.b, s.a) && !crossAt(s, s.a)) last.b = s.b
+    else runs.push({ a: { ...s.a }, b: { ...s.b } })
+  }
+  const seen = new Set<string>()
+  const sk = (a: Pt, b: Pt) => [key(a), key(b)].sort().join('|')
+  for (const r of runs) {
+    if (seen.has(sk(r.a, r.b))) continue
+    const ta = twinPt(r.a)
+    const tb = twinPt(r.b)
+    seen.add(sk(r.a, r.b))
+    seen.add(sk(ta, tb))
+    const self = sk(r.a, r.b) === sk(ta, tb)
+    const hz = r.a.y === r.b.y
+    const g = 0.35
+    const poly = hz ? rect(Math.min(r.a.x, r.b.x) + g, r.a.y - T / 2, Math.abs(r.b.x - r.a.x) - 2 * g, T) : rect(r.a.x - T / 2, Math.min(r.a.y, r.b.y) + g, T, Math.abs(r.b.y - r.a.y) - 2 * g)
+    add({ kind: 'barricade', size: 1, poly }, !self)
+  }
+  // 부쉬: 벽 자리 하나에 하나 (지나가면 하나씩 없어진다)
+  const bushDone = new Set<string>()
+  for (const s of segs) {
+    const m = mid(s)
+    if (pick.get(key(m)) !== 'bush' || bushDone.has(key(m))) continue
+    const tm = twinPt(m)
+    bushDone.add(key(m))
+    bushDone.add(key(tm))
+    const ang = horiz(s) ? 0 : Math.PI / 2
+    const base = bushX(0, 0, C - 1, 0.9, 0.15)
+    const poly = base.map((p) => ({ x: m.x + p.x * Math.cos(ang) - p.y * Math.sin(ang), y: m.y + p.x * Math.sin(ang) + p.y * Math.cos(ang) }))
+    add({ kind: 'grass', size: 2, poly }, !same2(m, tm))
+  }
+  // 상자: 벽 자리 가운데에 1.4″×1″ (격자선에서 0.5″ 안)
+  const crateDone = new Set<string>()
+  for (const sg of segs) {
+    const m = mid(sg)
+    if (pick.get(key(m)) !== 'crate' || crateDone.has(key(m))) continue
+    const tm = twinPt(m)
+    crateDone.add(key(m))
+    crateDone.add(key(tm))
+    const [cw, ch] = horiz(sg) ? [1.4, 1] : [1, 1.4]
+    add({ kind: 'crates', size: 1, poly: rect(m.x - cw / 2, m.y - ch / 2, cw, ch) }, !same2(m, tm))
+  }
+  return out
+}
+const same2 = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05
 
 /** 한쪽 진입 경계에서 반대쪽까지 막힘 없는 폭 6″ 세로 통로 수 (크기 2 이상 지형이 시야를 막는다) */
 /**
@@ -1199,7 +1323,7 @@ function closestPair(a: Pt[], b: Pt[]): { p: Pt; q: Pt; d: number } {
   return out
 }
 
-function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number, theme: TerrainTheme, allowed?: TerrainSym[]): { terrain: Terrain[]; roads: Pt[][] } {
+function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number, theme: TerrainTheme, allowed?: TerrainSym[], zones?: ZoneHint[]): { terrain: Terrain[]; roads: Pt[][] } {
   const { w, h } = board
   let st = seed >>> 0
   const rnd = () => ((st = (st * 1664525 + 1013904223) >>> 0) / 2 ** 32)
@@ -1223,6 +1347,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
       : 'rot'
   const twinPt = (p: Pt): Pt => SYM[sym](p, w, h)
   const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05
+  if (theme.lab) return { terrain: labMaze(board, markers, rnd, twinPt, zones), roads: [] }
   const all: Terrain[] = []
   if (theme.divide) dividerWall(board, markers, rnd).forEach((poly, i) => all.push({ id: `dw${i}`, kind: 'wall', size: 2, poly }))
   const GAP = 3

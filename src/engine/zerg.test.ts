@@ -221,6 +221,40 @@ describe('저그 능력', () => {
 })
 
 describe('저그 전개', () => {
+  it('잠복 기습: 대표 모형 다음 나머지 모형도 적 10″ 안에 못 놓는다 (대형 배치 단계)', async () => {
+    const { checkLead, checkModelSpot, autoPlaceRest, stretchRest, deployClear, baseDist } = await import('.')
+    let g = newGame(config, [
+      { side: 'A', card: marine, models: 5 },
+      { side: 'B', card: zergling, models: 6, upgrades: [up(zergling, 'Burrow Ambush')] },
+    ])
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 12, 20, g.config.board))
+    const z = getUnit(g, 'B-Zergling')
+    const foe = getUnit(g, 'A-Marine')
+    const route = { kind: 'ambush' as const }
+    const clear = deployClear(route)
+    expect(clear).toBe(10)
+    const minFoe = (m: { x: number; y: number; id: number }) => Math.min(...foe.models.map((n) => baseDist(m, z.base, n, foe.base)))
+    // 적에게서 10″를 겨우 넘는 자리의 대표 모형
+    let lead = { id: z.models[0].id, x: 12, y: 2, rot: 0 }
+    for (let y = 2; y < 20; y += 0.05) {
+      const m = { ...lead, y }
+      if (minFoe(m) <= 10.2) break
+      lead = m
+    }
+    expect(checkLead(g, z, lead, 'deploy', route).ok).toBe(true)
+    // 적 쪽 바로 앞 자리는 거부
+    const inside = { id: z.models[1].id, x: lead.x, y: lead.y + 2 * z.r + 0.1, rot: 0 }
+    expect(minFoe(inside)).toBeLessThan(10)
+    expect(checkModelSpot(g, z, [lead], inside, lead, clear).ok).toBe(false)
+    expect(checkModelSpot(g, z, [lead], inside, lead).ko ?? "ok").toBe("ok")
+    // 적 쪽으로 자동 배치·펼치기도 10″ 밖에만
+    const all = autoPlaceRest(g, z, [lead], { x: 12, y: 20 }, clear)
+    expect(all.length).toBe(z.models.length)
+    expect(all.every((m) => minFoe(m) > 10)).toBe(true)
+    const st = stretchRest(g, z, lead, { x: 12, y: 20 }, undefined, clear)
+    if (st) expect(st.every((m) => minFoe(m) > 10)).toBe(true)
+  })
+
   it('잠복 기습: 진입 경계 18″ 안, 적 10″ 밖에만', async () => {
     const { zagara } = await import('../data/zerg/units/zagara')
     const { checkDeploy, deployRoutes, afterDeploy, gateLeft } = await import('.')

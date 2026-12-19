@@ -1816,6 +1816,10 @@
   border-radius: 6px;
   font-size: 13px;
 }
+.sim-react-blocked {
+  border-left-color: #94a3b8;
+  background: #94a3b814;
+}
 .sim-cardbar {
   display: flex;
   flex-wrap: wrap;
@@ -2590,13 +2594,16 @@ button.sim-status.is-link:hover {
 /* 선택 버튼의 비용 칸 */
 .sim-choice-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 6px;
+  gap: 2px 6px;
   width: 100%;
 }
+/* 이름이 길고 카드 배지도 길면 (적대적 배양 + 스투코프의 부대 소모) 이름을 한 글자씩 꺾지 말고 배지를 아래 줄로 */
 .sim-choice-head b {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  word-break: keep-all;
 }
 .sim-choice-cost {
   flex: none;
@@ -2972,6 +2979,10 @@ button.sim-status.is-link:hover {
   --sim-field: #e9ebee;
   --sim-grid: #d6dae0;
 }
+.sim-theme-lab {
+  --sim-field: #e5eef0;
+  --sim-grid: #d0dee1;
+}
 @media (prefers-color-scheme: dark) {
   .sim-theme-koprulu {
     --sim-field: #1d1814;
@@ -2985,6 +2996,10 @@ button.sim-status.is-link:hover {
   .sim-theme-refinery {
     --sim-field: #15171b;
     --sim-grid: #22262d;
+  }
+  .sim-theme-lab {
+    --sim-field: #111a1c;
+    --sim-grid: #1b282b;
   }
 }
 .sim-road {

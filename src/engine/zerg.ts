@@ -561,6 +561,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
           return updateUnit(x, u.uid, { gameUsed: [...(getUnit(x, u.uid).gameUsed ?? []), a.id] })
         },
         pick: {
+          does: { ko: '애바퀴 소환 (게임당 1회)', en: 'SUMMON (Roachling), once per game' },
           cardId: 'Roachling',
           near: { units: [u.uid], within: CONTACT_WITHIN },
           apply: (g0: Game, p: { x: number; y: number }) => {
@@ -620,7 +621,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         weight: covered ? Math.min(2.5, 0.8 + covered * 0.15) : threatNear(g, u, 24) ? 1 : 0.2,
         apply: (g0: Game) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: at.x, y: at.y, owner: u.uid }),
         // 사람은 4″ 안, 시야가 닿는 빈자리를 직접 고른다
-        pick: { token: { r: TOKEN_R, name: { ko: '암흑 구름', en: 'Dark Swarm' } }, near: { units: [u.uid], within: 4 }, los: u.uid, awayFrom: -1, apply: (g0: Game, p: Pt) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
+        pick: { does: { ko: '4″ 안에 암흑 구름: 4″ 안 아군이 공격받으면 회피 굴림', en: 'Dark Swarm within 4″: friends within 4″ may Evade when attacked' }, token: { r: TOKEN_R, name: { ko: '암흑 구름', en: 'Dark Swarm' } }, near: { units: [u.uid], within: 4 }, los: u.uid, awayFrom: -1, apply: (g0: Game, p: Pt) => addToken(g0, { kind: 'darkSwarm', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
       },
     ]
   },
@@ -640,6 +641,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     }
     // 사람은 템플릿 자리를 직접 고른다: 통째로 10″ 안, 중심이 이 유닛 시야 안 (모형과 겹쳐도 된다)
     const pickFor = (x: number): SummonPick => ({
+      does: { ko: `덮인 유닛은 은신을 잃고 ${6 - x}+마다 비살상 피해 1`, en: `Covered Units lose HIDDEN; NON-LETHAL 1 per ${6 - x}+` },
       token: { r: 2.5, name: { ko: `역병 템플릿 (BM ${x})`, en: `Plague template (${x} BM)` } },
       near: { units: [u.uid], within: 10, wholly: true },
       awayFrom: -1,
@@ -722,6 +724,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         weight,
         apply: (g0: Game) => addToken(g0, { kind: 'creepTumor', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
         pick: {
+          does: { ko: '베이스에 닿게 점막 종양 토큰을 놓아 점막을 넓힘', en: 'Set a Creep Tumor in base contact to spread Creep' },
           token: { r: TOKEN_R, name: { ko: '점막 종양', en: 'Creep Tumor' } },
           awayFrom: -1,
           check: (g0: Game, p: Pt) => (tokenDist(getUnit(g0, u.uid), p) <= 0.1 ? null : { ko: '이 유닛 베이스에 닿게 놓아야 해요.', en: 'Must be in base contact with this Unit.' }),
@@ -745,6 +748,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     const token = (p: Pt) => (g0: Game) => addToken(g0, { kind: 'corrosiveBile', side: u.side, x: p.x, y: p.y, owner: u.uid, aoe, potent: hasAbility(u, 'Potent Bile') })
     // 사람은 모형마다 토큰 하나를 그 모형 14″ 안에 직접 놓는다 (적과 겹치지 않게, 1″ 조건 없음)
     const pickFor = (i: number): SummonPick => ({
+      does: { ko: '모형마다 14″ 안에 부식성 담즙: 공세 끝에 1″ 안 유닛 명중 5(1)', en: 'A Corrosive Bile per model within 14″: End of Assault HITS 5 (1) within 1″' },
       token: { r: TOKEN_R, name: { ko: '부식성 담즙', en: 'Corrosive Bile' } },
       near: { units: [u.uid], within: 14, models: [u.models[i].id] },
       awayFrom: -1,
@@ -789,7 +793,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: '12″ 안에 땅굴 토큰 (라운드 종료 시 그 자리로 이동)', en: 'Set a Ravager Burrow token within 12″ (move there at End of Round)' },
         weight: 0.7,
         apply: (g0: Game) => addToken(g0, { kind: 'ravagerBurrow', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
-        pick: { token: { r: TOKEN_R, name: { ko: '궤멸충 잠복', en: 'Ravager Burrow' } }, near: { units: [u.uid], within: 12, wholly: true }, awayFrom: -1, apply: (g0: Game, p: Pt) => addToken(g0, { kind: 'ravagerBurrow', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
+        pick: { does: { ko: '12″ 안에 땅굴 토큰: 라운드 종료 시 유닛이 그 자리로 이동', en: 'Burrow token within 12″: the Unit moves there at End of Round' }, token: { r: TOKEN_R, name: { ko: '궤멸충 잠복', en: 'Ravager Burrow' } }, near: { units: [u.uid], within: 12, wholly: true }, awayFrom: -1, apply: (g0: Game, p: Pt) => addToken(g0, { kind: 'ravagerBurrow', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
       },
     ]
   },
@@ -870,7 +874,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       addToken({ ...g0, tokens: (g0.tokens ?? []).filter((t) => !(t.kind === 'bileBomb' && t.owner === u.uid)) }, { kind: 'bileBomb', side: u.side, x: at.x, y: at.y, owner: u.uid, round: g0.round })
     const reach = (p: Pt) => tokenDist(u, p) <= 24 + 1e-6
     // 사람은 24″ 안 자리를 직접 고른다
-    const pick: SummonPick = { token: { r: TOKEN_R, name: { ko: '담즙 폭탄', en: 'Bile Bomb' } }, near: { units: [u.uid], within: 24 }, awayFrom: -1, apply: (g0, p) => set(p)(g0) }
+    const pick: SummonPick = { does: { ko: '24″ 안 담즙 폭탄 토큰: 이번 라운드 그 3″ 안 적은 사거리·시야·은신 무시하고 쏨', en: 'Bile Bomb within 24″: this Round, Bile Bomb may hit enemies within 3″ of it ignoring Range, LoS and HIDDEN' }, token: { r: TOKEN_R, name: { ko: '담즙 폭탄', en: 'Bile Bomb' } }, near: { units: [u.uid], within: 24 }, awayFrom: -1, apply: (g0, p) => set(p)(g0) }
     // 점막이 없는 아군 지상 저그가 6″ 안에 몇이나 (쏜 뒤 생길 점막 종양의 쓸모)
     const creepUse = (p: Pt) => friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Ground') && !onCreep(g, f) && f.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= 6)).length
     const out: ReturnType<ActiveHandler> = []

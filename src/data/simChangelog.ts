@@ -11,6 +11,10 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     items: [
       { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
       { ko: "로스터 '🎲 무작위': 게임 시작 때 준비된 로스터 중 하나를 무작위로", en: "Roster '🎲 Random': a prepared roster is picked at random when the game starts" },
+      { ko: "새 지형 테마 '연구 시설': 바깥은 탁 트이고 가운데에 방벽·상자", en: "New terrain theme 'Research Facility': open edges, walls and crates in the middle" },
+      { ko: "'탑승 준비 됐나요?'를 교전 중인 유닛에도 쓸 수 있고, AI는 결정적인 순간에 씀", en: "'Ready for Pickup?' works on Engaged units, and the AI saves it for key moments" },
+      { ko: '반응 불가 무기에 막힌 반응을 주사위 창과 기록에 알려 줌', en: 'Reactions blocked by no-reaction weapons are noted in the dice window and the log' },
+      { ko: '판에 놓는 능력이 무엇을 하는지 선택 목록에 표시', en: 'The choice list explains what place-on-board abilities do' },
       { ko: 'AI가 자동 포탑을 돌격 길목에 놓아 돌격을 막음', en: 'The AI places Auto-Turrets in charge lanes to block charges' },
     ],
   },

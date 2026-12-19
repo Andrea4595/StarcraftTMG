@@ -121,6 +121,47 @@ describe('지형 테마', { timeout: 30000 }, () => {
       for (const r of runs) expect(r.at(-1)! - r[0]).toBeGreaterThan(5)
     }
   })
+  it('연구 시설: 바깥은 비고 가운데만 크기 1 방벽·상자·부쉬 미로, 대칭이고 마커와 겹치지 않는다', async () => {
+    const { terrainLayout, polyGap, polyDist, symmetriesFor } = await import('./terrain')
+    const zones = [
+      { side: 'A' as const, poly: [[0, 30], [54, 30], [54, 36], [0, 36]] as [number, number][] },
+      { side: 'B' as const, poly: [[0, 0], [54, 0], [54, 6], [0, 6]] as [number, number][] },
+    ]
+    const sq = { w: 36, h: 36 }
+    const sqZones = [
+      { side: 'A' as const, poly: [[0, 0], [12, 0], [12, 6], [6, 6], [6, 12], [0, 12]] as [number, number][] },
+      { side: 'B' as const, poly: [[36, 24], [36, 36], [24, 36], [24, 30], [30, 30], [30, 24]] as [number, number][] },
+    ]
+    const sqMarkers = [{ x: 6, y: 18 }, { x: 30, y: 18 }, { x: 18, y: 18 }]
+    for (const [b, ms, zs] of [[board, markers, zones], [sq, sqMarkers, sqZones]] as const)
+      for (let seed = 1; seed < 15; seed++) {
+        const { terrain: ts, roads } = terrainLayout(b, ms, seed * 7, 'lab', zs)
+        expect(roads).toHaveLength(0)
+        expect(ts.length).toBeGreaterThan(14)
+        for (const t of ts) {
+          expect(t.kind === 'grass' ? t.size === 2 : t.size === 1).toBe(true)
+          // 바깥 띠(판 가장자리에서 가로 18%, 세로 15%)는 비어 있다
+          for (const p of t.poly) {
+            expect(p.x).toBeGreaterThan(b.w * 0.18)
+            expect(p.x).toBeLessThan(b.w * 0.82)
+            expect(p.y).toBeGreaterThan(b.h * 0.15)
+            expect(p.y).toBeLessThan(b.h * 0.85)
+          }
+          for (const m of ms) expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
+          // 모든 조각이 4″ 격자선에서 0.5″ 안에 있다 (얇은 쪽 폭 1″ 이하) → 나란한 조각 사이 통로 3″ 이상
+          const xs = t.poly.map((p) => p.x)
+          const ys = t.poly.map((p) => p.y)
+          expect(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))).toBeLessThanOrEqual(1.001)
+        }
+        for (const a of ts) for (const c of ts) if (a !== c) expect(polyGap(a.poly, c.poly)).toBeGreaterThan(0.05)
+        // 대칭: 고른 대칭으로 옮긴 꼴이 판에 있다 (허용 대칭 중 하나)
+        const syms = symmetriesFor(b, zs)
+        const key = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).sort().join(' ')
+        const have = new Set(ts.map((t) => key(t.poly)))
+        const map = { rot: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: b.h - p.y }), mirrorY: (p: { x: number; y: number }) => ({ x: p.x, y: b.h - p.y }), mirrorX: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: p.y }), transpose: (p: { x: number; y: number }) => ({ x: p.y, y: p.x }), anti: (p: { x: number; y: number }) => ({ x: b.w - p.y, y: b.h - p.x }) }
+        expect(syms.some((s) => ts.every((t) => have.has(key(t.poly.map(map[s])))))).toBe(true)
+      }
+  })
   it('고지대가 점령지(마커)를 품기도 한다', async () => {
     const { defaultTerrain, pointInPoly } = await import('./terrain')
     let on = 0

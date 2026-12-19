@@ -446,6 +446,56 @@ function bestPlace(game: Game, unit: Unit, range: number): { at: { x: number; y:
 }
 
 /**
+ * 게임당 1회, 행동 대신 하는 먼 배치 (레이너 특공대 '탑승 준비 됐나요?' 배치(12)). 사용자 2026-12-19: 이미 싸우는 유닛도
+ * 12″ 순간 이동으로 빼내는 조커 카드라, 포지셔닝이 승패를 가르는 순간에 써야 한다.
+ * 한 번뿐이니 보통 이동(교전 중이면 제자리)으로 얻을 가장 나은 자리보다 확실히 나을 때만 쓴다.
+ * 자리 값 = 위치 점수(마커·사거리·역할) + 공격 기회 − 노출의 절반 (마지막 라운드는 마커를 두 배). 교전 중이면 원거리 무기는 쏠 수 없다고 본다.
+ * 아낄 문턱은 남은 라운드가 적을수록 낮아지고, 마지막 라운드에는 조금만 나아도 쓴다.
+ */
+export function onceLeap(game: Game, unit: Unit, range: number): { at: { x: number; y: number }; margin: number; bar: number } | null {
+  if (!unit.onField || immobile(unit)) return null
+  const engaged = isEngaged(game, unit)
+  // 마지막 라운드에는 마커가 곧 승점이라 마커 점수를 한 번 더 쳐준다
+  const last = game.round >= game.config.mission.side.length
+  const spot = (models: Model[]) => positionScore(game, unit, models) + (last ? markerScore(game, unit, models) : 0) + attackOpportunity(game, unit, models) - 0.5 * exposure(game, unit, models)
+  // 지금 자리에 남을 때: 교전 중이면 근접 공격만 (쏠 수 없다), 아니면 보통 이동 중 가장 나은 자리
+  let alt: number
+  if (engaged) {
+    const melee = weaponsFor(unit, 'Combat')[0]
+    const hit = melee ? Math.max(0, ...engagedWith(game, unit).map((e) => damageValue(e, expectedMeleeIfEngaged(unit, e, melee, game)))) : 0
+    alt = positionScore(game, unit, unit.models) + (last ? markerScore(game, unit, unit.models) : 0) + hit - 0.5 * exposure(game, unit, unit.models)
+  } else {
+    alt = spot(unit.models)
+    if (game.phase === 'movement') for (const m of moveOptions(game, unit, 'move')) if (m.plan.kind === 'move') alt = Math.max(alt, spot(m.plan.models))
+  }
+  const lead = unit.models[0]
+  const want: { x: number; y: number }[] = contestsMarkers(unit) ? [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)] : []
+  const reach = Math.max(0, ...weaponsFor(unit, 'Assault').filter((w) => w.stat.rng !== 'E').map(maxRange))
+  for (const e of enemiesOf(game, unit.side)) {
+    const c = e.models[0]
+    const d = Math.hypot(c.x - lead.x, c.y - lead.y)
+    if (d < 0.01) continue
+    for (const keep of [reach - 1, 2, 6]) {
+      if (keep <= 0) continue
+      want.push({ x: c.x - ((c.x - lead.x) / d) * keep, y: c.y - ((c.y - lead.y) / d) * keep })
+    }
+  }
+  for (let i = 0; i < 8; i++) want.push({ x: lead.x + Math.cos((i / 4) * Math.PI) * range, y: lead.y + Math.sin((i / 4) * Math.PI) * range })
+  let best: { at: { x: number; y: number }; v: number } | null = null
+  for (const p of want) {
+    const models = placeTo(game, unit.uid, p.x, p.y, range)
+    if (!models) continue
+    const v = spot(models)
+    if (!best || v > best.v) best = { at: { x: models[0].x, y: models[0].y }, v }
+  }
+  if (!best) return null
+  const left = Math.max(0, game.config.mission.side.length - game.round)
+  // 원거리 유닛이 근접전에 묶였을 때가 이 카드가 가장 빛나는 때라 문턱을 낮춘다
+  const bar = (engaged && prefersRanged(unit) ? 0.6 : 1) * (1.5 + 1.2 * left)
+  return { at: best.at, margin: best.v - alt, bar }
+}
+
+/**
  * 이 자리에서 아직 행동할 적에게 받을 기대 손실 (사격 + 돌격 근접, 손실 가치 단위).
  * 치고 빠지기(사용자 2026-12-17: 돌격 모드 노바는 쏜 뒤 벽 뒤로 숨는다)와 배치 능력의 안전 가치에 쓴다.
  */
@@ -477,7 +527,7 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
   const unit = game.units.find((u) => u.uid === uid)
   if (!unit || !unit.onField || !alive(unit)) return null
   let best: { o: ActiveOption; gain: number } | null = null
-  for (const raw of activeOptions(game, uid)) {
+  for (const raw of activeOptions(game, uid, true)) {
     if (!raw.place || raw.place.toward || raw.place.unit !== uid || raw.weight <= 0) continue
     const lead = unit.models[0]
     const now = exposure(game, unit, unit.models)
@@ -939,6 +989,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (raw.weight <= 0 || useless(raw)) continue
       // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
       let o = raw
+      // 게임당 1회 행동 대신 하는 배치: 결정적인 순간에만, 쓸 때는 다른 선택보다 먼저
+      if (raw.place && !raw.place.toward && raw.place.unit === unit.uid && raw.ends && /Once per Game/i.test(raw.ability.rule.en)) {
+        const leap = onceLeap(game, unit, raw.place.range)
+        if (!leap || leap.margin < leap.bar) continue
+        out.push({ plan: { kind: 'ability', option: { ...raw, weight: leap.margin, place: { ...raw.place, at: leap.at } } }, weight: 4 + 3 * (leap.margin - leap.bar) })
+        continue
+      }
       if (raw.place && !raw.place.toward && raw.place.unit === unit.uid) {
         const best = bestPlace(game, unit, raw.place.range)
         if (!best || best.gain < 0.3) continue

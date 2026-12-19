@@ -638,8 +638,11 @@ export function freshMeleeIds(game: Game, unit: Unit, target: Unit, armed?: numb
  * 한 모형을 놓을 자리 검사 (8.5.3 2단계): 판 위, 이미 놓은 같은 유닛 모형·다른 모형과 겹치지 않음,
  * 적 지상 모형의 교전 범위(1″) 밖. lead를 주면 대표 모형의 대형 거리 안이어야 한다(4.4).
  */
-export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model, lead?: Model): PlacementCheck {
+/** clear: 전개 경로가 '어떤 모형도 적 모형 X″ 안에 놓을 수 없다'일 때 (잠복 기습·옆 경계·신속 증원) — 대표 모형만이 아니라 나머지 모형도 */
+export function checkModelSpot(game: Game, unit: Unit, placed: Model[], m: Model, lead?: Model, clear?: number): PlacementCheck {
   if (!onBoard(game, m, unit.base)) return { ok: false, ko: '베이스 전체가 판 위에 있어야 해요.', en: 'The whole base must be on the table.' }
+  if (clear !== undefined && game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && e.models.some((n) => baseDist(m, unit.base, n, e.base) <= clear + 1e-6)))
+    return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
   if (lead && !withinCohesion(unit, lead, m))
     return { ok: false, ko: `대표 모형의 ${cohesionOf(unit)}″ 안에 완전히 들어와야 해요.`, en: `Must be wholly within ${cohesionOf(unit)}″ of the leading model.` }
   const R = boundR(unit.base)
@@ -717,11 +720,11 @@ export function forwardFormation(game: Game, unit: Unit, lead: Model, dir: { x: 
  * 멀리 누른 쪽으로 유닛을 최대한 펼친다: 맨 앞 모형을 대표 모형의 대형 거리 끝(toward 쪽)에 두고,
  * 나머지는 대표 모형과 맨 앞 모형 사이 가운데에 가까운 자리부터 놓는다. 다 못 놓으면 null
  */
-export function stretchRest(game: Game, unit: Unit, lead: Model, toward: { x: number; y: number }, route?: { x: number; y: number }[]): Model[] | null {
+export function stretchRest(game: Game, unit: Unit, lead: Model, toward: { x: number; y: number }, route?: { x: number; y: number }[], clear?: number): Model[] | null {
   if (unit.models.length < 2) return [lead]
   const d0 = Math.hypot(toward.x - lead.x, toward.y - lead.y)
   if (d0 < EPS) return null
-  const accept = (m: Model, chosen: Model[]) => checkModelSpot(game, unit, chosen, m, lead).ok
+  const accept = (m: Model, chosen: Model[]) => checkModelSpot(game, unit, chosen, m, lead, clear).ok
   // 나머지를 다 못 놓으면 맨 앞 모형을 조금씩 당겨 다시 (몇 번만)
   let tries = 0
   // 맨 앞 모형은 대표 모형에서 누른 곳으로 지형을 돌아가는 길 위에 (대형 연결선이 막히면 아래에서 당겨진다)
@@ -740,7 +743,7 @@ export function stretchRest(game: Game, unit: Unit, lead: Model, toward: { x: nu
   return null
 }
 
-export function autoPlaceRest(game: Game, unit: Unit, placed: Model[], toward?: { x: number; y: number }): Model[] {
+export function autoPlaceRest(game: Game, unit: Unit, placed: Model[], toward?: { x: number; y: number }, clear?: number): Model[] {
   if (!placed[0]) return placed
-  return packRest(unit, placed, (m, chosen) => checkModelSpot(game, unit, chosen, m, placed[0]).ok, toward)
+  return packRest(unit, placed, (m, chosen) => checkModelSpot(game, unit, chosen, m, placed[0], clear).ok, toward)
 }
