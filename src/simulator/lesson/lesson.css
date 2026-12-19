@@ -242,6 +242,15 @@
 .sim-lcard-back.is-below .sim-lcard {
   max-height: 100%;
 }
+/* 넓은 화면: 판 오른쪽(결정 카드 자리)에 띄워 판은 어둡게 하지 않는다 */
+.sim-lcard-back.is-side {
+  align-items: flex-start;
+  justify-content: flex-start;
+  background: none;
+}
+.sim-lcard-back.is-side .sim-lcard {
+  max-height: 100%;
+}
 .sim-lcard {
   width: min(440px, 100%);
   max-height: calc(100dvh - 32px);
