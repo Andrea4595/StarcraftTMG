@@ -1235,7 +1235,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   /** 같은 변에서 다른 문과 겹치거나 가까운 문 (넓게 트인 자리라 막지 않는다) */
   const crowded = (d: Door, ds: Door[]) => ds.some((e) => e !== d && e.horiz === d.horiz && Math.hypot(e.c.x - d.c.x, e.c.y - d.c.y) < DOOR + 1.5)
   const plug = (d: Door): Piece => {
-    const base = crackedWall(DOOR - 0.6, 0.7)
+    const base = crackedWall(DOOR - 0.6, T)
     const poly = base.map((p) => (d.horiz ? { x: d.c.x + p.x, y: d.c.y + p.y } : { x: d.c.x - p.y, y: d.c.y + p.x }))
     return { kind: 'grass', size: 2, poly, look: 'cracked' }
   }
