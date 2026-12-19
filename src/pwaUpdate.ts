@@ -17,6 +17,8 @@ export function registerAppSW() {
       if (!reg) return
       registration = reg
       swUrl = url
+      // 옛 서비스워커가 /engine/?replay=… 링크에 로스터 앱을 띄운 경우: 새 워커를 바로 받아 오면 autoUpdate가 새로 고쳐 시뮬레이터로 연다
+      if (/\/engine(\/(index\.html)?)?$/.test(location.pathname)) void reg.update()
       setInterval(async () => {
         if (reg.installing || !navigator.onLine) return
         const resp = await fetch(url, { cache: 'no-store' })

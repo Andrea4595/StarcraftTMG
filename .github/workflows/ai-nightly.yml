@@ -45,12 +45,17 @@ jobs:
           if [ -f scripts/bench/baseline-v1.json ]; then COMPARE="--compare scripts/bench/baseline-v1.json"; fi
           npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v1.json --cand out/tune/best.json --jobs "$(nproc)" $COMPARE --out out/bench
           cat out/bench/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Tactic puzzles (best values)
+        if: always()
+        run: |
+          npx tsx --import ./scripts/ignore-css.mjs scripts/ai-puzzles.ts --tries 20 --params out/tune/best.json | tee out/puzzles.txt
+          { echo '```'; cat out/puzzles.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Save summary to ai-nightly-results branch
         if: always()
         run: |
           DIR="runs/$(date -u +%Y-%m-%d)-${{ github.run_number }}"
           mkdir -p "/tmp/res/$DIR"
-          cp out/tune/best.json out/tune/tune.jsonl out/bench/summary.json out/bench/summary.md "/tmp/res/$DIR/" 2>/dev/null || true
+          cp out/tune/best.json out/tune/tune.jsonl out/bench/summary.json out/bench/summary.md out/puzzles.txt "/tmp/res/$DIR/" 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code origin ai-nightly-results >/dev/null; then

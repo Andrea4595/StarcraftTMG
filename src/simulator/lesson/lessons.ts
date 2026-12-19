@@ -77,6 +77,8 @@ export interface Lesson {
   auto?: (g: Game) => LessonAuto | null
   /** 사람의 명령을 가로채 주사위 없이 정해 둔 결과로 바꾼다 (game). refuse면 그 명령은 받지 않고 까닭을 보여 준다. null이면 보통대로 */
   intercept?: (g: Game, cmd: Cmd) => { game: Game } | { refuse: { ko: string; en: string } } | null
+  /** 승점을 반영한 뒤 다음 라운드로 넘어가지 않고 그 판에 머문다 (점수 내역을 본 다음 auto 장면으로 이어 가게) */
+  holdAfterScore?: boolean
   /** 공격·돌격 대상으로 고를 수 있는 적 (없으면 모두). 아닌 적은 판에서 눌리지 않는다 */
   targetOk?: (g: Game, attacker: Unit, target: Unit) => boolean
 }

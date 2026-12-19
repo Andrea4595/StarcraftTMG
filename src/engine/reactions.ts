@@ -895,6 +895,17 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger): Reaction
 }
 
 /** 반응을 쓴다: 비용을 내고, 사용 기록을 남기고, 게임 상태에 바로 반영되는 효과를 적용한다 */
+/**
+ * 기록용: 고른 반응의 비용을 낼 카드를 고른 순간에 정해 둔다. 자동으로 고르는 규칙(chooseCards)이 나중에 바뀌어도
+ * 기록을 다시 돌리면 같은 카드를 쓴다.
+ */
+export function pinReactionPay(game: Game, opt: ReactionOption): ReactionOption {
+  if (opt.payWith || !(opt.cost > 0)) return opt
+  const g = opt.card ? setCards(game, opt.side, [opt.card], false) : game
+  const pay = chooseCards(g, opt.side, opt.cost)
+  return pay ? { ...opt, payWith: pay.map((c) => c.key) } : opt
+}
+
 export function applyReaction(game: Game, opt: ReactionOption): Game {
   return withDamageSource(opt.unit ?? null, () => applyReaction0(game, opt))
 }

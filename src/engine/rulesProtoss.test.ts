@@ -76,7 +76,9 @@ import {
   type UnitSetup,
 } from '.'
 import { extraImpactDice, lostSupply } from './protoss'
-import { afterWeaponUsed, pickProblem } from './abilities'
+import { afterWeaponUsed, blockedActives, pickProblem, snapPick } from './abilities'
+import { speedOf, unitDist } from './geometry'
+import { eligibleUnits, finishActivation } from './game'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -325,6 +327,56 @@ describe('프로토스 영웅', () => {
     expect(opt(g, 'A-Reaver', 'Scarab')).toHaveLength(0)
   })
 
+  it('갑충탄 (사람이 둠): 부모와 베이스가 닿게 놓고, 이어지는 이동은 저절로 하지 않고 사람이 고르게 남긴다 (SUMMON, 사용자 2026-12-19)', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 10)
+    const o = opt(g, 'A-Reaver', 'Scarab')[0]
+    expect(o.pick?.near?.within).toBeLessThan(0.1)
+    // 떨어진 곳을 눌러도 베이스가 닿는 자리로 당긴다
+    const at = snapPick(g, 'A', o.pick!, { x: 20, y: 24 })!
+    expect(at).toBeTruthy()
+    g = o.pick!.apply(g, at)
+    const sc = g.units.find((u) => u.card.id === scarab.id)!
+    expect(unitDist(sc, getUnit(g, 'A-Reaver'))).toBeLessThan(0.1)
+    expect(Math.hypot(sc.models[0].x - at.x, sc.models[0].y - at.y)).toBeLessThan(1e-6)
+    expect(sc.freeMove).toBe(speedOf({ ...sc, freeMove: undefined }, g))
+  })
+
+  it('소환 (11장): 소환된 유닛은 부모 유닛의 활성화가 끝난 직후, 상대 차례 전에 활성화한다', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 10)
+    g = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
+    const sc = g.units.find((u) => u.card.id === scarab.id)!.uid
+    g = { ...g, phase: 'assault', turn: 'A', passed: [], units: g.units.map((u) => ({ ...u, activated: false })) }
+    // 부모가 아직 활성화하지 않았으면 기다린다
+    expect(eligibleUnits(g, 'A').map((u) => u.uid)).toEqual(['A-Reaver'])
+    g = finishActivation(g, 'A-Reaver')
+    expect(g.turn).toBe('A')
+    expect(eligibleUnits(g, 'A').map((u) => u.uid)).toEqual([sc])
+    g = finishActivation(g, sc)
+    expect(g.turn).toBe('B')
+  })
+
+  it('소환 (11장): 사람이 고르는 자리도 상대 영향권 안은 안 된다', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 9.5), 'B-Marine', 4, 20)
+    const o = opt(g, 'A-Reaver', 'Scarab')[0]
+    // 기본 영향권: B는 판 위쪽 6″. 리버 위쪽에 닿는 자리는 그 안, 옆은 밖
+    expect(pickProblem(g, 'A', o.pick!, { x: 15, y: 9.5 - 2.953 - 0.49 })?.ko).toMatch(/영향권/)
+    expect(pickProblem(g, 'A', o.pick!, { x: 15 + 2.953 + 0.49, y: 9.5 })).toBeNull()
+  })
+
+  it('갑충탄: 가까운 적이 없어도 쓸 수 있고, 다 쓰면 "게임당 1회"로 막힌다', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 28), 'B-Marine', 15, 2)
+    const o = opt(g, 'A-Reaver', 'Scarab')
+    expect(o).toHaveLength(1)
+    expect(o[0].weight).toBeLessThan(0.1)
+    g = applyActive(g, o[0])
+    const b = blockedActives(g, 'A-Reaver').find((x) => x.ability.id === 'Scarab')
+    expect(b?.why).toBe('usedGame')
+  })
+
   it('민첩함 (갑충탄): 공격과 특수 능력 모두 회피 굴림', () => {
     expect(has(scarab, 'Nimble')).toBe(true)
     let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
@@ -479,6 +531,9 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(sc).toBeTruthy()
     const before = sc.models[0]
     const tri = opt(g, 'A-Reaver', 'Siege Triangulation').find((x) => x.target === sc.uid)!
+    // 사람은 갑충탄을 판에서 직접 5″까지 옮긴다 (사용자 2026-12-19)
+    expect(tri.freeMove).toBe(5)
+    expect(tri.moveUnit).toBe(sc.uid)
     const after = getUnit(applyActive(g, tri), sc.uid).models[0]
     expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThanOrEqual(5 + 1e-6)
     expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(0)

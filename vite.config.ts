@@ -43,8 +43,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico'],
       workbox: {
-        // 브라우저 주소창으로 data.json을 열었을 때 서비스워커가 앱 index.html로 바꿔치기하지 않도록
-        navigateFallbackDenylist: [/\/data\.json$/, /\/engine\/?$/],
+        // 브라우저 주소창으로 data.json을 열었을 때 서비스워커가 앱 index.html로 바꿔치기하지 않도록.
+        // workbox는 주소 + ?뒤까지 맞춰 보므로 /engine/?replay=… · ?room=… 링크도 막도록 ?뒤를 허용한다
+        navigateFallbackDenylist: [/\/data\.json(\?.*)?$/, /\/engine(\/(index\.html)?)?(\?.*)?$/],
       },
       manifest: {
         name: 'StarcraftTMG 로스터 빌더 (비공식)',

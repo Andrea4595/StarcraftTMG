@@ -30,13 +30,14 @@ import {
   unitDist,
   wholeInZone,
   zonesOf,
+  freshMeleeIds,
 } from './geometry'
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
 import { aiParam } from './aiParams'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
-import { armedModels, chargeOdds, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { armedModels, chargeOdds, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
@@ -48,7 +49,8 @@ export type AiPlan =
   | { kind: 'shoot'; unit: string; target: string; weapon: WeaponProfile }
   /** targets: 다중 대상 돌격 (대상 모두, 첫 대상이 target) */
   | { kind: 'charge'; unit: string; target: string; targets?: string[] }
-  | { kind: 'melee'; unit: string; target: string; weapon: WeaponProfile }
+  /** models: 여러 적과 교전 중 이 대상을 칠 모형 (meleeAssign) */
+  | { kind: 'melee'; unit: string; target: string; weapon: WeaponProfile; models?: number[] }
   | { kind: 'ability'; option: ActiveOption }
   | { kind: 'mission'; unit: string; action: string }
   | { kind: 'pass' }
@@ -69,12 +71,13 @@ const avgDie = (sDie: string) => {
 }
 
 /** 이 공격으로 기대되는 피해(체력 단위, 대상 남은 체력을 넘지 않음). 가중치의 바탕 */
-export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile, kind: 'ranged' | 'melee'): number {
+export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
   const weapon = effectiveWeapon(game, attacker, target, baseWeapon).weapon
   // 폭발 템플릿: 덮일 모형 수를 대략 (최대 3) + 수정치
   const bt = typeof weapon.stat.roa === 'string' ? /^BT(?:\+(\d+))?/.exec(weapon.stat.roa) : null
   const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : bt ? Math.min(3, target.models.length) + Number(bt[1] ?? 0) : 1
-  const models = kind === 'ranged' ? modelsInRange(attacker, target, weapon, game) : engagedWith(game, attacker).some((e) => e.uid === target.uid) ? attacker.models.length : 0
+  // 근접: 아직 치지 않은 모형 중 이 적을 칠 수 있는 모형 (n을 주면 그 수)
+  const models = n ?? (kind === 'ranged' ? modelsInRange(attacker, target, weapon, game) : freshMeleeIds(game, attacker, target, armedModels(attacker, baseWeapon, attacker.models).map((m) => m.id)).length)
   if (!models) return 0
   const prec = keywordNums(weapon, 'PRECISION')?.[0] ?? 0
   const pHit = pAtLeast(parseTarget(weapon.stat.hit) ?? 4)
@@ -91,7 +94,7 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
 }
 
 /** 무기 화력 대략치: 모형 수 × 타수 × 명중 확률 × 피해 (원거리·근접 성향 비교용) */
-function firepower(unit: Unit, phase: 'Assault' | 'Combat'): number {
+export function firepower(unit: Unit, phase: 'Assault' | 'Combat'): number {
   let best = 0
   for (const w of weaponsFor(unit, phase)) {
     if (phase === 'Assault' && w.stat.rng === 'E') continue
@@ -137,8 +140,8 @@ export const liveDrones = (game: Game): Unit[] =>
  * 대상이 이번 단계에 아직 활성화하지 않았으면, 먼저 쳐서 줄이는 모형 비율만큼 그 유닛이 이번 단계에 우리에게 줄 피해를 막는다
  * (예: 아직 싸우지 않은 광전사를 먼저 치면 그만큼 반격을 덜 받는다)
  */
-function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee'): number {
-  const dmg = expectedDamage(game, attacker, target, w, kind)
+function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
+  const dmg = expectedDamage(game, attacker, target, w, kind, n)
   const v = damageValue(target, dmg)
   if (target.activated || v <= 0) return v
   const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
@@ -938,7 +941,15 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const foes = engagedWith(game, unit)
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
       const opts: AiOption[] = []
-      for (const w of weapons) for (const e of foes) opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w }, weight: Math.max(0.1, attackWeight(game, unit, e, w, 'melee')) })
+      for (const w of weapons) {
+        // 여러 적과 교전 중이면 모형마다 칠 적을 먼저 나눈다 (8.8.1 4단계): 그 대상 몫의 모형만 그 대상을 친다
+        const split = foes.length > 1 ? meleeAssign(game, unit, w) : null
+        for (const e of foes) {
+          const mine = split?.get(e.uid)
+          if (split && !mine?.length) continue
+          opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w, ...(mine ? { models: mine } : {}) }, weight: Math.max(0.1, attackWeight(game, unit, e, w, 'melee', mine?.length)) })
+        }
+      }
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
     if (!focus && units.length > 1) {
@@ -1126,12 +1137,49 @@ export function aiPlan(game: Game, side: Side, rng: Rng = decisionRng, focus?: s
   return options[options.length - 1].plan
 }
 
+/**
+ * 여러 적과 교전 중인 근접 공격 (8.8.1 4단계): 아직 치지 않은 모형마다 칠 적을 나눈다.
+ * 한 적만 칠 수 있는 모형은 그 적, 여럿을 칠 수 있는 모형은 한 기씩 늘렸을 때 가치가 가장 많이 오르는 적에게
+ * (피해 가치 + 상대 위협, 대상 체력을 넘는 몫은 셈하지 않는다). 사용자 2026-12-19: 중장갑 불곰보다 해병·의무관.
+ */
+export function meleeAssign(game: Game, unit: Unit, w: WeaponProfile): Map<string, number[]> {
+  const foes = meleeTargets(game, unit, w)
+  const armed = armedModels(unit, w, unit.models).map((m) => m.id)
+  const can = new Map<string, Set<number>>(foes.map((e) => [e.uid, new Set<number>(freshMeleeIds(game, unit, e, armed))]))
+  const out = new Map<string, number[]>(foes.map((e) => [e.uid, []]))
+  const ids: number[] = [...new Set<number>([...can.values()].flatMap((s) => [...s]))]
+  const flex: number[] = []
+  for (const id of ids) {
+    const opts = foes.filter((e) => can.get(e.uid)!.has(id))
+    if (opts.length === 1) out.get(opts[0].uid)!.push(id)
+    else flex.push(id)
+  }
+  const value = (e: Unit, n: number) => (n > 0 ? attackWeight(game, unit, e, w, 'melee', n) : 0)
+  for (const id of flex) {
+    let best: Unit | null = null
+    let gain = -Infinity
+    for (const e of foes) {
+      if (!can.get(e.uid)!.has(id)) continue
+      const n = out.get(e.uid)!.length
+      const g = value(e, n + 1) - value(e, n)
+      if (g > gain) {
+        gain = g
+        best = e
+      }
+    }
+    if (best) out.get(best.uid)!.push(id)
+  }
+  return out
+}
+
 /** 이번 활성화에 아직 쓸 수 있는 무기: 보조 무기(SIDEARM)는 따로, 나머지 무기는 하나만 (8.7.3, 11장) */
 export function remainingWeapons(game: Game, unit: Unit, used: string[]): WeaponProfile[] {
   const all = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
   const isSide = (w: WeaponProfile) => w.stat.keyword.some((k) => k.name === 'SIDEARM')
   // 모형마다 주 무기는 하나 (8.7.3). 이미 주 무기를 쏜 모형 말고 이 무기를 든 모형이 남아 있으면 따로 쏜다
   // (전문가 무기 9.1.7: AGG-12 모형은 소총 묶음과 따로)
+  // 근접전 (8.8.1 4단계): 여러 적과 교전하면, 아직 치지 않은 모형이 칠 수 있는 적이 남아 있는 동안 같은 무기로 다른 적을 친다
+  if (game.phase === 'combat') return all.filter((w) => (isSide(w) ? !used.includes(w.id) : meleeTargets(game, unit, w).length > 0))
   const fired = new Set(all.filter((w) => used.includes(w.id) && !isSide(w)).flatMap((w) => armedModels(unit, w, unit.models).map((m) => m.id)))
   return all.filter((w) => !used.includes(w.id) && (isSide(w) || armedModels(unit, w, unit.models).some((m) => !fired.has(m.id))))
 }
@@ -1141,13 +1189,14 @@ export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: R
   const unit = game.units.find((u) => u.uid === uid)
   if (!unit || !unit.onField || !alive(unit) || isBurrowed(unit)) return null
   const melee = game.phase === 'combat'
-  const foes = melee ? engagedWith(game, unit) : enemiesOf(game, unit.side)
   const options: AiOption[] = []
   for (const w of remainingWeapons(game, unit, used))
-    for (const e of foes) {
+    for (const e of melee ? meleeTargets(game, unit, w) : enemiesOf(game, unit.side)) {
       if (!melee && rangedTargetProblem(game, unit, e, w)) continue
-      const v = attackWeight(game, unit, e, w, melee ? 'melee' : 'ranged')
-      if (v > 0) options.push({ plan: melee ? { kind: 'melee', unit: uid, target: e.uid, weapon: w } : { kind: 'shoot', unit: uid, target: e.uid, weapon: w }, weight: v })
+      const mine = melee ? meleeAssign(game, unit, w).get(e.uid) : undefined
+      if (melee && !mine?.length) continue
+      const v = attackWeight(game, unit, e, w, melee ? 'melee' : 'ranged', mine?.length)
+      if (v > 0) options.push({ plan: melee ? { kind: 'melee', unit: uid, target: e.uid, weapon: w, models: mine } : { kind: 'shoot', unit: uid, target: e.uid, weapon: w }, weight: v })
     }
   if (!options.length) return null
   const ranked = surgeFirst(options, game)

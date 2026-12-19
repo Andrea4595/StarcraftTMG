@@ -193,18 +193,36 @@ export function availableSupply(game: Game, side: Side): number {
 export function eligibleUnits(game: Game, side: Side): Unit[] {
   const f = game.forcedNext && game.units.find((u) => u.uid === game.forcedNext?.uid)
   const forced = f && alive(f) && f.onField && !f.activated ? f : null
-  return game.units.filter((u) => {
-    if (forced && forced.side === side && u.uid !== forced.uid) return false
-    if (u.side !== side || !alive(u) || u.activated || isStructure(u)) return false
-    if (game.phase === 'movement') return u.onField || currentSupply(u) <= availableSupply(game, side)
+  const can = (u: Unit) => {
+    if (!alive(u) || u.activated || isStructure(u)) return false
+    if (game.phase === 'movement') return u.onField || currentSupply(u) <= availableSupply(game, u.side)
     if (game.phase === 'assault') return u.onField
     if (game.phase === 'combat') return u.onField && isEngaged(game, u)
     return false
+  }
+  return game.units.filter((u) => {
+    if (forced && forced.side === side && u.uid !== forced.uid) return false
+    if (u.side !== side || !can(u)) return false
+    // 소환된 유닛은 부모 유닛의 활성화가 끝난 직후에만 활성화한다 (SUMMON): 부모가 아직 활성화할 수 있으면 기다린다
+    const p = summonParent(game, u)
+    if (p && p.side === side && can(p)) return false
+    return true
   })
 }
 
+/** 소환된 유닛의 부모 유닛 (없으면 null) */
+export function summonParent(game: Game, u: Unit): Unit | null {
+  const pf = u.flags?.find((f) => f.startsWith('parent:'))
+  return pf ? (game.units.find((x) => x.uid === pf.slice(7)) ?? null) : null
+}
+
+/** 부모 유닛의 활성화가 끝난 직후 곧바로 활성화할 소환된 유닛 (SUMMON) */
+function summonedNext(game: Game, parentUid: string): Unit | null {
+  return eligibleUnits({ ...game, forcedNext: undefined }, getUnit(game, parentUid).side).find((u) => summonParent(game, u)?.uid === parentUid) ?? null
+}
+
 function startPhase(game: Game, phase: Phase, first: Side): Game {
-  return { ...game, phase, firstPlayer: first, turn: first, passed: [], units: game.units.map((u) => ({ ...u, activated: false })) }
+  return { ...game, phase, firstPlayer: first, turn: first, passed: [], units: game.units.map((u) => ({ ...u, activated: false, meleeDone: undefined })) }
 }
 
 /** 굴림 대결 승자가 첫 라운드 선공 마커를 가진다 (8.1). goFirst: 이동 단계에 먼저 활성화할 쪽 */
@@ -222,7 +240,7 @@ export function pass(game: Game, side: Side): Game {
 /** 활성화를 마치고 차례를 넘긴다 */
 export function finishActivation(game: Game, uid: string): Game {
   const unit = getUnit(game, uid)
-  let g = relicUpkeep(updateUnit(game, uid, { activated: true }))
+  let g = relicUpkeep(updateUnit(game, uid, { activated: true, meleeDone: undefined }))
   // 카사르 디 템플라리: 곧바로 한 행동을 마친 유닛은 비살상 피해
   if (g.forcedNext?.uid === uid) {
     const x = g.forcedNext.nonLethal ?? 0
@@ -238,6 +256,11 @@ export function finishActivation(game: Game, uid: string): Game {
       if ((unit.flags ?? []).includes(tag)) g = addLog({ ...g, bonusTurn: by }, by, '집행자의 의지: 아군 둘을 잇달아 활성화', "Executor's Will: activate two Friendly Units consecutively")
       g = { ...g, units: g.units.map((u) => ((u.flags ?? []).includes(tag) ? { ...u, flags: (u.flags ?? []).filter((f) => f !== tag) } : u)) }
     }
+  }
+  // 소환된 유닛: 부모 유닛의 활성화가 끝나면 상대 차례 전에 곧바로 그 유닛을 활성화한다 (SUMMON)
+  if (!g.passed.includes(unit.side) && !g.forcedNext) {
+    const child = summonedNext(g, uid)
+    if (child) return addLog({ ...g, forcedNext: { uid: child.uid }, turn: unit.side, actSeq: (g.actSeq ?? 0) + 1 }, unit.side, `${child.card.name.ko}: 부모 유닛 다음에 곧바로 활성화`, `${child.card.name.en}: activates right after its Parent Unit`)
   }
   // 잇단 활성화: 받은 쪽이 한 번 활성화를 마치면 한 번 더
   if (g.bonusTurn && g.bonusTurn === unit.side && !g.passed.includes(unit.side) && game.bonusTurn === unit.side) {
@@ -266,7 +289,7 @@ function nextPhase(game0: Game): Game {
   const first = game0.firstClaim ?? game.passed[0]
   if (game.phase === 'movement') return advance(startPhase(resolveStorms(game, 'movement'), 'assault', first))
   if (game.phase === 'assault') return advance(startPhase(resolveStorms(resolveDelayed(game, 'assaultEnd'), 'assault'), 'combat', first))
-  return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false })) }
+  return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false, meleeDone: undefined })) }
 }
 
 /* ───────── 이동 단계 행동 ───────── */

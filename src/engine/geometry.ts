@@ -616,11 +616,23 @@ export function impactReach(unit: Unit, targets: Unit[]): string[][] {
 }
 
 export function meleeAttackers(game: Game, unit: Unit, target?: Unit): number {
+  return meleeAttackerIds(game, unit, target).length
+}
+
+/** 근접 공격할 수 있는 모형 id: 대상과 교전 범위 안(전투 대열) + 그 모형과 베이스가 닿은 같은 유닛 모형(지원 대열) (8.8.1 2·4단계) */
+export function meleeAttackerIds(game: Game, unit: Unit, target?: Unit): number[] {
   const enemies = target ? [target] : engagedWith(game, unit)
   const fighting = unit.models.filter((m) => enemies.some((e) => e.models.some((n) => baseDist(m, unit.base, n, e.base) <= ENGAGE + EPS)))
   const support = unit.models.filter((m) => !fighting.includes(m) && fighting.some((f) => baseDist(m, unit.base, f, unit.base) <= CONTACT))
-  return fighting.length + support.length
+  return [...fighting, ...support].map((m) => m.id)
 }
+
+/** 이번 활성화에 아직 근접 공격하지 않은 모형 중 이 적을 칠 수 있는 모형 (8.8.1 4단계). armed: 그 무기를 든 모형 id만 */
+export function freshMeleeIds(game: Game, unit: Unit, target: Unit, armed?: number[]): number[] {
+  const done = new Set(unit.meleeDone ?? [])
+  return meleeAttackerIds(game, unit, target).filter((id) => !done.has(id) && (!armed || armed.includes(id)))
+}
+
 
 /**
  * 한 모형을 놓을 자리 검사 (8.5.3 2단계): 판 위, 이미 놓은 같은 유닛 모형·다른 모형과 겹치지 않음,

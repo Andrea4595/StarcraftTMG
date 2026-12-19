@@ -35,7 +35,7 @@ import { respawnAt } from './zerg'
 import { roundScore } from './scoring'
 import type { Game, Model, Side } from './types'
 import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, drainHits, endActivation, gate, needsRoundStart, roundStart, type FlowHooks } from './flow'
-import type { ReactionOption } from './reactions'
+import { chooseCards, type ReactionOption } from './reactions'
 
 export interface XY {
   x: number
@@ -66,7 +66,7 @@ export type Cmd =
   | { t: 'pileIn'; side: Side; unit: string; models: Model[] }
   | { t: 'hold'; side: Side; unit: string }
   | { t: 'mission'; side: Side; unit: string; action: string }
-  | { t: 'attack'; side: Side; unit: string; target: string; weapon: string; kind: 'ranged' | 'melee'; aim?: number }
+  | { t: 'attack'; side: Side; unit: string; target: string; weapon: string; kind: 'ranged' | 'melee'; aim?: number; models?: number[] }
   /** targets: 다중 대상 돌격 (대상 모두, 첫 대상이 target) */
   | { t: 'charge'; side: Side; unit: string; target: string; targets?: string[] }
   | { t: 'end'; side: Side; unit: string }
@@ -90,7 +90,13 @@ export interface PlaceAnswer {
   models: Model[] | null
 }
 
-export type ChoiceEntry = { c: Cmd } | { r: ReactAnswer } | { p: PlaceAnswer }
+/** 방어자가 고른 사상자 (8.7.4 5단계, FlowHooks.pickCasualties). ids: 뺀 차례대로 모형 id, null이면 자동 */
+export interface CasualtyAnswer {
+  side: Side
+  ids: number[] | null
+}
+
+export type ChoiceEntry = { c: Cmd } | { r: ReactAnswer } | { p: PlaceAnswer } | { k: CasualtyAnswer }
 
 /** 한 판의 선택 기록. 처음 상태(newGame) + 시드 + 이것이면 판 전체가 다시 나온다 */
 export interface ChoiceLog {
@@ -155,8 +161,26 @@ function placeAndTokens(g0: Game, side: Side, uid: string, models: Model[]): Gam
   return x
 }
 
+/**
+ * 비용을 낼 카드를 명령에 적어 둔다 (사람이 고르지 않았을 때 자동으로 고른 카드). 자동 고르기 규칙이 바뀌어도
+ * 기록을 다시 돌리면 같은 카드를 쓴다.
+ */
+function pinPay(g: Game, cmd: Cmd): Cmd {
+  if (cmd.t !== 'ability' || cmd.payWith) return cmd
+  let o: ActiveOption
+  try {
+    o = findActive(g, cmd.unit, cmd.id, cmd.after)
+  } catch {
+    return cmd
+  }
+  if (!(o.cost > 0)) return cmd
+  const pay = chooseCards(g, getUnit(g, o.unit).side, o.cost, o.card)
+  return pay ? { ...cmd, payWith: pay.map((c) => c.key) } : cmd
+}
+
 /** 명령 하나를 실행한다. 기록(h.onChoice)도 여기서 남긴다 */
-export async function applyCommand(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
+export async function applyCommand(h: FlowHooks, g: Game, cmd0: Cmd): Promise<Game> {
+  const cmd = pinPay(g, cmd0)
   h.onChoice?.({ c: cmd })
   // 명령 안에서 능력·카드·토큰이 낸 명중 X(Y)·피해는 쌓았다가 반응을 물으며 굴린다 (단계 종료 시 담즙·폭풍·추적 미사일 등은 명령 끝에)
   const ran = await drainHits(h, await run(h, { ...g, deferHits: true }, cmd))
@@ -234,9 +258,9 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       if (cmd.manual && o.freeMove !== undefined) {
         // 짧은 이동: 값을 치르고 그 거리를 남겨 둔다 (자리는 다음 'move' free 명령)
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
-        return updateUnit(r.game, cmd.unit, { freeMove: o.freeMove })
+        return updateUnit(r.game, o.moveUnit ?? cmd.unit, { freeMove: o.freeMove })
       }
-      if (o.freeMove !== undefined) {
+      if (o.freeMove !== undefined && !o.moveUnit) {
         // 자동 상대의 짧은 이동: 대표 모형 dist″ + 대형 안 재배치로 가장 나은 자리 (aiFreeMove)
         const models = aiFreeMove(g, cmd.unit, o.freeMove)
         const r = await activateAbility(h, g, { ...o, apply: (x) => x, ends: false }, false)
@@ -283,8 +307,9 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       const n = nm(cmd.unit)
       if (cmd.how === 'free') {
         const before = getUnit(g, cmd.unit)
-        const d = before.freeMove ?? 0
-        const stayed = cmd.models.every((m) => before.models.some((o) => o.id === m.id && Math.hypot(o.x - m.x, o.y - m.y) < 1e-6))
+        const moved = Math.max(0, ...cmd.models.map((m) => { const o = before.models.find((x) => x.id === m.id); return o ? Math.hypot(o.x - m.x, o.y - m.y) : 0 }))
+        const d = Math.round(moved * 10) / 10
+        const stayed = moved < 1e-6
         const x = updateUnit(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, { freeMove: undefined })
         return stayed ? x : addLog(x, cmd.side, `${n.ko} ${d}″ 이동 (행동 수에 안 셈)`, `${n.en} moves ${d}″ (free)`)
       }
@@ -314,7 +339,7 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       return a ? a.apply(g) : g
     }
     case 'attack':
-      return attack(h, g, cmd.unit, cmd.target, weaponById(g, cmd.unit, cmd.weapon), cmd.kind, cmd.aim)
+      return attack(h, g, cmd.unit, cmd.target, weaponById(g, cmd.unit, cmd.weapon), cmd.kind, cmd.aim, cmd.models)
     case 'charge': {
       const dashing = hasFlag(getUnit(g, cmd.unit), 'dashing')
       const x = (await charge(h, g, cmd.unit, cmd.target, cmd.targets)).game
@@ -360,6 +385,15 @@ export async function replayChoices(g0: Game, entries: ChoiceEntry[], h: FlowHoo
       if (e && 'p' in e) {
         i++
         return e.p.models
+      }
+      return null
+    },
+    // 사상자 답도 화면에서 둔 판에만 있다 (다음 줄이 { k }일 때만)
+    pickCasualties: () => {
+      const e = entries[i]
+      if (e && 'k' in e) {
+        i++
+        return e.k.ids
       }
       return null
     },

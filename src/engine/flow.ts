@@ -7,7 +7,7 @@ import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
-import { adjustCharge, allocateDamage, applyAttack, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
+import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -21,10 +21,12 @@ import {
   updateUnit,
 } from './game'
 import { aiParam } from './aiParams'
+import { learnedEval } from './evalFeatures'
+import { EVAL_WEIGHTS } from './evalWeights'
 import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
-import { aiReaction, cardPressure, applyReaction, mergeMods, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
+import { aiReaction, cardPressure, applyReaction, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
@@ -80,6 +82,26 @@ export interface FlowHooks {
    * 이 훅이 있으면 답(고친 자리 또는 null)을 기록에 { p } 한 줄로 남긴다 (다시 돌릴 때는 다음 줄이 { p }면 그것을 쓴다).
    */
   placeCharge?: (side: Side, q: ChargeFixAsk) => Promise<Model[] | null> | Model[] | null
+  /**
+   * 사상자를 방어자가 고른다 (8.7.4 5단계, 8.7.5). 고를 여지가 있을 때만 묻는다 (casualtyChoice).
+   * 뺄 모형 id를 뺀 차례대로 돌려주고, null이면 자동. 이 훅이 있으면 답을 기록에 { k } 한 줄로 남긴다
+   */
+  pickCasualties?: (side: Side, q: CasualtyAsk) => Promise<number[] | null> | number[] | null
+}
+
+/** 사상자 고르기 질문: 공격을 적용하기 직전의 판과 굴림 */
+export interface CasualtyAsk {
+  game: Game
+  roll: AttackRoll
+}
+
+/** 방어자에게 사상자를 묻는다 (고를 여지가 없거나 훅이 없으면 null = 자동) */
+async function askCasualties(h: FlowHooks, g: Game, roll: AttackRoll): Promise<number[] | null> {
+  if (!h.pickCasualties || !casualtyChoice(g, roll)) return null
+  const side = getUnit(g, roll.target).side
+  const ids = await h.pickCasualties(side, { game: g, roll })
+  h.onChoice?.({ k: { side, ids } })
+  return ids
 }
 
 /** 반응·카드 능력을 쓴 순간의 안내 (showUse) */
@@ -128,7 +150,8 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
     const options = reactionOptions(g, side, trig)
     if (!options.length) continue
     h.busy?.(true)
-    const pick = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, decisionRng, cardPressure(g, side))
+    const pick0 = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, decisionRng, cardPressure(g, side))
+    const pick = pick0 && pinReactionPay(g, pick0)
     h.busy?.(false)
     h.onChoice?.({ r: reactAnswer(side, pick) })
     if (!pick) continue
@@ -356,19 +379,20 @@ async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ g
 }
 
 /** 공격 선언 → 대상 지정 반응 → 굴림 */
-export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number): Promise<{ game: Game; roll: AttackRoll }> {
+export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<{ game: Game; roll: AttackRoll }> {
   const g0 = beginActivation(g00, attacker)
   const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-  let mods: AttackMods = aim !== undefined ? { aim } : {}
+  let mods: AttackMods = { ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}) }
   let tgt = target
   for (const o of r.used) {
     mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
     if (o.effect.redirect) tgt = o.effect.redirect
   }
   // 대상이 바뀌면 고른 목표점은 다른 유닛의 모형이라 버린다
-  if (tgt !== target && mods.aim !== undefined) {
+  if (tgt !== target && (mods.aim !== undefined || mods.only)) {
     mods = { ...mods }
     delete mods.aim
+    delete mods.only
   }
   h.onGame?.(r.game)
   return { game: r.game, roll: rollAttack(r.game, attacker, tgt, weapon, kind, engineRng, mods) }
@@ -380,7 +404,7 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   const tgt = getUnit(g, roll.target)
   const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
   const supplyBefore = currentSupply(tgt)
-  let next = applyAttack(g, roll)
+  let next = applyAttack(g, roll, await askCasualties(h, g, roll))
   if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
   // 갑충탄: 공격 뒤 사라진다
   next = removeExploded(next, roll.attacker)
@@ -433,7 +457,7 @@ async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: stri
   const s = await runSteps(h, g, rollSpillAttack(g, parent, uid, n))
   const roll = s.roll
   const supplyBefore = currentSupply(getUnit(s.game, uid))
-  let next = applyAttack(s.game, roll)
+  let next = applyAttack(s.game, roll, await askCasualties(h, s.game, roll))
   const l = spillLine(s.game, roll)
   next = addLog(next, getUnit(next, roll.attacker).side, l.ko, l.en, 'spill')
   h.onAttack?.(
@@ -460,8 +484,8 @@ async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: stri
 }
 
 /** 공격 하나: 선언 → 굴림 → 적용 */
-export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number): Promise<Game> {
-  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim)
+export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<Game> {
+  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim, only)
   const s = await runSteps(h, d.game, d.roll)
   return resolveAttack(h, s.game, s.roll)
 }
@@ -692,6 +716,7 @@ const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
  * 지금 점령할 마커 하나 2, 승점 1점 3.
  */
 export function boardEval(g: Game, side: Side): number {
+  if (aiParam(side, 'leval') >= 1) return learnedEval(g, side, EVAL_WEIGHTS)
   let s = 0
   for (const u of g.units) {
     if (!alive(u)) continue
@@ -768,7 +793,7 @@ async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first:
     const plan = aiFollowUpAttack(g, uid, used, decisionRng)
     if (!plan || (plan.kind !== 'shoot' && plan.kind !== 'melee')) break
     used.push(plan.weapon.id)
-    g = await applyCommand(h, g, { t: 'attack', side, unit: uid, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee' })
+    g = await applyCommand(h, g, { t: 'attack', side, unit: uid, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee', ...(plan.kind === 'melee' && plan.models ? { models: plan.models } : {}) })
   }
   return g
 }
@@ -819,7 +844,7 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?:
         return done(await exec(g, { t: 'hold', side, unit: plan.unit }), plan.unit)
       case 'shoot':
       case 'melee': {
-        g = await exec(g, { t: 'attack', side, unit: plan.unit, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee' })
+        g = await exec(g, { t: 'attack', side, unit: plan.unit, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee', ...(plan.kind === 'melee' && plan.models ? { models: plan.models } : {}) })
         g = await followUps(h, g, side, plan.unit, plan.weapon)
         return done(g, plan.unit)
       }

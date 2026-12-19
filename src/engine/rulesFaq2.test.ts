@@ -32,13 +32,15 @@ import { cardSpeedBonus } from './cards'
 import { rollAttack } from './attack'
 import { acceleratingCreep } from '../data/zerg/tactical/acceleratingCreep'
 import { speedOf } from './geometry'
-import { modelSees } from './terrain'
+import { modelSees, overlapsTerrain } from './terrain'
 import { sizeOf } from './abilities'
 import { guardianShield } from './protoss'
 import { sentry } from '../data/protoss/units/sentry'
 import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
 import { advance, checkDeploy, pass, startFirstRound } from './game'
-import { aiOptions } from './ai'
+import { aiOptions, meleeAssign, remainingWeapons } from './ai'
+import { applyAttack, meleeTargets } from './attack'
+import { finishActivation } from './game'
 import { checkPlacement as checkPlace } from './geometry'
 import { addMod } from './abilities'
 import { reactionOptions, reactionOrder } from './reactions'
@@ -157,6 +159,22 @@ describe('FAQ 2: 유닛·이동', () => {
     }
     expect(straight('B-Marine')).toBeCloseTo(16, 1)
     expect(straight('A-Goliath')).toBeGreaterThan(16.5)
+  })
+
+  it('movement-8: 지붕이 베이스보다 좁으면 중심을 지붕 위 가장 깊은 곳에 두고 가장자리 밖으로 조금 나와도 된다 (불안정한 배치)', () => {
+    // 2″ 폭 지붕: 골리앗(반지름 약 1.6″)은 다 들어가지 않는다
+    const narrow = { id: 'narrow', kind: 'building', size: 3, top: true, poly: [{ x: 5, y: 10 }, { x: 15, y: 10 }, { x: 15, y: 12 }, { x: 5, y: 12 }], access: [{ x: 10, y: 10 }] } as Terrain
+    const g = setup([{ side: 'A', card: goliath, models: 1 }, { side: 'B', card: marine, models: 1 }], [narrow])
+    const ok = (uid: string, x: number, y: number) => {
+      const u = getUnit(g, uid)
+      return !overlapsTerrain(g, u, { ...u.models[0], x, y })
+    }
+    expect(ok('A-Goliath', 10, 11)).toBe(true) // 가운데 줄: 가장 깊은 곳
+    expect(ok('A-Goliath', 10, 10.4)).toBe(false) // 가장자리 쪽으로 치우치면 안 된다
+    expect(ok('A-Goliath', 10, 9.5)).toBe(false) // 중심이 지붕 밖이면 지붕과 겹친다
+    // 다 들어가는 모형은 여전히 지붕 안에 다 들어와야 한다
+    expect(ok('B-Marine', 10, 11)).toBe(true)
+    expect(ok('B-Marine', 10, 10.3)).toBe(false)
   })
 
   it('movement-10: 이어지지 않은 고지대 사이는 곧장 건너지 못한다 (사다리로 내려갔다 올라간다)', () => {
@@ -440,6 +458,49 @@ describe('규칙서 절차 2 (3·5·7·8장)', () => {
       order.push(g.phase)
     }
     expect(order).toEqual(['movement', 'assault', 'combat', 'control'])
+  })
+
+  it('8.8.1 4단계·keywords-9: 여러 적과 교전하면 남은 모형이 다른 적을 친다 (상성 주사위·정밀은 첫 묶음에)', () => {
+    let g = setup([{ side: 'A', card: zealot, models: 2 }, { side: 'B', card: marine, models: 1 }, { side: 'B', card: marine, models: 1 }])
+    // 광전사 두 모형이 떨어져서 각각 다른 해병 유닛과 교전
+    g = { ...at(at(at(g, 'A-Zealot', [[10, 15], [13, 15]]), 'B-Marine', [[10, 16.4]]), 'B-Marine-2', [[13, 16.4]]), phase: 'combat', turn: 'A' }
+    const blades = zealot.abilities.find((a) => a.kind === 'weapon' && a.id === 'Psi Blades') as WeaponProfile
+    const z = () => getUnit(g, 'A-Zealot')
+    expect(meleeTargets(g, z(), blades).map((u) => u.uid).sort()).toEqual(['B-Marine', 'B-Marine-2'])
+    const first = rollAttack(g, 'A-Zealot', 'B-Marine', blades, 'melee', () => 0.99)
+    expect(first.models).toBe(1)
+    expect(first.surge).not.toBeNull()
+    g = applyAttack(g, first)
+    // 먼저 친 모형은 빠지고, 남은 모형이 다른 해병을 친다
+    expect(meleeTargets(g, z(), blades).map((u) => u.uid)).toEqual(['B-Marine-2'])
+    expect(remainingWeapons(g, z(), ['Psi Blades']).map((w) => w.id)).toEqual(['Psi Blades'])
+    const second = rollAttack(g, 'A-Zealot', 'B-Marine-2', blades, 'melee', () => 0.99)
+    expect(second.models).toBe(1)
+    expect(second.splitBatch).toBe(true)
+    expect(second.surge).toBeNull()
+    g = applyAttack(g, second)
+    expect(meleeTargets(g, z(), blades)).toEqual([])
+    expect(remainingWeapons(g, z(), ['Psi Blades'])).toEqual([])
+    // 활성화가 끝나면 지운다
+    expect(getUnit(finishActivation(g, 'A-Zealot'), 'A-Zealot').meleeDone).toBeUndefined()
+  })
+
+  it('8.8.1 AI 나눠 치기: 둘 다 칠 수 있는 저글링은 중장갑 불곰보다 해병에게 몬다 (사용자 2026-12-19)', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 4 }, { side: 'B', card: marauder, models: 1 }])
+    // 저글링 넷이 한 줄, 위에 해병 넷, 아래 가운데 불곰 하나: 가운데 두 저글링은 둘 다 칠 수 있다
+    g = at(g, 'A-Zergling', [[12, 15], [13.2, 15], [14.4, 15], [15.6, 15]])
+    g = at(g, 'B-Marine', [[12, 16.3], [13.2, 16.3], [14.4, 16.3], [15.6, 16.3]])
+    g = { ...at(g, 'B-Marauder', [[13.8, 13.4]]), phase: 'combat', turn: 'A' }
+    const claws = zergling.abilities.find((a) => a.kind === 'weapon' && a.id === 'Claws') as WeaponProfile
+    const zl = getUnit(g, 'A-Zergling')
+    expect(meleeTargets(g, zl, claws).map((u) => u.uid).sort()).toEqual(['B-Marauder', 'B-Marine'])
+    const plan = meleeAssign(g, zl, claws)
+    expect(plan.get('B-Marine')!.length).toBe(4)
+    expect(plan.get('B-Marauder')!.length).toBe(0)
+    // AI 선택지도 모형을 나눠 적는다
+    const opts = aiOptions(g, 'A', 'A-Zergling').filter((o) => o.plan.kind === 'melee')
+    const toMarine = opts.find((o) => o.plan.kind === 'melee' && o.plan.target === 'B-Marine')
+    expect(toMarine && toMarine.plan.kind === 'melee' && toMarine.plan.models?.length).toBe(4)
   })
 
   it('8.5·8.7: 이동 단계 행동은 이동·버티기·전개, 공세 단계는 사격·돌격·달리기, 근접 공격은 전투 단계에서만', () => {

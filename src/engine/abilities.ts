@@ -383,6 +383,14 @@ export function unitSees(g: Game, a: Unit, b: Unit): boolean {
   return a.models.some((am) => b.models.some((bm) => modelSees(g, a, am, b, bm, sizeOf)))
 }
 
+/** 이만큼 가까우면 '베이스 접촉' (소환: 대표 모형이 부모 유닛과 닿게) */
+export const CONTACT_WITHIN = 0.05
+/** 자리 범위 이름: '2″ 안', 아주 가까우면 '베이스 접촉' */
+export function nearLabel(near: NonNullable<SummonPick['near']>): Rule {
+  if (near.within <= CONTACT_WITHIN) return { ko: '베이스 접촉', en: 'base contact' }
+  return near.wholly ? { ko: `${near.within}″ 안에 통째로`, en: `wholly within ${near.within}″` } : { ko: `${near.within}″ 안`, en: `within ${near.within}″` }
+}
+
 /** 고른 자리가 조건에 맞지 않는 이유 (맞으면 null) */
 export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): Rule | null {
   const card = pk.cardId ? cardById(pk.cardId) : undefined
@@ -394,7 +402,10 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
       const u = g.units.find((x) => x.uid === uid)
       return u?.onField && u.models.some((n) => (!pk.near!.models || pk.near!.models.includes(n.id)) && baseDist(n, u.base, m, b) + (pk.near!.wholly ? 2 * Math.max(b.a, b.b) : 0) <= pk.near!.within + 1e-6)
     })
-    if (!ok) return pk.near.wholly ? { ko: `${pk.near.within}″ 안에 통째로 놓아야 해요.`, en: `Must be set wholly within ${pk.near.within}″.` } : { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
+    if (!ok) {
+      if (pk.near.within <= CONTACT_WITHIN) return { ko: '베이스가 닿게 놓아야 해요.', en: 'Must be set in base contact.' }
+      return pk.near.wholly ? { ko: `${pk.near.within}″ 안에 통째로 놓아야 해요.`, en: `Must be set wholly within ${pk.near.within}″.` } : { ko: `${pk.near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${pk.near.within}″.` }
+    }
   }
   const { w, h } = g.config.board
   if (p.x - b.a < 0 || p.y - b.a < 0 || p.x + b.a > w || p.y + b.a > h) return { ko: '판 안에 놓아야 해요.', en: 'Must be on the table.' }
@@ -412,6 +423,8 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
   const away = pk.awayFrom ?? 1
   if (away >= 0 && g.units.some((e) => e.side !== side && e.onField && alive(e) && e.models.some((n) => baseDist(n, e.base, m, b) <= away + 1e-6)))
     return { ko: `적 모형에서 ${away}″보다 멀리 놓아야 해요.`, en: `Must be more than ${away}″ from enemy models.` }
+  // 소환(베이스 접촉): 상대 영향권 안에는 놓지 못한다 (SUMMON)
+  if (card && pk.near && pk.near.within <= CONTACT_WITHIN && inZone(g, other(side), m, b)) return { ko: '상대 영향권 안에는 소환할 수 없어요.', en: "Can't be summoned within the opponent's Zone of Influence." }
   if (pk.groundOnly && standOn(g, p)) return { ko: '지면에만 놓을 수 있어요.', en: 'Ground level only.' }
   return pk.check?.(g, p) ?? null
 }
@@ -487,6 +500,8 @@ export interface ActiveOption {
   pick?: SummonPick
   /** 행동 수에 안 세는 N″ 이동 (자, 빨리빨리!): 사람은 이동처럼 자리를 고른다 (AI는 apply가 옮긴다) */
   freeMove?: number
+  /** freeMove를 이 유닛(이 유닛이 만든 갑충탄 등)이 한다. 없으면 능력을 쓴 유닛. AI는 apply가 옮긴다 */
+  moveUnit?: string
   /** 재생성(X): 사람은 되돌릴 모형 자리를 판에서 고른다 (AI는 apply가 자동으로 놓는다) */
   respawn?: { unit: string; x: number }
   /** 카드에 적힌 능력이면 그 카드 (쓰면 소모) */
@@ -795,7 +810,7 @@ const RAIDERS = { label: { ko: '레이너 특공대 출격', en: 'Raiders Roll!'
 
 /** 이 유닛이 지금 쓸 수 있는 활성 능력 (활성화 중, 행동하기 전) */
 /** 지금 쓸 수 없는 특수 능력과 그 까닭 (화면에 흐리게 보여 주기용) */
-export type BlockedActive = { ability: RuleAbility; why: 'phase' | 'used' | 'cost' | 'noCharge' | 'other'; cost: number }
+export type BlockedActive = { ability: RuleAbility; why: 'phase' | 'used' | 'usedGame' | 'cost' | 'noCharge' | 'other'; cost: number }
 
 export function blockedActives(game: Game, uid: string): BlockedActive[] {
   const u = getUnit(game, uid)
@@ -810,7 +825,9 @@ export function blockedActives(game: Game, uid: string): BlockedActive[] {
     const cost = typeof a.cost === 'number' ? a.cost : 0
     const why: BlockedActive['why'] = !(a.phase === 'Any' || a.phase === phase)
       ? 'phase'
-      : !repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))
+      : u.gameUsed?.includes(a.id)
+        ? 'usedGame'
+        : !repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))
         ? 'used'
         : cost > ready
           ? 'cost'
