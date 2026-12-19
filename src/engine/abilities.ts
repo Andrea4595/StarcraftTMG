@@ -365,6 +365,8 @@ export interface SummonPick {
   check?: (g: Game, p: { x: number; y: number }) => Rule | null
   /** 안내문에 덧붙일 조건 설명 */
   hint?: Rule
+  /** 사람이 고르는 선택지에 보일 능력 효과 한 줄 (자리를 고르므로 대상별 요약 대신) */
+  does?: Rule
   /**
    * 긴 토큰 (40×100mm 화염 벽·역장 방벽): 사람이 방향도 고른다 (고른 점의 rot, 긴 변 방향).
    * 자리 조건은 그 직사각형으로 잰다 (near, 판, 겹침, 막는 지형)
@@ -761,6 +763,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
           return g2 === g1 ? g1 : addLog(g2, u.side, `홀로그램 분신: 곧바로 이동 (${foe.card.name.ko} 쪽으로)`, `Holo Decoy moves toward ${foe.card.name.en}`)
         },
         pick: {
+          does: { ko: '홀로그램 분신 소환 후 바로 이동 (4″ 안 적을 노리는 아군 무기 정밀(1))', en: 'SUMMON (Holo Decoy), then it may Move' },
           cardId: 'Holo Decoy',
           // 소환: 노바와 베이스가 닿게 (SUMMON). 떨어진 곳을 눌러도 닿는 자리로 당긴다
           near: { units: [u.uid], within: CONTACT_WITHIN },
@@ -786,7 +789,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
           const g1 = at ? summonUnit(g0, 'Auto-Turret', u.side, at, 0, u.uid) : g0
           return g1 !== g0 ? g1 : summonUnit(g0, 'Auto-Turret', u.side, u.models[0], 6, u.uid)
         },
-        pick: { cardId: 'Auto-Turret', near: { units: [u.uid], within: 6 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Auto-Turret', u.side, p, 0, u.uid) },
+        pick: { does: { ko: '6″ 안에 자동 포탑 설치 (적을 쏘는 구조물)', en: 'Set an Auto-Turret within 6″' }, cardId: 'Auto-Turret', near: { units: [u.uid], within: 6 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Auto-Turret', u.side, p, 0, u.uid) },
       },
     ]
   },
@@ -803,6 +806,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
         },
         // 사람은 자리와 방향을 직접 고른다 (타원형 베이스처럼 누른 채 끌어 돌리기)
         pick: {
+          does: { ko: '4″ 안에 화염 벽: 지나가거나 1″ 안에서 멈춘 유닛은 명중 5(1)', en: 'Fire Wall within 4″: a Unit passing it or ending within 1″ suffers HITS 5 (1)' },
           token: { r: LONG_TOKEN.w / 2, name: { ko: '화염 벽', en: 'Fire Wall' } },
           long: { kind: 'fireWall', owner: u.uid },
           near: { units: [u.uid], within: 4 },
@@ -903,7 +907,11 @@ export const RANGED_ONLY = new Set(['Vehicle Weapons', 'Infantry Weapons', "Let'
 export const ATTACK_ONLY = new Set(['Stimpack', 'Commando Stimpack', 'Super Stimpack', 'Ancient Pride', 'Feral Rage', 'Quick Strikes', 'Predation', 'Scourge Queen'])
 
 /** 이 능력이 지금 쓸모없는 '함정 버튼'인지 */
-function pointless(game: Game, u: Unit, id: string, after: boolean): boolean {
+/** '행동 대신' 쓰는 능력 (탑승 준비 됐나요?, 안전띠 매! 등): 이번 활성화의 행동을 이미 마쳤으면 못 쓴다 */
+const INSTEAD_OF_ACTION = /instead of (performing )?an? (standard |normal )?action|instead of performing an action/i
+
+function pointless(game: Game, u: Unit, id: string, after: boolean, rule?: string): boolean {
+  if (after && rule && INSTEAD_OF_ACTION.test(rule)) return true
   if (CHARGE_ONLY.has(id) && chargeUseless(u, after)) return true
   if (RANGED_ONLY.has(id)) return game.phase === 'combat' || (after && game.phase === 'assault')
   // 공세 단계에 행동을 마친 뒤: 교전 중이 아니면 전투 단계에 근접 공격할 일도 없다
@@ -944,7 +952,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
     if (fetid && /PLACE|\bset\b/i.test(a.rule.en)) continue
     // 이번 라운드에 놓인 구조물은 특수 능력을 못 쓴다
     if (hasFlag(u, 'justSet')) continue
-    if (pointless(game, u, a.id, after)) continue
+    if (pointless(game, u, a.id, after, a.rule.en)) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     const seen = new Map<string, number>()
     for (const o of h(game, u, a)) {
@@ -1017,7 +1025,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       for (const a of c.card.cardAbilities) {
         const h = a.type === 'Active' ? CARD_ACTIVES[a.id] : undefined
         if (!h || !(a.phase === 'Any' || a.phase === phase)) continue
-        if (pointless(game, u, a.id, after)) continue
+        if (pointless(game, u, a.id, after, a.rule.en)) continue
         if (/Once per Game/i.test(a.rule.en) && (game.onceUsed ?? []).includes(`${u.side}:${a.id}`)) continue
         const cost = typeof a.cost === 'number' ? a.cost : 0
         if (cost > resourcesReady(game, u.side, c.key)) continue

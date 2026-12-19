@@ -19,6 +19,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-20',
+    items: [
+      { ko: '시뮬레이터 판의 모형 베이스에 유닛 사진이 보임 (한 모형만 둥글게 잘라서)', en: 'Simulator board: model bases now show the unit photo, cropped to one figure' },
+      { ko: "시뮬레이터: '탑승 준비 됐나요?'를 교전 중인 유닛에도 쓸 수 있고, AI가 묶인 유닛 빼내기·마지막 라운드 마커 잡기 같은 결정적인 순간에 씀", en: "Simulator: 'Ready for Pickup?' now works on Engaged units, and the AI saves it for key moments (pulling a pinned unit out, grabbing a marker in the last round)" },
+    ],
+  },
+  {
     date: '2026-12-18',
     items: [
       { ko: '보유 모형 창에서 \'텍스트로 내려받기\': 모든 종족의 보유 모형 목록을 텍스트 파일로 받음', en: "Owned models window: 'Download as text' saves your owned model list for every race as a text file" },

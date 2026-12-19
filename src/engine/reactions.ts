@@ -829,12 +829,27 @@ export const SUPPORTED_REACTIONS = Object.keys(HANDLERS)
 /** 이 플레이어가 이번 활성화에 이미 반응형 능력을 썼는지 (10.4 반응 제한: 활성화당 플레이어별 1회) */
 export const reactionSpent = (game: Game, side: Side) => (game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)
 
-export function reactionOptions(game: Game, side: Side, trig: Trigger): ReactionOption[] {
-  const spent = (game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)
-  // 반응 불가: 공격받는 쪽은 반응할 수 없다
+/** 반응 불가(INSTANT) 무기에 막혀 이 공격에 쓰지 못한 반응 (막히지 않았으면 빈 목록). 능력·쓰는 유닛(카드)마다 하나 */
+export function instantBlocked(game: Game, side: Side, trig: Trigger): ReactionOption[] {
+  if (!instantAgainst(game, side, trig)) return []
+  const seen = new Set<string>()
+  return reactionOptions(game, side, trig, true).filter((o) => {
+    const k = `${o.unit ?? o.card}:${o.ability.id}`
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+/** 반응 불가: 공격받는 쪽은 반응할 수 없다 */
+function instantAgainst(game: Game, side: Side, trig: Trigger): boolean {
   const atk = attackerSide(game, trig)
   const weapon = weaponOf(trig)
-  if (atk && atk !== side && weapon && hasKeyword(weapon, 'INSTANT')) return []
+  return !!atk && atk !== side && !!weapon && hasKeyword(weapon, 'INSTANT')
+}
+
+export function reactionOptions(game: Game, side: Side, trig: Trigger, ignoreInstant = false): ReactionOption[] {
+  const spent = (game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)
+  if (!ignoreInstant && instantAgainst(game, side, trig)) return []
   const phase = PHASE_OF[game.phase]
   const phaseOk = (a: RuleAbility) => a.phase === 'Any' || a.phase === phase
   const out: ReactionOption[] = []

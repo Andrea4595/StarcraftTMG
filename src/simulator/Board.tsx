@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { accessOutline, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
+import { accessOutline, crackLines, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
+import { useBaseArt } from './baseArt'
 import { moveRoute } from './knownRoutes'
 import type { RecentAction } from './recent'
 
@@ -219,6 +220,7 @@ export function BaseShape({ m, base, pad = 0, ...rest }: { m: Model; base: Base;
 
 function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
   // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b, 십자는 막대 너비)
+  const art = useBaseArt(unit)
   const r = isCross(unit.base) ? 0.7 : unit.base.b
   const color = `var(--sim-${unit.side})`
   const f = m.rot ?? facingOf(unit.side)
@@ -281,7 +283,15 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
     <g opacity={dim ? 0.35 : 1} pointerEvents={ghost ? 'none' : undefined}>
       {ghost && <BaseShape m={m} base={unit.base} pad={0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
       <BaseShape m={m} base={unit.base} fill="var(--sim-base)" stroke={spec.length ? 'var(--sim-specialist)' : color} strokeWidth={spec.length ? 0.16 : 0.09} />
-      {body}
+      {art ? (
+        <>
+          {art(m)}
+          {/* 사진 위에 진영 색 테두리를 다시 그어 누구 모형인지 보이게 */}
+          <BaseShape m={m} base={unit.base} fill="none" stroke={spec.length ? 'var(--sim-specialist)' : color} strokeWidth={spec.length ? 0.16 : 0.12} pointerEvents="none" />
+        </>
+      ) : (
+        body
+      )}
       {spec.length > 0 && (
         <g className="sim-specialist-mark">
           <title>{spec.join(', ')}</title>
@@ -992,6 +1002,9 @@ export function Board({
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.look ?? tr.kind}`}>
             <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+            {crackLines(tr).map((ln, i) => (
+              <polyline key={`c${i}`} className="sim-crack" points={ln.map((p) => `${p.x},${p.y}`).join(' ')} />
+            ))}
             {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
             {(tr.access ?? []).map((ap, i) => (
               <path key={i} className="sim-access" d={`M${accessOutline(tr, ap).map((p) => `${p.x},${p.y}`).join('L')}Z`} />
@@ -1000,6 +1013,10 @@ export function Board({
             <text x={cx} y={cy + 0.3} textAnchor="middle">
               {tr.look === 'rubble'
                 ? t('잔해 · 부쉬처럼 시야만 가림', 'Rubble · blocks sight like a bush')
+                : tr.look === 'debris'
+                ? t('잔해 더미 · 크기 1', 'Debris · Size 1')
+                : tr.look === 'cracked'
+                ? t('금 간 벽 · 부쉬처럼 시야만 가림, 지나가면 부서짐', 'Cracked wall · blocks sight like a bush, breaks when crossed')
                 : tr.kind === 'grass'
                 ? t('부쉬 · 시야만 가림', 'Bush · blocks sight')
                   : tr.top

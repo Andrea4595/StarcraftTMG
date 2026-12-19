@@ -4,7 +4,7 @@
  */
 import type { RaceData, Roster, RosterUnitEntry } from '../types'
 import { rosterViolations } from '../roster/rosterValidation'
-import { cardGroupOptions, rosterGasCap, rosterGasTotal, rosterMineralTotal, syncSummonedUnits, isAutoSummonedUnitId } from '../roster/rosterCalc'
+import { catalogSquadTierIndexes, cardGroupOptions, rosterGasCap, rosterGasTotal, rosterMineralTotal, syncSummonedUnits, isAutoSummonedUnitId } from '../roster/rosterCalc'
 import { supported } from '../simulator/races'
 import { pick, shuffle } from './rng'
 
@@ -15,6 +15,8 @@ let seq = 0
 
 export interface RosterGenOptions {
   mineralCap?: number
+  /** 이 진영 카드로 (없으면 무작위) */
+  factionCardId?: string
   /** 이 유닛들은 꼭 넣는다 (유닛 id) */
   include?: string[]
   /** 이 유닛들은 넣지 않는다 */
@@ -29,7 +31,7 @@ export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenO
     id: `auto-${race.id}-${++seq}`,
     name: `auto ${race.id}`,
     raceId: race.id,
-    factionCardId: pick(rng, race.factionCards).id,
+    factionCardId: opts.factionCardId ?? pick(rng, race.factionCards).id,
     mineralCap,
     tacticalCardIds: [],
     units: [],
@@ -55,7 +57,8 @@ export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenO
   const tryAdd = (unitId: string): boolean => {
     const card = race.units.find((u) => u.id === unitId)
     if (!card) return false
-    for (const tier of shuffle(rng, card.squad.map((_, i) => i))) {
+    // 편성에서 고를 수 있는 등급만 (같은 값에 더 많은 모형이 되는 등급이 있으면 그 칸은 손실 표시일 뿐, 9.1.6)
+    for (const tier of shuffle(rng, catalogSquadTierIndexes(card))) {
       const entry: RosterUnitEntry = { id: `e${++seq}`, unitId, squadTierIndex: tier, upgradeIndexes: [] }
       // 업그레이드는 반쯤 확률로 하나
       if (card.upgrades.length && rng() < 0.5) entry.upgradeIndexes = [Math.floor(rng() * card.upgrades.length)]

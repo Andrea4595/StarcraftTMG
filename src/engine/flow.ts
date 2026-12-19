@@ -4,7 +4,7 @@
  * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
  */
 import type { WeaponProfile } from '../types'
-import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
+import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
@@ -27,7 +27,7 @@ import { EVAL_DIFF_WEIGHTS } from './evalDiffWeights'
 import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
-import { aiReaction, cardPressure, applyReaction, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
+import { aiReaction, cardPressure, applyReaction, instantBlocked, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
@@ -184,12 +184,22 @@ const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLo
 /* ───────── 반응 (10.4) ───────── */
 
 /** 트리거마다 활성 플레이어부터 반응을 묻는다. 약화를 받은 유닛 쪽은 이어서 반응할 수 있다 */
-export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ game: Game; used: ReactionOption[] }> {
+export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ game: Game; used: ReactionOption[]; blocked: ReactionOption[] }> {
   let g = g0
   const used: ReactionOption[] = []
+  const blocked: ReactionOption[] = []
   for (const side of reactionOrder(g)) {
     const options = reactionOptions(g, side, trig)
-    if (!options.length) continue
+    if (!options.length) {
+      // 반응 불가(INSTANT) 무기: 쓸 수 있었을 반응을 알려 준다 (묻지 않아 빠뜨린 줄 알지 않게)
+      const no = instantBlocked(g, side, trig)
+      if (no.length) {
+        blocked.push(...no)
+        const names = (l: 'ko' | 'en') => no.map((o) => `${o.sourceName[l]} ${o.ability.name[l]}`).join(', ')
+        g = addLog(g, side, `반응 불가 무기라 ${names('ko')} 못 씀`, `INSTANT weapon: cannot use ${names('en')}`)
+      }
+      continue
+    }
     h.busy?.(true)
     const pick0 = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, decisionRng, cardPressure(g, side))
     const pick = pick0 && pinReactionPay(g, pick0)
@@ -221,8 +231,12 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
       used.push(...r.used)
     }
   }
-  return { game: g, used }
+  return { game: g, used, blocked }
 }
+
+export const blockedNotes = (bs: ReactionOption[], step: NonNullable<AttackMods['blocked']>[number]['step']): NonNullable<AttackMods['blocked']> =>
+  bs.map((o) => ({ step, name: o.ability.name, source: o.sourceName }))
+const withBlocked = (mods: AttackMods, notes: NonNullable<AttackMods['blocked']>): AttackMods => (notes.length ? { ...mods, blocked: [...(mods.blocked ?? []), ...notes] } : mods)
 
 /* ───────── 명중 X(Y)·공격 아닌 피해 (11장 HITS X (Y): 8.7.4 3~4단계) ───────── */
 
@@ -449,9 +463,10 @@ export function makeStepGate(h: FlowHooks, state: { game: Game }): StepGate {
   return async (step, roll) => {
     const trig: Trigger = step === 'defense' ? { kind: 'beforeArmour', roll } : step === 'evade' ? { kind: 'beforeEvade', roll } : { kind: 'damage', roll }
     const r = await gate(h, state.game, trig)
-    if (!r.used.length) return null
+    const notes = blockedNotes(r.blocked, step)
     state.game = r.game
-    let mods = roll.mods ?? {}
+    if (!r.used.length) return notes.length ? { ...roll, mods: withBlocked(roll.mods ?? {}, notes) } : null
+    let mods = withBlocked(roll.mods ?? {}, notes)
     for (const o of r.used) mods = mergeMods(mods, o.effect.mods, usedNote(o, step))
     return rerollWith(r.game, roll, mods)
   }
@@ -469,7 +484,7 @@ async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ g
 export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[], flames?: FlamePick[]): Promise<{ game: Game; roll: AttackRoll }> {
   const g0 = beginActivation(g00, attacker)
   const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-  let mods: AttackMods = { ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}), ...(flames ? { flames } : {}) }
+  let mods: AttackMods = withBlocked({ ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}), ...(flames ? { flames } : {}) }, blockedNotes(r.blocked, 'target'))
   let tgt = target
   for (const o of r.used) {
     mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
@@ -819,6 +834,10 @@ export function boardEval(g: Game, side: Side): number {
     s += u.side === side ? v : -v
   }
   for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2
+  // 위협: 이 자리에서 앞으로 받을 기대 손실 (exposure, 유닛 가치와 같은 단위). 이동 단계에는 피해가 없어 한 수 앞으로는 안 보이는 몫
+  const k = aiParam(side, 'lookThreat')
+  if (k > 0 && g.phase !== 'combat')
+    for (const u of g.units) if (u.onField && alive(u)) s -= (u.side === side ? 1 : -1) * k * Math.min(6, exposure(g, u, u.models))
   const other: Side = side === 'A' ? 'B' : 'A'
   return s + 3 * (g.vp[side] - g.vp[other])
 }
@@ -854,11 +873,22 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   const prevD = setDecisionRng(Math.random)
   const prevL = setDamageListener(null)
   /** 후보 하나를 표본 i(같은 시드)로 돌려 본 판세 */
+  const depth = Math.round(aiParam(side, 'lookDepth'))
   const sample = async (o: AiOption, i: number): Promise<number> => {
     setEngineRng(seeded(base + i))
     setDecisionRng(seeded(base + 1000 + i))
     let x = await aiActivation({}, g, side, o.plan)
-    if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+    if (depth <= 1) {
+      if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+    } else
+      // 더 멀리 보기: 이번 단계 안에서 양쪽 활성화를 depth번까지 이어 돌린다 (패스한 쪽은 차례만 넘긴다)
+      for (let k = 0; k < depth && x.phase === g.phase; ) {
+        if (x.passed.includes(x.turn)) x = await applyCommand({}, x, { t: 'pass', side: x.turn })
+        else {
+          x = await aiActivation({}, x, x.turn)
+          k++
+        }
+      }
     return boardEval(x, side)
   }
   try {

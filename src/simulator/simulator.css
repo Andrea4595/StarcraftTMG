@@ -1813,6 +1813,10 @@
   border-radius: 6px;
   font-size: 13px;
 }
+.sim-react-blocked {
+  border-left-color: #94a3b8;
+  background: #94a3b814;
+}
 .sim-cardbar {
   display: flex;
   flex-wrap: wrap;
@@ -2587,13 +2591,16 @@ button.sim-status.is-link:hover {
 /* 선택 버튼의 비용 칸 */
 .sim-choice-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 6px;
+  gap: 2px 6px;
   width: 100%;
 }
+/* 이름이 길고 카드 배지도 길면 (적대적 배양 + 스투코프의 부대 소모) 이름을 한 글자씩 꺾지 말고 배지를 아래 줄로 */
 .sim-choice-head b {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  word-break: keep-all;
 }
 .sim-choice-cost {
   flex: none;
@@ -2736,6 +2743,42 @@ button.sim-status.is-link:hover {
   border: 1px dashed var(--border);
   border-radius: 8px;
 }
+.sim-random-roster-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.sim-random-roster-box small {
+  font-size: 12px;
+  color: var(--text);
+}
+.sim-random-roster-races {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+.sim-random-roster-races .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  font-size: 13px;
+  color: var(--roster-tab-color, var(--text-h));
+}
+.sim-random-roster-races .btn.is-on {
+  border-color: var(--roster-tab-color, var(--accent, #5b9dff));
+  background: color-mix(in srgb, var(--roster-tab-color, var(--accent, #5b9dff)) 16%, transparent);
+}
+.sim-random-roster-count {
+  font-size: 11px;
+  color: var(--text);
+}
 .sim-setup-sheet .roster-export-sheet.roster-export-sheet-narrow {
   width: 100%;
   padding: 12px;
@@ -2852,6 +2895,15 @@ button.sim-status.is-link:hover {
 .sim-random-reveal dt {
   color: var(--text);
 }
+.sim-random-theme {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f59e0b;
+  border: 1px solid currentColor;
+}
 .sim-random-reveal dd {
   margin: 0;
   color: var(--text-h);
@@ -2949,6 +3001,10 @@ button.sim-status.is-link:hover {
   --sim-field: #e9ebee;
   --sim-grid: #d6dae0;
 }
+.sim-theme-lab {
+  --sim-field: #e5eef0;
+  --sim-grid: #d0dee1;
+}
 @media (prefers-color-scheme: dark) {
   .sim-theme-koprulu {
     --sim-field: #1d1814;
@@ -2963,6 +3019,10 @@ button.sim-status.is-link:hover {
     --sim-field: #15171b;
     --sim-grid: #22262d;
   }
+  .sim-theme-lab {
+    --sim-field: #111a1c;
+    --sim-grid: #1b282b;
+  }
 }
 .sim-road {
   fill: var(--sim-road, #e4e6ea);
@@ -2971,6 +3031,24 @@ button.sim-status.is-link:hover {
 .sim-terrain-ruin polygon {
   fill: #6e5a48;
   stroke: #a08672;
+}
+.sim-terrain-cracked polygon {
+  fill: #7d8590;
+  stroke: #b4bcc8;
+}
+.sim-crack {
+  fill: none;
+  stroke: #2b2f36;
+  stroke-width: 0.07;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* 연구 시설 잔해 더미: 크기 1이라 점선 (앱 관례) */
+.sim-terrain-debris polygon {
+  fill: rgba(125, 133, 144, 0.6);
+  stroke: #a3abb7;
+  stroke-dasharray: 0.3 0.2;
+  stroke-linejoin: round;
 }
 .sim-terrain-rubble polygon {
   fill: #8a6f5a;
