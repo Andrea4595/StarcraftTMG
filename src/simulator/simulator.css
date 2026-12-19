@@ -3007,6 +3007,17 @@ button.sim-status.is-link:hover {
   fill: #6e5a48;
   stroke: #a08672;
 }
+.sim-terrain-cracked polygon {
+  fill: #7d8590;
+  stroke: #b4bcc8;
+}
+.sim-crack {
+  fill: none;
+  stroke: #2b2f36;
+  stroke-width: 0.07;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
 .sim-terrain-rubble polygon {
   fill: #8a6f5a;
   stroke: #c4a58c;

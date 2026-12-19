@@ -29,8 +29,8 @@ export interface Terrain {
   top?: boolean
   /** 접근 지점 (사다리·경사로): 테두리 위의 점. 높이를 바꾸려면 이곳을 지나야 한다 (8.5.3) */
   access?: Pt[]
-  /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허). 규칙은 부쉬와 같다 (사용자 2026-12-18) */
-  look?: 'rubble'
+  /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허), cracked = 금 간 벽 (연구 시설). 규칙은 부쉬와 같다 (사용자 2026-12-18, 2026-12-20) */
+  look?: 'rubble' | 'cracked'
 }
 
 const EPS = 1e-6
@@ -956,8 +956,8 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'lab',
     name: { ko: '연구 시설', en: 'Research Facility' },
     blurb: {
-      ko: '바깥은 탁 트였고, 가운데는 낮은 방벽·상자·부쉬가 얽힌 3″ 통로 미로다. 크기 1 지형 위에서는 멈출 수 없어 큰 베이스는 가운데 마커 곁에 자리 잡기 어렵다',
-      en: 'Wide open outskirts around a maze of 3" lanes between low walls, crates and bushes. Nothing can stop on Size 1 terrain, so big bases struggle to settle by the central markers',
+      ko: '바깥은 탁 트였고, 가운데는 낮은 방벽·상자(크기 1)와 금 간 벽(부쉬)이 얽힌 3″ 통로 미로다. 크기 1 지형 위에서는 멈출 수 없어 큰 베이스는 가운데 마커 곁에 자리 잡기 어렵다',
+      en: 'Wide open outskirts around a maze of 3" lanes between low walls, crates (Size 1) and cracked walls (bushes). Nothing can stop on Size 1 terrain, so big bases struggle to settle by the central markers',
     },
     templates: [],
     high: [0, 0],
@@ -1114,6 +1114,37 @@ export function symmetriesFor(board: { w: number; h: number }, zones: ZoneHint[]
 }
 
 /**
+ * 금 간 벽 (연구 시설의 부쉬, 사용자 2026-12-20): 길이 len, 두께 wid 벽에 위·아래로 V자 홈이 엇갈려 패여 금이 간 모양.
+ * 꼭짓점 2와 7이 홈 끝: crackLines가 그 사이 금과 잔금을 긋는다
+ */
+function crackedWall(len: number, wid: number): Pt[] {
+  const hx = len / 2
+  const hy = wid / 2
+  const d = wid * 0.3
+  return [
+    [-hx, -hy], [-0.18, -hy], [0.04, -hy + d], [0.2, -hy], [hx, -hy],
+    [hx, hy], [0.14, hy], [-0.06, hy - d], [-0.24, hy], [-hx, hy],
+  ].map(([x, y]) => ({ x, y }))
+}
+/** 금 간 벽에 그을 금들: 가운데 홈 끝을 잇는 큰 금 + 양쪽의 잔금. 다른 지형은 빈 배열 */
+export function crackLines(t: Terrain): Pt[][] {
+  if (t.look !== 'cracked' || t.poly.length !== 10) return []
+  const [p0, , , , p4, p5, , , , p9] = t.poly
+  const L = Math.hypot(p4.x - p0.x, p4.y - p0.y) || 1
+  const W = Math.hypot(p9.x - p0.x, p9.y - p0.y) || 1
+  const ux = { x: (p4.x - p0.x) / L, y: (p4.y - p0.y) / L }
+  const uy = { x: (p9.x - p0.x) / W, y: (p9.y - p0.y) / W }
+  const c = { x: (p0.x + p5.x) / 2, y: (p0.y + p5.y) / 2 }
+  const at = (x: number, y: number): Pt => ({ x: c.x + ux.x * x + uy.x * y, y: c.y + ux.y * x + uy.y * y })
+  const h = W / 2
+  return [
+    [t.poly[2], at(0.14, -h * 0.15), at(-0.06, h * 0.2), t.poly[7]],
+    [at(-L * 0.3, -h), at(-L * 0.27, -h * 0.4), at(-L * 0.32, h * 0.1)],
+    [at(L * 0.28, h), at(L * 0.31, h * 0.35), at(L * 0.26, -h * 0.05)],
+  ]
+}
+
+/**
  * 연구 시설 (사용자 2026-12-19): 판 바깥은 비우고, 가운데 구역만 격자 미로로 채운다.
  * 격자 칸(4″) 사이 벽 자리마다 낮은 방벽·상자(크기 1)·부쉬·빈칸 중 하나. 통로는 3″ 이상.
  * 크기 0·1 지형과는 겹쳐서 이동을 끝낼 수 없으니(8.5.3) 남는 빈자리가 좁아 작은 베이스만 가운데 마커 곁에 선다.
@@ -1192,7 +1223,7 @@ function labMaze(board: { w: number; h: number }, markers: Pt[], rnd: () => numb
     const poly = hz ? rect(Math.min(r.a.x, r.b.x) + g, r.a.y - T / 2, Math.abs(r.b.x - r.a.x) - 2 * g, T) : rect(r.a.x - T / 2, Math.min(r.a.y, r.b.y) + g, T, Math.abs(r.b.y - r.a.y) - 2 * g)
     add({ kind: 'barricade', size: 1, poly }, !self)
   }
-  // 부쉬: 벽 자리 하나에 하나 (지나가면 하나씩 없어진다)
+  // 부쉬 (금 간 벽 모양): 벽 자리 하나에 하나 (지나가면 하나씩 부서진다)
   const bushDone = new Set<string>()
   for (const s of segs) {
     const m = mid(s)
@@ -1201,9 +1232,9 @@ function labMaze(board: { w: number; h: number }, markers: Pt[], rnd: () => numb
     bushDone.add(key(m))
     bushDone.add(key(tm))
     const ang = horiz(s) ? 0 : Math.PI / 2
-    const base = bushX(0, 0, C - 1, 0.9, 0.15)
+    const base = crackedWall(C - 1, 0.7)
     const poly = base.map((p) => ({ x: m.x + p.x * Math.cos(ang) - p.y * Math.sin(ang), y: m.y + p.x * Math.sin(ang) + p.y * Math.cos(ang) }))
-    add({ kind: 'grass', size: 2, poly }, !same2(m, tm))
+    add({ kind: 'grass', size: 2, poly, look: 'cracked' }, !same2(m, tm))
   }
   // 상자: 벽 자리 가운데에 1.4″×1″ (격자선에서 0.5″ 안)
   const crateDone = new Set<string>()
