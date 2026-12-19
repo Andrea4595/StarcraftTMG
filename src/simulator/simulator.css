@@ -4111,14 +4111,57 @@ button.sim-settings-item.sim-settings-link:hover {
   gap: 6px;
 }
 
+/* 다시 보기 창은 늘 화면을 꽉 채운다. 좁으면 위에서부터 판·조작·기록,
+   넓으면 판이 왼쪽 전체 높이를 쓰고 기록·조작은 오른쪽 칸에 둔다 */
+.modal-backdrop:has(> .sim-replay-modal) {
+  padding: 0;
+}
+
 .modal-panel.sim-replay-modal {
-  max-width: 1100px;
+  max-width: none;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+}
+
+.sim-replay-modal .modal-body {
+  --modal-body-pad: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .sim-replay {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  grid-template-areas: 'share' 'head' 'board' 'controls' 'side';
+  gap: 8px;
+}
+
+.sim-replay-share {
+  grid-area: share;
+}
+
+.sim-replay-head {
+  grid-area: head;
+}
+
+.sim-replay-board {
+  grid-area: board;
+  min-height: 0;
+}
+
+.sim-replay-controls {
+  grid-area: controls;
+}
+
+.sim-replay-side {
+  grid-area: side;
 }
 
 .sim-replay-head {
@@ -4139,18 +4182,16 @@ button.sim-settings-item.sim-settings-link:hover {
   font-weight: 600;
 }
 
-.sim-replay-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .sim-replay-board .sim-board {
-  max-height: 58vh;
+  max-height: calc(100dvh - 330px);
+  min-height: 180px;
 }
 
 .sim-replay-side {
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sim-replay-step {
@@ -4208,6 +4249,7 @@ button.sim-settings-item.sim-settings-link:hover {
 
 .sim-replay-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -4261,21 +4303,24 @@ button.sim-settings-item.sim-settings-link:hover {
   font-weight: 700;
 }
 
-@media (min-width: 900px) {
-  .sim-replay-body {
-    flex-direction: row;
-    align-items: flex-start;
+/* 넓은 화면·가로로 눕힌 폰·태블릿: 판은 왼쪽 전체 높이, 나머지는 오른쪽 칸 */
+@media (min-width: 900px), (orientation: landscape) and (min-width: 560px) {
+  .sim-replay {
+    grid-template-columns: minmax(0, 1fr) clamp(240px, 28vw, 360px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'board share'
+      'board head'
+      'board side'
+      'board controls';
+    column-gap: 12px;
   }
 
-  .sim-replay-board {
-    flex: 0 1 560px;
-    min-width: 0;
-  }
-
-  .sim-replay-side {
-    flex: 1 1 320px;
-    max-height: 58vh;
-    overflow-y: auto;
+  .sim-replay-board .sim-board {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
   }
 }
 
@@ -4838,24 +4883,6 @@ button.sim-settings-item.sim-settings-link:hover {
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 6px;
-}
-
-/* 받은 링크로 연 다시 보기: 화면을 꽉 채운다 */
-.modal-backdrop:has(> .sim-replay-full) {
-  padding: 0;
-}
-
-.modal-panel.sim-replay-full {
-  max-width: none;
-  width: 100vw;
-  height: 100dvh;
-  max-height: none;
-  border: none;
-  border-radius: 0;
-}
-
-.sim-replay-full .sim-replay-board .sim-board {
-  max-height: 64dvh;
 }
 
 @media (max-width: 520px) {
