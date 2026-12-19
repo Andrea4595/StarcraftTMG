@@ -25,13 +25,47 @@ function LessonRef({ refNum }: { refNum: string }) {
   return <RuleRefButton num={lang === 'en' ? refNum : `11:${ko} - ${kw}`}>{lang === 'en' ? `11 ${kw}` : `11장 ${ko}`}</RuleRefButton>
 }
 
-/** 튜토리얼 버튼을 누르면: 장 목록 + 연습 로스터로 AI와 한 판 */
+/** 마지막 장: 대본 없이 AI와 한 판 (Lesson이 아니라 연습 게임) */
+export const PRACTICE_NO = LESSONS.length + 1
+
+/** 실전 장을 시작하기 전 */
+export function PracticeIntro({ onStart, onExit }: { onStart: () => void; onExit: () => void }) {
+  const t = useT()
+  const goals = [
+    { ko: '대본 없이 진짜 게임이에요. 연습용 테란 로스터로 AI 저그와 최전선 임무를 끝까지 해요.', en: 'A real game with no script: a practice Terran roster against the AI Zerg, Frontlines mission, to the end.' },
+    { ko: '무엇을 할지 모르겠으면 \'추천\' 버튼을 눌러 보세요.', en: 'Not sure what to do? Press the Suggest button.' },
+    { ko: '반응형 능력은 쓸 수 있는 순간마다 시뮬레이터가 물어봐요.', en: 'The simulator asks whenever a Reaction can be used.' },
+    { ko: '규칙이 궁금하면 화면의 규칙 번호를 눌러 룰북을 바로 볼 수 있어요.', en: 'Tap any rule number on screen to open the rulebook there.' },
+  ]
+  return (
+    <div className="sim-center sim-lesson-end sim-lesson-intro">
+      <Swords size={36} aria-hidden className="sim-lesson-cap" />
+      <h2>{t(`${PRACTICE_NO}장 · AI와 실전 한 판`, `Chapter ${PRACTICE_NO} · A real game vs AI`)}</h2>
+      <p className="sim-lesson-intro-lead">{t('이 장에서는', 'In this chapter')}</p>
+      <ol className="sim-lesson-recap">
+        {goals.map((r, i) => (
+          <li key={i}>{t(r.ko, r.en)}</li>
+        ))}
+      </ol>
+      <div className="sim-row">
+        <button type="button" className="btn sim-primary" onClick={onStart}>
+          {t('시작', 'Start')}
+        </button>
+        <button type="button" className="btn" onClick={onExit}>
+          {t('처음 화면', 'Start screen')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** 튜토리얼 버튼을 누르면: 장 목록 + 실전 장 + 룰북 */
 export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: Lesson) => void; onPractice: () => void; onClose: () => void }) {
   const t = useT()
   const [book, setBook] = useState(false)
   return (
     <Modal title={t('튜토리얼', 'Tutorial')} onClose={onClose} className="sim-lesson-modal">
-      <p className="sim-lesson-lead">{t('스타크래프트 미니어처 게임이 처음이라면 1장부터 따라 해 보세요. 네 장으로 게임의 감을 잡고, 나머지 규칙은 룰북을 보며 익힌 뒤 AI와 한 판 해 보세요.', 'New to the game? Start with chapter 1. Four short chapters give you the feel; learn the rest from the rulebook, then play the AI.')}</p>
+      <p className="sim-lesson-lead">{t('스타크래프트 미니어처 게임이 처음이라면 1장부터 따라 해 보세요. 네 장으로 게임의 감을 잡고, 5장에서 AI와 실전 한 판을 해요. 나머지 규칙은 룰북에서 익혀요.', 'New to the game? Start with chapter 1. Four short chapters give you the feel, chapter 5 is a real game against the AI. Learn the rest from the rulebook.')}</p>
       <div className="sim-lesson-list">
         {LESSONS.map((l, i) => (
           <Fragment key={l.id}>
@@ -45,6 +79,14 @@ export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: 
           </button>
           </Fragment>
         ))}
+        <h4 className="sim-lesson-part">{t('실전', 'For real')}</h4>
+        <button type="button" className="sim-lesson-item" onClick={onPractice}>
+          <span className="sim-lesson-no">{PRACTICE_NO}</span>
+          <span className="sim-lesson-body">
+            <b>{t(`${PRACTICE_NO}장 · AI와 실전 한 판`, `Chapter ${PRACTICE_NO} · A real game vs AI`)}</b>
+            <small>{t('연습용 테란 로스터로 AI 저그와 끝까지 한 판 해요. 대본 없이 자유롭게.', 'A full game with a practice Terran roster against the AI Zerg, no script.')}</small>
+          </span>
+        </button>
         <h4 className="sim-lesson-part">{t('그다음', 'Then')}</h4>
         <button type="button" className="sim-lesson-item is-practice" onClick={() => setBook(true)}>
           <span className="sim-lesson-no">
@@ -53,15 +95,6 @@ export function LessonPicker({ onLesson, onPractice, onClose }: { onLesson: (l: 
           <span className="sim-lesson-body">
             <b>{t('룰북 읽기', 'Read the rulebook')}</b>
             <small>{t('나머지 규칙은 룰북에서 차례대로 익혀요. 처음부터 다음 항목으로 넘기며 읽을 수 있어요.', 'Learn the remaining rules from the rulebook, section by section.')}</small>
-          </span>
-        </button>
-        <button type="button" className="sim-lesson-item is-practice" onClick={onPractice}>
-          <span className="sim-lesson-no">
-            <Swords size={16} aria-hidden />
-          </span>
-          <span className="sim-lesson-body">
-            <b>{t('AI와 연습 한 판', 'Practice game vs AI')}</b>
-            <small>{t('연습용 테란 로스터로 AI 저그와 끝까지 한 판 해요. 안내 없이 자유롭게.', 'A full game with a practice Terran roster against the AI Zerg, no guidance.')}</small>
           </span>
         </button>
       </div>
@@ -193,19 +226,14 @@ export function LessonEnd({ lesson, game, fought, onRetry, onNext, onPractice, o
       {!onNext && (
         <p className="sim-lesson-finale">
           {t(
-            '이제 게임의 감은 다 잡았어요! 나머지 규칙은 룰북을 보면서 익혀 보세요. 그리고 AI와 한 판 해 보세요. 시뮬레이터가 할 수 있는 행동과 쓸 수 있는 능력을 그때그때 알려 줘요.',
-            'You have the feel of the game now! Learn the remaining rules from the rulebook, then play a game against the AI. The simulator shows what you can do and which abilities are usable at each moment.',
+            `이제 게임의 감은 다 잡았어요! ${PRACTICE_NO}장에서 AI와 실전 한 판을 해 봐요. 시뮬레이터가 할 수 있는 행동과 쓸 수 있는 능력을 그때그때 알려 줘요.`,
+            `You have the feel of the game now! In chapter ${PRACTICE_NO}, play a real game against the AI. The simulator shows what you can do and which abilities are usable at each moment.`,
           )}
         </p>
       )}
       <div className="sim-row">
-        {onNext && (
-          <button type="button" className="btn sim-primary" onClick={onNext}>
-            {t('다음 장', 'Next chapter')}
-          </button>
-        )}
-        <button type="button" className={`btn ${onNext ? '' : 'sim-primary'}`} onClick={onPractice}>
-          {t('AI와 연습 한 판', 'Practice game vs AI')}
+        <button type="button" className="btn sim-primary" onClick={onNext ?? onPractice}>
+          {onNext ? t('다음 장', 'Next chapter') : t(`${PRACTICE_NO}장 · AI와 실전 한 판`, `Chapter ${PRACTICE_NO} · Real game vs AI`)}
         </button>
         {!onNext && (
           <button type="button" className="btn" onClick={() => setBook(true)}>
