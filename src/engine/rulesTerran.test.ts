@@ -36,7 +36,7 @@ import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
 import { barracksProxy } from '../data/terran/tactical/barracksProxy'
 import { rosterExclusionViolations } from '../roster/rosterCalc'
 import { terran } from '../data/terran'
-import { afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards, surpriseChoices } from '.'
+import { flamerAims, flamerLimit, flamerModels, afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards, surpriseChoices } from '.'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
   activeOptions,
@@ -148,6 +148,30 @@ describe('테란 해병·불곰·의무관', () => {
     expect(currentSupply(getUnit(g, 'A-Firebat'))).toBe(2)
     const r = rollAttack({ ...g, phase: 'combat' }, 'A-Firebat', 'B-Zergling', weapon(firebat, 'Flame Strike'), 'melee', seeded(1))
     if (r.template) expect(r.template.shapes.length).toBeLessThanOrEqual(1)
+  })
+
+  it('8.7.6 화염 템플릿 직접 놓기: 고른 모형·목표점대로, 한도까지, 빈 목록이면 템플릿 없이', () => {
+    let g = setup([
+      { side: 'A', card: firebat, models: 2 },
+      { side: 'B', card: zergling, models: 10 },
+    ])
+    g = put(put(g, 'B-Zergling', 15, 12), 'A-Firebat', 15, 18)
+    const fb = getUnit(g, 'A-Firebat')
+    const zl = getUnit(g, 'B-Zergling')
+    const w = weapon(firebat, 'Perdition Flamethrower')
+    const k = flamerLimit(fb, 'ranged')
+    const fms = flamerModels(g, fb, zl, w, 'ranged')
+    expect(fms.length).toBeGreaterThan(0)
+    const aim = flamerAims(g, fb, fms[0], zl, w, 'ranged')[0]
+    const one = rollAttack(g, 'A-Firebat', 'B-Zergling', w, 'ranged', seeded(1), { flames: [{ from: fms[0].id, aim }] })
+    expect(one.template?.shapes).toHaveLength(1)
+    expect(one.template?.flames).toEqual([{ from: fms[0].id, aim }])
+    // 같은 모형 둘, 한도 넘는 수, 사거리 밖 목표점은 버린다
+    const many = rollAttack(g, 'A-Firebat', 'B-Zergling', w, 'ranged', seeded(1), { flames: [...fms, ...fms].map((m) => ({ from: m.id, aim })) })
+    expect(many.template!.shapes.length).toBeLessThanOrEqual(k)
+    const none = rollAttack(g, 'A-Firebat', 'B-Zergling', w, 'ranged', seeded(1), { flames: [] })
+    expect(none.template).toBeUndefined()
+    expect(none.models).toBe(fms.length)
   })
 
   it('의료 팩: 4″ 안 다른 생체 아군, 치유 = 4″ 안 의무관 수 (+1 안정화 의료 팩)', () => {

@@ -15,8 +15,25 @@ interface LangStore {
 
 const LangContext = createContext<LangStore | null>(null)
 
-export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>('ko')
+/** storageKey를 주면 고른 언어를 이 기기에 기억한다 (시뮬레이터: 다시 열어도 그대로) */
+export function LangProvider({ children, storageKey }: { children: ReactNode; storageKey?: string }) {
+  const [lang, setLangState] = useState<Lang>(() => {
+    if (!storageKey) return 'ko'
+    try {
+      return localStorage.getItem(storageKey) === 'en' ? 'en' : 'ko'
+    } catch {
+      return 'ko'
+    }
+  })
+  const setLang = (next: Lang) => {
+    setLangState(next)
+    if (!storageKey) return
+    try {
+      localStorage.setItem(storageKey, next)
+    } catch {
+      /* 저장소를 못 쓰면 이번에만 바꾼다 */
+    }
+  }
   // 브라우저 탭 제목과 <html lang>도 현재 언어를 따른다 (기본값은 index.html의 한국어)
   useEffect(() => {
     document.documentElement.lang = lang

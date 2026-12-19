@@ -30,7 +30,7 @@ import { extraImpactDice, guardianShield } from './protoss'
 import { cardDodge, cardImpactBonus } from './cards'
 import { modelSees, seeingModels } from './terrain'
 import { abilityEvade, sizeOf, hasAbility, hasFlag, armourBonus, effectiveWeapon, hasStatus, impactImmune, passiveEvade, passiveTough, targetingOverride } from './abilities'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Rng, Side, Unit } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, FlamePick, Game, ImpactAbility, Model, PendingHit, Rng, Side, Unit } from './types'
 
 /** 난수를 기록하는 rng. 반응 뒤 다시 계산할 때 replay로 같은 값을 차례로 돌려준다 */
 function recorder(rng: Rng, stream: number[] = []): { rng: Rng; stream: number[] } {
@@ -314,6 +314,68 @@ export function usesTemplate(attacker: Unit, baseWeapon: WeaponProfile, kind: 'r
   return null
 }
 
+/** 화염 템플릿을 한 번에 몇 개까지 쓰는지: 불태우자(원거리)는 현재 인구수 2면 2개, 불 필요하신가요?(근접)는 1개 */
+export function flamerLimit(attacker: Unit, kind: 'ranged' | 'melee'): number {
+  return kind === 'ranged' && currentSupplyOf(attacker) >= 2 ? 2 : 1
+}
+
+/** 이 공격 모형이 화염 템플릿 목표점으로 삼을 수 있는 대상 모형 (8.7.6 1단계 → 8.7.3: 그 모형의 사거리 안, 볼 수 있는 모형) */
+export function flamerAims(game: Game, attacker: Unit, from: Model, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee'): number[] {
+  if (kind !== 'ranged' || weapon.stat.rng === 'E') return target.models.map((n) => n.id)
+  const max = maxRange(weapon)
+  const noLos = hasKeyword(weapon, 'INDIRECT FIRE') || isEngaged(game, target)
+  return target.models.filter((n) => baseDist(from, attacker.base, n, target.base) <= max + 1e-6 && (noLos || modelSees(game, attacker, from, target, n, sizeOf))).map((n) => n.id)
+}
+
+/** 화염 템플릿을 쓸 수 있는 공격 모형 (이번 묶음으로 공격하고 목표점이 하나라도 있는 모형) */
+export function flamerModels(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee', attackers?: Model[]): Model[] {
+  const pool = attackers ?? flameAttackers(game, attacker, target, weapon, kind)
+  return pool.filter((m) => flamerAims(game, attacker, m, target, weapon, kind).length > 0)
+}
+
+function flameAttackers(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee'): Model[] {
+  if (kind === 'melee') {
+    const ids = freshMeleeIds(game, attacker, target, armedModels(attacker, weapon, attacker.models).map((m) => m.id))
+    return attacker.models.filter((m) => ids.includes(m.id))
+  }
+  if (weapon.stat.rng === 'E') return armedModels(attacker, weapon, attacker.models)
+  const max = maxRange(weapon)
+  return armedModels(attacker, weapon, losModels(game, attacker, target, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6)))
+}
+
+/** 사람이 고른 화염 템플릿 자리 중 규칙에 맞는 것만 (모형 중복 없이, 한도까지) */
+function validFlames(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee', flames: FlamePick[], attackers: Model[]): FlamePick[] {
+  const out: FlamePick[] = []
+  const k = flamerLimit(attacker, kind)
+  for (const f of flames) {
+    if (out.length >= k || out.some((o) => o.from === f.from)) continue
+    const m = attackers.find((x) => x.id === f.from)
+    if (m && flamerAims(game, attacker, m, target, weapon, kind).includes(f.aim)) out.push({ from: f.from, aim: f.aim })
+  }
+  return out
+}
+
+/**
+ * 자동 배치 (AI·자리를 고르지 않았을 때): 덮는 대상 모형 수가 타수보다 많은 모형만 템플릿을 쓴다.
+ * any면 (사람이 '템플릿 쓰기'를 고름) 한 기라도 덮으면 가장 많이 덮는 자리로 놓는다.
+ */
+export function autoFlames(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, attackers?: Model[], any = false): FlamePick[] {
+  const perModel = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1
+  const groundOnly = weapon.stat.tgt === 'Ground'
+  const k = flamerLimit(attacker, kind)
+  const picks: { f: FlamePick; n: number }[] = []
+  for (const m of flamerModels(game, attacker, target, weapon, kind, attackers)) {
+    const allowed = flamerAims(game, attacker, m, target, weapon, kind)
+    let best: { f: FlamePick; n: number } | null = null
+    for (const id of aim !== undefined && allowed.includes(aim) ? [aim] : allowed) {
+      const n = placeFlamer(game, attacker, m, target, groundOnly, id).cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
+      if (!best || n > best.n) best = { f: { from: m.id, aim: id }, n }
+    }
+    if (best && best.n > (any ? 0 : perModel)) picks.push(best)
+  }
+  return picks.sort((a, b) => b.n - a.n).slice(0, k).map((p) => p.f)
+}
+
 export function rollAttack(
   game: Game,
   attackerId: string,
@@ -343,6 +405,8 @@ export function rollAttack(
   let visible: number[] | undefined
   let indirectUnseen = false
   let meleeIds: number[] | undefined
+  /** 이번 묶음으로 공격하는 모형 (화염 템플릿을 쓸 모형은 이 중에서) */
+  let attackers: Model[] = []
   if (kind === 'ranged' && weapon.stat.rng !== 'E') {
     const normal = weapon.stat.rng
     const max = maxRange(weapon)
@@ -353,6 +417,7 @@ export function rollAttack(
     else if (!isEngaged(game, target) && seen.length < target.models.length) visible = seen.map((n) => n.id)
     const shooters = armedModels(attacker, weapon, losModels(game, attacker, target, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6)))
     models = shooters.length
+    attackers = shooters
     longRange = shooters.filter((m) => nearestTo(m, attacker, target) > normal + 1e-6).length * perModel
     // 집중 포화 (BURST FIRE Y″ (X)): 대상이 Y″ 안이면 그 모형의 타수 +X
     const bf = keywordNums(weapon, 'BURST FIRE')
@@ -362,7 +427,9 @@ export function rollAttack(
     meleeIds = freshMeleeIds(game, attacker, target, armedModels(attacker, baseWeapon, attacker.models).map((m) => m.id))
     if (mods.only) meleeIds = meleeIds.filter((id) => mods.only!.includes(id))
     models = meleeIds.length
+    attackers = attacker.models.filter((m) => meleeIds!.includes(m.id))
   }
+  if (kind === 'ranged' && weapon.stat.rng === 'E') attackers = armedModels(attacker, baseWeapon, attacker.models)
   const splitBatch = kind === 'melee' && (attacker.meleeDone?.length ?? 0) > 0
   // 템플릿 무기 (8.7.6): 폭발 템플릿은 덮인 대상 모형 수 + 타수 수정치, 화염 템플릿은 모형 대신 덮인 수
   const groundOnly = weapon.stat.tgt === 'Ground'
@@ -376,25 +443,29 @@ export function rollAttack(
     models = 0
     template = { kind: 'BT', covered: main, shapes: [pl.shape], spill: pl.cover.filter((c) => c.unit.uid !== target.uid).map((c) => ({ uid: c.unit.uid, n: c.n })) }
   } else if (models > 0 && usesTemplate(attacker, baseWeapon, kind) === 'FT') {
-    // 현재 인구수가 2면 2기까지. 덮는 수가 타수보다 많을 때만 템플릿을 쓴다
-    // 불붙여 볼까 (원거리)만 인구수 2일 때 2기. 불 좀 빌려줄까? (근접)는 늘 1기
-    const k = kind === 'ranged' && currentSupplyOf(attacker) >= 2 ? 2 : 1
+    // 사람이 고른 자리(mods.flames)가 있으면 그대로, 없으면 덮는 수가 타수보다 많은 모형만 자동으로
+    const plan = mods.flames ? validFlames(game, attacker, target, weapon, kind, mods.flames, attackers) : autoFlames(game, attacker, target, weapon, kind, mods.aim, attackers)
     const shapes: TemplateShape[] = []
     const spill = new Map<string, number>()
     let covered = 0
-    for (const m of attacker.models.slice(0, models)) {
-      if (shapes.length >= k) break
-      const pl = placeFlamer(game, attacker, m, target, groundOnly, mods.aim)
-      const main = pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
-      if (main <= perModel) continue
+    for (const f of plan) {
+      const m = attacker.models.find((x) => x.id === f.from)!
+      const pl = placeFlamer(game, attacker, m, target, groundOnly, f.aim)
       shapes.push(pl.shape)
-      covered += main
+      covered += pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
       for (const c of pl.cover) if (c.unit.uid !== target.uid) spill.set(c.unit.uid, (spill.get(c.unit.uid) ?? 0) + c.n)
+      // 템플릿을 쓴 모형은 장거리·집중 포화 몫도 빠진다
+      if (kind === 'ranged' && weapon.stat.rng !== 'E') {
+        const d = nearestTo(m, attacker, target)
+        if (d > (weapon.stat.rng as number) + 1e-6) longRange -= perModel
+        const bf = keywordNums(weapon, 'BURST FIRE')
+        if (bf && bf.length >= 2 && d <= bf[0] + 1e-6) burst -= bf[1]
+      }
     }
     if (shapes.length) {
       models -= shapes.length
       templateDice = covered
-      template = { kind: 'FT', covered, shapes, spill: [...spill].map(([uid, n]) => ({ uid, n })) }
+      template = { kind: 'FT', covered, shapes, spill: [...spill].map(([uid, n]) => ({ uid, n })), flames: plan }
     }
   }
   // 수호 방패: 4″ 안의 아군 감시자가 있으면 원거리 공격 주사위 1개 적게
@@ -781,7 +852,7 @@ export function rollCharge(game: Game, unitId: string, targetId: string | string
     ...(extraDie !== undefined ? [charger && !hasFlag(unit, 'Metabolic Boost') ? { ko: `돌격 (능력): 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Charge: higher of 2D6 (${first}, ${extraDie})` } : { ko: `대사촉진: 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Metabolic Boost: higher of 2D6 (${first}, ${extraDie})` }] : []),
     ...(bonus ? [{ ko: '도약: 돌격 거리 +2', en: 'Leap: +2 Charge Distance' }] : []),
   ]
-  return { unit: unitId, target: ids[0], ...(ids.length > 1 ? { targets: ids } : {}), die: first, distance, need, success: !!models, models, ...(aimed?.aim ? { aim: aimed.aim } : {}), extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
+  return { unit: unitId, target: ids[0], ...(ids.length > 1 ? { targets: ids } : {}), die: first, distance, need, success: !!models, models, ...(aimed?.aim ? { aim: aimed.aim } : {}), ...(models && aimed ? { route: aimed.pose.route() } : {}), extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
 }
 
 /** 돌격 전에 보는 성공 가능성: 필요한 거리, 주사위 몇 이상이어야 하는지, 확률 (8.7.7) */
@@ -831,5 +902,5 @@ export function adjustCharge(game: Game, roll: ChargeRoll, change: { bonus?: num
   const need = chargeNeed(game, unit, target, speedOf(unit, game) + 6 + bonus)
   const aimed = distance + 1e-6 >= need ? chargePlacementAimed(game, unit, target, distance) : null
   const models = aimed?.models ?? null
-  return { ...roll, bonus: bonus || undefined, extraDie, distance, need, success: !!models, models, aim: aimed?.aim, notes: [...(roll.notes ?? []), ...(change.note ? [change.note] : [])] }
+  return { ...roll, bonus: bonus || undefined, extraDie, distance, need, success: !!models, models, aim: aimed?.aim, route: models && aimed ? aimed.pose.route() : undefined, notes: [...(roll.notes ?? []), ...(change.note ? [change.note] : [])] }
 }

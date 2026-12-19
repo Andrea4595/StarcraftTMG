@@ -133,6 +133,8 @@ export interface AttackMods {
   fewerDice?: number
   /** 템플릿 목표점으로 사람이 고른 대상 모형 id (8.7.6 1단계). 없으면 가장 많이 덮는 자리 */
   aim?: number
+  /** 화염 템플릿 자리를 사람이 고름 (8.7.6 1단계): 어느 공격 모형이 어느 대상 모형을 목표점으로. 빈 배열이면 템플릿 없이 굴림 */
+  flames?: FlamePick[]
   /** 근접: 이 묶음으로 칠 모형 id (여러 적과 교전 중 나눠 칠 때, 8.8.1 4단계). 없으면 칠 수 있는 모형 모두 */
   only?: number[]
   /** 다중 대상 돌격의 충격: 이 대상에게 충격을 주는 모형 수 (8.7.7, 플레이어가 나눈 몫). noFlat이면 모형과 상관없이 더하는 주사위는 다른 대상 몫 */
@@ -392,7 +394,7 @@ export interface AttackRoll {
   /** 템플릿 공격: 덮인 모형 수 */
   /** 공격이 아닌 명중 X(Y)·피해를 반응에 물을 때 (flow.ts hitsFlow): 효과 이름. 있으면 kind는 뜻이 없다 */
   hitsOf?: Rule
-  template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: SpillGroup[] }
+  template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: SpillGroup[]; flames?: FlamePick[] }
   /** 능력·상태가 바꾼 것 (주사위 화면 안내) */
   notes?: Rule[]
   /** 근접 공격한 모형 id (8.8.1) */
@@ -401,6 +403,12 @@ export interface AttackRoll {
   splitBatch?: boolean
   /** 템플릿 전이 묶음 (8.7.6): of = 주 대상 유닛, n = 덮인 모형 수, shield = 수호 방패로 줄인 주사위 */
   spill?: { of: string; n: number; shield?: number }
+}
+
+/** 화염 템플릿 하나: from = 템플릿을 쓰는 공격 모형 id, aim = 목표점 대상 모형 id */
+export interface FlamePick {
+  from: number
+  aim: number
 }
 
 /** 템플릿 전이 (8.7.6): 덮인 다른 유닛 하나 */
@@ -423,6 +431,8 @@ export interface ChargeRoll {
   models: Model[] | null
   /** 가장 가깝게 닿는 자리 대신 돌아 들어가 경합하게 된 마커 번호들 (8.7.7 4단계, 8.9.1) */
   aim?: number[]
+  /** 성공했을 때 대표 모형 중심이 실제로 지나는 길 (시작 → 끝, 돌격 거리를 잰 그 길). 화면이 이동·흔적을 이 길로 그린다 */
+  route?: { x: number; y: number }[]
   /** 반응으로 더한 거리 / 더 굴린 주사위 */
   bonus?: number
   extraDie?: number

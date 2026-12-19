@@ -376,6 +376,10 @@
   stroke-linejoin: round;
 }
 .sim-hover.is-ok .sim-hover-path { stroke: #3fb68b; }
+/* 화염 벽·역장 방벽을 놓을 자리 (40×100mm) */
+.sim-hover-long { stroke-width: 0.1; stroke-dasharray: 0.3 0.15; }
+.sim-hover.is-ok .sim-hover-long { fill: rgba(63, 182, 139, 0.25); stroke: #3fb68b; }
+.sim-hover.is-bad .sim-hover-long { fill: rgba(229, 72, 77, 0.2); stroke: #e5484d; }
 .sim-hover.is-bad .sim-hover-path { stroke: #e5484d; }
 .sim-hover-label {
   font-size: 0.7px;
@@ -1931,6 +1935,12 @@
 .sim-board.is-aiming .sim-template {
   fill: #f9731647;
   stroke-width: 0.12;
+}
+/* 화염 템플릿 놓는 중: 지금 템플릿을 놓는 공격 모형 */
+.sim-board.is-aiming .sim-lead-ring {
+  stroke: #f97316;
+  stroke-width: 0.2;
+  stroke-dasharray: 0.35 0.2;
 }
 .sim-dice-spill-tag {
   margin-left: 6px;
@@ -4101,14 +4111,57 @@ button.sim-settings-item.sim-settings-link:hover {
   gap: 6px;
 }
 
+/* 다시 보기 창은 늘 화면을 꽉 채운다. 좁으면 위에서부터 판·조작·기록,
+   넓으면 판이 왼쪽 전체 높이를 쓰고 기록·조작은 오른쪽 칸에 둔다 */
+.modal-backdrop:has(> .sim-replay-modal) {
+  padding: 0;
+}
+
 .modal-panel.sim-replay-modal {
-  max-width: 1100px;
+  max-width: none;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+}
+
+.sim-replay-modal .modal-body {
+  --modal-body-pad: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .sim-replay {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  grid-template-areas: 'share' 'head' 'board' 'controls' 'side';
+  gap: 8px;
+}
+
+.sim-replay-share {
+  grid-area: share;
+}
+
+.sim-replay-head {
+  grid-area: head;
+}
+
+.sim-replay-board {
+  grid-area: board;
+  min-height: 0;
+}
+
+.sim-replay-controls {
+  grid-area: controls;
+}
+
+.sim-replay-side {
+  grid-area: side;
 }
 
 .sim-replay-head {
@@ -4129,18 +4182,16 @@ button.sim-settings-item.sim-settings-link:hover {
   font-weight: 600;
 }
 
-.sim-replay-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .sim-replay-board .sim-board {
-  max-height: 58vh;
+  max-height: calc(100dvh - 330px);
+  min-height: 180px;
 }
 
 .sim-replay-side {
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sim-replay-step {
@@ -4198,6 +4249,7 @@ button.sim-settings-item.sim-settings-link:hover {
 
 .sim-replay-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -4251,21 +4303,24 @@ button.sim-settings-item.sim-settings-link:hover {
   font-weight: 700;
 }
 
-@media (min-width: 900px) {
-  .sim-replay-body {
-    flex-direction: row;
-    align-items: flex-start;
+/* 넓은 화면·가로로 눕힌 폰·태블릿: 판은 왼쪽 전체 높이, 나머지는 오른쪽 칸 */
+@media (min-width: 900px), (orientation: landscape) and (min-width: 560px) {
+  .sim-replay {
+    grid-template-columns: minmax(0, 1fr) clamp(240px, 28vw, 360px);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'board share'
+      'board head'
+      'board side'
+      'board controls';
+    column-gap: 12px;
   }
 
-  .sim-replay-board {
-    flex: 0 1 560px;
-    min-width: 0;
-  }
-
-  .sim-replay-side {
-    flex: 1 1 320px;
-    max-height: 58vh;
-    overflow-y: auto;
+  .sim-replay-board .sim-board {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
   }
 }
 
@@ -4830,24 +4885,6 @@ button.sim-settings-item.sim-settings-link:hover {
   border-radius: 6px;
 }
 
-/* 받은 링크로 연 다시 보기: 화면을 꽉 채운다 */
-.modal-backdrop:has(> .sim-replay-full) {
-  padding: 0;
-}
-
-.modal-panel.sim-replay-full {
-  max-width: none;
-  width: 100vw;
-  height: 100dvh;
-  max-height: none;
-  border: none;
-  border-radius: 0;
-}
-
-.sim-replay-full .sim-replay-board .sim-board {
-  max-height: 64dvh;
-}
-
 @media (max-width: 520px) {
   .sim-replay-dl + .sim-replay-dl .sim-replay-btn-text {
     display: none;
@@ -5012,6 +5049,25 @@ button.sim-settings-item.sim-settings-link:hover {
   .sim-use-card { animation-duration: 0.01ms; }
 }
 .sim-use-callout b { color: #fff; }
+/* 사람이 두는 판: '확인'을 눌러야 넘어간다 */
+.sim-use-callout.has-ok {
+  pointer-events: auto;
+}
+.sim-use-ok {
+  flex: none;
+  align-self: center;
+  min-width: 56px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sim-use-ok:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* 공격 아닌 명중·피해 (HitCallout): 단계 끝 배지는 노랑, 모형을 없앤 결과는 빨간 테두리 */
 .sim-use-kind.is-phase-end {
   background: #facc15;
@@ -5028,4 +5084,72 @@ button.sim-settings-item.sim-settings-link:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* 위험 범위 (화염 벽·경계 사격·파괴 드론): 이동·배치·돌격 고르는 동안 미리 점선으로, 고스트가 걸리면 진하게 */
+.sim-hazard-zone {
+  fill: rgba(251, 146, 60, 0.06);
+  stroke: #fb923c;
+  stroke-width: 0.12;
+  stroke-dasharray: 0.4 0.3;
+}
+
+.sim-hazard-zone.is-hit {
+  fill: rgba(239, 68, 68, 0.16);
+  stroke: #ef4444;
+  stroke-width: 0.2;
+  stroke-dasharray: none;
+}
+
+.sim-hazard-label {
+  font-size: 0.55px;
+  font-weight: 800;
+  fill: #fb923c;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.65);
+  stroke-width: 0.12;
+}
+
+.sim-hazard-label.is-hit {
+  fill: #fca5a5;
+}
+
+.sim-hazard-warn {
+  font-size: 0.65px;
+  font-weight: 900;
+  fill: #fecaca;
+  paint-order: stroke;
+  stroke: rgba(127, 29, 29, 0.9);
+  stroke-width: 0.16;
+}
+
+.sim-hazard-note {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sim-hazard-note {
+    color: #fecaca;
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  .sim-hazard-zone {
+    fill: rgba(234, 88, 12, 0.07);
+    stroke: #ea580c;
+  }
+  .sim-hazard-label {
+    fill: #c2410c;
+    stroke: rgba(255, 255, 255, 0.8);
+  }
+  .sim-hazard-label.is-hit {
+    fill: #b91c1c;
+  }
 }

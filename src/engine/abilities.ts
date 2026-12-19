@@ -20,9 +20,9 @@ import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { hitsLogged } from './attack'
 import { parseTarget } from '../roster/combatCalc'
 import { engineRng } from './rng'
-import { fireWallSpot } from './barrierAi'
+import { fireWallSpot, longPickProblem, longToken } from './barrierAi'
 import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
-import type { Game, Model, Side, Unit, UnitMod, WeaponBoost } from './types'
+import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, lungeMove, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
@@ -339,6 +339,9 @@ export function removeTimedLife(game: Game): Game {
   return { ...game, units: game.units.filter((u) => !((hasAbility(u, 'Timed Life') || hasFlag(u, 'timedLife')) && u.onField)) }
 }
 
+/** 고른 자리 (긴 토큰이면 방향 rot도) */
+export type PickPt = { x: number; y: number; rot?: number }
+
 /** 소환·설치할 자리 조건과, 고른 자리에 놓는 효과 */
 export interface SummonPick {
   /** 놓을 유닛 카드 (베이스 크기). 토큰·표지면 token */
@@ -360,7 +363,12 @@ export interface SummonPick {
   check?: (g: Game, p: { x: number; y: number }) => Rule | null
   /** 안내문에 덧붙일 조건 설명 */
   hint?: Rule
-  apply: (g: Game, p: { x: number; y: number }) => Game
+  /**
+   * 긴 토큰 (40×100mm 화염 벽·역장 방벽): 사람이 방향도 고른다 (고른 점의 rot, 긴 변 방향).
+   * 자리 조건은 그 직사각형으로 잰다 (near, 판, 겹침, 막는 지형)
+   */
+  long?: { kind: 'fireWall' | 'forceWall'; owner: string }
+  apply: (g: Game, p: PickPt) => Game
   /** 이것을 놓은 판에서 이어서 고를 다음 자리 (모형마다 토큰 하나). 없으면 끝 */
   more?: (g: Game) => SummonPick | null
   /** 여러 개 중 몇 번째인지 (안내용) */
@@ -388,7 +396,8 @@ export function nearLabel(near: NonNullable<SummonPick['near']>): Rule {
 }
 
 /** 고른 자리가 조건에 맞지 않는 이유 (맞으면 null) */
-export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): Rule | null {
+export function pickProblem(g: Game, side: Side, pk: SummonPick, p: PickPt): Rule | null {
+  if (pk.long) return longPickProblem(g, longToken(pk.long.kind, side, pk.long.owner, p), pk.near) ?? pk.check?.(g, p) ?? null
   const card = pk.cardId ? cardById(pk.cardId) : undefined
   if (!card && !pk.token) return { ko: '카드를 찾을 수 없어요.', en: 'Card not found.' }
   const b = card ? baseOf(card) : { a: pk.token!.r, b: pk.token!.r }
@@ -426,16 +435,17 @@ export function pickProblem(g: Game, side: Side, pk: SummonPick, p: { x: number;
 }
 
 /** 고른 자리가 맞지 않으면 그 근처에서 놓을 수 있는 가장 가까운 자리 (범위 밖이면 범위 끝으로 당긴다). 없으면 null */
-export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y: number }): { x: number; y: number } | null {
+export function snapPick(g: Game, side: Side, pk: SummonPick, p: PickPt): PickPt | null {
   // 템플릿(역병)은 놓으면 주사위를 굴리니 미리 놓아 보지 않는다
-  const tryApply = (q: { x: number; y: number }) => pk.template || pk.free || pk.apply(g, q) !== g
-  const fits = (q: { x: number; y: number }) => !pickProblem(g, side, pk, q) && tryApply(q)
+  const tryApply = (q: PickPt) => pk.template || pk.free || pk.apply(g, q) !== g
+  const fits = (q: PickPt) => !pickProblem(g, side, pk, q) && tryApply(q)
   if (!pickProblem(g, side, pk, p) && fits(p)) return p
   const card = pk.cardId ? cardById(pk.cardId) : undefined
   const b = card ? baseOf(card) : { a: pk.token!.r, b: pk.token!.r }
-  const r = Math.max(b.a, b.b)
+  // 긴 토큰: 통째로 안이면 긴 변 절반, 아니면 짧은 변 절반 (방향은 고른 그대로)
+  const r = pk.long ? (pk.near?.wholly ? LONG_TOKEN.l / 2 : LONG_TOKEN.w / 2) : Math.max(b.a, b.b)
   // 1) 범위 밖이면 가장 가까운 기준 모형 쪽으로 범위 끝까지 당긴다
-  let c = p
+  let c: PickPt = p
   if (pk.near) {
     let best: { d: number; q: { x: number; y: number } } | null = null
     for (const uid of pk.near.units) {
@@ -446,7 +456,7 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
         if (pk.near.models && !pk.near.models.includes(n.id)) continue
         const d = Math.hypot(p.x - n.x, p.y - n.y)
         const reach = ur + r + pk.near.within - (pk.near.wholly ? 2 * r : 0) - 0.02
-        const q = d <= reach ? p : { x: n.x + ((p.x - n.x) * reach) / d, y: n.y + ((p.y - n.y) * reach) / d }
+        const q = d <= reach ? p : { x: n.x + ((p.x - n.x) * reach) / d, y: n.y + ((p.y - n.y) * reach) / d, rot: p.rot }
         const moved = Math.hypot(q.x - p.x, q.y - p.y)
         if (!best || moved < best.d) best = { d: moved, q }
       }
@@ -454,19 +464,19 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: { x: number; y:
     if (best) c = best.q
   }
   const { w, h } = g.config.board
-  c = { x: Math.min(w - b.a - 0.01, Math.max(b.a + 0.01, c.x)), y: Math.min(h - b.b - 0.01, Math.max(b.b + 0.01, c.y)) }
+  c = { x: Math.min(w - b.a - 0.01, Math.max(b.a + 0.01, c.x)), y: Math.min(h - b.b - 0.01, Math.max(b.b + 0.01, c.y)), ...(p.rot !== undefined ? { rot: p.rot } : {}) }
   if (fits(c)) return c
   // 2) 그래도 안 되면 (적·지형·다른 모형) 당긴 자리 둘레를 넓혀 가며 누른 곳에 가장 가까운 빈자리
-  const tries: { x: number; y: number; d: number }[] = []
+  const tries: { x: number; y: number; rot?: number; d: number }[] = []
   for (let rad = 0.25; rad <= 4; rad += 0.25) {
     const n = Math.max(8, Math.round((2 * Math.PI * rad) / 0.25))
     for (let i = 0; i < n; i++) {
-      const q = { x: c.x + rad * Math.cos((2 * Math.PI * i) / n), y: c.y + rad * Math.sin((2 * Math.PI * i) / n) }
+      const q: PickPt = { x: c.x + rad * Math.cos((2 * Math.PI * i) / n), y: c.y + rad * Math.sin((2 * Math.PI * i) / n), ...(p.rot !== undefined ? { rot: p.rot } : {}) }
       if (!pickProblem(g, side, pk, q)) tries.push({ ...q, d: Math.hypot(q.x - p.x, q.y - p.y) })
     }
   }
   tries.sort((a, z) => a.d - z.d)
-  for (const q of tries.slice(0, 40)) if (tryApply(q)) return { x: q.x, y: q.y }
+  for (const q of tries.slice(0, 40)) if (tryApply(q)) return { x: q.x, y: q.y, ...(q.rot !== undefined ? { rot: q.rot } : {}) }
   return null
 }
 
@@ -772,6 +782,14 @@ const ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => {
           const tk = fireWallSpot(g0, getUnit(g0, u.uid), 4)?.tk ?? spot?.tk
           return tk ? { ...g0, tokens: [...(g0.tokens ?? []), tk] } : g0
+        },
+        // 사람은 자리와 방향을 직접 고른다 (타원형 베이스처럼 누른 채 끌어 돌리기)
+        pick: {
+          token: { r: LONG_TOKEN.w / 2, name: { ko: '화염 벽', en: 'Fire Wall' } },
+          long: { kind: 'fireWall', owner: u.uid },
+          near: { units: [u.uid], within: 4 },
+          awayFrom: -1,
+          apply: (g0: Game, p: PickPt) => (longPickProblem(g0, longToken('fireWall', u.side, u.uid, p), { units: [u.uid], within: 4 }) ? g0 : { ...g0, tokens: [...(g0.tokens ?? []), longToken('fireWall', u.side, u.uid, p)] }),
         },
       },
     ]
@@ -1232,24 +1250,28 @@ export function fireWallRoute(g: Game, u: Unit, from: { x: number; y: number }, 
   return reaches && routeLength(avoid) <= Math.max(routeLength(normal), speedOf(u, g)) + 1e-6 ? avoid : normal
 }
 
+/**
+ * 이 화염 벽에 걸리는지: 모형이 토큰 1″ 안에 있거나, 대표 모형이 before[0]에서 지금 자리로 간 길이 토큰을 지나갔으면.
+ * u는 옮긴 뒤 유닛 (game 안의 자리와 달라도 된다: 이동 미리 보기)
+ */
+export function fireWallTouched(game: Game, u: Unit, tk: Token, before: { x: number; y: number }[]): boolean {
+  if (u.models.some((m) => fireWallDist(m, u.base, tk) <= 1 + 1e-6)) return true
+  const from = before[0]
+  const to = u.models[0]
+  if (!from || !to || Math.hypot(to.x - from.x, to.y - from.y) <= 1e-6) return false
+  // 대표 모형이 간 길 (화면에 그리는 길과 같다). 화염 벽을 돌아가는 길로도 갈 수 있었으면 그 길로 간 것으로 본다
+  const route = fireWallRoute(game, u, from, to)
+  const r = boundR(u.base)
+  return route.slice(1).some((b, k) => segTokenDist(tk, route[k], b) < r - 1e-3)
+}
+
 export function triggerTokens(game: Game, uid: string, before: { x: number; y: number }[]): { game: Game; lines: Rule[]; noImpact: boolean } {
   const u = getUnit(game, uid)
   const lines: Rule[] = []
   let g = game
   let noImpact = false
   for (const tk of game.tokens ?? []) {
-    if (tk.kind !== 'fireWall') continue
-    const near = u.models.some((m) => fireWallDist(m, u.base, tk) <= 1 + 1e-6)
-    const from = before[0]
-    const to = u.models[0]
-    let crossed = false
-    if (from && to && Math.hypot(to.x - from.x, to.y - from.y) > 1e-6) {
-      // 대표 모형이 간 길 (화면에 그리는 길과 같다). 화염 벽을 돌아가는 길로도 갈 수 있었으면 그 길로 간 것으로 본다
-      const route = fireWallRoute(game, u, from, to)
-      const r = boundR(u.base)
-      crossed = route.slice(1).some((b, k) => segTokenDist(tk, route[k], b) < r - 1e-3)
-    }
-    if (!near && !crossed) continue
+    if (tk.kind !== 'fireWall' || !fireWallTouched(game, u, tk, before)) continue
     g = { ...g, tokens: (g.tokens ?? []).filter((x) => x !== tk) }
     g = withDamageSource(tk.owner, () => hitsLogged(g, uid, 5, 1, false, { ko: '화염 벽', en: 'Fire Wall' }, tk.side))
     noImpact = true

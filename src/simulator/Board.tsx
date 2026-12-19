@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { accessOutline, fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { accessOutline, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
+import { moveRoute } from './knownRoutes'
 import type { RecentAction } from './recent'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
@@ -41,6 +42,14 @@ export interface BoardThreat {
   label: string
 }
 
+/** 미리 보여 줄 위험 범위 하나 (화염 벽·경계 사격·파괴 드론). hit = 지금 고스트 자리가 걸린다 */
+export interface BoardHazard {
+  h: Hazard
+  hit: boolean
+  /** 움직이는 유닛 자리: 범위 이름을 그쪽 테두리 안에 적는다 (위쪽은 다른 이름과 겹치기 쉽다) */
+  toward?: Pt
+}
+
 /**
  * 지도 포커스: 지금 보여 주는 장면(돌격·공격·상대 이동 등)이 일어나는 곳을 크게 비춘다.
  * pts(판 인치)를 모두 담는 칸으로 판을 확대하고, key가 바뀌면 새 칸으로 부드럽게 옮겨 간다.
@@ -62,6 +71,13 @@ export interface HoverGhost {
   path?: Pt[]
   /** 모형 옆에 붙는 짧은 글 (거리 등) */
   label?: string
+  /** 모형 대신 긴 토큰(화염 벽·역장 방벽) 모양: m 자리, rot 방향 */
+  long?: { rot: number }
+}
+
+/** 긴 토큰이 가운데에서 위로 뻗는 거리 (방향에 따라) */
+function longReach(rot: number): number {
+  return Math.max(...fireWallCorners({ x: 0, y: 0, rot }).map((c) => -c.y))
 }
 
 /** 예비 병력 칸에서는 큰 베이스를 줄여 그린다 (칸이 넘치거나 이름을 가리지 않게) */
@@ -389,10 +405,13 @@ export function Board({
   onHoverBoard,
   hover,
   unitTips,
+  tipsFirstTap,
   onTapUnit,
   recent,
   supplyView,
   threats,
+  hazards,
+  hazardWarn,
   rotateDrag,
   confirmTaps,
   snapTaps,
@@ -423,6 +442,10 @@ export function Board({
   rotateDrag?: { onTurn: (rot: number) => void; onDrop: (p: Pt) => void } | null
   /** 적 사거리 (이동 중 위협 범위) */
   threats?: BoardThreat[] | null
+  /** 위험 범위 (이동·배치·돌격 고르는 중) */
+  hazards?: BoardHazard[] | null
+  /** 고스트가 위험 범위에 걸렸을 때 고스트 위에 띄울 경고 */
+  hazardWarn?: { x: number; y: number; r: number; text: string } | null
   /** 직전 활성화의 흔적 */
   /** 튜토리얼 점령 장: 유닛 이름 옆 현재 인구수, 마커 위에 3″ 안 양쪽 인구수 합 */
   supplyView?: boolean
@@ -446,6 +469,8 @@ export function Board({
   hover?: HoverGhost | null
   /** 유닛 uid → 짧은 안내 (사격·돌격 대상이 못 되는 이유). 마우스를 올리거나 누르면 그 자리에 뜬다 */
   unitTips?: Record<string, string> | null
+  /** 터치: 안내가 있는 유닛을 처음 누르면 안내만 띄우고, 띄운 채로 한 번 더 누르면 원래대로 (상세 정보) */
+  tipsFirstTap?: boolean
   /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
   lead?: { uid: string; id: number } | null
   /** 대상을 고르는 중이면 true: 대상이 될 수 있는 유닛과 고른 유닛만 밝게 두고 나머지는 어둡게 */
@@ -753,6 +778,7 @@ export function Board({
         if (unitTips) {
           const tu = tipUnitAt(p, touchRef.current ? pxToIn(14) : 0)
           setTipAt(tu ? { uid: tu, x: e.clientX, y: e.clientY } : null)
+          if (tu && tipsFirstTap && touchRef.current && tipAt?.uid !== tu) return
         }
         // 넓은 판정: 손가락 끝(약 14px) 안에 모형이 있으면 그 모형을 누른 것으로
         if (touchRef.current && snapTaps && onTapUnit) {
@@ -825,6 +851,50 @@ export function Board({
                     {t(`진입 경계에서 ${highlight.depth}″`, `${highlight.depth}″ from the entry edge`)}
                   </text>
                 )}
+              </g>
+            )
+          })}
+        </g>
+      )}
+      {hazards && hazards.length > 0 && (
+        <g className="sim-hazard" pointerEvents="none">
+          {hazards.map(({ h, hit, toward }) => {
+            const cls = `sim-hazard-zone${hit ? ' is-hit' : ''}`
+            let shape: ReactNode = null
+            let lx = 0
+            let ly = 0
+            if (h.token) {
+              // 화염 벽: 토큰 직사각형을 사방 1″ 키운 둥근 직사각형
+              const t = h.token
+              const W = FIRE_WALL.l + h.range * 2
+              const H = FIRE_WALL.w + h.range * 2
+              shape = <rect className={cls} x={t.x - W / 2} y={t.y - H / 2} width={W} height={H} rx={h.range} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} />
+              lx = Math.min(w - 2, Math.max(2, t.x))
+              ly = t.y - Math.max(W, H) / 2 - 0.25
+            } else if (h.source) {
+              const u = h.source
+              shape = (
+                <g>
+                  {u.models.map((m) => (
+                    <BaseShape key={m.id} className={cls} m={m} base={u.base} pad={h.range} />
+                  ))}
+                </g>
+              )
+              const m = u.models[0]
+              const d = toward ? Math.hypot(toward.x - m.x, toward.y - m.y) : 0
+              const [ux, uy] = toward && d > 1e-6 ? [(toward.x - m.x) / d, (toward.y - m.y) / d] : [0, -1]
+              const rr = Math.max(u.base.a, u.base.b) + h.range - 0.55
+              lx = Math.min(w - 2, Math.max(2, m.x + ux * rr))
+              ly = Math.min(game.config.board.h - 0.4, m.y + uy * rr + 0.2)
+            }
+            // 고스트 위 경고와 겹치는 이름은 뺀다 (걸린 범위는 경고가 같은 말을 한다)
+            const crowded = !!hazardWarn && (hit || Math.hypot(lx - hazardWarn.x, ly - (hazardWarn.y - hazardWarn.r - 0.45)) < 2.2)
+            return (
+              <g key={h.key}>
+                {shape}
+                {!crowded && <text className={`sim-hazard-label${hit ? ' is-hit' : ''}`} x={lx} y={Math.max(0.7, ly)} textAnchor="middle">
+                  {`${hit ? '⚠ ' : ''}${localize(h.name)} ${h.range}″`}
+                </text>}
               </g>
             )
           })}
@@ -1038,6 +1108,7 @@ export function Board({
               if (touchRef.current && confirmTaps) return
               e.stopPropagation()
               if (unitTips) setTipAt(unitTips[u.uid] ? { uid: u.uid, x: e.clientX, y: e.clientY } : null)
+              if (tipsFirstTap && touchRef.current && unitTips?.[u.uid] && tipAt?.uid !== u.uid) return
               const p = toBoard(e)
               const hit = p && u.onField ? u.models.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)) : undefined
               onTapUnit(u.uid, hit?.id, p?.x, p?.y, touchRef.current)
@@ -1049,7 +1120,7 @@ export function Board({
                 key={m.id}
                 x={m.x}
                 y={m.y}
-                path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : fireWallRoute(game, u, a, b)) : undefined}
+                path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : moveRoute(game, u, a, b)) : undefined}
                 // 예비 병력 칸(판 밖)에서 올라오면 진입 지점에서 나온다. 길을 모르면 제자리에서 나타난다
                 enter={u.onField ? (a) => (a.x < 0 || a.x > w ? (entering?.(u0, m) ?? [{ x: m.x, y: m.y }]) : null) : undefined}
                 delay={mi * ENTER_GAP}
@@ -1275,13 +1346,22 @@ export function Board({
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
-          <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
+          {hover.long ? (
+            <polygon className="sim-hover-long" points={fireWallCorners({ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }).map((c) => `${c.x},${c.y}`).join(' ')} />
+          ) : (
+            <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
+          )}
           {hover.label && (
-            <text className="sim-hover-label" x={hover.m.x} y={hover.m.y - hover.unit.r - 0.35} textAnchor="middle">
+            <text className="sim-hover-label" x={hover.m.x} y={hover.m.y - (hover.long ? longReach(hover.long.rot) : hover.unit.r) - 0.35} textAnchor="middle">
               {hover.label}
             </text>
           )}
         </g>
+      )}
+      {hazardWarn && (
+        <text className="sim-hazard-warn" x={Math.min(w - 4, Math.max(4, hazardWarn.x))} y={Math.max(0.8, hazardWarn.y - hazardWarn.r - 0.45)} textAnchor="middle" pointerEvents="none">
+          {hazardWarn.text}
+        </text>
       )}
       {preview?.bad && <ModelGlyph key="bad" unit={preview.unit} m={preview.bad} ghost ok={false} />}
       {/* 누른 채 끄는 중: 놓을 자리에서 끄는 쪽으로 (모형이 볼 방향) */}

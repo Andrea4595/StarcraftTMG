@@ -132,6 +132,24 @@ describe('프로토스 사도·광전사·추적자', () => {
     expect(w.stat.roa).toBe((weapon(adept, 'Glaive Cannon').stat.roa as number) + 1)
   })
 
+  it('AI: 쏠 대상이 없으면 공명 파열포를 쓰지 않고, 쓴 뒤 쏠 수 있으면 사격한다 (사용자 2026-12-19)', () => {
+    let g = setup([{ side: 'A', card: adept, models: 2, upgrades: [up(adept, 'Resonating Glaives')] }, { side: 'B', card: marine, models: 2 }], { A: [twilightCouncil] })
+    // 14″ 안이지만 쐐기포 사거리(8″) 밖: 쏠 수 없다
+    g = { ...put(put(g, 'A-Adept', 15, 24), 'B-Marine', 15, 12), phase: 'assault', turn: 'A' }
+    expect(opt(g, 'A-Adept', 'Resonating Glaives').length).toBeGreaterThan(0)
+    const far = aiOptions(g, 'A', 'A-Adept')
+    expect(far.some((o) => o.plan.kind === 'shoot')).toBe(false)
+    expect(far.some((o) => o.plan.kind === 'ability' && o.plan.option.ability.id === 'Resonating Glaives')).toBe(false)
+    // 사거리 안: 쓸 수 있고, 쓴 뒤에는 사격만 남는다
+    g = put(g, 'B-Marine', 15, 19)
+    expect(aiOptions(g, 'A', 'A-Adept').some((o) => o.plan.kind === 'ability' && o.plan.option.ability.id === 'Resonating Glaives')).toBe(true)
+    g = applyActive(g, opt(g, 'A-Adept', 'Resonating Glaives')[0])
+    const after = aiOptions(g, 'A', 'A-Adept')
+    expect(after.length).toBeGreaterThan(0)
+    expect(after.every((o) => o.plan.kind === 'shoot' || o.plan.kind === 'ability')).toBe(true)
+    expect(after.some((o) => o.plan.kind === 'shoot')).toBe(true)
+  })
+
   it('우리는 하나: 다른 아군과도 교전 중인 대상에 정밀(2)', () => {
     let g = setup([{ side: 'A', card: zealot, models: 2, upgrades: [up(zealot, 'We Stand as One')] }, { side: 'A', card: adept, models: 2 }, { side: 'B', card: marine, models: 2 }])
     g = touch(put(g, 'B-Marine', 15, 14), 'B-Marine', 'A-Zealot')

@@ -1,7 +1,8 @@
 /**
  * 리플레이 화면 (멀티 플레이 4단계): 지난 판을 처음부터 단계별로 다시 본다.
  * 처음·한 단계 뒤로·재생·한 단계 앞으로·끝, 막대로 아무 자리나, 라운드 단추로 그 라운드 처음으로.
- * 판 아래에는 그 단계의 기록 줄(공격 주사위·움직인 거리 포함)과 그때 나눈 채팅을 보여 준다.
+ * 창은 늘 화면을 꽉 채우고, 넓은 화면에서는 판을 왼쪽 전체 높이로, 기록·조작은 오른쪽 칸에 둔다.
+ * 판 옆(좁으면 아래)에는 그 단계의 기록 줄(공격 주사위·움직인 거리 포함)과 그때 나눈 채팅을 보여 준다.
  * 재생 속도는 0.5×·1×·2×·4× 중에서 고르고, 다음에 열 때도 그대로 쓴다.
  * 키보드: ← → 한 단계, 스페이스 재생/멈춤, Home·End 처음·끝, + − 속도.
  */
@@ -51,7 +52,7 @@ export function ReplayView({
   onDownload: () => void
   /** 다시 보기 링크 만들기 (기록을 올리고 주소를 돌려준다). 없으면 공유 단추를 숨긴다 */
   onShare?: () => Promise<string>
-  /** 받은 링크로 연 다시 보기: 화면을 꽉 채우고 전체 화면 단추를 보인다 */
+  /** 받은 링크로 연 다시 보기 (단추 글자를 짧게) */
   full?: boolean
   /** 열리면 바로 재생 */
   autoPlay?: boolean
@@ -96,7 +97,7 @@ export function ReplayView({
     document.addEventListener('fullscreenchange', on)
     return () => document.removeEventListener('fullscreenchange', on)
   }, [])
-  const canFs = full && !!document.documentElement.requestFullscreen
+  const canFs = !!document.documentElement.requestFullscreen
   const toggleFs = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     else void document.documentElement.requestFullscreen?.().catch(() => {})
@@ -188,7 +189,7 @@ export function ReplayView({
   return (
     <Modal
       title={t('다시 보기', 'Replay')}
-      className={`sim-replay-modal ${full ? 'sim-replay-full' : ''}`}
+      className="sim-replay-modal"
       onClose={onClose}
       headerActions={
         <>
@@ -238,11 +239,10 @@ export function ReplayView({
                 <span className="sim-replay-a">{sideName('A')}</span> <b>{g.vp.A}</b> : <b>{g.vp.B}</b> <span className="sim-replay-b">{sideName('B')}</span>
               </span>
             </div>
-            <div className="sim-replay-body">
-              <div className="sim-replay-board">
-                <Board game={g} flip={flip} selected={null} highlight={null} preview={null} targetable={[]} showControl recent={recent} focus={focus} />
-              </div>
-              <div className="sim-replay-side">
+            <div className="sim-replay-board">
+              <Board game={g} flip={flip} selected={null} highlight={null} preview={null} targetable={[]} showControl recent={recent} focus={focus} />
+            </div>
+            <div className="sim-replay-side">
                 <div className="sim-replay-step" aria-live="polite">
                   {at === 0 ? (
                     <p className="sim-help">{t('게임 시작 전 판이에요. ▶ 또는 → 로 한 단계씩 넘겨 보세요.', 'The board before the game. Press ▶ or → to step through.')}</p>
@@ -272,7 +272,6 @@ export function ReplayView({
                   )}
                 </div>
                 {replay.error && <p className="sim-help">{t('기록 일부를 다시 돌리지 못해 거기까지만 보여요.', 'Part of the record could not be replayed; showing up to there.')}</p>}
-              </div>
             </div>
             <div className="sim-replay-controls">
               <div className="sim-replay-buttons">
