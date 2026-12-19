@@ -402,7 +402,7 @@ function closeInProblem(game: Game, unit: Unit, placed: Model[], targets: Unit[]
   return null
 }
 
-function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed: Model[], kind: 'charge' | 'pilein'): Model[] | null {
+export function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed: Model[], kind: 'charge' | 'pilein'): Model[] | null {
   const placed: Model[] = [newLead, ...fixed]
   const free = (m: Model) => !closeInProblem(game, unit, placed, targets, m)
   /** 베이스가 닿는 자리를 방향마다 찾는다 (원형·타원형 모두) */

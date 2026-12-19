@@ -98,6 +98,8 @@ import {
   updateUnit,
   placeUnit,
   chargeLeadAt,
+  chargeLeadSpots,
+  chargePlacement,
   chargeRestAt,
   meleeAttackers,
   meleeTargets,
@@ -340,6 +342,9 @@ export function SimulatorApp() {
   /** 사상자 고르기 (8.7.4 5단계): 내 유닛이 잃을 모형을 판에서 차례로 누른다. gone = 고른 모형 */
   const [casualty, setCasualty] = useState<{ q: CasualtyAsk; gone: number[]; done: (ids: number[] | null) => void } | null>(null)
   const [chargeFix, setChargeFix] = useState<{ q: ChargeFixAsk; models: Model[]; pick: number | null; reason?: string; bad?: Model; done: (m: Model[] | null) => void } | null>(null)
+  // 돌격 자리 고치기: 대표 모형이 끝날 수 있는 자리 (돌격 굴림 거리 안, 대상과 베이스 접촉)
+  const chargeQ = chargeFix?.q
+  const chargeSpots = useMemo(() => (chargeQ ? chargeLeadSpots(chargeQ.before, chargeQ.unit, chargeQ.targets ?? chargeQ.target, chargeQ.distance) : []), [chargeQ])
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
   /** 대표 모형을 고지대 쪽으로 눌렀는데 속도가 모자라 당겨 놓았을 때의 안내 (놓는 동안만 보인다) */
@@ -2018,10 +2023,11 @@ export function SimulatorApp() {
   function fixChargeTap(x: number, y: number) {
     const f = chargeFix
     if (!f) return
-    if (f.pick === null) return setChargeFix({ ...f, reason: t('먼저 옮길 모형을 누르세요.', 'Tap a model to move first.'), bad: undefined })
-    const r = f.pick === 0 ? chargeLeadAt(f.q.before, f.q.unit, f.q.targets ?? f.q.target, f.q.distance, { x, y }) : chargeRestAt(f.q.game, f.q.unit, f.q.targets ?? f.q.target, f.models, f.pick, { x, y })
+    // 아무 모형도 고르지 않고 빈 곳을 누르면 대표 모형을 그 자리로 (돌아 들어가 붙기)
+    const pick = f.pick ?? 0
+    const r = pick === 0 ? chargeLeadAt(f.q.before, f.q.unit, f.q.targets ?? f.q.target, f.q.distance, { x, y }) : chargeRestAt(f.q.game, f.q.unit, f.q.targets ?? f.q.target, f.models, pick, { x, y })
     if ('models' in r) return setChargeFix({ ...f, models: r.models, pick: null, reason: undefined, bad: undefined })
-    setChargeFix({ ...f, reason: msg(r), bad: 'bad' in r ? (r.bad as Model) : { ...f.models[f.pick], x, y } })
+    setChargeFix({ ...f, reason: msg(r), bad: 'bad' in r ? (r.bad as Model) : { ...f.models[pick], x, y } })
   }
   const endChargeFix = (models: Model[] | null) => {
     if (!chargeFix) return
@@ -2503,7 +2509,9 @@ export function SimulatorApp() {
   const highlight: BoardHighlight = chargeFix
     ? chargeFix.pick !== null && chargeFix.pick > 0
       ? { kind: 'cohesion', lead: chargeFix.models[0], base: getUnit(g, chargeFix.q.unit).base, dist: cohesionOf(getUnit(g, chargeFix.q.unit)), label: `${t('대형', 'Coherency')} ${cohesionOf(getUnit(g, chargeFix.q.unit))}″` }
-      : null
+      : chargeSpots.length
+        ? { kind: 'spots', pts: chargeSpots, r: 0.13 }
+        : null
     : relicDrop
     ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
     : sel && placeKind && preview?.models.length && sel.models.length > 1
@@ -3298,12 +3306,18 @@ export function SimulatorApp() {
           hint={
             <>
               {f.pick === null
-                ? t('옮길 모형을 누른 뒤 놓을 자리를 누르세요. 그대로 좋으면 확정하세요.', 'Tap a model, then tap where it goes. Confirm if it looks good.')
+                ? t('초록 점 아무 곳을 누르면 대표 모형이 대상 옆을 돌아 그 자리로 가요 (마커 쪽으로 붙기). 다른 모형은 누른 뒤 놓을 자리를 누르세요.', 'Tap any green dot to send the leading model around the target to that spot (e.g. toward a marker). For other models, tap one, then tap where it goes.')
                 : f.pick === 0
                   ? t(`대표 모형: 돌격 거리 ${f.q.distance}″ 안, 대상 교전 범위 안의 자리로 옮겨요 (닿을 수 있으면 베이스 접촉). 나머지는 다시 자동으로 붙어요.`, `Leading model: moves to a legal spot within ${f.q.distance}″ and 1″ of the target (base contact if possible). The rest re-close automatically.`)
                   : t(`대표 모형의 대형 ${cohesionOf(cu)}″ 안, 돌격 대상이 아닌 적의 1″ 밖에 놓아요. 적 모형 쪽을 누르면 베이스가 닿게 붙어요.`, `Within ${cohesionOf(cu)}″ of the leading model, not within 1″ of non-target enemies. Tap toward an enemy to get base contact.`)}{' '}
               <RuleRefButton num="8.7.7">8.7.7</RuleRefButton>
               <br />
+              {f.q.aim && !changed && (
+                <>
+                  {t(`마커 ${f.q.aim.join('·')} 경합하도록 옆으로 돌아 붙었어요.`, `Went around to contest marker ${f.q.aim.join(', ')}.`)}
+                  <br />
+                </>
+              )}
               {t(`근접 공격 모형 ${fighters}/${cu.models.length}`, `Models that can fight: ${fighters}/${cu.models.length}`)}
               {f.reason && <span className="sim-bad"> {f.reason}</span>}
             </>
@@ -3311,6 +3325,7 @@ export function SimulatorApp() {
         >
           <Choice label={t('이 자리로 확정', 'Confirm positions')} sub={changed ? t('고친 자리로', 'Use the adjusted spots') : t('자동으로 놓은 자리 그대로', 'Keep the automatic spots')} onClick={() => endChargeFix(changed ? f.models : null)} />
           {f.pick !== null && <Choice label={t('다른 모형 고르기', 'Pick another model')} sub={t('고른 모형을 그대로 두고 고르기를 풀어요', 'Leave this model and unselect it')} onClick={() => setChargeFix({ ...f, pick: null, reason: undefined, bad: undefined })} />}
+          {f.q.aim && <NearestCharge f={f} onPick={(models) => setChargeFix({ ...f, models, pick: null, reason: undefined, bad: undefined })} />}
           {changed && <Choice label={t('자동 자리로 되돌리기', 'Back to automatic spots')} onClick={() => setChargeFix({ ...f, models: getUnit(f.q.game, f.q.unit).models, pick: null, reason: undefined, bad: undefined })} />}
         </DecisionCard>
       </div>
@@ -4824,4 +4839,16 @@ function ResumeCard({ saved, error, onResume, onDiscard }: { saved: SavedGame | 
       </div>
     </div>
   )
+}
+
+/** 돌격이 마커 쪽으로 돌아 붙었을 때: 가장 짧게 닿는 자리로 바꾸는 선택지 */
+function NearestCharge({ f, onPick }: { f: { q: ChargeFixAsk }; onPick: (models: Model[]) => void }) {
+  const t = useT()
+  const models = useMemo(() => {
+    const u = getUnit(f.q.before, f.q.unit)
+    const ts = (f.q.targets ?? [f.q.target]).map((id) => getUnit(f.q.before, id))
+    return chargePlacement(f.q.before, u, ts.length > 1 ? ts : ts[0], f.q.distance)
+  }, [f.q])
+  if (!models) return null
+  return <Choice label={t('가장 짧게 닿는 자리로', 'Nearest spot instead')} sub={t('돌아 들어가지 않고 가까운 쪽에 붙어요', "Don't go around; engage from the near side")} onClick={() => onPick(models)} />
 }

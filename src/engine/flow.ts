@@ -136,6 +136,8 @@ export interface ChargeFixAsk {
   /** 다중 대상 돌격이면 대상 모두 (target이 첫 대상) */
   targets?: string[]
   distance: number
+  /** 자동 자리가 가장 가까운 자리 대신 돌아 들어가 경합하게 된 마커 번호들 */
+  aim?: number[]
 }
 
 const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLog(g, side, l.ko, l.en)
@@ -542,7 +544,7 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   g = addLog(placeUnit(g, uid, roll.models), unit.side, `${unit.card.name.ko} → ${tu.card.name.ko} 돌격 성공`, `${unit.card.name.en} charges ${tu.card.name.en}`)
   if (h.placeCharge) {
     h.onGame?.(g)
-    const fixed = await h.placeCharge(unit.side, { before, game: g, unit: uid, target, ...multi, distance: roll.distance })
+    const fixed = await h.placeCharge(unit.side, { before, game: g, unit: uid, target, ...multi, distance: roll.distance, ...(roll.aim ? { aim: roll.aim } : {}) })
     // 고치지 않아도 한 줄 남긴다: 친구와 대전에서 상대 기기가 이 답을 기다릴 수 있게
     h.onChoice?.({ p: { side: unit.side, models: fixed } })
     if (fixed) {

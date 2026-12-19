@@ -27,9 +27,11 @@ export interface AiParams {
   look: number
   /** 한 수 앞 보기의 판세: 0 = 손으로 만든 점수, 1 = 자동 대전으로 배운 점수 (evalWeights.ts) */
   leval: number
+  /** 돌격 판단에 '굴림이 길면 대상 옆을 돌아 마커를 경합' 가치를 넣는다 (1 = 켬, 0 = 예전처럼 대상 자리의 마커 점수만) */
+  chargeAim: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
 export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => k !== 'look' && k !== 'leval')

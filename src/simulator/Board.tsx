@@ -17,6 +17,8 @@ export type BoardHighlight =
   /** 이 유닛들 베이스에서 pad만큼 넓힌 영역 (소환 자리 범위): 사거리처럼 한 덩어리로, 글자 하나 */
   | { kind: 'near'; units: Unit[]; pad: number; label: string }
   | { kind: 'cohesion'; lead: Model; base: Base; dist: number; label: string }
+  /** 점 자리들 (돌격 자리 고치기: 대표 모형 중심이 끝날 수 있는 곳). 설명은 결정 카드에 */
+  | { kind: 'spots'; pts: { x: number; y: number }[]; r: number }
   /** 이 지형 하나를 강조 (잔해 부수기 버튼에 마우스를 올렸을 때) */
   | { kind: 'terrain'; id: string }
   | null
@@ -861,6 +863,13 @@ export function Board({
       {highlight?.kind === 'move' && (
         // 베이스 모양 그대로 키운 테두리 (타원형 베이스면 타원): 가장자리에서 radius − 베이스 긴 반지름만큼
         <BaseShape className="sim-hl-area sim-hl-ring" m={highlight.unit.models[0]} base={highlight.unit.base} pad={highlight.radius - Math.max(highlight.unit.base.a, highlight.unit.base.b)} />
+      )}
+      {highlight?.kind === 'spots' && highlight.pts.length > 0 && (
+        <g pointerEvents="none">
+          {highlight.pts.map((p, i) => (
+            <circle key={i} className="sim-spot" cx={p.x} cy={p.y} r={highlight.r} />
+          ))}
+        </g>
       )}
       {highlight?.kind === 'cohesion' && (
         <g pointerEvents="none">
