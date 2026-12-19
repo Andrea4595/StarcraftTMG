@@ -2068,10 +2068,26 @@ button.sim-status.is-link:hover {
   fill: #4a4f5c;
   stroke: #8c93a3;
 }
-.sim-access {
-  fill: #f2c14e;
-  stroke: rgba(0, 0, 0, 0.6);
-  stroke-width: 0.05;
+.sim-access-step {
+  fill: #a7adb8;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.04;
+}
+.sim-access-shade {
+  fill: rgba(0, 0, 0, 0.35);
+}
+.sim-access-landing {
+  stroke: none;
+}
+.sim-access-frame {
+  fill: none;
+  stroke: #f2c14e;
+  stroke-width: 0.06;
+}
+.sim-access-rail {
+  stroke: #f2c14e;
+  stroke-width: 0.09;
+  stroke-linecap: round;
 }
 .sim-terrain-rock polygon {
   fill: #5f5a52;
@@ -5533,4 +5549,58 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-theme-lostTemple .sim-terrain-wall polygon {
   fill: #7d7666;
   stroke: #a89f8a;
+}
+
+/* 바위 (Boulder): 발자국 다각형은 투명, 둥근 돌만 보인다 */
+.sim-terrain-rock polygon {
+  fill: transparent;
+  stroke: none;
+}
+.sim-ter-rock-hi {
+  stop-color: #a49c8e;
+}
+.sim-ter-rock-mid {
+  stop-color: #7a7265;
+}
+.sim-ter-rock-lo {
+  stop-color: #4b463e;
+}
+.sim-ter-boulder {
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.06;
+}
+.sim-ter-lobe {
+  stroke: rgba(0, 0, 0, 0.4);
+  stroke-width: 0.05;
+}
+.sim-ter-lobe-shade {
+  fill: rgba(0, 0, 0, 0.28);
+}
+.sim-ter-rock-crack {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.045;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sim-ter-moss {
+  fill: rgba(90, 130, 60, 0.35);
+}
+.sim-theme-aiur .sim-ter-moss {
+  fill: rgba(80, 150, 60, 0.55);
+}
+.sim-theme-lostTemple .sim-ter-moss,
+.sim-theme-koprulu .sim-ter-moss {
+  fill: rgba(150, 120, 70, 0.3);
+}
+.sim-ter-stone {
+  fill: #8d8578;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.03;
+}
+.sim-ter-size1 {
+  fill: none;
+  stroke: #b8ae9c;
+  stroke-width: 0.1;
+  stroke-dasharray: 0.3 0.2;
 }
