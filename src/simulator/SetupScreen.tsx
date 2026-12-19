@@ -11,7 +11,7 @@ import { RACE_DATA } from './races'
 import { importRoster, rosterFromShareText, savedRosters, type ImportedRoster } from './rosterImport'
 import { SetupDraft } from './SetupDraft'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
-import { RANDOM_ROSTER_GROUP } from './randomRosterGroup'
+import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
 import { SetupRosterSheet } from './SetupRoster'
 import { Modal } from '../components/Modal'
 import { RosterPickList } from '../roster/components/RosterListModal'
@@ -90,13 +90,25 @@ export interface RandomPicks {
   deployment?: Named
   mission?: Named
   theme?: Named
-  /** 무작위로 정해진 로스터 (진영 카드 이름 + 광물 한도) */
-  rosters?: Partial<Record<Side, { name: Named; mineralCap: number }>>
+  /** 무작위로 정해진 로스터 (이름에 광물 한도가 붙어 있다) */
+  rosters?: Partial<Record<Side, { name: Named; theme: boolean }>>
 }
 
 /** 이 규모의 무작위 로스터 그룹 (국지전 = 1000, 정규전 = 2000) */
 export const randomRosterPool = (scale: EngagementScale): Roster[] =>
   RANDOM_ROSTER_GROUP.filter((r) => scaleForMineralCap(r.mineralCap) === scale)
+
+/** 극단적인 테마 로스터(저글링만, 궤멸충만 등)가 나올 확률. 나머지는 유닛이 고르게 섞인 로스터 */
+export const THEME_CHANCE = 0.25
+
+/** 무작위 로스터 하나: 가끔(THEME_CHANCE) 테마 로스터, 보통은 고른 로스터 */
+export function pickRandomRoster(scale: EngagementScale, rand: () => number = Math.random): Roster {
+  const pool = randomRosterPool(scale)
+  const themed = pool.filter((r) => RANDOM_ROSTER_INFO[r.id]?.theme)
+  const plain = pool.filter((r) => !RANDOM_ROSTER_INFO[r.id]?.theme)
+  const from = themed.length && (!plain.length || rand() < THEME_CHANCE) ? themed : plain
+  return from[Math.floor(rand() * from.length)]
+}
 
 /** 이 쪽 로스터를 '무작위'로: 불러온 로스터를 비우고 시작할 때 정한다 */
 export function withRandomRoster(v: SetupState, s: Side): SetupState {
@@ -115,12 +127,12 @@ export function resolveRandom(s: SetupState, rand: () => number = Math.random): 
   let out = s
   for (const side of ['A', 'B'] as Side[]) {
     if (!s.randomRoster?.[side]) continue
-    const roster = one(randomRosterPool(s.scale))
+    const roster = pickRandomRoster(s.scale, rand)
     const imp = importRoster(roster, side)
     if (!imp) continue
     out = withRoster(out, side, imp)
-    const faction = RACE_DATA.find((r) => r.id === roster.raceId)?.factionCards.find((c) => c.id === roster.factionCardId)
-    picks.rosters = { ...picks.rosters, [side]: { name: faction?.name ?? { ko: roster.name, en: roster.name }, mineralCap: roster.mineralCap } }
+    const info = RANDOM_ROSTER_INFO[roster.id]
+    picks.rosters = { ...picks.rosters, [side]: { name: { ko: roster.name, en: info?.en ?? roster.name }, theme: !!info?.theme } }
   }
   if (s.presetId === RANDOM) {
     const dep = one(deploymentPresets(s.scale))
@@ -401,8 +413,8 @@ export function SetupScreen({
         ) : random ? (
           <p className="sim-setup-empty sim-setup-random-roster">
             {t(
-              `게임을 시작할 때 ${localize(SCALE_LABEL[value.scale])} 로스터 ${randomRosterPool(value.scale).length}개 중에서 무작위로 골라요 (종족·진영도 무작위)`,
-              `Picked at start from ${randomRosterPool(value.scale).length} ${localize(SCALE_LABEL[value.scale])} rosters (any race or faction)`,
+              `게임을 시작할 때 ${localize(SCALE_LABEL[value.scale])} 로스터 ${randomRosterPool(value.scale).length}개 중에서 무작위로 골라요. 종족·진영도 무작위고, 가끔 저글링만 잔뜩 같은 극단적인 로스터도 나와요`,
+              `Picked at start from ${randomRosterPool(value.scale).length} ${localize(SCALE_LABEL[value.scale])} rosters, any race or faction. Now and then an extreme one (all Zerglings and the like)`,
             )}
           </p>
         ) : (

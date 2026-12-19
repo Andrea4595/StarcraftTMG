@@ -2872,6 +2872,15 @@ button.sim-status.is-link:hover {
 .sim-random-reveal dt {
   color: var(--text);
 }
+.sim-random-theme {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f59e0b;
+  border: 1px solid currentColor;
+}
 .sim-random-reveal dd {
   margin: 0;
   color: var(--text-h);
