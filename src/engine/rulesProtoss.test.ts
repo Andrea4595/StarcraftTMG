@@ -76,9 +76,9 @@ import {
   type UnitSetup,
 } from '.'
 import { extraImpactDice, lostSupply } from './protoss'
-import { afterWeaponUsed, blockedActives, pickProblem, snapPick } from './abilities'
+import { afterWeaponUsed, blockedActives, pickProblem, snapPick, summonNextTo } from './abilities'
 import { speedOf, unitDist } from './geometry'
-import { eligibleUnits, finishActivation } from './game'
+import { eligibleUnits, finishActivation, travel } from './game'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -360,6 +360,24 @@ describe('프로토스 영웅', () => {
     expect(sc.freeMove).toBe(speedOf({ ...sc, freeMove: undefined }, g))
   })
 
+  it('갑충탄 (자동 상대): 소환 직후 적 쪽으로 이동하고, 벽은 뚫지 않고 돌아간다 (4.6)', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 10)
+    const open = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
+    const sc0 = open.units.find((u) => u.card.id === scarab.id)!
+    // 막힌 데 없으면 속도만큼 곧장 다가간다
+    expect(unitDist(sc0, getUnit(open, 'A-Reaver'))).toBeGreaterThan(speedOf(sc0, open) - 0.5)
+    // 리버와 해병 사이에 벽: 벽 너머로 순간 이동하지 않고 옆으로 돌아간다
+    const wall = { id: 'w', kind: 'wall', size: 3, poly: [{ x: 13, y: 18 }, { x: 17, y: 18 }, { x: 17, y: 18.3 }, { x: 13, y: 18.3 }] }
+    g = { ...g, config: { ...g.config, terrain: [wall as never] } }
+    const walled = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
+    const scu = walled.units.find((u) => u.card.id === scarab.id)!
+    const placedAt = summonNextTo(g, scarab.id, 'A-Reaver', getUnit(g, 'B-Marine').models[0]).units.find((u) => u.card.id === scarab.id)!.models[0]
+    // 벽 너머(해병 쪽)로 갔지만, 돌아가는 길이 속도 안이다
+    expect(scu.models[0].y).toBeLessThan(18)
+    expect(travel(walled, scu, placedAt, scu.models[0])).toBeLessThanOrEqual(speedOf(scu, walled) + 1e-6)
+  })
+
   it('소환 (11장): 소환된 유닛은 부모 유닛의 활성화가 끝난 직후, 상대 차례 전에 활성화한다', () => {
     let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
     g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 10)
@@ -545,8 +563,11 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     const sol = opt(g, 'A-Reaver', 'Solarite Scarab')
     expect(sol).toHaveLength(1)
     g = { ...applyActive(g, sol[0]), phase: 'assault' }
-    const sc = g.units.find((u) => u.card.id === 'Solarite Scarab' && u.onField)!
-    expect(sc).toBeTruthy()
+    const sc0 = g.units.find((u) => u.card.id === 'Solarite Scarab' && u.onField)!
+    expect(sc0).toBeTruthy()
+    // 소환 직후 이동으로 이미 해병에 붙었다: 측량으로 옮길 여지가 있게 뒤로 둔다
+    g = put(g, sc0.uid, 12, 20)
+    const sc = getUnit(g, sc0.uid)
     const before = sc.models[0]
     const tri = opt(g, 'A-Reaver', 'Siege Triangulation').find((x) => x.target === sc.uid)!
     // 사람은 갑충탄을 판에서 직접 5″까지 옮긴다 (사용자 2026-12-19)

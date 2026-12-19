@@ -1,5 +1,5 @@
 import { memo, useId, type ReactNode } from 'react'
-import { accessOutline, crackLines, edgeDist, pointInPoly, type Pt, type Terrain } from '../engine'
+import { accessSpan, crackLines, edgeDist, pointInPoly, type Pt, type Terrain } from '../engine'
 
 /*
  * 지형 그림 (사용자 2026-12-20 "지도가 밋밋하다"): 규칙에 쓰는 발자국(poly)은 그대로 두고 겉모양만 꾸민다.
@@ -138,33 +138,122 @@ function Bevel({ t, lx, ly }: { t: Terrain; lx: number; ly: number }) {
   return <>{out}</>
 }
 
-/** 바위: 가운데(빛 쪽으로 조금 치우친 꼭대기)에서 모서리로 나눈 각진 면 */
-function RockFacets({ t, lx, ly }: { t: Terrain; lx: number; ly: number }) {
+/** 꼭짓점을 둥글린 테두리: 변 가운데를 지나고 꼭짓점을 조절점으로 쓰는 곡선 (발자국 안쪽으로 살짝 깎인다) */
+function smooth(ps: Pt[]): string {
+  const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const m0 = mid(ps[ps.length - 1], ps[0])
+  let out = `M${m0.x},${m0.y}`
+  ps.forEach((p, i) => {
+    const m = mid(p, ps[(i + 1) % ps.length])
+    out += `Q${p.x},${p.y} ${m.x},${m.y}`
+  })
+  return out + 'Z'
+}
+
+/**
+ * 바위 (사용자 2026-12-20 "다각형 동그라미 말고 바위·자연물처럼"): 둥글린 큰 돌 + 겹쳐 얹힌 작은 돌, 금, 이끼, 자잘한 돌.
+ * 발자국 다각형은 투명하게 두고(마우스 이름표용) 둥근 돌만 보인다. 모든 그림은 발자국 안으로 자른다
+ */
+function Boulder({ t, clip, grad }: { t: Terrain; clip: string; grad: string }) {
+  const rnd = hash(t.id)
   const c = centroid(t.poly)
   const r = Math.max(...t.poly.map((p) => Math.hypot(p.x - c.x, p.y - c.y)))
-  const top = { x: c.x + lx * r * 0.18, y: c.y + ly * r * 0.18 }
-  const ccw = area2(t.poly) > 0
+  const big = t.size >= 2
+  const lobes: ReactNode[] = []
+  // 얹힌 돌: 큰 바위는 2~3개, 작은 바위는 1개
+  const nl = big ? 2 + Math.floor(rnd() * 2) : 1
+  for (let i = 0; i < nl; i++) {
+    const a = rnd() * Math.PI * 2
+    const off = r * (0.3 + rnd() * 0.25)
+    const lc = { x: c.x + Math.cos(a) * off, y: c.y + Math.sin(a) * off }
+    const lr = r * (0.38 + rnd() * 0.18)
+    const k = 6 + Math.floor(rnd() * 2)
+    const a0 = rnd() * Math.PI
+    const lp = Array.from({ length: k }, (_, j) => {
+      const aa = a0 + (j / k) * Math.PI * 2
+      const rr = lr * (0.8 + rnd() * 0.3)
+      return { x: lc.x + Math.cos(aa) * rr, y: lc.y + Math.sin(aa) * rr * (0.85 + rnd() * 0.2) }
+    })
+    lobes.push(
+      <g key={i}>
+        <path className="sim-ter-lobe-shade" d={smooth(lp.map((p) => ({ x: p.x + 0.1, y: p.y + 0.14 })))} />
+        <path className="sim-ter-lobe" d={smooth(lp)} fill={`url(#${grad})`} />
+      </g>,
+    )
+  }
+  // 금: 가장자리 쪽에서 안으로 두세 마디
+  const cracks: ReactNode[] = []
+  for (let i = 0; i < (big ? 3 : 1); i++) {
+    const v = t.poly[Math.floor(rnd() * t.poly.length)]
+    const pts2: Pt[] = [{ x: c.x + (v.x - c.x) * 0.85, y: c.y + (v.y - c.y) * 0.85 }]
+    for (let j = 0; j < 3; j++) {
+      const last = pts2[pts2.length - 1]
+      pts2.push({ x: last.x + (c.x - last.x) * 0.3 + (rnd() - 0.5) * 0.3, y: last.y + (c.y - last.y) * 0.3 + (rnd() - 0.5) * 0.3 })
+    }
+    cracks.push(<polyline key={i} className="sim-ter-rock-crack" points={pts(pts2)} />)
+  }
+  // 이끼: 빛 반대편이 아니라 그늘진 아래쪽에 낀다
+  const moss: ReactNode[] = []
+  for (let i = 0; i < (big ? 4 : 2); i++) {
+    const a = Math.PI * (0.2 + rnd() * 0.6)
+    const rr = r * (0.45 + rnd() * 0.35)
+    moss.push(<ellipse key={i} className="sim-ter-moss" cx={c.x + Math.cos(a) * rr} cy={c.y + Math.sin(a) * rr} rx={r * (0.12 + rnd() * 0.12)} ry={r * (0.08 + rnd() * 0.08)} />)
+  }
+  // 자잘한 돌
+  const pebbles: ReactNode[] = []
+  for (let i = 0; i < (big ? 5 : 2); i++) {
+    const a = rnd() * Math.PI * 2
+    const rr = r * (0.55 + rnd() * 0.3)
+    pebbles.push(<circle key={i} className="sim-ter-stone" cx={c.x + Math.cos(a) * rr} cy={c.y + Math.sin(a) * rr} r={0.08 + rnd() * 0.1} />)
+  }
   return (
     <>
-      {t.poly.map((a, i) => {
-        const b = t.poly[(i + 1) % t.poly.length]
-        const L = Math.hypot(b.x - a.x, b.y - a.y) || 1
-        const nx = ccw ? (b.y - a.y) / L : -(b.y - a.y) / L
-        const ny = ccw ? -(b.x - a.x) / L : (b.x - a.x) / L
-        const dot = nx * lx + ny * ly
-        return (
-          <path
-            key={i}
-            d={d([top, a, b])}
-            className={dot > 0 ? 'sim-ter-facet-lit' : 'sim-ter-facet-dim'}
-            fillOpacity={Math.abs(dot) * (dot > 0 ? 0.22 : 0.38)}
-          />
-        )
-      })}
-      {t.poly.map((a, i) => (
-        <line key={`r${i}`} className="sim-ter-ridge" x1={top.x} y1={top.y} x2={a.x} y2={a.y} />
-      ))}
+      <g clipPath={`url(#${clip})`}>
+        <path className="sim-ter-boulder" d={smooth(t.poly)} fill={`url(#${grad})`} />
+        {moss}
+        {lobes}
+        {cracks}
+        {pebbles}
+      </g>
+      {/* 크기 1은 점선 테두리 (앱 관례) */}
+      {!big && <path className="sim-ter-size1" d={smooth(t.poly)} />}
     </>
+  )
+}
+
+/**
+ * 접근 지점 (사용자 2026-12-20 "더 접근 지점처럼"): 건물 바깥으로 내려가는 계단 + 노란 난간,
+ * 지붕 쪽에는 노랑·검정 줄무늬 출입구 턱. 규칙상 자리(accessSpan)는 그대로
+ */
+function Access({ t, ap, id }: { t: Terrain; ap: Pt; id: string }) {
+  const { a, b, n } = accessSpan(t, ap)
+  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }
+  const inset = Math.min(0.12, L / 6)
+  const A = { x: a.x + u.x * inset, y: a.y + u.y * inset }
+  const B = { x: b.x - u.x * inset, y: b.y - u.y * inset }
+  const P = (p: Pt, k: number): Pt => ({ x: p.x + n.x * k, y: p.y + n.y * k })
+  const DEPTH = 0.95
+  const STEPS = 4
+  const steps: ReactNode[] = []
+  for (let i = 0; i < STEPS; i++) {
+    const k0 = DEPTH * (1 - i / STEPS)
+    const k1 = DEPTH * (1 - (i + 1) / STEPS)
+    steps.push(<path key={i} className="sim-access-step" d={d([P(A, k0), P(B, k0), P(B, k1), P(A, k1)])} fillOpacity={0.55 + (0.45 * (i + 1)) / STEPS} />)
+  }
+  const LAND = 0.38
+  return (
+    <g className="sim-access" pointerEvents="none">
+      {/* 계단 그림자 */}
+      <path className="sim-access-shade" d={d([P(A, 0), P(B, 0), P({ x: B.x + 0.12, y: B.y + 0.16 }, DEPTH), P({ x: A.x + 0.12, y: A.y + 0.16 }, DEPTH)])} />
+      {steps}
+      {/* 지붕 쪽 출입구 턱 */}
+      <path className="sim-access-landing" d={d([P(A, 0), P(B, 0), P(B, -LAND), P(A, -LAND)])} fill={`url(#${id}-hazard)`} />
+      <path className="sim-access-frame" d={d([P(A, 0), P(B, 0), P(B, -LAND), P(A, -LAND)])} />
+      {/* 난간 */}
+      <line className="sim-access-rail" x1={P(A, DEPTH).x} y1={P(A, DEPTH).y} x2={P(A, -LAND).x} y2={P(A, -LAND).y} />
+      <line className="sim-access-rail" x1={P(B, DEPTH).x} y1={P(B, DEPTH).y} x2={P(B, -LAND).x} y2={P(B, -LAND).y} />
+    </g>
   )
 }
 
@@ -411,6 +500,17 @@ function Bush({ t }: { t: Terrain }) {
 function TerrainDefs({ id }: { id: string }) {
   return (
     <defs>
+      {/* 바위 몸통 빛: 왼쪽 위 밝게. 판을 뒤집으면(f) 반대로 */}
+      <radialGradient id={`${id}-rock`} cx="0.38" cy="0.32" r="0.75">
+        <stop offset="0" className="sim-ter-rock-hi" />
+        <stop offset="0.55" className="sim-ter-rock-mid" />
+        <stop offset="1" className="sim-ter-rock-lo" />
+      </radialGradient>
+      <radialGradient id={`${id}-rockf`} cx="0.62" cy="0.68" r="0.75">
+        <stop offset="0" className="sim-ter-rock-hi" />
+        <stop offset="0.55" className="sim-ter-rock-mid" />
+        <stop offset="1" className="sim-ter-rock-lo" />
+      </radialGradient>
       <pattern id={`${id}-metal`} patternUnits="userSpaceOnUse" width={3} height={2}>
         <path className="sim-ter-seam" d="M0 0H3M0 0V2M1.5 1V2" />
         <circle className="sim-ter-rivet" cx={0.15} cy={0.15} r={0.05} />
@@ -534,7 +634,7 @@ export const TerrainArt = memo(function TerrainArt({
         const c = centroid(tr.poly)
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.look ?? tr.kind}`}>
-            {(tr.kind === 'ruin' || (tr.kind === 'wall' && !tr.look)) && (
+            {(tr.kind === 'ruin' || ((tr.kind === 'wall' || tr.kind === 'rock') && !tr.look)) && (
               <clipPath id={`${id}-c${tr.id}`}>
                 <path d={d(tr.poly)} />
               </clipPath>
@@ -546,23 +646,17 @@ export const TerrainArt = memo(function TerrainArt({
               {tr.kind === 'crates' && tr.size < 2 && (tr.poly.length === 4 ? <CrateStack t={tr} /> : <Tank t={tr} />)}
               {tr.kind === 'ruin' && <Ruin t={tr} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'wall' && !tr.look && <WallCap t={tr} clip={`${id}-c${tr.id}`} />}
-              {tr.kind === 'rock' && !tr.look && <RockFacets t={tr} lx={lx} ly={ly} />}
+              {tr.kind === 'rock' && !tr.look && <Boulder t={tr} clip={`${id}-c${tr.id}`} grad={`${id}-rock${flip ? 'f' : ''}`} />}
               {tr.kind === 'building' && <Roof t={tr} />}
               {tr.kind === 'grass' && !tr.look && <Bush t={tr} />}
-              {tr.kind !== 'grass' || tr.look ? <Bevel t={tr} lx={lx} ly={ly} /> : null}
+              {(tr.kind !== 'grass' && tr.kind !== 'rock') || tr.look ? <Bevel t={tr} lx={lx} ly={ly} /> : null}
               {crackLines(tr).map((ln, i) => (
                 <polyline key={`c${i}`} className="sim-crack" points={pts(ln)} />
               ))}
             </g>
             {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
             {(tr.access ?? []).map((ap, i) => (
-              <path
-                key={i}
-                className="sim-access"
-                d={`M${accessOutline(tr, ap)
-                  .map((p) => `${p.x},${p.y}`)
-                  .join('L')}Z`}
-              />
+              <Access key={i} t={tr} ap={ap} id={id} />
             ))}
             {label && (
               <text x={c.x} y={c.y + 0.3} textAnchor="middle">
