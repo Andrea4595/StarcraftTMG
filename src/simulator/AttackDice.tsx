@@ -355,6 +355,11 @@ export function AttackDice({
               `폭발 템플릿에 덮인 대상 모형 ${roll.template.covered}기 + ${roll.hitDice.length - roll.template.covered} = 주사위 ${roll.hitDice.length}개 (다른 유닛 모형은 안 셈)`,
               `${roll.template.covered} target models under the Blast Template + ${roll.hitDice.length - roll.template.covered} = ${roll.hitDice.length} dice (other units' models don't count)`,
             )
+          : roll.template?.kind === 'FT'
+          ? t(
+              `화염 템플릿 ${roll.template.shapes.length}개에 덮인 대상 모형 ${roll.template.covered}기${roll.models ? ` + 템플릿 없는 모형 ${roll.models}기 × 타수 ${roa}` : ''}${roll.hitDice.length !== roll.template.covered + roll.models * roll.perModel ? ' (수정치 포함)' : ''} = 주사위 ${roll.hitDice.length}개`,
+              `${roll.template.covered} target models under ${roll.template.shapes.length} Flamer Template(s)${roll.models ? ` + ${roll.models} other models × RoA ${roa}` : ''}${roll.hitDice.length !== roll.template.covered + roll.models * roll.perModel ? ' (incl. modifiers)' : ''} = ${roll.hitDice.length} dice`,
+            )
           : t(
               `공격 모형 ${roll.models}기 × ${roll.kind === 'impact' ? '충격' : '타수'} ${roa} = 주사위 ${roll.hitDice.length}개`,
               `${roll.models} attacking models × ${roll.kind === 'impact' ? 'Impact' : 'RoA'} ${roa} = ${roll.hitDice.length} dice`,

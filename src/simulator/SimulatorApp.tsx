@@ -51,6 +51,11 @@ import {
   other,
   rangedTargetProblem,
   templateAimModels,
+  autoFlames,
+  flamerAims,
+  flamerLimit,
+  flamerModels,
+  type FlamePick,
   rollAttack,
   usesTemplate,
   maxRange,
@@ -333,6 +338,8 @@ export function SimulatorApp() {
   const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null)
   /** 템플릿 무기 목표점으로 가리킨 대상 모형 (마우스는 올려 둔 모형, 터치는 첫 탭) */
   const [aimRaw, setAim] = useState<{ uid: string; mid: number; key: string } | null>(null)
+  /** 화염 템플릿 놓기 (8.7.6 1단계): 대상 유닛, 놓은 템플릿(어느 모형이 어느 대상 모형 쪽으로), 지금 놓는 모형 */
+  const [flamePlanRaw, setFlamePlan] = useState<{ key: string; target: string; picks: FlamePick[]; active: number | null } | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
@@ -824,8 +831,9 @@ export function SimulatorApp() {
   })
 
   /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
-  async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aimAt?: number) {
-    const next = await exec(g0, { t: 'attack', side: getUnit(g0, attacker).side, unit: attacker, target, weapon: weapon.id, kind, ...(aimAt !== undefined ? { aim: aimAt } : {}) })
+  async function startAttack(g0: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aimAt?: number, flames?: FlamePick[]) {
+    setFlamePlan(null)
+    const next = await exec(g0, { t: 'attack', side: getUnit(g0, attacker).side, unit: attacker, target, weapon: weapon.id, kind, ...(aimAt !== undefined ? { aim: aimAt } : {}), ...(flames ? { flames } : {}) })
     // 튜토리얼이 받지 않은 공격 (같은 판 그대로): 활성화를 끝내지 않고 다시 고르게 한다
     if (next === g0) return
     const used = [...(sidearm?.uid === attacker ? sidearm.used : []), weapon.id]
@@ -1735,6 +1743,11 @@ export function SimulatorApp() {
     if (sidearm && !mode && uid !== sidearm.uid) return setDetailUid(uid)
     if (acting && !mode && uid !== acting) return setDetailUid(uid)
     const u = getUnit(g, uid)
+    // 화염 템플릿 놓는 중: 자기 모형을 누르면 그 모형의 템플릿을 놓는다 (놓을 수 있는 모형만)
+    if (flamePlan && sel && uid === sel.uid) {
+      if (mid !== undefined && flamers.some((m) => m.id === mid)) setFlamePlan({ ...flamePlan, active: mid })
+      return
+    }
     // 배치(PLACE)·소환 자리 고르기: 모형 위를 눌러도 그 자리를 고른 것으로 본다 (선택이 풀리지 않게)
     if (sel && (mode?.kind === 'place' || mode?.kind === 'summon' || mode?.kind === 'respawn')) {
       if (x !== undefined && y !== undefined) onTapBoard(x, y)
@@ -1768,6 +1781,29 @@ export function SimulatorApp() {
     }
     if (mode && sel && (mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee') && u.side !== sel.side) {
       if (lesson?.targetOk && !lesson.targetOk(g, sel, u)) return
+      // 화염 템플릿: 공격하기 전에 템플릿을 놓는다. 대상을 처음 누르면 자동 자리로 시작하고, 그다음 누른 모형이 지금 화염방사병의 목표점
+      if (templateKind === 'FT' && (mode.kind === 'shoot' || mode.kind === 'melee')) {
+        const kind = mode.kind === 'shoot' ? 'ranged' : 'melee'
+        const ok = mode.kind === 'shoot' ? !rangedTargetProblem(g, sel, u, mode.weapon) : meleeTargets(g, sel, mode.weapon).some((e) => e.uid === uid)
+        if (!ok) return
+        const fms = flamerModels(g, sel, u, mode.weapon, kind)
+        if (fms.length) {
+          setAim(null)
+          if (flamePlan?.target !== uid) {
+            const picks = autoFlames(g, sel, u, mode.weapon, kind, mid)
+            setFlamePlan({ key: aimKey, target: uid, picks, active: picks[0]?.from ?? fms[0].id })
+            return
+          }
+          const act = flamePlan.active === null ? undefined : sel.models.find((m) => m.id === flamePlan.active)
+          if (mid === undefined || !act || !flamerAims(g, sel, act, u, mode.weapon, kind).includes(mid)) return
+          const rest = flamePlan.picks.filter((p) => p.from !== act.id)
+          const picks = [...rest.slice(Math.max(0, rest.length - flamerLimit(sel, kind) + 1)), { from: act.id, aim: mid }]
+          // 다음으로 놓을 모형: 아직 템플릿이 없는 화염방사병 (한도 안에서)
+          const nextUp = picks.length < flamerLimit(sel, kind) ? fms.find((m) => !picks.some((p) => p.from === m.id)) : undefined
+          setFlamePlan({ ...flamePlan, picks, active: nextUp?.id ?? act.id })
+          return
+        }
+      }
       // 템플릿 무기: 누른 모형이 목표점. 터치는 첫 탭에 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 확정
       const aimAt = templateKind && mid !== undefined && targetable.includes(uid) && aimOk(uid, mid) ? mid : undefined
       if (aimAt !== undefined && touch && !(aim?.uid === uid && aim.mid === aimAt)) {
@@ -2540,8 +2576,38 @@ export function SimulatorApp() {
     const r = rollAttack(g, sel.uid, aim.uid, mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee', () => 0, { aim: aim.mid })
     return { target: aim.uid, template: r.template ?? null }
   })()
+  /** 화염 템플릿 놓는 중 (같은 유닛·같은 무기를 고른 동안만) */
+  const flamePlan = templateKind === 'FT' && flamePlanRaw?.key === aimKey && targetable.includes(flamePlanRaw.target) ? flamePlanRaw : null
+  const flameKind: 'ranged' | 'melee' = mode?.kind === 'melee' ? 'melee' : 'ranged'
+  const flamers = flamePlan && sel && mode && (mode.kind === 'shoot' || mode.kind === 'melee') ? flamerModels(g, sel, getUnit(g, flamePlan.target), mode.weapon, flameKind) : []
+  /** 놓은 템플릿 + (마우스) 가리킨 모형 쪽으로 지금 모형 템플릿을 옮겨 본 것 */
+  const flamePicks = (() => {
+    if (!flamePlan || !sel) return []
+    const act = flamePlan.active === null ? undefined : sel.models.find((m) => m.id === flamePlan.active)
+    if (!aimRaw || aimRaw.uid !== flamePlan.target || aimRaw.key !== aimKey || !act || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee')) return flamePlan.picks
+    if (!flamerAims(g, sel, act, getUnit(g, flamePlan.target), mode.weapon, flameKind).includes(aimRaw.mid)) return flamePlan.picks
+    const rest = flamePlan.picks.filter((p) => p.from !== act.id)
+    return [...rest.slice(Math.max(0, rest.length - flamerLimit(sel, flameKind) + 1)), { from: act.id, aim: aimRaw.mid }]
+  })()
+  const flamePreview = (() => {
+    if (!flamePlan || !sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee')) return null
+    const r = rollAttack(g, sel.uid, flamePlan.target, mode.weapon, flameKind, () => 0, { flames: flamePicks })
+    const plain = rollAttack(g, sel.uid, flamePlan.target, mode.weapon, flameKind, () => 0, { flames: [] })
+    return { roll: r, dice: r.hitDice.length, plainDice: plain.hitDice.length, covered: r.template?.covered ?? 0, spill: r.template?.spill.reduce((n, x) => n + x.n, 0) ?? 0 }
+  })()
   /** 템플릿 무기 대상 고르기 안내: 가리킨 모형이 있으면 덮이는 수까지 */
   const templateHint = (): { ko: string; en: string } => {
+    if (flamePlan && flamePreview && sel) {
+      const k = flamerLimit(sel, flameKind)
+      const n = flamePicks.length
+      const what = n
+        ? { ko: `화염 템플릿 ${n}/${k}개가 대상 모형 ${flamePreview.covered}기를 덮어요${flamePreview.spill ? ` · 다른 유닛 ${flamePreview.spill}기는 전이(점선 고리)` : ''}. 공격 주사위 ${flamePreview.dice}개 (템플릿 없이 ${flamePreview.plainDice}개).`, en: `${n}/${k} Flamer Template(s) cover ${flamePreview.covered} target models${flamePreview.spill ? ` · ${flamePreview.spill} other models take Spillover` : ''}. ${flamePreview.dice} attack dice (${flamePreview.plainDice} without).` }
+        : { ko: `템플릿을 놓지 않았어요 (최대 ${k}개). 공격 주사위 ${flamePreview.plainDice}개.`, en: `No template placed (up to ${k}). ${flamePreview.plainDice} attack dice.` }
+      return {
+        ko: `${what.ko} 주황 점선 고리 모형의 템플릿 목표점으로 삼을 대상 모형을 누르세요. 다른 아군 모형을 누르면 그 모형의 템플릿을 놓아요.`,
+        en: `${what.en} Tap a target model as the aim point for the template of the model with the orange dashed ring. Tap another of your models to place its template instead.`,
+      }
+    }
     // 손가락이 주 입력이면 터치 안내, 아니면 마우스 안내
     const how = window.matchMedia?.('(pointer: coarse)').matches
       ? { ko: '목표점으로 삼을 적 모형을 한 번 눌러 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 공격해요.', en: 'Tap an enemy model to preview the template, tap the same model again to attack.' }
@@ -2902,6 +2968,38 @@ export function SimulatorApp() {
       />
     )
     if (mode?.kind === 'summon') return [cancelAbility]
+    if (flamePlan && flamePreview && mode && (mode.kind === 'shoot' || mode.kind === 'melee')) {
+      const weapon = mode.weapon
+      const kind = flameKind
+      const tgt = getUnit(g, flamePlan.target)
+      const actPick = flamePlan.picks.find((p) => p.from === flamePlan.active)
+      const goDice = rollAttack(g, sel.uid, tgt.uid, weapon, kind, () => 0, { flames: flamePlan.picks }).hitDice.length
+      return [
+        <Choice
+          key="flame-go"
+          label={flamePlan.picks.length ? t(`화염 템플릿 ${flamePlan.picks.length}개로 공격`, `Attack with ${flamePlan.picks.length} Flamer Template(s)`) : t('템플릿 없이 공격', 'Attack without templates')}
+          sub={`→ ${localize(tgt.card.name)} · ${t(`공격 주사위 ${goDice}개`, `${goDice} attack dice`)}`}
+          disabled={gating}
+          onClick={() => {
+            if (!sel) return
+            setMode(null)
+            void startAttack(g, sel.uid, tgt.uid, weapon, kind, undefined, flamePlan.picks)
+          }}
+        />,
+        ...(actPick
+          ? [
+              <Choice
+                key="flame-off"
+                label={t('이 모형은 템플릿 빼기', 'Remove this model’s template')}
+                sub={t('주황 점선 고리 모형은 타수대로 굴려요', 'The ringed model rolls its RoA instead')}
+                disabled={gating}
+                onClick={() => setFlamePlan({ ...flamePlan, picks: flamePlan.picks.filter((p) => p !== actPick) })}
+              />,
+            ]
+          : []),
+        <Choice key="flame-back" label={t('다른 대상 고르기', 'Pick another target')} sub={t('놓은 템플릿을 거둬요', 'Clears the templates')} disabled={gating} onClick={() => setFlamePlan(null)} />,
+      ]
+    }
     if (targetPick) return [groupChoice(targetPick.key, targetPick.opts), cancelAbility]
     const withAbilities = (list: React.ReactNode[]) =>
       mode ? [...abilityList(abilityOpts.filter((o) => forMode(o.ability.id))), ...list] : [...abilityBtns, ...list, ...blockedBtns]
@@ -4260,10 +4358,10 @@ export function SimulatorApp() {
             onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={hoverGhost}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
-            lead={chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
-            templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : (aimPreview?.template?.shapes ?? pickTemplate)}
+            lead={flamePlan && sel && flamePlan.active !== null ? { uid: sel.uid, id: flamePlan.active } : chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
+            templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : flamePreview ? (flamePreview.roll.template?.shapes ?? []) : (aimPreview?.template?.shapes ?? pickTemplate)}
             spotlight={spotlight}
-            attackLine={spotlight ? (spotlight.line ?? null) : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
+            attackLine={spotlight ? (spotlight.line ?? null) : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : flamePlan && sel ? { from: sel.uid, to: flamePlan.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={casualtyView ? casualtyView.idle : idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}

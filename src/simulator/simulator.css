@@ -1925,6 +1925,12 @@
   fill: #f9731647;
   stroke-width: 0.12;
 }
+/* 화염 템플릿 놓는 중: 지금 템플릿을 놓는 공격 모형 */
+.sim-board.is-aiming .sim-lead-ring {
+  stroke: #f97316;
+  stroke-width: 0.2;
+  stroke-dasharray: 0.35 0.2;
+}
 .sim-dice-spill-tag {
   margin-left: 6px;
   padding: 1px 7px;

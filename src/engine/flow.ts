@@ -30,7 +30,7 @@ import { aiReaction, cardPressure, applyReaction, mergeMods, pinReactionPay, rea
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Phase, Side } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, FlamePick, Game, ImpactAbility, Model, PendingHit, Phase, Side } from './types'
 import { beginActivation, setInfested, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
@@ -411,20 +411,21 @@ async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ g
 }
 
 /** 공격 선언 → 대상 지정 반응 → 굴림 */
-export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<{ game: Game; roll: AttackRoll }> {
+export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[], flames?: FlamePick[]): Promise<{ game: Game; roll: AttackRoll }> {
   const g0 = beginActivation(g00, attacker)
   const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-  let mods: AttackMods = { ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}) }
+  let mods: AttackMods = { ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}), ...(flames ? { flames } : {}) }
   let tgt = target
   for (const o of r.used) {
     mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
     if (o.effect.redirect) tgt = o.effect.redirect
   }
   // 대상이 바뀌면 고른 목표점은 다른 유닛의 모형이라 버린다
-  if (tgt !== target && (mods.aim !== undefined || mods.only)) {
+  if (tgt !== target && (mods.aim !== undefined || mods.only || mods.flames)) {
     mods = { ...mods }
     delete mods.aim
     delete mods.only
+    delete mods.flames
   }
   h.onGame?.(r.game)
   return { game: r.game, roll: rollAttack(r.game, attacker, tgt, weapon, kind, engineRng, mods) }
@@ -516,8 +517,8 @@ async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: stri
 }
 
 /** 공격 하나: 선언 → 굴림 → 적용 */
-export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<Game> {
-  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim, only)
+export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[], flames?: FlamePick[]): Promise<Game> {
+  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim, only, flames)
   const s = await runSteps(h, d.game, d.roll)
   return resolveAttack(h, s.game, s.roll)
 }
