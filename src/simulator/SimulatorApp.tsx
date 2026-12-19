@@ -33,6 +33,7 @@ import {
   immobile,
   pickProblem,
   snapPick,
+  nearLabel,
   respawnAt,
   respawnCap,
   respawnSpotAt,
@@ -727,12 +728,24 @@ export function SimulatorApp() {
   }
   // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)
   const freeMoving = useRef<string | null>(null)
+  /** 소환한 유닛의 짧은 이동이 끝나면 돌아갈 부모 유닛 (갑충탄) */
+  const freeMoveBack = useRef<{ uid: string; ends: boolean } | null>(null)
+  /** 짧은 이동을 마친 판: 소환한 유닛이었다면 부모 유닛을 다시 고르고 그 활성화를 이어 간다 */
+  function afterFreeMove(next: Game, uid: string) {
+    const back = freeMoveBack.current
+    freeMoveBack.current = null
+    const owner = back?.uid ?? uid
+    if (back) setSelected(owner)
+    if (back?.ends) return finish(next, owner, true)
+    if (afterAct === owner && !activeOptions(next, owner, true).length) return finish(next, owner, true)
+    commit(next)
+  }
   useEffect(() => {
     const uid = freeMoving.current
     if (!uid || !game || mode?.kind === 'move' || running) return
     freeMoving.current = null
     const u = game.units.find((x) => x.uid === uid)
-    if (u?.freeMove !== undefined) void exec(game, { t: 'move', side: u.side, unit: uid, models: u.models, how: 'free' }).then(commit)
+    if (u?.freeMove !== undefined) void exec(game, { t: 'move', side: u.side, unit: uid, models: u.models, how: 'free' }).then((next) => afterFreeMove(next, uid))
   })
 
   /** 사람의 공격: 굴림·반응을 처리한 뒤 보조 무기가 남았으면 활성화를 이어 간다 */
@@ -1555,8 +1568,11 @@ export function SimulatorApp() {
     // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
     if (o.freeMove !== undefined && human) {
       commit(await exec(g0, { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }))
-      freeMoving.current = o.unit
-      setSelected(o.unit)
+      // 다른 유닛이 움직이면 (공성 측량: 갑충탄) 그 유닛을 고르고, 다 옮기면 능력을 쓴 유닛으로 돌아온다
+      const mover = o.moveUnit ?? o.unit
+      if (o.moveUnit) freeMoveBack.current = { uid: o.unit, ends: !!o.ends }
+      freeMoving.current = mover
+      setSelected(mover)
       setPreview(null)
       setLeadId(null)
       setMode({ kind: 'move' })
@@ -2001,7 +2017,22 @@ export function SimulatorApp() {
       const ends = mode.ends
       const uid = sel.uid
       setMode(null)
-      void exec(g, { ...mode.cmd, ...(pts.length > 1 ? { pickAts: pts } : { pickAt: { x, y } }) }).then((next) => (ends ? finish(next, uid, true) : commit(next)))
+      void exec(g, { ...mode.cmd, ...(pts.length > 1 ? { pickAts: pts } : { pickAt: { x, y } }) }).then((next) => {
+        // 소환한 뒤 바로 이동하는 유닛 (갑충탄): 그 유닛을 골라 이동처럼 자리를 고르게 한다. 끝나면 부모 유닛으로 돌아온다
+        const mover = next.units.find((n) => n.freeMove !== undefined && n.side === sel.side && !g.units.some((o) => o.uid === n.uid))
+        if (mover) {
+          commit(next)
+          freeMoving.current = mover.uid
+          freeMoveBack.current = { uid, ends: !!ends }
+          setSelected(mover.uid)
+          setPreview(null)
+          setLeadId(null)
+          setMode({ kind: 'move' })
+          return
+        }
+        if (ends) finish(next, uid, true)
+        else commit(next)
+      })
       return
     }
     if (sel && mode?.kind === 'respawn' && !pending) {
@@ -2183,7 +2214,7 @@ export function SimulatorApp() {
       setPreview(null)
       setLeadId(null)
       setNextRot(null)
-      void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => (afterAct === uid && !activeOptions(next, uid, true).length ? finish(next, uid, true) : commit(next)))
+      void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => afterFreeMove(next, uid))
       return
     }
     const how = mode.kind === 'disengage' ? 'disengage' : mode.kind === 'run' ? 'run' : 'move'
@@ -2449,7 +2480,7 @@ export function SimulatorApp() {
             .map((uid) => g.units.find((x) => x.uid === uid))
             .filter((u): u is Unit => !!u?.onField)
             .map((u) => (near.models ? { ...u, models: u.models.filter((m) => near.models!.includes(m.id)) } : u))
-          return units.length ? { kind: 'near' as const, units, pad: near.within + (near.wholly ? 0 : 2 * Math.max(b.a, b.b)), label: t(`${near.within}″ 안`, `within ${near.within}″`) } : null
+          return units.length ? { kind: 'near' as const, units, pad: near.within + (near.wholly ? 0 : 2 * Math.max(b.a, b.b)), label: localize(nearLabel({ ...near, wholly: false })) } : null
         })()
       : sel && mode?.kind === 'deploy'
       ? gateUnit
@@ -2693,7 +2724,9 @@ export function SimulatorApp() {
         tone="ability"
         label={localize(b.ability.name)}
         sub={
-          b.why === 'used'
+          b.why === 'usedGame'
+            ? t('게임당 1회: 이미 썼어요', 'Once per Game: already used')
+            : b.why === 'used'
             ? t('이번 라운드에 이미 썼어요', 'Already used this round')
             : b.why === 'cost'
               ? t('자원이 모자라요', 'Not enough resources')
@@ -2916,7 +2949,7 @@ export function SimulatorApp() {
         const away = pk.awayFrom ?? 1
         const parts = [
           pk.step ? t(`${pk.step.n}개 중 ${pk.step.i}번째`, `${pk.step.i} of ${pk.step.n}`) : '',
-          pk.near ? t(`${pk.near.within}″ 안${pk.near.wholly ? '에 통째로' : ''}`, `${pk.near.wholly ? 'wholly ' : ''}within ${pk.near.within}″`) : '',
+          pk.near ? localize(nearLabel(pk.near)) : '',
           pk.hint ? localize(pk.hint) : '',
           pk.los && !pk.hint ? t('시야 안', 'in Line of Sight') : '',
           away >= 0 ? t(`적 모형에서 ${away}″보다 멀리`, `more than ${away}″ from enemy models`) : '',
