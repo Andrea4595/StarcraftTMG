@@ -540,7 +540,7 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
 
   it('공성 삼각 측량·태양석/위상 갑충탄·초소형 공장 (리버)', () => {
     let g = setup([{ side: 'A', card: reaver, models: 1, upgrades: [up(reaver, 'Solarite Scarab')] }, { side: 'B', card: marine, models: 3 }])
-    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 12)
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 4)  // 갑충탄 50mm: 소환 이동만으로 해병 바로 앞까지 가지 않게 멀리 둔다
     expect(has(reaver, 'Phasing Scarab')).toBe(true)
     const sol = opt(g, 'A-Reaver', 'Solarite Scarab')
     expect(sol).toHaveLength(1)
