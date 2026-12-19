@@ -27,7 +27,8 @@ export interface GameRecord {
   startedAt: string
   updatedAt: string
   finished: boolean
-  app: { build: string; userAgent: string }
+  /** commit: 배포한 main 커밋 (VITE_COMMIT, 2026-12-19부터) */
+  app: { build: string; userAgent: string; commit?: string }
   setup: {
     ai: Record<Side, boolean>
     presetId: string
@@ -39,7 +40,10 @@ export interface GameRecord {
     /** 다시 돌리기용: 양쪽 로스터(카드 포함, 압축)와 유닛을 넣은 쪽 순서. 로스터로 시작한 판만 (scripts/replay-logs.ts) */
     replay?: { rosters: Record<Side, string>; order: Side[] }
   }
+  /** 시작할 때의 설정 (2026-12-19 전 기록은 끝 상태: 거대 유닛이 밀어 버린 지형이 빠져 있다) */
   config: Game['config']
+  /** true면 config가 시작 상태 */
+  initialConfig?: boolean
   /** 선택 기록 (명령·반응 답) + 주사위 시드: 처음 상태와 함께면 판 전체가 다시 나온다 */
   choices?: ChoiceLog
   decisions: AiDecision[]
@@ -99,7 +103,7 @@ export class Recorder {
       startedAt: now.toISOString(),
       updatedAt: now.toISOString(),
       finished: false,
-      app: { build: import.meta.env.MODE, userAgent: navigator.userAgent },
+      app: { build: import.meta.env.MODE, userAgent: navigator.userAgent, ...(import.meta.env.VITE_COMMIT ? { commit: String(import.meta.env.VITE_COMMIT) } : {}) },
       setup: {
         ai: setup.ai,
         presetId: setup.presetId,
@@ -111,6 +115,7 @@ export class Recorder {
         ...(saveBase(setup) ? { replay: saveBase(setup)! } : {}),
       },
       config: game.config,
+      initialConfig: true,
       ...(seed !== undefined ? { choices: { v: 1 as const, seed, entries: [] } } : {}),
       decisions: [],
       attacks: [],
@@ -153,7 +158,6 @@ export class Recorder {
     this.rec.log = game.log
     this.rec.vp = game.vp
     this.rec.vpLog = game.vpLog ?? null
-    this.rec.config = game.config
     this.rec.units = game.units.map((u) => ({ uid: u.uid, side: u.side, card: u.card.id, models: u.models.length, damage: u.damage, onField: u.onField }))
     this.rec.finished = game.phase === 'gameOver'
     this.dirty = true

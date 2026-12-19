@@ -37,6 +37,10 @@ describe('리플레이·텍스트 기록', () => {
     setAiParams({})
 
     expect(rp.error).toBeUndefined()
+    // 자동으로 고른 비용 카드도 기록에 적힌다 (자동 고르기 규칙이 바뀌어도 기록이 그대로 다시 돈다)
+    const paid = end.log.filter((l) => l.use && / \(exhausts [^)]*\)$/.test(l.en)).length
+    const pinned = entries.filter((e) => ('c' in e && e.c.t === 'ability' && e.c.payWith) || ('r' in e && e.r.payWith)).length
+    if (paid) expect(pinned).toBeGreaterThan(0)
     expect(stableState(rp.frames[rp.frames.length - 1].game)).toBe(stableState(end))
     expect(rp.frames[0].game.round).toBe(1)
     const text = replayText(rp, [{ side: 'A', text: '잘 부탁해요', n: 5 }], { lang: 'ko', sideName: (s) => (s === 'A' ? '테란' : '저그'), seed })

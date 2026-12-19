@@ -35,7 +35,7 @@ import { respawnAt } from './zerg'
 import { roundScore } from './scoring'
 import type { Game, Model, Side } from './types'
 import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, drainHits, endActivation, gate, needsRoundStart, roundStart, type FlowHooks } from './flow'
-import type { ReactionOption } from './reactions'
+import { chooseCards, type ReactionOption } from './reactions'
 
 export interface XY {
   x: number
@@ -155,8 +155,26 @@ function placeAndTokens(g0: Game, side: Side, uid: string, models: Model[]): Gam
   return x
 }
 
+/**
+ * 비용을 낼 카드를 명령에 적어 둔다 (사람이 고르지 않았을 때 자동으로 고른 카드). 자동 고르기 규칙이 바뀌어도
+ * 기록을 다시 돌리면 같은 카드를 쓴다.
+ */
+function pinPay(g: Game, cmd: Cmd): Cmd {
+  if (cmd.t !== 'ability' || cmd.payWith) return cmd
+  let o: ActiveOption
+  try {
+    o = findActive(g, cmd.unit, cmd.id, cmd.after)
+  } catch {
+    return cmd
+  }
+  if (!(o.cost > 0)) return cmd
+  const pay = chooseCards(g, getUnit(g, o.unit).side, o.cost, o.card)
+  return pay ? { ...cmd, payWith: pay.map((c) => c.key) } : cmd
+}
+
 /** 명령 하나를 실행한다. 기록(h.onChoice)도 여기서 남긴다 */
-export async function applyCommand(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
+export async function applyCommand(h: FlowHooks, g: Game, cmd0: Cmd): Promise<Game> {
+  const cmd = pinPay(g, cmd0)
   h.onChoice?.({ c: cmd })
   // 명령 안에서 능력·카드·토큰이 낸 명중 X(Y)·피해는 쌓았다가 반응을 물으며 굴린다 (단계 종료 시 담즙·폭풍·추적 미사일 등은 명령 끝에)
   const ran = await drainHits(h, await run(h, { ...g, deferHits: true }, cmd))
