@@ -5022,6 +5022,25 @@ button.sim-settings-item.sim-settings-link:hover {
   .sim-use-card { animation-duration: 0.01ms; }
 }
 .sim-use-callout b { color: #fff; }
+/* 사람이 두는 판: '확인'을 눌러야 넘어간다 */
+.sim-use-callout.has-ok {
+  pointer-events: auto;
+}
+.sim-use-ok {
+  flex: none;
+  align-self: center;
+  min-width: 56px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sim-use-ok:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* 공격 아닌 명중·피해 (HitCallout): 단계 끝 배지는 노랑, 모형을 없앤 결과는 빨간 테두리 */
 .sim-use-kind.is-phase-end {
   background: #facc15;
