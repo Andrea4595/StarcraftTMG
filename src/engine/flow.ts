@@ -7,7 +7,7 @@ import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
-import { adjustCharge, allocateDamage, applyAttack, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
+import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -80,6 +80,26 @@ export interface FlowHooks {
    * 이 훅이 있으면 답(고친 자리 또는 null)을 기록에 { p } 한 줄로 남긴다 (다시 돌릴 때는 다음 줄이 { p }면 그것을 쓴다).
    */
   placeCharge?: (side: Side, q: ChargeFixAsk) => Promise<Model[] | null> | Model[] | null
+  /**
+   * 사상자를 방어자가 고른다 (8.7.4 5단계, 8.7.5). 고를 여지가 있을 때만 묻는다 (casualtyChoice).
+   * 뺄 모형 id를 뺀 차례대로 돌려주고, null이면 자동. 이 훅이 있으면 답을 기록에 { k } 한 줄로 남긴다
+   */
+  pickCasualties?: (side: Side, q: CasualtyAsk) => Promise<number[] | null> | number[] | null
+}
+
+/** 사상자 고르기 질문: 공격을 적용하기 직전의 판과 굴림 */
+export interface CasualtyAsk {
+  game: Game
+  roll: AttackRoll
+}
+
+/** 방어자에게 사상자를 묻는다 (고를 여지가 없거나 훅이 없으면 null = 자동) */
+async function askCasualties(h: FlowHooks, g: Game, roll: AttackRoll): Promise<number[] | null> {
+  if (!h.pickCasualties || !casualtyChoice(g, roll)) return null
+  const side = getUnit(g, roll.target).side
+  const ids = await h.pickCasualties(side, { game: g, roll })
+  h.onChoice?.({ k: { side, ids } })
+  return ids
 }
 
 /** 반응·카드 능력을 쓴 순간의 안내 (showUse) */
@@ -381,7 +401,7 @@ export async function resolveAttack(h: FlowHooks, g: Game, roll: AttackRoll): Pr
   const tgt = getUnit(g, roll.target)
   const what = roll.kind === 'impact' ? ['충격', 'Impact'] : roll.kind === 'melee' ? ['근접 공격', 'melee'] : ['사격', 'shoots']
   const supplyBefore = currentSupply(tgt)
-  let next = applyAttack(g, roll)
+  let next = applyAttack(g, roll, await askCasualties(h, g, roll))
   if (roll.baseWeapon && roll.kind !== 'impact') next = afterWeaponUsed(next, roll.attacker, roll.baseWeapon)
   // 갑충탄: 공격 뒤 사라진다
   next = removeExploded(next, roll.attacker)
@@ -434,7 +454,7 @@ async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: stri
   const s = await runSteps(h, g, rollSpillAttack(g, parent, uid, n))
   const roll = s.roll
   const supplyBefore = currentSupply(getUnit(s.game, uid))
-  let next = applyAttack(s.game, roll)
+  let next = applyAttack(s.game, roll, await askCasualties(h, s.game, roll))
   const l = spillLine(s.game, roll)
   next = addLog(next, getUnit(next, roll.attacker).side, l.ko, l.en, 'spill')
   h.onAttack?.(

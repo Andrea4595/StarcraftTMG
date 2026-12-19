@@ -90,7 +90,13 @@ export interface PlaceAnswer {
   models: Model[] | null
 }
 
-export type ChoiceEntry = { c: Cmd } | { r: ReactAnswer } | { p: PlaceAnswer }
+/** 방어자가 고른 사상자 (8.7.4 5단계, FlowHooks.pickCasualties). ids: 뺀 차례대로 모형 id, null이면 자동 */
+export interface CasualtyAnswer {
+  side: Side
+  ids: number[] | null
+}
+
+export type ChoiceEntry = { c: Cmd } | { r: ReactAnswer } | { p: PlaceAnswer } | { k: CasualtyAnswer }
 
 /** 한 판의 선택 기록. 처음 상태(newGame) + 시드 + 이것이면 판 전체가 다시 나온다 */
 export interface ChoiceLog {
@@ -379,6 +385,15 @@ export async function replayChoices(g0: Game, entries: ChoiceEntry[], h: FlowHoo
       if (e && 'p' in e) {
         i++
         return e.p.models
+      }
+      return null
+    },
+    // 사상자 답도 화면에서 둔 판에만 있다 (다음 줄이 { k }일 때만)
+    pickCasualties: () => {
+      const e = entries[i]
+      if (e && 'k' in e) {
+        i++
+        return e.k.ids
       }
       return null
     },

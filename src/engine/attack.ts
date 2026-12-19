@@ -591,10 +591,57 @@ function removeCasualties(game: Game, target: Unit, attacker: Unit, n: number, v
   return target.models.filter((m) => stay.has(m.id))
 }
 
-export function applyAttack(game: Game, roll: AttackRoll): Game {
+/**
+ * 방어자가 다음에 뺄 수 있는 모형 (8.7.4 5단계, 8.7.5). gone: 이미 고른 모형.
+ * 교전 중이 아니면 보이는 모형 중 아무것이나. 교전 중이면 교전 범위 밖 → 범위 안 → 베이스 접촉 순서이고,
+ * 2·3순위에서는 어느 적 유닛과의 교전도 끊지 않는 모형만 (그런 모형이 하나도 없으면 그 순위 아무것이나)
+ */
+export function casualtyOptions(game: Game, roll: AttackRoll, gone: number[]): number[] {
+  const target = getUnit(game, roll.target)
+  const enemies = engagedWith(game, target)
+  const left = target.models.filter((m) => !gone.includes(m.id))
+  if (!enemies.length) return left.filter((m) => !roll.visible || roll.visible.includes(m.id)).map((m) => m.id)
+  const near = (m: Model) => Math.min(...enemies.flatMap((e) => e.models.map((a) => baseDist(m, target.base, a, e.base))))
+  const tier = (m: Model) => (near(m) > ENGAGE ? 0 : near(m) > CONTACT ? 1 : 2)
+  const inEr = (m: Model, e: Unit) => e.models.some((a) => baseDist(m, target.base, a, e.base) <= ENGAGE + 1e-6)
+  const holds = enemies.filter((e) => left.some((m) => inEr(m, e)))
+  const ok = (m: Model) => tier(m) === 0 || holds.every((e) => left.some((o) => o !== m && inEr(o, e)))
+  for (const k of [0, 1, 2]) {
+    const inTier = left.filter((m) => tier(m) === k)
+    const good = inTier.filter(ok)
+    if (good.length) return good.map((m) => m.id)
+  }
+  const low = Math.min(...left.map(tier))
+  return left.filter((m) => tier(m) === low).map((m) => m.id)
+}
+
+/** 방어자가 뺄 모형을 고를 여지가 있는지 (자동으로 빼도 결과가 하나뿐이면 false) */
+export function casualtyChoice(game: Game, roll: AttackRoll): boolean {
+  const target = game.units.find((u) => u.uid === roll.target)
+  if (!target || roll.removed <= 0 || roll.removed >= target.models.length) return false
+  const auto = autoCasualties(game, roll)
+  const gone: number[] = []
+  for (let k = 0; k < roll.removed; k++) {
+    const opts = casualtyOptions(game, roll, gone)
+    if (opts.length > roll.removed - k) return true
+    gone.push(opts.includes(auto[k]) ? auto[k] : opts[0])
+  }
+  return false
+}
+
+/** 엔진이 자동으로 고르는 사상자 (공격자에게서 먼 모형부터, 교전 중이면 8.7.5 순서). 뺀 차례대로 */
+export function autoCasualties(game: Game, roll: AttackRoll): number[] {
+  const target = getUnit(game, roll.target)
+  const stay = new Set(removeCasualties(game, target, getUnit(game, roll.attacker), roll.removed, roll.visible).map((m) => m.id))
+  return target.models.filter((m) => !stay.has(m.id)).map((m) => m.id)
+}
+
+/** pick: 방어자가 고른 사상자 (모형 id). 없거나 규칙에 맞지 않으면 자동으로 고른다 */
+export function applyAttack(game: Game, roll: AttackRoll, pick?: number[] | null): Game {
   const target = getUnit(game, roll.target)
   const attacker = getUnit(game, roll.attacker)
-  const models = removeCasualties(game, target, attacker, roll.removed, roll.visible)
+  const legal = !!pick && pick.length === roll.removed && pick.every((id, k) => casualtyOptions(game, roll, pick.slice(0, k)).includes(id))
+  const models = legal ? target.models.filter((m) => !pick!.includes(m.id)) : removeCasualties(game, target, attacker, roll.removed, roll.visible)
   // 보호막은 첫 모형이 빠지거나 받은 피해가 보호막 수치를 넘으면 끝난다
   const shielded = target.shielded && roll.removed === 0 && roll.totalDamage + roll.priorMarker <= (target.card.stat.shld ?? 0)
   return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models })
