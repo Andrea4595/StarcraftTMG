@@ -29,8 +29,9 @@ export interface Terrain {
   top?: boolean
   /** 접근 지점 (사다리·경사로): 테두리 위의 점. 높이를 바꾸려면 이곳을 지나야 한다 (8.5.3) */
   access?: Pt[]
-  /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허), cracked = 금 간 벽 (연구 시설). 규칙은 부쉬와 같다 (사용자 2026-12-18, 2026-12-20) */
-  look?: 'rubble' | 'cracked'
+  /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허), cracked = 금 간 벽 (연구 시설). 규칙은 부쉬와 같다 (사용자 2026-12-18, 2026-12-20).
+   *  debris = 잔해 더미 (연구 시설, 크기 1 바위: 지나갈 수 있지만 위에 멈출 수 없다) */
+  look?: 'rubble' | 'cracked' | 'debris'
 }
 
 const EPS = 1e-6
@@ -956,8 +957,8 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'lab',
     name: { ko: '연구 시설', en: 'Research Facility' },
     blurb: {
-      ko: '바깥은 탁 트였고, 가운데에 외벽으로 둘러싼 시설이 있다. 안에는 문 달린 방·건물이 여럿, 일부 문은 금 간 벽(부쉬)으로 막혀 있다. 통로는 3″ 이상',
-      en: 'Open outskirts around a walled facility: rooms and buildings with doors inside, some doors blocked by cracked walls (bushes). Lanes are at least 3"',
+      ko: '바깥은 탁 트였고, 가운데에 외벽으로 둘러싼 시설이 있다. 안에는 문 달린 방·건물이 여럿, 일부 문은 금 간 벽(부쉬)으로 막혀 있다. 안팎에 크기 1 잔해 더미. 통로는 3″ 이상',
+      en: 'Open outskirts around a walled facility: rooms and buildings with doors inside, some doors blocked by cracked walls (bushes). Size-1 debris inside and out. Lanes are at least 3"',
     },
     templates: [],
     high: [0, 0],
@@ -1153,7 +1154,7 @@ export function crackLines(t: Terrain): Pt[][] {
 /**
  * 연구 시설 (사용자 2026-12-19, 2026-12-20 그림): 판 바깥은 비우고, 가운데에 외벽으로 둘러싼 시설 하나.
  * 외벽에는 문 몇 개, 안에는 문 달린 방·건물 몇 채와 방에서 뻗은 짧은 벽. 벽은 모두 크기 2.
- * 문 일부는 금 간 벽(부쉬 규칙: 시야를 가리고 지나가면 부서진다)으로 막혀 있다. 크기 1 상자가 조금.
+ * 문 일부는 금 간 벽(부쉬 규칙: 시야를 가리고 지나가면 부서진다)으로 막혀 있다. 크기 1 잔해가 안팎에 고르게.
  * 벽·상자 사이 통로는 3″ 이상. 문은 3.6″. 배치 구역에 맞는 대칭(twinPt)으로 양쪽 공평. 마커·배치 구역(2″)은 비운다
  */
 function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => number, twinPt: (p: Pt) => Pt, zones?: ZoneHint[]): Terrain[] {
@@ -1386,20 +1387,41 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     rooms++
   }
 
-  // 상자 (크기 1): 외벽 안 빈 곳에 몇 개
-  const wantCrates = Math.max(1, Math.round((1 + rnd() * 2) * area))
-  let crates = 0
-  for (let tries = 0; tries < 120 && crates < wantCrates; tries++) {
-    const a = 1.2 + rnd() * 0.8
-    const b = 1 + rnd() * 0.5
-    const cx = X0 + 1 + rnd() * (cw - 2)
-    const cy = Y0 + 1 + rnd() * (ch - 2)
-    const c: Piece = { kind: 'crates', size: 1, poly: rnd() < 0.5 ? rect(cx - a / 2, cy - b / 2, a, b) : rect(cx - b / 2, cy - a / 2, b, a) }
-    const tc = twinOf(c)
-    if (!fitsAll([c]) || !fitsAll([tc], [c])) continue
-    put([c, tc])
-    crates++
+  // 잔해 (크기 1, 사용자 2026-12-20): 외벽 안과 바깥 모두에 고르게. 이미 놓인 잔해에서 가장 먼 자리를 골라(최선 후보) 몰리지 않게 한다.
+  // 크기 1이라 지나갈 수 있으니 벽·다른 지형과 1.5″만 띄운다 (벽 사이 통로 3″은 그대로)
+  const fitsDebris = (ps: Piece[], skip: Piece[] = []) =>
+    ps.every((t) => okArea(t.poly) && [...all, ...skip].every((o) => polyGap(t.poly, o.poly) >= 1.5))
+  const debris: Pt[] = []
+  const inside = (p: Pt) => p.x > X0 && p.x < X1 && p.y > Y0 && p.y < Y1
+  const scatter = (want: number, pick: () => Pt) => {
+    for (let placed = 0, tries = 0; placed < want && tries < 40; tries++) {
+      let best: { c: Piece; tc: Piece; d: number } | null = null
+      for (let k = 0; k < 24; k++) {
+        const p = pick()
+        const len = 1.6 + rnd() * 0.8
+        const ang = rnd() * Math.PI
+        const base = rubbleShape(rnd, len, 0.9 + rnd() * 0.4)
+        const poly = base.map((q) => ({ x: p.x + q.x * Math.cos(ang) - q.y * Math.sin(ang), y: p.y + q.x * Math.sin(ang) + q.y * Math.cos(ang) }))
+        const c: Piece = { kind: 'rock', size: 1, poly, look: 'debris' }
+        const tc = twinOf(c)
+        if (!fitsDebris([c]) || !fitsDebris([tc], [c])) continue
+        const d = Math.min(99, ...debris.map((o) => Math.hypot(o.x - p.x, o.y - p.y)))
+        if (!best || d > best.d) best = { c, tc, d }
+      }
+      if (!best) continue
+      put([best.c, best.tc])
+      debris.push(best.c.poly[0], best.tc.poly[0])
+      placed++
+    }
   }
+  const outArea = (w * h - cw * ch) / (31 * 22)
+  scatter(Math.max(2, Math.round((2.5 + rnd()) * area)), () => ({ x: X0 + 1 + rnd() * (cw - 2), y: Y0 + 1 + rnd() * (ch - 2) }))
+  scatter(Math.max(2, Math.round((1.4 + rnd() * 0.8) * outArea)), () => {
+    for (;;) {
+      const p = { x: 1 + rnd() * (w - 2), y: 3 + rnd() * (h - 6) }
+      if (!inside(p)) return p
+    }
+  })
   // 옆 벽이 빠져 홀로 남은 작은 조각(모서리 기둥 등)은 치운다. 작은 조각끼리 이어져 있으면 덩어리로 보고,
   // 덩어리가 큰 벽에 붙어 있거나 문을 막은 금 간 벽 곁(0.65″ 안)이면 남긴다 (치우면 금 간 벽 사이가 좁은 틈이 된다)
   const tiny = (t: Terrain) => t.kind === 'wall' && polyArea(t.poly) < 0.65
