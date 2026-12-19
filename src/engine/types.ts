@@ -131,6 +131,8 @@ export interface AttackMods {
   fewerDice?: number
   /** 템플릿 목표점으로 사람이 고른 대상 모형 id (8.7.6 1단계). 없으면 가장 많이 덮는 자리 */
   aim?: number
+  /** 근접: 이 묶음으로 칠 모형 id (여러 적과 교전 중 나눠 칠 때, 8.8.1 4단계). 없으면 칠 수 있는 모형 모두 */
+  only?: number[]
   /** 다중 대상 돌격의 충격: 이 대상에게 충격을 주는 모형 수 (8.7.7, 플레이어가 나눈 몫). noFlat이면 모형과 상관없이 더하는 주사위는 다른 대상 몫 */
   impactSplit?: { models: number; noFlat?: boolean }
   /** 쓴 반응형 능력 (단계별 안내) */
