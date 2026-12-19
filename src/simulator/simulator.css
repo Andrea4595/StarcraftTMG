@@ -4988,3 +4988,34 @@ button.sim-settings-item.sim-settings-link:hover {
   .sim-use-card { animation-duration: 0.01ms; }
 }
 .sim-use-callout b { color: #fff; }
+
+/* 준비 화면 위쪽: 업데이트 소식 · 업데이트 확인 */
+.sim-update-bar {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 10px 12px 0;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn.sim-update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.sim-update-spin {
+  animation: sim-update-spin 0.9s linear infinite;
+}
+
+@keyframes sim-update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

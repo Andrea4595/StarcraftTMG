@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpen, ChevronRight, Columns3, Compass, Download, History
 import { planTarget, planUnit, tipPlans, tipText } from './tip'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
+import { SimUpdateBar } from './SimUpdates'
 import type { WeaponProfile } from '../types'
 import {
   alive,
@@ -1320,6 +1321,7 @@ export function SimulatorApp() {
             </button>
           }
         />
+        <SimUpdateBar />
         {(saved || resumeError) && (
           <ResumeCard
             saved={saved}

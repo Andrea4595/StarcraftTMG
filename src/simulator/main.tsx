@@ -8,6 +8,9 @@ import { LangProvider } from '../LangContext'
 import { AuthProvider } from '../AuthContext'
 import { TopToastHost } from '../components/TopToast'
 import { SimulatorApp } from './SimulatorApp'
+import { registerAppSW } from '../pwaUpdate'
+
+registerAppSW()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
