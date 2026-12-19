@@ -6,11 +6,18 @@
  *
  * 기록에 setup.replay(로스터 압축)가 있으면 카드까지 똑같이 만든다. 없으면(2026-12-18 전 기록) 유닛·업그레이드만으로
  * 비슷하게 만든다 (전술 카드 없음 → 카드 능력·자원을 쓴 판은 거기서 어긋난다: '근사'로 표시).
+ *
+ * 2026-12-19 전 기록의 config는 끝 상태라 거대 유닛이 밀어 버린 지형이 빠져 있다: 지형 시드로 다시 만들어
+ * 기록의 지형을 모두 포함하면 그것으로 시작한다.
+ *
+ *   --since ISO   이 시각 뒤에 바뀐 기록만
+ *   --json FILE   판마다 결과 (밤 점검이 기록의 커밋으로 다시 돌려 볼 때 쓴다)
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { newGame, replayChoices, seeded, setDecisionRng, setEngineRng, type ChoiceEntry, type Game, type Side, type UnitSetup } from '../src/engine'
 import { RACE_DATA } from '../src/simulator/races'
+import { terrainLayout } from '../src/engine/terrain'
 import { importRoster } from '../src/simulator/rosterImport'
 import type { Roster, TacticalCard, UnitCard } from '../src/types'
 import type { GameRecord } from '../src/simulator/gameRecord'
@@ -18,6 +25,12 @@ import type { GameRecord } from '../src/simulator/gameRecord'
 const dir = process.argv[2]
 const outI = process.argv.indexOf('--out')
 const out = outI >= 0 ? process.argv[outI + 1] : ''
+const opt = (k: string) => {
+  const i = process.argv.indexOf(`--${k}`)
+  return i >= 0 ? process.argv[i + 1] : ''
+}
+const since = opt('since')
+const jsonOut = opt('json')
 const files = (function walk(d: string): string[] {
   return readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : f.endsWith('.json') ? [join(d, f)] : []))
 })(dir)
@@ -46,12 +59,26 @@ function build(rec: GameRecord): { units: UnitSetup[]; cards: Partial<Record<Sid
   return { units, cards: {}, approx: true }
 }
 
+/** 끝 상태 config에서 시작 지형 되살리기 (밀려난 크기 0·1 지형) */
+function startConfig(rec: GameRecord): GameRecord['config'] {
+  if (rec.initialConfig || !rec.config.terrain?.length) return rec.config
+  const c = rec.config
+  const lay = terrainLayout(c.board, c.markers, rec.setup.terrainSeed, c.terrainTheme, c.zones)
+  const key = (t: { id: string; kind: string; size: number }) => `${t.id}|${t.kind}|${t.size}`
+  const made = new Set(lay.terrain.map(key))
+  return c.terrain.every((t) => made.has(key(t))) ? { ...c, terrain: lay.terrain } : c
+}
+
+type Result = { id: string; file: string; commit?: string; exact: boolean; ok: boolean; err?: string; line?: number; diff?: string }
+
 const main = async () => {
+  const results: Result[] = []
   const rows: string[] = []
   let same = 0
   let tried = 0
   for (const f of files.sort()) {
     const rec = JSON.parse(readFileSync(f, 'utf8')) as GameRecord
+    if (since && rec.updatedAt < since) continue
     const entries = (rec.choices?.entries ?? []) as ChoiceEntry[]
     if (entries.length < 3) continue
     const b = build(rec)
@@ -64,7 +91,7 @@ const main = async () => {
     setDecisionRng(() => {
       throw new Error('AI decision used during replay')
     })
-    const g0 = newGame(rec.config, b.units, b.cards)
+    const g0 = newGame(startConfig(rec), b.units, b.cards)
     let g: Game | null = null
     let err = ''
     try {
@@ -78,12 +105,14 @@ const main = async () => {
     const i = logA.findIndex((l, k) => logB[k]?.en !== l.en)
     const diff = i >= 0 && g ? `줄 ${i}: 기록 "${logA[i].en}" / 지금 "${logB[i]?.en ?? '(없음)'}"` : ''
     if (!err && i < 0) same++
+    results.push({ id: rec.id, file: f, commit: rec.app.commit, exact: !b.approx, ok: !err && i < 0, ...(err ? { err } : {}), ...(i >= 0 && g ? { line: i, diff } : {}) })
     const where = `${rec.startedAt.slice(0, 16)} ${rec.setup.rosters.A ?? ''} vs ${rec.setup.rosters.B ?? ''}`
     rows.push(`| ${rec.id} | ${b.approx ? '근사' : '정확'} | ${err ? `오류: ${err}` : i < 0 ? '같음' : diff} | ${where} |`)
     console.error(`${rec.id} ${err || (i < 0 ? 'same' : diff)}`)
   }
   const md = [`# 실제 기록 다시 돌리기 (${tried}판, 같음 ${same})`, '', '| 기록 | 만들기 | 결과 (처음 어긋난 곳) | 판 |', '|---|---|---|---|', ...rows].join('\n')
   if (out) writeFileSync(out, md + '\n')
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify(results, null, 1))
   console.log(md)
 }
 void main()
