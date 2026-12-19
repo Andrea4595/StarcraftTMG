@@ -4,7 +4,7 @@
  * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
  */
 import type { WeaponProfile } from '../types'
-import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, type AiOption, type AiPlan } from './ai'
+import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, PTS_REF, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
@@ -32,7 +32,7 @@ import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
 import type { AttackMods, AttackRoll, ChargeRoll, FlamePick, Game, ImpactAbility, Model, PendingHit, Phase, Side } from './types'
-import { beginActivation, setInfested, zergAfterAttack } from './zerg'
+import { beginActivation, modelPts, setInfested, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
 /** 방어·회피·피해 직전의 반응을 처리하고 바뀐 굴림을 돌려준다 (바뀐 게 없으면 null) */
@@ -830,7 +830,13 @@ export function boardEval(g: Game, side: Side): number {
       if (u.onField && (g.phase === 'movement' || g.phase === 'assault')) s += (u.side === side ? 1 : -1) * droneScore(g, u.side, u).score
       continue
     }
-    const v = u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
+    let v = u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
+    // 모형 점수 (damageValue와 같은 단위): 비싼 모형일수록 값지고, 점수 0인 소환물은 작게 (대상 선택 감사 2026-12-20)
+    if (aiParam(side, 'ptsValue')) {
+      const pts = modelPts(u)
+      const left = u.models.length - u.damage / Math.max(1, u.card.stat.hp)
+      v = left * (0.5 + 0.5 * (pts / PTS_REF)) + currentSupply(u) + (pts > 0 || currentSupply(u) > 0 ? 2 : 0.5)
+    }
     s += u.side === side ? v : -v
   }
   for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2

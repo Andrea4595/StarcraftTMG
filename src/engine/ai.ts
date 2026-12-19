@@ -92,7 +92,10 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
   const evade = kind === 'ranged' && isEngaged(game, target) ? pAtLeast(Math.min(6, (parseTarget(target.card.stat.eva) ?? 7) + (keywordNums(weapon, 'ANTI-EVADE')?.[0] ?? 0))) : 0
   const per = pierceDamage(weapon, target) ?? weapon.stat.dmg
   const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
-  return Math.min(hpLeft, dmgDice * (1 - evade) * per)
+  // 점사(CONCENTRATED FIRE X): 한 번에 X기까지만 없앤다 (불멸자 광자 분열기로 해병을 쏘면 1기)
+  const conc = keywordNums(weapon, 'CONCENTRATED FIRE')?.[0]
+  const cap = conc != null && conc < target.models.length ? conc * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0) + (target.card.stat.hp - 1) : Infinity
+  return Math.min(hpLeft, cap, dmgDice * (1 - evade) * per)
 }
 
 /** 무기 화력 대략치: 모형 수 × 타수 × 명중 확률 × 피해 (원거리·근접 성향 비교용) */
