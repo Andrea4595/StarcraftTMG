@@ -3,6 +3,7 @@
  * 화면(React) 없이 돌아가며, 사람이 고르거나 주사위를 보여 줘야 하는 곳은 FlowHooks로 열어 둔다.
  * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
  */
+import { setComboQuiet } from './combos'
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
@@ -865,6 +866,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   if (top.length < 2) return picked
   const base = Math.floor(decisionRng() * 1e9)
   simulating = true
+  const prevQ = setComboQuiet(true)
   const prevE = setEngineRng(Math.random)
   const prevD = setDecisionRng(Math.random)
   const prevL = setDamageListener(null)
@@ -902,6 +904,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     setEngineRng(prevE)
     setDecisionRng(prevD)
     setDamageListener(prevL)
+    setComboQuiet(prevQ)
     simulating = false
   }
 }

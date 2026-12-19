@@ -35,7 +35,7 @@ import {
   freshMeleeIds,
 } from './geometry'
 import { roleOf } from './roles'
-import { setupGain, waitScale } from './combos'
+import { comboPosScore, setupGain, waitScale } from './combos'
 import { cardPressure } from './reactions'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
@@ -357,6 +357,9 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
     const n = partnerNeed(h)
     if (n && isPartner(h, unit, n.tag) && unitDist(moved, h) <= n.range) s += 0.3
   }
+  // 콤보 짝 곁 (combos.ts): 강화해 줄 아군 곁, 약화를 걸 적이 아군 사격에 닿는 자리
+  const k = aiParam(unit.side, 'combo')
+  if (k > 0 && roleOf(unit.card).role !== 'support' && !need) s += k * comboPosScore(game, unit, moved, (f) => firepower(f, 'Assault'))
   return s
 }
 

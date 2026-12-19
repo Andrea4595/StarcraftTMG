@@ -92,18 +92,24 @@ export interface SetupGain {
 
 const NONE: SetupGain = { total: 0, per: new Map() }
 
+/** 한 수 앞 보기의 판 복사본 안에서는 콤보를 재지 않는다 (느려진다. 첫 수의 콤보는 바깥에서 이미 쟀다) */
+let quiet = false
+export function setComboQuiet(on: boolean): boolean {
+  const prev = quiet
+  quiet = on
+  return prev
+}
+
 /**
  * 능력 하나를 썼을 때 다른 유닛들이 얻는 이득. 대상이 있는 능력만 (약화·강화가 그 유닛 하나에 걸린다).
  * 능력을 쓰는 유닛 자신의 이득은 손으로 정한 가중치에 이미 들어 있어서 빼고 잰다.
  */
 export function setupGain(g: Game, o: ActiveOption): SetupGain {
-  if (!o.target || o.place || o.freeMove || o.pick || o.respawn) return NONE
+  if (quiet || !o.target || o.place || o.freeMove || o.pick || o.respawn) return NONE
   const me = getUnit(g, o.unit)
   const tgt0 = g.units.find((u) => u.uid === o.target)
   if (!tgt0 || !tgt0.onField || !alive(tgt0)) return NONE
   const side = me.side
-  const own = table(g, side)
-  const foe = table(g, side === 'A' ? 'B' : 'A')
   let g1: Game
   const prev = setEngineRng(seeded(1))
   try {
@@ -115,6 +121,14 @@ export function setupGain(g: Game, o: ActiveOption): SetupGain {
   }
   const tgt1 = g1.units.find((u) => u.uid === o.target)
   if (!tgt1 || !tgt1.onField || !alive(tgt1)) return NONE
+  // 약화·강화가 실제로 바뀐 유닛이 없으면 (이동·소환 등) 공격표를 만들 필요가 없다
+  const changed = g1.units.some((u1) => {
+    const u0 = g.units.find((x) => x.uid === u1.uid)
+    return !!u0 && (u0.mods !== u1.mods || u0.boosts !== u1.boosts)
+  })
+  if (!changed) return NONE
+  const own = table(g, side)
+  const foe = table(g, side === 'A' ? 'B' : 'A')
   const per = new Map<string, number>()
   let total = 0
   if (tgt0.side !== side) {
@@ -172,4 +186,66 @@ export function setupGain(g: Game, o: ActiveOption): SetupGain {
 export function waitScale(bestAttack: number, boost: number): number {
   if (boost <= 0 || bestAttack <= 0 || boost < 0.2 * bestAttack) return 1
   return Math.max(0.35, bestAttack / (bestAttack + 2 * boost))
+}
+
+/* ───────── 짝끼리 붙어 다니기 ───────── */
+
+const allyCache = new WeakMap<object, { range: number; tag: string | null }[]>()
+/**
+ * 다른 아군 하나를 골라 강화하는 활성 능력 (명령 8″ 생체, 원시안 12″, 지배적인 존재 6″ 등).
+ * 치유(지원형)와 동료가 필요한 유닛(partnerNeed)은 따로 다뤄서 뺀다
+ */
+function allyBuffs(u: Unit): { range: number; tag: string | null }[] {
+  const hit = allyCache.get(u.card)
+  if (hit) return hit
+  const out: { range: number; tag: string | null }[] = []
+  for (const a of u.card.abilities) {
+    if (a.kind !== 'rule' || a.type !== 'Active') continue
+    const f = a.simulatorFeature
+    if (!f || f.kind !== 'targetOne' || f.side !== 'ally' || typeof f.range !== 'number') continue
+    if (/HEAL|Restoration|Transfusion/i.test(a.rule.en)) continue
+    out.push({ range: f.range, tag: /Friendly (\w+) Unit/.exec(a.rule.en)?.[1] ?? null })
+  }
+  allyCache.set(u.card, out)
+  return out
+}
+
+/** 적 하나에 약화를 거는 활성 능력의 사거리 (대장갑 미사일 12″ 등) */
+function enemyDebuffRange(u: Unit): number {
+  let r = 0
+  for (const a of u.card.abilities) {
+    if (a.kind !== 'rule' || a.type !== 'Active') continue
+    const f = a.simulatorFeature
+    if (f?.kind === 'targetOne' && f.side === 'enemy' && typeof f.range === 'number' && /DEBUFF/.test(a.rule.en)) r = Math.max(r, f.range)
+  }
+  return r
+}
+
+/**
+ * 콤보 짝 곁 자리 점수 (사용자 2026-12-20: 노바와 밤까마귀를 함께 움직였다).
+ * - 아군 강화 능력이 있는 유닛: 그 능력을 받을 아군 중 화력이 가장 센 유닛의 사거리 안
+ * - 적 약화 능력이 있는 유닛: 아군 사격이 닿는 적이 약화 사거리 안에 들어오는 자리
+ * moved: 옮긴 뒤 이 유닛. firepowerOf: 유닛 화력 (ai.ts firepower)
+ */
+export function comboPosScore(g: Game, unit: Unit, moved: Unit, firepowerOf: (u: Unit) => number): number {
+  let s = 0
+  const friends = g.units.filter((f) => f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f))
+  for (const b of allyBuffs(unit)) {
+    const mates = friends.filter((f) => !b.tag || f.card.tags.some((t) => t.name === b.tag))
+    if (!mates.length) continue
+    const best = mates.reduce((a, f) => (firepowerOf(f) > firepowerOf(a) ? f : a))
+    const d = unitDist(moved, best)
+    s += d <= b.range ? 0.8 : -0.3 * Math.min(4, (d - b.range) / 2)
+  }
+  const r = enemyDebuffRange(unit)
+  if (r > 0) {
+    const shooters = friends.filter((f) => prefersRanged(f))
+    const covered = g.units.some(
+      (e) =>
+        e.side !== unit.side && e.onField && alive(e) && unitDist(moved, e) <= r &&
+        shooters.some((f) => weaponsFor(f, 'Assault').some((w) => typeof w.stat.rng === 'number' && unitDist(f, e) <= w.stat.rng + (speedOf(f, g) ?? 0))),
+    )
+    if (covered) s += 0.5
+  }
+  return s
 }

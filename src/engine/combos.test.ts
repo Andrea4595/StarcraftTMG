@@ -6,7 +6,10 @@ import { zealot } from '../data/protoss/units/zealot'
 import { MISSION_CARDS } from '../data/scenario'
 import { activeOptions, aiOptions, expectedDamage, formation, getUnit, newGame, placeUnit, type Game, type GameConfig, type UnitSetup } from '.'
 import { setAiParams } from './aiParams'
-import { setupGain, waitScale } from './combos'
+import { comboPosScore, setupGain, waitScale } from './combos'
+import { firepower } from './ai'
+import { jimRaynor } from '../data/terran/units/jimRaynor'
+import { marine } from '../data/terran/units/marine'
 import { weaponsFor } from './game'
 
 // 사용자 2026-12-20: 플레이어는 유닛 사이의 콤보를 보고 운용한다 (노바와 밤까마귀를 함께).
@@ -73,5 +76,26 @@ describe('콤보 (사용자 2026-12-20)', () => {
     expect(waitScale(3, 0.3)).toBe(1)
     expect(waitScale(3, 1)).toBeCloseTo(0.6)
     expect(waitScale(1, 5)).toBe(0.35)
+  })
+
+  it('명령(8″ 생체)이 있는 레이너는 화력 센 생체 아군 곁 자리를 더 쳐준다', () => {
+    let g = setup([
+      { side: 'A', card: jimRaynor, models: 1 },
+      { side: 'A', card: marine, models: 4 },
+      { side: 'B', card: zealot, models: 2 },
+    ])
+    g = put(put(put(g, 'A-Jim Raynor', 5, 25), 'A-Marine', 20, 25), 'B-Zealot', 20, 5)
+    const ray = getUnit(g, 'A-Jim Raynor')
+    const at = (x: number, y: number) => ({ ...ray, models: ray.models.map((m) => ({ ...m, x, y })) })
+    const fp = (u: Parameters<typeof firepower>[0]) => firepower(u, 'Assault')
+    expect(comboPosScore(g, ray, at(16, 25), fp)).toBeGreaterThan(comboPosScore(g, ray, at(5, 25), fp))
+  })
+
+  it('대장갑 미사일 밤까마귀는 아군 사격이 닿는 적을 사거리 안에 두는 자리를 쳐준다', () => {
+    const g = base()
+    const rv = getUnit(g, 'A-Raven')
+    const at = (x: number, y: number) => ({ ...rv, models: rv.models.map((m) => ({ ...m, x, y })) })
+    const fp = (u: Parameters<typeof firepower>[0]) => firepower(u, 'Assault')
+    expect(comboPosScore(g, rv, at(13, 20), fp)).toBeGreaterThan(comboPosScore(g, rv, at(28, 28), fp))
   })
 })
