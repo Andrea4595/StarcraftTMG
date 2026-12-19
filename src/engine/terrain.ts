@@ -772,6 +772,16 @@ function rubbleShape(rnd: () => number, len = 2.6, wid = 1.3): Pt[] {
   return pts.map(([x, y]) => ({ x: x * (0.92 + rnd() * 0.16), y: y * (0.85 + rnd() * 0.3) }))
 }
 
+/** 부서진 벽 토막 (연구 시설 잔해 더미): 벽과 같은 두께, 긴 변은 곧고 양 끝만 들쭉날쭉하게 부러졌다 */
+function wallShard(rnd: () => number, len: number, wid: number): Pt[] {
+  const hx = len / 2
+  const hy = wid / 2
+  const j = () => (rnd() - 0.5) * 0.35
+  return [
+    [-hx + 0.1 + j(), -hy], [hx - 0.15 + j(), -hy], [hx + 0.05, -hy * 0.2 + j() * 0.3], [hx - 0.05 + j(), hy * 0.4], [hx - 0.1 + j(), hy],
+    [-hx + 0.15 + j(), hy], [-hx, hy * 0.3 + j() * 0.3], [-hx + 0.08 + j(), -hy * 0.4],
+  ].map(([x, y]) => ({ x, y }))
+}
 const wall = (poly: Pt[]): Piece => ({ kind: 'wall', size: 2, poly })
 const ruin = (poly: Pt[]): Piece => ({ kind: 'ruin', size: 2, poly })
 
@@ -1154,7 +1164,7 @@ export function crackLines(t: Terrain): Pt[][] {
 /**
  * 연구 시설 (사용자 2026-12-19, 2026-12-20 그림): 판 바깥은 비우고, 가운데에 외벽으로 둘러싼 시설 하나.
  * 외벽에는 문 몇 개, 안에는 문 달린 방·건물 몇 채와 방에서 뻗은 짧은 벽. 벽은 모두 크기 2.
- * 문 일부는 금 간 벽(부쉬 규칙: 시야를 가리고 지나가면 부서진다)으로 막혀 있다. 크기 1 잔해가 안팎에 고르게.
+ * 문 일부는 금 간 벽(부쉬 규칙: 시야를 가리고 지나가면 부서진다)으로 막혀 있다. 크기 1 잔해(벽 두께의 부서진 토막)가 안팎에 고르게.
  * 벽·상자 사이 통로는 3″ 이상. 문은 3.6″. 배치 구역에 맞는 대칭(twinPt)으로 양쪽 공평. 마커·배치 구역(2″)은 비운다
  */
 function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => number, twinPt: (p: Pt) => Pt, zones?: ZoneHint[]): Terrain[] {
@@ -1400,7 +1410,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
         const p = pick()
         const len = 1.6 + rnd() * 0.8
         const ang = rnd() * Math.PI
-        const base = rubbleShape(rnd, len, 0.9 + rnd() * 0.4)
+        const base = wallShard(rnd, len, T)
         const poly = base.map((q) => ({ x: p.x + q.x * Math.cos(ang) - q.y * Math.sin(ang), y: p.y + q.x * Math.sin(ang) + q.y * Math.cos(ang) }))
         const c: Piece = { kind: 'rock', size: 1, poly, look: 'debris' }
         const tc = twinOf(c)

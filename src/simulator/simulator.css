@@ -3043,10 +3043,10 @@ button.sim-status.is-link:hover {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-/* 연구 시설 잔해 더미: 크기 1이라 점선 (앱 관례) */
+/* 연구 시설 잔해 더미: 금 간 벽과 같은 재질 색, 크기 1이라 점선 (앱 관례) */
 .sim-terrain-debris polygon {
-  fill: rgba(125, 133, 144, 0.6);
-  stroke: #a3abb7;
+  fill: #7d8590;
+  stroke: #b4bcc8;
   stroke-dasharray: 0.3 0.2;
   stroke-linejoin: round;
 }
