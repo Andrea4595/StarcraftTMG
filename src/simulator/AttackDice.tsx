@@ -108,6 +108,8 @@ export function AttackDice({
     const prev = steps[view - 1]
     return <DiceLadder key={`${view}${still}`} data={ladderData} upTo={s as LadderStep} prev={prev && prev !== 'cards' ? prev : undefined} animate={!still} />
   }
+  /** 반응(향상된 방어막 등)으로 무기 피해가 깎였는지 */
+  const capped = !!roll.weapon && roll.mods?.damageCap !== undefined && roll.damagePer < roll.weapon.stat.dmg
   const name = (u: typeof attacker) => localize(u.card.name)
   const weaponName = roll.weapon ? localize(roll.weapon.name) : roll.impact ? localize(roll.impact.name) : ''
 
@@ -535,10 +537,22 @@ export function AttackDice({
             {t('피해', 'Damage')}
             <em>
               {t(`피해 주사위 × 피해 ${roll.damagePer}`, `damage dice × Damage ${roll.damagePer}`)}
-              {roll.pierce ? t(' (관통)', ' (PIERCE)') : ''}
+              {roll.pierce && !capped ? t(' (관통)', ' (PIERCE)') : ''}
             </em>
           </div>
           {reactNotes('damage')}
+          {capped && roll.weapon && roll.mods && (
+            <p className="sim-react-note">
+              <b>
+                {t('피해 상한', 'Damage cap')}
+                {roll.mods.damageCapBy ? ` · ${localize(roll.mods.damageCapBy)}` : ''}
+              </b>{' '}
+              {t(
+                `무기 피해 ${josa(String(roll.weapon.stat.dmg), '을/를')} ${josa(String(roll.damagePer), '으로/로')} 쳐요.`,
+                `weapon Damage ${roll.weapon.stat.dmg} counts as ${roll.damagePer}.`,
+              )}
+            </p>
+          )}
           <div className={`sim-damage-sum ${still ? '' : 'sim-reveal'}`}>
             <b>
               {roll.reduced
@@ -567,7 +581,7 @@ export function AttackDice({
                       `${name(target)} HP ${hpText} → ${roll.removed} models removed, ${target.models.length - roll.removed} left${roll.newMarker ? `; ${roll.newMarker} left over becomes a damage marker` : ''}.`,
                     )}
             </p>
-            {roll.pierce && roll.weapon && (
+            {roll.pierce && !capped && roll.weapon && (
               <p className="sim-dice-note">
                 {t(
                   `관통: 대상이 ${josa(localizeTag('Armoured', lang), '이라/라')} 이 무기의 피해를 ${josa(String(roll.damagePer), '으로/로')} 취급해요.`,
