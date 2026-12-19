@@ -884,7 +884,8 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
       scored.push({ o, sum, n: LOOK_SAMPLES })
     }
     // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
-    const score = (s: (typeof scored)[number]) => s.sum / s.n + 0.3 * (s.o.weight / wMax)
+    // 콤보 이득은 판세에 안 보인다 (아직 쏘지 않은 아군이 거둔다): 80%를 더한다
+    const score = (s: (typeof scored)[number]) => s.sum / s.n + 0.3 * (s.o.weight / wMax) + 0.8 * (s.o.combo ?? 0)
     scored.sort((a, b) => score(b) - score(a))
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
