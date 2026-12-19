@@ -26,6 +26,7 @@ import {
   isFlying,
   immobile,
   speedOf,
+  cohesionOf,
   translate,
   unitDist,
   wholeInZone,
@@ -35,6 +36,7 @@ import {
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
 import { aiParam } from './aiParams'
+import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
@@ -185,6 +187,27 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     s += (held === unit.side ? 2 : 4) * aiParam(unit.side, 'marker')
   }
   return s + relicScore(game, unit, models)
+}
+
+/**
+ * 돌격으로 얻는 마커 가치 (8.7.7, 8.9.1): 닿기만 해도 붙는 가까운 자리의 마커 점수에,
+ * 굴림이 길게 나와 대상 옆을 돌아 마커 쪽으로 붙을 수 있으면 그 확률만큼 더한다 (자동 배치 chargePlacementAimed와 같은 자리).
+ */
+function chargeMarkerGain(game: Game, unit: Unit, e: Unit, p: number): number {
+  if (p <= 0 || !liveMarkers(game).length) return 0
+  if (!aiParam(unit.side, 'chargeAim')) return p * markerScore(game, unit, e.models) * 0.3
+  // 대상 둘레에 붙은 모형이 마커 3″ 안에 들 수 없을 만큼 먼 대상이면 계산하지 않는다 (느린 자리 탐색을 아낀다)
+  const reachIn = CONTROL_RANGE + 2 * Math.max(unit.base.a, unit.base.b) + cohesionOf(unit) + 1
+  if (!liveMarkers(game).some((mk) => e.models.some((m) => baseDist(m, e.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= reachIn))) return 0
+  const odds = chargeOdds(game, unit, e)
+  // 굴림 최대 거리로 찾은 자리 (가장 짧게 닿는 자리와 같은 탐색이라 캐시를 같이 쓴다)
+  const top = chargePlacementAimed(game, unit, e, odds.speed + 6 + odds.bonus)
+  const base = top?.nearest ? markerScore(game, unit, top.nearest) : 0
+  if (!top?.aim) return 0.6 * p * base
+  const face = Math.max(1, Math.ceil(top.pose.cost - odds.speed - odds.bonus - 1e-6))
+  const one = Math.max(0, (7 - face) / 6)
+  const pTop = Math.min(p, odds.dice === 2 ? 1 - (1 - one) ** 2 : one)
+  return 0.6 * (p * base + pTop * Math.max(0, markerScore(game, unit, top.models) - base))
 }
 
 /** 유물 사냥: 든 유닛이 자기 영향권 안으로 완전히 들어갈수록, 상대가 든 유닛에 (인구수로 이겨) 붙을수록 */
@@ -926,7 +949,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
           // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
-          const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
+          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * aiParam(unit.side, 'charge') })
         }

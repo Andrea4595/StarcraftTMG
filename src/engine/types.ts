@@ -421,6 +421,8 @@ export interface ChargeRoll {
   success: boolean
   /** 성공했을 때 모형 배치 */
   models: Model[] | null
+  /** 가장 가깝게 닿는 자리 대신 돌아 들어가 경합하게 된 마커 번호들 (8.7.7 4단계, 8.9.1) */
+  aim?: number[]
   /** 반응으로 더한 거리 / 더 굴린 주사위 */
   bonus?: number
   extraDie?: number
