@@ -11,7 +11,9 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     items: [
       { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
       { ko: "로스터 '🎲 무작위': 게임 시작 때 준비된 로스터 중 하나를 무작위로", en: "Roster '🎲 Random': a prepared roster is picked at random when the game starts" },
-      { ko: "새 지형 테마 '연구 시설': 바깥은 탁 트이고 가운데에 방벽·상자", en: "New terrain theme 'Research Facility': open edges, walls and crates in the middle" },
+      { ko: '전장 꾸밈: 지형에 그림자·입체 명암·재질(금속 지붕, 바위 면, 나무 상자, 부쉬 잎 등)과 테마별 바닥 질감', en: 'Battlefield look: terrain gets shadows, shading and materials (metal roofs, rock facets, wooden crates, leafy bushes) plus a ground texture per theme' },
+      { ko: "새 지형 테마 '연구 시설': 문이 여러 개인 외벽 안에 방·건물, 금 간 벽은 부수고 들어갈 수 있음", en: "New terrain theme 'Research Facility': rooms and buildings inside an outer wall with several doors; cracked walls can be broken through" },
+      { ko: '무작위 로스터에 극단적인 테마 로스터 14개와 종족별 무작위', en: 'Random rosters: 14 extreme themed rosters plus random by race' },
       { ko: "'탑승 준비 됐나요?'를 교전 중인 유닛에도 쓸 수 있고, AI는 결정적인 순간에 씀", en: "'Ready for Pickup?' works on Engaged units, and the AI saves it for key moments" },
       { ko: '반응 불가 무기에 막힌 반응을 주사위 창과 기록에 알려 줌', en: 'Reactions blocked by no-reaction weapons are noted in the dice window and the log' },
       { ko: '판에 놓는 능력이 무엇을 하는지 선택 목록에 표시', en: 'The choice list explains what place-on-board abilities do' },
