@@ -5313,9 +5313,9 @@ button.sim-settings-item.sim-settings-link:hover {
   stroke-linecap: round;
 }
 .sim-ter-parapet {
-  fill: rgba(0, 0, 0, 0.12);
-  stroke: rgba(0, 0, 0, 0.3);
-  stroke-width: 0.07;
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.22);
+  stroke-width: 0.9;
 }
 .sim-ter-vent {
   fill: #7d8494;
@@ -5521,35 +5521,6 @@ button.sim-settings-item.sim-settings-link:hover {
   stroke: rgba(0, 0, 0, 0.3);
   stroke-width: 0.05;
 }
-/* 신전 (아이어·로스트 템플): 사암 지붕, 금빛 테두리와 문양, 환기구 없음 */
-.sim-ter-glyph {
-  display: none;
-  fill: none;
-  stroke: rgba(230, 190, 90, 0.35);
-  stroke-width: 0.12;
-}
-.sim-theme-aiur .sim-ter-glyph,
-.sim-theme-lostTemple .sim-ter-glyph {
-  display: inline;
-}
-.sim-theme-aiur .sim-ter-vents,
-.sim-theme-lostTemple .sim-ter-vents {
-  display: none;
-}
-.sim-theme-aiur .sim-terrain-building polygon,
-.sim-theme-lostTemple .sim-terrain-building polygon {
-  fill: #6f6552;
-  stroke: #8a7a5a;
-}
-.sim-theme-aiur .sim-ter-parapet,
-.sim-theme-lostTemple .sim-ter-parapet {
-  stroke: rgba(230, 190, 90, 0.3);
-}
-.sim-theme-aiur .sim-terrain-wall polygon,
-.sim-theme-lostTemple .sim-terrain-wall polygon {
-  fill: #7d7666;
-  stroke: #a89f8a;
-}
 
 /* 바위 (Boulder): 발자국 다각형은 투명, 둥근 돌만 보인다 */
 .sim-terrain-rock polygon {
@@ -5603,4 +5574,220 @@ button.sim-settings-item.sim-settings-link:hover {
   stroke: #b8ae9c;
   stroke-width: 0.1;
   stroke-dasharray: 0.3 0.2;
+}
+
+/* ───────── 테마별 디자인·색감 (사용자 2026-12-20) ─────────
+ * 로스트 템플·아이어 = 프로토스 신전: 사암, 금, 파란 카이다린 수정
+ * 코프룰루 = 무너진 테란 도시: 콘크리트, 녹, 불탄 차량
+ * 정유 기지 = 공업 시설: 짙은 강철, 경고 노랑, 칠한 컨테이너
+ * 연구 시설 = 하얀 시설: 밝은 패널, 청록 띠 */
+.sim-ter-inlay {
+  display: none;
+  stroke-width: 0.07;
+  stroke-linecap: round;
+}
+.sim-ter-gem-hi {
+  stop-color: #bdf3ff;
+}
+.sim-ter-gem-mid {
+  stop-color: #3fa9f5;
+}
+.sim-ter-gem-lo {
+  stop-color: #1747a6;
+}
+.sim-ter-gem {
+  stroke: rgba(10, 30, 80, 0.6);
+  stroke-width: 0.04;
+}
+.sim-ter-gem-glow {
+  fill: rgba(80, 190, 255, 0.22);
+}
+.sim-ter-gem-set {
+  fill: #c9a24a;
+  stroke: rgba(60, 40, 10, 0.5);
+  stroke-width: 0.04;
+}
+.sim-ter-gem-shine {
+  fill: rgba(255, 255, 255, 0.7);
+}
+.sim-ter-emblem-ring {
+  fill: none;
+  stroke: rgba(214, 176, 84, 0.55);
+  stroke-width: 0.08;
+}
+.sim-ter-emblem-wing {
+  fill: #c9a24a;
+  stroke: rgba(60, 40, 10, 0.45);
+  stroke-width: 0.04;
+}
+.sim-ter-emblem-ray {
+  stroke: rgba(214, 176, 84, 0.75);
+  stroke-width: 0.08;
+  stroke-linecap: round;
+}
+.sim-ter-slab {
+  fill: #a8946c;
+}
+.sim-ter-engrave {
+  stroke: rgba(60, 40, 15, 0.45);
+  stroke-width: 0.05;
+}
+.sim-ter-block {
+  fill: #3a2c18;
+  stroke: rgba(60, 40, 15, 0.5);
+  stroke-width: 0.05;
+}
+.sim-ter-pillar {
+  fill: #b29d74;
+  stroke: rgba(60, 40, 15, 0.5);
+  stroke-width: 0.05;
+}
+.sim-ter-flute {
+  fill: rgba(60, 40, 15, 0.3);
+}
+.sim-ter-pillar-ring {
+  fill: none;
+  stroke: #c9a24a;
+  stroke-width: 0.1;
+}
+/* 불탄 차량 */
+.sim-ter-car {
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 0.05;
+}
+.sim-ter-car-0 {
+  fill: #7a3b2e;
+}
+.sim-ter-car-1 {
+  fill: #4b5a6a;
+}
+.sim-ter-car-2 {
+  fill: #7d7350;
+}
+.sim-ter-car-roof {
+  fill: rgba(0, 0, 0, 0.18);
+}
+.sim-ter-glass {
+  fill: #1d2228;
+  stroke: rgba(160, 200, 220, 0.35);
+  stroke-width: 0.03;
+}
+.sim-ter-car-line {
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.04;
+}
+.sim-ter-scorch {
+  fill: rgba(10, 8, 6, 0.45);
+}
+.sim-ter-rust {
+  fill: rgba(150, 70, 30, 0.6);
+}
+.sim-ter-tire {
+  fill: #18191b;
+}
+.sim-terrain-rubble polygon {
+  fill: rgba(35, 30, 25, 0.35);
+  stroke: rgba(196, 165, 140, 0.5);
+}
+
+/* 신전 (로스트 템플·아이어) */
+.sim-theme-lostTemple .sim-terrain-building polygon,
+.sim-theme-aiur .sim-terrain-building polygon {
+  fill: #7d6e52;
+  stroke: #9b8a64;
+}
+.sim-theme-lostTemple .sim-ter-parapet,
+.sim-theme-aiur .sim-ter-parapet {
+  stroke: rgba(214, 176, 84, 0.3);
+}
+.sim-theme-lostTemple .sim-ter-seam,
+.sim-theme-aiur .sim-ter-seam {
+  stroke: rgba(60, 40, 15, 0.25);
+}
+.sim-theme-lostTemple .sim-ter-rivet,
+.sim-theme-aiur .sim-ter-rivet {
+  display: none;
+}
+.sim-theme-lostTemple .sim-terrain-wall polygon,
+.sim-theme-aiur .sim-terrain-wall polygon {
+  fill: #8f7f5e;
+  stroke: #b3a07a;
+}
+.sim-theme-lostTemple .sim-ter-inlay,
+.sim-theme-aiur .sim-ter-inlay {
+  display: inline;
+  stroke: rgba(214, 176, 84, 0.8);
+}
+.sim-theme-lostTemple .sim-terrain-crates polygon,
+.sim-theme-aiur .sim-terrain-crates polygon {
+  fill: #9c8862;
+  stroke: #b3a07a;
+}
+.sim-theme-lostTemple .sim-ter-stripe,
+.sim-theme-aiur .sim-ter-stripe {
+  fill: rgba(214, 176, 84, 0.55);
+}
+.sim-theme-lostTemple .sim-terrain-barricade polygon,
+.sim-theme-aiur .sim-terrain-barricade polygon {
+  fill: rgba(150, 132, 96, 0.7);
+  stroke: #b3a07a;
+}
+.sim-theme-lostTemple .sim-access-rail,
+.sim-theme-aiur .sim-access-rail,
+.sim-theme-lostTemple .sim-access-frame,
+.sim-theme-aiur .sim-access-frame {
+  stroke: #d6b054;
+}
+.sim-theme-lostTemple .sim-access-step,
+.sim-theme-aiur .sim-access-step {
+  fill: #b8a57e;
+}
+.sim-theme-lostTemple .sim-ter-rock-hi {
+  stop-color: #b8a483;
+}
+.sim-theme-lostTemple .sim-ter-rock-mid {
+  stop-color: #8a7658;
+}
+.sim-theme-lostTemple .sim-ter-rock-lo {
+  stop-color: #574a36;
+}
+
+/* 정유 기지: 짙은 강철 + 경고 노랑 */
+.sim-theme-refinery .sim-terrain-wall polygon {
+  fill: #555c68;
+  stroke: #7c8594;
+}
+.sim-theme-refinery .sim-ter-inlay {
+  display: inline;
+  stroke: rgba(240, 190, 40, 0.75);
+  stroke-dasharray: 0.35 0.25;
+}
+.sim-theme-refinery .sim-terrain-building polygon {
+  fill: #3e444e;
+  stroke: #f0be28;
+}
+
+/* 연구 시설: 밝은 패널 + 청록 띠 */
+.sim-theme-lab .sim-terrain-wall polygon {
+  fill: #b9c4ca;
+  stroke: #e1e8ec;
+}
+.sim-theme-lab .sim-ter-inlay {
+  display: inline;
+  stroke: rgba(40, 190, 190, 0.85);
+}
+.sim-theme-lab .sim-terrain-cracked polygon,
+.sim-theme-lab .sim-terrain-debris polygon {
+  fill: #a9b3b9;
+  stroke: #d4dce0;
+}
+
+/* 코프룰루: 콘크리트 지붕 */
+.sim-theme-koprulu .sim-terrain-building polygon {
+  fill: #5a5d63;
+  stroke: #8d9097;
+}
+.sim-theme-koprulu .sim-terrain-wall polygon {
+  fill: #75726c;
+  stroke: #9c988f;
 }

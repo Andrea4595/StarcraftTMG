@@ -1018,7 +1018,7 @@ export function Board({
         </g>
       )}
 
-      <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} />
+      <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} theme={game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')} />
       {highlight?.kind === 'terrain' &&
         (game.config.terrain ?? [])
           .filter((tr) => tr.id === highlight.id)

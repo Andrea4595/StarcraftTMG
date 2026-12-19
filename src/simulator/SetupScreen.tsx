@@ -272,7 +272,7 @@ export function BoardPreview({ value }: { value: SetupState }) {
       {(cfg.roads ?? []).map((r, i) => (
         <polygon key={`road${i}`} className="sim-road" points={pts(r)} />
       ))}
-      <TerrainArt terrain={cfg.terrain ?? []} id={artId} />
+      <TerrainArt terrain={cfg.terrain ?? []} id={artId} theme={cfg.terrainTheme ?? 'lostTemple'} />
       {(cfg.zones ?? []).map((z, i) => (
         <polygon key={i} className={`sim-zone sim-zone-${z.side}`} points={z.poly.map(([x, y]) => `${x},${y}`).join(' ')} />
       ))}
