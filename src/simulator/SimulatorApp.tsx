@@ -168,7 +168,7 @@ import { RosterSideColumn, RosterViewModal } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
-import { LessonCard, LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote } from './lesson/LessonCoach'
+import { LessonCard, LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote, PracticeIntro, PRACTICE_NO } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
 import { LESSONS } from './lesson/registry'
 import { PracticeReview } from './PracticeReview'
@@ -246,6 +246,12 @@ export function SimulatorApp() {
   /** 단계별 튜토리얼 중인 장 (lesson/). 끝나면 시작 화면 설정을 되돌린다 */
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [lessonMenu, setLessonMenu] = useState(false)
+  /** 튜토리얼 실전 장: 소개 화면 · 그 판이 실전 장인지 (게임 끝 화면에 룰북 안내) */
+  const [practiceIntro, setPracticeIntro] = useState(false)
+  const [tutPractice, setTutPractice] = useState(false)
+  useEffect(() => {
+    if (!game && !practiceIntro) setTutPractice(false)
+  }, [game, practiceIntro])
   const lessonPrev = useRef<SetupState | null>(null)
   /** 이어 하기: 이 기기에 저장된 진행 중인 판 (시작 화면에 보인다) */
   const [saved, setSaved] = useState<SavedGame | null>(loadSaved)
@@ -1290,18 +1296,36 @@ export function SimulatorApp() {
     setSetup(prev)
     then?.(prev)
   }
+  /** 실전 장 소개 화면으로 (튜토리얼 중이면 빠져나와서) */
+  const openPractice = () => {
+    if (lesson) leaveLesson()
+    setPracticeIntro(true)
+  }
   const lessonPicker = lessonMenu && (
     <LessonPicker
       onLesson={startLesson}
       onPractice={() => {
         setLessonMenu(false)
-        if (lesson) leaveLesson((prev) => startGame(quickSetup(prev, 'terran')))
-        else startGame(quickSetup(setup, 'terran'))
+        openPractice()
       }}
       onClose={() => setLessonMenu(false)}
     />
   )
 
+  if (practiceIntro && !game && !lesson)
+    return (
+      <div className="sim-app" style={themeVars}>
+        <Header lang={lang} setLang={setLang} />
+        <PracticeIntro
+          onStart={() => {
+            setPracticeIntro(false)
+            setTutPractice(true)
+            startGame(quickSetup(setup, 'terran'))
+          }}
+          onExit={() => setPracticeIntro(false)}
+        />
+      </div>
+    )
   if (!game) {
     return (
       <div className="sim-app" style={themeVars}>
@@ -1428,7 +1452,7 @@ export function SimulatorApp() {
           fought={lessonFought.current}
           onNext={next ? () => startLesson(next) : undefined}
           onRetry={() => startLesson(lesson)}
-          onPractice={() => leaveLesson((prev) => startGame(quickSetup(prev, 'terran')))}
+          onPractice={openPractice}
           onExit={() => leaveLesson()}
         />
       </div>
@@ -3587,7 +3611,13 @@ export function SimulatorApp() {
             </button>
           </div>
         )}
-        <button type="button" className="btn sim-primary" onClick={() => { if (lockRef.current) leaveRoom(); setGame(null); clearSelection() }}>
+        {tutPractice && (
+          <p className="sim-lesson-finale">
+            {t(`튜토리얼 ${PRACTICE_NO}장까지 모두 마쳤어요! 나머지 규칙은 룰북에서 익혀 보세요.`, `You finished all ${PRACTICE_NO} chapters! Learn the remaining rules from the rulebook.`)}{' '}
+            <RuleRefButton num="1">{t('룰북 읽기', 'Read the rulebook')}</RuleRefButton>
+          </p>
+        )}
+        <button type="button" className="btn sim-primary" onClick={() => { if (lockRef.current) leaveRoom(); setTutPractice(false); setGame(null); clearSelection() }}>
           {t('새 게임', 'New game')}
         </button>
       </div>
