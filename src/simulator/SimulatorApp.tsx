@@ -92,6 +92,9 @@ import {
   type AttackRoll,
   type ChargeRoll,
   type ChargeFixAsk,
+  type CasualtyAsk,
+  casualtyOptions,
+  updateUnit,
   placeUnit,
   chargeLeadAt,
   chargeRestAt,
@@ -299,7 +302,7 @@ export function SimulatorApp() {
   const lockRef = useRef<Lockstep | null>(null)
   const [, setNetTick] = useState(0)
   /** 상대가 반응을 고르는 중 */
-  const [netWait, setNetWait] = useState<false | 'react' | 'charge'>(false)
+  const [netWait, setNetWait] = useState<false | 'react' | 'charge' | 'casualty'>(false)
   const { signIn } = useAuth()
   const netStarted = useRef<string | null>(null)
   /** 친구와 대전 중인 방 (채팅·판 뒤집기용) */
@@ -332,6 +335,8 @@ export function SimulatorApp() {
   const [paying, setPaying] = useState<{ side: Side; cost: number; except?: string; what: string; go: (keys: string[]) => void; cancel?: () => void } | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
   /** 돌격 뒤 자리 조정 중 (8.7.7 4단계): models는 지금 자리 (첫째가 대표 모형), pick은 옮길 모형 순번 */
+  /** 사상자 고르기 (8.7.4 5단계): 내 유닛이 잃을 모형을 판에서 차례로 누른다. gone = 고른 모형 */
+  const [casualty, setCasualty] = useState<{ q: CasualtyAsk; gone: number[]; done: (ids: number[] | null) => void } | null>(null)
   const [chargeFix, setChargeFix] = useState<{ q: ChargeFixAsk; models: Model[]; pick: number | null; reason?: string; bad?: Model; done: (m: Model[] | null) => void } | null>(null)
   /** 놓는 중인 모형들 (8.5.3: 대표 모형 먼저, 나머지는 하나씩). bad는 막 거절된 자리 */
   const [preview, setPreview] = useState<{ models: Model[]; ok: boolean; reason?: string; bad?: Model } | null>(null)
@@ -682,6 +687,24 @@ export function SimulatorApp() {
       const auto = getUnit(q.game, q.unit).models
       return new Promise<Model[] | null>((done) => setChargeFix({ q, models: auto, pick: null, done }))
     },
+    pickCasualties: async (side, q) => {
+      const L = lockRef.current
+      if (L) {
+        // 친구와 대전: 기록에 있으면 그대로, 상대 몫이면 상대 답을 기다린다
+        const known = L.next
+        if (known) return 'k' in known ? known.k.ids : null
+        if (side !== L.me) {
+          setNetWait('casualty')
+          const e = await L.waitFor(L.applied)
+          setNetWait(false)
+          return 'k' in e ? e.k.ids : null
+        }
+      }
+      // 자동 상대·단계별 튜토리얼은 자동으로 (공격자에게서 먼 모형부터)
+      if (!isLocal(side) || lesson) return null
+      setPending(null)
+      return new Promise<number[] | null>((done) => setCasualty({ q, gone: [], done }))
+    },
     onChoice: (e) => {
       // 전개 연출: 어느 길로 들어왔는지 기억해 판에서 진입 지점부터 걸어 들어오게 (고스트로 놓은 내 전개는 그 자리에 그대로)
       if ('c' in e && e.c.t === 'deploy') {
@@ -725,6 +748,8 @@ export function SimulatorApp() {
     }
     return run((h) => applyCommand(h, g0, cmd))
   }
+  /** 번개 돌진: 두 번째 돌격을 하지 않기로 한 유닛 */
+  const dashSkip = useRef<string | null>(null)
   // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)
   const freeMoving = useRef<string | null>(null)
   useEffect(() => {
@@ -1369,7 +1394,8 @@ export function SimulatorApp() {
   const g = game
   /** 유물 사냥: 사람이 놓을 차례인, 떨어진 마커 */
   const relicDrop = g.mission?.dropped?.find((d) => isLocal(d.by)) ?? null
-  const rawSel = selected ? getUnit(g, selected) : null
+  // 고른 유닛이 판에서 아예 사라질 수 있다 (시한부 생명 자동 포탑은 라운드 끝에 빠진다): 없으면 고르지 않은 것으로
+  const rawSel = selected ? (g.units.find((u) => u.uid === selected) ?? null) : null
   /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
   const pickLead = mode?.kind === 'move' || mode?.kind === 'run' || mode?.kind === 'disengage' || mode?.kind === 'pilein'
   // 대표 모형은 기본으로 자동: 이동·질주·대열 정비는 가장 가까운 적 쪽 맨 앞 모형, 이탈은 적에게서 가장 먼 모형. 바꿀 때만 직접 누른다
@@ -1508,7 +1534,8 @@ export function SimulatorApp() {
     setPileDone(null)
     setAfterAct(null)
     // 번개 질주: 활성화를 끝내지 않고 다른 적에게 두 번째 돌격 (돌격 명령이 'dashing'으로 바꿔 둔다)
-    const dash = { game: next0, targets: pendingDash(next0, uid) }
+    // 두 번째 돌격을 안 하기로 했으면 다시 묻지 않는다
+    const dash = { game: next0, targets: dashSkip.current === uid ? [] : pendingDash(next0, uid) }
     if (dash.targets.length) {
       commit(dash.game)
       setActing(uid)
@@ -1527,6 +1554,7 @@ export function SimulatorApp() {
       setMode(null)
       return
     }
+    dashSkip.current = null
     setActing(null)
     clearSelection()
     void exec(dash.game, { t: 'end', side: getUnit(dash.game, uid).side, unit: uid }).then(commit)
@@ -1605,6 +1633,12 @@ export function SimulatorApp() {
     else void triggerActive(g, o)
   }
   const onTapUnit = (uid: string, mid?: number, x?: number, y?: number, touch?: boolean) => {
+    if (casualty) {
+      // 사상자 고르기: 지금 뺄 수 있는 모형을 누르면 뺀다
+      if (uid !== casualty.q.roll.target || mid === undefined || casualty.gone.length >= casualty.q.roll.removed) return
+      if (casualtyOptions(casualty.q.game, casualty.q.roll, casualty.gone).includes(mid)) setCasualty({ ...casualty, gone: [...casualty.gone, mid] })
+      return
+    }
     if (chargeFix) {
       // 돌격 자리 조정: 돌격한 유닛 모형을 눌러 고르고, 고른 뒤에는 어디를 누르든 그 자리로 옮긴다
       // (터치는 가까운 모형으로 잡히기 쉬워 고른 뒤 같은 유닛 모형을 눌러도 옮기기로 본다. 고른 모형을 다시 누르면 풀기)
@@ -2526,7 +2560,18 @@ export function SimulatorApp() {
     const at = snapPick(pickG, sel.side, mode.pick, hoverAt)
     return at ? mode.pick.apply(pickG, at) : null
   })()
-  const fixGame = chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : (freePreview ?? pickG)
+  /** 사상자 고르기: 고른 모형은 판에서 빼고 보여 준다. 지금 뺄 수 있는 모형만 밝게 */
+  const casualtyView = casualty
+    ? (() => {
+        const t0 = getUnit(casualty.q.game, casualty.q.roll.target)
+        const can = casualty.gone.length < casualty.q.roll.removed ? casualtyOptions(casualty.q.game, casualty.q.roll, casualty.gone) : []
+        return {
+          game: updateUnit(casualty.q.game, t0.uid, { models: t0.models.filter((m) => !casualty.gone.includes(m.id)) }),
+          idle: { [t0.uid]: t0.models.filter((m) => !can.includes(m.id)).map((m) => m.id) },
+        }
+      })()
+    : null
+  const fixGame = casualtyView ? casualtyView.game : chargeFix ? placeUnit(g, chargeFix.q.unit, chargeFix.models) : (freePreview ?? pickG)
   const fixUnit = chargeFix ? getUnit(fixGame, chargeFix.q.unit) : null
   const boardPreview: BoardPreview | null = fixUnit
     ? chargeFix?.bad
@@ -2795,6 +2840,47 @@ export function SimulatorApp() {
         />,
       ]
     }
+    // 돌격 대상 고르는 중: 대상마다 필요 거리와 주사위 (가까운 순)
+    const chargeTargetBtns = chargeInfo
+      ? [...chargeInfo]
+        .sort((a, b) => a[1].need - b[1].need)
+        .map(([uid, o]) => {
+          const target = getUnit(g, uid)
+          const bonus = o.bonus ? ` + ${o.bonus}` : ''
+          const dice = o.dice === 2 ? t('2D6 중 높은 값', 'higher of 2D6') : 'D6'
+          return (
+            <Choice
+              key={`ct-${uid}`}
+              label={`→ ${localize(target.card.name)} ${target.models.length}`}
+              cost={faceText(o)}
+              sub={
+                o.face <= 1
+                  ? t(`속도 ${o.speed}${bonus}만으로 닿아요`, `Speed ${o.speed}${bonus} alone reaches`)
+                  : t(`속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)
+              }
+              disabled={gating}
+              onClick={() => onTapUnit(uid)}
+            />
+          )
+        })
+      : []
+    // 번개 돌진: 첫 돌격 뒤 두 번째 돌격을 선언한 유닛은 돌격만 하거나 그만둔다 (사격·질주 등 다른 행동은 할 수 없다)
+    if (g.phase === 'assault' && acting === sel.uid && pendingDash(g, sel.uid).length) {
+      return [
+        ...chargeTargetBtns,
+        <Choice
+          key="dash-skip"
+          label={t('두 번째 돌격 안 하기', 'Skip the second Charge')}
+          sub={t('번개 돌진을 쓰지 않고 활성화를 마쳐요', 'End the activation without the second Charge')}
+          disabled={gating}
+          onClick={() => {
+            dashSkip.current = sel.uid
+            setMode(null)
+            finish(g, sel.uid)
+          }}
+        />,
+      ]
+    }
     if (g.phase === 'assault') {
       const shots = weaponsFor(sel, 'Assault').map((w) => {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
@@ -2804,30 +2890,7 @@ export function SimulatorApp() {
       return withAbilities([
         ...shots,
         btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
-        // 돌격 대상 고르는 중: 대상마다 필요 거리와 주사위 (가까운 순)
-        ...(chargeInfo
-          ? [...chargeInfo]
-              .sort((a, b) => a[1].need - b[1].need)
-              .map(([uid, o]) => {
-                const target = getUnit(g, uid)
-                const bonus = o.bonus ? ` + ${o.bonus}` : ''
-                const dice = o.dice === 2 ? t('2D6 중 높은 값', 'higher of 2D6') : 'D6'
-                return (
-                  <Choice
-                    key={`ct-${uid}`}
-                    label={`→ ${localize(target.card.name)} ${target.models.length}`}
-                    cost={faceText(o)}
-                    sub={
-                      o.face <= 1
-                        ? t(`속도 ${o.speed}${bonus}만으로 닿아요`, `Speed ${o.speed}${bonus} alone reaches`)
-                        : t(`속도 ${o.speed}${bonus} + ${dice}에서 ${o.face} 이상`, `Speed ${o.speed}${bonus} + ${dice}: ${o.face}+`)
-                    }
-                    disabled={gating}
-                    onClick={() => onTapUnit(uid)}
-                  />
-                )
-              })
-          : []),
+        ...chargeTargetBtns,
         // 함께 돌격: 붙어 있는 적 둘에게 한 번에 (대표 모형이 둘 모두의 1″ 안에 닿아야 해요)
         ...chargePairs.map(({ ids, odds: o }) => {
           const [a, b] = ids.map((id) => getUnit(g, id))
@@ -3128,7 +3191,51 @@ export function SimulatorApp() {
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
   let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null
-  if (chargeFix && !pending) {
+  if (casualty) {
+    const c = casualty
+    const tu = getUnit(c.q.game, c.q.roll.target)
+    const n = c.q.roll.removed
+    const engaged = engagedWith(c.q.game, tu).length > 0
+    panel = (
+      <div className="sim-panel-body">
+        <DecisionCard
+          side={tu.side}
+          focus
+          who={sideName(tu.side)}
+          title={t(`${localize(tu.card.name)} · 잃을 모형 ${c.gone.length}/${n}`, `${localize(tu.card.name)} · casualties ${c.gone.length}/${n}`)}
+          hint={
+            <>
+              {c.gone.length < n
+                ? engaged
+                  ? t('밝게 보이는 모형을 눌러 빼세요. 교전 중이라 적 교전 범위 밖 모형부터, 적과 교전이 끊기지 않게 빼야 해요.', 'Tap a highlighted model to remove it. While Engaged: models outside Engagement Range first, without breaking an Engagement.')
+                  : t('밝게 보이는 모형을 눌러 빼세요. 공격자가 볼 수 있는 모형만 뺄 수 있어요.', 'Tap a highlighted model to remove it. Only models Visible to the attacker can be removed.')
+                : t('다 골랐어요. 확정하세요.', 'All picked. Confirm.')}{' '}
+              <RuleRefButton num={engaged ? '8.7.5' : '8.7.4'}>{engaged ? '8.7.5' : '8.7.4'}</RuleRefButton>
+            </>
+          }
+        >
+          {c.gone.length >= n && (
+            <Choice
+              label={t('이 모형들로 확정', 'Confirm')}
+              onClick={() => {
+                setCasualty(null)
+                c.done(c.gone)
+              }}
+            />
+          )}
+          {c.gone.length > 0 && <Choice label={t('하나 되돌리기', 'Undo one')} onClick={() => setCasualty({ ...c, gone: c.gone.slice(0, -1) })} />}
+          <Choice
+            label={t('자동으로 고르기', 'Pick for me')}
+            sub={t('공격자에게서 먼 모형부터', 'Farthest from the attacker first')}
+            onClick={() => {
+              setCasualty(null)
+              c.done(null)
+            }}
+          />
+        </DecisionCard>
+      </div>
+    )
+  } else if (chargeFix && !pending) {
     const f = chargeFix
     const cu = getUnit(fixGame, f.q.unit)
     const fighters = f.q.targets ? meleeAttackers(fixGame, cu) : meleeAttackers(fixGame, cu, getUnit(fixGame, f.q.target))
@@ -3921,7 +4028,7 @@ export function SimulatorApp() {
       {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
       {netWait && (
         <div className="sim-net-banner" role="status">
-          <span className="sim-net-dot" /> {netWait === 'charge' ? t('상대가 돌격한 모형 자리를 고르는 중…', 'Opponent is adjusting the charge position…') : t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}
+          <span className="sim-net-dot" /> {netWait === 'charge' ? t('상대가 돌격한 모형 자리를 고르는 중…', 'Opponent is adjusting the charge position…') : netWait === 'casualty' ? t('상대가 잃을 모형을 고르는 중…', 'Opponent is choosing casualties…') : t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}
         </div>
       )}
       {netChat}
@@ -3944,7 +4051,7 @@ export function SimulatorApp() {
             focus={focus ?? pickFocus}
             recent={pending ? null : recent}
             supplyView={!!lesson?.supplyView}
-            selected={selected}
+            selected={casualty ? casualty.q.roll.target : selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : (boardPreview ?? tipPreview)}
             targetable={pending ? [] : shownTargets.length ? shownTargets : targetable}
@@ -3958,7 +4065,7 @@ export function SimulatorApp() {
             spotlight={spotlight}
             attackLine={spotlight ? (spotlight.line ?? null) : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
-            idle={idleShooters}
+            idle={casualtyView ? casualtyView.idle : idleShooters}
             unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
             loose={
               shownLead && sel
