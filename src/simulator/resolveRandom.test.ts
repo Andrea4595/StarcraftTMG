@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { MISSION_CARDS } from '../data/scenario'
 import { TERRAIN_THEMES } from '../engine'
-import { RANDOM, buildConfig, deploymentPresets, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
+import { RANDOM, buildConfig, deploymentPresets, pickRandomRoster, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 import { importRoster } from './rosterImport'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
-import { RANDOM_ROSTER_GROUP } from './randomRosterGroup'
+import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
 import { rosterViolations } from '../roster/rosterValidation'
-import { rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../roster/rosterCalc'
+import { catalogSquadTierIndexes, findUnit, rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../roster/rosterCalc'
 
 const base: SetupState = {
   races: { A: 'terran', B: 'zerg' },
@@ -45,13 +45,19 @@ describe('시작 화면 무작위', () => {
     expect(v.rosters?.B).toBeUndefined()
     expect(v.units.some((u) => u.side === 'B')).toBe(false)
     const { setup, picks } = resolveRandom(v, () => 0)
-    const want = randomRosterPool('skirmish')[0]
+    const want = pickRandomRoster('skirmish', () => 0)
     expect(setup.rosters?.B?.roster.id).toBe(want.id)
     expect(setup.races.B).toBe(want.raceId)
     expect(setup.units.some((u) => u.side === 'B')).toBe(true)
     expect(setup.randomRoster?.B).toBe(false)
+    // 종족을 정하면 그 종족에서만
+    for (const race of ['terran', 'zerg', 'protoss'] as const) {
+      for (const x of [0, 0.1, 0.5, 0.99]) {
+        expect(resolveRandom(withRandomRoster(mine, 'B', race), () => x).setup.rosters?.B?.raceId).toBe(race)
+      }
+    }
     expect(setup.rosters?.A?.roster.id).toBe(TUTORIAL_ROSTERS.terran.id)
-    expect(picks.rosters?.B?.mineralCap).toBe(1000)
+    expect(picks.rosters?.B?.name.ko).toBe(want.name)
     // 다시 로스터를 고르면 무작위가 풀린다
     expect(withRoster(v, 'B', importRoster(TUTORIAL_ROSTERS.zerg, 'B')!).randomRoster?.B).toBe(false)
   })
@@ -63,12 +69,22 @@ describe('무작위 로스터 그룹', () => {
       expect(new Set(randomRosterPool(sc).map((r) => r.raceId))).toEqual(new Set(['terran', 'zerg', 'protoss']))
     }
   })
+  it('테마 로스터는 가끔만: 규모마다 테마·고른 로스터가 다 있고, 뽑는 값이 THEME_CHANCE를 넘으면 고른 로스터', () => {
+    for (const sc of ['skirmish', 'standard'] as const) {
+      const pool = randomRosterPool(sc)
+      expect(pool.filter((r) => RANDOM_ROSTER_INFO[r.id]?.theme).length).toBeGreaterThanOrEqual(7)
+      expect(RANDOM_ROSTER_INFO[pickRandomRoster(sc, () => 0.1)!.id].theme).toBe(true)
+      expect(RANDOM_ROSTER_INFO[pickRandomRoster(sc, () => 0.5)!.id].theme).toBe(false)
+    }
+  })
   for (const r of RANDOM_ROSTER_GROUP) {
     it(`${r.name}: 편성 규칙·한도를 지키고 시뮬레이터로 그대로 불러온다`, () => {
       const race = RACE_DATA.find((x) => x.id === r.raceId)!
       expect(rosterViolations(race, r)).toEqual([])
+      // 로스터 빌더에서 고를 수 있는 분대 등급만 (9.1.6: 같은 값에 모형이 더 많은 등급이 있으면 고를 수 없다)
+      for (const e of r.units.filter((x) => !x.summonedBy)) expect(catalogSquadTierIndexes(findUnit(race, e.unitId)!), e.unitId).toContain(e.squadTierIndex)
       expect(rosterMineralTotal(race, r)).toBeLessThanOrEqual(r.mineralCap)
-      expect(rosterMineralTotal(race, r)).toBeGreaterThanOrEqual(r.mineralCap * 0.95)
+      expect(rosterMineralTotal(race, r)).toBeGreaterThanOrEqual(r.mineralCap * (RANDOM_ROSTER_INFO[r.id]?.theme ? 0.85 : 0.95))
       expect(rosterGasTotal(race, r)).toBeLessThanOrEqual(rosterGasCap(r))
       const imp = importRoster(r, 'B')!
       expect(imp.units.length).toBeGreaterThan(0)

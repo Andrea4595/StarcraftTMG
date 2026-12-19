@@ -4,13 +4,15 @@
  */
 import type { Keyword } from '../types'
 import { josa } from '../korean'
-import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
+import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
 import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type SummonPick } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import { damageValue, droneHitValue, pAtLeast } from './ai'
 import { pierceDamage } from './attack'
+import { stuckFactor } from './hazardAim'
+import { aiParam } from './aiParams'
 import { parseTarget } from '../roster/combatCalc'
 import { baseOf } from './shape'
 import type { Game, Side, Unit } from './types'
@@ -212,30 +214,35 @@ function droneAt(side: Side, p: { x: number; y: number }): Unit {
 }
 
 /** 그 자리 드론의 값: 3″ 안 적이 받을 피해 × 버틸 확률(교전 중·마커 위는 쉽게 못 비킨다) − 3″ 안 아군 피해 */
-export function droneScore(g: Game, side: Side, d: Unit): { score: number; foes: Unit[] } {
+export function droneScore(g: Game, side: Side, d: Unit, firmOnly = false): { score: number; foes: Unit[] } {
   let score = 0
   const foes: Unit[] = []
   for (const x of g.units) {
     // 다른 드론은 셈하지 않는다 (어차피 라운드 끝에 사라진다)
     if (x.uid === d.uid || !x.onField || !alive(x) || hasAbility(x, 'Have a Nice Day') || unitDist(d, x) > 3) continue
-    const engaged = isEngaged(g, x)
     if (x.side === side) {
-      score -= droneHitValue(x) * (engaged ? 1 : 0.7)
+      score -= droneHitValue(x) * (isEngaged(g, x) ? 1 : 0.7)
       continue
     }
-    const onMarker = g.config.markers.some((m) => x.models.some((mm) => Math.hypot(mm.x - m.x, mm.y - m.y) - x.r <= CONTROL_RANGE))
-    score += droneHitValue(x) * (engaged ? 1 : onMarker ? 0.8 : 0.5)
+    // 비키기 어려운 적일수록 (이번 단계에 이미 움직였거나 교전 중) 값지다. firmOnly: 못 비키는 적만 센다
+    const stuck = stuckFactor(g, x, side)
+    if (firmOnly && stuck < FIRM) continue
+    score += droneHitValue(x) * stuck
     foes.push(x)
   }
   return { score, foes }
 }
 
-/** 적 모형 둘레(적 1″ 밖, 아군 12″ 안)에서 값이 가장 큰 자리 */
-export function droneSpot(g: Game, side: Side): { p: { x: number; y: number }; score: number; foes: Unit[] } | null {
+/** 이 정도면 드론이 터질 때까지 못 비킨다고 본다 (이미 움직임·교전 중·움직이지 못함) */
+const FIRM = 0.9
+
+/** 적 모형 둘레(적 1″ 밖, 아군 12″ 안)에서 값이 가장 큰 자리. firmOnly: 못 비키는 적만 센다 */
+export function droneSpot(g: Game, side: Side, firmOnly = false): { p: { x: number; y: number }; score: number; foes: Unit[] } | null {
   const mine = g.units.filter((x) => x.side === side && x.onField && alive(x))
   const foes = g.units.filter((x) => x.side !== side && x.onField && alive(x))
   const cands: { p: { x: number; y: number }; score: number; foes: Unit[] }[] = []
-  for (const e of foes)
+  for (const e of foes) {
+    if (firmOnly && stuckFactor(g, e, side) < FIRM) continue
     for (const m of e.models)
       for (const dd of [1.3, 2.3])
         for (let k = 0; k < 12; k++) {
@@ -244,9 +251,10 @@ export function droneSpot(g: Game, side: Side): { p: { x: number; y: number }; s
           const d = droneAt(side, p)
           if (foes.some((f) => unitDist(d, f) <= 1 + 1e-6)) continue
           if (!mine.some((f) => unitDist(d, f) <= 12)) continue
-          const s = droneScore(g, side, d)
+          const s = droneScore(g, side, d, firmOnly)
           if (s.score > 0.2) cands.push({ p, ...s })
         }
+  }
   cands.sort((a, b) => b.score - a.score)
   for (const c of cands.slice(0, 12)) {
     const g1 = setUnit(g, side, 'Sabotage Drone', c.p, true, 0)
@@ -340,16 +348,22 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Griffin Support': (g, u) => {
     // 사용자 2026-12-19: 플레이어는 거의 매 라운드 쓴다. 공세 끝에 3″ 안 모두(아군 포함)에게 명중 5(1)이라
     // 적 옆(교전 중·마커 위처럼 쉽게 못 비키는 적)에 놓고, 아군은 3″ 밖에 둔다. 비킬 적에게도 자리를 빼앗는 값이 있다
-    const spot = droneSpot(g, u.side)
+    const left = g.units.filter((x) => x.side === u.side && alive(x) && !x.activated && x.uid !== u.uid && !hasAbility(x, 'Structure')).length
+    // 사용자 2026-12-19: 아직 안 움직인 적 옆이면 비키면 그만이니, 이번 단계에 이미 움직인(또는 교전 중인) 적만 센 자리를 고른다.
+    // 그런 자리가 없으면 뒤 활성화로 미룬다 (적이 더 움직인 뒤). 우리 활성화가 거의 끝났거나 적이 다 움직였으면 아무 자리나 지금 쓴다
+    const enemyLeft = g.units.some((x) => x.side !== u.side && x.onField && alive(x) && !x.activated)
+    const patient = aiParam(u.side, 'stuckAim') > 0 && enemyLeft && left > 1
+    const firm = patient ? droneSpot(g, u.side, true) : null
+    const spot = firm ?? droneSpot(g, u.side)
+    const wait = patient && !firm && !!spot
     const fallback = !spot && droneScreenSpot(g, u.side)
     const at = spot?.p ?? fallback
     if (!at) return []
-    const left = g.units.filter((x) => x.side === u.side && alive(x) && !x.activated && x.uid !== u.uid && !hasAbility(x, 'Structure')).length
     // 좋은 자리가 없으면 아껴 두되, 이번 단계 마지막 활성화쯤에는 그냥 쓴다 (안 쓰면 라운드 끝에 사라지는 공짜 카드)
-    const weight = spot ? 0.8 + Math.min(3, spot.score) : left <= 1 ? 1 : 0.3
+    const weight = wait ? 0.2 : spot ? 0.8 + Math.min(3, spot.score) : left <= 1 ? 1 : 0.3
     const where = spot ? `${spot.foes.map((f) => f.card.name.ko).join('·')} 옆` : '적 쪽 길목'
     const whereEn = spot ? `next to ${spot.foes.map((f) => f.card.name.en).join(', ')}` : 'in the enemy path'
-    return [{ summary: { ko: `사보타주 드론을 ${where}에 (공세 끝에 3″ 안 명중 5(1), 라운드 종료 시 제거)`, en: `Sabotage Drone ${whereEn} (End of Assault: HITS 5 (1) within 3″)` }, weight, eager: !!spot, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', at, true, 0), pick: { does: { ko: '아군 12″ 안에 사보타주 드론: 공세 끝에 3″ 안 모두 명중 5(1), 라운드 종료 시 제거', en: 'Sabotage Drone within 12″ of a friend: End of Assault HITS 5 (1) within 3″; removed at End of Round' }, cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
+    return [{ summary: { ko: `사보타주 드론을 ${where}에 (공세 끝에 3″ 안 명중 5(1), 라운드 종료 시 제거)`, en: `Sabotage Drone ${whereEn} (End of Assault: HITS 5 (1) within 3″)` }, weight, eager: !!spot && !wait, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', at, true, 0), pick: { does: { ko: '아군 12″ 안에 사보타주 드론: 공세 끝에 3″ 안 모두 명중 5(1), 라운드 종료 시 제거', en: 'Sabotage Drone within 12″ of a friend: End of Assault HITS 5 (1) within 3″; removed at End of Round' }, cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
   },
   // 게임당 1회, 행동 대신 배치(12). 놓는 자리만 적 교전 범위 밖이면 되므로 교전 중인 유닛도 빼낼 수 있다 (사용자 2026-12-19).
   // AI는 이 값을 그대로 쓰지 않고 pickupOption(ai.ts)에서 보통 이동과 비교해 결정적인 순간에만 쓴다

@@ -49,14 +49,24 @@ describe('탑승 준비 됐나요? (레이너 특공대)', () => {
     expect(onceLeap(g, getUnit(g, 'A-Marine'), 12)!.margin).toBeGreaterThan(0)
     const o = pickup(g)
     expect(o).toBeTruthy()
-    const total = aiOptions(g, 'A', 'A-Marine').reduce((n, x) => n + x.weight, 0)
-    // 흥분제는 행동이 아니라 쓴 뒤에도 이어서 고를 수 있다. 행동 중에서는 이것이 압도적
+    // 흥분제는 행동이 아니라 쓴 뒤에도 이어서 고를 수 있다 (비교에서 뺀다). 행동 중에서는 이것이 압도적
+    const opts = aiOptions(g, 'A', 'A-Marine')
+    const total = opts.filter((x) => !(x.plan.kind === 'ability' && x.plan.option.ability.id === 'Stimpack')).reduce((n, x) => n + x.weight, 0)
+    expect(o!.weight).toBe(Math.max(...opts.map((x) => x.weight)))
     expect(o!.weight / total).toBeGreaterThan(0.55)
   })
 
   it('AI: 첫 라운드 빈 판에서는 아껴 둔다', () => {
     const g = put(put(setup([{ side: 'A', card: marine, models: 3 }, { side: 'B', card: zergling, models: 4 }]), 'A-Marine', 15, 26), 'B-Zergling', 15, 4)
     expect(pickup(g)).toBeUndefined()
+  })
+
+  it('AI: 같은 판이라도 4라운드(끝에서 두 번째)부터는 사소한 이득에도 쓴다 (끝까지 안 쓰면 낭비)', () => {
+    const g0 = put(put(setup([{ side: 'A', card: marine, models: 3 }, { side: 'B', card: zergling, models: 4 }]), 'A-Marine', 15, 26), 'B-Zergling', 15, 4)
+    const g = { ...g0, round: g0.config.mission.side.length - 1 }
+    const leap = onceLeap(g, getUnit(g, 'A-Marine'), 12)!
+    expect(leap.bar).toBeLessThan(1)
+    expect(pickup(g)).toBeTruthy()
   })
 
   it('AI: 마지막 라운드, 걸어서는 못 닿는 마커가 12″ 안이면 순간 이동으로 잡는다', () => {
