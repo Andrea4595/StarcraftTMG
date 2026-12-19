@@ -11,6 +11,7 @@ import { RACE_DATA } from './races'
 import { importRoster, rosterFromShareText, savedRosters, type ImportedRoster } from './rosterImport'
 import { SetupDraft } from './SetupDraft'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
+import { RANDOM_ROSTER_GROUP } from './randomRosterGroup'
 import { SetupRosterSheet } from './SetupRoster'
 import { Modal } from '../components/Modal'
 import { RosterPickList } from '../roster/components/RosterListModal'
@@ -71,6 +72,8 @@ export interface SetupState {
   ai: Record<Side, boolean>
   /** 각 쪽이 불러온 로스터 (분대는 로스터 그대로) */
   rosters?: Partial<Record<Side, ImportedRoster>>
+  /** '무작위' 로스터로 둔 쪽: 게임을 시작할 때 무작위 로스터 그룹(지금 규모)에서 하나 고른다 */
+  randomRoster?: Partial<Record<Side, boolean>>
 }
 
 export const newTerrainSeed = () => Math.floor(Math.random() * 2 ** 31)
@@ -87,6 +90,19 @@ export interface RandomPicks {
   deployment?: Named
   mission?: Named
   theme?: Named
+  /** 무작위로 정해진 로스터 (진영 카드 이름 + 광물 한도) */
+  rosters?: Partial<Record<Side, { name: Named; mineralCap: number }>>
+}
+
+/** 이 규모의 무작위 로스터 그룹 (국지전 = 1000, 정규전 = 2000) */
+export const randomRosterPool = (scale: EngagementScale): Roster[] =>
+  RANDOM_ROSTER_GROUP.filter((r) => scaleForMineralCap(r.mineralCap) === scale)
+
+/** 이 쪽 로스터를 '무작위'로: 불러온 로스터를 비우고 시작할 때 정한다 */
+export function withRandomRoster(v: SetupState, s: Side): SetupState {
+  const rosters = { ...v.rosters }
+  delete rosters[s]
+  return { ...v, units: v.units.filter((u) => u.side !== s), rosters, randomRoster: { ...v.randomRoster, [s]: true } }
 }
 
 /**
@@ -97,6 +113,15 @@ export function resolveRandom(s: SetupState, rand: () => number = Math.random): 
   const one = <T,>(xs: T[]): T => xs[Math.floor(rand() * xs.length)]
   const picks: RandomPicks = {}
   let out = s
+  for (const side of ['A', 'B'] as Side[]) {
+    if (!s.randomRoster?.[side]) continue
+    const roster = one(randomRosterPool(s.scale))
+    const imp = importRoster(roster, side)
+    if (!imp) continue
+    out = withRoster(out, side, imp)
+    const faction = RACE_DATA.find((r) => r.id === roster.raceId)?.factionCards.find((c) => c.id === roster.factionCardId)
+    picks.rosters = { ...picks.rosters, [side]: { name: faction?.name ?? { ko: roster.name, en: roster.name }, mineralCap: roster.mineralCap } }
+  }
   if (s.presetId === RANDOM) {
     const dep = one(deploymentPresets(s.scale))
     out = { ...out, presetId: dep.id }
@@ -148,7 +173,8 @@ function rosterScale(rosters: SetupState['rosters']): EngagementScale | null {
 export function withRoster(v: SetupState, s: Side, r: ImportedRoster): SetupState {
   const rosters = { ...v.rosters, [s]: r }
   const scale = rosterScale(rosters) ?? v.scale
-  return { ...v, races: { ...v.races, [s]: r.raceId }, units: [...v.units.filter((u) => u.side !== s), ...r.units], rosters, scale }
+  const randomRoster = v.randomRoster?.[s] ? { ...v.randomRoster, [s]: false } : v.randomRoster
+  return { ...v, races: { ...v.races, [s]: r.raceId }, units: [...v.units.filter((u) => u.side !== s), ...r.units], rosters, scale, randomRoster }
 }
 
 /** 전개 카드 (5.6): 교전 규모에 맞는 면의 판 크기·마커·영향권. 적색 = B, 청색 = A */
@@ -253,7 +279,7 @@ export function BoardPreview({ value }: { value: SetupState }) {
 export function quickSetup(v: SetupState, mine: 'terran' | 'zerg'): SetupState {
   const other = mine === 'terran' ? 'zerg' : 'terran'
   // 처음 하는 사람용: 임무는 튜토리얼에서 배운 최전선으로 고정 (유물 사냥 같은 특수 임무가 걸리지 않게)
-  const base: SetupState = { ...v, units: [], rosters: {}, ai: { A: false, B: true }, missionId: 'frontlines' }
+  const base: SetupState = { ...v, units: [], rosters: {}, randomRoster: {}, ai: { A: false, B: true }, missionId: 'frontlines' }
   const a = importRoster(TUTORIAL_ROSTERS[mine], 'A')!
   const b = importRoster(TUTORIAL_ROSTERS[other], 'B')!
   return withRoster(withRoster(base, 'A', a), 'B', b)
@@ -299,6 +325,7 @@ export function SetupScreen({
 
   const side = (s: Side) => {
     const fromRoster = value.rosters?.[s]
+    const random = !fromRoster && !!value.randomRoster?.[s]
     const race = RACE_DATA.find((r) => r.id === fromRoster?.raceId)
     // 구조물(포탑·수정탑)은 카드 능력으로 놓으니 빠진 유닛이 아니다
     const left = (fromRoster?.skipped ?? []).filter((c) => !c.abilities.some((a) => a.kind === 'rule' && a.id === 'Structure'))
@@ -327,7 +354,7 @@ export function SetupScreen({
             aria-haspopup="dialog"
           >
             <span className="roster-current-dot" aria-hidden="true" />
-            <span className="roster-current-name">{fromRoster?.name ?? t('로스터 고르기', 'Pick a roster')}</span>
+            <span className="roster-current-name">{fromRoster?.name ?? (random ? t('🎲 무작위 로스터', '🎲 Random roster') : t('로스터 고르기', 'Pick a roster'))}</span>
             <span className="roster-current-count">{saved.length}</span>
             <span className="roster-current-caret" aria-hidden="true">▾</span>
           </button>
@@ -371,6 +398,13 @@ export function SetupScreen({
               </p>
             )}
           </>
+        ) : random ? (
+          <p className="sim-setup-empty sim-setup-random-roster">
+            {t(
+              `게임을 시작할 때 ${localize(SCALE_LABEL[value.scale])} 로스터 ${randomRosterPool(value.scale).length}개 중에서 무작위로 골라요 (종족·진영도 무작위)`,
+              `Picked at start from ${randomRosterPool(value.scale).length} ${localize(SCALE_LABEL[value.scale])} rosters (any race or faction)`,
+            )}
+          </p>
         ) : (
           <p className="sim-setup-empty">
             {saved.length ? t('로스터를 불러오세요', 'Load a roster') : t('저장된 로스터가 없어요. 로스터를 만들거나 공유 링크를 붙여 넣으세요', 'No saved rosters. Build one or paste a share link')}
@@ -383,7 +417,8 @@ export function SetupScreen({
   const mission = MISSION_CARDS.find((m) => m.id === value.missionId) ?? null
   const randomLabel = t('🎲 무작위 (시작할 때 정해요)', '🎲 Random (decided at start)')
   const deployId = value.presetId.startsWith('deploy:') ? value.presetId.slice('deploy:'.length) : null
-  const canStart = !!value.rosters?.A && !!value.rosters?.B && value.units.some((u) => u.side === 'A') && value.units.some((u) => u.side === 'B')
+  const ready = (s: Side) => (!!value.rosters?.[s] && value.units.some((u) => u.side === s)) || (!value.rosters?.[s] && !!value.randomRoster?.[s])
+  const canStart = ready('A') && ready('B')
   return (
     <div className="sim-setup">
       <div className="sim-setup-sides">
@@ -500,6 +535,22 @@ export function SetupScreen({
       )}
       {picking && (
         <Modal title={picking === 'A' ? t('청색 (아래) 로스터', 'Blue (bottom) roster') : t('적색 (위) 로스터', 'Red (top) roster')} onClose={() => setPicking(null)} className="modal-panel-narrow">
+          <button
+            type="button"
+            className={`btn sim-random-roster-btn${value.randomRoster?.[picking] && !value.rosters?.[picking] ? ' is-on' : ''}`}
+            onClick={() => {
+              onChange(withRandomRoster(value, picking))
+              setPicking(null)
+            }}
+          >
+            <b>{t('🎲 무작위', '🎲 Random')}</b>
+            <small>
+              {t(
+                `게임을 시작할 때 준비된 ${localize(SCALE_LABEL[value.scale])} 로스터 ${randomRosterPool(value.scale).length}개 중 하나를 골라요`,
+                `Picked at start from ${randomRosterPool(value.scale).length} ready-made ${localize(SCALE_LABEL[value.scale])} rosters`,
+              )}
+            </small>
+          </button>
           <RosterPickList
             races={RACE_DATA}
             rosters={saved}
