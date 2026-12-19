@@ -7,7 +7,7 @@ import { importRoster } from './rosterImport'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
 import { rosterViolations } from '../roster/rosterValidation'
-import { rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../roster/rosterCalc'
+import { catalogSquadTierIndexes, findUnit, rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../roster/rosterCalc'
 
 const base: SetupState = {
   races: { A: 'terran', B: 'zerg' },
@@ -81,6 +81,8 @@ describe('무작위 로스터 그룹', () => {
     it(`${r.name}: 편성 규칙·한도를 지키고 시뮬레이터로 그대로 불러온다`, () => {
       const race = RACE_DATA.find((x) => x.id === r.raceId)!
       expect(rosterViolations(race, r)).toEqual([])
+      // 로스터 빌더에서 고를 수 있는 분대 등급만 (9.1.6: 같은 값에 모형이 더 많은 등급이 있으면 고를 수 없다)
+      for (const e of r.units.filter((x) => !x.summonedBy)) expect(catalogSquadTierIndexes(findUnit(race, e.unitId)!), e.unitId).toContain(e.squadTierIndex)
       expect(rosterMineralTotal(race, r)).toBeLessThanOrEqual(r.mineralCap)
       expect(rosterMineralTotal(race, r)).toBeGreaterThanOrEqual(r.mineralCap * (RANDOM_ROSTER_INFO[r.id]?.theme ? 0.85 : 0.95))
       expect(rosterGasTotal(race, r)).toBeLessThanOrEqual(rosterGasCap(r))

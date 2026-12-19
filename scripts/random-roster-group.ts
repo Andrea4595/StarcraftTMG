@@ -53,7 +53,7 @@ const THEMES: Theme[] = [
   { key: 'ravager-only', name: { ko: '궤멸충 포격대', en: 'Ravager Barrage' }, race: 'zerg', faction: 'Zerg Swarm', units: { Ravager: {} }, fill: ['Roach', 'Queen'] },
   { key: 'stukov-marines', name: { ko: '스투코프의 감염된 해병 떼', en: "Stukov's Infested Marine Horde" }, race: 'zerg', faction: "Stukov's Forces", units: { Stukov: { min: 1 }, 'Infested Marine': {} }, fill: ['Infested Trooper', 'Queen'] },
   { key: 'stukov-mech', name: { ko: '스투코프의 감염 기계화 부대', en: "Stukov's Infested Mech" }, race: 'zerg', faction: "Stukov's Forces", units: { Stukov: { min: 1 }, 'Infested Goliath': {}, 'Infested Siege Tank': {} }, fill: ['Infested Marine', 'Roach', 'Ravager'] },
-  { key: 'alarak-zealots', name: { ko: '알라라크와 광전사들', en: 'Alarak and his Zealots' }, race: 'protoss', faction: "Tal'darim", units: { Alarak: { min: 1 }, Zealot: {} }, fill: ['Adept'] },
+  { key: 'alarak-zealots', name: { ko: '알라라크와 광전사들', en: 'Alarak and his Zealots' }, race: 'protoss', faction: "Tal'darim", units: { Alarak: { min: 1 }, Zealot: {} }, fill: ['Adept', 'Slayer (Stalker)', 'Sentry'] },
   { key: 'raynor-marines', name: { ko: '레이너와 해병들', en: 'Raynor and the Marines' }, race: 'terran', faction: "Raynor's Raiders", units: { 'Jim Raynor': { min: 1 }, Marine: {}, "Raynor's Raider (Marine)": {} } },
   { key: 'nova-tanks', name: { ko: '노바의 공성 전차 포대', en: "Nova's Siege Battery" }, race: 'terran', faction: 'Nova Covert Ops', units: { 'Nova Stealth Mode': { min: 1 }, 'Siege Tank': { max: 3 }, Raven: {} }, fill: ['Marine', 'Marauder'] },
 ]
