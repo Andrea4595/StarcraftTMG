@@ -3,7 +3,7 @@
  * 판 애니메이션과 '방금' 흔적은 이동 앞뒤 자리만 알아서 길을 다시 찾는데, 돌격은 엔진이 거리를 잰 길과 다르게 나올 수 있다
  * (더 촘촘한 격자로 좁은 틈을 지나간 경우 등). 그래서 돌격 길은 여기 적어 두고, 같은 출발·도착이면 그 길을 그대로 쓴다.
  */
-import { fireWallRoute, type Game, type Pt, type Unit } from '../engine'
+import { fireWallRoute, type Game, type Model, type Pt, type Unit } from '../engine'
 
 const TOL = 0.05
 const KEEP = 24
@@ -31,7 +31,7 @@ export function moveRoute(game: Game, u: Unit, from: Pt, to: Pt): Pt[] {
 }
 
 /** 한 번 움직인 사이 (자리 s0 → s1)의 꺾임점: 엔진이 적어 둔 길이 어느 모형 것이든 있으면 그것, 없으면 첫 모형이 돌아간 길 */
-export function legBends(game: Game, u: Unit, s0: { id: string; x: number; y: number }[], s1: { id: string; x: number; y: number }[]): Pt[] {
+export function legBends(game: Game, u: Unit, s0: Model[], s1: Model[]): Pt[] {
   for (let i = known.length - 1; i >= 0; i--) {
     const k = known[i]
     if (k.uid !== u.uid) continue
