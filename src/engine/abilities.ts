@@ -25,7 +25,7 @@ import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from '.
 import type { Game, Model, Side, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
-import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
+import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, lungeMove, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
 
 /* ───────── 상태 ───────── */
 
@@ -126,10 +126,6 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
       note('폭발 유산탄: 상성 경장갑, D3+1', 'Explosive Shrapnel Shells: Surge Light, D3+1')
     }
   }
-  if (ab('Head Shot') && w.id === 'C-20A Canister Rifle' && hasFlag(att, 'Head Shot')) {
-    stat.dmg = 3
-    stat.keyword = addKeyword(stat.keyword, { name: 'CONCENTRATED FIRE', suffix: '(1)' })
-  }
   // 표적 고정 (골리앗): 표시한 적을 자동포로 노리면 상성 경장갑·중장갑, D3+1
   // '아군 골리앗 유닛': 감염된 골리앗 카드에도 같은 문장이 있으니 감염된 골리앗도 골리앗이다 (이름 = 키워드, 사용자 2026-12-19)
   if (tgt && w.id === 'Autocannon' && (isKind(att, 'Goliath') || att.card.id === 'Infested Goliath') && hasFlag(tgt, `Target Lock:${att.side}`)) {
@@ -137,10 +133,10 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     stat.sDie = 'D3+1'
     note('표적 고정: 상성 경장갑·중장갑, D3+1', 'Target Lock: Surge Light/Armoured, D3+1')
   }
-  // 치명적인 홀로그램: 홀로 미끼 4″ 안의 적을 노리는 아군 무기에 정밀(1)
+  // 살상용 분신: 홀로그램 분신 4″ 안의 적을 노리는 아군 무기에 정밀(1)
   if (tgt && _game.units.some((d) => d.side === att.side && d.onField && alive(d) && hasAbility(d, 'Lethal Hologram') && unitDist(d, tgt) <= 4 + 1e-6)) {
     stat.keyword = addKeyword(stat.keyword, { name: 'PRECISION', suffix: '(1)' })
-    note('치명적인 홀로그램: 정밀(1)', 'Lethal Hologram: PRECISION (1)')
+    note('살상용 분신: 정밀(1)', 'Lethal Hologram: PRECISION (1)')
   }
   stat = zergWeapon(_game, att, tgt, w, stat, note)
   stat = protossWeapon(_game, att, tgt, w, stat, note)
@@ -725,17 +721,39 @@ const ACTIVES: Record<string, ActiveHandler> = {
             place: { unit: u.uid, range: 6 },
           },
         ],
-  'Holo Decoy': (g, u) =>
-    g.units.some((x) => x.side === u.side && x.card.id === 'Holo Decoy' && x.onField) || summonNextTo(g, 'Holo Decoy', u.uid) === g
-      ? []
-      : [
-          {
-            summary: { ko: '홀로 미끼 소환 (주변 아군 무기에 정밀(1))', en: 'SUMMON (Holo Decoy)' },
-            weight: threatNear(g, u, 16) ? 1.3 : 0.3,
-            apply: (g0: Game) => summonNextTo(g0, 'Holo Decoy', u.uid),
-            pick: { cardId: 'Holo Decoy', near: { units: [u.uid], within: 3 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Holo Decoy', u.side, p, 0, u.uid) },
+  // 홀로그램 분신: 소환(베이스 접촉, 상대 영향권 밖)한 뒤 분신이 곧바로 이동 행동을 할 수 있다.
+  // 사람은 놓은 뒤 이동할 자리를 판에서 고르고, AI는 가장 가까운 적 쪽으로 붙여 살상용 분신(4″) 안에 넣는다
+  'Holo Decoy': (g, u) => {
+    if (summonNextTo(g, 'Holo Decoy', u.uid) === g) return []
+    const foeOf = (g0: Game, d: Unit) => [...g0.units.filter((e) => e.side !== d.side && e.onField && alive(e))].sort((p, q) => unitDist(d, p) - unitDist(d, q))[0]
+    const newOne = (before: Game, after: Game) => after.units.find((x) => !before.units.some((y) => y.uid === x.uid))
+    return [
+      {
+        summary: { ko: '홀로그램 분신 소환 후 곧바로 이동 (4″ 안의 적을 노리는 아군 무기에 정밀(1))', en: 'SUMMON (Holo Decoy), then it may Move' },
+        weight: threatNear(g, u, 16) ? 1.3 : 0.3,
+        apply: (g0: Game) => {
+          const g1 = summonNextTo(g0, 'Holo Decoy', u.uid)
+          const d = newOne(g0, g1)
+          if (!d) return g0
+          const foe = foeOf(g1, d)
+          if (!foe) return g1
+          const g2 = lungeMove(g1, d.uid, foe.uid)
+          return g2 === g1 ? g1 : addLog(g2, u.side, `홀로그램 분신: 곧바로 이동 (${foe.card.name.ko} 쪽으로)`, `Holo Decoy moves toward ${foe.card.name.en}`)
+        },
+        pick: {
+          cardId: 'Holo Decoy',
+          // 소환: 노바와 베이스가 닿게 (SUMMON). 떨어진 곳을 눌러도 닿는 자리로 당긴다
+          near: { units: [u.uid], within: CONTACT_WITHIN },
+          apply: (g0: Game, p: { x: number; y: number }) => {
+            const g1 = summonUnit(g0, 'Holo Decoy', u.side, p, 0, u.uid)
+            const d = newOne(g0, g1)
+            // 사람이 둔다: 이어지는 이동도 사람이 판에서 고른다 (자리는 다음 'move' free 명령, 속도만큼)
+            return d ? updateUnit(g1, d.uid, { freeMove: speedOf(d, g1) }) : g0
           },
-        ],
+        },
+      },
+    ]
+  },
   'Deploy Auto-Turret': (g, u) => [
     {
       summary: { ko: '6″ 안에 자동 포탑 설치', en: 'Set an Auto-Turret within 6″' },
@@ -1085,10 +1103,14 @@ function haveANiceDay(game: Game): Game {
   return g
 }
 
-/** 깜짝이야! (홀로 미끼): 라운드 종료 시 아군 노바를 미끼 옆(대형 거리 안)에 놓는다. 예비 병력이거나 교전 중일 때만 */
+/**
+ * 까꿍! (홀로그램 분신): 라운드 종료 시 아군 노바를 분신과 대형 유지 상태(분신 3″ 안)로 놓을 수 있다.
+ * 사람이 두는 쪽은 화면이 먼저 묻는다 (분신에 'surpriseDone'). 여기서는 아직 정하지 않은 분신만 자동으로:
+ * 노바가 예비 병력에 있거나 교전 중일 때만 꺼낸다 (AI 판단)
+ */
 function holoSurprise(game: Game): Game {
   let g = game
-  for (const d of game.units.filter((u) => u.onField && alive(u) && hasAbility(u, 'Surprise!'))) {
+  for (const d of game.units.filter((u) => u.onField && alive(u) && hasAbility(u, 'Surprise!') && !(u.flags ?? []).includes('surpriseDone'))) {
     const nova = g.units.find((u) => u.side === d.side && alive(u) && (u.card.id === 'Nova Stealth Mode' || u.card.id === 'Nova Assault Mode') && (!u.onField || isEngaged(g, u)))
     if (!nova) continue
     const at = d.models[0]
@@ -1102,7 +1124,7 @@ function holoSurprise(game: Game): Game {
     }
     if (!spot) continue
     g = updateUnit(g, nova.uid, { models: [spot], onField: true, statuses: withStatus(nova, 'STATIONARY', false) })
-    g = addLog(g, d.side, `깜짝이야!: ${nova.card.name.ko}를 홀로 미끼 옆에 놓음`, `Surprise!: ${nova.card.name.en} set next to the Holo Decoy`)
+    g = addLog(g, d.side, `까꿍!: ${nova.card.name.ko}를 홀로그램 분신 옆에 놓음`, `Surprise!: ${nova.card.name.en} set next to the Holo Decoy`)
   }
   return g
 }

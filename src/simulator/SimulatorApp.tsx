@@ -112,6 +112,8 @@ import {
   modelSees,
   sizeOf,
   dropChoices,
+  surpriseChoices,
+  SURPRISE_RANGE,
   type Side,
   type Unit,
   relicDropProblem,
@@ -1746,10 +1748,13 @@ export function SimulatorApp() {
   }
 
   const route: DeployRoute = mode?.kind === 'deploy' ? (mode.route ?? { kind: 'edge' }) : { kind: 'edge' }
-  const gateUnit = route.kind === 'gate' || route.kind === 'reinforce' ? g.units.find((u) => u.uid === route.via) : undefined
+  const gateUnit = route.kind === 'gate' || route.kind === 'reinforce' || route.kind === 'surprise' ? g.units.find((u) => u.uid === route.via) : undefined
   const reinforce = route.kind === 'reinforce'
+  const surprise = route.kind === 'surprise'
   const deployHint =
-    route.kind === 'drop'
+    surprise
+      ? { ko: `까꿍!: 홀로그램 분신에서 ${SURPRISE_RANGE}″ 안(대형 유지)에 놓아요. 적 모형 1″ 안에는 못 놓아요.`, en: `Surprise!: set within ${SURPRISE_RANGE}″ of the Holo Decoy (in Coherency), not within 1″ of an enemy model.` }
+      : route.kind === 'drop'
       ? { ko: '대표 모형 베이스를 🎯 표지에 닿게 놓고, 나머지는 대형 안에 놓아요.', en: 'Place the leading model touching the 🎯 indicator, the rest in coherency.' }
       : route.kind === 'ambush'
       ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model.' }
@@ -1952,6 +1957,17 @@ export function SimulatorApp() {
     return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
   })()
 
+  /** 사람이 두는 쪽의, 라운드 종료 시 까꿍! (아직 정하지 않은 첫 홀로그램 분신). 표지 옆 전개를 먼저 묻는다 */
+  const humanSurprise = (x: Game) => {
+    if (humanDrop(x)) return null
+    for (const s of ['A', 'B'] as Side[]) {
+      if (isAi(s)) continue
+      const d = surpriseChoices(x, s)[0]
+      if (d) return { side: s, ...d }
+    }
+    return null
+  }
+
   /** 사람이 두는 쪽의, 라운드 종료 시 표지 옆 전개 (아직 정하지 않은 첫 표지) */
   const humanDrop = (x: Game) => {
     for (const s of ['A', 'B'] as Side[]) {
@@ -1967,7 +1983,7 @@ export function SimulatorApp() {
     const next = next0
     // 튜토리얼: 점수 내역을 본 뒤 다음 라운드로 가지 않고 장면을 이어 간다
     if (lesson?.holdAfterScore && next.phase !== 'gameOver') return commit(next)
-    if (next.phase !== 'gameOver' && humanDrop(next)) {
+    if (next.phase !== 'gameOver' && (humanDrop(next) || humanSurprise(next))) {
       setDropStage(true)
       commit(next)
       return
@@ -2008,7 +2024,9 @@ export function SimulatorApp() {
       case 'dropSkip':
         return void closeRound(next)
       case 'deploy':
-        return cmd.route.kind === 'drop' ? void closeRound(next) : commit(next)
+        return cmd.route.kind === 'drop' || cmd.route.kind === 'surprise' ? void closeRound(next) : commit(next)
+      case 'surpriseSkip':
+        return void closeRound(next)
       default:
         return commit(next)
     }
@@ -2238,7 +2256,7 @@ export function SimulatorApp() {
     const { uid, side } = sel
     const models = ready ?? preview!.models
     if (mode.kind === 'deploy') {
-      const drop = route.kind === 'drop'
+      const drop = route.kind === 'drop' || route.kind === 'surprise'
       if (drop) {
         setMode(null)
         setPreview(null)
@@ -2526,7 +2544,7 @@ export function SimulatorApp() {
       : sel && mode?.kind === 'deploy'
       ? gateUnit
         ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)
-          { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + (reinforce ? REINFORCE_RANGE : 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g)) }
+          { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + (surprise ? SURPRISE_RANGE : reinforce ? REINFORCE_RANGE : 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g)) }
         : route.kind === 'flank' || route.kind === 'drop'
           ? null
           : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
@@ -3424,6 +3442,72 @@ export function SimulatorApp() {
                   )
                 }),
                 <Choice key="skip" label={t('전개하지 않음', "Don't deploy")} sub={t('표지를 치우고 다음 라운드로', 'Remove the indicator and go on')} onClick={() => void exec(g, { t: 'dropSkip', side: d.side, x: d.x, y: d.y }).then(closeRound)} />,
+              ]}
+        </DecisionCard>
+      </div>
+    )
+  } else if (dropStage && humanSurprise(g) && isRemote(humanSurprise(g)!.side)) {
+    panel = (
+      <div className="sim-panel-body">
+        <NetWaitLine text={t('라운드 종료: 상대가 까꿍!을 고르는 중…', 'End of Round: opponent is deciding on Surprise!…')} />
+      </div>
+    )
+  } else if (dropStage && humanSurprise(g)) {
+    const d = humanSurprise(g)!
+    const placing = mode?.kind === 'deploy' && mode.route?.kind === 'surprise'
+    panel = (
+      <div className="sim-panel-body">
+        <DecisionCard
+          side={d.side}
+          focus
+          who={sideName(d.side)}
+          title={placing && sel ? t(`${localize(sel.card.name)} · 홀로그램 분신 옆에 놓으세요`, `${localize(sel.card.name)} · set next to the Holo Decoy`) : t('라운드 종료: 까꿍!', 'End of Round: Surprise!')}
+          hint={t(`홀로그램 분신은 라운드 종료 시 제거돼요. 그 전에 아군 노바를 분신에서 ${SURPRISE_RANGE}″ 안(대형 유지)에 놓을 수 있어요 (하지 않아도 돼요).`, `The Holo Decoy is removed at the End of the Round. Before that you may set a Friendly Nova within ${SURPRISE_RANGE}″ of it (in Coherency).`)}
+          footer={
+            placing ? (
+              <button type="button" className="btn" onClick={() => { setMode(null); setPreview(null); setSelected(null) }}>
+                {t('다시 고르기', 'Choose again')}
+              </button>
+            ) : undefined
+          }
+        >
+          {placing
+            ? sel && placeKind && (
+                <PlacementSteps
+                  unit={sel}
+                  kind={placeKind}
+                  needLead={false}
+                  placed={preview?.models ?? []}
+                  ok={!!preview?.ok}
+                  reason={preview?.reason}
+                  note={preview?.models.length ? (reachNote ?? undefined) : undefined}
+                  onAuto={autoRest}
+                  onUndo={undoPlace}
+                  onRotate={isRound(sel.base) ? undefined : rotateLast}
+                  onRotateNext={isRound(sel.base) ? undefined : rotateNext}
+                  nextRot={currentRot()}
+                  onReset={() => setPreview(null)}
+                  onConfirm={() => confirmPlacement()}
+                  leadHint={deployHint}
+                />
+              )
+            : [
+                ...d.units.map((uid) => {
+                  const u = getUnit(g, uid)
+                  return (
+                    <Choice
+                      key={uid}
+                      label={t(`${localize(u.card.name)} 놓기`, `Set ${localize(u.card.name)}`)}
+                      sub={u.onField ? (isEngaged(g, u) ? t('전장에서 교전 중 → 분신 옆으로', 'Engaged on the field → next to the decoy') : t('전장에서 분신 옆으로 옮겨 놓기', 'Move from the field next to the decoy')) : t('예비 병력에서 분신 옆으로', 'From Reserves next to the decoy')}
+                      onClick={() => {
+                        setPreview(null)
+                        setSelected(uid)
+                        setMode({ kind: 'deploy', route: { kind: 'surprise', via: d.decoy } })
+                      }}
+                    />
+                  )
+                }),
+                <Choice key="skip" label={t('놓지 않음', "Don't set")} sub={t('분신만 사라지고 다음 라운드로', 'Only the decoy is removed')} onClick={() => void exec(g, { t: 'surpriseSkip', side: d.side, decoy: d.decoy }).then(closeRound)} />,
               ]}
         </DecisionCard>
       </div>

@@ -36,7 +36,7 @@ import { roleOf } from './roles'
 import { cardPressure } from './reactions'
 import { aiParam } from './aiParams'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
-import { checkDeploy, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
+import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
@@ -174,7 +174,8 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
 function markerScore(game: Game, unit: Unit, models: Model[]): number {
-  if (isFlying(unit)) return 0
+  // 마커를 점령·경합하지 못하는 유닛(공중·구조물·홀로그램 분신)은 마커를 신경 쓰지 않는다 (사용자 2026-12-19)
+  if (!contestsMarkers(unit)) return 0
   let s = 0
   for (const mk of liveMarkers(game)) {
     const center = { id: -1, x: mk.x, y: mk.y }
@@ -520,8 +521,10 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
     if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4) * aiParam(unit.side, 'meleePos')
     else if (d < 3) s -= (3 - d) * 0.7
   }
+  // 살상용 분신: 4″ 안의 적을 노리는 아군 무기에 정밀(1). 적 4″ 안으로 다가간다
+  if (hasAbility(unit, 'Lethal Hologram') && enemies.some((e) => unitDist(moved, e) <= 4)) s += 3
   // 아직 점령하지 못한 가장 가까운 마커 쪽으로 조금씩
-  const mk = nearestMarker(game, models[0])
+  const mk = contestsMarkers(unit) ? nearestMarker(game, models[0]) : undefined
   if (mk && game.markerControl[mk.n] !== unit.side) s += Math.max(0, 2 - Math.hypot(mk.x - models[0].x, mk.y - models[0].y) / 8)
   return s
 }
@@ -585,7 +588,7 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
 
 /** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
 function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)]
+  const out: { x: number; y: number }[] = contestsMarkers(unit) ? [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)] : []
   const enemies = enemiesOf(game, unit.side)
   const lead = unit.models[0]
   for (const e of enemies) {
@@ -765,7 +768,7 @@ export function carriersForward(game: Game, unit: Unit, models: Model[]): Model[
 function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
   const { w, h } = game.config.board
   const enemies = enemiesOf(game, unit.side)
-  const targets = [...liveMarkers(game), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: game.config.board.h / 2 }]
+  const targets = [...(contestsMarkers(unit) ? liveMarkers(game) : []), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: game.config.board.h / 2 }]
   const out: AiOption[] = []
   // 진입 경계 선분마다, 마커·적에 가장 가까운 점에서 안쪽으로 속도만큼
   for (const seg of entryEdges(game, unit.side)) {
