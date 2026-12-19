@@ -5088,23 +5088,23 @@ button.sim-settings-item.sim-settings-link:hover {
 
 /* 위험 범위 (화염 벽·경계 사격·파괴 드론): 이동·배치·돌격 고르는 동안 미리 점선으로, 고스트가 걸리면 진하게 */
 .sim-hazard-zone {
-  fill: rgba(251, 146, 60, 0.06);
-  stroke: #fb923c;
-  stroke-width: 0.12;
+  fill: rgba(220, 38, 38, 0.1);
+  stroke: #ef4444;
+  stroke-width: 0.14;
   stroke-dasharray: 0.4 0.3;
 }
 
 .sim-hazard-zone.is-hit {
-  fill: rgba(239, 68, 68, 0.16);
-  stroke: #ef4444;
-  stroke-width: 0.2;
+  fill: rgba(220, 38, 38, 0.28);
+  stroke: #dc2626;
+  stroke-width: 0.24;
   stroke-dasharray: none;
 }
 
 .sim-hazard-label {
   font-size: 0.55px;
   font-weight: 800;
-  fill: #fb923c;
+  fill: #f87171;
   paint-order: stroke;
   stroke: rgba(0, 0, 0, 0.65);
   stroke-width: 0.12;
@@ -5142,11 +5142,11 @@ button.sim-settings-item.sim-settings-link:hover {
 
 @media (prefers-color-scheme: light) {
   .sim-hazard-zone {
-    fill: rgba(234, 88, 12, 0.07);
-    stroke: #ea580c;
+    fill: rgba(220, 38, 38, 0.08);
+    stroke: #dc2626;
   }
   .sim-hazard-label {
-    fill: #c2410c;
+    fill: #b91c1c;
     stroke: rgba(255, 255, 255, 0.8);
   }
   .sim-hazard-label.is-hit {
