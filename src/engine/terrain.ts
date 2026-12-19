@@ -1734,7 +1734,8 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     found: for (const m of cands) {
       for (const tpl of shuffle(of('high'))) {
         for (let a = 0; a < 16; a++) {
-          const ang = Math.floor(rnd() * 4) * 90 * deg
+          // 도로가 있으면 다른 건물처럼 큰길 방향에 맞춘다 (사용자 2026-12-20: 비스듬한 길 옆 고지대만 똑바로 서 있었다)
+          const ang = (roadAngles[0] ?? 0) + Math.floor(rnd() * 4) * 90 * deg
           const self = same(twinPt(m), m)
           const off = self ? { x: 0, y: 0 } : { x: (rnd() - 0.5) * 3, y: (rnd() - 0.5) * 3 }
           if (tryPlace(tpl, ang, !self && rnd() < 0.5, m.x + off.x, m.y + off.y, [m], m)) {
