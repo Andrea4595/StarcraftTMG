@@ -2949,6 +2949,10 @@ button.sim-status.is-link:hover {
   --sim-field: #e9ebee;
   --sim-grid: #d6dae0;
 }
+.sim-theme-lab {
+  --sim-field: #e5eef0;
+  --sim-grid: #d0dee1;
+}
 @media (prefers-color-scheme: dark) {
   .sim-theme-koprulu {
     --sim-field: #1d1814;
@@ -2962,6 +2966,10 @@ button.sim-status.is-link:hover {
   .sim-theme-refinery {
     --sim-field: #15171b;
     --sim-grid: #22262d;
+  }
+  .sim-theme-lab {
+    --sim-field: #111a1c;
+    --sim-grid: #1b282b;
   }
 }
 .sim-road {
