@@ -40,7 +40,16 @@ jobs:
         run: |
           if [ -z "$GCP_SA_KEY" ]; then echo "GCP_SA_KEY 비밀값이 없어 건너뜀" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           # 붙여 넣을 때 private_key의 \n이 실제 줄바꿈이 돼도 읽히게 다시 쓴다
-          printf '%s' "$GCP_SA_KEY" | python3 -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read(), strict=False)))' > /tmp/sa.json
+          # 붙여 넣으며 끼어든 줄바꿈도 걷어 내고 PEM을 64자씩 다시 감싼다
+          printf '%s' "$GCP_SA_KEY" > /tmp/sa.raw
+          python3 - <<'PY'
+          import json, re, textwrap
+          d = json.loads(open('/tmp/sa.raw').read(), strict=False)
+          body = re.sub(r'-----(BEGIN|END) PRIVATE KEY-----|\s', '', d['private_key'])
+          d['private_key'] = '-----BEGIN PRIVATE KEY-----\n' + '\n'.join(textwrap.wrap(body, 64)) + '\n-----END PRIVATE KEY-----\n'
+          json.dump(d, open('/tmp/sa.json', 'w'))
+          PY
+          rm -f /tmp/sa.raw
           # 키 모양 점검 (비밀 아닌 값만): 인증이 안 될 때 원인을 보려고
           python3 - <<'PY'
           import json
