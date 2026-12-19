@@ -22,6 +22,7 @@ import {
   facingOf,
   isRound,
   checkDeploy,
+  deployClear,
   checkLead,
   checkModelSpot,
   cohesionOf,
@@ -1906,6 +1907,8 @@ export function SimulatorApp() {
         : undefined
   const placeKind: PlaceKind | null =
     mode?.kind === 'deploy' ? 'deploy' : mode?.kind === 'disengage' ? 'disengage' : mode?.kind === 'move' || mode?.kind === 'run' ? 'move' : null
+  /** 잠복 기습·옆 경계·신속 증원: 나머지 모형도 적 모형 X″ 안에 못 놓는다 */
+  const clear = placeKind === 'deploy' ? deployClear(route) : undefined
   const msg = (c: { ko?: string; en?: string }) => (lang === 'en' ? c.en : c.ko)
 
   /** 놓은 모형이 다 차면 유닛 전체를 다시 검사한다 */
@@ -2011,13 +2014,13 @@ export function SimulatorApp() {
     }
     const others = placed.filter((_, k) => k !== i)
     const m = { ...restAt(x, y, placed.slice(0, 1)), id: placed[i].id, rot: nextRot ?? placed[i].rot }
-    const check = checkModelSpot(g, sel!, others, m, placed[0])
+    const check = checkModelSpot(g, sel!, others, m, placed[0], clear)
     if (check.ok) return { m, check }
     // 못 놓는 자리면 그 자리에 가장 가까운 놓을 수 있는 자리로
-    const near = autoPlaceRest(g, sel!, others, { x, y })[others.length]
+    const near = autoPlaceRest(g, sel!, others, { x, y }, clear)[others.length]
     if (near && Math.hypot(near.x - m.x, near.y - m.y) <= cohesionOf(sel!)) {
       const n = { ...near, id: placed[i].id }
-      const c = checkModelSpot(g, sel!, others, n, placed[0])
+      const c = checkModelSpot(g, sel!, others, n, placed[0], clear)
       if (c.ok) return { m: n, check: c }
     }
     return { m, check }
@@ -2097,7 +2100,7 @@ export function SimulatorApp() {
       return { unit: u, m: lead, ok: check.ok, path, label: short ? t('고지대까지 못 가요', "Can't reach the high ground") : undefined }
     }
     const m = restAt(hoverAt.x, hoverAt.y, placed)
-    return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0]).ok }
+    return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0], clear).ok }
   })()
 
   /** 사람이 두는 쪽의, 라운드 종료 시 까꿍! (아직 정하지 않은 첫 홀로그램 분신). 표지 옆 전개를 먼저 묻는다 */
@@ -2292,10 +2295,10 @@ export function SimulatorApp() {
       // 튜토리얼: 대표 모형을 놓으면 나머지도 바로 (모형을 하나씩 놓는 법은 감 잡기에서 다루지 않는다)
       if (u.models.length > 1 && (!!lesson || Math.hypot(x - lead.x, y - lead.y) > FAR_TAP)) {
         // 맨 앞 모형은 대형 거리 끝, 나머지는 둘 사이 가운데부터. 안 되면 그쪽으로 붙여서, 그래도 안 되면 대표 모형 둘레부터
-        const stretched = stretchRest(g, u, lead, { x, y }, fireWallRoute(g, u, lead, { x, y }))
+        const stretched = stretchRest(g, u, lead, { x, y }, fireWallRoute(g, u, lead, { x, y }), clear)
         if (stretched) return setPlaced(stretched, undefined, u)
         for (const toward of [{ x, y }, undefined]) {
-          const all = autoPlaceRest(g, u, [lead], toward)
+          const all = autoPlaceRest(g, u, [lead], toward, clear)
           if (all.length >= u.models.length) return setPlaced(all, undefined, u)
         }
       }
@@ -2304,10 +2307,10 @@ export function SimulatorApp() {
     // 2단계: 나머지 모형을 대표 모형의 대형 거리 안에 하나씩 (4.4)
     const lead = placed[0]
     const m = restAt(x, y, placed)
-    const check = checkModelSpot(g, sel, placed, m, lead)
+    const check = checkModelSpot(g, sel, placed, m, lead, clear)
     if (!check.ok) {
       // 누른 자리에 못 놓으면 그 자리에 가장 가까운 놓을 수 있는 자리로 (지형·겹침·타원 방향)
-      const near = autoPlaceRest(g, sel, placed, { x, y })[placed.length]
+      const near = autoPlaceRest(g, sel, placed, { x, y }, clear)[placed.length]
       if (near && Math.hypot(near.x - m.x, near.y - m.y) <= cohesionOf(sel)) return setPlaced([...placed, near])
       return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
     }
@@ -2349,7 +2352,7 @@ export function SimulatorApp() {
 
   const autoRest = () => {
     if (!sel || !preview?.models.length) return
-    const all = autoPlaceRest(g, sel, preview.models)
+    const all = autoPlaceRest(g, sel, preview.models, undefined, clear)
     setPlaced(all, all.length < sel.models.length ? t('남은 모형을 놓을 자리가 없어요. 대표 모형을 다른 곳에 놓아 보세요.', 'No room for the remaining models. Try another spot for the leading model.') : undefined)
   }
 
@@ -2359,7 +2362,7 @@ export function SimulatorApp() {
     const placed = preview.models
     const i = placed.length - 1
     const m = { ...placed[i], rot: (placed[i].rot ?? 0) + delta }
-    const check = i === 0 ? checkLead(g, sel, m, placeKind, route) : checkModelSpot(g, sel, placed.slice(0, -1), m, placed[0])
+    const check = i === 0 ? checkLead(g, sel, m, placeKind, route) : checkModelSpot(g, sel, placed.slice(0, -1), m, placed[0], clear)
     if (!check.ok) return setPreview({ ...preview, reason: msg(check), bad: m })
     setPlaced([...placed.slice(0, -1), m])
   }
@@ -3745,6 +3748,7 @@ export function SimulatorApp() {
                   onReset={() => setPreview(null)}
                   onConfirm={() => confirmPlacement()}
                   leadHint={deployHint}
+                  clear={clear}
                   hazard={hazardWarn?.text}
                 />
               )
@@ -3812,6 +3816,7 @@ export function SimulatorApp() {
                   onReset={() => setPreview(null)}
                   onConfirm={() => confirmPlacement()}
                   leadHint={deployHint}
+                  clear={clear}
                   hazard={hazardWarn?.text}
                 />
               )
@@ -4420,6 +4425,7 @@ export function SimulatorApp() {
             onConfirm={() => confirmPlacement()}
             onCancel={() => { setMode(null); setPreview(null); setLeadId(null) }}
             leadHint={deployHint}
+            clear={clear}
             hazard={hazardWarn?.text}
           />
         )}
@@ -4824,6 +4830,8 @@ function PlacementSteps(props: {
   onCancel?: () => void
   /** 전개 경로에 따른 1단계 안내 */
   leadHint?: { ko: string; en: string }
+  /** 잠복 기습·옆 경계·신속 증원: 나머지 모형도 적 모형 이 거리 안에 못 놓는다 */
+  clear?: number
   /** 옮길 자리가 위험 범위(화염 벽·경계 사격 등)에 걸릴 때 경고 */
   hazard?: string
 }) {
@@ -4886,8 +4894,8 @@ function PlacementSteps(props: {
               {t('2단계 · 나머지 모형', 'Step 2 · Other models')} {Math.max(0, placed.length - 1)}/{n - 1}
             </b>{' '}
             {t(
-              `대표 모형의 ${coh}″ 안(점선 원)에 베이스 전체가 들어오게 하나씩 놓아요. 겹치거나 적 1″ 안이면 안 돼요.`,
-              `Place them one by one wholly within ${coh}″ of the leading model (dashed ring), not overlapping and not within 1″ of an enemy.`,
+              `대표 모형의 ${coh}″ 안(점선 원)에 베이스 전체가 들어오게 하나씩 놓아요. 겹치거나 적 ${props.clear ?? 1}″ 안이면 안 돼요.`,
+              `Place them one by one wholly within ${coh}″ of the leading model (dashed ring), not overlapping and not within ${props.clear ?? 1}″ of an enemy.`,
             )}{' '}
             <RuleRefButton num="4.4">4.4</RuleRefButton>
           </li>
