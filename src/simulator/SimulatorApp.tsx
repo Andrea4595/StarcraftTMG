@@ -2557,6 +2557,27 @@ export function SimulatorApp() {
     }
     return out
   })()
+  /**
+   * 공세 단계에 유닛을 고르기만 한 상태: 사거리 안인데 쏠 수 없는 적마다 무기별 이유.
+   * 사격 버튼이 꺼져 대상 고르기에 들어갈 수 없을 때도 왜 못 쏘는지 적 위에서 본다 (사용자 2026-12-19)
+   */
+  const idleShotTips: Record<string, string> | null = (() => {
+    if (targetTips || !sel || mode || pending || !myTurn || g.phase !== 'assault' || !sel.onField || sel.side !== g.turn || sel.activated || isBurrowed(sel)) return null
+    const ws = weaponsFor(sel, 'Assault').filter((w) => w.stat.rng !== 'E' && weaponUsable(sel, w))
+    if (!ws.length) return null
+    const out: Record<string, string> = {}
+    for (const u of g.units) {
+      if (u.side === sel.side || !u.onField || !alive(u)) continue
+      const lines: string[] = []
+      for (const w of ws) {
+        if (modelsInRange(sel, u, effectiveWeapon(g, sel, u, w).weapon) === 0) continue
+        const p = rangedTargetProblem(g, sel, u, w)
+        if (p) lines.push(`${ws.length > 1 ? `${localize(w.name)}: ` : ''}${lang === 'en' ? p.en : p.ko}`)
+      }
+      if (lines.length) out[u.uid] = t(`${localize(sel.card.name)} 사격 불가: `, `${localize(sel.card.name)} can't shoot: `) + lines.join(' / ')
+    }
+    return Object.keys(out).length ? out : null
+  })()
   /** 돌격 대상 고르는 중: 대상마다 필요 눈 (8.7.7). 판에는 돌격 거리를 늘리는 능력(케리건 도약 등)을 생각해 13+까지 */
   const chargeReach: Map<string, ChargeOdds> | null =
     sel && !pending && mode?.kind === 'charge'
@@ -3174,7 +3195,7 @@ export function SimulatorApp() {
     if (g.phase === 'assault') {
       const shots = weaponsFor(sel, 'Assault').map((w) => {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
-        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : t('사거리·시야 안에 대상이 없어요', 'No target in range and sight'), rangeOf(w), (on) => setHoverWeapon(on ? w : null))
+        return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : idleShotTips ? t('사거리 안 적은 있지만 못 쏴요. 적을 누르면(마우스를 올리면) 이유가 보여요', 'Enemies in range can’t be targeted. Tap (or hover) one to see why') : t('사거리·시야 안에 대상이 없어요', 'No target in range and sight'), rangeOf(w), (on) => setHoverWeapon(on ? w : null))
       })
       const canCharge = !siege && !burrowed && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
       return withAbilities([
@@ -4422,7 +4443,8 @@ export function SimulatorApp() {
           {useCallout && <UseCallout key={useCallout.key} use={useCallout.use} sideName={sideName(useCallout.use.side)} onOk={useCallout.ok} />}
           {hitCallout && !useCallout && <HitCallout key={hitCallout.key} hit={hitCallout.hit} src={hitCallout.src} target={hitCallout.target} sideName={hitCallout.hit.side ? sideName(hitCallout.hit.side) : null} />}
           <Board
-            unitTips={targetTips}
+            unitTips={targetTips ?? idleShotTips}
+            tipsFirstTap={!targetTips && !!idleShotTips}
             game={fixGame}
             flip={flipBoard}
             focus={focus ?? pickFocus}

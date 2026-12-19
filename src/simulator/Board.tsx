@@ -397,6 +397,7 @@ export function Board({
   onHoverBoard,
   hover,
   unitTips,
+  tipsFirstTap,
   onTapUnit,
   recent,
   supplyView,
@@ -454,6 +455,8 @@ export function Board({
   hover?: HoverGhost | null
   /** 유닛 uid → 짧은 안내 (사격·돌격 대상이 못 되는 이유). 마우스를 올리거나 누르면 그 자리에 뜬다 */
   unitTips?: Record<string, string> | null
+  /** 터치: 안내가 있는 유닛을 처음 누르면 안내만 띄우고, 띄운 채로 한 번 더 누르면 원래대로 (상세 정보) */
+  tipsFirstTap?: boolean
   /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
   lead?: { uid: string; id: number } | null
   /** 대상을 고르는 중이면 true: 대상이 될 수 있는 유닛과 고른 유닛만 밝게 두고 나머지는 어둡게 */
@@ -761,6 +764,7 @@ export function Board({
         if (unitTips) {
           const tu = tipUnitAt(p, touchRef.current ? pxToIn(14) : 0)
           setTipAt(tu ? { uid: tu, x: e.clientX, y: e.clientY } : null)
+          if (tu && tipsFirstTap && touchRef.current && tipAt?.uid !== tu) return
         }
         // 넓은 판정: 손가락 끝(약 14px) 안에 모형이 있으면 그 모형을 누른 것으로
         if (touchRef.current && snapTaps && onTapUnit) {
@@ -1046,6 +1050,7 @@ export function Board({
               if (touchRef.current && confirmTaps) return
               e.stopPropagation()
               if (unitTips) setTipAt(unitTips[u.uid] ? { uid: u.uid, x: e.clientX, y: e.clientY } : null)
+              if (tipsFirstTap && touchRef.current && unitTips?.[u.uid] && tipAt?.uid !== u.uid) return
               const p = toBoard(e)
               const hit = p && u.onField ? u.models.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)) : undefined
               onTapUnit(u.uid, hit?.id, p?.x, p?.y, touchRef.current)
