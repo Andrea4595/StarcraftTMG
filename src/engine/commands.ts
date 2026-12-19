@@ -40,6 +40,8 @@ import { chooseCards, type ReactionOption } from './reactions'
 export interface XY {
   x: number
   y: number
+  /** 긴 토큰(화염 벽·역장 방벽)을 놓을 때 방향 */
+  rot?: number
 }
 
 /** 한 번의 선택. side는 고른 쪽 ('sys' 명령은 없음) */

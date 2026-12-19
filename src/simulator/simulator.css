@@ -376,6 +376,10 @@
   stroke-linejoin: round;
 }
 .sim-hover.is-ok .sim-hover-path { stroke: #3fb68b; }
+/* 화염 벽·역장 방벽을 놓을 자리 (40×100mm) */
+.sim-hover-long { stroke-width: 0.1; stroke-dasharray: 0.3 0.15; }
+.sim-hover.is-ok .sim-hover-long { fill: rgba(63, 182, 139, 0.25); stroke: #3fb68b; }
+.sim-hover.is-bad .sim-hover-long { fill: rgba(229, 72, 77, 0.2); stroke: #e5484d; }
 .sim-hover.is-bad .sim-hover-path { stroke: #e5484d; }
 .sim-hover-label {
   font-size: 0.7px;

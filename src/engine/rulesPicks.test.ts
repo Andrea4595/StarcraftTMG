@@ -11,6 +11,9 @@ import { zergling } from '../data/zerg/units/zergling'
 import { defiler } from '../data/zerg/units/defiler'
 import { sentry } from '../data/protoss/units/sentry'
 import { adept } from '../data/protoss/units/adept'
+import { tassadar } from '../data/protoss/units/tassadar'
+import { zealot } from '../data/protoss/units/zealot'
+import { firebat } from '../data/terran/units/firebat'
 import { hatchery } from '../data/zerg/tactical/hatchery'
 import { lair } from '../data/zerg/tactical/lair'
 import { overlord } from '../data/zerg/tactical/overlord'
@@ -129,5 +132,55 @@ describe('토큰 자리 직접 고르기', () => {
     const { applyCommand, abilityCmd } = await import('./commands')
     const x = await applyCommand({}, g, abilityCmd('A', o, { pickAts: [{ x: 6, y: 16 }, { x: 24, y: 16 }] }))
     expect((x.tokens ?? []).filter((t) => t.kind === 'corrosiveBile').map((t) => [t.x, t.y])).toEqual([[6, 16], [24, 16]])
+  })
+
+  it('화염 벽: 사람이 자리와 방향을 고른다 (4″ 안, 모형과 겹치지 않게)', async () => {
+    let g = setup([{ side: 'A', card: firebat, models: 1, upgrades: [{ ability: firebat.upgrades.find((u) => u.ability.id === 'Incinerator Gauntlets')!.ability }] }, { side: 'B', card: zergling, models: 1 }])
+    g = put(put(g, 'A-Firebat', 15, 22), 'B-Zergling', 2, 2)
+    const o = activeOptions(g, 'A-Firebat').find((x) => x.ability.id === 'Incinerator Gauntlets')!
+    const pk = o.pick!
+    expect(pk.long?.kind).toBe('fireWall')
+    expect(pickProblem(g, 'A', pk, { x: 15, y: 18, rot: Math.PI / 2 })).toBeNull()
+    expect(pickProblem(g, 'A', pk, { x: 15, y: 10, rot: 0 })).not.toBeNull()
+    // 화염방사병 베이스와 겹치면 안 된다
+    expect(pickProblem(g, 'A', pk, { x: 15, y: 21, rot: 0 })).not.toBeNull()
+    const { applyCommand, abilityCmd } = await import('./commands')
+    const x = await applyCommand({}, g, abilityCmd('A', o, { pickAt: { x: 15, y: 18, rot: Math.PI / 2 } }))
+    const tk = (x.tokens ?? []).filter((t) => t.kind === 'fireWall')
+    expect(tk).toHaveLength(1)
+    expect(tk[0]).toMatchObject({ x: 15, y: 18, rot: Math.PI / 2 })
+  })
+
+  it('역장 방벽: 두 토큰을 하나씩, 각각 8″ 안에 통째로, 방향도 따로', async () => {
+    let g = setup([{ side: 'A', card: tassadar, models: 1 }, { side: 'B', card: zealot, models: 1 }])
+    g = put(put(g, 'A-Tassadar', 15, 24), 'B-Zealot', 2, 2)
+    const o = activeOptions(g, 'A-Tassadar').find((x) => x.ability.id === 'Force Wall')!
+    // AI가 막을 길을 못 찾아도 사람은 쓸 수 있다
+    expect(o).toBeDefined()
+    const pk = o.pick!
+    expect(pk.step).toEqual({ i: 1, n: 2 })
+    expect(pickProblem(g, 'A', pk, { x: 12, y: 19, rot: 0 })).toBeNull()
+    // 가운데는 8″ 안이어도 끝이 8″ 밖이면 안 된다 (통째로)
+    expect(pickProblem(g, 'A', pk, { x: 15, y: 15, rot: Math.PI / 2 })).not.toBeNull()
+    const g1 = pk.apply(g, { x: 12, y: 19, rot: 0 })
+    const pk2 = pk.more!(g1)!
+    // 첫 방벽과 겹치면 안 된다
+    expect(pickProblem(g1, 'A', pk2, { x: 13, y: 19, rot: 0 })).not.toBeNull()
+    expect(pickProblem(g1, 'A', pk2, { x: 18, y: 19, rot: Math.PI / 4 })).toBeNull()
+    expect(pk2.more?.(g1) ?? null).toBeNull()
+    const { applyCommand, abilityCmd } = await import('./commands')
+    const x = await applyCommand({}, g, abilityCmd('A', o, { pickAts: [{ x: 12, y: 19, rot: 0 }, { x: 18, y: 19, rot: Math.PI / 4 }] }))
+    const walls = (x.tokens ?? []).filter((t) => t.kind === 'forceField' && t.wall)
+    expect(walls.map((t) => [t.x, t.y, t.rot])).toEqual([[12, 19, 0], [18, 19, Math.PI / 4]])
+  })
+
+  it('긴 토큰 자리 당기기: 방향은 그대로 두고 범위 안으로', () => {
+    let g = setup([{ side: 'A', card: firebat, models: 1, upgrades: [{ ability: firebat.upgrades.find((u) => u.ability.id === 'Incinerator Gauntlets')!.ability }] }, { side: 'B', card: zergling, models: 1 }])
+    g = put(put(g, 'A-Firebat', 15, 22), 'B-Zergling', 2, 2)
+    const pk = activeOptions(g, 'A-Firebat').find((x) => x.ability.id === 'Incinerator Gauntlets')!.pick!
+    const at = snapPick(g, 'A', pk, { x: 15, y: 8, rot: 0.3 })
+    expect(at).not.toBeNull()
+    expect(at!.rot).toBe(0.3)
+    expect(pickProblem(g, 'A', pk, at!)).toBeNull()
   })
 })

@@ -364,6 +364,8 @@ export function SimulatorApp() {
   const [reachNote, setReachNote] = useState<string | null>(null)
   /** 다음에 놓을 모형의 방향 (타원형 베이스: 돌린 뒤 놓는다). null이면 기본 방향 */
   const [nextRot, setNextRot] = useState<number | null>(null)
+  /** 긴 토큰(화염 벽·역장 방벽)을 놓을 방향. null이면 가로 (긴 변이 판 좌우로) */
+  const [longRot, setLongRot] = useState<number | null>(null)
   /** 이동·질주·이탈 때 사용자가 고른 대표 모형 (8.5.3). null이면 아직 안 고름 */
   const [leadId, setLeadId] = useState<number | null>(null)
   /** 놓기 전에 자기 모형을 눌러 대표 모형을 직접 고른 상태 (자동 선택을 끈다) */
@@ -1656,6 +1658,7 @@ export function SimulatorApp() {
     if (o.pick && human) {
       setSelected(o.unit)
       setMode({ kind: 'summon', pick: o.pick, ends: o.ends, cmd: abilityCmd(side, o, { after }), wasActing })
+      setLongRot(null)
       return
     }
     // 재생성: 되돌릴 모형 자리를 판에서 고른다 (확정하면 비용을 치르고 한 번에 놓는다)
@@ -2016,9 +2019,13 @@ export function SimulatorApp() {
       const base = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
       const ghost: Unit = { ...sel, card: card ?? sel.card, base, r: Math.max(base.a, base.b), models: [] }
       // 범위 밖·겹치는 자리를 가리키면 놓일 수 있는 가장 가까운 자리로 당겨서 보여 준다 (누르면 거기 놓인다)
-      const at = snapPick(pickG, sel.side, mode.pick, hoverAt)
-      const bad = at ? null : pickProblem(pickG, sel.side, mode.pick, hoverAt)
+      const want = mode.pick.long ? { ...hoverAt, rot: longRot ?? 0 } : hoverAt
+      const at = snapPick(pickG, sel.side, mode.pick, want)
+      const bad = at ? null : pickProblem(pickG, sel.side, mode.pick, want)
       const p = at ?? hoverAt
+      // 긴 토큰(화염 벽·역장 방벽): 고른 방향의 직사각형으로
+      if (mode.pick.long)
+        return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: 0 }, ok: !!at, long: { rot: longRot ?? 0 }, label: at ? `${localize(mode.pick.token?.name ?? { ko: '', en: '' })} ${wallDeg(longRot ?? 0)}°` : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
       // 템플릿(역병): 놓일 자리는 템플릿 모양으로 보여 주고(pickTemplate), 고스트는 놓을 수 없을 때만
       if (mode.pick.template && at) return null
       return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: facingOf(sel.side) }, ok: !!at, label: at ? localize(mode.pick.token?.name ?? card?.name ?? { ko: '', en: '' }) : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
@@ -2161,22 +2168,24 @@ export function SimulatorApp() {
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'summon' && !pending) {
       // 범위 밖을 눌러도 범위 끝(또는 가장 가까운 빈자리)으로 당겨 놓는다
-      const at = snapPick(pickG, sel.side, mode.pick, { x, y })
+      const want = mode.pick.long ? { x, y, rot: longRot ?? 0 } : { x, y }
+      const at = snapPick(pickG, sel.side, mode.pick, want)
       if (!at) {
-        const bad = pickProblem(pickG, sel.side, mode.pick, { x, y })
+        const bad = pickProblem(pickG, sel.side, mode.pick, want)
         return setPreview({ models: [], ok: false, reason: bad ? msg(bad) : t('그 자리에는 놓을 수 없어요 (다른 모형·지형과 겹치거나 적과 너무 가까워요).', "Can't be set there (overlaps a model or terrain, or too close to an enemy).") })
       }
       ;({ x, y } = at)
       setPreview(null)
+      const pt = at.rot !== undefined ? { x, y, rot: at.rot } : { x, y }
       // 다음에 놓을 것이 있으면 (모형마다 토큰 하나) 고른 자리를 모아 두고 계속 고른다
-      const pts = [...(mode.pts ?? []), { x, y }]
-      const partial = mode.pick.apply(pickG, { x, y })
+      const pts = [...(mode.pts ?? []), pt]
+      const partial = mode.pick.apply(pickG, pt)
       const more = mode.pick.more?.(partial)
       if (more) return setMode({ ...mode, pick: more, pts, partial })
       const ends = mode.ends
       const uid = sel.uid
       setMode(null)
-      void exec(g, { ...mode.cmd, ...(pts.length > 1 ? { pickAts: pts } : { pickAt: { x, y } }) }).then((next) => {
+      void exec(g, { ...mode.cmd, ...(pts.length > 1 ? { pickAts: pts } : { pickAt: pt }) }).then((next) => {
         // 소환한 뒤 바로 이동하는 유닛 (갑충탄): 그 유닛을 골라 이동처럼 자리를 고르게 한다. 끝나면 부모 유닛으로 돌아온다
         const mover = next.units.find((n) => n.freeMove !== undefined && n.side === sel.side && !g.units.some((o) => o.uid === n.uid))
         if (mover) {
@@ -2328,8 +2337,11 @@ export function SimulatorApp() {
   }
   const rotateNext = (delta: number) => setNextRot(currentRot() + delta)
   /** 타원형 베이스를 놓는 동안 Q·E 키: 다 놓았으면 방금 놓은 모형, 아니면 놓을 모형 방향 */
-  const rotateTool =
-    sel && placeKind && !isRound(sel.base) && !needLead && !pending
+  /** 긴 토큰(화염 벽·역장 방벽)을 놓는 중: 타원형 베이스처럼 누른 채 끌어 돌리거나 Q·E */
+  const longPicking = !!sel && mode?.kind === 'summon' && !!mode.pick.long && !pending
+  const rotateTool = longPicking
+    ? { deg: wallDeg(longRot ?? 0), onRotate: (d: number) => setLongRot((longRot ?? 0) + d) }
+    : sel && placeKind && !isRound(sel.base) && !needLead && !pending
       ? {
           deg: facingDeg(currentRot()),
           onRotate: (preview?.models.length ?? 0) >= sel.models.length ? rotateLast : rotateNext,
@@ -2340,8 +2352,9 @@ export function SimulatorApp() {
    * 타원형 베이스: 판을 누른 채 끌면 놓을 모형이 끄는 쪽을 본다. 손을 떼면 누른 자리에 놓는다.
    * 정한 방향(nextRot)은 이 이동이 끝날 때까지 다음 모형에도 그대로 쓴다
    */
-  const rotateDrag =
-    rotateTool && sel && (preview?.models.length ?? 0) < sel.models.length
+  const rotateDrag = longPicking
+    ? { onTurn: (rot: number) => setLongRot(rot), onDrop: (p: { x: number; y: number }) => setDropAt(p) }
+    : rotateTool && sel && (preview?.models.length ?? 0) < sel.models.length
       ? { onTurn: (rot: number) => setNextRot(rot), onDrop: (p: { x: number; y: number }) => setDropAt(p) }
       : null
 
@@ -3223,6 +3236,12 @@ export function SimulatorApp() {
           away >= 0 ? t(`적 모형에서 ${away}″보다 멀리`, `more than ${away}″ from enemy models`) : '',
           pk.groundOnly ? t('지면에만', 'ground level only') : '',
         ].filter(Boolean)
+        if (pk.long)
+          return {
+            ko: `${josa(name, '을/를')} 놓을 자리를 누른 채 긴 변을 놓을 쪽으로 끌면 방향이 돌아가고, 손을 떼면 놓여요 (PC는 Q·E로도 돌려요, 지금 ${wallDeg(longRot ?? 0)}°, 0°는 가로)${parts.length ? `: ${parts.join(', ')}` : ''}.`,
+            en: `Press where the ${name} goes and drag along its long side to turn it, then release to set it (Q/E also turn it, now ${wallDeg(longRot ?? 0)}°, 0° is horizontal)${parts.length ? `: ${parts.join(', ')}` : ''}.`,
+            ref: '11',
+          }
         return {
           ko: `${josa(name, '을/를')} 놓을 자리를 눌러 고르세요${parts.length ? `: ${parts.join(', ')}` : ''}.`,
           en: `Tap where to set the ${name}${parts.length ? `: ${parts.join(', ')}` : ''}.`,
@@ -4646,6 +4665,8 @@ function Header({
 }
 
 /** 위쪽을 0°로, 시계 방향 각도 */
+/** 긴 토큰 방향 (0° = 가로, 0~179°) */
+const wallDeg = (rot: number) => ((Math.round((rot * 180) / Math.PI) % 180) + 180) % 180
 const facingDeg = (rot: number) => ((Math.round((rot * 180) / Math.PI + 90) % 360) + 360) % 360
 
 

@@ -62,6 +62,13 @@ export interface HoverGhost {
   path?: Pt[]
   /** 모형 옆에 붙는 짧은 글 (거리 등) */
   label?: string
+  /** 모형 대신 긴 토큰(화염 벽·역장 방벽) 모양: m 자리, rot 방향 */
+  long?: { rot: number }
+}
+
+/** 긴 토큰이 가운데에서 위로 뻗는 거리 (방향에 따라) */
+function longReach(rot: number): number {
+  return Math.max(...fireWallCorners({ x: 0, y: 0, rot }).map((c) => -c.y))
 }
 
 /** 예비 병력 칸에서는 큰 베이스를 줄여 그린다 (칸이 넘치거나 이름을 가리지 않게) */
@@ -1275,9 +1282,13 @@ export function Board({
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
-          <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
+          {hover.long ? (
+            <polygon className="sim-hover-long" points={fireWallCorners({ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }).map((c) => `${c.x},${c.y}`).join(' ')} />
+          ) : (
+            <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
+          )}
           {hover.label && (
-            <text className="sim-hover-label" x={hover.m.x} y={hover.m.y - hover.unit.r - 0.35} textAnchor="middle">
+            <text className="sim-hover-label" x={hover.m.x} y={hover.m.y - (hover.long ? longReach(hover.long.rot) : hover.unit.r) - 0.35} textAnchor="middle">
               {hover.label}
             </text>
           )}
