@@ -297,7 +297,7 @@ function nextPhase(game0: Game): Game {
 /**
  * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
  */
-export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'; x: number; y: number } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number } | { kind: 'reinforce'; via: string }
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'; x: number; y: number } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number } | { kind: 'reinforce'; via: string } | { kind: 'surprise'; via: string }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
@@ -343,6 +343,22 @@ export function dropChoices(game: Game, side: Side): { x: number; y: number; uni
         .map((u) => u.uid),
     }))
     .filter((d) => d.units.length)
+}
+
+/** 까꿍! (홀로그램 분신): 노바를 분신과 대형 유지 상태로 놓는다 = 노바 베이스가 분신 3″ 안에 온전히 */
+export const SURPRISE_RANGE = 3
+export const NOVA_IDS = ['Nova Stealth Mode', 'Nova Assault Mode']
+/** 라운드 종료 시 아직 '까꿍!'을 정하지 않은 분신과, 그 옆에 놓을 수 있는 아군 노바 (전장 또는 예비 병력) */
+export function surpriseChoices(game: Game, side: Side): { decoy: string; units: string[] }[] {
+  return game.units
+    .filter((d) => d.side === side && d.onField && alive(d) && d.card.abilities.some((a) => a.id === 'Surprise!') && !(d.flags ?? []).includes('surpriseDone'))
+    .map((d) => ({
+      decoy: d.uid,
+      units: game.units
+        .filter((u) => u.side === side && alive(u) && u.models.length && NOVA_IDS.includes(u.card.id) && (u.onField || currentSupply(u) <= availableSupply(game, side)))
+        .map((u) => u.uid),
+    }))
+    .filter((c) => c.units.length)
 }
 
 /**
@@ -398,6 +414,13 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
     if (d > 0.15) return { ok: false, ko: '대표 모형 베이스가 표지에 닿게 놓아요.', en: 'The leading model must touch the indicator.' }
     // 베이스 접촉은 닿는 것이지 표지 위에 올라서는 것이 아니다
     if (d < -0.05) return { ok: false, ko: '표지 위가 아니라 옆에 닿게 놓아요.', en: 'Set the leading model beside the indicator, not on it.' }
+    return { ok: true }
+  }
+  if (route.kind === 'surprise') {
+    const d = game.units.find((u) => u.uid === route.via)
+    if (!d || !d.onField || !alive(d)) return { ok: false, ko: '홀로그램 분신이 전장에 없어요.', en: 'The Holo Decoy is not on the battlefield.' }
+    const far = Math.min(...d.models.map((m) => baseDist(lead, unit.base, m, d.base))) + 2 * Math.max(unit.base.a, unit.base.b)
+    if (far > SURPRISE_RANGE + 1e-6) return { ok: false, ko: `까꿍!: 홀로그램 분신에서 ${SURPRISE_RANGE}″ 안에 온전히 놓아요 (대형 유지).`, en: `Surprise!: wholly within ${SURPRISE_RANGE}″ of the Holo Decoy (in Coherency).` }
     return { ok: true }
   }
   if (route.kind === 'ambush') {
@@ -458,12 +481,14 @@ function edgeTouches(game: Game, side: Side, poly: { x: number; y: number }[]): 
 
 /** 전개 (8.5.5): 대표 모형이 진입 경계 밖에서 들어와 속도만큼만 이동하고, 나머지는 대형 안에 놓는다 */
 export function checkDeploy(game: Game, unit: Unit, models: Model[], route: DeployRoute = { kind: 'edge' }): PlacementCheck {
-  if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
-  if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
+  // 까꿍!: 전장에 있던 노바도 분신 옆에 다시 놓을 수 있다 (예비 병력에서 오지 않으니 보급품·영향권 검사는 없다)
+  const reset = route.kind === 'surprise' && unit.onField
+  if (unit.onField && !reset) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
+  if (!reset && currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
   const r = routeLead(game, unit, models[0], route)
   if (!r.ok) return r
   // 상대 영향권 안에서는 전개를 끝낼 수 없다 (8.3.3)
-  if (models.some((m) => inZone(game, other(unit.side), m, unit.base))) return { ok: false, ko: '상대 영향권 안에서는 전개를 끝낼 수 없어요 (8.3.3).', en: "Cannot end a Deploy inside the opponent's Zone of Influence (8.3.3)." }
+  if (!reset && models.some((m) => inZone(game, other(unit.side), m, unit.base))) return { ok: false, ko: '상대 영향권 안에서는 전개를 끝낼 수 없어요 (8.3.3).', en: "Cannot end a Deploy inside the opponent's Zone of Influence (8.3.3)." }
   const clear = route.kind === 'flank' ? (route.clear ?? AMBUSH_CLEAR) : route.kind === 'reinforce' ? REINFORCE_CLEAR : AMBUSH_CLEAR
   if ((route.kind === 'ambush' || route.kind === 'flank' || route.kind === 'reinforce') && models.some((m) => nearEnemy(game, unit, m, clear)))
     return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
@@ -520,8 +545,9 @@ export type PlaceKind = 'deploy' | 'move' | 'disengage'
 export function checkLead(game: Game, unit: Unit, lead: Model, kind: PlaceKind, route: DeployRoute = { kind: 'edge' }): PlacementCheck {
   const speed = speedOf(unit, game)
   if (kind === 'deploy') {
-    if (unit.onField) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
-    if (currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
+    const reset = route.kind === 'surprise' && unit.onField
+    if (unit.onField && !reset) return { ok: false, ko: '이미 전장에 있어요.', en: 'Already on the battlefield.' }
+    if (!reset && currentSupply(unit) > availableSupply(game, unit.side)) return { ok: false, ko: '잔여 보급품이 모자라요.', en: 'Not enough Available Supply.' }
     const r = routeLead(game, unit, lead, route)
     if (!r.ok) return r
   } else {
@@ -593,12 +619,15 @@ export interface MarkerResult {
  * 대형 유지 상태는 위치를 다시 잡을 때만 정해지고, 사상자 때문에 대형 붕괴가 되지는 않는다(4.4).
  * 이 엔진은 대형을 유지할 때만 모형을 놓게 하므로 전장의 유닛은 늘 대형 유지 상태다.
  */
+/** 임무 마커를 점령·경합할 수 있는 유닛인지 (8.9.1): 공중·구조물·분신(Decoy)은 못 한다. 잠복은 상태라 따로 본다 */
+export const contestsMarkers = (u: Unit) => !isFlying(u) && !isStructure(u) && !neverEngaged(u)
+
 export function resolveMarkers(game: Game): MarkerResult[] {
   // 운반 중인 마커는 점령 판정을 하지 않는다 (유물 사냥). 비활성 마커도 정상적으로 점령한다 (FAQ battlefield-2)
   return game.config.markers.filter((mk) => !game.mission?.carried?.[mk.n]).map((mk) => {
     const center = { id: -1, x: mk.x, y: mk.y }
     const contest = game.units
-      .filter((u) => u.onField && alive(u) && !isFlying(u) && !isStructure(u) && !neverEngaged(u) && !isBurrowed(u))
+      .filter((u) => u.onField && alive(u) && contestsMarkers(u) && !isBurrowed(u))
       .filter((u) => u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
       .map((u) => ({ unit: u, supply: controlSupply(game, u, currentSupply(u)), tierIndex: squadTierIndex(u.card.squad, u.models.length) }))
     const totals = { A: 0, B: 0 }

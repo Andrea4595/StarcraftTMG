@@ -47,7 +47,7 @@ export type Trigger =
   | { kind: 'debuffed'; unit: string }
   /** 유닛이 활성화를 마쳤을 때 */
   | { kind: 'activationEnded'; unit: string }
-  /** 활성화 밖에서 예비 병력의 유닛이 전장에 들어왔을 때 (라운드 종료 시 표지·수송선 전개, 깜짝이야!) */
+  /** 활성화 밖에서 예비 병력의 유닛이 전장에 들어왔을 때 (라운드 종료 시 표지·수송선 전개, 까꿍!) */
   | { kind: 'entered'; unit: string }
   /** 대표 모형이 이동·이탈·질주를 마쳤을 때 */
   | { kind: 'moveEnded'; unit: string }
