@@ -296,7 +296,7 @@ export function SimulatorApp() {
   /** 상대의 공격·반응·카드 사용 순간: 판에서 그 유닛들만 비춘다 (line: 둘을 잇는 화살표) */
   const [spotlight, setSpotlight] = useState<{ tags: SpotTag[]; line?: { from: string; to: string; support?: boolean } } | null>(null)
   /** 상대가 반응·카드 능력을 쓴 순간의 알림 (판 위 작은 창, 소모된 카드) */
-  const [useCallout, setUseCallout] = useState<{ key: number; use: UseShow } | null>(null)
+  const [useCallout, setUseCallout] = useState<{ key: number; use: UseShow; ok?: () => void } | null>(null)
   /** 공격 아닌 명중·피해 (단계 끝 추적 미사일·폭풍·담즙, 능력·카드): 판 위 작은 창 */
   const [hitCallout, setHitCallout] = useState<{ key: number; hit: HitShow; src: string | null; target: string } | null>(null)
   /** 튜토리얼: 이번 판에 교전한 채로 전투 단계를 맞았나 (장 끝 화면 안내) */
@@ -660,10 +660,16 @@ export function SimulatorApp() {
       const helps = use.unit && use.about && use.unit !== use.about && uids.length === 2
       const prev = focusRef.current
       setSpotlight(tags.length ? { tags, ...(helps ? { line: { from: use.unit!, to: use.about!, support: getUnit(g0, use.about!).side === use.side } } : {}) } : null)
-      setUseCallout({ key: ++useSeq, use })
       if (uids.length) aimAt(unitPts(g0, uids), null)
-      const ms = (aiSpeed === 'fast' ? 900 : aiSpeed === 'slow' ? 2400 : 1600) + (use.spent.length ? 300 : 0)
-      await new Promise<void>((r) => setTimeout(r, ms)).then(boardSettled).then(untilResumed)
+      if (spectate) {
+        // AI끼리 구경: 저절로 넘어간다
+        setUseCallout({ key: ++useSeq, use })
+        const ms = (aiSpeed === 'fast' ? 900 : aiSpeed === 'slow' ? 2400 : 1600) + (use.spent.length ? 300 : 0)
+        await new Promise<void>((r) => setTimeout(r, ms)).then(boardSettled).then(untilResumed)
+      } else {
+        // 사람이 두는 판: 상대가 무엇을 썼는지 읽고 '확인'을 눌러야 넘어간다 (사용자 2026-12-19)
+        await new Promise<void>((r) => setUseCallout({ key: ++useSeq, use, ok: r }))
+      }
       setSpotlight(null)
       setUseCallout(null)
       // 공격 중이었으면 원래 비추던 곳으로
@@ -4242,7 +4248,7 @@ export function SimulatorApp() {
               <Pause size={14} aria-hidden /> {t('일시정지 중', 'Paused')}
             </div>
           )}
-          {useCallout && <UseCallout key={useCallout.key} use={useCallout.use} sideName={sideName(useCallout.use.side)} />}
+          {useCallout && <UseCallout key={useCallout.key} use={useCallout.use} sideName={sideName(useCallout.use.side)} onOk={useCallout.ok} />}
           {hitCallout && !useCallout && <HitCallout key={hitCallout.key} hit={hitCallout.hit} src={hitCallout.src} target={hitCallout.target} sideName={hitCallout.hit.side ? sideName(hitCallout.hit.side) : null} />}
           <Board
             unitTips={targetTips}

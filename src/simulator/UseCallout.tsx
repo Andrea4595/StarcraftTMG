@@ -2,15 +2,22 @@
  * 상대(AI·친구)가 반응형 능력·카드 능력을 쓴 순간 판 위에 잠깐 뜨는 작은 창.
  * 누가 무엇을 썼는지, 효과 한 줄, 소모된 전술 카드(살짝 눕고 어두워지는 모습).
  */
+import { useEffect, useRef } from 'react'
 import type { HitShow, UseShow } from '../engine'
 import { useT } from '../LangContext'
 
-export function UseCallout({ use, sideName }: { use: UseShow; sideName: string }) {
+/** onOk가 있으면 '확인' 버튼을 눌러야 넘어간다 (사람이 두는 판). 없으면 잠깐 떴다 저절로 사라진다 (AI끼리 구경) */
+export function UseCallout({ use, sideName, onOk }: { use: UseShow; sideName: string; onOk?: () => void }) {
   const t = useT()
+  const okRef = useRef<HTMLButtonElement>(null)
+  // PC: 바로 Enter로 넘길 수 있게 (화면은 움직이지 않게)
+  useEffect(() => {
+    okRef.current?.focus({ preventScroll: true })
+  }, [])
   const source = t(use.source.ko, use.source.en)
   const name = t(use.name.ko, use.name.en)
   return (
-    <div className={`sim-use-callout sim-use-${use.side}`} role="status" aria-live="polite">
+    <div className={`sim-use-callout sim-use-${use.side} ${onOk ? 'has-ok' : ''}`} role="status" aria-live="polite">
       {use.spent.length > 0 && (
         <span className="sim-use-cards" aria-hidden="true">
           {use.spent.map((c, i) => (
@@ -34,6 +41,11 @@ export function UseCallout({ use, sideName }: { use: UseShow; sideName: string }
           </span>
         )}
       </span>
+      {onOk && (
+        <button ref={okRef} type="button" className="sim-use-ok" onClick={onOk}>
+          {t('확인', 'OK')}
+        </button>
+      )}
     </div>
   )
 }
