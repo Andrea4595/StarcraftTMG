@@ -25,12 +25,14 @@ export interface AiParams {
   tempo: number
   /** 한 수 앞 보기 (0 = 끔, 기본 3: 시험지 120판 77승 38패, 사용자 2026-12-19 켬): 가중치 상위 N개 행동을 판 복사본에서 실제로 돌려 보고 상대 응수 뒤 판세가 가장 좋은 것을 고른다. 느려서 야간 학습 손잡이에서는 뺀다 */
   look: number
+  /** 한 수 앞 보기의 판세: 0 = 손으로 만든 점수, 1 = 자동 대전으로 배운 점수 (evalWeights.ts) */
+  leval: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => k !== 'look')
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => k !== 'look' && k !== 'leval')
 
 let current: Partial<Record<Side, AiParams>> = {}
 
