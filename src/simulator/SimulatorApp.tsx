@@ -263,6 +263,12 @@ export function SimulatorApp() {
     return () => clearTimeout(id)
   }, [lang])
   const [setup, setSetup] = useState<SetupState>(defaultSetup)
+  /**
+   * 지금 판의 정해진 설정: '무작위' 로스터·판을 시작할 때 정한 것. setup은 다음 판을 위해 무작위 그대로 남으니,
+   * 게임 화면(로스터 창·색)은 이걸 본다. 다른 길로 setup이 바뀌면(이어 하기·멀티 등) setup 그대로
+   */
+  const [played, setPlayed] = useState<{ for: SetupState; s: SetupState } | null>(null)
+  const gameSetup = played && played.for === setup ? played.s : setup
   const [game, setGame] = useState<Game | null>(null)
   /** 단계별 튜토리얼 중인 장 (lesson/). 끝나면 시작 화면 설정을 되돌린다 */
   const [lesson, setLesson] = useState<Lesson | null>(null)
@@ -884,7 +890,9 @@ export function SimulatorApp() {
     finish(next, unit)
   }
 
-  const themeVars = useMemo(() => sideColorVars(setup.races), [setup.races])
+  // 게임 중엔 정해진 로스터의 종족 색, 시작 화면에선 고른 그대로
+  const colorRaces = game ? gameSetup.races : setup.races
+  const themeVars = useMemo(() => sideColorVars(colorRaces), [colorRaces])
 
   // 사격 중: 사거리 밖이거나 시야(7.1)가 안 나와 쏘지 못하는 공격 모형은 어둡게
   const idleShooters = useMemo(() => {
@@ -1290,7 +1298,9 @@ export function SimulatorApp() {
     setRolloff(null)
     setScenarioIntro(true)
     // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
-    setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
+    const next = { ...chosen, terrainSeed: newTerrainSeed() }
+    setSetup(next)
+    setPlayed({ for: next, s })
   }
 
   /** 저장한 판 이어 하기: 같은 처음 상태를 만들고 선택 기록을 다시 돌린다 (주사위 창 없이) */
@@ -2540,13 +2550,13 @@ export function SimulatorApp() {
         {detailUnit && (
           <Modal title={localize(detailUnit.card.name)} onClose={closeDetail}>
             <UnitStateLine unit={detailUnit} game={g} color={sideColors[detailUnit.side]} />
-            <SimUnitCard game={g} setup={setup} uid={detailUnit.uid} />
+            <SimUnitCard game={g} setup={gameSetup} uid={detailUnit.uid} />
           </Modal>
         )}
         {rosterOpen && !sideRosters && (
           <RosterViewModal
             game={g}
-            setup={setup}
+            setup={gameSetup}
             first={lockRef.current ? lockRef.current.me : !setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
             colors={sideColors}
             onClose={() => setRosterOpen(false)}
@@ -4501,7 +4511,7 @@ export function SimulatorApp() {
       {cardBar}
       {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side={topSide} colors={sideColors} pick={rosterPick?.side === topSide ? rosterPick.pick : undefined} footer={rosterPick?.side === topSide ? rosterPick.footer : undefined} />}
+        {sideRosters && <RosterSideColumn game={g} setup={gameSetup} side={topSide} colors={sideColors} pick={rosterPick?.side === topSide ? rosterPick.pick : undefined} footer={rosterPick?.side === topSide ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
           {paused && canPause && (
@@ -4636,7 +4646,7 @@ export function SimulatorApp() {
           )}
         </div>
         </div>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side={bottomSide} colors={sideColors} pick={rosterPick?.side === bottomSide ? rosterPick.pick : undefined} footer={rosterPick?.side === bottomSide ? rosterPick.footer : undefined} />}
+        {sideRosters && <RosterSideColumn game={g} setup={gameSetup} side={bottomSide} colors={sideColors} pick={rosterPick?.side === bottomSide ? rosterPick.pick : undefined} footer={rosterPick?.side === bottomSide ? rosterPick.footer : undefined} />}
         {paying && (
           <PayPicker
             game={gameRef.current ?? g}
