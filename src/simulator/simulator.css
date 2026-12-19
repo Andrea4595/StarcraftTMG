@@ -400,6 +400,7 @@
 .sim-status-hidden rect { fill: #6d5bd0; }
 .sim-status-siege rect { fill: #4b6584; }
 .sim-status-infest rect { fill: #3f8f3a; }
+.sim-status-mark rect { fill: #c0392b; }
 .sim-status.is-off { opacity: 0.45; }
 
 .sim-unit-label-A {

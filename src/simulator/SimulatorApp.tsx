@@ -1374,7 +1374,7 @@ export function SimulatorApp() {
     setCardSeen(null)
     const g1 = newGame(l.config, l.units, l.cards?.())
     const g0 = l.build ? l.build(g1) : g1
-    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current }
+    if (import.meta.env.DEV) (window as unknown as { __sim?: unknown }).__sim = { g0, seed: l.seed, game: () => gameRef.current, set: (x: Game) => setGame(x) }
     setGame(g0)
   }
   /** 튜토리얼을 마치면 시작 화면 설정을 되돌린다 */
