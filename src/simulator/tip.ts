@@ -1,12 +1,12 @@
-import { aiOptions, getUnit, type AiPlan, type Game, type Side } from '../engine'
+import { aiOptions, getUnit, type AiOption, type AiPlan, type Game, type Side } from '../engine'
 import type { Rule } from '../types'
 
 /**
  * '추천': AI가 이 쪽이라면 고를 만한 행동 (가중치 높은 순). 유닛마다 가장 나은 것 하나씩, 최대 3개.
  * 주사위를 굴리지 않는 순수 계산이라 게임 흐름·재현 기록에 영향이 없다.
  */
-export function tipPlans(game: Game, side: Side): AiPlan[] {
-  const opts = aiOptions(game, side)
+export function tipPlans(game: Game, side: Side, options?: AiOption[]): AiPlan[] {
+  const opts = (options ?? aiOptions(game, side))
     .filter((o) => o.weight > 0)
     .sort((a, b) => b.weight - a.weight)
   const seen = new Set<string>()

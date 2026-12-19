@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipText } from './tip'
+import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
@@ -746,6 +747,8 @@ export function SimulatorApp() {
       actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
     },
     onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
+    // 자동 상대의 무거운 판단은 Web Worker에서: 생각하는 동안에도 화면·애니메이션이 멈추지 않는다
+    think: (g0, side, focus) => thinkInWorker(g0, side, focus),
     placeCharge: async (side, q) => {
       const L = lockRef.current
       if (L) {
@@ -1239,6 +1242,7 @@ export function SimulatorApp() {
 
   // 추천: 이 게임 상태에서 AI라면 고를 행동 (게임이 바뀌면 사라진다)
   const [tipState, setTipState] = useState<{ g: Game; plans: AiPlan[]; i: number } | null>(null)
+  const [tipBusy, setTipBusy] = useState(false)
   // 화면 둘러보기: 이 기기에서 처음 사람이 차례를 받을 때 한 번 (설정에서 다시 보기)
   const [tour, setTour] = useState(false)
   const humanTurnNow = !!game && ACTIVE_PHASES.includes(game.phase) && !setup.ai[game.turn] && (!lockRef.current || lockRef.current.me === game.turn)
@@ -1588,8 +1592,21 @@ export function SimulatorApp() {
   const tipWhy = tipPlan ? tipReasons(g, tipPlan, localize) : []
   /** 추천 단추: 누를 때마다 다음 추천 (유닛마다 하나, 최대 3개) */
   const tipButton = (
-    <button type="button" className="btn sim-tip-btn" onClick={() => setTipState({ g, plans: tip ? tip.plans : tipPlans(g, turnSide), i: tip ? tip.i + 1 : 0 })}>
-      <Lightbulb size={15} aria-hidden /> {tip && tip.plans.length > 1 ? t('다른 추천', 'Another') : t('추천', 'Suggest')}
+    <button
+      type="button"
+      className="btn sim-tip-btn"
+      disabled={tipBusy}
+      onClick={async () => {
+        if (tip) return setTipState({ g, plans: tip.plans, i: tip.i + 1 })
+        // 후보 계산은 Web Worker에서 (화면이 멈추지 않게). 그사이 판이 바뀌었으면 버린다
+        setTipBusy(true)
+        const opts = await optionsInWorker(g, turnSide)
+        setTipBusy(false)
+        if (gameRef.current !== g) return
+        setTipState({ g, plans: tipPlans(g, turnSide, opts ?? undefined), i: 0 })
+      }}
+    >
+      <Lightbulb size={15} aria-hidden /> {tipBusy ? t('생각 중…', 'Thinking…') : tip && tip.plans.length > 1 ? t('다른 추천', 'Another') : t('추천', 'Suggest')}
     </button>
   )
   const tipBox = tip && (
