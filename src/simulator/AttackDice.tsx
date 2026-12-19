@@ -32,7 +32,12 @@ function stepsOf(roll: AttackRoll): Step[] {
   return steps
 }
 
-type GateStep = 'defense' | 'evade' | 'damage'
+export type GateStep = 'defense' | 'evade' | 'damage'
+/** 창이 다시 열릴 때 이어 볼 자리: 몇 번째 단계까지 왔고 어느 반응 시점을 이미 물었는지 */
+export interface AttackDiceAt {
+  step: number
+  asked: GateStep[]
+}
 
 /** 단계 강조 이름 중 무기 카드 값 / 대상 카드 값 */
 const WEAPON_HL = ['roa', 'hit', 'surge', 'sdie', 'dmg']
@@ -46,6 +51,8 @@ export function AttackDice({
   autoMs,
   onView,
   noSkip,
+  start,
+  onStep,
 }: {
   game: Game
   roll: AttackRoll
@@ -59,6 +66,10 @@ export function AttackDice({
   /** 다음 단계로 가기 직전에 반응을 묻는다. 반응으로 굴림이 바뀌면 새 굴림을 돌려준다 */
   beforeStep?: (step: GateStep, roll: AttackRoll) => Promise<AttackRoll | null>
   busy?: boolean
+  /** 이 자리부터 다시 보여 준다 (반응이 낸 명중 X(Y) 창이 이 창을 잠깐 덮었다 돌아올 때) */
+  start?: AttackDiceAt
+  /** 단계를 넘어갈 때마다 (창이 내려가 있어도 불린다: 위의 이어 볼 자리를 남긴다) */
+  onStep?: (at: AttackDiceAt) => void
 }) {
   const t = useT()
   const { lang } = useLang()
@@ -67,16 +78,16 @@ export function AttackDice({
   const target = getUnit(game, roll.target)
   const steps = stepsOf(roll)
   /** 이미 물어본 반응 시점 (같은 시점을 두 번 묻지 않는다) */
-  const askedRef = useRef<Set<GateStep>>(new Set())
+  const askedRef = useRef<Set<GateStep>>(new Set(start?.asked))
   const [asking, setAsking] = useState(false)
   const num = (s: Step) => steps.indexOf(s)
-  const [stepIndex, setStepIndex] = useState(0)
+  const [stepIndex, setStepIndex] = useState(start?.step ?? 0)
   /** 지금 보고 있는 탭. 이미 지나온 단계는 다시 눌러 볼 수 있고, 그때는 주사위를 다시 굴리지 않는다 */
-  const [view, setView] = useState(0)
+  const [view, setView] = useState(start?.step ?? 0)
   const viewStep = steps[view] ?? 'cards'
   useEffect(() => onView?.(viewStep), [viewStep, onView])
   /** 방금 넘어온 단계만 주사위를 굴리는 모습을 보여 준다 */
-  const [fresh, setFresh] = useState(0)
+  const [fresh, setFresh] = useState(start?.step ?? 0)
   const [why, setWhy] = useState(() => localStorage.getItem('sim-dice-why') === '1')
   const toggleWhy = () => {
     localStorage.setItem('sim-dice-why', why ? '0' : '1')
@@ -145,6 +156,7 @@ export function AttackDice({
   async function goNext(toEnd: boolean) {
     const asked = askedRef.current
     const go = (i: number) => {
+      onStep?.({ step: i, asked: [...asked] })
       setFresh(i)
       setStepIndex(i)
       setView(i)
