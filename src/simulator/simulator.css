@@ -5262,3 +5262,177 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-tip-ghost-label { fill: #3fb68b; }
 @keyframes sim-tip-ghost-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .sim-tip-ghost { animation: none; } }
+
+/* ───────── 지형 그림 (TerrainArt.tsx): 그림자·모서리 명암·재질·바닥 질감 (사용자 2026-12-20) ───────── */
+.sim-ter-shadow {
+  fill: #000;
+  opacity: 0.16;
+}
+.sim-ter-shadow .is-soft {
+  opacity: 0.6;
+}
+.sim-ter-lit {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-linecap: round;
+}
+.sim-ter-dim {
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-linecap: round;
+}
+.sim-ter-facet-lit {
+  fill: #fff;
+}
+.sim-ter-facet-dim {
+  fill: #000;
+}
+.sim-ter-ridge {
+  stroke: rgba(0, 0, 0, 0.22);
+  stroke-width: 0.05;
+  stroke-linecap: round;
+}
+.sim-ter-parapet {
+  fill: rgba(0, 0, 0, 0.12);
+  stroke: rgba(0, 0, 0, 0.3);
+  stroke-width: 0.07;
+}
+.sim-ter-vent {
+  fill: #7d8494;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.05;
+}
+.sim-ter-vent-shade {
+  fill: rgba(0, 0, 0, 0.3);
+}
+.sim-ter-seam {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.22);
+  stroke-width: 0.05;
+}
+.sim-ter-rivet,
+.sim-ter-speck-l {
+  fill: rgba(255, 255, 255, 0.2);
+}
+.sim-ter-speck-d {
+  fill: rgba(0, 0, 0, 0.2);
+}
+.sim-ter-plank {
+  fill: none;
+  stroke: rgba(60, 35, 10, 0.5);
+  stroke-width: 0.07;
+}
+.sim-ter-brace {
+  stroke: rgba(60, 35, 10, 0.4);
+  stroke-width: 0.08;
+}
+.sim-ter-stripe {
+  fill: rgba(240, 190, 40, 0.6);
+}
+.sim-ter-pebble {
+  fill: rgba(0, 0, 0, 0.18);
+  stroke: rgba(255, 255, 255, 0.15);
+  stroke-width: 0.03;
+}
+.sim-ter-leaf-d {
+  fill: rgba(30, 90, 35, 0.55);
+}
+.sim-ter-leaf-l {
+  fill: rgba(90, 160, 70, 0.5);
+}
+.sim-ter-leaf-hi {
+  fill: rgba(180, 230, 140, 0.35);
+}
+/* 부쉬는 잎이 주인공: 가운데 줄기(발자국)는 짙은 초록 */
+.sim-terrain-grass polygon {
+  fill: rgba(40, 100, 40, 0.8);
+  stroke: none;
+}
+
+/* 바닥 질감: 기본은 알갱이만, 테마마다 무늬를 켠다 */
+.sim-ground {
+  pointer-events: none;
+}
+.sim-gnd-speck {
+  fill: rgba(0, 0, 0, 0.07);
+}
+.sim-gnd-speck-l {
+  fill: rgba(255, 255, 255, 0.5);
+}
+.sim-gnd-patch,
+.sim-gnd-crack,
+.sim-gnd-tuft,
+.sim-gnd-oil,
+.sim-gnd-plate {
+  display: none;
+}
+.sim-gnd-patch {
+  fill: rgba(120, 90, 50, 0.035);
+}
+.sim-gnd-crack {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.14);
+  stroke-width: 0.05;
+  stroke-linecap: round;
+}
+.sim-gnd-tuft {
+  fill: none;
+  stroke: rgba(70, 140, 60, 0.45);
+  stroke-width: 0.05;
+  stroke-linecap: round;
+}
+.sim-gnd-oil {
+  fill: rgba(20, 25, 35, 0.04);
+}
+.sim-gnd-plate {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.06);
+  stroke-width: 0.05;
+}
+.sim-theme-lostTemple .sim-gnd-patch,
+.sim-preview-map:not([class*='sim-theme-']) .sim-gnd-patch,
+.sim-theme-koprulu .sim-gnd-patch,
+.sim-theme-koprulu .sim-gnd-crack,
+.sim-theme-aiur .sim-gnd-tuft,
+.sim-theme-refinery .sim-gnd-oil,
+.sim-theme-refinery .sim-gnd-plate,
+.sim-theme-lab .sim-gnd-plate {
+  display: inline;
+}
+.sim-theme-aiur .sim-gnd-patch {
+  display: inline;
+  fill: rgba(60, 120, 50, 0.045);
+}
+@media (prefers-color-scheme: dark) {
+  .sim-ter-shadow {
+    opacity: 0.42;
+  }
+  .sim-ter-lit {
+    stroke: rgba(255, 255, 255, 0.32);
+  }
+  .sim-ter-dim {
+    stroke: rgba(0, 0, 0, 0.5);
+  }
+  .sim-gnd-speck {
+    fill: rgba(255, 255, 255, 0.035);
+  }
+  .sim-gnd-speck-l {
+    fill: rgba(0, 0, 0, 0.25);
+  }
+  .sim-gnd-patch {
+    fill: rgba(150, 110, 60, 0.045);
+  }
+  .sim-theme-aiur .sim-gnd-patch {
+    fill: rgba(70, 140, 60, 0.05);
+  }
+  .sim-gnd-crack {
+    stroke: rgba(0, 0, 0, 0.45);
+  }
+  .sim-gnd-tuft {
+    stroke: rgba(80, 150, 70, 0.35);
+  }
+  .sim-gnd-oil {
+    fill: rgba(0, 0, 0, 0.3);
+  }
+  .sim-gnd-plate {
+    stroke: rgba(255, 255, 255, 0.04);
+  }
+}
