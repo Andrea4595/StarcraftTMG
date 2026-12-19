@@ -322,3 +322,32 @@ describe('거대 (LARGE)', () => {
     expect(placeUnit(g2, 'A-Marine', formation(getUnit(g2, 'A-Marine'), 6, 6, config.board)).config.terrain).toHaveLength(1)
   })
 })
+
+describe('공중 이동 (11장 FLYING)', () => {
+  it('대표 모형은 지점에서 지점으로: 사이의 다른 모형(공중 포함)과 지형을 돌아가지 않는다', async () => {
+    const { raven } = await import('../data/terran/units/raven')
+    const config: GameConfig = {
+      board: { w: 24, h: 24 },
+      markers: [{ n: 5, x: 22, y: 2 }],
+      terrain: [wall],
+      mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
+      players: { A: { name: 'T', race: 'Terran' }, B: { name: 'T', race: 'Terran' } },
+    }
+    let g = newGame(config, [
+      { side: 'A', card: raven, models: 1 },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: raven, models: 1 },
+    ])
+    g = placeUnit(g, 'A-Raven', formation(getUnit(g, 'A-Raven'), 4, 18, g.config.board))
+    g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 4, 14, g.config.board))
+    g = placeUnit(g, 'B-Raven', formation(getUnit(g, 'B-Raven'), 9, 18, g.config.board))
+    g = { ...g, phase: 'movement', turn: 'A' }
+    const r = getUnit(g, 'A-Raven')
+    // 아군 지상 모형 위로 곧장
+    expect(travel(g, r, r.models[0], { ...r.models[0], x: 4, y: 10 })).toBeCloseTo(8, 5)
+    // 다른 공중 모형 위로도 곧장 (끝 자리는 그 모형에서 떨어져 있다)
+    const to = { ...r.models[0], x: 4 + 7, y: 18 - 7 }
+    expect(travel(g, r, r.models[0], { ...r.models[0], x: 15, y: 18 })).toBeCloseTo(11, 5)
+    expect(travel(g, r, r.models[0], to)).toBeCloseTo(Math.hypot(7, 7), 5)
+  })
+})
