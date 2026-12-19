@@ -235,7 +235,7 @@ export function replayText(rp: Replay, chat: ReplayChat[], meta: TextMeta): stri
         cfg.terrain
           .map((tr) => {
             const c = center(tr.poly as Model[])
-            const k = tr.look === 'rubble' ? T('잔해', 'rubble') : tr.look === 'cracked' ? T('금 간 벽', 'cracked wall') : L({ ko: kinds[tr.kind]?.[0] ?? tr.kind, en: kinds[tr.kind]?.[1] ?? tr.kind })
+            const k = tr.look === 'rubble' ? T('잔해', 'rubble') : tr.look === 'cracked' ? T('금 간 벽', 'cracked wall') : tr.look === 'debris' ? T('잔해 더미', 'debris') : L({ ko: kinds[tr.kind]?.[0] ?? tr.kind, en: kinds[tr.kind]?.[1] ?? tr.kind })
             return `${k}${T(' 크기 ', ' size ')}${tr.size}${tr.top ? T('(고지대)', ' (high ground)') : ''} (${r1(c.x)}, ${r1(c.y)})`
           })
           .join(', '),

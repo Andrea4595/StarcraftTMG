@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { decisionRng } from './rng'
-import { creepAt, creepGain, isBurrowed, isZerg, tokenDist, uncreepedAllies } from './zerg'
+import { creepAt, creepGain, isBurrowed, isInfested, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
 import { markerLive, missionActions } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -37,7 +37,7 @@ import {
 import { roleOf } from './roles'
 import { comboPosScore, setupGain, waitScale } from './combos'
 import { planParam } from './gamePlan'
-import { cardPressure } from './reactions'
+import { cardPressure, resourcesReady } from './reactions'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
@@ -127,12 +127,35 @@ export function surgeMatches(weapon: WeaponProfile, target: Unit): boolean {
   return weapon.stat.surge.some((t) => target.card.tags.some((x) => x.name === t))
 }
 
-/** 피해의 가치: 빼앗을 인구수 비율을 더해 준다 (작은 유닛을 끝내는 것도 이득) */
+/** 지금 판단하는 쪽 (aiOptions가 정한다): damageValue의 손잡이(ptsValue)를 쪽마다 읽으려고 */
+let valueSide: Side | null = null
+
+/** 모형 1기 점수의 기준값 (유닛 카드 중앙값 근처): 이 점수인 모형 하나를 없애면 인구수 몫과 같은 무게 */
+export const PTS_REF = 90
+
+/**
+ * 피해의 가치: 없앤 모형 × (인구수 몫 절반 + 점수 몫 절반) + 유닛을 끝내면 덤.
+ * 점수 몫이 없으면 비싼 모형과 싼 모형을 같게 봐서 소환물·싼 유닛만 쏜다 (대상 선택 감사 2026-12-20:
+ * 자동 포탑·로치링·홀로 분신·오메가 벌레를 쏘느라 비싼 유닛을 놓친 결정이 많았다).
+ * 점수 0인 소환물을 끝내는 덤은 작게 (그 위협은 attackWeight의 반격 몫과 파괴 드론 몫이 따로 센다)
+ */
 export function damageValue(target: Unit, dmg: number): number {
   const hp = target.card.stat.hp
-  const kills = Math.min(target.models.length, dmg / hp)
+  const mode = aiParam(valueSide ?? (target.side === 'A' ? 'B' : 'A'), 'ptsValue')
+  if (!mode) {
+    const k = Math.min(target.models.length, dmg / hp)
+    return k * (1 + Math.max(1, currentSupply(target)) / Math.max(1, target.models.length)) + (k >= target.models.length - 1e-6 ? 2 : 0)
+  }
+  // 이미 다친 모형을 끝내면 그 모형 하나를 통째로 없앤다: 남은 체력만큼만 쳐도 모형 1기 값 (체력 1 남은 밤까마귀·추적자)
+  const hurt = Math.min(hp - 1e-6, Math.max(0, target.damage))
+  const cash = hurt > 0 ? hurt * Math.min(1, dmg / (hp - hurt)) : 0
+  const kills = Math.min(target.models.length, (dmg + cash) / hp)
   const supply = Math.max(1, currentSupply(target))
-  return kills * (1 + supply / Math.max(1, target.models.length)) + (kills >= target.models.length - 1e-6 ? 2 : 0)
+  const pts = modelPts(target)
+  const base = 1 + supply / Math.max(1, target.models.length)
+  const per = 0.5 * base + 0.5 * (pts / PTS_REF)
+  const wipe = kills >= target.models.length - 1e-6 ? (pts > 0 || currentSupply(target) > 0 ? 2 : 0.5) : 0
+  return kills * per + wipe
 }
 
 /** 파괴 드론(좋은 하루 되세요)이 공세 단계 끝에 이 유닛에 줄 명중 5(1)의 가치. 구조물은 두 번 */
@@ -172,7 +195,13 @@ export const liveDrones = (game: Game): Unit[] =>
  */
 function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
   const dmg = expectedDamage(game, attacker, target, w, kind, n)
-  const v = damageValue(target, dmg)
+  let v = damageValue(target, dmg)
+  // 터지기 전의 파괴 드론을 부수면 그 폭발(우리 유닛 3″ 안)을 막는다
+  if (hasAbility(target, 'Have a Nice Day') && liveDrones(game).includes(target)) {
+    const hpLeft = target.models.length * target.card.stat.hp - target.damage
+    const p = Math.min(1, dmg / Math.max(1, hpLeft))
+    for (const mine of game.units) if (mine.side === attacker.side && mine.onField && alive(mine) && unitDist(target, mine) <= 3) v += p * droneHitValue(mine)
+  }
   if (target.activated || v <= 0) return v
   const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
   if (frac <= 0) return v
@@ -375,6 +404,12 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
     const c = d.models[0]
     if (models.some((m) => Math.hypot(m.x - c.x, m.y - c.y) - unit.r - d.r <= 3)) s += 1.5 * droneHitValue(unit) + 0.8
   }
+  // 적 부식성 담즙 토큰 1″(2″) 안: 공세 단계 끝에 명중 5(1). 사람처럼 비켜선다 (그래서 담즙은 이미 움직인 적에게 놓는다)
+  if (game.phase === 'movement' || game.phase === 'assault')
+    for (const t of game.tokens ?? []) {
+      if (t.kind !== 'corrosiveBile' || t.side === unit.side) continue
+      if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r <= (t.aoe ?? 1))) s += 1.5 * droneHitValue(unit) / (hasAbility(unit, 'Structure') ? 2 : 1) + 0.5
+    }
   // 적 추적 미사일이 나를 노리면 공세 단계 끝에 그 밤까마귀 8″ 밖에 있어야 피한다 (정지 상태면 어차피 맞는다)
   if (game.phase === 'movement' || game.phase === 'assault') {
     const moved: Unit = { ...unit, models, onField: true }
@@ -977,6 +1012,7 @@ function ambushFirst(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
 
 /** 지금 이 쪽이 할 수 있는 행동과 가중치 */
 export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
+  valueSide = side
   const units = eligibleUnits(game, side).filter((u) => !focus || u.uid === focus)
   const enemies = enemiesOf(game, side)
   const out: AiOption[] = []
@@ -1070,8 +1106,8 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       chargeBuffs(out.slice(start))
       chargeCommit(out, start, unit)
       rangedCommit(out, start, unit, game)
-      // 감염체 폭발(스투코프): 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다 (사용자 2026-12-18)
-      if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && units.length > 1) for (const o of out.slice(start)) o.weight *= 0.1
+      // 감염체 폭발(스투코프): 감염을 퍼뜨릴 아군이 그 일을 다 끝낸 뒤 활성화해 한 번에 터뜨린다 (사용자 2026-12-18, 2026-12-20 다듬음)
+      if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && infestPending(game, unit)) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
@@ -1375,4 +1411,24 @@ export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: R
   let r = rng() * total
   for (const o of ranked) if ((r -= o.weight) <= 0) return o.plan
   return ranked[ranked.length - 1].plan
+}
+
+/**
+ * 감염 퍼뜨리기가 아직 남았는지 (스투코프가 기다릴 이유): 아직 활성화하지 않은 다른 아군이 감염 퍼뜨리기를 이번 라운드에 안 썼고,
+ * 쓸 자원이 있고, 닿을 만한 곳(8″ + 속도)에 감염되지 않은 적이 있으면. 다 끝났으면 다른 유닛이 남아 있어도 기다리지 않는다 (사용자 2026-12-20)
+ */
+export function infestPending(game: Game, stukov: Unit): boolean {
+  if (resourcesReady(game, stukov.side) <= 0) return false
+  const foes = enemiesOf(game, stukov.side).filter((e) => !isInfested(e))
+  return game.units.some(
+    (f) =>
+      f.side === stukov.side &&
+      f.uid !== stukov.uid &&
+      f.onField &&
+      alive(f) &&
+      !f.activated &&
+      hasAbility(f, 'Spread Infestation') &&
+      !f.activesUsed?.includes('Spread Infestation') &&
+      foes.some((e) => unitDist(f, e) <= 8 + speedOf(f, game)),
+  )
 }

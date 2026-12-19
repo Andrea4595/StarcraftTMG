@@ -5,7 +5,7 @@
  */
 import { setComboQuiet } from './combos'
 import type { WeaponProfile } from '../types'
-import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
+import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
@@ -835,6 +835,10 @@ export function boardEval(g: Game, side: Side): number {
     s += u.side === side ? v : -v
   }
   for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2
+  // 위협: 이 자리에서 앞으로 받을 기대 손실 (exposure, 유닛 가치와 같은 단위). 이동 단계에는 피해가 없어 한 수 앞으로는 안 보이는 몫
+  const k = aiParam(side, 'lookThreat')
+  if (k > 0 && g.phase !== 'combat')
+    for (const u of g.units) if (u.onField && alive(u)) s -= (u.side === side ? 1 : -1) * k * Math.min(6, exposure(g, u, u.models))
   const other: Side = side === 'A' ? 'B' : 'A'
   return s + 3 * (g.vp[side] - g.vp[other])
 }
@@ -871,11 +875,22 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   const prevD = setDecisionRng(Math.random)
   const prevL = setDamageListener(null)
   /** 후보 하나를 표본 i(같은 시드)로 돌려 본 판세 */
+  const depth = Math.round(aiParam(side, 'lookDepth'))
   const sample = async (o: AiOption, i: number): Promise<number> => {
     setEngineRng(seeded(base + i))
     setDecisionRng(seeded(base + 1000 + i))
     let x = await aiActivation({}, g, side, o.plan)
-    if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+    if (depth <= 1) {
+      if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+    } else
+      // 더 멀리 보기: 이번 단계 안에서 양쪽 활성화를 depth번까지 이어 돌린다 (패스한 쪽은 차례만 넘긴다)
+      for (let k = 0; k < depth && x.phase === g.phase; ) {
+        if (x.passed.includes(x.turn)) x = await applyCommand({}, x, { t: 'pass', side: x.turn })
+        else {
+          x = await aiActivation({}, x, x.turn)
+          k++
+        }
+      }
     return boardEval(x, side)
   }
   try {
@@ -886,8 +901,10 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
       scored.push({ o, sum, n: LOOK_SAMPLES })
     }
     // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
+    // lookPrior > 0: 가중치 비율의 로그만큼 (압도적인 전술 판단은 판세 차이가 크게 나야만 뒤집힌다)
+    const prior = aiParam(side, 'lookPrior')
     // 콤보 이득은 판세에 안 보인다 (아직 쏘지 않은 아군이 거둔다): 80%를 더한다
-    const score = (s: (typeof scored)[number]) => s.sum / s.n + 0.3 * (s.o.weight / wMax) + 0.8 * (s.o.combo ?? 0)
+    const score = (s: (typeof scored)[number]) => s.sum / s.n + (prior > 0 ? prior * Math.log(Math.max(1e-3, s.o.weight / wMax)) : 0.3 * (s.o.weight / wMax)) + 0.8 * (s.o.combo ?? 0)
     scored.sort((a, b) => score(b) - score(a))
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {

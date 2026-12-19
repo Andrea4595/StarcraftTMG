@@ -8,12 +8,14 @@ import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
-import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, updateUnit, weaponsFor } from './game'
+import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, travel, updateUnit, weaponsFor } from './game'
 import { carriesRelic, markerLive } from './missions'
 import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
 import { damageLogged, hitsLogged, maxRange } from './attack'
 import { coverage } from './template'
+import { canWait, stuckFactor } from './hazardAim'
+import { aiParam } from './aiParams'
 import {
   addBoost,
   addFlag,
@@ -470,15 +472,36 @@ export function lungeMove(game: Game, uid: string, toward: string, max?: number)
   const dx = goal.x - start.x
   const dy = goal.y - start.y
   const dist = Math.hypot(dx, dy) || 1
-  const step = Math.min(max ?? speedOf(u, game), dist)
-  for (let f = 1; f > 0.05; f -= 0.05) {
-    const lead = { ...start, x: start.x + (dx / dist) * step * f, y: start.y + (dy / dist) * step * f }
+  const reach = max ?? speedOf(u, game)
+  const step = Math.min(reach, dist)
+  // 이동이다: 지나갈 수 없는 지형·모형은 돌아가는 길(travel)로 재고, 그 길이 이동 거리 안이어야 한다 (4.6, 8.5.3)
+  const placed = (lead: Model): Model[] | null => {
+    if (travel(game, u, start, lead) > reach + 1e-6) return null
     const models = u.models.length > 1 ? autoPlaceRest(game, { ...u, models: [lead, ...u.models.slice(1)] }, [lead]) : [lead]
-    if (models.length < u.models.length) continue
-    if (!checkPlacement(game, u, models).ok) continue
-    return updateUnit(game, uid, { models, statuses: withStatus(u, 'STATIONARY', false) })
+    if (models.length < u.models.length) return null
+    return checkPlacement(game, u, models).ok ? models : null
   }
-  return game
+  const done = (models: Model[]) => updateUnit(game, uid, { models, statuses: withStatus(u, 'STATIONARY', false) })
+  const gap = (p: { x: number; y: number }) => Math.hypot(goal.x - p.x, goal.y - p.y)
+  let best: { models: Model[]; d: number } | null = null
+  for (let f = 1; f > 0.05; f -= 0.05) {
+    const models = placed({ ...start, x: start.x + (dx / dist) * step * f, y: start.y + (dy / dist) * step * f })
+    if (!models) continue
+    if (f > 0.999) return done(models)
+    best = { models, d: gap(models[0]) }
+    break
+  }
+  // 곧은 길로 다 못 간다 (벽·다른 모형 등): 돌아가서 닿는 자리 중 목표에 가장 가까워지는 곳도 본다
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2
+    for (const r of [1, 0.75, 0.5, 0.25]) {
+      const lead = { ...start, x: start.x + Math.cos(ang) * reach * r, y: start.y + Math.sin(ang) * reach * r }
+      if (best && gap(lead) >= best.d) continue
+      const models = placed(lead)
+      if (models) best = { models, d: gap(lead) }
+    }
+  }
+  return best && best.d < gap(start) - 0.05 ? done(best.models) : game
 }
 
 /* ───────── 활성 능력 ───────── */
@@ -756,20 +779,30 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       apply: (g0, p) => token(p)(g0),
       more: i + 1 < u.models.length ? () => pickFor(i + 1) : undefined,
     })
+    const wait = canWait(g, u.side, u.uid)
+    const stuckAim = aiParam(u.side, 'stuckAim') > 0
+    // 아군은 토큰 범위 밖에 (공세 끝에 아군도 같이 맞는다)
+    const clearOfFriends = (p: Pt) => !stuckAim || !g.units.some((f) => f.side === u.side && f.onField && alive(f) && tokenDist(f, p) <= aoe + 0.2)
     return enemies(g, u)
       .filter((e) => u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 14)))
       .map((e) => ({
         target: e.uid,
         pick: pickFor(0),
         summary: { ko: `${e.card.name.ko} 쪽에 부식성 담즙 토큰 ${u.models.length}개 (공세 단계 종료 시 명중 5(1))`, en: `${u.models.length} Corrosive Bile token(s) at ${e.card.name.en} (HITS 5 (1) at End of Assault)` },
-        weight: (e.activated || hasStatus(e, 'SIEGE MODE') || isEngaged(g, e) ? 1.6 : 0.8) * Math.min(u.models.length, e.models.length) * 0.7,
+        // 공세 단계 끝에 터지니, 이번 단계에 이미 움직였거나 교전 중·공성 모드인 적이어야 맞는다 (사용자 2026-12-19)
+        // 비킬 수 있는 적뿐이고 아직 기다릴 수 있으면 다른 유닛을 먼저 움직인다
+        weight:
+          (stuckAim ? (0.3 + 1.4 * stuckFactor(g, e, u.side)) * (wait && stuckFactor(g, e, u.side) < 0.9 ? 0.35 : 1) : e.activated || hasStatus(e, 'SIEGE MODE') || isEngaged(g, e) ? 1.6 : 0.8) *
+          Math.min(u.models.length, e.models.length) *
+          0.7,
         apply: (g0: Game) => {
           let g1 = g0
           const used = new Set<number>()
           for (const m of u.models) {
             const aim = [...e.models].filter((n) => !used.has(n.id)).sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y))[0] ?? e.models[0]
             used.add(aim.id)
-            const spot = spotNear(g1, aim, (p) => baseDist(m, u.base, p, TB) <= 14 + 1e-6 && tokenDist(e, p) <= aoe, 4)
+            const ok = (p: Pt) => baseDist(m, u.base, p, TB) <= 14 + 1e-6 && tokenDist(e, p) <= aoe
+            const spot = spotNear(g1, aim, (p) => ok(p) && clearOfFriends(p), 4) ?? spotNear(g1, aim, ok, 4)
             if (spot) g1 = token(spot)(g1)
           }
           return g1
@@ -878,6 +911,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     // 점막이 없는 아군 지상 저그가 6″ 안에 몇이나 (쏜 뒤 생길 점막 종양의 쓸모)
     const creepUse = (p: Pt) => friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Ground') && !onCreep(g, f) && f.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= 6)).length
     const out: ReturnType<ActiveHandler> = []
+    const wait = canWait(g, u.side, u.uid)
     for (const e of enemies(g, u)) {
       if (isFlying(e) || !u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 24 + 3))) continue
       const spot = spotNear(g, e.models[0], (p) => reach(p) && tokenDist(e, p) <= 3, 4)
@@ -885,7 +919,11 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       out.push({
         target: e.uid,
         summary: { ko: `${e.card.name.ko} 옆에 담즙 폭탄 토큰 (그 3″ 안은 사거리·은신 무시)`, en: `Bile Bomb token by ${e.card.name.en} (Range and HIDDEN ignored within 3″)` },
-        weight: (within(u, e, 12) ? 0.3 : 1.3) + 0.3 * Math.min(3, creepUse(spot)),
+        // 공세 단계에 쏠 때 그 적이 아직 3″ 안에 있어야 한다: 이미 움직였거나 교전 중·공성 모드인 적을 노린다 (사용자 2026-12-19)
+        // 비킬 수 있는 적뿐이고 아직 기다릴 수 있으면 다른 유닛을 먼저 움직인다 (부패주둥이는 어차피 움직이지 못한다)
+        weight:
+          (within(u, e, 12) ? 0.3 : 1.3) * (aiParam(u.side, 'stuckAim') ? (0.4 + 0.8 * stuckFactor(g, e, u.side)) * (wait && stuckFactor(g, e, u.side) < 0.9 ? 0.35 : 1) : 1) +
+          0.3 * Math.min(3, creepUse(spot)),
         apply: set(spot),
         pick,
       })
@@ -899,7 +937,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       if (!spot) continue
       out.push({
         summary: { ko: `${mk.n}번 마커에 담즙 폭탄 토큰 (들어오는 적을 사거리·시야 없이 노림)`, en: `Bile Bomb token on marker ${mk.n} (deny: enemies entering can be shot regardless of Range/LoS)` },
-        weight: 0.6 + 0.4 * Math.min(3, comers) + (g.markerControl[mk.n] === u.side ? 0.4 : 0) + 0.2 * Math.min(3, creepUse(spot)),
+        // 부패주둥이는 움직이지 못하니 늦게 활성화해도 잃을 게 없다: 적이 더 움직인 뒤에 놓는다
+        weight: (0.6 + 0.4 * Math.min(3, comers) + (g.markerControl[mk.n] === u.side ? 0.4 : 0)) * (wait ? 0.35 : 1) + 0.2 * Math.min(3, creepUse(spot)),
         apply: set(spot),
         pick,
       })

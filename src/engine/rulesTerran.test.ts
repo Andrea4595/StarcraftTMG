@@ -874,6 +874,22 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(dist('A-Marine')).toBeGreaterThan(3)
   })
 
+  it('그리핀 지원 AI: 이번 단계에 이미 움직인 적 옆에 놓고, 그런 적이 없으면 뒤 활성화로 미룬다 (사용자 2026-12-19)', () => {
+    let g = setup([{ side: 'A', card: marine, models: 3 }, { side: 'A', card: firebat, models: 2 }, { side: 'A', card: goliath, models: 1 }, { side: 'B', card: zergling, models: 6 }, { side: 'B', card: roach, models: 2 }], { A: [novaCovertOps] })
+    g = put(put(put(put(put(g, 'A-Marine', 10, 25), 'A-Firebat', 20, 25), 'A-Goliath', 15, 27), 'B-Zergling', 5, 10), 'B-Roach', 24, 14)
+    // 아무도 안 움직였다: 아직 쓸 활성화가 남았으니 아껴 둔다
+    const wait = opt(g, 'A-Marine', 'Griffin Support')[0]
+    expect(wait.eager).toBe(false)
+    expect(wait.weight).toBeLessThan(0.5)
+    // 바퀴가 이미 움직였다: 바퀴 옆에 지금 놓는다
+    g = updateUnit(g, 'B-Roach', { activated: true })
+    const o = opt(g, 'A-Marine', 'Griffin Support')[0]
+    expect(o.eager).toBe(true)
+    const d = applyActive(g, o).units.find((u) => u.card.id === 'Sabotage Drone' && u.onField)!
+    expect(unitDist(d, getUnit(g, 'B-Roach'))).toBeLessThanOrEqual(3)
+    expect(unitDist(d, getUnit(g, 'B-Zergling'))).toBeGreaterThan(3)
+  })
+
   it('태우러 왔다고?: 교전 중이 아니면 행동 대신 배치(12)', () => {
     let g = setup([{ side: 'A', card: marine, models: 3 }, { side: 'B', card: zergling, models: 1 }], { A: [raynorsRaiders] })
     g = put(put(g, 'A-Marine', 15, 25), 'B-Zergling', 2, 2)

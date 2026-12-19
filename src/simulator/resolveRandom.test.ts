@@ -6,6 +6,7 @@ import { RACE_DATA } from './races'
 import { importRoster } from './rosterImport'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
+import { FACTION_HEROES } from './factionHeroes'
 import { rosterViolations } from '../roster/rosterValidation'
 import { catalogSquadTierIndexes, findUnit, rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../roster/rosterCalc'
 
@@ -83,6 +84,11 @@ describe('무작위 로스터 그룹', () => {
       expect(rosterViolations(race, r)).toEqual([])
       // 로스터 빌더에서 고를 수 있는 분대 등급만 (9.1.6: 같은 값에 모형이 더 많은 등급이 있으면 고를 수 없다)
       for (const e of r.units.filter((x) => !x.summonedBy)) expect(catalogSquadTierIndexes(findUnit(race, e.unitId)!), e.unitId).toContain(e.squadTierIndex)
+      // 영웅은 진영 카드와 짝이 맞는 영웅만 (탈다림 = 알라라크 등), 영웅 칸이 있으면 꼭 하나
+      const heroes = r.units.filter((e) => findUnit(race, e.unitId)?.type === 'Hero').map((e) => e.unitId)
+      const allowed = FACTION_HEROES[r.factionCardId!] ?? []
+      for (const h of heroes) expect(allowed, h).toContain(h)
+      expect(heroes.length).toBe(allowed.length ? 1 : 0)
       expect(rosterMineralTotal(race, r)).toBeLessThanOrEqual(r.mineralCap)
       expect(rosterMineralTotal(race, r)).toBeGreaterThanOrEqual(r.mineralCap * (RANDOM_ROSTER_INFO[r.id]?.theme ? 0.85 : 0.95))
       expect(rosterGasTotal(race, r)).toBeLessThanOrEqual(rosterGasCap(r))

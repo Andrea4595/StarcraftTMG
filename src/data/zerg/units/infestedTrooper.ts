@@ -22,7 +22,7 @@ export const infestedTrooper: UnitCard = {
     { name: 'Light' },
     { name: 'Ground' },
   ],
-  baseSize: { shape: 'circle', diameterMm: 32 },
+  baseSize: { shape: 'circle', diameterMm: 40 },
   squad: [
     { modelMin: 1, modelMax: 1, supply: 0, pts: 210 },
     { modelMin: 2, modelMax: 3, supply: 1, pts: 210 },

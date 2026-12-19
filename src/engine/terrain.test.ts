@@ -105,6 +105,25 @@ describe('지형 테마', { timeout: 30000 }, () => {
     }
     expect(rubble).toBeGreaterThan(20)
   })
+  it('코프룰루 폐허: 비스듬한 도로면 고지대(마커 품은 것 포함)도 도로 방향에 맞춰 돈다', async () => {
+    const { terrainLayout } = await import('./terrain')
+    const mod90 = (a: number) => ((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)
+    const near = (a: number, b: number) => { const d = Math.abs(mod90(a) - mod90(b)); return Math.min(d, Math.PI / 2 - d) < 0.01 }
+    let tilted = 0
+    for (let seed = 1; seed < 400 && tilted < 6; seed++) {
+      const { terrain: ts, roads } = terrainLayout(board, markers, seed, 'koprulu')
+      // 판 테두리에 잘린 변(가로·세로)은 빼고 도로 변의 각도
+      const angles = roads.flatMap((rd) => rd.map((p, i) => { const q = rd[(i + 1) % rd.length]; return Math.atan2(q.y - p.y, q.x - p.x) }))
+      const a0 = angles.find((a) => !near(a, 0))
+      if (a0 === undefined) continue
+      tilted++
+      for (const t of ts.filter((x) => x.kind === 'building' && x.top)) {
+        const edges = t.poly.map((p, i) => { const q = t.poly[(i + 1) % t.poly.length]; return Math.atan2(q.y - p.y, q.x - p.x) })
+        expect(edges.some((e) => near(e, a0)), t.id).toBe(true)
+      }
+    }
+    expect(tilted).toBeGreaterThan(0)
+  })
   it('정유 기지: 벽이 판을 반으로 가르고 가운데 마커 자리와 대칭 샛길 둘로만 지나간다', async () => {
     const { terrainLayout, segPolyDist } = await import('./terrain')
     for (let seed = 1; seed < 20; seed++) {
@@ -121,7 +140,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
       for (const r of runs) expect(r.at(-1)! - r[0]).toBeGreaterThan(5)
     }
   })
-  it('연구 시설: 바깥은 비고 가운데만 크기 1 방벽·상자·부쉬 미로, 대칭이고 마커와 겹치지 않는다', async () => {
+  it('연구 시설: 가운데 외벽·방(크기 2 벽), 문 일부는 금 간 벽, 크기 1 잔해 더미는 안팎에 고르게, 통로 3″ 이상, 대칭', async () => {
     const { terrainLayout, polyGap, polyDist, symmetriesFor } = await import('./terrain')
     const zones = [
       { side: 'A' as const, poly: [[0, 30], [54, 30], [54, 36], [0, 36]] as [number, number][] },
@@ -133,34 +152,66 @@ describe('지형 테마', { timeout: 30000 }, () => {
       { side: 'B' as const, poly: [[36, 24], [36, 36], [24, 36], [24, 30], [30, 30], [30, 24]] as [number, number][] },
     ]
     const sqMarkers = [{ x: 6, y: 18 }, { x: 30, y: 18 }, { x: 18, y: 18 }]
+    let cracked = 0
+    let debrisIn = 0
+    let debrisOut = 0
     for (const [b, ms, zs] of [[board, markers, zones], [sq, sqMarkers, sqZones]] as const)
       for (let seed = 1; seed < 15; seed++) {
         const { terrain: ts, roads } = terrainLayout(b, ms, seed * 7, 'lab', zs)
         expect(roads).toHaveLength(0)
-        expect(ts.length).toBeGreaterThan(14)
+        expect(ts.filter((t) => t.kind === 'wall').length).toBeGreaterThan(6)
+        cracked += ts.filter((t) => t.look === 'cracked').length
         for (const t of ts) {
-          expect(t.kind === 'grass' ? t.size === 2 : t.size === 1).toBe(true)
-          // 바깥 띠(판 가장자리에서 가로 18%, 세로 15%)는 비어 있다
-          for (const p of t.poly) {
-            expect(p.x).toBeGreaterThan(b.w * 0.18)
-            expect(p.x).toBeLessThan(b.w * 0.82)
+          if (t.kind === 'wall') expect(t.size).toBe(2)
+          else if (t.kind === 'grass') expect(t.look).toBe('cracked')
+          else expect([t.kind, t.size, t.look]).toEqual(['rock', 1, 'debris'])
+          // 벽·금 간 벽은 바깥 띠(판 가장자리에서 가로·세로 15%)에 없다
+          if (t.look !== 'debris') for (const p of t.poly) {
+            expect(p.x).toBeGreaterThan(b.w * 0.15)
+            expect(p.x).toBeLessThan(b.w * 0.85)
             expect(p.y).toBeGreaterThan(b.h * 0.15)
             expect(p.y).toBeLessThan(b.h * 0.85)
           }
           for (const m of ms) expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
-          // 모든 조각이 4″ 격자선에서 0.5″ 안에 있다 (얇은 쪽 폭 1″ 이하) → 나란한 조각 사이 통로 3″ 이상
-          const xs = t.poly.map((p) => p.x)
-          const ys = t.poly.map((p) => p.y)
-          expect(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))).toBeLessThanOrEqual(1.001)
         }
-        for (const a of ts) for (const c of ts) if (a !== c) expect(polyGap(a.poly, c.poly)).toBeGreaterThan(0.05)
-        // 대칭: 고른 대칭으로 옮긴 꼴이 판에 있다 (허용 대칭 중 하나)
+        // 잔해 더미는 외벽 안과 바깥 모두에
+        const wx = ts.filter((t) => t.kind === 'wall').flatMap((t) => t.poly)
+        const [x0, x1, y0, y1] = [Math.min(...wx.map((p) => p.x)), Math.max(...wx.map((p) => p.x)), Math.min(...wx.map((p) => p.y)), Math.max(...wx.map((p) => p.y))]
+        for (const t of ts.filter((t) => t.look === 'debris')) {
+          const p = t.poly[0]
+          if (p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) debrisIn++
+          else debrisOut++
+        }
+        // 잔해 더미(크기 1)는 지나갈 수 있어 통로 계산에서 빼고, 다른 지형과 1.5″ 이상 떨어졌는지만 본다
+        for (const d of ts.filter((t) => t.look === 'debris')) for (const o of ts) if (o !== d) expect(polyGap(d.poly, o.poly)).toBeGreaterThanOrEqual(1.49)
+        // 통로 3″: 0.65″ 미만 틈(가장 작은 베이스도 못 지나간다)은 같은 벽으로 본다
+        const gaps = new Map<string, number>()
+        const gap = (a: (typeof ts)[number], c: (typeof ts)[number]) => {
+          const k = a.id < c.id ? `${a.id}|${c.id}` : `${c.id}|${a.id}`
+          if (!gaps.has(k)) gaps.set(k, polyGap(a.poly, c.poly))
+          return gaps.get(k)!
+        }
+        // 0.65″ 미만으로 이어진 조각들은 한 벽 덩어리 (외벽·방 하나). 서로 다른 덩어리 사이가 통로다
+        const grp = ts.map((_, i) => i)
+        const root = (i: number): number => (grp[i] === i ? i : (grp[i] = root(grp[i])))
+        ts.forEach((a, i) => ts.forEach((c, j) => { if (i < j && gap(a, c) < 0.65) grp[root(i)] = root(j) }))
+        ts.forEach((a, i) =>
+          ts.forEach((c, j) => {
+            if (i === j || a.look === 'debris' || c.look === 'debris') return
+            const g = gap(a, c)
+            if (root(i) !== root(j)) expect(g).toBeGreaterThanOrEqual(2.99)
+            if (a.kind !== 'wall' || c.kind !== 'wall') expect(g).toBeGreaterThan(0.05)
+          }),
+        )
         const syms = symmetriesFor(b, zs)
         const key = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).sort().join(' ')
         const have = new Set(ts.map((t) => key(t.poly)))
         const map = { rot: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: b.h - p.y }), mirrorY: (p: { x: number; y: number }) => ({ x: p.x, y: b.h - p.y }), mirrorX: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: p.y }), transpose: (p: { x: number; y: number }) => ({ x: p.y, y: p.x }), anti: (p: { x: number; y: number }) => ({ x: b.w - p.y, y: b.h - p.x }) }
         expect(syms.some((s) => ts.every((t) => have.has(key(t.poly.map(map[s])))))).toBe(true)
       }
+    expect(cracked).toBeGreaterThan(40)
+    expect(debrisIn).toBeGreaterThan(28)
+    expect(debrisOut).toBeGreaterThan(28)
   })
   it('고지대가 점령지(마커)를 품기도 한다', async () => {
     const { defaultTerrain, pointInPoly } = await import('./terrain')

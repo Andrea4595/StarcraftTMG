@@ -35,6 +35,16 @@ export interface AiParams {
   lookMore: number
   /** 자동 포탑을 지킬 유닛 옆·돌격 길목에 놓아 돌격을 막는 판단 (1 = 켬, 0 = 예전처럼 적에게 가까운 자리, 사용자 2026-12-19) */
   turretBlock: number
+  /** 한 수 앞 보기에서 내 행동 뒤 이어 돌려 볼 활성화 수 (1 = 상대 응수 한 번, 클수록 이번 단계 끝까지 멀리) */
+  lookDepth: number
+  /** 피해 가치에 모형 점수·다친 모형 마무리를 넣는다 (1 = 켬, 0 = 예전처럼 인구수 몫만; 대상 선택 감사 2026-12-20) */
+  ptsValue: number
+  /** 한 수 앞 보기 판세에 앞으로 받을 위협(exposure)을 이 배율로 뺀다 (0 = 끔): 이동 단계처럼 피해가 아직 안 난 결과도 구분한다 */
+  lookThreat: number
+  /** 드론·부식성 담즙·폭격을 이번 단계에 이미 움직인(활성화한) 적·교전 중인 적 옆에 놓는다 (1 = 켬, 0 = 예전 기준, 사용자 2026-12-19) */
+  stuckAim: number
+  /** 한 수 앞 보기가 원래 가중치를 믿는 정도 (0 = 예전처럼 0.3 × 가중치 비율, k > 0이면 k × ln(가중치 비율)): 압도적인 전술 행동이 판세 작은 차이로 뒤집히지 않게 */
+  lookPrior: number
   /** 콤보 (사용자 2026-12-20, combos.ts): 다른 아군이 거둘 약화·강화 이득을 능력 가중치에 더하는 배율, 곧 강화될 유닛은 기다린다 (0 = 끔) */
   combo: number
   /** 콤보 짝 곁 자리 점수 배율 (combos.ts comboPosScore: 강화해 줄 아군 곁, 약화를 걸 적이 아군 사격에 닿는 자리. 0 = 끔) */
@@ -43,10 +53,10 @@ export interface AiParams {
   plan: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1, combo: 0, comboPos: 0, plan: 0 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 

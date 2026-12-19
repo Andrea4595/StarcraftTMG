@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { accessOutline, crackLines, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
-import { useLocalize, useT } from '../LangContext'
+import { fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
+import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { useBaseArt } from './baseArt'
 import { moveRoute } from './knownRoutes'
+import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
 import type { RecentAction } from './recent'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
@@ -499,6 +500,26 @@ export function Board({
 }) {
   const t = useT()
   const localize = useLocalize()
+  const artId = useTerrainArtId()
+  // 지형 이름표 (마우스를 올렸을 때만 보인다). 언어가 바뀔 때만 새로 만들어 TerrainArt가 다시 그리지 않게
+  const { lang } = useLang()
+  const terrainLabel = useCallback(
+    (tr: Terrain) => {
+      const t = (ko: string, en: string) => (lang === 'en' ? en : ko)
+      return tr.look === 'rubble'
+        ? t('잔해 · 부쉬처럼 시야만 가림', 'Rubble · blocks sight like a bush')
+        : tr.look === 'debris'
+          ? t('잔해 더미 · 크기 1', 'Debris · Size 1')
+          : tr.look === 'cracked'
+            ? t('금 간 벽 · 부쉬처럼 시야만 가림, 지나가면 부서짐', 'Cracked wall · blocks sight like a bush, breaks when crossed')
+            : tr.kind === 'grass'
+              ? t('부쉬 · 시야만 가림', 'Bush · blocks sight')
+              : tr.top
+                ? t(`고지대 · 크기 ${tr.size}`, `High ground · Size ${tr.size}`)
+                : t(`크기 ${tr.size}`, `Size ${tr.size}`)
+    },
+    [lang],
+  )
   const svgRef = useRef<SVGSVGElement>(null)
   /** 판 좌표(인치)로 그리는 층. 뒤집으면 이 층만 돌린다 */
   const rootRef = useRef<SVGGElement>(null)
@@ -842,6 +863,7 @@ export function Board({
     >
       <g ref={rootRef} className="sim-board-root" transform={flip ? `rotate(180 ${w / 2} ${h / 2})` : undefined}>
       <rect className="sim-field" x={0} y={0} width={w} height={h} />
+      <TerrainGround w={w} h={h} id={artId} />
       {/* 도로 (코프룰루 폐허): 지형이 없는 넓은 길 */}
       {(game.config.roads ?? []).map((r, i) => (
         <polygon key={`road${i}`} className="sim-road" points={r.map((p) => `${p.x},${p.y}`).join(' ')} />
@@ -996,34 +1018,7 @@ export function Board({
         </g>
       )}
 
-      {(game.config.terrain ?? []).map((tr) => {
-        const cx = tr.poly.reduce((n, p) => n + p.x, 0) / tr.poly.length
-        const cy = tr.poly.reduce((n, p) => n + p.y, 0) / tr.poly.length
-        return (
-          <g key={tr.id} className={`sim-terrain sim-terrain-${tr.look ?? tr.kind}`}>
-            <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
-            {crackLines(tr).map((ln, i) => (
-              <polyline key={`c${i}`} className="sim-crack" points={ln.map((p) => `${p.x},${p.y}`).join(' ')} />
-            ))}
-            {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
-            {(tr.access ?? []).map((ap, i) => (
-              <path key={i} className="sim-access" d={`M${accessOutline(tr, ap).map((p) => `${p.x},${p.y}`).join('L')}Z`} />
-            ))}
-            {/* 크기는 마우스를 올렸을 때만 보인다 */}
-            <text x={cx} y={cy + 0.3} textAnchor="middle">
-              {tr.look === 'rubble'
-                ? t('잔해 · 부쉬처럼 시야만 가림', 'Rubble · blocks sight like a bush')
-                : tr.look === 'cracked'
-                ? t('금 간 벽 · 부쉬처럼 시야만 가림, 지나가면 부서짐', 'Cracked wall · blocks sight like a bush, breaks when crossed')
-                : tr.kind === 'grass'
-                ? t('부쉬 · 시야만 가림', 'Bush · blocks sight')
-                  : tr.top
-                  ? t(`고지대 · 크기 ${tr.size}`, `High ground · Size ${tr.size}`)
-                  : t(`크기 ${tr.size}`, `Size ${tr.size}`)}
-            </text>
-          </g>
-        )
-      })}
+      <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} theme={game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')} />
       {highlight?.kind === 'terrain' &&
         (game.config.terrain ?? [])
           .filter((tr) => tr.id === highlight.id)
