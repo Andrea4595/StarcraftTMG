@@ -956,8 +956,8 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'lab',
     name: { ko: '연구 시설', en: 'Research Facility' },
     blurb: {
-      ko: '바깥은 탁 트였고, 가운데는 낮은 방벽·상자·부쉬가 얽힌 미로다. 크기 1 지형 위에서는 멈출 수 없어 작은 베이스만 가운데 마커 곁에 자리 잡는다',
-      en: 'Wide open outskirts around a maze of low walls, crates and bushes. Nothing can stop on Size 1 terrain, so only small bases settle by the central markers',
+      ko: '바깥은 탁 트였고, 가운데는 낮은 방벽·상자·부쉬가 얽힌 3″ 통로 미로다. 크기 1 지형 위에서는 멈출 수 없어 큰 베이스는 가운데 마커 곁에 자리 잡기 어렵다',
+      en: 'Wide open outskirts around a maze of 3" lanes between low walls, crates and bushes. Nothing can stop on Size 1 terrain, so big bases struggle to settle by the central markers',
     },
     templates: [],
     high: [0, 0],
@@ -1115,17 +1115,18 @@ export function symmetriesFor(board: { w: number; h: number }, zones: ZoneHint[]
 
 /**
  * 연구 시설 (사용자 2026-12-19): 판 바깥은 비우고, 가운데 구역만 격자 미로로 채운다.
- * 격자 칸(3″) 사이 벽 자리마다 낮은 방벽(크기 1)·부쉬·빈칸 중 하나, 칸 가운데에는 가끔 상자(크기 1).
+ * 격자 칸(4″) 사이 벽 자리마다 낮은 방벽·상자(크기 1)·부쉬·빈칸 중 하나. 통로는 3″ 이상.
  * 크기 0·1 지형과는 겹쳐서 이동을 끝낼 수 없으니(8.5.3) 남는 빈자리가 좁아 작은 베이스만 가운데 마커 곁에 선다.
  * 지나가는 것은 자유롭고, 거대(LARGE)는 지나간 크기 0·1 지형을 없앤다. 한 줄로 이어진 방벽은 한 조각으로 합친다.
  * 격자는 판 가운데에 맞춰 대칭(twinPt)으로 같은 꼴이 된다. 마커·배치 구역(2″)·진입 경계는 비운다
  */
 function labMaze(board: { w: number; h: number }, markers: Pt[], rnd: () => number, twinPt: (p: Pt) => Pt, zones?: ZoneHint[]): Terrain[] {
   const { w, h } = board
-  const C = 3
+  // 칸 4″: 칸 사이 지형은 모두 격자선 위에 있고 선에서 0.5″ 안이라, 나란한 두 지형 사이 통로는 3″ 이상 (사용자 2026-12-20)
+  const C = 4
   const T = 0.5
-  let nx = Math.max(2, Math.floor((w * 0.55) / C))
-  let ny = Math.max(2, Math.floor((h * 0.6) / C))
+  let nx = Math.max(2, Math.floor((w * 0.6) / C))
+  let ny = Math.max(2, Math.floor((h * 0.65) / C))
   // 정사각형 판은 대각선 대칭도 쓰니 격자도 정사각형이어야 짝이 격자에 맞는다
   if (Math.abs(w - h) < 0.01) nx = ny = Math.min(nx, ny)
   const x0 = w / 2 - (nx * C) / 2
@@ -1142,14 +1143,14 @@ function labMaze(board: { w: number; h: number }, markers: Pt[], rnd: () => numb
   const segs: Seg[] = []
   for (let j = 0; j <= ny; j++) for (let i = 0; i < nx; i++) segs.push({ a: { x: x0 + i * C, y: y0 + j * C }, b: { x: x0 + (i + 1) * C, y: y0 + j * C }, edge: j === 0 || j === ny })
   for (let i = 0; i <= nx; i++) for (let j = 0; j < ny; j++) segs.push({ a: { x: x0 + i * C, y: y0 + j * C }, b: { x: x0 + i * C, y: y0 + (j + 1) * C }, edge: i === 0 || i === nx })
-  const pick = new Map<string, 'open' | 'wall' | 'bush'>()
+  const pick = new Map<string, 'open' | 'wall' | 'bush' | 'crate'>()
   const mid = (s: Seg): Pt => ({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 })
   for (const s of segs) {
     const k = key(mid(s))
     if (pick.has(k)) continue
     const r = rnd()
     // 바깥 테두리는 드문드문 (드나드는 입구가 많게), 안쪽은 촘촘하게
-    const v = s.edge ? (r < 0.55 ? 'open' : r < 0.85 ? 'wall' : 'bush') : r < 0.3 ? 'open' : r < 0.72 ? 'wall' : 'bush'
+    const v = s.edge ? (r < 0.55 ? 'open' : r < 0.8 ? 'wall' : r < 0.92 ? 'bush' : 'crate') : r < 0.22 ? 'open' : r < 0.62 ? 'wall' : r < 0.84 ? 'bush' : 'crate'
     pick.set(k, v)
     pick.set(key(twinPt(mid(s))), v)
   }
@@ -1204,19 +1205,17 @@ function labMaze(board: { w: number; h: number }, markers: Pt[], rnd: () => numb
     const poly = base.map((p) => ({ x: m.x + p.x * Math.cos(ang) - p.y * Math.sin(ang), y: m.y + p.x * Math.sin(ang) + p.y * Math.cos(ang) }))
     add({ kind: 'grass', size: 2, poly }, !same2(m, tm))
   }
-  // 상자: 칸 가운데에 가끔
+  // 상자: 벽 자리 가운데에 1.4″×1″ (격자선에서 0.5″ 안)
   const crateDone = new Set<string>()
-  for (let i = 0; i < nx; i++)
-    for (let j = 0; j < ny; j++) {
-      const c = { x: x0 + (i + 0.5) * C, y: y0 + (j + 0.5) * C }
-      if (crateDone.has(key(c))) continue
-      const tc = twinPt(c)
-      crateDone.add(key(c))
-      crateDone.add(key(tc))
-      if (rnd() > 0.3) continue
-      const sz = 1.1 + rnd() * 0.5
-      add({ kind: 'crates', size: 1, poly: rect(c.x - sz / 2, c.y - sz / 2, sz, sz) }, !same2(c, tc))
-    }
+  for (const sg of segs) {
+    const m = mid(sg)
+    if (pick.get(key(m)) !== 'crate' || crateDone.has(key(m))) continue
+    const tm = twinPt(m)
+    crateDone.add(key(m))
+    crateDone.add(key(tm))
+    const [cw, ch] = horiz(sg) ? [1.4, 1] : [1, 1.4]
+    add({ kind: 'crates', size: 1, poly: rect(m.x - cw / 2, m.y - ch / 2, cw, ch) }, !same2(m, tm))
+  }
   return out
 }
 const same2 = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05

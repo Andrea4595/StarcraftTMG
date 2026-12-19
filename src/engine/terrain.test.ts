@@ -137,17 +137,21 @@ describe('지형 테마', { timeout: 30000 }, () => {
       for (let seed = 1; seed < 15; seed++) {
         const { terrain: ts, roads } = terrainLayout(b, ms, seed * 7, 'lab', zs)
         expect(roads).toHaveLength(0)
-        expect(ts.length).toBeGreaterThan(20)
+        expect(ts.length).toBeGreaterThan(14)
         for (const t of ts) {
           expect(t.kind === 'grass' ? t.size === 2 : t.size === 1).toBe(true)
-          // 바깥 띠(판 가장자리에서 가로 20%, 세로 15%)는 비어 있다
+          // 바깥 띠(판 가장자리에서 가로 18%, 세로 15%)는 비어 있다
           for (const p of t.poly) {
-            expect(p.x).toBeGreaterThan(b.w * 0.2)
-            expect(p.x).toBeLessThan(b.w * 0.8)
+            expect(p.x).toBeGreaterThan(b.w * 0.18)
+            expect(p.x).toBeLessThan(b.w * 0.82)
             expect(p.y).toBeGreaterThan(b.h * 0.15)
             expect(p.y).toBeLessThan(b.h * 0.85)
           }
           for (const m of ms) expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
+          // 모든 조각이 4″ 격자선에서 0.5″ 안에 있다 (얇은 쪽 폭 1″ 이하) → 나란한 조각 사이 통로 3″ 이상
+          const xs = t.poly.map((p) => p.x)
+          const ys = t.poly.map((p) => p.y)
+          expect(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))).toBeLessThanOrEqual(1.001)
         }
         for (const a of ts) for (const c of ts) if (a !== c) expect(polyGap(a.poly, c.poly)).toBeGreaterThan(0.05)
         // 대칭: 고른 대칭으로 옮긴 꼴이 판에 있다 (허용 대칭 중 하나)
