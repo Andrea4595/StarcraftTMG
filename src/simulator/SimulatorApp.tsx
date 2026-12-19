@@ -167,7 +167,8 @@ import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/S
 import { ScenarioIntroModal } from './ScenarioIntro'
 import { BattlefieldIcon, MissionIcon } from '../roster/components/scenarioIcons'
 import { setFeedbackContext } from '../roster/feedback'
-import { AI_DELAY, diffActivation, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
+import { noteRoute } from './knownRoutes'
+import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
@@ -724,8 +725,11 @@ export function SimulatorApp() {
     },
     // 돌격 성공: 주사위 창을 닫고 모형이 달려가는 모습을 판에서 보여 준 뒤 충격 굴림으로
     afterChargeMove: () => (lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, 1500)).then(boardSettled).then(untilResumed)),
-    showCharge: (_g, roll, again) =>
-      lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done })),
+    showCharge: (_g, roll, again) => {
+      // 판 애니메이션·'방금' 흔적이 엔진이 잰 돌격 길을 그대로 따라가게
+      if (roll.success) noteRoute(roll.unit, roll.route)
+      return lockRef.current?.catchingUp ? Promise.resolve() : new Promise<void>((done) => setPending({ kind: 'charge', id: pendingSeq++, roll, asked: again, done }))
+    },
     onAttack: (e, roll) => {
       recorder.current?.attack(gameRef.current ?? game!, roll)
       actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
@@ -926,6 +930,7 @@ export function SimulatorApp() {
       actStart.current = snapshot(game)
       return
     }
+    if ((game.actSeq ?? 0) === s.seq && game.phase === phaseRef.current) noteStep(s, game)
     if ((game.actSeq ?? 0) !== s.seq || game.phase !== phaseRef.current) {
       const r = diffActivation(s, game)
       if (r) {

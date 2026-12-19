@@ -431,6 +431,8 @@ export interface ChargeRoll {
   models: Model[] | null
   /** 가장 가깝게 닿는 자리 대신 돌아 들어가 경합하게 된 마커 번호들 (8.7.7 4단계, 8.9.1) */
   aim?: number[]
+  /** 성공했을 때 대표 모형 중심이 실제로 지나는 길 (시작 → 끝, 돌격 거리를 잰 그 길). 화면이 이동·흔적을 이 길로 그린다 */
+  route?: { x: number; y: number }[]
   /** 반응으로 더한 거리 / 더 굴린 주사위 */
   bonus?: number
   extraDie?: number
