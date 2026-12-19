@@ -849,7 +849,7 @@ export function rollCharge(game: Game, unitId: string, targetId: string | string
     ...(extraDie !== undefined ? [charger && !hasFlag(unit, 'Metabolic Boost') ? { ko: `돌격 (능력): 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Charge: higher of 2D6 (${first}, ${extraDie})` } : { ko: `대사촉진: 2D6 (${first}, ${extraDie}) 중 높은 값`, en: `Metabolic Boost: higher of 2D6 (${first}, ${extraDie})` }] : []),
     ...(bonus ? [{ ko: '도약: 돌격 거리 +2', en: 'Leap: +2 Charge Distance' }] : []),
   ]
-  return { unit: unitId, target: ids[0], ...(ids.length > 1 ? { targets: ids } : {}), die: first, distance, need, success: !!models, models, ...(aimed?.aim ? { aim: aimed.aim } : {}), extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
+  return { unit: unitId, target: ids[0], ...(ids.length > 1 ? { targets: ids } : {}), die: first, distance, need, success: !!models, models, ...(aimed?.aim ? { aim: aimed.aim } : {}), ...(models && aimed ? { route: aimed.pose.route() } : {}), extraDie, bonus: bonus || undefined, notes: notes.length ? notes : undefined }
 }
 
 /** 돌격 전에 보는 성공 가능성: 필요한 거리, 주사위 몇 이상이어야 하는지, 확률 (8.7.7) */
@@ -899,5 +899,5 @@ export function adjustCharge(game: Game, roll: ChargeRoll, change: { bonus?: num
   const need = chargeNeed(game, unit, target, speedOf(unit, game) + 6 + bonus)
   const aimed = distance + 1e-6 >= need ? chargePlacementAimed(game, unit, target, distance) : null
   const models = aimed?.models ?? null
-  return { ...roll, bonus: bonus || undefined, extraDie, distance, need, success: !!models, models, aim: aimed?.aim, notes: [...(roll.notes ?? []), ...(change.note ? [change.note] : [])] }
+  return { ...roll, bonus: bonus || undefined, extraDie, distance, need, success: !!models, models, aim: aimed?.aim, route: models && aimed ? aimed.pose.route() : undefined, notes: [...(roll.notes ?? []), ...(change.note ? [change.note] : [])] }
 }

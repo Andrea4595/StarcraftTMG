@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { accessOutline, fireWallCorners, fireWallRoute, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
+import { accessOutline, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
+import { moveRoute } from './knownRoutes'
 import type { RecentAction } from './recent'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
@@ -1049,7 +1050,7 @@ export function Board({
                 key={m.id}
                 x={m.x}
                 y={m.y}
-                path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : fireWallRoute(game, u, a, b)) : undefined}
+                path={u.onField ? (a, b) => (a.x < 0 || a.x > w ? [a, b] : moveRoute(game, u, a, b)) : undefined}
                 // 예비 병력 칸(판 밖)에서 올라오면 진입 지점에서 나온다. 길을 모르면 제자리에서 나타난다
                 enter={u.onField ? (a) => (a.x < 0 || a.x > w ? (entering?.(u0, m) ?? [{ x: m.x, y: m.y }]) : null) : undefined}
                 delay={mi * ENTER_GAP}
