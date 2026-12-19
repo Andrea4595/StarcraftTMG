@@ -23,3 +23,14 @@ export function stuckFactor(g: Game, x: Unit, aimer: Side): number {
   if (g.phase === 'assault') return onMarker ? 0.8 : 0.6
   return onMarker ? 0.55 : 0.3
 }
+
+/**
+ * 기다릴 수 있나: 우리 쪽에 이 유닛 말고도 이번 단계에 활성화할 유닛이 남았고, 적도 아직 안 움직인 유닛이 있으면
+ * 다른 유닛을 먼저 움직여 적이 더 움직인 뒤에 놓는 편이 낫다 (손잡이 끄면 기다리지 않는다)
+ */
+export function canWait(g: Game, side: Side, self: string): boolean {
+  if (!aiParam(side, 'stuckAim')) return false
+  const mineLeft = g.units.filter((x) => x.side === side && x.uid !== self && !x.activated && x.models.length > 0).length
+  const enemyLeft = g.units.some((x) => x.side !== side && x.onField && x.models.length > 0 && !x.activated)
+  return mineLeft >= 1 && enemyLeft
+}

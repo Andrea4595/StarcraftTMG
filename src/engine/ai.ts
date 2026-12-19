@@ -364,6 +364,12 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
     const c = d.models[0]
     if (models.some((m) => Math.hypot(m.x - c.x, m.y - c.y) - unit.r - d.r <= 3)) s += 1.5 * droneHitValue(unit) + 0.8
   }
+  // 적 부식성 담즙 토큰 1″(2″) 안: 공세 단계 끝에 명중 5(1). 사람처럼 비켜선다 (그래서 담즙은 이미 움직인 적에게 놓는다)
+  if (game.phase === 'movement' || game.phase === 'assault')
+    for (const t of game.tokens ?? []) {
+      if (t.kind !== 'corrosiveBile' || t.side === unit.side) continue
+      if (models.some((m) => Math.hypot(m.x - t.x, m.y - t.y) - unit.r <= (t.aoe ?? 1))) s += 1.5 * droneHitValue(unit) / (hasAbility(unit, 'Structure') ? 2 : 1) + 0.5
+    }
   // 적 추적 미사일이 나를 노리면 공세 단계 끝에 그 밤까마귀 8″ 밖에 있어야 피한다 (정지 상태면 어차피 맞는다)
   if (game.phase === 'movement' || game.phase === 'assault') {
     const moved: Unit = { ...unit, models, onField: true }

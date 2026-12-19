@@ -14,7 +14,7 @@ import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from '.
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
 import { damageLogged, hitsLogged, maxRange } from './attack'
 import { coverage } from './template'
-import { stuckFactor } from './hazardAim'
+import { canWait, stuckFactor } from './hazardAim'
 import { aiParam } from './aiParams'
 import {
   addBoost,
@@ -754,6 +754,10 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       apply: (g0, p) => token(p)(g0),
       more: i + 1 < u.models.length ? () => pickFor(i + 1) : undefined,
     })
+    const wait = canWait(g, u.side, u.uid)
+    const stuckAim = aiParam(u.side, 'stuckAim') > 0
+    // 아군은 토큰 범위 밖에 (공세 끝에 아군도 같이 맞는다)
+    const clearOfFriends = (p: Pt) => !stuckAim || !g.units.some((f) => f.side === u.side && f.onField && alive(f) && tokenDist(f, p) <= aoe + 0.2)
     return enemies(g, u)
       .filter((e) => u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 14)))
       .map((e) => ({
@@ -761,14 +765,19 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         pick: pickFor(0),
         summary: { ko: `${e.card.name.ko} 쪽에 부식성 담즙 토큰 ${u.models.length}개 (공세 단계 종료 시 명중 5(1))`, en: `${u.models.length} Corrosive Bile token(s) at ${e.card.name.en} (HITS 5 (1) at End of Assault)` },
         // 공세 단계 끝에 터지니, 이번 단계에 이미 움직였거나 교전 중·공성 모드인 적이어야 맞는다 (사용자 2026-12-19)
-        weight: (aiParam(u.side, 'stuckAim') ? 0.3 + 1.4 * stuckFactor(g, e, u.side) : e.activated || hasStatus(e, 'SIEGE MODE') || isEngaged(g, e) ? 1.6 : 0.8) * Math.min(u.models.length, e.models.length) * 0.7,
+        // 비킬 수 있는 적뿐이고 아직 기다릴 수 있으면 다른 유닛을 먼저 움직인다
+        weight:
+          (stuckAim ? (0.3 + 1.4 * stuckFactor(g, e, u.side)) * (wait && stuckFactor(g, e, u.side) < 0.9 ? 0.35 : 1) : e.activated || hasStatus(e, 'SIEGE MODE') || isEngaged(g, e) ? 1.6 : 0.8) *
+          Math.min(u.models.length, e.models.length) *
+          0.7,
         apply: (g0: Game) => {
           let g1 = g0
           const used = new Set<number>()
           for (const m of u.models) {
             const aim = [...e.models].filter((n) => !used.has(n.id)).sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y))[0] ?? e.models[0]
             used.add(aim.id)
-            const spot = spotNear(g1, aim, (p) => baseDist(m, u.base, p, TB) <= 14 + 1e-6 && tokenDist(e, p) <= aoe, 4)
+            const ok = (p: Pt) => baseDist(m, u.base, p, TB) <= 14 + 1e-6 && tokenDist(e, p) <= aoe
+            const spot = spotNear(g1, aim, (p) => ok(p) && clearOfFriends(p), 4) ?? spotNear(g1, aim, ok, 4)
             if (spot) g1 = token(spot)(g1)
           }
           return g1
@@ -877,6 +886,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     // 점막이 없는 아군 지상 저그가 6″ 안에 몇이나 (쏜 뒤 생길 점막 종양의 쓸모)
     const creepUse = (p: Pt) => friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Ground') && !onCreep(g, f) && f.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= 6)).length
     const out: ReturnType<ActiveHandler> = []
+    const wait = canWait(g, u.side, u.uid)
     for (const e of enemies(g, u)) {
       if (isFlying(e) || !u.models.some((m) => e.models.some((n) => baseDist(m, u.base, n, e.base) <= 24 + 3))) continue
       const spot = spotNear(g, e.models[0], (p) => reach(p) && tokenDist(e, p) <= 3, 4)
@@ -885,7 +895,10 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         target: e.uid,
         summary: { ko: `${e.card.name.ko} 옆에 담즙 폭탄 토큰 (그 3″ 안은 사거리·은신 무시)`, en: `Bile Bomb token by ${e.card.name.en} (Range and HIDDEN ignored within 3″)` },
         // 공세 단계에 쏠 때 그 적이 아직 3″ 안에 있어야 한다: 이미 움직였거나 교전 중·공성 모드인 적을 노린다 (사용자 2026-12-19)
-        weight: (within(u, e, 12) ? 0.3 : 1.3) * (aiParam(u.side, 'stuckAim') ? 0.4 + 0.8 * stuckFactor(g, e, u.side) : 1) + 0.3 * Math.min(3, creepUse(spot)),
+        // 비킬 수 있는 적뿐이고 아직 기다릴 수 있으면 다른 유닛을 먼저 움직인다 (부패주둥이는 어차피 움직이지 못한다)
+        weight:
+          (within(u, e, 12) ? 0.3 : 1.3) * (aiParam(u.side, 'stuckAim') ? (0.4 + 0.8 * stuckFactor(g, e, u.side)) * (wait && stuckFactor(g, e, u.side) < 0.9 ? 0.35 : 1) : 1) +
+          0.3 * Math.min(3, creepUse(spot)),
         apply: set(spot),
         pick,
       })
