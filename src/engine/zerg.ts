@@ -912,7 +912,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       if (!spot) continue
       out.push({
         summary: { ko: `${mk.n}번 마커에 담즙 폭탄 토큰 (들어오는 적을 사거리·시야 없이 노림)`, en: `Bile Bomb token on marker ${mk.n} (deny: enemies entering can be shot regardless of Range/LoS)` },
-        weight: 0.6 + 0.4 * Math.min(3, comers) + (g.markerControl[mk.n] === u.side ? 0.4 : 0) + 0.2 * Math.min(3, creepUse(spot)),
+        // 부패주둥이는 움직이지 못하니 늦게 활성화해도 잃을 게 없다: 적이 더 움직인 뒤에 놓는다
+        weight: (0.6 + 0.4 * Math.min(3, comers) + (g.markerControl[mk.n] === u.side ? 0.4 : 0)) * (wait ? 0.35 : 1) + 0.2 * Math.min(3, creepUse(spot)),
         apply: set(spot),
         pick,
       })
