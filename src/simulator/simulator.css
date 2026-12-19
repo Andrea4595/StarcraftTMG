@@ -708,6 +708,9 @@
 
 /* 튜토리얼: 연습 로스터로 AI와 바로 한 판. 시작 화면 제목 줄 ⚙ 옆 (사용자 2026-12-18: 한 줄을 다 차지하지 않게) */
 .sim-tutorial-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 12px !important;
   font-weight: 600;
   white-space: nowrap;
@@ -5118,6 +5121,30 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-hit-callout.is-kill {
   border-color: rgba(248, 113, 113, 0.7);
   box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.4), 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+/* 준비 화면 위쪽: 업데이트 소식 · 업데이트 확인 */
+.sim-update-bar {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 10px 12px 0;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+
+.sim-update-spin {
+  animation: sim-update-spin 0.9s linear infinite;
+}
+
+@keyframes sim-update-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* 판에서 누른 유닛 상세 모달: 카드 위 지금 상태 한 줄 */

@@ -8,7 +8,7 @@ import { useAuth } from '../../AuthContext'
 import { hasUnreadReply, useMyFeedback, type FeedbackThread } from '../feedback'
 import { FaqBrowserHeader, FaqBrowserList, useFaqBrowser } from '../../components/FaqModal'
 import { useLang, useT } from '../../LangContext'
-import { CHANGELOG } from '../../data/changelog'
+import { CHANGELOG, type ChangelogEntry } from '../../data/changelog'
 import { readLocalPref, writeLocalPref } from '../localPrefs'
 import '../changelog.css'
 
@@ -123,7 +123,13 @@ function AppInfoModal({
         </>
       }
     >
-      {tab === 'changelog' && <ChangelogList seenBefore={seenBefore} />}
+      {tab === 'changelog' && (
+        <ChangelogList
+          entries={CHANGELOG}
+          seenBefore={seenBefore}
+          note={t("카드 데이터가 바뀐 것은 로스터 화면의 '카드 업데이트' 상자에서 알려 드려요.", 'Card data changes are shown in each roster’s card update notice.')}
+        />
+      )}
       {tab === 'faq' && <FaqBrowserList faq={faq} />}
       {tab === 'feedback' && <FeedbackTab threads={feedback} />}
       {tab === 'credit' && <CreditContent />}
@@ -131,15 +137,17 @@ function AppInfoModal({
   )
 }
 
-function ChangelogList({ seenBefore }: { seenBefore: string | null }) {
+/** 날짜별 업데이트 소식 목록. 로스터 앱의 앱 정보 창과 시뮬레이터의 업데이트 소식 창이 같이 쓴다 */
+export function ChangelogList({ entries, seenBefore, note }: { entries: ChangelogEntry[]; seenBefore: string | null; note?: string }) {
   const t = useT()
   const { lang } = useLang()
+  const latest = entries[0]?.date ?? ''
   /** 처음 여는 기기는 전부가 새것이라 맨 위 날짜만 '새 소식'으로 표시한다 */
-  const isNew = (date: string) => (seenBefore === null ? date === LATEST_DATE : date > seenBefore)
+  const isNew = (date: string) => (seenBefore === null ? date === latest : date > seenBefore)
 
   return (
     <div className="changelog">
-      {CHANGELOG.map((entry) => (
+      {entries.map((entry) => (
         <section className="changelog-entry" key={entry.date}>
           <h3 className="changelog-date">
             {formatDate(entry.date, lang)}
@@ -154,9 +162,7 @@ function ChangelogList({ seenBefore }: { seenBefore: string | null }) {
           </ul>
         </section>
       ))}
-      <p className="changelog-note">
-        {t("카드 데이터가 바뀐 것은 로스터 화면의 '카드 업데이트' 상자에서 알려 드려요.", 'Card data changes are shown in each roster’s card update notice.')}
-      </p>
+      {note && <p className="changelog-note">{note}</p>}
     </div>
   )
 }

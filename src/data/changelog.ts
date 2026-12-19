@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-20',
     items: [
       { ko: '시뮬레이터 판의 모형 베이스에 유닛 사진이 보임 (한 모형만 둥글게 잘라서)', en: 'Simulator board: model bases now show the unit photo, cropped to one figure' },
+      { ko: '위쪽에 베타 기능(🧪) 버튼: 만들고 있는 규칙 엔진 시뮬레이터를 먼저 써 볼 수 있음', en: 'New Beta features (🧪) button at the top: try the rules engine simulator while it is being built' },
     ],
   },
   {
