@@ -740,6 +740,8 @@ export function SimulatorApp() {
     // 친구와 대전: 다른 명령이 도는 중이거나 상대 기록을 아직 따라가는 중이면 이 기기의 새 명령은 받지 않는다 (기록 순서가 어긋나지 않게)
     const L = lockRef.current
     if (L && !fromNet && (runningRef.current || L.next)) return new Promise<Game>(() => {})
+    // 흐름(추천대로 두기·자동 상대 등)이 도는 중에 누른 버튼은 받지 않는다: 남의 활성화 한가운데 패스·행동이 끼어들지 않게
+    if (!L && runningRef.current) return new Promise<Game>(() => {})
     // 튜토리얼: 주사위 없이 정해 둔 결과 (Lesson.intercept)
     const caught = lesson?.intercept?.(g0, cmd)
     if (caught && 'game' in caught) return Promise.resolve({ ...caught.game, actSeq: (caught.game.actSeq ?? 0) + 1 })
@@ -2027,6 +2029,8 @@ export function SimulatorApp() {
   function onTapBoard(x: number, y: number) {
     if (chargeFix) return fixChargeTap(x, y)
     if (running && !pending) return
+    // 활성화 단계에서는 내 차례에만 판에 놓는다 (상대 차례에 남아 있던 이동·배치 모드로 움직이지 않게)
+    if (ACTIVE_PHASES.includes(g.phase) && !myTurn && !relicDrop) return
     if (relicDrop && !pending) {
       const bad = relicDropProblem(g, relicDrop, { x, y })
       if (bad) return setPreview({ models: [], ok: false, reason: localize(bad) })
@@ -3777,7 +3781,7 @@ export function SimulatorApp() {
       ) : null
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
     const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place' || mode?.kind === 'respawn')
-    const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt
+    const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt && !running
     if (pickInRoster)
       rosterPick = {
         side: turnSide,
@@ -3865,7 +3869,7 @@ export function SimulatorApp() {
                     {t('선택 취소', 'Deselect')}
                   </button>
                 )}
-                {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && (
+                {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && !running && (
                   <button
                     type="button"
                     className="btn"
@@ -3896,7 +3900,7 @@ export function SimulatorApp() {
               ))
             : acts}
         </DecisionCard>}
-        {myTurn && eligible.length === 0 && !lessonWait && (
+        {myTurn && eligible.length === 0 && !lessonWait && !acting && !mode && !sidearm && !running && (
           <AutoPass
             key={`${g.round}-${g.phase}-${g.log.length}`}
             text={onlyPassReason(g, turnSide)}
