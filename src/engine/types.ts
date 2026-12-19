@@ -121,6 +121,8 @@ export interface AttackMods {
   evade?: { allowed?: boolean; fixed?: number; mod?: number; by?: Rule }
   /** 무기 피해 특성 상한 */
   damageCap?: number
+  /** 피해 상한을 건 반응 (출처 · 능력 이름, 주사위 화면 안내) */
+  damageCapBy?: Rule
   /** 강인함(X): 방어 굴림 실패 X개를 성공으로 */
   tough?: number
   /** 경감(X): 상성·치명타로 옮긴 주사위 X개를 방어 굴림으로 되돌림 */

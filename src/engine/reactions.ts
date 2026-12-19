@@ -972,6 +972,7 @@ export function mergeMods(a: AttackMods | undefined, b: AttackMods | undefined, 
   if (b?.evade) m.evade = { ...(m.evade ?? {}), ...b.evade, mod: (m.evade?.mod ?? 0) + (b.evade.mod ?? 0) || undefined }
   if (b?.evade && used) m.evade = { ...m.evade, by: { ko: `${used.source.ko} · ${used.name.ko}`, en: `${used.source.en} · ${used.name.en}` } }
   if (b?.damageCap !== undefined) m.damageCap = Math.min(m.damageCap ?? Infinity, b.damageCap)
+  if (b?.damageCap !== undefined && used) m.damageCapBy = { ko: `${used.source.ko} · ${used.name.ko}`, en: `${used.source.en} · ${used.name.en}` }
   if (b?.tough) m.tough = (m.tough ?? 0) + b.tough
   if (b?.dodge) m.dodge = (m.dodge ?? 0) + b.dodge
   if (b?.reduce) m.reduce = (m.reduce ?? 0) + b.reduce
