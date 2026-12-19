@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { josa } from '../korean'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
 import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
+import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type SummonPick } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import { damageValue, droneHitValue, pAtLeast } from './ai'
@@ -98,7 +98,7 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
           const p = safeSpot(g0, u.side, 10)
           return p ? setUnit(g0, u.side, cardId, p, false, 3, 10) : g0
         },
-        pick: { cardId, awayFrom: 10, groundOnly: true, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, cardId, p, false, 0) },
+        pick: { does: { ko: `${josa(ko, '을/를')} 적 10″ 밖 지면에 놓기`, en: `Set ${en} more than 10″ from enemies` }, cardId, awayFrom: 10, groundOnly: true, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, cardId, p, false, 0) },
       },
     ]
   }
@@ -108,7 +108,7 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
 function scanner(): ActiveHandler {
   return (g, u) => {
     const put = (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'scan', side: u.side, x: p.x, y: p.y })
-    const pick = { token: { r: TOKEN_R, name: { ko: '진영 표시 마커', en: 'Faction Indicator' } }, awayFrom: -1, apply: put }
+    const pick: SummonPick = { does: { ko: '전장 아무 곳에 진영 표시 마커: 6″ 안의 적은 은신을 잃음', en: 'Faction Indicator anywhere: enemies within 6″ lose HIDDEN' }, token: { r: TOKEN_R, name: { ko: '진영 표시 마커', en: 'Faction Indicator' } }, awayFrom: -1, apply: put }
     const hidden = g.units.filter((e) => e.side !== u.side && e.onField && alive(e) && hasStatus(e, 'HIDDEN'))
     const e = hidden.sort((p, q) => q.models.length - p.models.length)[0]
     // 표지는 모형 베이스와 겹치지 않게, 그 유닛 옆 빈자리에 (6″ 안). 은신한 적이 없으면 판 가운데 (AI는 거의 안 쓴다)
@@ -146,6 +146,7 @@ function dropPoint(): ActiveHandler {
         },
         // 사람은 표지 자리를 직접 고른다
         pick: {
+          does: { ko: '적 10″ 밖에 표지: 라운드 종료 시 예비 병력 지상 유닛 하나를 그 옆에 전개', en: 'Indicator 10″+ from enemies: at End of Round deploy a Ground Unit from Reserves next to it' },
           token: { r: 0.5, name: { ko: '표지', en: 'Indicator' } },
           awayFrom: 10,
           apply: (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'dropPoint', side: u.side, x: p.x, y: p.y, owner: u.uid }),
@@ -189,6 +190,7 @@ const creepSpread: ActiveHandler = (g, u) => {
           weight: 0.5,
           apply: (g0: Game) => put(g0, p),
           pick: {
+            does: { ko: '점막 종양 토큰을 놓아 점막을 넓힘', en: 'Set a Creep Tumor token to spread Creep' },
             token: { r: TOKEN_R, name: { ko: '점막 종양', en: 'Creep Tumor' } },
             awayFrom: -1,
             check: (g0: Game, q: { x: number; y: number }) => creepSpreadProblem(g0, u.side, q),
@@ -333,7 +335,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     // 규칙상 어디든 놓을 수 있다. AI는 위협받는 큰 아군 옆을 고르고, 그런 아군이 없으면 거의 쓰지 않는다
     const threatened = [...friends(g, u)].filter((f) => threatNear(g, f, 12)).sort((p, q) => currentSupply(q) - currentSupply(p))[0]
     const ally = threatened ?? u
-    return [{ summary: { ko: `${ally.card.name.ko} 옆에 점 방어 드론 (라운드 종료 시 제거)`, en: `Point Defense Drone next to ${ally.card.name.en} (removed at End of Round)` }, weight: threatened ? 0.8 : 0.05, apply: (g0: Game) => setUnit(g0, u.side, 'Point Defense Drone', ally.models[0], true), pick: { cardId: 'Point Defense Drone', apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Point Defense Drone', p, true, 0) } }]
+    return [{ summary: { ko: `${ally.card.name.ko} 옆에 점 방어 드론 (라운드 종료 시 제거)`, en: `Point Defense Drone next to ${ally.card.name.en} (removed at End of Round)` }, weight: threatened ? 0.8 : 0.05, apply: (g0: Game) => setUnit(g0, u.side, 'Point Defense Drone', ally.models[0], true), pick: { does: { ko: '전장 아무 곳에 점 방어 드론 (라운드 종료 시 제거)', en: 'Point Defense Drone anywhere (removed at End of Round)' }, cardId: 'Point Defense Drone', apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Point Defense Drone', p, true, 0) } }]
   },
   'Griffin Support': (g, u) => {
     // 사용자 2026-12-19: 플레이어는 거의 매 라운드 쓴다. 공세 끝에 3″ 안 모두(아군 포함)에게 명중 5(1)이라
@@ -347,7 +349,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     const weight = spot ? 0.8 + Math.min(3, spot.score) : left <= 1 ? 1 : 0.3
     const where = spot ? `${spot.foes.map((f) => f.card.name.ko).join('·')} 옆` : '적 쪽 길목'
     const whereEn = spot ? `next to ${spot.foes.map((f) => f.card.name.en).join(', ')}` : 'in the enemy path'
-    return [{ summary: { ko: `사보타주 드론을 ${where}에 (공세 끝에 3″ 안 명중 5(1), 라운드 종료 시 제거)`, en: `Sabotage Drone ${whereEn} (End of Assault: HITS 5 (1) within 3″)` }, weight, eager: !!spot, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', at, true, 0), pick: { cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
+    return [{ summary: { ko: `사보타주 드론을 ${where}에 (공세 끝에 3″ 안 명중 5(1), 라운드 종료 시 제거)`, en: `Sabotage Drone ${whereEn} (End of Assault: HITS 5 (1) within 3″)` }, weight, eager: !!spot, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', at, true, 0), pick: { does: { ko: '아군 12″ 안에 사보타주 드론: 공세 끝에 3″ 안 모두 명중 5(1), 라운드 종료 시 제거', en: 'Sabotage Drone within 12″ of a friend: End of Assault HITS 5 (1) within 3″; removed at End of Round' }, cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
   },
   'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
   // 활성화된 유닛 하나에만 쓴다. 지금 교전 중이거나 이번 활성화에 이미 이탈한 유닛에만 띄운다 (그 밖에는 효과가 없다)
@@ -438,7 +440,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
         summary: { ko: `${at.card.name.ko} 옆 표지 6″ 안 아군 프로토스를 예비 병력으로`, en: 'Friendly Protoss within 6″ of the indicator return to Reserves' },
         weight: hurt.length ? 0.2 : 0.01,
         apply: (g0: Game) => recall(g0, spot),
-        pick: { token: { r: 0.5, name: { ko: '표지', en: 'Indicator' } }, apply: recall },
+        pick: { does: { ko: '표지 6″ 안 아군 프로토스를 모두 예비 병력으로 (게임당 1회)', en: 'Friendly Protoss within 6″ of the indicator return to Reserves (once per game)' }, token: { r: 0.5, name: { ko: '표지', en: 'Indicator' } }, apply: recall },
       },
     ]
   },
