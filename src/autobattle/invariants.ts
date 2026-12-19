@@ -100,12 +100,13 @@ export function invariantChecker(): (g: Game) => Violation[] {
         const t = overlapsTerrain(g, u, m)
         if (t) flag('terrain', u, `model ${m.id} on ${t.kind}${t.size}`)
       }
-      if (!isFlying(u) && u.models.length > 1 && !hasAbility(u, 'Raptor Strain')) {
+      // 대형: 이번 상태에서 움직였고 모형 수는 그대로일 때만 (사상자로 끊긴 대형은 위반이 아니다)
+      const moved = prevPos.has(u.uid) && prevPos.get(u.uid) !== posKey(u) && prevIds.get(u.uid) === idsKey(u)
+      // 높이: 지붕 위와 아래에 나뉜 모형이 접근 지점으로 이어지지 않으면 위반. 새로 놓였거나 움직였을 때만
+      if ((moved || !prevPos.has(u.uid)) && !isFlying(u) && u.models.length > 1 && !hasAbility(u, 'Raptor Strain')) {
         const tops = new Set(u.models.map((m) => standOn(g, m)?.id ?? 'ground'))
         if (tops.size > 1 && !coherencyLinked(g, u, u.models)) flag('elevation', u, [...tops].join('/'))
       }
-      // 대형: 이번 상태에서 움직였고 모형 수는 그대로일 때만
-      const moved = prevPos.has(u.uid) && prevPos.get(u.uid) !== posKey(u) && prevIds.get(u.uid) === idsKey(u)
       if (moved && u.models.length > 1) {
         if (!inCoherency(u)) flag('coherency', u, 'distance')
         else if (!coherencyLinked(g, u, u.models)) flag('coherency', u, 'link')
@@ -151,7 +152,8 @@ export function invariantChecker(): (g: Game) => Violation[] {
     } else if (actors.length) lastActor = actors[actors.length - 1].side
     // 교전 범위: 이번 상태에 움직였거나 새로 놓인 유닛이 새 적과 교전하게 됐는데 돌격이 아니면 위반
     const fresh = g.log.slice(Math.min(logLen, g.log.length))
-    const charged = fresh.some((l) => / charges |charge position|Explosive Charge|Proximity Detonation/.test(l.en))
+    // 사이오닉 전송(그림자 자리로 이동)은 교전 범위 안에 끝나도 된다 (#321)
+    const charged = fresh.some((l) => / charges |charge position|Explosive Charge|Proximity Detonation|Psionic Transfer: .* moves to the token/.test(l.en))
     // 공세 단계의 배치(PLACE)는 교전 범위 안에 놓아도 된다 (11장 PLACE)
     for (const l of fresh) if (l.use === 'ability' || l.use === 'card') lastAbility = l.en
     for (const u of units) {
