@@ -13,6 +13,9 @@ import { hydralisk } from '../data/zerg/units/hydralisk'
 import { hydraliskDen } from '../data/zerg/tactical/hydraliskDen'
 import { alarak } from '../data/protoss/units/alarak'
 import { zealot } from '../data/protoss/units/zealot'
+import { artanis } from '../data/protoss/units/artanis'
+import { stukov } from '../data/zerg/units/stukov'
+import { queen } from '../data/zerg/units/queen'
 import { aiActivation, getUnit, newGame, seeded, setDecisionRng, setEngineRng, unitDist, type AiPlan, type Game, type Side, type UnitSetup } from '../engine'
 import type { TacticalCard, UnitCard } from '../types'
 
@@ -27,7 +30,7 @@ export interface Puzzle {
 }
 
 const card = MISSION_CARDS.find((m) => m.id === 'frontlines')!
-type Spot = { card: UnitCard; side: Side; models: number; at: [number, number]; upgrades?: UnitSetup['upgrades']; activated?: boolean; statuses?: string[] }
+type Spot = { card: UnitCard; side: Side; models: number; at: [number, number]; upgrades?: UnitSetup['upgrades']; activated?: boolean; statuses?: string[]; reserve?: boolean; damage?: number }
 
 function scene(spots: Spot[], phase: Game['phase'], turn: Side, cards?: Partial<Record<Side, TacticalCard[]>>, marker: [number, number] = [27, 34]): Game {
   let g = newGame(
@@ -40,7 +43,7 @@ function scene(spots: Spot[], phase: Game['phase'], turn: Side, cards?: Partial<
     units: g.units.map((u, i) => {
       const s = spots[i]
       const step = 2 * u.r + 0.3
-      return { ...u, onField: true, activated: !!s.activated, statuses: s.statuses, models: u.models.map((m, k) => ({ ...m, x: s.at[0] + (k % 4) * step, y: s.at[1] + Math.floor(k / 4) * step })) }
+      return { ...u, onField: !s.reserve, activated: !!s.activated, statuses: s.statuses, damage: s.damage ?? 0, models: u.models.map((m, k) => ({ ...m, x: s.at[0] + (k % 4) * step, y: s.at[1] + Math.floor(k / 4) * step })) }
     }),
   }
   return { ...g, phase, turn, round: 2 }
@@ -155,6 +158,71 @@ export const PUZZLES: Puzzle[] = [
         'B',
       ),
     ok: (p) => p.kind === 'charge',
+  },
+  {
+    id: 'burrow-ambush-deploy',
+    rule: '잠복 기습이 있으면 (곧바로 돌격각이 없는 한) 잠복 기습으로 전개한다',
+    side: 'B',
+    game: () =>
+      scene(
+        [
+          { card: hydralisk, side: 'B', models: 2, at: [10, 2], reserve: true, upgrades: upgrade(hydralisk, 'Burrow Ambush') },
+          { card: marine, side: 'A', models: 5, at: [30, 30] },
+        ],
+        'movement',
+        'B',
+      ),
+    ok: (p) => p.kind === 'deploy' && p.route?.kind === 'ambush',
+  },
+  {
+    id: 'stukov-last',
+    rule: '스투코프는 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다',
+    side: 'B',
+    game: () =>
+      scene(
+        [
+          { card: stukov, side: 'B', models: 1, at: [20, 14] },
+          { card: zergling, side: 'B', models: 6, at: [26, 14] },
+          { card: marine, side: 'A', models: 5, at: [22, 24] },
+        ],
+        'assault',
+        'B',
+      ),
+    ok: (p) => !('unit' in p) || p.unit !== 'B-Stukov',
+  },
+  {
+    id: 'artanis-prism-swap',
+    rule: '아르타니스는 죽어 가는 아군 자리를 위상 분광기로 대신 맡으며 나온다',
+    side: 'A',
+    game: () =>
+      scene(
+        [
+          { card: artanis, side: 'A', models: 1, at: [2, 2], reserve: true },
+          { card: zealot, side: 'A', models: 1, at: [26, 16], damage: 1 },
+          { card: zergling, side: 'B', models: 12, at: [22, 19] },
+          { card: roach, side: 'B', models: 3, at: [30, 20] },
+        ],
+        'movement',
+        'A',
+      ),
+    ok: (p) => p.kind === 'ability' && p.option.ability.id === 'Phase Prism',
+  },
+  {
+    id: 'queen-creep-line',
+    rule: '여왕은 점막 밖 아군 전열 곁에 점막 종양을 놓아 점막을 대 준다',
+    side: 'B',
+    game: () =>
+      scene(
+        [
+          { card: queen, side: 'B', models: 1, at: [20, 10] },
+          { card: zergling, side: 'B', models: 6, at: [23, 12], activated: true },
+          { card: marine, side: 'A', models: 5, at: [30, 30] },
+        ],
+        'movement',
+        'B',
+        { B: [hydraliskDen] },
+      ),
+    ok: (p) => p.kind === 'ability' && p.option.ability.id === 'Spawn Creep Tumor',
   },
 ]
 

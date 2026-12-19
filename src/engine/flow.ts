@@ -4,7 +4,7 @@
  * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
  */
 import type { WeaponProfile } from '../types'
-import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
+import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
@@ -834,6 +834,10 @@ export function boardEval(g: Game, side: Side): number {
     s += u.side === side ? v : -v
   }
   for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2
+  // 위협: 이 자리에서 앞으로 받을 기대 손실 (exposure, 유닛 가치와 같은 단위). 이동 단계에는 피해가 없어 한 수 앞으로는 안 보이는 몫
+  const k = aiParam(side, 'lookThreat')
+  if (k > 0 && g.phase !== 'combat')
+    for (const u of g.units) if (u.onField && alive(u)) s -= (u.side === side ? 1 : -1) * k * Math.min(6, exposure(g, u, u.models))
   const other: Side = side === 'A' ? 'B' : 'A'
   return s + 3 * (g.vp[side] - g.vp[other])
 }
