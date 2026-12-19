@@ -62,9 +62,24 @@ interface GameRow {
   ambush: number
   /** 근접·충격으로 없앤 모형 */
   meleeKills: number
+  /** 이동 단계에 놓고 나중에 터지는 것: 쓴 횟수, 적을 하나라도 맞힌 횟수, 적·아군에 준 피해 (드론·부식성 담즙·담즙 폭탄 사격) */
+  hazards?: Record<HazardKind, HazardTally>
+  /** 같은 값의 맞상대 쪽 (후보와 기준이 같은 매치업에서 바꿔 쓴 결과를 견준다) */
+  hazardsBase?: Record<HazardKind, HazardTally>
   guards: GuardTally
   ms: number
 }
+
+type HazardKind = 'drone' | 'bile' | 'bombard'
+interface HazardTally {
+  uses: number
+  hit: number
+  enemyDmg: number
+  ownDmg: number
+  removed: number
+}
+const HAZARD_ABILITY: Record<string, HazardKind> = { 'Griffin Support': 'drone', 'Corrosive Bile': 'bile', Bombard: 'bombard' }
+const emptyHazards = (): Record<HazardKind, HazardTally> => ({ drone: { uses: 0, hit: 0, enemyDmg: 0, ownDmg: 0, removed: 0 }, bile: { uses: 0, hit: 0, enemyDmg: 0, ownDmg: 0, removed: 0 }, bombard: { uses: 0, hit: 0, enemyDmg: 0, ownDmg: 0, removed: 0 } })
 
 /* ── 시험지 만들기: 무작위 종족 조합·로스터·임무·전개·지형을 시드로 뽑아 그대로 저장한다 (데이터가 바뀌어도 시험지는 그대로) ── */
 const make = Number(arg('make', '0'))
@@ -113,13 +128,25 @@ if (process.argv.includes('--worker')) {
       let prismRisk = 0
       let ambushable = 0
       let ambush = 0
+      // 쓴 것: 라운드·쓴 유닛별로 모아 두고, 그 라운드의 피해 기록과 맞춘다 (후보 쪽 hz, 맞상대 쪽 hzBase)
+      const hz = emptyHazards()
+      const hzBase = emptyHazards()
+      const uses: { kind: HazardKind; round: number; uid: string; side: string }[] = []
+      const cardOf = new Map<string, string>()
+      const sideOf = new Map<string, string>()
       const t0 = Date.now()
       const t = await runBattle({ ...mm, aiParams: { [cs]: job.cand, [os]: job.base } }, seed * 2 + (swap ? 1 : 0), `b${seed}${swap ? 'x' : ''}`, {
         onGame: (g) => {
+          for (const u of g.units) {
+            cardOf.set(u.uid, u.card.id)
+            sideOf.set(u.uid, u.side)
+          }
           violations += inv(g).length
           gc(g)
         },
-        onDecision: (g, _side, plan) => {
+        onDecision: (g, side, plan) => {
+          const hk = plan.kind === 'ability' ? HAZARD_ABILITY[plan.option.ability.id] : undefined
+          if (hk && plan.kind === 'ability') uses.push({ kind: hk, round: g.round, uid: plan.option.unit, side })
           if (plan.kind === 'ability' && plan.option.ability.id === 'Phase Prism' && plan.option.target) {
             prism++
             const f = getUnit(g, plan.option.target)
@@ -138,6 +165,30 @@ if (process.argv.includes('--worker')) {
           if (/ charges /.test(l) && !/fails to charge/.test(l) && /^R\d+ /.test(l)) chargeOk++
         },
       })
+      // 드론: 그 라운드에 후보 쪽 드론이 낸 피해. 담즙: 그 라운드 그 궤멸충의 효과 피해. 폭격: 그 라운드 그 부패주둥이의 담즙 폭탄 사격
+      for (const u of uses) {
+        const x = (u.side === cs ? hz : hzBase)[u.kind]
+        x.uses++
+        let enemyHit = false
+        const add = (target: string, amount: number, removed: number) => {
+          if (sideOf.get(target) === u.side) x.ownDmg += amount
+          else {
+            x.enemyDmg += amount
+            x.removed += removed
+            if (amount > 0) enemyHit = true
+          }
+        }
+        if (u.kind === 'bombard') {
+          for (const a of t.attacks) if (a.round === u.round && a.attacker === u.uid && /Bile Bomb|담즙 폭탄/.test(a.weapon ?? '')) add(a.target, a.damage, a.removed)
+        } else
+          for (const e of t.effects ?? []) {
+            if (e.kind !== 'damage' || e.round !== u.round) continue
+            const raw = e.via ?? e.source ?? ''
+            const ok = u.kind === 'drone' ? cardOf.get(raw) === 'Sabotage Drone' && sideOf.get(raw) === u.side : raw === u.uid
+            if (ok) add(e.target, e.amount, e.removed)
+          }
+        if (enemyHit) x.hit++
+      }
       const cards = t.cardRounds ?? []
       const row: GameRow = {
         seed,
@@ -160,6 +211,8 @@ if (process.argv.includes('--worker')) {
         ambushable,
         ambush,
         meleeKills: t.attacks.reduce((n, a) => n + (a.kind !== 'ranged' ? a.removed : 0), 0),
+        hazards: hz,
+        hazardsBase: hzBase,
         guards,
         ms: Date.now() - t0,
       }
@@ -256,6 +309,20 @@ const summary = {
     supportNearWard: guard('supportNearWard'),
     partnerNear: guard('partnerNear'),
     siegeHeld: guard('siegeHeld'),
+    ...Object.fromEntries(
+      (['drone', 'bile', 'bombard'] as HazardKind[]).flatMap((k) =>
+        (['', 'Base'] as const).flatMap((who) => {
+          const tot = (f: keyof HazardTally) => sum((r) => (who ? r.hazardsBase : r.hazards)?.[k][f] ?? 0)
+          const n = tot('uses')
+          return [
+            [`${k}Uses${who}`, n],
+            [`${k}HitRate${who}`, n ? r2(tot('hit') / n) : null],
+            [`${k}EnemyDmgPerUse${who}`, n ? r2(tot('enemyDmg') / n) : null],
+            [`${k}OwnDmgPerUse${who}`, n ? r2(tot('ownDmg') / n) : null],
+          ]
+        }),
+      ),
+    ),
   },
   sec: Math.round((Date.now() - t0) / 1000),
 }
