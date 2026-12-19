@@ -7,7 +7,7 @@ import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
-import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
+import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -30,7 +30,7 @@ import { aiReaction, cardPressure, applyReaction, mergeMods, pinReactionPay, rea
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
-import type { AttackMods, AttackRoll, ChargeRoll, Game, ImpactAbility, Model, PendingHit, Side } from './types'
+import type { AttackMods, AttackRoll, ChargeRoll, FlamePick, Game, ImpactAbility, Model, PendingHit, Phase, Side } from './types'
 import { beginActivation, setInfested, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
@@ -73,6 +73,11 @@ export interface FlowHooks {
   onReaction?: (game: Game, used: ReactionOption, trig: Trigger) => void
   /** 반응형 능력·카드 능력을 쓴 순간 (화면: 상대가 쓴 것이면 판에서 따로 비추고 알린다). 효과를 적용한 판과 함께 */
   showUse?: (game: Game, use: UseShow) => Promise<void>
+  /**
+   * 공격 굴림이 아닌 명중 X(Y)·피해 (단계 끝 추적 미사일·폭풍·담즙, 능력·카드·토큰): 주사위 창이 없어 판에서 따로 보여 준다.
+   * 굴리기 전(start)과 피해를 적용한 직후(result, 판을 그리기 전) 두 번. game은 그 순간의 판 (result는 피해 전 판)
+   */
+  showHits?: (game: Game, hit: HitShow) => Promise<void>
   /** 자동 상대가 고른 행동을 바꾼다 (자동 대전의 반사실 실험용: 같은 시드로 다른 선택을 강제). null이면 그대로 */
   override?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => AiPlan | null
   /** 명령·반응 답을 고를 때마다 (선택 기록: commands.ts) */
@@ -87,6 +92,18 @@ export interface FlowHooks {
    * 뺄 모형 id를 뺀 차례대로 돌려주고, null이면 자동. 이 훅이 있으면 답을 기록에 { k } 한 줄로 남긴다
    */
   pickCasualties?: (side: Side, q: CasualtyAsk) => Promise<number[] | null> | number[] | null
+  /**
+   * 자동 상대의 판단(aiThink)을 다른 곳(화면: Web Worker)에서 계산한다. 화면이 멈추지 않게.
+   * null을 돌려주면 여기서 그대로 계산한다
+   */
+  think?: (game: Game, side: Side, focus?: string) => Promise<AiThought | null>
+}
+
+/** 자동 상대의 한 번 판단: 가중치 추첨(sampled), 한 수 앞 보기까지 거친 선택(picked), 후보 전체 */
+export interface AiThought {
+  sampled: AiPlan
+  picked: AiPlan
+  options: AiOption[]
 }
 
 /** 사상자 고르기 질문: 공격을 적용하기 직전의 판과 굴림 */
@@ -121,6 +138,27 @@ export interface UseShow {
   spent: { key: string; name: { ko: string; en: string } }[]
 }
 
+/** 공격 아닌 명중·피해 안내 (showHits) */
+export interface HitShow {
+  stage: 'start' | 'result'
+  /** 효과를 낸 쪽 (기록의 쪽) */
+  side: Side | null
+  /** 효과를 낸 유닛 (모르면 null) */
+  src: string | null
+  target: string
+  label: { ko: string; en: string }
+  /** 명중 X(Y)의 X (없으면 방어 굴림 없는 피해) */
+  x?: number
+  dmg: number
+  /** 단계가 끝날 때 생긴 효과면 그 단계 (공세 단계 종료 시 추적 미사일 등) */
+  phaseEnd: Phase | null
+  /** result: 준 피해, 없앤 모형 수, 유닛 파괴, 굴림 요약 */
+  total?: number
+  removed?: number
+  destroyed?: boolean
+  detail?: { ko: string; en: string }
+}
+
 /** before → after 사이에 준비 → 소모로 바뀐 카드 */
 export function spentCards(before: Game, after: Game, side: Side): UseShow['spent'] {
   const was = new Map((before.cards?.[side] ?? []).map((c) => [c.key, c.ready]))
@@ -136,6 +174,8 @@ export interface ChargeFixAsk {
   /** 다중 대상 돌격이면 대상 모두 (target이 첫 대상) */
   targets?: string[]
   distance: number
+  /** 자동 자리가 가장 가까운 자리 대신 돌아 들어가 경합하게 된 마커 번호들 */
+  aim?: number[]
 }
 
 const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLog(g, side, l.ko, l.en)
@@ -212,6 +252,8 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   // 단계 끝에 생긴 효과(사이오닉 폭풍 등)는 활성화 밖: 반응은 선공 마커를 가진 쪽부터 (FAQ abilities-16)
   let g: Game = { ...g0, phase: p.phase, ...(p.phase !== phase ? { outside: true } : {}) }
   const back = (x: Game): Game => ({ ...x, phase, outside: g0.outside })
+  const shown: Omit<HitShow, 'stage'> = { side: p.side, src: p.src, target: p.uid, label: p.label, ...(p.x !== undefined ? { x: p.x } : {}), dmg: p.dmg, phaseEnd: p.phase !== phase ? p.phase : null }
+  if (h.showHits) await h.showHits(g0, { stage: 'start', ...shown })
   const attacker = p.src && g.units.some((u) => u.uid === p.src) ? p.src : p.uid
   const base: AttackRoll = {
     kind: 'impact',
@@ -241,34 +283,74 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   let mods: AttackMods = {}
   let total = p.dmg
   let text = { ko: '', en: '' }
-  if (p.x !== undefined) {
-    // 방어 굴림 직전
-    if (p.x > 0) {
-      const r = await gate(h, g, { kind: 'beforeArmour', roll: base })
-      g = r.game
-      for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
+  if (p.x !== undefined && p.x > 0) {
+    // 명중 X(Y)도 공격 굴림처럼 주사위 창에서 방어 → 회피 → 피해를 한 단계씩 보여 준다 (사용자 2026-12-20: 충격 굴림처럼).
+    // 명중 굴림은 없다(바로 명중 X개). 주사위는 처음 필요할 때 한 번만 굴리고, 반응으로 바뀌면 같은 주사위로 다시 계산한다
+    const x = p.x
+    const defPool: number[] = []
+    const evPool: number[] = []
+    const draw = (pool: number[], n: number) => {
+      while (pool.length < n) pool.push(d6(engineRng))
+      return pool.slice(0, n)
     }
-    const t = getUnit(g, p.uid)
-    if (!t.onField || !alive(t)) return back(g)
-    const armT = hitsArmTarget(g, t)
-    const defDice = Array.from({ length: p.x }, () => d6(engineRng))
-    let left = Math.max(0, defDice.filter((v) => v < armT).length - (mods.tough ?? 0))
-    let ev = 0
-    if (left > 0 && hitsEvade(g, t, !!p.evade, p.src)) {
-      const evTarget = (fixed?: number, mod = 0) => fixed ?? Math.max(2, Math.min(7, (parseTarget(t.card.stat.eva) ?? 7) - mod))
-      const r = await gate(h, g, { kind: 'beforeEvade', roll: { ...base, mods, evade: { target: evTarget(mods.evade?.fixed, mods.evade?.mod), dice: Array.from({ length: left }, () => 0) } } })
-      g = r.game
-      for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
-      const e = evTarget(mods.evade?.fixed, mods.evade?.fixed !== undefined ? 0 : mods.evade?.mod)
-      ev = Array.from({ length: left }, () => d6(engineRng)).filter((v) => v >= e).length
-      left -= ev
+    const build = (game: Game, m: AttackMods): AttackRoll => {
+      const t = getUnit(game, p.uid)
+      const armT = hitsArmTarget(game, t)
+      const defDice = draw(defPool, x)
+      const toughIdx: number[] = []
+      defDice.forEach((v, i) => {
+        if (v < armT && toughIdx.length < (m.tough ?? 0)) toughIdx.push(i)
+      })
+      let left = defDice.filter((v, i) => v < armT && !toughIdx.includes(i)).length
+      let evade: AttackRoll['evade'] = null
+      if (left > 0 && hitsEvade(game, t, !!p.evade, p.src)) {
+        const e = m.evade?.fixed ?? Math.max(2, Math.min(7, (parseTarget(t.card.stat.eva) ?? 7) - (m.evade?.mod ?? 0)))
+        const dice = draw(evPool, left)
+        evade = { target: e, dice }
+        left -= dice.filter((v) => v >= e).length
+      }
+      const raw = left * p.dmg
+      const reduced = Math.min(raw, m.reduce ?? 0)
+      const totalDamage = raw - reduced
+      const a = allocateDamage(t, totalDamage)
+      return {
+        ...base,
+        mods: m,
+        hitTarget: 2,
+        hitDice: Array.from({ length: x }, () => 6),
+        hits: x,
+        armTarget: armT,
+        defDice,
+        ...(toughIdx.length ? { toughIdx } : {}),
+        evade,
+        ...(evade ? { evadeWhy: { ko: '능력·상태가 허락', en: 'Allowed by an ability or status' } } : {}),
+        damageDice: left,
+        totalDamage,
+        ...(reduced ? { reduced } : {}),
+        priorMarker: t.damage,
+        removed: a.removed,
+        newMarker: a.marker,
+      }
     }
-    total = left * p.dmg
-    text = {
-      ko: `명중 ${p.x}(${p.dmg}): 못 막음 ${left + ev}${ev ? `, 회피 ${ev}` : ''}`,
-      en: `HITS ${p.x} (${p.dmg}): ${left + ev} unsaved${ev ? `, ${ev} evaded` : ''}`,
+    const state = { game: g }
+    const sg: StepGate = async (step, roll) => {
+      const trig: Trigger = step === 'defense' ? { kind: 'beforeArmour', roll } : step === 'evade' ? { kind: 'beforeEvade', roll } : { kind: 'damage', roll }
+      const r = await gate(h, state.game, trig)
+      if (!r.used.length) return null
+      state.game = r.game
+      let m = roll.mods ?? {}
+      for (const o of r.used) m = mergeMods(m, o.effect.mods, usedNote(o, step))
+      return build(state.game, m)
     }
-  }
+    const roll0 = build(g, {})
+    const final = h.showAttack ? await h.showAttack(g, roll0, sg) : await autoAttackSteps(roll0, sg)
+    g = state.game
+    mods = final.mods ?? {}
+    total = final.totalDamage
+    const unsaved = final.defDice.filter((v, i) => v < final.armTarget && !final.toughIdx?.includes(i)).length
+    const ev = final.evade ? final.evade.dice.filter((v) => v >= final.evade!.target).length : 0
+    text = hitsRollText(x, p.dmg, final.armTarget, final.defDice, final.toughIdx?.length ?? 0, unsaved, final.evade?.target ?? 7, final.evade?.dice ?? [], ev)
+  } else if (p.x === 0) total = 0
   // 방어 굴림 없는 피해: 전투 방패·날렵함은 적 특수 능력 피해 1마다 회피 굴림 (FAQ abilities-21)
   if (p.x === undefined && total > 0) {
     const ev = abilityEvade(g, p.uid, total, p.side)
@@ -277,8 +359,8 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
       text = { ko: `회피 ${ev.dice.join(' ')} → ${ev.ev}`, en: `evade ${ev.dice.join(' ')} → ${ev.ev}` }
     }
   }
-  // 피해 배분 전
-  if (total > 0) {
+  // 피해 배분 전 (명중 X(Y)는 주사위 창 단계에서 이미 물었다)
+  if (total > 0 && p.x === undefined) {
     const t = getUnit(g, p.uid)
     const r = await gate(h, g, { kind: 'damage', roll: { ...base, mods, totalDamage: total, removed: allocateDamage(t, total).removed } })
     g = r.game
@@ -296,6 +378,10 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
     `${p.label.ko}: ${t.card.name.ko} ${text.ko ? `${text.ko} → ` : ''}피해 ${total}${cut.ko}, ${r.removed}기 제거`,
     `${p.label.en}: ${t.card.name.en} ${text.en ? `${text.en} → ` : ''}${total} damage${cut.en}, ${r.removed} removed`,
   )
+  if (h.showHits) {
+    const after = getUnit(g, p.uid)
+    await h.showHits(back({ ...g, units: g.units.map((u) => (u.uid === p.uid ? t : u)) }), { stage: 'result', ...shown, total, removed: r.removed, destroyed: !alive(after) || !after.models.length, ...(text.ko ? { detail: text } : {}) })
+  }
   h.onGame?.(g)
   g = await afterSupplyLoss(h, g, p.uid, supplyBefore)
   return back(g)
@@ -379,20 +465,21 @@ async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ g
 }
 
 /** 공격 선언 → 대상 지정 반응 → 굴림 */
-export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<{ game: Game; roll: AttackRoll }> {
+export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[], flames?: FlamePick[]): Promise<{ game: Game; roll: AttackRoll }> {
   const g0 = beginActivation(g00, attacker)
   const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-  let mods: AttackMods = { ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}) }
+  let mods: AttackMods = { ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}), ...(flames ? { flames } : {}) }
   let tgt = target
   for (const o of r.used) {
     mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
     if (o.effect.redirect) tgt = o.effect.redirect
   }
   // 대상이 바뀌면 고른 목표점은 다른 유닛의 모형이라 버린다
-  if (tgt !== target && (mods.aim !== undefined || mods.only)) {
+  if (tgt !== target && (mods.aim !== undefined || mods.only || mods.flames)) {
     mods = { ...mods }
     delete mods.aim
     delete mods.only
+    delete mods.flames
   }
   h.onGame?.(r.game)
   return { game: r.game, roll: rollAttack(r.game, attacker, tgt, weapon, kind, engineRng, mods) }
@@ -484,8 +571,8 @@ async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: stri
 }
 
 /** 공격 하나: 선언 → 굴림 → 적용 */
-export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<Game> {
-  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim, only)
+export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[], flames?: FlamePick[]): Promise<Game> {
+  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim, only, flames)
   const s = await runSteps(h, d.game, d.roll)
   return resolveAttack(h, s.game, s.roll)
 }
@@ -543,7 +630,7 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   g = addLog(placeUnit(g, uid, roll.models), unit.side, `${unit.card.name.ko} → ${tu.card.name.ko} 돌격 성공`, `${unit.card.name.en} charges ${tu.card.name.en}`)
   if (h.placeCharge) {
     h.onGame?.(g)
-    const fixed = await h.placeCharge(unit.side, { before, game: g, unit: uid, target, ...multi, distance: roll.distance })
+    const fixed = await h.placeCharge(unit.side, { before, game: g, unit: uid, target, ...multi, distance: roll.distance, ...(roll.aim ? { aim: roll.aim } : {}) })
     // 고치지 않아도 한 줄 남긴다: 친구와 대전에서 상대 기기가 이 답을 기다릴 수 있게
     h.onChoice?.({ p: { side: unit.side, models: fixed } })
     if (fixed) {
@@ -783,6 +870,17 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   }
 }
 
+/**
+ * 자동 상대의 한 번 판단 (무거운 계산: 후보 만들기 + 한 수 앞 보기). 판·주사위는 바꾸지 않는다.
+ * 화면은 이것을 Web Worker에서 돌린다 (FlowHooks.think)
+ */
+export async function aiThink(g: Game, side: Side, focus?: string): Promise<AiThought> {
+  const trace: { options: AiOption[] } = { options: [] }
+  const sampled = aiPlan(g, side, decisionRng, focus, trace)
+  const picked = focus ? sampled : await lookAhead(g, side, trace.options, sampled)
+  return { sampled, picked, options: trace.options }
+}
+
 /** 공격한 뒤 남은 무기(보조 무기)로 이어서 공격 */
 async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first: WeaponProfile): Promise<Game> {
   let g = g0
@@ -807,13 +905,11 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?:
   let focus: string | undefined
   const exec = (x: Game, c: Cmd) => applyCommand(h, x, c)
   for (let guard = 0; guard < 12; guard++) {
-    const trace: { options: AiOption[] } = { options: [] }
     // first: 이미 정한 첫 수 ('추천대로 두기'). 그 뒤(능력 다음 행동·보조 무기·치고 빠지기)는 AI 판단 그대로
     const forced = guard === 0 && first ? first : null
-    const sampled = forced ?? aiPlan(g, side, decisionRng, focus, trace)
-    const picked = forced || focus ? sampled : await lookAhead(g, side, trace.options, sampled)
-    const plan = forced ?? h.override?.(g, side, picked, trace.options) ?? picked
-    h.onDecision?.(g, side, plan, trace.options)
+    const th: AiThought = forced ? { sampled: forced, picked: forced, options: [] } : ((await h.think?.(g, side, focus)) ?? (await aiThink(g, side, focus)))
+    const plan = forced ?? h.override?.(g, side, th.picked, th.options) ?? th.picked
+    h.onDecision?.(g, side, plan, th.options)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
     const done = async (x: Game, uid: string) => {
       const o = x.phase === 'assault' || x.phase === 'movement' ? aiAfterAction(x, uid) : null

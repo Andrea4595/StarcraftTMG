@@ -95,17 +95,54 @@ function fireWallHurt(u: Unit): number {
   return damageValue(u, 5 * fail)
 }
 
-/** 토큰을 놓을 수 있는 자리인지: 판 안, 모형·다른 토큰과 겹치지 않음, 지나갈 수 없는 지형 위가 아님 */
-function freeLong(g: Game, tk: Token, others: Token[] = []): boolean {
+/** 긴 토큰을 놓을 수 없는 까닭: 판 밖, 모형과 겹침, 다른 토큰과 겹침, 지나갈 수 없는 지형 위. 놓을 수 있으면 null */
+export function longProblem(g: Game, tk: Token, others: Token[] = []): 'board' | 'model' | 'token' | 'terrain' | null {
   const { w, h } = g.config.board
   const cs = longCorners(tk)
-  if (cs.some((c) => c.x < 0 || c.y < 0 || c.x > w || c.y > h)) return false
-  for (const o of g.units) if (o.onField && o.models.some((m) => longDist(tk, m) < boundR(o.base))) return false
-  for (const o of [...(g.tokens ?? []), ...others]) if (tokenEdgeDist(o, tk) < LONG_TOKEN.w / 2 + 0.1 || cs.some((c) => tokenEdgeDist(o, c) < 0.02)) return false
+  if (cs.some((c) => c.x < 0 || c.y < 0 || c.x > w || c.y > h)) return 'board'
+  for (const o of g.units) if (o.onField && o.models.some((m) => longDist(tk, m) < boundR(o.base))) return 'model'
+  for (const o of [...(g.tokens ?? []), ...others]) if (tokenEdgeDist(o, tk) < LONG_TOKEN.w / 2 + 0.1 || cs.some((c) => tokenEdgeDist(o, c) < 0.02)) return 'token'
   // 건물·벽처럼 지나갈 수 없는 지형 위에는 놓지 않는다 (아무도 지나가지 않아 쓸모없다)
   const pts = [tk, ...cs, ...cs.map((c, i) => ({ x: (c.x + cs[(i + 1) % 4].x) / 2, y: (c.y + cs[(i + 1) % 4].y) / 2 }))]
-  for (const t of terrainOf(g)) if (blocksMove(t) && pts.some((p) => pointInPoly(p, t.poly))) return false
-  return true
+  for (const t of terrainOf(g)) if (blocksMove(t) && pts.some((p) => pointInPoly(p, t.poly))) return 'terrain'
+  return null
+}
+
+/** 토큰을 놓을 수 있는 자리인지: 판 안, 모형·다른 토큰과 겹치지 않음, 지나갈 수 없는 지형 위가 아님 */
+const freeLong = (g: Game, tk: Token, others: Token[] = []): boolean => !longProblem(g, tk, others)
+
+/** 사람이 고른 자리·방향의 긴 토큰 (화염 벽·역장 방벽) */
+export function longToken(kind: 'fireWall' | 'forceWall', side: Side, owner: string, p: { x: number; y: number; rot?: number }): Token {
+  return kind === 'forceWall' ? { kind: 'forceField', wall: true, side, x: p.x, y: p.y, rot: p.rot ?? 0, owner } : { kind: 'fireWall', side, x: p.x, y: p.y, rot: p.rot ?? 0, owner }
+}
+
+/**
+ * 긴 토큰을 사람이 놓을 때 자리 조건: within″ 안 (wholly면 통째로, 아니면 토큰 어디든), 판 안, 모형·토큰·막는 지형과 겹치지 않음.
+ * 맞으면 null, 아니면 까닭
+ */
+export function longPickProblem(g: Game, tk: Token, near: { units: string[]; within: number; wholly?: boolean } | undefined): { ko: string; en: string } | null {
+  if (near) {
+    const ok = near.units.some((uid) => {
+      const u = g.units.find((x) => x.uid === uid)
+      if (!u?.onField) return false
+      const r = boundR(u.base)
+      return near.wholly
+        ? longCorners(tk).every((c) => u.models.some((m) => Math.hypot(c.x - m.x, c.y - m.y) - r <= near.within + 1e-6))
+        : u.models.some((m) => longDist(tk, m) - r <= near.within + 1e-6)
+    })
+    if (!ok) return near.wholly ? { ko: `토큰 전체가 ${near.within}″ 안에 들어와야 해요.`, en: `The whole token must be within ${near.within}″.` } : { ko: `${near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${near.within}″.` }
+  }
+  switch (longProblem(g, tk)) {
+    case 'board':
+      return { ko: '토큰 전체가 판 안에 들어와야 해요.', en: 'The whole token must be on the table.' }
+    case 'model':
+      return { ko: '모형 베이스와 겹치게 놓을 수 없어요 (빈 공간에).', en: "Can't overlap a model's base (unoccupied space)." }
+    case 'token':
+      return { ko: '다른 토큰과 겹치게 놓을 수 없어요.', en: "Can't overlap another token." }
+    case 'terrain':
+      return { ko: '지나갈 수 없는 지형 위에는 놓을 수 없어요.', en: "Can't be set on impassable terrain." }
+  }
+  return null
 }
 
 const ROTS = Array.from({ length: 12 }, (_, k) => (k * Math.PI) / 12)

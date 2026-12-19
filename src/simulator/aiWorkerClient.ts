@@ -1,0 +1,105 @@
+/**
+ * 자동 상대 판단을 Web Worker에 맡긴다 (aiWorker.ts). 계산하는 동안에도 화면·애니메이션이 멈추지 않는다.
+ * 워커를 못 쓰거나 실패하면 null: 부르는 쪽이 예전처럼 화면에서 바로 계산한다.
+ */
+import { decisionRng, thoughtFromWire, planFromWire, type AiOption, type AiThought, type Game, type Side } from '../engine'
+
+type Req = { kind: 'think'; game: Game; side: Side; focus?: string; seed: number } | { kind: 'options'; game: Game; side: Side }
+export type AiWorkerReq = Req & { id: number }
+export type AiWorkerRes = { id: number; ok: true; thought?: AiThought; options?: AiOption[] } | { id: number; ok: false; error: string }
+
+/** 이보다 오래 답이 없으면 워커를 버리고 화면에서 계산한다 */
+const TIMEOUT_MS = 20000
+
+let worker: Worker | null | undefined
+let seq = 0
+const waiting = new Map<number, (r: AiWorkerRes | null) => void>()
+
+function failAll() {
+  for (const done of waiting.values()) done(null)
+  waiting.clear()
+}
+
+function getWorker(): Worker | null {
+  if (worker !== undefined) return worker
+  try {
+    const w = new Worker(new URL('./aiWorker.ts', import.meta.url), { type: 'module' })
+    w.onmessage = (e: MessageEvent<AiWorkerRes>) => {
+      const done = waiting.get(e.data.id)
+      waiting.delete(e.data.id)
+      done?.(e.data)
+    }
+    w.onerror = (e) => {
+      console.warn('ai worker failed', e)
+      w.terminate()
+      worker = null
+      failAll()
+    }
+    worker = w
+  } catch (e) {
+    console.warn('ai worker unavailable', e)
+    worker = null
+  }
+  return worker
+}
+
+function ask(req: Req): Promise<AiWorkerRes | null> {
+  const w = getWorker()
+  if (!w) return Promise.resolve(null)
+  const id = ++seq
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      if (!waiting.has(id)) return
+      console.warn('ai worker timeout')
+      // 멈춘 워커는 버리고 다음에 새로 만든다
+      w.terminate()
+      if (worker === w) worker = undefined
+      failAll()
+    }, TIMEOUT_MS)
+    waiting.set(id, (r) => {
+      clearTimeout(timer)
+      resolve(r)
+    })
+    try {
+      w.postMessage({ ...req, id } satisfies AiWorkerReq)
+    } catch (e) {
+      console.warn('ai worker post failed', e)
+      waiting.delete(id)
+      clearTimeout(timer)
+      resolve(null)
+    }
+  })
+}
+
+/** FlowHooks.think: 워커에서 판단하고 이 판의 선택지로 되돌린다 */
+export async function thinkInWorker(game: Game, side: Side, focus?: string): Promise<AiThought | null> {
+  // 워커의 가중치 추첨 시드도 화면의 판단용 무작위에서 뽑는다 (시드를 정해 둔 판이면 그대로 재현)
+  const seed = Math.floor(decisionRng() * 4294967296)
+  const r = await ask({ kind: 'think', game, side, focus, seed })
+  if (!r || !r.ok || !r.thought) {
+    if (r && !r.ok) console.warn('ai worker error', r.error)
+    return null
+  }
+  try {
+    return thoughtFromWire(game, r.thought)
+  } catch (e) {
+    console.warn('ai worker plan mismatch', e)
+    return null
+  }
+}
+
+/** '추천' 후보 (aiOptions)를 워커에서. 실패하면 null */
+export async function optionsInWorker(game: Game, side: Side): Promise<AiOption[] | null> {
+  const r = await ask({ kind: 'options', game, side })
+  if (!r || !r.ok || !r.options) return null
+  const out: AiOption[] = []
+  const cache = new Map()
+  for (const o of r.options) {
+    try {
+      out.push({ plan: planFromWire(game, o.plan, cache), weight: o.weight })
+    } catch {
+      /* 이 판에서 못 찾은 능력은 뺀다 */
+    }
+  }
+  return out
+}

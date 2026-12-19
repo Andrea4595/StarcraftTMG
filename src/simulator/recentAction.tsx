@@ -2,12 +2,13 @@
  * 직전 활성화 보이기: 누가 어디서 어디로 움직였고, 누구를 공격해 무엇이 사라졌는지.
  * 판에는 흔적(이전 자리 그림자, 이동 화살표, 공격선, 사라진 모형 ×)을, 패널에는 '방금' 카드를 그린다.
  */
-import { fireWallRoute, type Pt, type Game, type Model, type Side, type Unit } from '../engine'
+import { type Pt, type Game, type Model, type Side, type Unit } from '../engine'
 import type { AiSpeed, RecentAction } from './recent'
 import { useT } from '../LangContext'
 import { BaseShape } from './Board'
+import { legBends } from './knownRoutes'
 
-/** 이동 하나의 우회 꺾임점 (다시 그릴 때마다 길 찾기를 하지 않게) */
+/** 이동 하나의 화살표 꺾은선 (다시 그릴 때마다 길 찾기를 하지 않게) */
 const bends = new WeakMap<object, Pt[]>()
 
 const centroid = (ms: Model[]) => ({ x: ms.reduce((n, m) => n + m.x, 0) / ms.length, y: ms.reduce((n, m) => n + m.y, 0) / ms.length })
@@ -35,18 +36,20 @@ export function RecentTrail({ game, recent }: { game: Game; recent: RecentAction
       {recent.moves.map(({ uid, from, to }) => {
         const u = unitOf(uid) as Unit | undefined
         if (!u || !from.length) return null
-        const a = centroid(from)
-        const b = centroid(to)
-        // 대표 모형이 벽을 돌아갔으면 그 길을 따라 화살표를 꺾는다
-        const lead = to[0]
-        const start = from.find((m) => m.id === lead?.id)
+        // 대표 모형이 벽을 돌아갔으면 그 길을 따라 화살표를 꺾는다. 한 활성화에 여러 번 움직였으면 (번개 질주) 자리마다 이어서
         const mv = recent.moves.find((x) => x.uid === uid)!
-        let bend = bends.get(mv)
-        if (!bend) {
-          bend = lead && start && u.onField ? fireWallRoute(game, u, start, lead).slice(1, -1) : []
-          bends.set(mv, bend)
+        let pts = bends.get(mv)
+        if (!pts) {
+          const states = [from, ...(mv.via ?? []), to]
+          pts = [centroid(from)]
+          for (let k = 1; k < states.length; k++) {
+            if (u.onField) pts.push(...legBends(game, u, states[k - 1], states[k]))
+            pts.push(centroid(states[k]))
+          }
+          bends.set(mv, pts)
         }
-        const pts = [a, ...bend, b]
+        const a = pts[0]
+        const b = pts[pts.length - 1]
         return (
           <g key={`mv-${uid}`}>
             {from.map((m) => (

@@ -31,8 +31,8 @@ import {
   type SummonPick,
 } from './abilities'
 import { addToken, lungeMove, modelPts, spotNear, tokenDist } from './zerg'
-import { longDist, segTokenDist } from './tokenShape'
-import { forceWallSpot, pushWallSpot, pushWallTo } from './barrierAi'
+import { LONG_TOKEN, longDist, segTokenDist } from './tokenShape'
+import { forceWallSpot, longPickProblem, longToken, pushWallSpot, pushWallTo } from './barrierAi'
 import { boundR } from './shape'
 import type { Game, Token, Unit } from './types'
 
@@ -467,12 +467,26 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Force Wall': (g, u) => {
     // 크기 2 이하 상대가 우리 유닛·마커로 오는 길목을 막는 자리 (barrierAi.ts). 40×100mm 두 개를 이어 약 8″ 벽
     const spot = forceWallSpot(g, u, 8)
-    if (!spot) return []
+    // 사람은 두 토큰을 하나씩, 자리와 방향을 직접 고른다 (각각 8″ 안에 통째로)
+    const near = { units: [u.uid], within: 8, wholly: true }
+    const pickFor = (i: number): SummonPick => ({
+      token: { r: LONG_TOKEN.w / 2, name: { ko: '역장 방벽', en: 'Force Wall' } },
+      long: { kind: 'forceWall', owner: u.uid },
+      near,
+      awayFrom: -1,
+      step: { i, n: 2 },
+      apply: (g0, p) => {
+        const tk = longToken('forceWall', u.side, u.uid, p)
+        return longPickProblem(g0, tk, near) ? g0 : addToken(g0, tk)
+      },
+      more: i < 2 ? () => pickFor(i + 1) : undefined,
+    })
     return [
       {
         summary: { ko: '역장 방벽 2개로 길목 막기 (크기 2 이하는 못 지나감)', en: 'Two Force Wall tokens across the enemy path' },
-        weight: Math.min(2, 0.2 + spot.score * 0.3),
-        apply: (g0: Game) => spot.toks.reduce(addToken, g0),
+        weight: spot ? Math.min(2, 0.2 + spot.score * 0.3) : 0,
+        apply: (g0: Game) => (spot ? spot.toks.reduce(addToken, g0) : g0),
+        pick: pickFor(1),
       },
     ]
   },

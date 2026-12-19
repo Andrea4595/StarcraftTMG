@@ -14,7 +14,7 @@ registerAppSW()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LangProvider>
+    <LangProvider storageKey="tmg-sim-lang">
       <AuthProvider>
         <SimulatorApp />
         <TopToastHost />

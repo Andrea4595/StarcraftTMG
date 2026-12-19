@@ -111,11 +111,11 @@ export function AttackDice({
   /** 반응(향상된 방어막 등)으로 무기 피해가 깎였는지 */
   const capped = !!roll.weapon && roll.mods?.damageCap !== undefined && roll.damagePer < roll.weapon.stat.dmg
   const name = (u: typeof attacker) => localize(u.card.name)
-  const weaponName = roll.weapon ? localize(roll.weapon.name) : roll.impact ? localize(roll.impact.name) : ''
+  const weaponName = roll.hitsOf ? localize(roll.hitsOf) : roll.weapon ? localize(roll.weapon.name) : roll.impact ? localize(roll.impact.name) : ''
 
   const stepLabel: Record<Step, string> = {
     cards: '',
-    hit: roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll'),
+    hit: roll.hitsOf ? t('명중', 'Hits') : roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll'),
     surge: t('상성 →', 'Surge →'),
     defense: t('방어 굴림 →', 'Armour roll →'),
     evade: t('회피 굴림 →', 'Evade roll →'),
@@ -123,7 +123,7 @@ export function AttackDice({
   }
   const tabLabel: Record<Step, string> = {
     cards: t('준비', 'Setup'),
-    hit: roll.kind === 'impact' ? t('충격', 'Impact') : t('명중', 'Hit'),
+    hit: roll.hitsOf ? t('명중', 'Hits') : roll.kind === 'impact' ? t('충격', 'Impact') : t('명중', 'Hit'),
     surge: roll.surge || !roll.critical ? t('상성', 'Surge') : t('치명타', 'Crit'),
     defense: t('방어', 'Armour'),
     evade: t('회피', 'Evade'),
@@ -132,7 +132,7 @@ export function AttackDice({
   /** 탭에 붙는 그 단계의 결과 */
   const tabCount: Partial<Record<Step, string>> = {
     cards: t(`주사위 ${roll.hitDice.length}`, `${roll.hitDice.length} dice`),
-    hit: t(`성공 ${sortedHits.length}`, `${sortedHits.length} hit`),
+    hit: roll.hitsOf ? t(`바로 ${roll.hits}`, `auto ${roll.hits}`) : t(`성공 ${sortedHits.length}`, `${sortedHits.length} hit`),
     surge: t(`발동 ${roll.surged}`, `${roll.surged} triggered`),
     defense: t(`막음 ${saved.length}`, `${saved.length} saved`),
     evade: roll.evade ? t(`피함 ${evadeOk.length}`, `${evadeOk.length} evaded`) : undefined,
@@ -287,6 +287,15 @@ export function AttackDice({
           <RuleRefButton num="8.7.6">8.7.6</RuleRefButton>
         </p>
       )}
+      {roll.hitsOf && (
+        <p className="sim-dice-note">
+          {t(
+            `'${weaponName}'의 명중 ${roll.hits}(${roll.damagePer})예요. 공격이 아니라서 명중 굴림 없이 바로 명중 ${roll.hits}개가 되고, 방어 굴림부터 해요. 상성은 없고 못 막은 주사위마다 피해 ${roll.damagePer}이에요.`,
+            `'${weaponName}' is HITS ${roll.hits} (${roll.damagePer}). It is not an attack: no Hit Roll, ${roll.hits} automatic hits go straight to the Armour Roll. No Surge; each unsaved die deals ${roll.damagePer} damage.`,
+          )}{' '}
+          <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
+        </p>
+      )}
       {roll.kind === 'impact' && roll.impact && (
         <p className="sim-dice-note">
           {t(
@@ -348,12 +357,19 @@ export function AttackDice({
       {statCards([], [], false)}
 
       <div className="sim-dice-pool">
-        {roll.spill
+        {roll.hitsOf
+          ? t(`명중 ${roll.hits}(${roll.damagePer}): 굴리지 않고 바로 명중 ${roll.hits}개`, `HITS ${roll.hits} (${roll.damagePer}): ${roll.hits} automatic hits`)
+          : roll.spill
           ? t(`전이: 덮인 모형 ${roll.spill.n}기${roll.spill.shield ? ` − 수호 방패 ${roll.spill.shield}` : ''} = 주사위 ${roll.hitDice.length}개`, `Spillover: ${roll.spill.n} covered${roll.spill.shield ? ` − Guardian Shield ${roll.spill.shield}` : ''} = ${roll.hitDice.length} dice`)
           : roll.template?.kind === 'BT'
           ? t(
               `폭발 템플릿에 덮인 대상 모형 ${roll.template.covered}기 + ${roll.hitDice.length - roll.template.covered} = 주사위 ${roll.hitDice.length}개 (다른 유닛 모형은 안 셈)`,
               `${roll.template.covered} target models under the Blast Template + ${roll.hitDice.length - roll.template.covered} = ${roll.hitDice.length} dice (other units' models don't count)`,
+            )
+          : roll.template?.kind === 'FT'
+          ? t(
+              `화염 템플릿 ${roll.template.shapes.length}개에 덮인 대상 모형 ${roll.template.covered}기${roll.models ? ` + 템플릿 없는 모형 ${roll.models}기 × 타수 ${roa}` : ''}${roll.hitDice.length !== roll.template.covered + roll.models * roll.perModel ? ' (수정치 포함)' : ''} = 주사위 ${roll.hitDice.length}개`,
+              `${roll.template.covered} target models under ${roll.template.shapes.length} Flamer Template(s)${roll.models ? ` + ${roll.models} other models × RoA ${roa}` : ''}${roll.hitDice.length !== roll.template.covered + roll.models * roll.perModel ? ' (incl. modifiers)' : ''} = ${roll.hitDice.length} dice`,
             )
           : t(
               `공격 모형 ${roll.models}기 × ${roll.kind === 'impact' ? '충격' : '타수'} ${roa} = 주사위 ${roll.hitDice.length}개`,
@@ -369,8 +385,8 @@ export function AttackDice({
         <section className="sim-step">
           <div className="sim-step-head">
             <span className="sim-step-num">{num('hit')}</span>
-            {roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll')}
-            <em>{t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
+            {roll.hitsOf ? t('명중', 'Hits') : roll.kind === 'impact' ? t('충격 명중 굴림', 'Impact hit roll') : t('명중 굴림', 'Hit roll')}
+            <em>{roll.hitsOf ? t(`굴리지 않고 바로 ${roll.hits}개`, `${roll.hits} automatic`) : t(`${roll.hitTarget} 이상이면 명중`, `${roll.hitTarget}+ hits`)}</em>
           </div>
           {reactNotes('target')}
           {roll.notes?.map((n, i) => (
@@ -431,7 +447,7 @@ export function AttackDice({
             </p>
           )}
           <p className={`sim-dice-sum ${still ? '' : 'sim-reveal'}`}>
-            {t(`명중 ${sortedHits.length} · 실패 ${misses.length}`, `${sortedHits.length} hits · ${misses.length} misses`)}
+            {roll.hitsOf ? t(`명중 ${roll.hits} · 모두 방어 굴림으로`, `${roll.hits} hits · all to Armour Roll`) : t(`명중 ${sortedHits.length} · 실패 ${misses.length}`, `${sortedHits.length} hits · ${misses.length} misses`)}
           </p>
         </section>
       )}
@@ -492,7 +508,15 @@ export function AttackDice({
           <div className="sim-step-head">
             <span className="sim-step-num">{num('defense')}</span>
             {t('방어 굴림', 'Armour roll')}
-            <em>{t(`${name(target)} 방어 ${target.card.stat.arm} · 이상이면 막음`, `${name(target)} ARM ${target.card.stat.arm} · that or more saves`)}</em>
+            <em>
+              {(() => {
+                // 약화·강화로 바뀐 방어 수치는 실제 굴림 기준으로 (카드 값은 괄호에)
+                const now = roll.armTarget >= 7 ? '-' : `${roll.armTarget}+`
+                const card = String(target.card.stat.arm)
+                const was = now !== card ? t(` (카드 ${card})`, ` (card ${card})`) : ''
+                return t(`${name(target)} 방어 ${now}${was} · 이상이면 막음`, `${name(target)} ARM ${now}${was} · that or more saves`)
+              })()}
+            </em>
           </div>
           {reactNotes('defense')}
           {roll.dodged ? (

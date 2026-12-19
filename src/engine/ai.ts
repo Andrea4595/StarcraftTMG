@@ -26,6 +26,7 @@ import {
   isFlying,
   immobile,
   speedOf,
+  cohesionOf,
   translate,
   unitDist,
   wholeInZone,
@@ -35,12 +36,13 @@ import {
 import { roleOf } from './roles'
 import { cardPressure } from './reactions'
 import { aiParam } from './aiParams'
+import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
-import { armedModels, chargeOdds, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
-import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
+import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
 
 export type AiPlan =
   | { kind: 'deploy'; unit: string; models: Model[]; route?: DeployRoute }
@@ -131,6 +133,26 @@ export function droneHitValue(t: Unit): number {
   return damageValue(t, 5 * (1 - pAtLeast(arm))) * (hasAbility(t, 'Structure') ? 2 : 1)
 }
 
+/**
+ * 추적 미사일 명중 4(2)의 가치 (방어 약화 반영). 공격이 아닌 명중이라 향상된 방어막(무기 피해 최대 1)에 막히지 않아
+ * 불멸자처럼 무기로는 안 죽는 고비용 유닛에 특히 값지다 (사용자 테스트 판 2026-12-19: 밤까마귀가 불멸자 킬러)
+ */
+export function seekerHitValue(game: Game, t: Unit): number {
+  const armT = hitsArmTarget(game, t)
+  const unsaved = 4 * (armT >= 7 ? 1 : (armT - 1) / 6)
+  // 보호막이 살아 있는 향상된 방어막 유닛: 우리 무기는 피해 1로 깎이니, 깎이지 않는 이 명중의 가치가 두 배
+  const proof = t.shielded && hasAbility(t, 'Improved Barrier') ? 2 : 1
+  return damageValue(t, 2 * unsaved) * proof
+}
+
+/** 공세 단계 끝에 이 유닛을 노리는 적 추적 미사일의 밤까마귀들 */
+export const seekersOn = (game: Game, uid: string): Unit[] =>
+  (game.delayed ?? []).filter((d) => d.kind === 'seekerMissile' && d.target === uid).flatMap((d) => game.units.filter((u) => u.uid === d.source && u.onField && alive(u)))
+
+/** 이 밤까마귀가 쏴 둔 추적 미사일의 대상들 */
+export const seekerTargetsOf = (game: Game, uid: string): Unit[] =>
+  (game.delayed ?? []).filter((d) => d.kind === 'seekerMissile' && d.source === uid).flatMap((d) => game.units.filter((u) => u.uid === d.target && u.onField && alive(u)))
+
 /** 이번 공세 단계 끝에 터질 파괴 드론 (이동·공세 단계에만) */
 export const liveDrones = (game: Game): Unit[] =>
   game.phase === 'movement' || game.phase === 'assault' ? game.units.filter((d) => d.onField && alive(d) && hasAbility(d, 'Have a Nice Day')) : []
@@ -185,6 +207,27 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     s += (held === unit.side ? 2 : 4) * aiParam(unit.side, 'marker')
   }
   return s + relicScore(game, unit, models)
+}
+
+/**
+ * 돌격으로 얻는 마커 가치 (8.7.7, 8.9.1): 닿기만 해도 붙는 가까운 자리의 마커 점수에,
+ * 굴림이 길게 나와 대상 옆을 돌아 마커 쪽으로 붙을 수 있으면 그 확률만큼 더한다 (자동 배치 chargePlacementAimed와 같은 자리).
+ */
+function chargeMarkerGain(game: Game, unit: Unit, e: Unit, p: number): number {
+  if (p <= 0 || !liveMarkers(game).length) return 0
+  if (!aiParam(unit.side, 'chargeAim')) return p * markerScore(game, unit, e.models) * 0.3
+  // 대상 둘레에 붙은 모형이 마커 3″ 안에 들 수 없을 만큼 먼 대상이면 계산하지 않는다 (느린 자리 탐색을 아낀다)
+  const reachIn = CONTROL_RANGE + 2 * Math.max(unit.base.a, unit.base.b) + cohesionOf(unit) + 1
+  if (!liveMarkers(game).some((mk) => e.models.some((m) => baseDist(m, e.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= reachIn))) return 0
+  const odds = chargeOdds(game, unit, e)
+  // 굴림 최대 거리로 찾은 자리 (가장 짧게 닿는 자리와 같은 탐색이라 캐시를 같이 쓴다)
+  const top = chargePlacementAimed(game, unit, e, odds.speed + 6 + odds.bonus)
+  const base = top?.nearest ? markerScore(game, unit, top.nearest) : 0
+  if (!top?.aim) return 0.6 * p * base
+  const face = Math.max(1, Math.ceil(top.pose.cost - odds.speed - odds.bonus - 1e-6))
+  const one = Math.max(0, (7 - face) / 6)
+  const pTop = Math.min(p, odds.dice === 2 ? 1 - (1 - one) ** 2 : one)
+  return 0.6 * (p * base + pTop * Math.max(0, markerScore(game, unit, top.models) - base))
 }
 
 /** 유물 사냥: 든 유닛이 자기 영향권 안으로 완전히 들어갈수록, 상대가 든 유닛에 (인구수로 이겨) 붙을수록 */
@@ -320,6 +363,11 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
   for (const d of liveDrones(game)) {
     const c = d.models[0]
     if (models.some((m) => Math.hypot(m.x - c.x, m.y - c.y) - unit.r - d.r <= 3)) s += 1.5 * droneHitValue(unit) + 0.8
+  }
+  // 적 추적 미사일이 나를 노리면 공세 단계 끝에 그 밤까마귀 8″ 밖에 있어야 피한다 (정지 상태면 어차피 맞는다)
+  if (game.phase === 'movement' || game.phase === 'assault') {
+    const moved: Unit = { ...unit, models, onField: true }
+    for (const r of seekersOn(game, unit.uid)) if (r.side !== unit.side && unitDist(moved, r) <= 8) s += 0.9 * seekerHitValue(game, unit)
   }
   if (isFlying(unit)) return s
   for (const t of game.tokens ?? []) {
@@ -521,6 +569,9 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
     if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4) * aiParam(unit.side, 'meleePos')
     else if (d < 3) s -= (3 - d) * 0.7
   }
+  // 추적 미사일을 쏴 둔 밤까마귀는 공세 단계 끝까지 대상 8″ 안에 머문다 (사용자 테스트 판 2026-12-19: 대공이 약한 상대면 최전방까지)
+  if (game.phase === 'movement' || game.phase === 'assault')
+    for (const t of seekerTargetsOf(game, unit.uid)) if (unitDist(moved, t) <= 8) s += 0.8 * seekerHitValue(game, t)
   // 살상용 분신: 4″ 안의 적을 노리는 아군 무기에 정밀(1). 적 4″ 안으로 다가간다
   if (hasAbility(unit, 'Lethal Hologram') && enemies.some((e) => unitDist(moved, e) <= 4)) s += 3
   // 아직 점령하지 못한 가장 가까운 마커 쪽으로 조금씩
@@ -926,7 +977,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
           // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
-          const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
+          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * aiParam(unit.side, 'charge') })
         }
@@ -937,7 +988,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
       chargeCommit(out, start, unit)
-      rangedCommit(out, start, unit)
+      rangedCommit(out, start, unit, game)
       // 감염체 폭발(스투코프): 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다 (사용자 2026-12-18)
       if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && units.length > 1) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
@@ -1060,25 +1111,51 @@ function chargeCommit(out: AiOption[], start: number, unit: Unit): void {
   out.splice(start, mine.length, ...kept)
 }
 
-/** 원거리 무기만 강화하는 능력이면 (발사 공격, 보병 무기 등) */
-const rangedBuff = (o: AiOption) => o.plan.kind === 'ability' && RANGED_ONLY.has(o.plan.option.ability.id)
+/** 이 강화가 원거리 무기에만 붙는지 ('ranged' 또는 공세 단계 무기 id만) */
+function rangedOnlyBoost(unit: Unit, b: WeaponBoost): boolean {
+  if (b.weapons === 'ranged') return true
+  if (!Array.isArray(b.weapons) || !b.weapons.length) return false
+  const ranged = new Set(weaponsFor(unit, 'Assault').map((w) => w.id))
+  return b.weapons.every((id) => ranged.has(id))
+}
+
+/**
+ * 원거리 무기만 강화하는 능력이면 (발사 공격, 보병 무기, 공명 파열포 등).
+ * 목록에 없는 능력도 써 보고 새로 붙는 강화가 모두 원거리 무기용이면 같다고 본다
+ * (사용자 2026-12-19: 쏠 대상이 없는 사도가 공명 파열포로 황혼 의회를 소모하고 질주만 했다).
+ */
+function rangedBuff(o: AiOption, game: Game, unit: Unit): boolean {
+  if (o.plan.kind !== 'ability') return false
+  if (RANGED_ONLY.has(o.plan.option.ability.id)) return true
+  if (o.plan.option.unit !== unit.uid) return false
+  let after: Unit
+  try {
+    after = getUnit(o.plan.option.apply(game), unit.uid)
+  } catch {
+    return false
+  }
+  const before = new Set(unit.boosts ?? [])
+  const added = (after.boosts ?? []).filter((b) => !before.has(b))
+  return added.length > 0 && added.every((b) => rangedOnlyBoost(unit, b))
+}
 
 /**
  * 원거리 무기 강화 카드는 쏠 때만 쓴다 (사용자 2026-12-19: 쏘지도 않을 히드라가 발사 공격으로 히드라리스크 굴 카드를 소모했다 = 카드를 버린 셈).
  * 아직 안 썼으면: 쏠 대상이 있고 사격이 이 유닛의 가장 나은 행동의 절반 이상일 때만 남긴다.
  * 이미 썼으면 (첫 원거리 무기 강화가 남아 있으면): 쏠 수 있는 한 사격만 고른다 (이동·돌격·임무 행동 대신).
  */
-function rangedCommit(out: AiOption[], start: number, unit: Unit): void {
+function rangedCommit(out: AiOption[], start: number, unit: Unit, game: Game): void {
   const mine = out.slice(start)
   const shots = mine.filter((o) => o.plan.kind === 'shoot')
-  const committed = (unit.boosts ?? []).some((b) => b.once && RANGED_ONLY.has(b.name.en))
+  const committed = (unit.boosts ?? []).some((b) => (b.once && RANGED_ONLY.has(b.name.en)) || rangedOnlyBoost(unit, b))
+  const isBuff = (o: AiOption) => rangedBuff(o, game, unit)
   let keep: (o: AiOption) => boolean
-  if (committed && shots.length) keep = (o) => o.plan.kind === 'shoot' || (o.plan.kind === 'ability' && !rangedBuff(o))
+  if (committed && shots.length) keep = (o) => o.plan.kind === 'shoot' || (o.plan.kind === 'ability' && !isBuff(o))
   else {
     const best = Math.max(0, ...mine.filter((o) => o.plan.kind !== 'ability').map((o) => o.weight))
     const bestShot = Math.max(0, ...shots.map((o) => o.weight))
     if (bestShot > 0 && bestShot >= best * 0.5) return
-    keep = (o) => !rangedBuff(o)
+    keep = (o) => !isBuff(o)
   }
   out.splice(start, mine.length, ...mine.filter(keep))
 }
