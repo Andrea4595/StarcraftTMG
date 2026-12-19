@@ -869,11 +869,22 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   const prevD = setDecisionRng(Math.random)
   const prevL = setDamageListener(null)
   /** 후보 하나를 표본 i(같은 시드)로 돌려 본 판세 */
+  const depth = Math.round(aiParam(side, 'lookDepth'))
   const sample = async (o: AiOption, i: number): Promise<number> => {
     setEngineRng(seeded(base + i))
     setDecisionRng(seeded(base + 1000 + i))
     let x = await aiActivation({}, g, side, o.plan)
-    if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+    if (depth <= 1) {
+      if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+    } else
+      // 더 멀리 보기: 이번 단계 안에서 양쪽 활성화를 depth번까지 이어 돌린다 (패스한 쪽은 차례만 넘긴다)
+      for (let k = 0; k < depth && x.phase === g.phase; ) {
+        if (x.passed.includes(x.turn)) x = await applyCommand({}, x, { t: 'pass', side: x.turn })
+        else {
+          x = await aiActivation({}, x, x.turn)
+          k++
+        }
+      }
     return boardEval(x, side)
   }
   try {
