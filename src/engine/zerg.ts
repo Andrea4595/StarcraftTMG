@@ -939,6 +939,21 @@ export const DECLARE_REACTIONS: Record<string, ActiveHandler> = {
       },
     ]
   },
+  // 헤드샷 (노바 은신 모드): 게임당 1회. 교전 중이 아니고 정지 상태일 때 C-20A 산탄 소총으로 원거리 공격을 하면 피해 3, 점사(1)
+  'Head Shot': (g, u, a) => {
+    if (g.phase !== 'assault' || u.gameUsed?.includes(a.id) || !hasStatus(u, 'STATIONARY') || isEngaged(g, u)) return []
+    const rifle = u.card.abilities.find((w): w is WeaponProfile => w.kind === 'weapon' && w.id === 'C-20A Canister Rifle')
+    if (!rifle) return []
+    const reach = enemies(g, u).some((e) => within(u, e, 18))
+    return [
+      {
+        summary: { ko: '이번 C-20A 산탄 소총 사격: 피해 3, 점사(1) (게임당 1회)', en: 'This C-20A Canister Rifle attack: Damage 3, CONCENTRATED FIRE (1) (once per game)' },
+        weight: reach ? 1.2 : 0.05,
+        apply: (g0: Game) =>
+          updateUnit(addBoost(g0, u.uid, { name: a.name, weapons: [rifle.id], dmg: 3, keyword: { name: 'CONCENTRATED FIRE', suffix: '(1)' }, once: true }), u.uid, { gameUsed: [...(getUnit(g0, u.uid).gameUsed ?? []), a.id] }),
+      },
+    ]
+  },
   'Smart Shells': (g, u, a) => {
     if (!hasStatus(u, 'SIEGE MODE') || g.phase !== 'assault' || u.gameUsed?.includes(a.id)) return []
     const far = enemies(g, u).some((e) => !within(u, e, 16) && within(u, e, 24))

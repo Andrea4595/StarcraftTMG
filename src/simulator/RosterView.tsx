@@ -267,3 +267,24 @@ export function RosterViewModal({
     </Modal>
   )
 }
+
+/** 판에서 누른 유닛의 카드 상세: 로스터에 있는 유닛이면 고른 업그레이드·분대 칸까지, 소환한 유닛은 카드 그대로 */
+export function SimUnitCard({ game, setup, uid }: { game: Game; setup: SetupState; uid: string }) {
+  const u = game.units.find((x) => x.uid === uid)
+  if (!u) return null
+  const r = simRoster(game, setup, u.side)
+  const race = r?.race ?? RACE_DATA.find((x) => x.id === setup.races[u.side])
+  if (!race) return null
+  const entryId = r ? Object.keys(r.uidOf).find((k) => r.uidOf[k] === uid) : undefined
+  const entry = entryId ? r?.roster.units.find((e) => e.id === entryId) : undefined
+  const unit = findUnit(race, u.card.id) ?? u.card
+  const tier = tierOf(unit.squad, u.models.length)
+  return (
+    <UnitCardView
+      unit={unit}
+      resourceLabel={race.resourceLabel.abbr}
+      abilitiesOverride={entry ? unitActiveAbilities(unit, entry) : undefined}
+      squadHighlightIndex={tier >= 0 ? tier : entry?.squadTierIndex}
+    />
+  )
+}

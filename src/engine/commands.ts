@@ -74,6 +74,8 @@ export type Cmd =
   | { t: 'relicDrop'; side: Side; n: number; at?: XY }
   /* 라운드 종료 표지 옆 전개를 하지 않음 (8.9.4) */
   | { t: 'dropSkip'; side: Side; x: number; y: number }
+  /** 까꿍!: 이 분신 옆에 노바를 놓지 않는다 (라운드 종료) */
+  | { t: 'surpriseSkip'; side: Side; decoy: string }
 
 /** 반응형 능력 답 (10.4): 고른 선택지 id, 쓰지 않으면 null */
 export interface ReactAnswer {
@@ -215,7 +217,7 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
     case 'nextRound': {
       if (g.phase === 'gameOver') return g
       const r0 = nextRound(g, engineRng)
-      // 라운드 종료 시 예비 병력에서 들어온 유닛 (표지·수송선·깜짝이야!): 광자 과충전 등
+      // 라운드 종료 시 예비 병력에서 들어온 유닛 (표지·수송선·까꿍!): 광자 과충전 등
       let entered = r0.game
       for (const u of r0.game.units.filter((v) => v.onField && alive(v) && !g.units.find((w) => w.uid === v.uid)?.onField && g.units.some((w) => w.uid === v.uid)))
         entered = (await gate(h, entered, { kind: 'entered', unit: u.uid })).game
@@ -284,6 +286,14 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
     case 'deploy': {
       const n = nm(cmd.unit)
       const route = cmd.route
+      if (route.kind === 'surprise') {
+        // 까꿍! (라운드 종료): 노바를 분신과 대형 유지 상태로 놓는다. 이동이 아니라 놓기라 역장·점막을 건드리지 않는다
+        const was = getUnit(g, cmd.unit).onField
+        let x = updateUnit(placeUnit(g, cmd.unit, cmd.models, 'place'), cmd.unit, { onField: true })
+        x = updateUnit(x, route.via, { flags: [...(getUnit(x, route.via).flags ?? []), 'surpriseDone'] })
+        x = addLog(x, cmd.side, `까꿍!: ${n.ko}를 홀로그램 분신 옆에 놓음`, `Surprise!: ${n.en} set next to the Holo Decoy`)
+        return was ? x : (await gate(h, x, { kind: 'entered', unit: cmd.unit })).game
+      }
       let x = afterDeploy(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, route)
       if (route.kind === 'drop') {
         x = addLog(clearDropPoint(x, route), cmd.side, `${n.ko}가 표지 옆에 전개 (라운드 종료)`, `${n.en} deploys at the indicator (End of Round)`)
@@ -357,6 +367,8 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       return placeDroppedRelic(g, cmd.n, cmd.at)
     case 'dropSkip':
       return clearDropPoint(g, cmd)
+    case 'surpriseSkip':
+      return addLog(updateUnit(g, cmd.decoy, { flags: [...(getUnit(g, cmd.decoy).flags ?? []), 'surpriseDone'] }), cmd.side, '까꿍!: 노바를 놓지 않음', 'Surprise!: no Nova set')
   }
 }
 
