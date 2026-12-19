@@ -18,6 +18,7 @@ import {
   immobile,
   isEngaged,
   meleeAttackers,
+  freshMeleeIds,
   modOf,
   netMod,
   speedOf,
@@ -67,6 +68,12 @@ function nearestTo(m: Model, attacker: Unit, target: Unit): number {
   let d = Infinity
   for (const n of target.models) d = Math.min(d, baseDist(m, attacker.base, n, target.base))
   return d
+}
+
+/** 근접 공격할 수 있는 적: 교전 중이고, 아직 치지 않은 모형(무기를 주면 그 무기를 든 모형) 중 그 적을 칠 수 있는 모형이 있는 유닛 */
+export function meleeTargets(game: Game, unit: Unit, weapon?: WeaponProfile): Unit[] {
+  const armed = weapon ? armedModels(unit, weapon, unit.models).map((m) => m.id) : undefined
+  return engagedWith(game, unit).filter((e) => freshMeleeIds(game, unit, e, armed).length > 0)
 }
 
 /** 이 무기를 쓸 수 있는 모형 ('원하는 모형만' 업그레이드 무기는 그 수만큼) */
@@ -206,7 +213,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   notes.push(...pt.why)
   if (mods.damageCap !== undefined) head = { ...head, damagePer: Math.min(head.damagePer, mods.damageCap) }
   // 치명타 (CRITICAL HIT X): 방어 주사위 풀에서 X개를 바로 피해로
-  const crit = head.weapon ? Math.min(head.hits - head.surged, keywordNums(head.weapon, 'CRITICAL HIT')?.[0] ?? 0) : 0
+  const crit = head.weapon && !head.splitBatch ? Math.min(head.hits - head.surged, keywordNums(head.weapon, 'CRITICAL HIT')?.[0] ?? 0) : 0
   if (crit) head = { ...head, surged: head.surged + crit, critical: crit }
   // 경감 (DODGE X): 옮긴 주사위 X개를 방어 굴림으로 되돌린다
   const dodgeX = (mods.dodge ?? 0) + cardDodge(game, target)
@@ -335,6 +342,7 @@ export function rollAttack(
   let burst = 0
   let visible: number[] | undefined
   let indirectUnseen = false
+  let meleeIds: number[] | undefined
   if (kind === 'ranged' && weapon.stat.rng !== 'E') {
     const normal = weapon.stat.rng
     const max = maxRange(weapon)
@@ -349,7 +357,12 @@ export function rollAttack(
     // 집중 포화 (BURST FIRE Y″ (X)): 대상이 Y″ 안이면 그 모형의 타수 +X
     const bf = keywordNums(weapon, 'BURST FIRE')
     if (bf && bf.length >= 2) burst = shooters.filter((m) => nearestTo(m, attacker, target) <= bf[0] + 1e-6).length * bf[1]
-  } else models = meleeAttackers(game, attacker, target)
+  } else {
+    // 여러 적과 교전 (8.8.1 4단계): 이번 활성화에 이미 친 모형은 빼고, 남은 모형이 이 적을 친다
+    meleeIds = freshMeleeIds(game, attacker, target, armedModels(attacker, baseWeapon, attacker.models).map((m) => m.id))
+    models = meleeIds.length
+  }
+  const splitBatch = kind === 'melee' && (attacker.meleeDone?.length ?? 0) > 0
   // 템플릿 무기 (8.7.6): 폭발 템플릿은 덮인 대상 모형 수 + 타수 수정치, 화염 템플릿은 모형 대신 덮인 수
   const groundOnly = weapon.stat.tgt === 'Ground'
   let template: AttackRoll['template']
@@ -391,7 +404,7 @@ export function rollAttack(
   const longTarget = Math.min(6, hitTarget + 1)
   const hitTargets = longRange ? hitDice.map((_, i) => (i < normalDice ? hitTarget : longTarget)) : undefined
   // 정밀 (PRECISION X): 실패한 주사위 X개를 명중으로
-  const prec = keywordNums(weapon, 'PRECISION')?.[0] ?? 0
+  const prec = splitBatch ? 0 : (keywordNums(weapon, 'PRECISION')?.[0] ?? 0)
   const precisionIdx: number[] = []
   hitDice.forEach((v, i) => {
     if (v < (hitTargets?.[i] ?? hitTarget) && precisionIdx.length < prec) precisionIdx.push(i)
@@ -400,7 +413,7 @@ export function rollAttack(
   // 상성 유형이 대상 분류와 맞을 때만 상성 주사위를 굴린다
   const applies = weapon.stat.surge.some((tag) => hasTag(target, tag))
   // 템플릿은 상성 주사위를 굴리지 않고 덮인 대상 모형 수가 상성 결과 (화염 템플릿과 보통 주사위가 섞이면 보통 주사위 몫은 굴린다)
-  const rolled = applies && (!template || (template.kind === 'FT' && models > 0)) ? rollSurge(weapon.stat.sDie, rng) : null
+  const rolled = applies && !splitBatch && (!template || (template.kind === 'FT' && models > 0)) ? rollSurge(weapon.stat.sDie, rng) : null
   const s = applies && template ? { die: template.kind, value: template.covered + (rolled?.value ?? 0) } : rolled
   const pierce = pierceDamage(weapon, target)
   const out = finish(
@@ -425,6 +438,8 @@ export function rollAttack(
       precisionIdx: precisionIdx.length ? precisionIdx : undefined,
       baseWeapon,
       template,
+      ...(meleeIds ? { meleeModels: meleeIds } : {}),
+      ...(splitBatch ? { splitBatch } : {}),
       lockedIn: locked ? locked * models : undefined,
       notes: eff.notes.length ? eff.notes : undefined,
       visible,
@@ -640,8 +655,14 @@ export function autoCasualties(game: Game, roll: AttackRoll): number[] {
 export function applyAttack(game: Game, roll: AttackRoll, pick?: number[] | null): Game {
   const target = getUnit(game, roll.target)
   const attacker = getUnit(game, roll.attacker)
+<<<<<<< Updated upstream
   const legal = !!pick && pick.length === roll.removed && pick.every((id, k) => casualtyOptions(game, roll, pick.slice(0, k)).includes(id))
   const models = legal ? target.models.filter((m) => !pick!.includes(m.id)) : removeCasualties(game, target, attacker, roll.removed, roll.visible)
+=======
+  const models = removeCasualties(game, target, attacker, roll.removed, roll.visible)
+  // 친 모형은 이번 활성화에 다시 치지 않는다 (8.8.1 4단계)
+  if (roll.meleeModels?.length) game = updateUnit(game, roll.attacker, { meleeDone: [...(attacker.meleeDone ?? []), ...roll.meleeModels] })
+>>>>>>> Stashed changes
   // 보호막은 첫 모형이 빠지거나 받은 피해가 보호막 수치를 넘으면 끝난다
   const shielded = target.shielded && roll.removed === 0 && roll.totalDamage + roll.priorMarker <= (target.card.stat.shld ?? 0)
   return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models })

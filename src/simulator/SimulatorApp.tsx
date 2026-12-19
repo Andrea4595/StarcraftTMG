@@ -100,6 +100,7 @@ import {
   chargeLeadAt,
   chargeRestAt,
   meleeAttackers,
+  meleeTargets,
   type Game,
   type Phase,
   type AiPlan,
@@ -1723,7 +1724,7 @@ export function SimulatorApp() {
         if (chargeProblem(g, sel, u)) return
         void startCharge(g, sel.uid, uid)
       } else {
-        if (!engagedWith(g, sel).some((e) => e.uid === uid)) return
+        if (!meleeTargets(g, sel, mode.weapon).some((e) => e.uid === uid)) return
         void startAttack(g, sel.uid, uid, mode.weapon, 'melee', aimAt)
       }
       setMode(null)
@@ -2384,7 +2385,7 @@ export function SimulatorApp() {
               : mode.kind === 'charge'
                 ? !chargeProblem(g, sel, u)
                 : mode.kind === 'melee'
-                  ? engagedWith(g, sel).some((e) => e.uid === u.uid)
+                  ? meleeTargets(g, sel, mode.weapon).some((e) => e.uid === u.uid)
                   : false,
           )
           .map((u) => u.uid)
@@ -2858,13 +2859,15 @@ export function SimulatorApp() {
       const rest = remainingWeapons(g, sel, sidearm.used)
       return [
         ...rest.map((w) => {
-          const any = g.phase === 'combat' ? engagedWith(g, sel).length > 0 : g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
+          const any = g.phase === 'combat' ? meleeTargets(g, sel, w).length > 0 : g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
+          // 근접전에서 같은 무기가 다시 나오면: 여러 적과 교전 중이라 아직 치지 않은 모형이 다른 적을 친다 (8.8.1 4단계)
+          const rest = g.phase === 'combat' && sidearm.used.includes(w.id)
           return btn(
             g.phase === 'combat' ? t(`근접 공격: ${localize(w.name)}`, `Fight: ${localize(w.name)}`) : t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`),
             g.phase === 'combat' ? { kind: 'melee', weapon: w } : { kind: 'shoot', weapon: w },
             !any,
             t('대상이 없어요', 'No target'),
-            t('보조 무기', 'Sidearm'),
+            rest ? t('남은 모형으로 다른 적 (8.8.1)', 'Remaining models, other enemy (8.8.1)') : t('보조 무기', 'Sidearm'),
           )
         }),
         <Choice
@@ -3002,6 +3005,12 @@ export function SimulatorApp() {
   }
 
   const modeHelp = (): { ko: string; en: string; ref: string } | null => {
+    if (sel && sidearm?.uid === sel.uid && !mode && g.phase === 'combat' && sidearm.used.some((id) => remainingWeapons(g, sel, sidearm.used).some((w) => w.id === id)))
+      return {
+        ko: '여러 적과 교전 중이라, 아직 치지 않은 모형이 다른 적을 칠 수 있어요. 상성 주사위·정밀은 첫 공격에 썼어요.',
+        en: 'Engaged with several enemies: models that have not attacked yet may fight another enemy. The Surge Die and PRECISION went to the first attack.',
+        ref: '8.8.1',
+      }
     if (sel && sidearm?.uid === sel.uid && !mode)
       return {
         ko: '보조 무기는 다른 무기와 따로 한 번 더 쓸 수 있어요. 쏠 무기를 고르거나 활성화를 끝내세요.',

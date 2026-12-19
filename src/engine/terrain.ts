@@ -208,14 +208,36 @@ export const blocksUnit = (t: Terrain, u: Unit) => blocksMove(t) && !(raptor(u) 
 /** 거대 (LARGE): 대표 모형은 폭 3″보다 좁은 틈을 지나갈 수 없다 */
 export const LARGE_GAP = 3
 
+/** 불안정한 배치에서 지붕 가장 깊은 곳으로부터 벗어나도 되는 거리 */
+const ROOF_SLACK = 0.3
+const depthCache = new WeakMap<Terrain, number>()
+/** 지붕 안에 들어가는 가장 큰 원의 반지름 (가장자리에서 가장 먼 점까지의 거리, 0.1″ 격자) */
+export function roofDepth(t: Terrain): number {
+  const hit = depthCache.get(t)
+  if (hit !== undefined) return hit
+  const xs = t.poly.map((p) => p.x)
+  const ys = t.poly.map((p) => p.y)
+  let best = 0
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.1)
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.1) if (pointInPoly({ x, y }, t.poly)) best = Math.max(best, edgeDist({ x, y }, t.poly))
+  depthCache.set(t, best)
+  return best
+}
+
 /** 모형 베이스가 지나갈 수 없는 지형과 겹치는지 (공중 유닛도 겹쳐서 끝날 수는 없다) */
 export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
   const r = boundR(m, unit.base)
   const on = standOn(g, m)
   return (
     terrainOf(g).find((t) => {
-      // 지붕 위: 베이스가 지붕 안에 다 들어와야 한다
-      if (t === on) return edgeDist(m, t.poly) < r - 0.02
+      // 지붕 위: 베이스가 지붕 안에 다 들어와야 한다. 지붕이 베이스보다 좁으면 불안정한 배치 (FAQ movement-8):
+      // 중심은 지붕 위, 가장자리 밖으로는 꼭 필요한 만큼만 (지붕 가운데 가장 깊은 곳 근처)
+      if (t === on) {
+        const d = edgeDist(m, t.poly)
+        if (d >= r - 0.02) return false
+        const deep = roofDepth(t)
+        return !(deep < r - 0.02 && d >= deep - ROOF_SLACK)
+      }
       // 크기 0·1 지형 위에서는 멈출 수 없다 (8.5.3). 풀숲은 위에 끝나도 된다 (밟으면 없어진다).
       // 거대(LARGE): 크기 0·1 지형 위에 끝나면 그 지형이 없어지므로 끝나도 된다
       if (t.kind !== 'grass' && t.size < 2) return !hasRule(unit, 'Large') && polyDist(m, t.poly) < r - 0.02
