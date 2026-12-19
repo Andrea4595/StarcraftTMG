@@ -402,6 +402,13 @@ const AMBUSH_CLEAR = 10
 /** 신속 증원: 배치(10), 적 모형 8″ 밖 */
 export const REINFORCE_RANGE = 10
 const REINFORCE_CLEAR = 8
+/** 이 전개 경로에서 어떤 모형도 들어올 수 없는 적 모형 거리 (없으면 undefined) */
+export function deployClear(route: DeployRoute): number | undefined {
+  if (route.kind === 'ambush') return AMBUSH_CLEAR
+  if (route.kind === 'flank') return route.clear ?? AMBUSH_CLEAR
+  if (route.kind === 'reinforce') return REINFORCE_CLEAR
+  return undefined
+}
 function nearEnemy(game: Game, unit: Unit, m: Model, d: number): boolean {
   return game.units.some((e) => e.side !== unit.side && e.onField && alive(e) && e.models.some((n) => baseDist(m, unit.base, n, e.base) <= d + 1e-6))
 }
@@ -489,8 +496,8 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
   if (!r.ok) return r
   // 상대 영향권 안에서는 전개를 끝낼 수 없다 (8.3.3)
   if (!reset && models.some((m) => inZone(game, other(unit.side), m, unit.base))) return { ok: false, ko: '상대 영향권 안에서는 전개를 끝낼 수 없어요 (8.3.3).', en: "Cannot end a Deploy inside the opponent's Zone of Influence (8.3.3)." }
-  const clear = route.kind === 'flank' ? (route.clear ?? AMBUSH_CLEAR) : route.kind === 'reinforce' ? REINFORCE_CLEAR : AMBUSH_CLEAR
-  if ((route.kind === 'ambush' || route.kind === 'flank' || route.kind === 'reinforce') && models.some((m) => nearEnemy(game, unit, m, clear)))
+  const clear = deployClear(route)
+  if (clear !== undefined && models.some((m) => nearEnemy(game, unit, m, clear)))
     return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
   return checkPlacement(game, unit, models)
 }
