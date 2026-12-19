@@ -450,7 +450,7 @@ function bestPlace(game: Game, unit: Unit, range: number): { at: { x: number; y:
  * 12″ 순간 이동으로 빼내는 조커 카드라, 포지셔닝이 승패를 가르는 순간에 써야 한다.
  * 한 번뿐이니 보통 이동(교전 중이면 제자리)으로 얻을 가장 나은 자리보다 확실히 나을 때만 쓴다.
  * 자리 값 = 위치 점수(마커·사거리·역할) + 공격 기회 − 노출의 절반 (마지막 라운드는 마커를 두 배). 교전 중이면 원거리 무기는 쏠 수 없다고 본다.
- * 아낄 문턱은 남은 라운드가 적을수록 낮아지고, 마지막 라운드에는 조금만 나아도 쓴다.
+ * 아낄 문턱은 남은 라운드가 적을수록 낮아진다. 끝에서 두 번째 라운드(보통 4라운드)부터는 사소한 목적으로도 쓰고, 마지막 라운드에는 조금만 나아도 쓴다.
  */
 export function onceLeap(game: Game, unit: Unit, range: number): { at: { x: number; y: number }; margin: number; bar: number } | null {
   if (!unit.onField || immobile(unit)) return null
@@ -491,7 +491,9 @@ export function onceLeap(game: Game, unit: Unit, range: number): { at: { x: numb
   if (!best) return null
   const left = Math.max(0, game.config.mission.side.length - game.round)
   // 원거리 유닛이 근접전에 묶였을 때가 이 카드가 가장 빛나는 때라 문턱을 낮춘다
-  const bar = (engaged && prefersRanged(unit) ? 0.6 : 1) * (1.5 + 1.2 * left)
+  // 끝까지 안 쓰면 낭비 (사용자 2026-12-20): 끝에서 두 번째 라운드부터는 사소한 이득에도, 마지막 라운드에는 조금이라도 나으면 쓴다
+  const base = left >= 2 ? 1.5 + 1.2 * left : left === 1 ? 0.4 : 0
+  const bar = (engaged && prefersRanged(unit) ? 0.6 : 1) * base
   return { at: best.at, margin: best.v - alt, bar }
 }
 
@@ -992,7 +994,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       // 게임당 1회 행동 대신 하는 배치: 결정적인 순간에만, 쓸 때는 다른 선택보다 먼저
       if (raw.place && !raw.place.toward && raw.place.unit === unit.uid && raw.ends && /Once per Game/i.test(raw.ability.rule.en)) {
         const leap = onceLeap(game, unit, raw.place.range)
-        if (!leap || leap.margin < leap.bar) continue
+        if (!leap || leap.margin <= leap.bar) continue
         out.push({ plan: { kind: 'ability', option: { ...raw, weight: leap.margin, place: { ...raw.place, at: leap.at } } }, weight: 4 + 3 * (leap.margin - leap.bar) })
         continue
       }
