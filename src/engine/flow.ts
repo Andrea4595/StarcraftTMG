@@ -92,6 +92,18 @@ export interface FlowHooks {
    * 뺄 모형 id를 뺀 차례대로 돌려주고, null이면 자동. 이 훅이 있으면 답을 기록에 { k } 한 줄로 남긴다
    */
   pickCasualties?: (side: Side, q: CasualtyAsk) => Promise<number[] | null> | number[] | null
+  /**
+   * 자동 상대의 판단(aiThink)을 다른 곳(화면: Web Worker)에서 계산한다. 화면이 멈추지 않게.
+   * null을 돌려주면 여기서 그대로 계산한다
+   */
+  think?: (game: Game, side: Side, focus?: string) => Promise<AiThought | null>
+}
+
+/** 자동 상대의 한 번 판단: 가중치 추첨(sampled), 한 수 앞 보기까지 거친 선택(picked), 후보 전체 */
+export interface AiThought {
+  sampled: AiPlan
+  picked: AiPlan
+  options: AiOption[]
 }
 
 /** 사상자 고르기 질문: 공격을 적용하기 직전의 판과 굴림 */
@@ -817,6 +829,17 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   }
 }
 
+/**
+ * 자동 상대의 한 번 판단 (무거운 계산: 후보 만들기 + 한 수 앞 보기). 판·주사위는 바꾸지 않는다.
+ * 화면은 이것을 Web Worker에서 돌린다 (FlowHooks.think)
+ */
+export async function aiThink(g: Game, side: Side, focus?: string): Promise<AiThought> {
+  const trace: { options: AiOption[] } = { options: [] }
+  const sampled = aiPlan(g, side, decisionRng, focus, trace)
+  const picked = focus ? sampled : await lookAhead(g, side, trace.options, sampled)
+  return { sampled, picked, options: trace.options }
+}
+
 /** 공격한 뒤 남은 무기(보조 무기)로 이어서 공격 */
 async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first: WeaponProfile): Promise<Game> {
   let g = g0
@@ -841,13 +864,11 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?:
   let focus: string | undefined
   const exec = (x: Game, c: Cmd) => applyCommand(h, x, c)
   for (let guard = 0; guard < 12; guard++) {
-    const trace: { options: AiOption[] } = { options: [] }
     // first: 이미 정한 첫 수 ('추천대로 두기'). 그 뒤(능력 다음 행동·보조 무기·치고 빠지기)는 AI 판단 그대로
     const forced = guard === 0 && first ? first : null
-    const sampled = forced ?? aiPlan(g, side, decisionRng, focus, trace)
-    const picked = forced || focus ? sampled : await lookAhead(g, side, trace.options, sampled)
-    const plan = forced ?? h.override?.(g, side, picked, trace.options) ?? picked
-    h.onDecision?.(g, side, plan, trace.options)
+    const th: AiThought = forced ? { sampled: forced, picked: forced, options: [] } : ((await h.think?.(g, side, focus)) ?? (await aiThink(g, side, focus)))
+    const plan = forced ?? h.override?.(g, side, th.picked, th.options) ?? th.picked
+    h.onDecision?.(g, side, plan, th.options)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
     const done = async (x: Game, uid: string) => {
       const o = x.phase === 'assault' || x.phase === 'movement' ? aiAfterAction(x, uid) : null
