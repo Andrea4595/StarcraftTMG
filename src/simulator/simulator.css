@@ -2587,13 +2587,16 @@ button.sim-status.is-link:hover {
 /* 선택 버튼의 비용 칸 */
 .sim-choice-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 6px;
+  gap: 2px 6px;
   width: 100%;
 }
+/* 이름이 길고 카드 배지도 길면 (적대적 배양 + 스투코프의 부대 소모) 이름을 한 글자씩 꺾지 말고 배지를 아래 줄로 */
 .sim-choice-head b {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  word-break: keep-all;
 }
 .sim-choice-cost {
   flex: none;

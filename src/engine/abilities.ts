@@ -365,6 +365,8 @@ export interface SummonPick {
   check?: (g: Game, p: { x: number; y: number }) => Rule | null
   /** 안내문에 덧붙일 조건 설명 */
   hint?: Rule
+  /** 사람이 고르는 선택지에 보일 능력 효과 한 줄 (자리를 고르므로 대상별 요약 대신) */
+  does?: Rule
   /**
    * 긴 토큰 (40×100mm 화염 벽·역장 방벽): 사람이 방향도 고른다 (고른 점의 rot, 긴 변 방향).
    * 자리 조건은 그 직사각형으로 잰다 (near, 판, 겹침, 막는 지형)
@@ -761,6 +763,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
           return g2 === g1 ? g1 : addLog(g2, u.side, `홀로그램 분신: 곧바로 이동 (${foe.card.name.ko} 쪽으로)`, `Holo Decoy moves toward ${foe.card.name.en}`)
         },
         pick: {
+          does: { ko: '홀로그램 분신 소환 후 바로 이동 (4″ 안 적을 노리는 아군 무기 정밀(1))', en: 'SUMMON (Holo Decoy), then it may Move' },
           cardId: 'Holo Decoy',
           // 소환: 노바와 베이스가 닿게 (SUMMON). 떨어진 곳을 눌러도 닿는 자리로 당긴다
           near: { units: [u.uid], within: CONTACT_WITHIN },
@@ -786,7 +789,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
           const g1 = at ? summonUnit(g0, 'Auto-Turret', u.side, at, 0, u.uid) : g0
           return g1 !== g0 ? g1 : summonUnit(g0, 'Auto-Turret', u.side, u.models[0], 6, u.uid)
         },
-        pick: { cardId: 'Auto-Turret', near: { units: [u.uid], within: 6 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Auto-Turret', u.side, p, 0, u.uid) },
+        pick: { does: { ko: '6″ 안에 자동 포탑 설치 (적을 쏘는 구조물)', en: 'Set an Auto-Turret within 6″' }, cardId: 'Auto-Turret', near: { units: [u.uid], within: 6 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Auto-Turret', u.side, p, 0, u.uid) },
       },
     ]
   },
@@ -803,6 +806,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
         },
         // 사람은 자리와 방향을 직접 고른다 (타원형 베이스처럼 누른 채 끌어 돌리기)
         pick: {
+          does: { ko: '4″ 안에 화염 벽: 지나가거나 1″ 안에서 멈춘 유닛은 명중 5(1)', en: 'Fire Wall within 4″: a Unit passing it or ending within 1″ suffers HITS 5 (1)' },
           token: { r: LONG_TOKEN.w / 2, name: { ko: '화염 벽', en: 'Fire Wall' } },
           long: { kind: 'fireWall', owner: u.uid },
           near: { units: [u.uid], within: 4 },
