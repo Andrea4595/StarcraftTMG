@@ -4,7 +4,7 @@
  *
  * 2 누구를 쏠까 (상성) · 3 무엇으로 이기나 (점령·승점) · 4 상대 차례에 끼어들기 (반응형 능력)
  */
-import { addLog, alive, applyReaction, eligibleUnits, newGame, placeUnit, reactionOptions, rollCharge, updateUnit, type AttackRoll, type Cmd, type Game, type Side, type Trigger, type Unit, type UnitSetup } from '../../engine'
+import { addLog, alive, applyReaction, resolveMarkers, eligibleUnits, newGame, placeUnit, reactionOptions, rollCharge, updateUnit, type AttackRoll, type Cmd, type Game, type Side, type Trigger, type Unit, type UnitSetup } from '../../engine'
 import { done, kill } from './conceptLessons'
 import type { WeaponProfile } from '../../types'
 import { RACE_DATA } from '../races'
@@ -240,31 +240,32 @@ const SCORE_SHOT: Record<string, { removed: number; leftover: number; dice: Dice
   },
 }
 
+/** 이번 판에서 승점을 반영했나 (실제 득점 창의 '승점 반영' 뒤) */
+const scored = (g: Game) => (g.vpLog ?? []).some((e) => e.round === g.round)
+const WRAPPED = 'tut:wrapped'
+
 function scoreAuto(g: Game): LessonAuto | null {
   const M = unitOf(g, ME, 'Marine')
   if (!M.activated) return null
   const twice = again(g)
-  const scored = hasFlag(M, 'tut:scored')
   const target = shotAt(g, ME, 'Marine', 'Roach') ? 'Roach' : 'Zergling'
-  if (!scored) {
+  // ① 사격 결과 → 라운드 끝 득점으로 (점령 결정·승점 획득은 실제 득점 창에서 내역까지 본다)
+  if (g.phase === 'assault') {
     const r = SCORE_SHOT[target]
     return {
       line: { stage: twice ? 2 : 1, ko: `${r.ko} 이제 라운드 끝 득점을 볼까요?`, en: `${r.en} Now the end-of-round scoring.`, dice: r.dice, ref: '8.9' },
       button: { ko: '득점 보기', en: 'See scoring' },
-      next: (x) => {
-        const terranMarker = target === 'Roach'
-        const vp = terranMarker ? { A: x.vp.A + 4, B: x.vp.B } : { A: x.vp.A + 1, B: x.vp.B + 1 }
-        const y = { ...x, vp, markerControl: { ...x.markerControl, 5: (terranMarker ? 'A' : 'B') as Side } }
-        return flag(addLog(y, null, `2라운드 승점 +${vp.A - x.vp.A} : +${vp.B - x.vp.B}`, `Round 2 VP +${vp.A - x.vp.A} : +${vp.B - x.vp.B}`), M.uid, 'tut:scored')
-      },
+      next: (x) => ({ ...x, phase: 'control', turn: x.firstPlayer, passed: [] }),
     }
   }
+  // ② 점령·승점 창은 실제 득점 창 그대로 (auto 없음)
+  if (g.phase !== 'vp' || !scored(g)) return null
   if (!twice)
     return {
       line: {
         stage: 1,
-        ko: '저글링을 잔뜩 잡았지만, 마커 근처 인구수는 해병 1 : 바퀴 1로 같아서 원래 주인인 저그가 마커를 지켰어요. 테란은 저글링을 잡아 1점(쓰러뜨린 인구수 1), 저그는 마커 점령 1점. 1 : 1이에요. 이번엔 마커를 막고 있는 다친 바퀴를 쏴 볼까요?',
-        en: 'Lots of Zerglings down, but supply near the marker is tied 1 : 1, so Zerg keeps it. Terran scores 1 for the Zerglings, Zerg 1 for the marker: 1 : 1. Try the wounded Roaches blocking the marker?',
+        ko: '저글링을 잔뜩 잡았지만 마커는 저그가 지켜서 1 : 1이에요. 이번엔 마커를 막고 있는 다친 바퀴를 쏴 볼까요?',
+        en: 'Lots of Zerglings down, but Zerg kept the marker: 1 : 1. Try the wounded Roaches blocking the marker?',
         ref: '8.9.1',
       },
       button: { ko: '다시 해볼까요?', en: 'Try again?' },
@@ -273,12 +274,12 @@ function scoreAuto(g: Game): LessonAuto | null {
   return {
     line: {
       stage: 2,
-      ko: '바퀴 1기만 잡았는데 테란이 마커를 빼앗았어요. 최전선에서 이번 라운드에 빼앗은 마커는 3점, 쓰러뜨린 인구수 1점까지 4 : 0이에요.',
-      en: 'Just one Roach down, yet Terran took the marker. In Frontlines a marker taken this round is worth 3, plus 1 for destroyed supply: 4 : 0.',
+      ko: '바퀴 1기만 잡았는데 테란이 마커를 빼앗아 4 : 0이에요. 적을 많이 잡는 것보다 임무 카드의 점수가 중요해요.',
+      en: 'Just one Roach down, yet Terran took the marker: 4 : 0. The mission card matters more than kills.',
       ref: '8.9.2',
     },
     button: { ko: '정리 보기', en: 'Wrap up' },
-    next: (x) => ({ ...x, phase: 'control' }),
+    next: (x) => flag(x, M.uid, WRAPPED),
   }
 }
 
@@ -306,7 +307,8 @@ export const FEEL_SCORE: Lesson = {
   supplyView: true,
   aiPasses: () => true,
   aiCmds: holdFirst,
-  over: (g) => again(g) && g.phase === 'control',
+  over: (g) => again(g) && hasFlag(unitOf(g, ME, 'Marine'), WRAPPED),
+  holdAfterScore: true,
   auto: scoreAuto,
   targetOk: (g, _me, tgt) => tgt.card.id === scoreWant(g),
   intercept: (g, cmd) => {
@@ -319,6 +321,27 @@ export const FEEL_SCORE: Lesson = {
   },
   coach: (g, ui) => {
     const twice = again(g)
+    const stage = twice ? 2 : 1
+    if (g.phase === 'control') {
+      const r = resolveMarkers(g).find((x) => x.n === 5)
+      const a = r?.totals.A ?? 0
+      const b = r?.totals.B ?? 0
+      return {
+        stage,
+        ko: `라운드 끝, 먼저 마커 점령을 정해요. 마커 5 근처(3″) 인구수 테란 ${a} : 저그 ${b}. ${a > b ? '테란이 많아서 저그 것이던 마커를 빼앗아요.' : a === b ? '같아서 원래 주인인 저그가 지켜요.' : '저그가 많아서 저그가 지켜요.'} 점령만으로는 아직 점수가 없어요.`,
+        en: `Round end: Control first. Near marker 5 (3″), Supply is Terran ${a} : Zerg ${b}. ${a > b ? 'Terran has more and takes it.' : a === b ? 'A tie, so Zerg keeps it.' : 'Zerg has more and keeps it.'} Control alone scores nothing yet.`,
+        do: { ko: "유닛별 인구수 칸을 보고 '다음: 승점 획득'을 누르세요.", en: "Check each unit's supply tier, then press 'Next: score VPs'." },
+        ref: '8.9.1',
+      }
+    }
+    if (g.phase === 'vp')
+      return {
+        stage,
+        ko: '승점은 임무 카드(최전선)대로 받아요: 쓰러뜨린 적 인구수, 점령한 마커 1점, 이번 라운드에 빼앗은 마커는 3점.',
+        en: 'VP follow the mission card (Frontlines): enemy supply destroyed, 1 per controlled marker, 3 for a marker taken this round.',
+        do: { ko: "탭을 차례로 넘겨 보고 '승점 반영'을 누르세요.", en: "Step through the tabs, then press 'Apply VPs'." },
+        ref: '8.9.2',
+      }
     if (ui.mode === 'shoot') return { stage: twice ? 2 : 1, ko: '', en: '', do: { ko: twice ? '마커 곁 바퀴를 누르세요.' : '왼쪽 저글링을 누르세요.', en: twice ? 'Tap the Roaches by the marker.' : 'Tap the Zerglings on the left.' }, ref: '8.7.3' }
     if (ui.selected) return { stage: twice ? 2 : 1, ko: '', en: '', do: { ko: "'사격'을 누르세요.", en: 'Press Shoot.' }, ref: '8.7.3' }
     if (twice)

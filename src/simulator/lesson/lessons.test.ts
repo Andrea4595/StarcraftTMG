@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { currentSupply, newGame, rollOff, seeded, type Cmd, type Game } from '../../engine'
+import { applyMarkerControl, currentSupply, newGame, resolveMarkers, rollOff, roundScore, scoreRound, seeded, type Cmd, type Game } from '../../engine'
 import { ALL_LESSONS as LESSONS } from './registry'
 
 describe('튜토리얼 장', () => {
@@ -193,14 +193,29 @@ describe('감 잡기 장: 같은 판 두 번', () => {
     let g = l.build!(newGame(l.config, l.units))
     expect(g.units.find((u) => u.card.id === 'Zergling')!.activated).toBe(true)
     expect(g.units.find((u) => u.card.id === 'Roach')!.damage).toBe(3)
+    // 득점 보기 → 실제 점령 결정·승점 획득 (내역은 득점 창이 보여 준다)
+    const score = (x: Game) => {
+      x = l.auto!(x)!.next(x)
+      expect(x.phase).toBe('control')
+      expect(l.auto!(x)).toBeNull()
+      x = applyMarkerControl(x, resolveMarkers(x))
+      expect(l.auto!(x)).toBeNull()
+      const s = roundScore(x)
+      return scoreRound(x, s.total, s.lines)
+    }
     g = shoot(l, g, 'Marine', 'Zergling')
-    g = l.auto!(g)!.next(g)
+    g = score(g)
+    expect(g.markerControl[5]).toBe('B')
     expect(g.vp).toEqual({ A: 1, B: 1 })
+    expect(g.phase).toBe('vp')
+    expect(l.auto!(g)!.button.ko).toBe('다시 해볼까요?')
     g = l.auto!(g)!.next(g)
     g = shoot(l, g, 'Marine', 'Roach')
     expect(g.units.find((u) => u.card.id === 'Roach')!.models.length).toBe(1)
-    g = l.auto!(g)!.next(g)
+    g = score(g)
+    expect(g.markerControl[5]).toBe('A')
     expect(g.vp).toEqual({ A: 4, B: 0 })
+    expect(l.over!(g)).toBe(false)
     g = l.auto!(g)!.next(g)
     expect(l.over!(g)).toBe(true)
   })
