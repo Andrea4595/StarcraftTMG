@@ -1813,6 +1813,10 @@
   border-radius: 6px;
   font-size: 13px;
 }
+.sim-react-blocked {
+  border-left-color: #94a3b8;
+  background: #94a3b814;
+}
 .sim-cardbar {
   display: flex;
   flex-wrap: wrap;

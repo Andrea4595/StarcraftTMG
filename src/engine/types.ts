@@ -141,6 +141,8 @@ export interface AttackMods {
   impactSplit?: { models: number; noFlat?: boolean }
   /** 쓴 반응형 능력 (단계별 안내) */
   used?: { step: 'target' | 'defense' | 'evade' | 'damage'; name: Rule; source: Rule; ko: string; en: string }[]
+  /** 반응 불가(INSTANT) 무기라 쓰지 못한 반응형 능력 (단계별 안내) */
+  blocked?: { step: 'target' | 'defense' | 'evade' | 'damage'; name: Rule; source: Rule }[]
 }
 
 export interface MissionMarker {

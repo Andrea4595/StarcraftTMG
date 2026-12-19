@@ -182,8 +182,8 @@ export function AttackDice({
   }
 
   /** 이 단계에서 쓴 반응형 능력 */
-  const reactNotes = (st: 'target' | 'defense' | 'evade' | 'damage') =>
-    (roll.mods?.used ?? [])
+  const reactNotes = (st: 'target' | 'defense' | 'evade' | 'damage') => [
+    ...(roll.mods?.used ?? [])
       .filter((u) => u.step === st)
       .map((u, i) => (
         <p key={`${st}${i}`} className="sim-react-note">
@@ -191,6 +191,20 @@ export function AttackDice({
             {t('반응', 'Reaction')} · {localize(u.source)} · {localize(u.name)}
           </b>{' '}
           {lang === 'en' ? u.en : u.ko}
+        </p>
+      )),
+    ...(st === 'target' ? [] : blockedNotes(st)),
+  ]
+  /** 반응 불가(INSTANT) 무기라 묻지 않은 반응: 빠뜨린 줄 알지 않게 (사용자 2026-12-19). 대상 지정 때 막힌 것은 준비 단계에 */
+  const blockedNotes = (st: 'target' | 'defense' | 'evade' | 'damage') =>
+    (roll.mods?.blocked ?? [])
+      .filter((u) => u.step === st)
+      .map((u, i) => (
+        <p key={`${st}x${i}`} className="sim-react-note sim-react-blocked">
+          <b>
+            {t('반응 불가', 'INSTANT')} · {localize(u.source)} · {localize(u.name)}
+          </b>{' '}
+          {t('반응 불가 무기라 이 공격에는 쓸 수 없어요', 'Cannot be used against this INSTANT weapon')}
         </p>
       ))
 
@@ -378,6 +392,7 @@ export function AttackDice({
         {roll.kind === 'ranged' && !roll.template && !roll.spill && <> · {t('사거리 안에 있는 모형만 굴려요', 'only models in range roll')}</>}
         {roll.kind === 'melee' && <> · {t('전투열과 지원열 모형만 굴려요', 'only Fighting and Supporting Rank models roll')}</>}
       </div>
+      {blockedNotes('target')}
       </>
       )}
 
