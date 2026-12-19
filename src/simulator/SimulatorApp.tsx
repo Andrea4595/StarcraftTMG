@@ -3467,6 +3467,19 @@ export function SimulatorApp() {
             <section className="sim-random-reveal" aria-label={t('무작위로 정해진 것', 'Decided at random')}>
               <h3>🎲 {t('무작위로 정했어요', 'Decided at random')}</h3>
               <dl>
+                {(['A', 'B'] as Side[]).map((sd) => {
+                  const r = randomPicks.rosters?.[sd]
+                  return (
+                    r && (
+                      <Fragment key={sd}>
+                        <dt>{sd === 'A' ? t('청색 로스터', 'Blue roster') : t('적색 로스터', 'Red roster')}</dt>
+                        <dd>
+                          {localize(r.name)} ({r.mineralCap})
+                        </dd>
+                      </Fragment>
+                    )
+                  )
+                })}
                 {randomPicks.deployment && (
                   <>
                     <dt>{t('전장 카드', 'Deployment')}</dt>

@@ -116,3 +116,86 @@ if (fitIdx >= 0) {
         `export const EVAL_WEIGHTS: readonly number[] = ${JSON.stringify(w.map((x) => Math.round(x * 10000) / 10000))}\n`,
     )
 }
+
+/*
+ * 행동 차이 학습 (--pairs): 판 중간 장면에서 두 후보 행동을 같은 주사위로 각각 둔 뒤(상대 응수 한 번까지),
+ * 그 라운드 끝까지 둘 다 이어서 돌린다. 한 수 앞 보기가 보는 장면의 특징 차이로 라운드 끝 판세(승점 + 배운 판세) 차이를 맞힌다.
+ *   npx tsx --import ./scripts/ignore-css.mjs scripts/ai-value.ts --pairs --from 0 --to 50 --out /tmp/val/d0.jsonl
+ *   npx tsx --import ./scripts/ignore-css.mjs scripts/ai-value.ts --fitdiff /tmp/val/d*.jsonl --write src/engine/evalDiffWeights.ts
+ */
+if (process.argv.includes('--pairs')) {
+  const { aiActivation, playGame, seeded, setAiParams, setEngineRng, setDecisionRng } = await import('../src/engine')
+  const { learnedEval } = await import('../src/engine/evalFeatures')
+  const { EVAL_WEIGHTS } = await import('../src/engine/evalWeights')
+  type G = import('../src/engine').Game
+  type O = import('../src/engine').AiOption
+  const from = Number(arg('from', '0'))
+  const to = Number(arg('to', '10'))
+  const out = arg('out', '/tmp/ai-value-diff.jsonl')
+  const SEEDS = 2
+  for (let k = from; k < to; k++) {
+    const seed = 200000 + k
+    const rng = seededRng(seed * 31)
+    const snaps: { g: G; side: 'A' | 'B'; a: O; b: O }[] = []
+    await runBattle({ ...matchupFor(seed), aiParams: { A: { look: 0 }, B: { look: 0 } } }, seed, `d${seed}`, {
+      onDecision: (g, side, _plan, options) => {
+        if ((g.phase !== 'movement' && g.phase !== 'assault') || options.length < 2 || rng() > 0.08) return
+        const sorted = [...options].sort((x, y) => y.weight - x.weight)
+        const pool = sorted.slice(1, 6)
+        snaps.push({ g, side, a: sorted[0], b: pool[Math.floor(rng() * pool.length)] })
+      },
+    })
+    setAiParams({ A: { look: 0 }, B: { look: 0 } })
+    const rows: string[] = []
+    for (const s of snaps.slice(0, 5)) {
+      const res: { f: number[]; t: number }[] = []
+      for (const o of [s.a, s.b]) {
+        let f = new Array<number>(EVAL_FEATURES.length).fill(0)
+        let t = 0
+        for (let i = 0; i < SEEDS; i++) {
+          setEngineRng(seeded(seed * 100 + i))
+          setDecisionRng(seeded(seed * 100 + 50 + i))
+          let x = await aiActivation({}, s.g, s.side, o.plan)
+          if (x.phase === s.g.phase && x.turn !== s.side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+          f = f.map((v, j) => v + evalFeatures(x, s.side)[j] / SEEDS)
+          const r0 = s.g.round
+          const end = await playGame({}, x, 4000, (y) => y.round > r0)
+          t += learnedEval(end, s.side, EVAL_WEIGHTS) / SEEDS
+        }
+        res.push({ f, t })
+      }
+      rows.push(JSON.stringify({ seed, r: s.g.round, p: s.g.phase, df: res[0].f.map((v, j) => Math.round((v - res[1].f[j]) * 1000) / 1000), dt: Math.round((res[0].t - res[1].t) * 1000) / 1000 }))
+    }
+    if (rows.length) appendFileSync(out, rows.join('\n') + '\n')
+    console.log(`seed ${seed} pairs ${rows.length}`)
+  }
+}
+
+const fitDiff = process.argv.indexOf('--fitdiff')
+if (fitDiff >= 0) {
+  const files = process.argv.slice(fitDiff + 1).filter((a) => a.endsWith('.jsonl'))
+  const rows = files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { seed: number; r: number; df: number[]; dt: number }))
+  const both = rows.flatMap((x) => [x, { ...x, dt: -x.dt, df: x.df.map((v) => -v) }])
+  const isTest = (s: number) => s % 10 < 2
+  const train = both.filter((x) => !isTest(x.seed))
+  const test = both.filter((x) => isTest(x.seed))
+  const w = ridge(train.map((x) => x.df), train.map((x) => x.dt), Number(arg('lambda', '20')))
+  const lin = (f: number[], ww: readonly number[]) => f.reduce((s, v, i) => s + v * (ww[i] ?? 0), 0)
+  const hand = (f: number[]) => f[0] + f[1] + 2 * f[6] + 3 * f[8]
+  // 순위 맞힘: 두 후보 중 라운드 끝에 더 나은 쪽을 고르는 비율 (결과 차이가 없거나 장면 특징이 같은 쌍은 뺀다)
+  const acc = (set: typeof both, pred: (f: number[]) => number) => {
+    const s = set.filter((x) => Math.abs(x.dt) > 0.05 && x.df.some((v) => v !== 0))
+    return s.filter((x) => Math.sign(pred(x.df)) === Math.sign(x.dt)).length / Math.max(1, s.length)
+  }
+  const { EVAL_WEIGHTS } = await import('../src/engine/evalWeights')
+  console.log(`pairs ${rows.length} (train ${train.length / 2}, test ${test.length / 2})`)
+  console.log('weights', Object.fromEntries(EVAL_FEATURES.map((n, i) => [n, Math.round(w[i] * 1000) / 1000])))
+  console.log(`pick-better accuracy test: diff-learned ${acc(test, (f) => lin(f, w)).toFixed(3)}, outcome-learned ${acc(test, (f) => lin(f, EVAL_WEIGHTS)).toFixed(3)}, hand ${acc(test, hand).toFixed(3)}`)
+  const out = arg('write')
+  if (out)
+    writeFileSync(
+      out,
+      `/** scripts/ai-value.ts --fitdiff가 만든 판세 가중치 (행동 차이 학습, EVAL_FEATURES 순서). ${rows.length}쌍, 검증 순위 맞힘 ${acc(test, (f) => lin(f, w)).toFixed(3)} */\n` +
+        `export const EVAL_DIFF_WEIGHTS: readonly number[] = ${JSON.stringify(w.map((x) => Math.round(x * 10000) / 10000))}\n`,
+    )
+}

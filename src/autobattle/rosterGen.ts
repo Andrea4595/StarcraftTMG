@@ -15,6 +15,8 @@ let seq = 0
 
 export interface RosterGenOptions {
   mineralCap?: number
+  /** 이 진영 카드로 (없으면 무작위) */
+  factionCardId?: string
   /** 이 유닛들은 꼭 넣는다 (유닛 id) */
   include?: string[]
   /** 이 유닛들은 넣지 않는다 */
@@ -29,7 +31,7 @@ export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenO
     id: `auto-${race.id}-${++seq}`,
     name: `auto ${race.id}`,
     raceId: race.id,
-    factionCardId: pick(rng, race.factionCards).id,
+    factionCardId: opts.factionCardId ?? pick(rng, race.factionCards).id,
     mineralCap,
     tacticalCardIds: [],
     units: [],

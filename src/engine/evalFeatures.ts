@@ -2,7 +2,7 @@
  * 판세 특징 (한 수 앞 보기의 판세 점수용). 모두 'side 쪽 − 상대 쪽' 차이라 두 쪽에서 본 값이 부호만 다르다.
  * 자동 대전 장면과 그 판의 최종 승점 차로 가중치를 배운다 (scripts/ai-value.ts → evalWeights.json).
  */
-import { firepower } from './ai'
+import { exposure, firepower } from './ai'
 import { currentSupply, resolveMarkers } from './game'
 import { alive } from './geometry'
 import type { Game, Side, Unit } from './types'
@@ -20,6 +20,8 @@ export const EVAL_FEATURES = [
   'fieldLeft', // 전장 유닛 가치 × 남은 라운드 비율
   'markLeft', // 지금 점령할 마커 × 남은 라운드 비율
   'fresh', // 이번 단계에 아직 활성화하지 않은 전장 유닛 수
+  'threat', // 위협: 적이 이 자리에서 받을 기대 손실 합 − 우리가 받을 기대 손실 합 (exposure, 자리의 좋고 나쁨)
+  'markDist', // 마커마다 (적의 가장 가까운 유닛 거리 − 우리 쪽 거리), 12″에서 자름
 ] as const
 
 const unitValue = (u: Unit) => u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
@@ -49,6 +51,11 @@ export function evalFeatures(g: Game, side: Side): number[] {
   const other: Side = side === 'A' ? 'B' : 'A'
   f[8] = g.vp[side] - g.vp[other]
   f[10] = f[6] * left
+  for (const u of g.units) if (u.onField && alive(u)) f[12] += (u.side === side ? -1 : 1) * Math.min(6, exposure(g, u, u.models))
+  for (const mk of g.config.markers) {
+    const near = (s: Side) => Math.min(12, ...g.units.filter((u) => u.side === s && u.onField && alive(u)).flatMap((u) => u.models.map((m) => Math.hypot(m.x - mk.x, m.y - mk.y))))
+    f[13] += near(other) - near(side)
+  }
   return f
 }
 

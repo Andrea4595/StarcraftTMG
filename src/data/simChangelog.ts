@@ -7,6 +7,14 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-20',
+    items: [
+      { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
+      { ko: "로스터 '🎲 무작위': 게임 시작 때 준비된 로스터 중 하나를 무작위로", en: "Roster '🎲 Random': a prepared roster is picked at random when the game starts" },
+      { ko: 'AI가 자동 포탑을 돌격 길목에 놓아 돌격을 막음', en: 'The AI places Auto-Turrets in charge lanes to block charges' },
+    ],
+  },
+  {
     date: '2026-12-19',
     items: [
       { ko: '베타 공개: 로스터 화면 위쪽 🧪 베타 기능에서 들어올 수 있음', en: 'Beta launch: open it from 🧪 Beta features at the top of the roster screen' },

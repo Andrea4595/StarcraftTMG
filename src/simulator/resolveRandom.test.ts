@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { MISSION_CARDS } from '../data/scenario'
 import { TERRAIN_THEMES } from '../engine'
-import { RANDOM, buildConfig, deploymentPresets, resolveRandom, type SetupState } from './SetupScreen'
+import { RANDOM, buildConfig, deploymentPresets, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
+import { RACE_DATA } from './races'
+import { importRoster } from './rosterImport'
+import { TUTORIAL_ROSTERS } from './tutorialRosters'
+import { RANDOM_ROSTER_GROUP } from './randomRosterGroup'
+import { rosterViolations } from '../roster/rosterValidation'
+import { rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../roster/rosterCalc'
 
 const base: SetupState = {
   races: { A: 'terran', B: 'zerg' },
@@ -32,4 +38,41 @@ describe('시작 화면 무작위', () => {
     expect(setup).toEqual(fixed)
     expect(picks).toEqual({})
   })
+
+  it('무작위 로스터: 시작할 때 지금 규모의 그룹에서 골라 넣고 알려 준다', () => {
+    const mine = withRoster(base, 'A', importRoster(TUTORIAL_ROSTERS.terran, 'A')!)
+    const v = withRandomRoster(mine, 'B')
+    expect(v.rosters?.B).toBeUndefined()
+    expect(v.units.some((u) => u.side === 'B')).toBe(false)
+    const { setup, picks } = resolveRandom(v, () => 0)
+    const want = randomRosterPool('skirmish')[0]
+    expect(setup.rosters?.B?.roster.id).toBe(want.id)
+    expect(setup.races.B).toBe(want.raceId)
+    expect(setup.units.some((u) => u.side === 'B')).toBe(true)
+    expect(setup.randomRoster?.B).toBe(false)
+    expect(setup.rosters?.A?.roster.id).toBe(TUTORIAL_ROSTERS.terran.id)
+    expect(picks.rosters?.B?.mineralCap).toBe(1000)
+    // 다시 로스터를 고르면 무작위가 풀린다
+    expect(withRoster(v, 'B', importRoster(TUTORIAL_ROSTERS.zerg, 'B')!).randomRoster?.B).toBe(false)
+  })
+})
+
+describe('무작위 로스터 그룹', () => {
+  it('규모마다 세 종족이 모두 있다', () => {
+    for (const sc of ['skirmish', 'standard'] as const) {
+      expect(new Set(randomRosterPool(sc).map((r) => r.raceId))).toEqual(new Set(['terran', 'zerg', 'protoss']))
+    }
+  })
+  for (const r of RANDOM_ROSTER_GROUP) {
+    it(`${r.name}: 편성 규칙·한도를 지키고 시뮬레이터로 그대로 불러온다`, () => {
+      const race = RACE_DATA.find((x) => x.id === r.raceId)!
+      expect(rosterViolations(race, r)).toEqual([])
+      expect(rosterMineralTotal(race, r)).toBeLessThanOrEqual(r.mineralCap)
+      expect(rosterMineralTotal(race, r)).toBeGreaterThanOrEqual(r.mineralCap * 0.95)
+      expect(rosterGasTotal(race, r)).toBeLessThanOrEqual(rosterGasCap(r))
+      const imp = importRoster(r, 'B')!
+      expect(imp.units.length).toBeGreaterThan(0)
+      expect(imp.skipped).toEqual([])
+    })
+  }
 })
