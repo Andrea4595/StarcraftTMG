@@ -5005,3 +5005,11 @@ button.sim-settings-item.sim-settings-link:hover {
   .sim-use-card { animation-duration: 0.01ms; }
 }
 .sim-use-callout b { color: #fff; }
+
+/* 판에서 누른 유닛 상세 모달: 카드 위 지금 상태 한 줄 */
+.sim-unit-state {
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

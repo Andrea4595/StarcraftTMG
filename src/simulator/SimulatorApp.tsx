@@ -4,6 +4,7 @@ import { planTarget, planUnit, tipPlans, tipText } from './tip'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
+import { Modal } from '../components/Modal'
 import type { WeaponProfile } from '../types'
 import {
   alive,
@@ -172,7 +173,7 @@ import { loadReplay, replayFromUrl, replayUrl, sharedFrom, uploadReplay } from '
 import { importRoster } from './rosterImport'
 import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
-import { RosterSideColumn, RosterViewModal } from './RosterView'
+import { RosterSideColumn, RosterViewModal, SimUnitCard } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
@@ -578,6 +579,8 @@ export function SimulatorApp() {
   }, [game, lesson, review])
   /** 흐름이 도는 동안 (자동 상대·입력이 끼어들지 않게) */
   const [running, setRunning] = useState(false)
+  /** 판에서 누른 유닛 상세 정보 모달 */
+  const [detailUid, setDetailUid] = useState<string | null>(null)
   // 진행 중인 판 저장: 흐름이 멈춰 선택 기록이 명령 단위로 끝난 때마다 (끝난 판은 지운다)
   useEffect(() => {
     const base = saveRef.current
@@ -1678,7 +1681,9 @@ export function SimulatorApp() {
       if (x !== undefined && y !== undefined) fixChargeTap(x, y)
       return
     }
-    if (pending || gating || prompt || running) return
+    // 고르는 상황이 아니면 (AI 차례 등) 누른 유닛의 상세 정보를 연다
+    if (pending || gating || prompt) return
+    if (running) return setDetailUid(uid)
     // 능력 대상 고르는 중: 빛나는 대상을 누르면 그 대상으로 쓴다 (다른 유닛은 무시)
     if (targetPick) {
       const o = targetPick.opts.find((x) => x.target === uid)
@@ -1686,8 +1691,8 @@ export function SimulatorApp() {
       return
     }
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
-    if (sidearm && !mode && uid !== sidearm.uid) return
-    if (acting && !mode && uid !== acting) return
+    if (sidearm && !mode && uid !== sidearm.uid) return setDetailUid(uid)
+    if (acting && !mode && uid !== acting) return setDetailUid(uid)
     const u = getUnit(g, uid)
     // 배치(PLACE)·소환 자리 고르기: 모형 위를 눌러도 그 자리를 고른 것으로 본다 (선택이 풀리지 않게)
     if (sel && (mode?.kind === 'place' || mode?.kind === 'summon' || mode?.kind === 'respawn')) {
@@ -1743,6 +1748,8 @@ export function SimulatorApp() {
       return
     }
     if (!myTurn || u.side !== turnSide || u.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === uid)) {
+      // 이번에 활성화할 수 없는 유닛(적·활성화를 마친 유닛·상대 차례)은 고르는 상황이 아니니 상세 정보를 연다
+      if (!mode) setDetailUid(uid)
       setSelected(uid)
       setMode(null)
       setPreview(null)
@@ -2371,6 +2378,8 @@ export function SimulatorApp() {
       )}
     </>
   )
+  const detailUnit = detailUid ? g.units.find((u) => u.uid === detailUid && u.models.length > 0) : undefined
+  const closeDetail = () => setDetailUid(null)
   // 색이 정해진 판이면 전장 영향권에 나/상대를 붙인다 (청색 = A, 적색 = B)
   const myColor = lockRef.current ? (lockRef.current.me === 'B' ? 'red' : 'blue') : setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined
   const cardBar = (
@@ -2391,6 +2400,12 @@ export function SimulatorApp() {
             myColor={myColor}
             onClose={() => setScenarioOpen(null)}
           />
+        )}
+        {detailUnit && (
+          <Modal title={localize(detailUnit.card.name)} onClose={closeDetail}>
+            <UnitStateLine unit={detailUnit} game={g} color={sideColors[detailUnit.side]} />
+            <SimUnitCard game={g} setup={setup} uid={detailUnit.uid} />
+          </Modal>
         )}
         {rosterOpen && !sideRosters && (
           <RosterViewModal
@@ -4652,6 +4667,22 @@ function StatusChips({ unit, game }: { unit: Unit; game: Game }) {
           </span>
         ),
       )}
+    </div>
+  )
+}
+
+/** 판에서 누른 유닛 상세 위쪽: 지금 상태만 (남은 모형·인구수·피해·상태). 능력치·무기는 아래 카드에 있다 */
+function UnitStateLine({ unit, game, color }: { unit: Unit; game: Game; color: string }) {
+  const t = useT()
+  return (
+    <div className="sim-unit-state">
+      <div className="sim-unit-card-head">
+        <span className="sim-side-dot" style={{ background: color }} />
+        <b style={{ color }}>{unit.side === 'A' ? t('청색', 'Blue') : t('적색', 'Red')}</b>&nbsp;{game.config.players[unit.side].name} · {unit.onField ? t(`${unit.models.length}기, 인구수 ${currentSupply(unit)}`, `${unit.models.length} models, supply ${currentSupply(unit)}`) : t('예비 병력', 'In reserve')}
+        {unit.damage > 0 && <span className="sim-dmg"> · {t(`피해 마커 ${unit.damage}`, `damage ${unit.damage}`)}</span>}
+        {unit.activated && <span> · {t('활성화 마침', 'Activated')}</span>}
+      </div>
+      <StatusChips unit={unit} game={game} />
     </div>
   )
 }
