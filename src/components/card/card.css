@@ -958,6 +958,16 @@ html:lang(ko) .card-badge {
   background: var(--gc-bg-raised);
 }
 
+/* 시뮬레이터: 마우스를 올리거나(터치는 탭) 판에 사거리를 보여 주는 무기 줄 */
+.card-weapon-row-hoverable {
+  cursor: help;
+}
+
+.card-weapon-row-hover-on {
+  background: var(--gc-bg-raised);
+  box-shadow: inset 3px 0 0 var(--gc-blue);
+}
+
 /*
   어빌리티/무기 프로필 칩 한 줄 (AbilityChipsRow). 플레이 모드 목록과 로스터 편집 화면의 유닛 행이
   함께 쓴다. --border/--text는 .game-card 스코프와 무관한 전역 테마 변수라 두 화면 모두에서 그대로

@@ -31,6 +31,13 @@ export interface WeaponRow {
    * 목록을 생략해 군더더기를 줄인다.
    */
   compact?: boolean
+  /**
+   * 지정하면 마우스를 올리면 true, 벗어나면 false를 알린다 (시뮬레이터: 판에 사거리 표시).
+   * 터치는 탭할 때마다 켜고 끈다 (hoverOn이 지금 켜져 있는지). 안의 버튼(키워드 칩 등)을 누른 탭은 무시
+   */
+  onHover?: (on: boolean) => void
+  /** onHover로 켜져 있으면 true: 그 무기 줄을 강조한다 */
+  hoverOn?: boolean
 }
 
 export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
@@ -91,6 +98,8 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             [
               (row.interactive && !row.interactive.active) || row.sealed ? 'card-weapon-row-dim' : '',
               row.onClick ? 'card-weapon-row-clickable' : '',
+              row.onHover ? 'card-weapon-row-hoverable' : '',
+              row.hoverOn ? 'card-weapon-row-hover-on' : '',
               ...extra,
             ]
               .filter(Boolean)
@@ -114,8 +123,18 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             ) : (
               row.ptsLabel
             )
+          const hoverProps = row.onHover
+            ? {
+                onPointerEnter: (e: React.PointerEvent) => e.pointerType === 'mouse' && row.onHover!(true),
+                onPointerLeave: (e: React.PointerEvent) => e.pointerType === 'mouse' && row.onHover!(false),
+                onPointerUp: (e: React.PointerEvent) => {
+                  if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return
+                  row.onHover!(!row.hoverOn)
+                },
+              }
+            : {}
           const nameRow = (
-            <tr key={`row-${i}-name`} className={rowClass(['card-weapon-stack-name-row'])} onClick={row.onClick}>
+            <tr key={`row-${i}-name`} className={rowClass(['card-weapon-stack-name-row'])} onClick={row.onClick} {...hoverProps}>
               <td colSpan={columnCount}>
                 <span className="card-weapon-name">{localize(row.weapon.name)}</span>
                 {showFor && <span className="card-weapon-for">{forLine(row.for ?? '', lang)}</span>}
@@ -124,7 +143,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             </tr>
           )
           const labelRow = (
-            <tr key={`row-${i}-labels`} className={rowClass(['card-weapon-stack-label-row'])} onClick={row.onClick}>
+            <tr key={`row-${i}-labels`} className={rowClass(['card-weapon-stack-label-row'])} onClick={row.onClick} {...hoverProps}>
               <td className="card-weapon-name-col" />
               <td>{h('rng')}</td>
               <td>{h('tgt')}</td>
@@ -146,6 +165,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
                 hasKeywords ? 'card-weapon-row-has-keywords' : '',
               ])}
               onClick={row.onClick}
+              {...hoverProps}
             >
               <td className="card-weapon-name-col">
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
@@ -174,6 +194,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
               key={`row-${i}-keywords`}
               className={rowClass(['card-weapon-stack-keyword-row', hasRelated ? 'card-weapon-row-has-related' : ''])}
               onClick={row.onClick}
+              {...hoverProps}
             >
               <td colSpan={columnCount}>
                 <KeywordList keywords={row.weapon.stat.keyword} chips />
