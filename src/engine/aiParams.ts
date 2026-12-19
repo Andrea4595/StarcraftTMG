@@ -39,12 +39,14 @@ export interface AiParams {
   lookDepth: number
   /** 피해 가치에 모형 점수·다친 모형 마무리를 넣는다 (1 = 켬, 0 = 예전처럼 인구수 몫만; 대상 선택 감사 2026-12-20) */
   ptsValue: number
+  /** 한 수 앞 보기 판세에 앞으로 받을 위협(exposure)을 이 배율로 뺀다 (0 = 끔): 이동 단계처럼 피해가 아직 안 난 결과도 구분한다 */
+  lookThreat: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1, lookDepth: 1, ptsValue: 1 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 
