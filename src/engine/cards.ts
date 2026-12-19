@@ -351,7 +351,9 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     const whereEn = spot ? `next to ${spot.foes.map((f) => f.card.name.en).join(', ')}` : 'in the enemy path'
     return [{ summary: { ko: `사보타주 드론을 ${where}에 (공세 끝에 3″ 안 명중 5(1), 라운드 종료 시 제거)`, en: `Sabotage Drone ${whereEn} (End of Assault: HITS 5 (1) within 3″)` }, weight, eager: !!spot, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', at, true, 0), pick: { does: { ko: '아군 12″ 안에 사보타주 드론: 공세 끝에 3″ 안 모두 명중 5(1), 라운드 종료 시 제거', en: 'Sabotage Drone within 12″ of a friend: End of Assault HITS 5 (1) within 3″; removed at End of Round' }, cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
   },
-  'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
+  // 게임당 1회, 행동 대신 배치(12). 놓는 자리만 적 교전 범위 밖이면 되므로 교전 중인 유닛도 빼낼 수 있다 (사용자 2026-12-19).
+  // AI는 이 값을 그대로 쓰지 않고 pickupOption(ai.ts)에서 보통 이동과 비교해 결정적인 순간에만 쓴다
+  'Ready for Pickup?': (g, u) => [{ summary: { ko: isEngaged(g, u) ? '교전에서 빠져나와 배치(12) (행동 대신)' : '배치(12) (교전 범위 밖, 행동 대신)', en: isEngaged(g, u) ? 'Escape the fight: PLACE (12) (instead of an action)' : 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) || isEngaged(g, u) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }],
   // 활성화된 유닛 하나에만 쓴다. 지금 교전 중이거나 이번 활성화에 이미 이탈한 유닛에만 띄운다 (그 밖에는 효과가 없다)
   'Tactical Retreat': (g, u) => (hasFlag(u, 'noDisengagePenalty') || !(u.disengaged || isEngaged(g, u)) ? [] : [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }]),
   'Mark for Death': (g, u) => {
