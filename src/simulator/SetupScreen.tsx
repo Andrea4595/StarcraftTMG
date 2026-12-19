@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Monitor } from 'lucide-react'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, scaleForMineralCap, type EngagementScale } from '../data/scenario'
-import { accessOutline, markerColor, MARKER_R, terrainLayout, themeOf, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { accessOutline, crackLines, markerColor, MARKER_R, terrainLayout, themeOf, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import type { Roster } from '../types'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -249,6 +249,9 @@ export function BoardPreview({ value }: { value: SetupState }) {
       {(cfg.terrain ?? []).map((t) => (
         <g key={t.id} className={`sim-terrain sim-terrain-${t.look ?? t.kind}`}>
           <polygon points={pts(t.poly)} />
+          {crackLines(t).map((ln, i) => (
+            <polyline key={`c${i}`} className="sim-crack" points={pts(ln)} />
+          ))}
           {(t.access ?? []).map((a, i) => (
             <path key={i} className="sim-access" d={`M${accessOutline(t, a).map((p) => `${p.x},${p.y}`).join('L')}Z`} />
           ))}

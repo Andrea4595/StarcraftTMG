@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { accessOutline, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
+import { accessOutline, crackLines, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { useBaseArt } from './baseArt'
@@ -1002,6 +1002,9 @@ export function Board({
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.look ?? tr.kind}`}>
             <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+            {crackLines(tr).map((ln, i) => (
+              <polyline key={`c${i}`} className="sim-crack" points={ln.map((p) => `${p.x},${p.y}`).join(' ')} />
+            ))}
             {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
             {(tr.access ?? []).map((ap, i) => (
               <path key={i} className="sim-access" d={`M${accessOutline(tr, ap).map((p) => `${p.x},${p.y}`).join('L')}Z`} />
@@ -1010,6 +1013,8 @@ export function Board({
             <text x={cx} y={cy + 0.3} textAnchor="middle">
               {tr.look === 'rubble'
                 ? t('잔해 · 부쉬처럼 시야만 가림', 'Rubble · blocks sight like a bush')
+                : tr.look === 'cracked'
+                ? t('금 간 벽 · 부쉬처럼 시야만 가림, 지나가면 부서짐', 'Cracked wall · blocks sight like a bush, breaks when crossed')
                 : tr.kind === 'grass'
                 ? t('부쉬 · 시야만 가림', 'Bush · blocks sight')
                   : tr.top
