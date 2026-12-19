@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-20',
     items: [
       { ko: '시뮬레이터 지형을 테마마다 어울리는 색·디자인으로: 로스트 템플·아이어는 사암·금·파란 보석의 프로토스 신전(석판·기둥 밑동), 코프룰루 잔해는 불탄 차량, 정유 기지는 강철과 경고 노랑, 연구 시설은 밝은 패널과 청록 띠', en: 'Simulator terrain now matches each theme: Protoss temples in sandstone, gold and blue crystals on Lost Temple/Aiur (slabs, pillar stumps), burnt-out cars as Koprulu rubble, steel and hazard yellow in the Refinery, bright panels with teal stripes in the Research Facility' },
+      { ko: '베이스 크기 바로잡음: 감염된 해병·감염된 부대원 40mm, 갑충탄 50mm', en: 'Base sizes corrected: Infested Marine / Infested Trooper 40mm, Scarabs 50mm' },
       { ko: '시뮬레이터 접근 지점을 계단과 출입구로, 바위를 둥근 돌무더기(금·이끼·자갈)로 그림', en: 'Simulator access points now look like stairs and hatches, and rocks like rounded boulders with cracks, moss and stones' },
       { ko: '시뮬레이터 지형을 위에서 본 모양으로: 덤불 부쉬, 지붕 없는 폐허, 컨테이너·나무 상자 더미·연료 탱크, 벽 윗면, 아이어·로스트 템플 신전 지붕. 비스듬한 도로 옆 고지대도 도로 방향으로', en: 'Simulator terrain drawn as seen from above: leafy bushes, roofless ruins, containers, crate stacks and fuel tanks, wall tops, temple roofs on Aiur/Lost Temple. High ground beside tilted roads now follows the road' },
       { ko: '시뮬레이터 전장 꾸밈: 지형에 그림자·입체 명암·재질(금속 지붕, 바위 면, 나무 상자, 부쉬 잎 등)과 테마별 바닥 질감', en: 'Simulator battlefield look: terrain gets shadows, shading and materials (metal roofs, rock facets, wooden crates, leafy bushes) plus a ground texture per theme' },

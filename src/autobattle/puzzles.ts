@@ -15,6 +15,7 @@ import { alarak } from '../data/protoss/units/alarak'
 import { zealot } from '../data/protoss/units/zealot'
 import { artanis } from '../data/protoss/units/artanis'
 import { stukov } from '../data/zerg/units/stukov'
+import { infestedTrooper } from '../data/zerg/units/infestedTrooper'
 import { queen } from '../data/zerg/units/queen'
 import { aiActivation, getUnit, newGame, seeded, setDecisionRng, setEngineRng, unitDist, type AiPlan, type Game, type Side, type UnitSetup } from '../engine'
 import type { TacticalCard, UnitCard } from '../types'
@@ -176,17 +177,18 @@ export const PUZZLES: Puzzle[] = [
   },
   {
     id: 'stukov-last',
-    rule: '스투코프는 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다',
+    rule: '스투코프는 감염을 퍼뜨릴 아군(감염된 병사)이 감염을 다 퍼뜨린 뒤 활성화해 한 번에 터뜨린다',
     side: 'B',
     game: () =>
       scene(
         [
           { card: stukov, side: 'B', models: 1, at: [20, 14] },
-          { card: zergling, side: 'B', models: 6, at: [26, 14] },
-          { card: marine, side: 'A', models: 5, at: [22, 24] },
+          { card: infestedTrooper, side: 'B', models: 3, at: [26, 14] },
+          { card: marine, side: 'A', models: 5, at: [22, 22] },
         ],
         'assault',
         'B',
+        { B: [hydraliskDen] },
       ),
     ok: (p) => !('unit' in p) || p.unit !== 'B-Stukov',
   },
