@@ -778,21 +778,40 @@ export function resolveHits(game: Game, uid: string, x: number, dmg: number, eva
   const t = getUnit(game, uid)
   if (!t.onField || !alive(t)) return { game, text: { ko: '', en: '' } }
   const armT = hitsArmTarget(game, t)
-  let dice = Array.from({ length: x }, () => d6(rng)).filter((v) => v < armT).length
+  const defDice = Array.from({ length: x }, () => d6(rng))
+  let dice = defDice.filter((v) => v < armT).length
   let ev = 0
+  let evDice: number[] = []
+  const e = parseTarget(t.card.stat.eva) ?? 7
   evade = hitsEvade(game, t, evade)
   if (evade) {
-    const e = parseTarget(t.card.stat.eva) ?? 7
-    ev = Array.from({ length: dice }, () => d6(rng)).filter((v) => v >= e).length
+    evDice = Array.from({ length: dice }, () => d6(rng))
+    ev = evDice.filter((v) => v >= e).length
     dice -= ev
   }
   const r = applyDirectDamage(game, uid, dice * dmg)
+  const roll = hitsRollText(x, dmg, armT, defDice, 0, dice + ev, e, evDice, ev)
   return {
     game: r.game,
     text: {
-      ko: `${t.card.name.ko} 명중 ${x}(${dmg}): 못 막음 ${dice + ev}${evade ? `, 회피 ${ev}` : ''} → 피해 ${dice * dmg}, ${r.removed}기 제거`,
-      en: `${t.card.name.en} HITS ${x} (${dmg}): ${dice + ev} unsaved${evade ? `, ${ev} evaded` : ''} → ${dice * dmg} damage, ${r.removed} removed`,
+      ko: `${t.card.name.ko} ${roll.ko} → 피해 ${dice * dmg}, ${r.removed}기 제거`,
+      en: `${t.card.name.en} ${roll.en} → ${dice * dmg} damage, ${r.removed} removed`,
     },
+  }
+}
+
+/**
+ * 명중 X(Y)의 굴림 요약 (기록·판 위 안내): 방어 주사위와 회피 주사위를 그대로 보여 준다.
+ * 예) 명중 4(2): 방어 5+ [3 5 1 6] → 못 막음 3, 회피 6+ [2 6 1] → 회피 1
+ */
+export function hitsRollText(x: number, dmg: number, armT: number, defDice: number[], tough: number, unsaved: number, evT: number, evDice: number[], ev: number): { ko: string; en: string } {
+  const list = (d: number[]) => `[${d.join(' ')}]`
+  const def = defDice.length ? (armT >= 7 ? { ko: ` 방어 불가 ${list(defDice)}`, en: ` no save ${list(defDice)}` } : { ko: ` 방어 ${armT}+ ${list(defDice)}`, en: ` save ${armT}+ ${list(defDice)}` }) : { ko: '', en: '' }
+  const tg = tough ? { ko: ` 강인함 -${tough}`, en: ` Tough -${tough}` } : { ko: '', en: '' }
+  const evs = evDice.length ? { ko: `, 회피 ${evT}+ ${list(evDice)} → 회피 ${ev}`, en: `, evade ${evT}+ ${list(evDice)} → ${ev} evaded` } : { ko: '', en: '' }
+  return {
+    ko: `명중 ${x}(${dmg}):${def.ko}${tg.ko} → 못 막음 ${unsaved}${evs.ko}`,
+    en: `HITS ${x} (${dmg}):${def.en}${tg.en} → ${unsaved} unsaved${evs.en}`,
   }
 }
 

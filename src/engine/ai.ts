@@ -39,7 +39,7 @@ import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
-import { armedModels, chargeOdds, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
@@ -132,6 +132,26 @@ export function droneHitValue(t: Unit): number {
   const arm = parseTarget(t.card.stat.arm ?? '') ?? 7
   return damageValue(t, 5 * (1 - pAtLeast(arm))) * (hasAbility(t, 'Structure') ? 2 : 1)
 }
+
+/**
+ * 추적 미사일 명중 4(2)의 가치 (방어 약화 반영). 공격이 아닌 명중이라 향상된 방어막(무기 피해 최대 1)에 막히지 않아
+ * 불멸자처럼 무기로는 안 죽는 고비용 유닛에 특히 값지다 (사용자 테스트 판 2026-12-19: 밤까마귀가 불멸자 킬러)
+ */
+export function seekerHitValue(game: Game, t: Unit): number {
+  const armT = hitsArmTarget(game, t)
+  const unsaved = 4 * (armT >= 7 ? 1 : (armT - 1) / 6)
+  // 보호막이 살아 있는 향상된 방어막 유닛: 우리 무기는 피해 1로 깎이니, 깎이지 않는 이 명중의 가치가 두 배
+  const proof = t.shielded && hasAbility(t, 'Improved Barrier') ? 2 : 1
+  return damageValue(t, 2 * unsaved) * proof
+}
+
+/** 공세 단계 끝에 이 유닛을 노리는 적 추적 미사일의 밤까마귀들 */
+export const seekersOn = (game: Game, uid: string): Unit[] =>
+  (game.delayed ?? []).filter((d) => d.kind === 'seekerMissile' && d.target === uid).flatMap((d) => game.units.filter((u) => u.uid === d.source && u.onField && alive(u)))
+
+/** 이 밤까마귀가 쏴 둔 추적 미사일의 대상들 */
+export const seekerTargetsOf = (game: Game, uid: string): Unit[] =>
+  (game.delayed ?? []).filter((d) => d.kind === 'seekerMissile' && d.source === uid).flatMap((d) => game.units.filter((u) => u.uid === d.target && u.onField && alive(u)))
 
 /** 이번 공세 단계 끝에 터질 파괴 드론 (이동·공세 단계에만) */
 export const liveDrones = (game: Game): Unit[] =>
@@ -344,6 +364,11 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
     const c = d.models[0]
     if (models.some((m) => Math.hypot(m.x - c.x, m.y - c.y) - unit.r - d.r <= 3)) s += 1.5 * droneHitValue(unit) + 0.8
   }
+  // 적 추적 미사일이 나를 노리면 공세 단계 끝에 그 밤까마귀 8″ 밖에 있어야 피한다 (정지 상태면 어차피 맞는다)
+  if (game.phase === 'movement' || game.phase === 'assault') {
+    const moved: Unit = { ...unit, models, onField: true }
+    for (const r of seekersOn(game, unit.uid)) if (r.side !== unit.side && unitDist(moved, r) <= 8) s += 0.9 * seekerHitValue(game, unit)
+  }
   if (isFlying(unit)) return s
   for (const t of game.tokens ?? []) {
     if (t.kind !== 'bileBomb' || t.side === unit.side || t.round !== game.round) continue
@@ -544,6 +569,9 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
     if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4) * aiParam(unit.side, 'meleePos')
     else if (d < 3) s -= (3 - d) * 0.7
   }
+  // 추적 미사일을 쏴 둔 밤까마귀는 공세 단계 끝까지 대상 8″ 안에 머문다 (사용자 테스트 판 2026-12-19: 대공이 약한 상대면 최전방까지)
+  if (game.phase === 'movement' || game.phase === 'assault')
+    for (const t of seekerTargetsOf(game, unit.uid)) if (unitDist(moved, t) <= 8) s += 0.8 * seekerHitValue(game, t)
   // 살상용 분신: 4″ 안의 적을 노리는 아군 무기에 정밀(1). 적 4″ 안으로 다가간다
   if (hasAbility(unit, 'Lethal Hologram') && enemies.some((e) => unitDist(moved, e) <= 4)) s += 3
   // 아직 점령하지 못한 가장 가까운 마커 쪽으로 조금씩
