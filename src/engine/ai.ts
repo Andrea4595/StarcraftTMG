@@ -42,7 +42,7 @@ import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deplo
 import { armedModels, chargeOdds, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
-import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
+import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
 
 export type AiPlan =
   | { kind: 'deploy'; unit: string; models: Model[]; route?: DeployRoute }
@@ -960,7 +960,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
       chargeCommit(out, start, unit)
-      rangedCommit(out, start, unit)
+      rangedCommit(out, start, unit, game)
       // 감염체 폭발(스투코프): 다른 아군이 감염을 다 퍼뜨린 뒤 맨 마지막에 활성화해 한 번에 터뜨린다 (사용자 2026-12-18)
       if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && units.length > 1) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
@@ -1083,25 +1083,51 @@ function chargeCommit(out: AiOption[], start: number, unit: Unit): void {
   out.splice(start, mine.length, ...kept)
 }
 
-/** 원거리 무기만 강화하는 능력이면 (발사 공격, 보병 무기 등) */
-const rangedBuff = (o: AiOption) => o.plan.kind === 'ability' && RANGED_ONLY.has(o.plan.option.ability.id)
+/** 이 강화가 원거리 무기에만 붙는지 ('ranged' 또는 공세 단계 무기 id만) */
+function rangedOnlyBoost(unit: Unit, b: WeaponBoost): boolean {
+  if (b.weapons === 'ranged') return true
+  if (!Array.isArray(b.weapons) || !b.weapons.length) return false
+  const ranged = new Set(weaponsFor(unit, 'Assault').map((w) => w.id))
+  return b.weapons.every((id) => ranged.has(id))
+}
+
+/**
+ * 원거리 무기만 강화하는 능력이면 (발사 공격, 보병 무기, 공명 파열포 등).
+ * 목록에 없는 능력도 써 보고 새로 붙는 강화가 모두 원거리 무기용이면 같다고 본다
+ * (사용자 2026-12-19: 쏠 대상이 없는 사도가 공명 파열포로 황혼 의회를 소모하고 질주만 했다).
+ */
+function rangedBuff(o: AiOption, game: Game, unit: Unit): boolean {
+  if (o.plan.kind !== 'ability') return false
+  if (RANGED_ONLY.has(o.plan.option.ability.id)) return true
+  if (o.plan.option.unit !== unit.uid) return false
+  let after: Unit
+  try {
+    after = getUnit(o.plan.option.apply(game), unit.uid)
+  } catch {
+    return false
+  }
+  const before = new Set(unit.boosts ?? [])
+  const added = (after.boosts ?? []).filter((b) => !before.has(b))
+  return added.length > 0 && added.every((b) => rangedOnlyBoost(unit, b))
+}
 
 /**
  * 원거리 무기 강화 카드는 쏠 때만 쓴다 (사용자 2026-12-19: 쏘지도 않을 히드라가 발사 공격으로 히드라리스크 굴 카드를 소모했다 = 카드를 버린 셈).
  * 아직 안 썼으면: 쏠 대상이 있고 사격이 이 유닛의 가장 나은 행동의 절반 이상일 때만 남긴다.
  * 이미 썼으면 (첫 원거리 무기 강화가 남아 있으면): 쏠 수 있는 한 사격만 고른다 (이동·돌격·임무 행동 대신).
  */
-function rangedCommit(out: AiOption[], start: number, unit: Unit): void {
+function rangedCommit(out: AiOption[], start: number, unit: Unit, game: Game): void {
   const mine = out.slice(start)
   const shots = mine.filter((o) => o.plan.kind === 'shoot')
-  const committed = (unit.boosts ?? []).some((b) => b.once && RANGED_ONLY.has(b.name.en))
+  const committed = (unit.boosts ?? []).some((b) => (b.once && RANGED_ONLY.has(b.name.en)) || rangedOnlyBoost(unit, b))
+  const isBuff = (o: AiOption) => rangedBuff(o, game, unit)
   let keep: (o: AiOption) => boolean
-  if (committed && shots.length) keep = (o) => o.plan.kind === 'shoot' || (o.plan.kind === 'ability' && !rangedBuff(o))
+  if (committed && shots.length) keep = (o) => o.plan.kind === 'shoot' || (o.plan.kind === 'ability' && !isBuff(o))
   else {
     const best = Math.max(0, ...mine.filter((o) => o.plan.kind !== 'ability').map((o) => o.weight))
     const bestShot = Math.max(0, ...shots.map((o) => o.weight))
     if (bestShot > 0 && bestShot >= best * 0.5) return
-    keep = (o) => !rangedBuff(o)
+    keep = (o) => !isBuff(o)
   }
   out.splice(start, mine.length, ...mine.filter(keep))
 }
