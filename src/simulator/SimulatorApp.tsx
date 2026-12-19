@@ -3474,7 +3474,8 @@ export function SimulatorApp() {
                       <Fragment key={sd}>
                         <dt>{sd === 'A' ? t('청색 로스터', 'Blue roster') : t('적색 로스터', 'Red roster')}</dt>
                         <dd>
-                          {localize(r.name)} ({r.mineralCap})
+                          {localize(r.name)}
+                          {r.theme && <span className="sim-random-theme">{t('테마', 'Theme')}</span>}
                         </dd>
                       </Fragment>
                     )

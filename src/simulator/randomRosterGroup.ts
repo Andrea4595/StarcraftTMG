@@ -1,7 +1,7 @@
 // scripts/random-roster-group.ts가 만든 파일. 손으로 고치지 말고 스크립트를 다시 돌린다
 import type { Roster } from '../types'
 
-/** 시뮬레이터 '무작위' 로스터 그룹: 진영 카드마다 국지전(1000)·정규전(2000) 하나씩 */
+/** 시뮬레이터 '무작위' 로스터 그룹: 진영 카드마다 고른 로스터 + 극단적인 테마 로스터, 국지전(1000)·정규전(2000)마다 */
 export const RANDOM_ROSTER_GROUP: Roster[] = [
   {"id":"random-raynor-s-raiders-1000","name":"레이너 특공대 (1000)","raceId":"terran","factionCardId":"Raynor's Raiders","mineralCap":1000,"tacticalCardIds":["Factory (Tech Lab)","Orbital Command","Factory"],"units":[{"id":"random-raynor-s-raiders-1000-u0","unitId":"Point Defense Drone","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raynor's Raiders"},{"id":"random-raynor-s-raiders-1000-u1","unitId":"Marauder","squadTierIndex":1,"upgradeIndexes":[1]},{"id":"random-raynor-s-raiders-1000-u2","unitId":"Marauder","squadTierIndex":0,"upgradeIndexes":[1]},{"id":"random-raynor-s-raiders-1000-u3","unitId":"Nova Assault Mode","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-1000-u4","unitId":"Holo Decoy","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Nova Assault Mode"},{"id":"random-raynor-s-raiders-1000-u5","unitId":"Raven","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-1000-u6","unitId":"Auto-Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raven"},{"id":"random-raynor-s-raiders-1000-u7","unitId":"Firebat","squadTierIndex":2,"upgradeIndexes":[]}]},
   {"id":"random-raynor-s-raiders-2000","name":"레이너 특공대 (2000)","raceId":"terran","factionCardId":"Raynor's Raiders","mineralCap":2000,"tacticalCardIds":["Academy","Barracks","Factory (Tech Lab)","Armory","Factory","Orbital Command"],"units":[{"id":"random-raynor-s-raiders-2000-u0","unitId":"Point Defense Drone","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raynor's Raiders"},{"id":"random-raynor-s-raiders-2000-u1","unitId":"Nova Stealth Mode","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-2000-u2","unitId":"Holo Decoy","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Nova Stealth Mode"},{"id":"random-raynor-s-raiders-2000-u3","unitId":"Raven","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-2000-u4","unitId":"Auto-Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raven"},{"id":"random-raynor-s-raiders-2000-u5","unitId":"Raynor's Raider (Marine)","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-2000-u6","unitId":"Marine","squadTierIndex":2,"upgradeIndexes":[4]},{"id":"random-raynor-s-raiders-2000-u7","unitId":"Siege Tank","squadTierIndex":0,"upgradeIndexes":[0]},{"id":"random-raynor-s-raiders-2000-u8","unitId":"Raven","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-2000-u9","unitId":"Auto-Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raven"},{"id":"random-raynor-s-raiders-2000-u10","unitId":"Goliath","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-2000-u11","unitId":"Marauder","squadTierIndex":2,"upgradeIndexes":[]},{"id":"random-raynor-s-raiders-2000-u12","unitId":"Marine","squadTierIndex":0,"upgradeIndexes":[1]}]},
@@ -27,5 +27,175 @@ export const RANDOM_ROSTER_GROUP: Roster[] = [
   {"id":"random-templar-caste-2000","name":"기사단 계급 (2000)","raceId":"protoss","factionCardId":"Templar Caste","mineralCap":2000,"tacticalCardIds":["Gate Chronoboosted","Warp Prism","Power Field","Observer","Templar Archives","Gateway"],"units":[{"id":"random-templar-caste-2000-u0","unitId":"Sentry","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-templar-caste-2000-u1","unitId":"Zeratul","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-templar-caste-2000-u2","unitId":"Immortal","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-templar-caste-2000-u3","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[3]},{"id":"random-templar-caste-2000-u4","unitId":"Tassadar","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-templar-caste-2000-u5","unitId":"Twilight Templar (High Templar)","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-templar-caste-2000-u6","unitId":"High Templar","squadTierIndex":1,"upgradeIndexes":[1]},{"id":"random-templar-caste-2000-u7","unitId":"Adept","squadTierIndex":1,"upgradeIndexes":[]},{"id":"random-templar-caste-2000-u8","unitId":"High Templar","squadTierIndex":2,"upgradeIndexes":[1]},{"id":"random-templar-caste-2000-u9","unitId":"Adept","squadTierIndex":1,"upgradeIndexes":[0]}]},
   {"id":"random-tal-darim-1000","name":"탈다림 (1000)","raceId":"protoss","factionCardId":"Tal'darim","mineralCap":1000,"tacticalCardIds":["Nexus","Gate Chronoboosted","Observer"],"units":[{"id":"random-tal-darim-1000-u0","unitId":"Tal'darim Pylon","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Tal'darim"},{"id":"random-tal-darim-1000-u1","unitId":"Sentry","squadTierIndex":1,"upgradeIndexes":[1]},{"id":"random-tal-darim-1000-u2","unitId":"Stalker","squadTierIndex":1,"upgradeIndexes":[1]},{"id":"random-tal-darim-1000-u3","unitId":"High Templar","squadTierIndex":0,"upgradeIndexes":[0]},{"id":"random-tal-darim-1000-u4","unitId":"Tassadar","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-tal-darim-1000-u5","unitId":"Adept","squadTierIndex":0,"upgradeIndexes":[1]}]},
   {"id":"random-tal-darim-2000","name":"탈다림 (2000)","raceId":"protoss","factionCardId":"Tal'darim","mineralCap":2000,"tacticalCardIds":["Power Field","Overcharged Nexus","Robotics Facility","Warp Prism","Observer","Forge"],"units":[{"id":"random-tal-darim-2000-u0","unitId":"Tal'darim Pylon","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Tal'darim"},{"id":"random-tal-darim-2000-u1","unitId":"Alarak","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-tal-darim-2000-u2","unitId":"Tassadar","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-tal-darim-2000-u3","unitId":"Immortal","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-tal-darim-2000-u4","unitId":"Sentry","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-tal-darim-2000-u5","unitId":"High Templar","squadTierIndex":1,"upgradeIndexes":[]},{"id":"random-tal-darim-2000-u6","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[2]},{"id":"random-tal-darim-2000-u7","unitId":"High Templar","squadTierIndex":0,"upgradeIndexes":[]},{"id":"random-tal-darim-2000-u8","unitId":"Zealot","squadTierIndex":0,"upgradeIndexes":[1]},{"id":"random-tal-darim-2000-u9","unitId":"Adept","squadTierIndex":1,"upgradeIndexes":[2]},{"id":"random-tal-darim-2000-u10","unitId":"Slayer (Stalker)","squadTierIndex":1,"upgradeIndexes":[]}]},
+  {"id":"theme-zagara-zerglings-1000","name":"자가라의 저글링 물결 (1000)","raceId":"zerg","factionCardId":"Zagara's Swarm","mineralCap":1000,"tacticalCardIds":["Reactive Creep","Overseer","Hatchery","Hive"],"units":[{"id":"theme-zagara-zerglings-1000-u0","unitId":"Zagara","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-1000-u1","unitId":"Zergling","squadTierIndex":2,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-1000-u2","unitId":"Zergling","squadTierIndex":1,"upgradeIndexes":[2]},{"id":"theme-zagara-zerglings-1000-u3","unitId":"Swarmling (Zergling)","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-1000-u4","unitId":"Zergling","squadTierIndex":1,"upgradeIndexes":[]}]},
+  {"id":"theme-zagara-zerglings-2000","name":"자가라의 저글링 물결 (2000)","raceId":"zerg","factionCardId":"Zagara's Swarm","mineralCap":2000,"tacticalCardIds":["Reactive Creep","Defiler Mound","Lair","Evolution Chamber","Spawning Pool (Six Pool)","Overlord"],"units":[{"id":"theme-zagara-zerglings-2000-u0","unitId":"Zagara","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-2000-u1","unitId":"Raptor (Zergling)","squadTierIndex":2,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-2000-u2","unitId":"Zergling","squadTierIndex":0,"upgradeIndexes":[1]},{"id":"theme-zagara-zerglings-2000-u3","unitId":"Zergling","squadTierIndex":2,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-2000-u4","unitId":"Zergling","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-2000-u5","unitId":"Zergling","squadTierIndex":1,"upgradeIndexes":[2]},{"id":"theme-zagara-zerglings-2000-u6","unitId":"Swarmling (Zergling)","squadTierIndex":1,"upgradeIndexes":[0]},{"id":"theme-zagara-zerglings-2000-u7","unitId":"Zergling","squadTierIndex":2,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-2000-u8","unitId":"Swarmling (Zergling)","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-zagara-zerglings-2000-u9","unitId":"Zergling","squadTierIndex":0,"upgradeIndexes":[]}]},
+  {"id":"theme-ravager-only-1000","name":"궤멸충 포격대 (1000)","raceId":"zerg","factionCardId":"Zerg Swarm","mineralCap":1000,"tacticalCardIds":["Accelerating Creep","Lair","Spawning Pool (Six Pool)","Infested Command Center"],"units":[{"id":"theme-ravager-only-1000-u0","unitId":"Ravager","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-ravager-only-1000-u1","unitId":"Ravager","squadTierIndex":1,"upgradeIndexes":[1]},{"id":"theme-ravager-only-1000-u2","unitId":"Ravager","squadTierIndex":1,"upgradeIndexes":[1]}]},
+  {"id":"theme-ravager-only-2000","name":"궤멸충 포격대 (2000)","raceId":"zerg","factionCardId":"Zerg Swarm","mineralCap":2000,"tacticalCardIds":["Accelerating Creep","Infested Barracks","Spawning Pool (Six Pool)","Lair","Evolution Chamber","Spawning Pool","Infested Command Center"],"units":[{"id":"theme-ravager-only-2000-u0","unitId":"Queen","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-ravager-only-2000-u1","unitId":"Ravager","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-ravager-only-2000-u2","unitId":"Roach","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-ravager-only-2000-u3","unitId":"Ravager","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-ravager-only-2000-u4","unitId":"Ravager","squadTierIndex":1,"upgradeIndexes":[2]},{"id":"theme-ravager-only-2000-u5","unitId":"Ravager","squadTierIndex":1,"upgradeIndexes":[1]},{"id":"theme-ravager-only-2000-u6","unitId":"Ravager","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-ravager-only-2000-u7","unitId":"Roach","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-ravager-only-2000-u8","unitId":"Roach","squadTierIndex":0,"upgradeIndexes":[2]}]},
+  {"id":"theme-stukov-marines-1000","name":"스투코프의 감염된 해병 떼 (1000)","raceId":"zerg","factionCardId":"Stukov's Forces","mineralCap":1000,"tacticalCardIds":["Weighted Pustule","Hive","Spawning Pool","Overlord"],"units":[{"id":"theme-stukov-marines-1000-u0","unitId":"Infested Missile Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Stukov's Forces"},{"id":"theme-stukov-marines-1000-u1","unitId":"Stukov","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-marines-1000-u2","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-stukov-marines-1000-u3","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-stukov-marines-1000-u4","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-stukov-marines-1000-u5","unitId":"Infested Marine","squadTierIndex":0,"upgradeIndexes":[2]}]},
+  {"id":"theme-stukov-marines-2000","name":"스투코프의 감염된 해병 떼 (2000)","raceId":"zerg","factionCardId":"Stukov's Forces","mineralCap":2000,"tacticalCardIds":["Weighted Pustule","Lair","Infested Barracks","Hive","Spawning Pool (Six Pool)","Overlord","Overseer"],"units":[{"id":"theme-stukov-marines-2000-u0","unitId":"Infested Missile Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Stukov's Forces"},{"id":"theme-stukov-marines-2000-u1","unitId":"Stukov","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-marines-2000-u2","unitId":"Infested Marine","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-marines-2000-u3","unitId":"Infested Marine","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-marines-2000-u4","unitId":"Queen","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-marines-2000-u5","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[4]},{"id":"theme-stukov-marines-2000-u6","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[4]},{"id":"theme-stukov-marines-2000-u7","unitId":"Infested Trooper","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-marines-2000-u8","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-stukov-marines-2000-u9","unitId":"Infested Trooper","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-stukov-marines-2000-u10","unitId":"Infested Marine","squadTierIndex":0,"upgradeIndexes":[4]},{"id":"theme-stukov-marines-2000-u11","unitId":"Infested Trooper","squadTierIndex":1,"upgradeIndexes":[]}]},
+  {"id":"theme-stukov-mech-1000","name":"스투코프의 감염 기계화 부대 (1000)","raceId":"zerg","factionCardId":"Stukov's Forces","mineralCap":1000,"tacticalCardIds":["Healing Pathogen","Cocoon","Infested Command Center","Hydralisk Den"],"units":[{"id":"theme-stukov-mech-1000-u0","unitId":"Infested Missile Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Stukov's Forces"},{"id":"theme-stukov-mech-1000-u1","unitId":"Stukov","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-mech-1000-u2","unitId":"Infested Siege Tank","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-mech-1000-u3","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[0]},{"id":"theme-stukov-mech-1000-u4","unitId":"Infested Goliath","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-mech-1000-u5","unitId":"Infested Goliath","squadTierIndex":0,"upgradeIndexes":[]}]},
+  {"id":"theme-stukov-mech-2000","name":"스투코프의 감염 기계화 부대 (2000)","raceId":"zerg","factionCardId":"Stukov's Forces","mineralCap":2000,"tacticalCardIds":["Weighted Pustule","Hive","Hydralisk Den","Lair","Cocoon","Defiler Mound","Infested Command Center"],"units":[{"id":"theme-stukov-mech-2000-u0","unitId":"Infested Missile Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Stukov's Forces"},{"id":"theme-stukov-mech-2000-u1","unitId":"Stukov","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-mech-2000-u2","unitId":"Infested Siege Tank","squadTierIndex":0,"upgradeIndexes":[3]},{"id":"theme-stukov-mech-2000-u3","unitId":"Infested Siege Tank","squadTierIndex":0,"upgradeIndexes":[3]},{"id":"theme-stukov-mech-2000-u4","unitId":"Roach","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-mech-2000-u5","unitId":"Infested Marine","squadTierIndex":1,"upgradeIndexes":[4]},{"id":"theme-stukov-mech-2000-u6","unitId":"Infested Goliath","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-mech-2000-u7","unitId":"Roach","squadTierIndex":1,"upgradeIndexes":[3]},{"id":"theme-stukov-mech-2000-u8","unitId":"Ravager","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-stukov-mech-2000-u9","unitId":"Infested Goliath","squadTierIndex":0,"upgradeIndexes":[1]},{"id":"theme-stukov-mech-2000-u10","unitId":"Ravager","squadTierIndex":0,"upgradeIndexes":[1]}]},
+  {"id":"theme-alarak-zealots-1000","name":"알라라크와 광전사들 (1000)","raceId":"protoss","factionCardId":"Tal'darim","mineralCap":1000,"tacticalCardIds":["Nexus","Gate Chronoboosted","Gateway"],"units":[{"id":"theme-alarak-zealots-1000-u0","unitId":"Tal'darim Pylon","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Tal'darim"},{"id":"theme-alarak-zealots-1000-u1","unitId":"Alarak","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-1000-u2","unitId":"Zealot","squadTierIndex":0,"upgradeIndexes":[1]},{"id":"theme-alarak-zealots-1000-u3","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-1000-u4","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-1000-u5","unitId":"Zealot","squadTierIndex":0,"upgradeIndexes":[1]}]},
+  {"id":"theme-alarak-zealots-2000","name":"알라라크와 광전사들 (2000)","raceId":"protoss","factionCardId":"Tal'darim","mineralCap":2000,"tacticalCardIds":["Warp Gate","Gate Chronoboosted","Nexus","Warp Prism","Twilight Council"],"units":[{"id":"theme-alarak-zealots-2000-u0","unitId":"Tal'darim Pylon","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Tal'darim"},{"id":"theme-alarak-zealots-2000-u1","unitId":"Alarak","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-2000-u2","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-2000-u3","unitId":"Zealot","squadTierIndex":0,"upgradeIndexes":[1]},{"id":"theme-alarak-zealots-2000-u4","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-2000-u5","unitId":"Adept","squadTierIndex":0,"upgradeIndexes":[1]},{"id":"theme-alarak-zealots-2000-u6","unitId":"Adept","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-2000-u7","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[1]},{"id":"theme-alarak-zealots-2000-u8","unitId":"Zealot","squadTierIndex":0,"upgradeIndexes":[2]},{"id":"theme-alarak-zealots-2000-u9","unitId":"Zealot","squadTierIndex":1,"upgradeIndexes":[2]},{"id":"theme-alarak-zealots-2000-u10","unitId":"Adept","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-alarak-zealots-2000-u11","unitId":"Adept","squadTierIndex":0,"upgradeIndexes":[]}]},
+  {"id":"theme-raynor-marines-1000","name":"레이너와 해병들 (1000)","raceId":"terran","factionCardId":"Raynor's Raiders","mineralCap":1000,"tacticalCardIds":["Barracks (Proxy)","Factory","Orbital Command"],"units":[{"id":"theme-raynor-marines-1000-u0","unitId":"Point Defense Drone","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raynor's Raiders"},{"id":"theme-raynor-marines-1000-u1","unitId":"Jim Raynor","squadTierIndex":0,"upgradeIndexes":[0]},{"id":"theme-raynor-marines-1000-u2","unitId":"Marine","squadTierIndex":2,"upgradeIndexes":[1]},{"id":"theme-raynor-marines-1000-u3","unitId":"Marine","squadTierIndex":2,"upgradeIndexes":[]},{"id":"theme-raynor-marines-1000-u4","unitId":"Marine","squadTierIndex":2,"upgradeIndexes":[]}]},
+  {"id":"theme-raynor-marines-2000","name":"레이너와 해병들 (2000)","raceId":"terran","factionCardId":"Raynor's Raiders","mineralCap":2000,"tacticalCardIds":["Barracks (Reactor)","Supply Depot","Orbital Command","Barracks (Proxy)","Factory","Vanadium Plating"],"units":[{"id":"theme-raynor-marines-2000-u0","unitId":"Point Defense Drone","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raynor's Raiders"},{"id":"theme-raynor-marines-2000-u1","unitId":"Jim Raynor","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-raynor-marines-2000-u2","unitId":"Marine","squadTierIndex":2,"upgradeIndexes":[2]},{"id":"theme-raynor-marines-2000-u3","unitId":"Raynor's Raider (Marine)","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-raynor-marines-2000-u4","unitId":"Raynor's Raider (Marine)","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-raynor-marines-2000-u5","unitId":"Marine","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-raynor-marines-2000-u6","unitId":"Marine","squadTierIndex":1,"upgradeIndexes":[4]},{"id":"theme-raynor-marines-2000-u7","unitId":"Marine","squadTierIndex":1,"upgradeIndexes":[]},{"id":"theme-raynor-marines-2000-u8","unitId":"Raynor's Raider (Marine)","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-raynor-marines-2000-u9","unitId":"Marine","squadTierIndex":2,"upgradeIndexes":[0]}]},
+  {"id":"theme-nova-tanks-1000","name":"노바의 공성 전차 포대 (1000)","raceId":"terran","factionCardId":"Nova Covert Ops","mineralCap":1000,"tacticalCardIds":["Factory","Vanadium Plating","Supply Depot"],"units":[{"id":"theme-nova-tanks-1000-u0","unitId":"Sabotage Drone","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Nova Covert Ops"},{"id":"theme-nova-tanks-1000-u1","unitId":"Nova Stealth Mode","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-nova-tanks-1000-u2","unitId":"Holo Decoy","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Nova Stealth Mode"},{"id":"theme-nova-tanks-1000-u3","unitId":"Siege Tank","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-nova-tanks-1000-u4","unitId":"Siege Tank","squadTierIndex":0,"upgradeIndexes":[0]},{"id":"theme-nova-tanks-1000-u5","unitId":"Raven","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-nova-tanks-1000-u6","unitId":"Auto-Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raven"}]},
+  {"id":"theme-nova-tanks-2000","name":"노바의 공성 전차 포대 (2000)","raceId":"terran","factionCardId":"Nova Covert Ops","mineralCap":2000,"tacticalCardIds":["Barracks","Factory","Academy","Factory (Tech Lab)","Armory","Orbital Command"],"units":[{"id":"theme-nova-tanks-2000-u0","unitId":"Sabotage Drone","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Nova Covert Ops"},{"id":"theme-nova-tanks-2000-u1","unitId":"Nova Stealth Mode","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-nova-tanks-2000-u2","unitId":"Holo Decoy","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Nova Stealth Mode"},{"id":"theme-nova-tanks-2000-u3","unitId":"Siege Tank","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-nova-tanks-2000-u4","unitId":"Raven","squadTierIndex":0,"upgradeIndexes":[0]},{"id":"theme-nova-tanks-2000-u5","unitId":"Auto-Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raven"},{"id":"theme-nova-tanks-2000-u6","unitId":"Marine","squadTierIndex":2,"upgradeIndexes":[3]},{"id":"theme-nova-tanks-2000-u7","unitId":"Marauder","squadTierIndex":2,"upgradeIndexes":[1]},{"id":"theme-nova-tanks-2000-u8","unitId":"Raven","squadTierIndex":0,"upgradeIndexes":[3]},{"id":"theme-nova-tanks-2000-u9","unitId":"Auto-Turret","squadTierIndex":0,"upgradeIndexes":[],"summonedBy":"Raven"},{"id":"theme-nova-tanks-2000-u10","unitId":"Siege Tank","squadTierIndex":0,"upgradeIndexes":[]},{"id":"theme-nova-tanks-2000-u11","unitId":"Siege Tank","squadTierIndex":0,"upgradeIndexes":[]}]},
 ]
+
+/** 로스터 id → 테마 로스터인지, 영어 이름 */
+export const RANDOM_ROSTER_INFO: Record<string, { theme: boolean; en: string }> = {
+  "random-raynor-s-raiders-1000": {
+    "theme": false,
+    "en": "Raynor's Raiders (1000)"
+  },
+  "random-raynor-s-raiders-2000": {
+    "theme": false,
+    "en": "Raynor's Raiders (2000)"
+  },
+  "random-terran-armed-forces-1000": {
+    "theme": false,
+    "en": "Terran Armed Forces (1000)"
+  },
+  "random-terran-armed-forces-2000": {
+    "theme": false,
+    "en": "Terran Armed Forces (2000)"
+  },
+  "random-nova-covert-ops-1000": {
+    "theme": false,
+    "en": "Nova Covert Ops (1000)"
+  },
+  "random-nova-covert-ops-2000": {
+    "theme": false,
+    "en": "Nova Covert Ops (2000)"
+  },
+  "random-kerrigan-s-swarm-1000": {
+    "theme": false,
+    "en": "Kerrigan's Swarm (1000)"
+  },
+  "random-kerrigan-s-swarm-2000": {
+    "theme": false,
+    "en": "Kerrigan's Swarm (2000)"
+  },
+  "random-zerg-swarm-1000": {
+    "theme": false,
+    "en": "Zerg Swarm (1000)"
+  },
+  "random-zerg-swarm-2000": {
+    "theme": false,
+    "en": "Zerg Swarm (2000)"
+  },
+  "random-zagara-s-swarm-1000": {
+    "theme": false,
+    "en": "Zagara's Swarm (1000)"
+  },
+  "random-zagara-s-swarm-2000": {
+    "theme": false,
+    "en": "Zagara's Swarm (2000)"
+  },
+  "random-stukov-s-forces-1000": {
+    "theme": false,
+    "en": "Stukov's Forces (1000)"
+  },
+  "random-stukov-s-forces-2000": {
+    "theme": false,
+    "en": "Stukov's Forces (2000)"
+  },
+  "random-daelaam-1000": {
+    "theme": false,
+    "en": "Daelaam (1000)"
+  },
+  "random-daelaam-2000": {
+    "theme": false,
+    "en": "Daelaam (2000)"
+  },
+  "random-khalai-1000": {
+    "theme": false,
+    "en": "Khalai (1000)"
+  },
+  "random-khalai-2000": {
+    "theme": false,
+    "en": "Khalai (2000)"
+  },
+  "random-nerazim-1000": {
+    "theme": false,
+    "en": "Nerazim (1000)"
+  },
+  "random-nerazim-2000": {
+    "theme": false,
+    "en": "Nerazim (2000)"
+  },
+  "random-templar-caste-1000": {
+    "theme": false,
+    "en": "Templar Caste (1000)"
+  },
+  "random-templar-caste-2000": {
+    "theme": false,
+    "en": "Templar Caste (2000)"
+  },
+  "random-tal-darim-1000": {
+    "theme": false,
+    "en": "Tal'darim (1000)"
+  },
+  "random-tal-darim-2000": {
+    "theme": false,
+    "en": "Tal'darim (2000)"
+  },
+  "theme-zagara-zerglings-1000": {
+    "theme": true,
+    "en": "Zagara's Zergling Flood (1000)"
+  },
+  "theme-zagara-zerglings-2000": {
+    "theme": true,
+    "en": "Zagara's Zergling Flood (2000)"
+  },
+  "theme-ravager-only-1000": {
+    "theme": true,
+    "en": "Ravager Barrage (1000)"
+  },
+  "theme-ravager-only-2000": {
+    "theme": true,
+    "en": "Ravager Barrage (2000)"
+  },
+  "theme-stukov-marines-1000": {
+    "theme": true,
+    "en": "Stukov's Infested Marine Horde (1000)"
+  },
+  "theme-stukov-marines-2000": {
+    "theme": true,
+    "en": "Stukov's Infested Marine Horde (2000)"
+  },
+  "theme-stukov-mech-1000": {
+    "theme": true,
+    "en": "Stukov's Infested Mech (1000)"
+  },
+  "theme-stukov-mech-2000": {
+    "theme": true,
+    "en": "Stukov's Infested Mech (2000)"
+  },
+  "theme-alarak-zealots-1000": {
+    "theme": true,
+    "en": "Alarak and his Zealots (1000)"
+  },
+  "theme-alarak-zealots-2000": {
+    "theme": true,
+    "en": "Alarak and his Zealots (2000)"
+  },
+  "theme-raynor-marines-1000": {
+    "theme": true,
+    "en": "Raynor and the Marines (1000)"
+  },
+  "theme-raynor-marines-2000": {
+    "theme": true,
+    "en": "Raynor and the Marines (2000)"
+  },
+  "theme-nova-tanks-1000": {
+    "theme": true,
+    "en": "Nova's Siege Battery (1000)"
+  },
+  "theme-nova-tanks-2000": {
+    "theme": true,
+    "en": "Nova's Siege Battery (2000)"
+  }
+}
 
