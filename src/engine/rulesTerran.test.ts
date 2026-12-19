@@ -78,6 +78,7 @@ import {
   type UnitSetup,
 } from '.'
 import { DECLARE_REACTIONS } from './zerg'
+import { markGain } from './cards'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 /** 비용을 낼 자원 카드 (능력 없음) */
@@ -771,6 +772,14 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     const o = opt(g, 'A-Marine', 'Griffin Support')
     expect(o).toHaveLength(1)
     expect(o[0].pick?.near?.within).toBe(12)
+  })
+
+  it('죽음의 표식 AI: 한 발 피해가 큰 무기(노바 산탄 소총 2)가 노릴 적이 해병(1)이 노릴 적보다 이득이 크다', () => {
+    let g = setup([{ side: 'A', card: novaStealthMode, models: 1 }, { side: 'B', card: roach, models: 2 }], { A: [novaCovertOps] })
+    g = put(put(g, 'A-Nova Stealth Mode', 15, 25), 'B-Roach', 15, 15)
+    let h = setup([{ side: 'A', card: marine, models: 5 }, { side: 'B', card: roach, models: 2 }], { A: [novaCovertOps] })
+    h = put(put(h, 'A-Marine', 15, 25), 'B-Roach', 15, 15)
+    expect(markGain(g, 'A', getUnit(g, 'B-Roach'))).toBeGreaterThan(markGain(h, 'A', getUnit(h, 'B-Roach')))
   })
 
   it('그리핀 지원 AI: 적 옆(1″ 밖·3″ 안)에, 아군은 3″ 밖에 놓고, 같은 카드의 죽음의 표식보다 먼저 쓴다', () => {
