@@ -88,6 +88,8 @@ export function AttackDice({
   useEffect(() => onView?.(viewStep), [viewStep, onView])
   /** 방금 넘어온 단계만 주사위를 굴리는 모습을 보여 준다 */
   const [fresh, setFresh] = useState(start?.step ?? 0)
+  /** 주사위가 다 멈춘 단계 (자동 넘김 게이지는 그때부터 찬다: 굴리는 동안 차 버리지 않게) */
+  const [settled, setSettled] = useState(0)
   const [why, setWhy] = useState(() => localStorage.getItem('sim-dice-why') === '1')
   const toggleWhy = () => {
     localStorage.setItem('sim-dice-why', why ? '0' : '1')
@@ -117,7 +119,8 @@ export function AttackDice({
   const ladderData = ladderFromRoll(roll)
   const ladder = (s: Step) => {
     const prev = steps[view - 1]
-    return <DiceLadder key={`${view}${still}`} data={ladderData} upTo={s as LadderStep} prev={prev && prev !== 'cards' ? prev : undefined} animate={!still} />
+    const at = view
+    return <DiceLadder key={`${view}${still}`} data={ladderData} upTo={s as LadderStep} prev={prev && prev !== 'cards' ? prev : undefined} animate={!still} onSettled={() => setSettled((x) => Math.max(x, at))} />
   }
   /** 반응(향상된 방어막 등)으로 무기 피해가 깎였는지 */
   const capped = !!roll.weapon && roll.mods?.damageCap !== undefined && roll.damagePer < roll.weapon.stat.dmg
@@ -692,7 +695,7 @@ export function AttackDice({
             void goNext(false)
           }}
         >
-          {autoMs && atFront && !busy && !asking && <AutoFill key={stepIndex} ms={autoMs} delay={stepIndex === 0 ? 0 : ROLL_MS + CARRY_MS} onEnd={() => void goNext(false)} />}
+          {autoMs && atFront && !busy && !asking && settled >= stepIndex && <AutoFill key={stepIndex} ms={autoMs} onEnd={() => void goNext(false)} />}
           {atFront ? nextText : t('지금 단계로', 'Back to current step')}
         </button>
         {!last && atFront && !noSkip && (

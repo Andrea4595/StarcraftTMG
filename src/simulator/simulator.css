@@ -2895,6 +2895,12 @@ button.sim-status.is-link:hover {
 .sim-random-reveal dt {
   color: var(--text);
 }
+.sim-random-faction {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text);
+}
 .sim-random-theme {
   margin-left: 6px;
   padding: 1px 6px;

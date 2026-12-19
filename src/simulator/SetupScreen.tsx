@@ -92,7 +92,7 @@ export interface RandomPicks {
   mission?: Named
   theme?: Named
   /** 무작위로 정해진 로스터 (이름에 광물 한도가 붙어 있다) */
-  rosters?: Partial<Record<Side, { name: Named; theme: boolean }>>
+  rosters?: Partial<Record<Side, { name: Named; theme: boolean; faction?: Named }>>
 }
 
 /** 무작위 로스터를 어느 종족에서: 'any' = 모든 종족 */
@@ -143,7 +143,8 @@ export function resolveRandom(s: SetupState, rand: () => number = Math.random): 
     if (!imp) continue
     out = withRoster(out, side, imp)
     const info = RANDOM_ROSTER_INFO[roster.id]
-    picks.rosters = { ...picks.rosters, [side]: { name: { ko: roster.name, en: info?.en ?? roster.name }, theme: !!info?.theme } }
+    const faction = RACE_DATA.find((r) => r.id === roster.raceId)?.factionCards.find((c) => c.id === roster.factionCardId)?.name
+    picks.rosters = { ...picks.rosters, [side]: { name: { ko: roster.name, en: info?.en ?? roster.name }, theme: !!info?.theme, faction } }
   }
   if (s.presetId === RANDOM) {
     const dep = one(deploymentPresets(s.scale))

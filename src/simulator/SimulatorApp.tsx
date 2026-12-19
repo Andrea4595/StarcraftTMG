@@ -1239,7 +1239,12 @@ export function SimulatorApp() {
   useEffect(() => {
     if (!spectate || !phase || phase === 'gameOver' || paused || scenarioIntro) return
     const iv = window.setInterval(() => {
-      document.querySelector<HTMLButtonElement>('.sim-dice-actions .sim-primary:not([disabled]), .sim-panel .sim-primary:not([disabled]), .sim-center .sim-primary:not([disabled])')?.click()
+      // 게이지 버튼(주사위 창)은 게이지가 다 차야 넘어간다: 여기서 먼저 누르면 게이지와 시간이 어긋난다
+      const btn = ':not(.sim-auto-btn):not([disabled])'
+      const sel = [`.sim-panel .sim-primary${btn}`, `.sim-center .sim-primary${btn}`]
+      // 한 단계씩 보기: 주사위 창에 게이지가 없으니 예전처럼 누른다
+      if (aiSpeed === 'step') sel.unshift(`.sim-dice-actions .sim-primary${btn}`)
+      document.querySelector<HTMLButtonElement>(sel.join(', '))?.click()
     }, aiSpeed === 'fast' ? 500 : aiSpeed === 'slow' ? 2600 : 1600)
     return () => window.clearInterval(iv)
   }, [spectate, phase, aiSpeed, paused, scenarioIntro])
@@ -3469,6 +3474,9 @@ export function SimulatorApp() {
     <NetChat room={netRoom.id} uid={netRoom.uid} me={netRoom.me} players={netRoom.players} moveCount={() => lockRef.current?.applied ?? 0} sideName={sideName} style={themeVars} onMessages={onChatMessages} />
   )
 
+  // 자동 대 자동이면 주사위를 굴리는 창(선공 굴림 대결·공격·돌격·라운드 굴림 대결)의 초록 버튼은 게이지가 차면 저절로 넘어간다.
+  // 게이지가 곧 남은 시간: 다른 타이머가 먼저 누르지 않는다 (한 단계씩 보기면 직접 누른다). 임무·전장 소개 창이 떠 있으면 기다린다
+  const autoDiceMs = setup.ai.A && setup.ai.B && aiSpeed !== 'step' && !paused && !scenarioIntro ? (aiSpeed === 'fast' ? 1200 : aiSpeed === 'slow' ? 4500 : 2500) : undefined
   if (g.phase === 'rolloff') {
     // 주사위는 명령('rollOff')이 굴려 게임에 남긴다 (g.rolled). 화면은 잠깐 굴리는 모습을 보여 준 뒤 그 값을 편다
     const roll = () => {
@@ -3505,6 +3513,7 @@ export function SimulatorApp() {
                         <dd>
                           {localize(r.name)}
                           {r.theme && <span className="sim-random-theme">{t('테마', 'Theme')}</span>}
+                          {r.faction && <small className="sim-random-faction">{localize(r.faction)}</small>}
                         </dd>
                       </Fragment>
                     )
@@ -3558,7 +3567,8 @@ export function SimulatorApp() {
           </div>
           {!winner ? (
             canSys() ? (
-              <button type="button" className="btn sim-primary" onClick={roll} disabled={rolloff?.rolling}>
+              <button type="button" className={`btn sim-primary ${autoDiceMs && !rolloff ? 'sim-auto-btn' : ''}`} onClick={roll} disabled={rolloff?.rolling}>
+                {autoDiceMs && !rolloff && <AutoFill ms={autoDiceMs} onEnd={roll} />}
                 {t('굴림 대결', 'Roll off')}
               </button>
             ) : (
@@ -3569,7 +3579,8 @@ export function SimulatorApp() {
           ) : isAi(winner) ? (
             <>
               <p>{t(`${josa(sideName(winner), '이/가')} 이겨 먼저 움직이기로 했어요.`, `${sideName(winner)} wins and goes first.`)}</p>
-              <button type="button" className="btn sim-primary" onClick={() => begin(winner)}>
+              <button type="button" className={`btn sim-primary ${autoDiceMs ? 'sim-auto-btn' : ''}`} onClick={() => begin(winner)}>
+                {autoDiceMs && <AutoFill ms={autoDiceMs} onEnd={() => begin(winner)} />}
                 {t('이동 단계 시작', 'Start Movement Phase')}
               </button>
             </>
@@ -3600,8 +3611,6 @@ export function SimulatorApp() {
   const markers = g.phase === 'control' ? resolveMarkers(g) : []
   const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
 
-  // 자동 대 자동이면 주사위 창은 버튼 게이지가 차면 저절로 넘어간다 (한 단계씩 보기면 직접 누른다)
-  const autoDiceMs = setup.ai.A && setup.ai.B && aiSpeed !== 'step' && !paused ? (aiSpeed === 'fast' ? 1200 : aiSpeed === 'slow' ? 4500 : 2500) : undefined
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
   let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null

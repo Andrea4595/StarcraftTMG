@@ -105,6 +105,25 @@ describe('지형 테마', { timeout: 30000 }, () => {
     }
     expect(rubble).toBeGreaterThan(20)
   })
+  it('코프룰루 폐허: 비스듬한 도로면 고지대(마커 품은 것 포함)도 도로 방향에 맞춰 돈다', async () => {
+    const { terrainLayout } = await import('./terrain')
+    const mod90 = (a: number) => ((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)
+    const near = (a: number, b: number) => { const d = Math.abs(mod90(a) - mod90(b)); return Math.min(d, Math.PI / 2 - d) < 0.01 }
+    let tilted = 0
+    for (let seed = 1; seed < 400 && tilted < 6; seed++) {
+      const { terrain: ts, roads } = terrainLayout(board, markers, seed, 'koprulu')
+      // 판 테두리에 잘린 변(가로·세로)은 빼고 도로 변의 각도
+      const angles = roads.flatMap((rd) => rd.map((p, i) => { const q = rd[(i + 1) % rd.length]; return Math.atan2(q.y - p.y, q.x - p.x) }))
+      const a0 = angles.find((a) => !near(a, 0))
+      if (a0 === undefined) continue
+      tilted++
+      for (const t of ts.filter((x) => x.kind === 'building' && x.top)) {
+        const edges = t.poly.map((p, i) => { const q = t.poly[(i + 1) % t.poly.length]; return Math.atan2(q.y - p.y, q.x - p.x) })
+        expect(edges.some((e) => near(e, a0)), t.id).toBe(true)
+      }
+    }
+    expect(tilted).toBeGreaterThan(0)
+  })
   it('정유 기지: 벽이 판을 반으로 가르고 가운데 마커 자리와 대칭 샛길 둘로만 지나간다', async () => {
     const { terrainLayout, segPolyDist } = await import('./terrain')
     for (let seed = 1; seed < 20; seed++) {
