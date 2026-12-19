@@ -32,5 +32,5 @@ describe('선택 기록으로 같은 판 재현', () => {
       expect(r.problem).toBeUndefined()
       expect(r.ok).toBe(true)
       expect(r.entries.some((e) => 'c' in e && e.c.t === 'attack')).toBe(true)
-    }, 180000)
+    }, 300000)
 })

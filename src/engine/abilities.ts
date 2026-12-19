@@ -14,7 +14,7 @@ import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, displaceable, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
-import { exposure, prismCounter } from './ai'
+import { exposure, prismCounter, seekerHitValue, seekersOn } from './ai'
 import { alive, baseDist, CONTACT, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { hitsLogged } from './attack'
@@ -576,6 +576,12 @@ export function heal(g: Game, uid: string, x: number): Game {
 export const enemies = (g: Game, u: Unit) => g.units.filter((e) => e.side !== u.side && e.onField && alive(e))
 export const friends = (g: Game, u: Unit) => g.units.filter((e) => e.side === u.side && e.onField && alive(e))
 export const within = (a: Unit, b: Unit, d: number) => unitDist(a, b) <= d + 1e-6
+
+/** 효과(debuff)를 건 뒤 이 유닛에 걸린 추적 미사일이 더 줄 가치 */
+const seekerGain = (g: Game, e: Unit, debuff: (g: Game) => Game): number => {
+  const g1 = debuff(g)
+  return Math.max(0, seekerHitValue(g1, getUnit(g1, e.uid)) - seekerHitValue(g, e))
+}
 /** 적이 공격 거리 안에 있을 것 같은지 (가중치용) */
 export const threatNear = (g: Game, u: Unit, d: number) => enemies(g, u).some((e) => within(u, e, d))
 
@@ -691,7 +697,8 @@ const ACTIVES: Record<string, ActiveHandler> = {
       .map((e) => ({
         target: e.uid,
         summary: { ko: `${e.card.name.ko} 방어(1) 약화`, en: `DEBUFF Armour (1) on ${e.card.name.en}` },
-        weight: 0.6 + e.models.length * e.card.stat.hp * 0.05,
+        // 내가 쏴 둔 추적 미사일 대상이면 방어를 깎은 만큼 미사일이 더 박힌다 (사용자 테스트 판: 대장갑 → 추적 미사일 연계)
+        weight: 0.6 + e.models.length * e.card.stat.hp * 0.05 + (seekersOn(g, e.uid).some((r) => r.side === u.side) ? seekerGain(g, e, (g1) => addMod(g1, e.uid, { stat: 'arm', x: 1, debuff: true, name: a.name })) : 0),
         debuffs: e.uid,
         apply: (g0: Game) => addMod(g0, e.uid, { stat: 'arm', x: 1, debuff: true, name: a.name }),
       })),
@@ -701,7 +708,8 @@ const ACTIVES: Record<string, ActiveHandler> = {
       .map((e) => ({
         target: e.uid,
         summary: { ko: `${e.card.name.ko}: 공세 단계 종료 시 정지 상태이거나 8″ 안이면 명중 4(2)`, en: `${e.card.name.en}: at End of Assault, HITS 4 (2) if Stationary or within 8″` },
-        weight: hasStatus(e, 'STATIONARY') || within(u, e, 8) ? 1.6 : 0.6,
+        // 명중 4(2)의 기대 가치 × 공세 단계 끝에 조건(정지 상태 또는 8″ 안)을 지킬 가능성. 이미 활성화한 적은 거의 그대로 남는다
+        weight: 0.3 + seekerHitValue(g, e) * (hasStatus(e, 'STATIONARY') || !e.card.stat.spd || hasStatus(e, 'SIEGE MODE') ? 0.9 : within(u, e, 8) ? (e.activated ? 0.85 : 0.6) : within(u, e, 8 + speedOf(u, g)) ? 0.45 : 0.2),
         apply: (g0: Game) => ({ ...g0, delayed: [...(g0.delayed ?? []), { at: 'assaultEnd' as const, kind: 'seekerMissile' as const, source: u.uid, target: e.uid }] }),
       })),
   'Mode Transformation': (g, u) => {

@@ -7,7 +7,7 @@ import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
-import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
+import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
 import {
@@ -284,20 +284,21 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
     const defDice = Array.from({ length: p.x }, () => d6(engineRng))
     let left = Math.max(0, defDice.filter((v) => v < armT).length - (mods.tough ?? 0))
     let ev = 0
+    let evDice: number[] = []
+    let evT = 7
     if (left > 0 && hitsEvade(g, t, !!p.evade, p.src)) {
       const evTarget = (fixed?: number, mod = 0) => fixed ?? Math.max(2, Math.min(7, (parseTarget(t.card.stat.eva) ?? 7) - mod))
       const r = await gate(h, g, { kind: 'beforeEvade', roll: { ...base, mods, evade: { target: evTarget(mods.evade?.fixed, mods.evade?.mod), dice: Array.from({ length: left }, () => 0) } } })
       g = r.game
       for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
       const e = evTarget(mods.evade?.fixed, mods.evade?.fixed !== undefined ? 0 : mods.evade?.mod)
-      ev = Array.from({ length: left }, () => d6(engineRng)).filter((v) => v >= e).length
+      evDice = Array.from({ length: left }, () => d6(engineRng))
+      evT = e
+      ev = evDice.filter((v) => v >= e).length
       left -= ev
     }
     total = left * p.dmg
-    text = {
-      ko: `명중 ${p.x}(${p.dmg}): 못 막음 ${left + ev}${ev ? `, 회피 ${ev}` : ''}`,
-      en: `HITS ${p.x} (${p.dmg}): ${left + ev} unsaved${ev ? `, ${ev} evaded` : ''}`,
-    }
+    text = hitsRollText(p.x, p.dmg, armT, defDice, mods.tough ?? 0, left + ev, evT, evDice, ev)
   }
   // 방어 굴림 없는 피해: 전투 방패·날렵함은 적 특수 능력 피해 1마다 회피 굴림 (FAQ abilities-21)
   if (p.x === undefined && total > 0) {
