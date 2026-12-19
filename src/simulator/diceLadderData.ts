@@ -18,7 +18,7 @@ export interface LadderRoll {
 
 export interface LadderData {
   /** 명중 굴림 (충격이면 충격 굴림) */
-  hit: LadderRoll & { label?: { ko: string; en: string } }
+  hit: LadderRoll & { label?: { ko: string; en: string }; /** 명중 X(Y): 굴리지 않고 바로 명중 (주사위 대신 '명중' 칸) */ auto?: boolean }
   /** 같이 굴린 상성 주사위 */
   surge?: { value: number; applies: boolean }
   /** 명중한 열 중 방어 굴림 없이 바로 피해로 가는 열 (상성·치명타) */
@@ -50,7 +50,7 @@ export function ladderFromRoll(roll: AttackRoll): LadderData {
   if (roll.precisionIdx?.length) hitNotes.push({ ko: `정밀(${roll.precisionIdx.length}): 금색 테두리 실패 주사위를 명중으로`, en: `PRECISION: gold-framed misses count as hits` })
   const toughN = roll.toughIdx?.length ?? 0
   return {
-    hit: { dice: roll.hitDice, ok: hitOk, target: roll.hitTarget, forced: roll.precisionIdx, harder, notes: hitNotes, label: roll.kind === 'impact' ? { ko: '충격', en: 'Impact' } : undefined },
+    hit: { dice: roll.hitDice, ok: hitOk, target: roll.hitTarget, forced: roll.precisionIdx, harder, notes: hitNotes, label: roll.hitsOf ? { ko: `명중 ${roll.hits}(${roll.damagePer})`, en: `HITS ${roll.hits} (${roll.damagePer})` } : roll.kind === 'impact' ? { ko: '충격', en: 'Impact' } : undefined, ...(roll.hitsOf ? { auto: true } : {}) },
     // 템플릿은 상성 주사위를 굴리지 않는다 (덮인 모형 수가 상성 결과, 8.7.6): 빨간 주사위 칸 없음
     surge: roll.surge && !roll.template ? { value: roll.surge.value, applies: roll.surge.applies } : undefined,
     skip,

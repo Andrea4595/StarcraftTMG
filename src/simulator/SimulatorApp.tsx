@@ -669,6 +669,8 @@ export function SimulatorApp() {
       }
       return new Promise<AttackRoll>((done) => {
         setSpotlight(null)
+        // 명중 X(Y): 판 위 작은 창(굴리기 전 안내)을 닫고 주사위 창으로
+        setHitCallout(null)
         setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })
       })
     },

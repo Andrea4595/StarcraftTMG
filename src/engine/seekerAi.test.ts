@@ -70,4 +70,17 @@ describe('추적 미사일 AI (사용자 테스트 판 2026-12-19)', () => {
     const m = (best.plan as { models: { x: number; y: number }[] }).models[0]
     expect(Math.hypot(m.x - r.x, m.y - r.y)).toBeGreaterThan(8)
   })
+
+  it('대상이 8″ 밖으로 도망가면 밤까마귀가 따라붙는다 (사용자 2026-12-20: 대공 위협이 없으면 붙여서 도망을 무용지물로)', () => {
+    let g = base()
+    g = activeOptions(g, 'A-Raven').find((x) => x.ability.id === 'Seeker Missile' && x.target === 'B-Immortal')!.apply(g)
+    g = put(g, 'B-Immortal', 12, 6)
+    g = { ...g, phase: 'assault', turn: 'A' }
+    const moves = aiOptions(g, 'A', 'A-Raven').filter((o) => o.plan.kind === 'move')
+    expect(moves.length).toBeGreaterThan(0)
+    const best = [...moves].sort((a, b) => b.weight - a.weight)[0]
+    const m = (best.plan as { models: { x: number; y: number }[] }).models[0]
+    const t = getUnit(g, 'B-Immortal').models[0]
+    expect(Math.hypot(m.x - t.x, m.y - t.y)).toBeLessThanOrEqual(8 + 3)
+  })
 })

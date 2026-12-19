@@ -283,35 +283,74 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   let mods: AttackMods = {}
   let total = p.dmg
   let text = { ko: '', en: '' }
-  if (p.x !== undefined) {
-    // 방어 굴림 직전
-    if (p.x > 0) {
-      const r = await gate(h, g, { kind: 'beforeArmour', roll: base })
-      g = r.game
-      for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
+  if (p.x !== undefined && p.x > 0) {
+    // 명중 X(Y)도 공격 굴림처럼 주사위 창에서 방어 → 회피 → 피해를 한 단계씩 보여 준다 (사용자 2026-12-20: 충격 굴림처럼).
+    // 명중 굴림은 없다(바로 명중 X개). 주사위는 처음 필요할 때 한 번만 굴리고, 반응으로 바뀌면 같은 주사위로 다시 계산한다
+    const x = p.x
+    const defPool: number[] = []
+    const evPool: number[] = []
+    const draw = (pool: number[], n: number) => {
+      while (pool.length < n) pool.push(d6(engineRng))
+      return pool.slice(0, n)
     }
-    const t = getUnit(g, p.uid)
-    if (!t.onField || !alive(t)) return back(g)
-    const armT = hitsArmTarget(g, t)
-    const defDice = Array.from({ length: p.x }, () => d6(engineRng))
-    let left = Math.max(0, defDice.filter((v) => v < armT).length - (mods.tough ?? 0))
-    let ev = 0
-    let evDice: number[] = []
-    let evT = 7
-    if (left > 0 && hitsEvade(g, t, !!p.evade, p.src)) {
-      const evTarget = (fixed?: number, mod = 0) => fixed ?? Math.max(2, Math.min(7, (parseTarget(t.card.stat.eva) ?? 7) - mod))
-      const r = await gate(h, g, { kind: 'beforeEvade', roll: { ...base, mods, evade: { target: evTarget(mods.evade?.fixed, mods.evade?.mod), dice: Array.from({ length: left }, () => 0) } } })
-      g = r.game
-      for (const o of r.used) mods = mergeMods(mods, o.effect.mods)
-      const e = evTarget(mods.evade?.fixed, mods.evade?.fixed !== undefined ? 0 : mods.evade?.mod)
-      evDice = Array.from({ length: left }, () => d6(engineRng))
-      evT = e
-      ev = evDice.filter((v) => v >= e).length
-      left -= ev
+    const build = (game: Game, m: AttackMods): AttackRoll => {
+      const t = getUnit(game, p.uid)
+      const armT = hitsArmTarget(game, t)
+      const defDice = draw(defPool, x)
+      const toughIdx: number[] = []
+      defDice.forEach((v, i) => {
+        if (v < armT && toughIdx.length < (m.tough ?? 0)) toughIdx.push(i)
+      })
+      let left = defDice.filter((v, i) => v < armT && !toughIdx.includes(i)).length
+      let evade: AttackRoll['evade'] = null
+      if (left > 0 && hitsEvade(game, t, !!p.evade, p.src)) {
+        const e = m.evade?.fixed ?? Math.max(2, Math.min(7, (parseTarget(t.card.stat.eva) ?? 7) - (m.evade?.mod ?? 0)))
+        const dice = draw(evPool, left)
+        evade = { target: e, dice }
+        left -= dice.filter((v) => v >= e).length
+      }
+      const raw = left * p.dmg
+      const reduced = Math.min(raw, m.reduce ?? 0)
+      const totalDamage = raw - reduced
+      const a = allocateDamage(t, totalDamage)
+      return {
+        ...base,
+        mods: m,
+        hitTarget: 2,
+        hitDice: Array.from({ length: x }, () => 6),
+        hits: x,
+        armTarget: armT,
+        defDice,
+        ...(toughIdx.length ? { toughIdx } : {}),
+        evade,
+        ...(evade ? { evadeWhy: { ko: '능력·상태가 허락', en: 'Allowed by an ability or status' } } : {}),
+        damageDice: left,
+        totalDamage,
+        ...(reduced ? { reduced } : {}),
+        priorMarker: t.damage,
+        removed: a.removed,
+        newMarker: a.marker,
+      }
     }
-    total = left * p.dmg
-    text = hitsRollText(p.x, p.dmg, armT, defDice, mods.tough ?? 0, left + ev, evT, evDice, ev)
-  }
+    const state = { game: g }
+    const sg: StepGate = async (step, roll) => {
+      const trig: Trigger = step === 'defense' ? { kind: 'beforeArmour', roll } : step === 'evade' ? { kind: 'beforeEvade', roll } : { kind: 'damage', roll }
+      const r = await gate(h, state.game, trig)
+      if (!r.used.length) return null
+      state.game = r.game
+      let m = roll.mods ?? {}
+      for (const o of r.used) m = mergeMods(m, o.effect.mods, usedNote(o, step))
+      return build(state.game, m)
+    }
+    const roll0 = build(g, {})
+    const final = h.showAttack ? await h.showAttack(g, roll0, sg) : await autoAttackSteps(roll0, sg)
+    g = state.game
+    mods = final.mods ?? {}
+    total = final.totalDamage
+    const unsaved = final.defDice.filter((v, i) => v < final.armTarget && !final.toughIdx?.includes(i)).length
+    const ev = final.evade ? final.evade.dice.filter((v) => v >= final.evade!.target).length : 0
+    text = hitsRollText(x, p.dmg, final.armTarget, final.defDice, final.toughIdx?.length ?? 0, unsaved, final.evade?.target ?? 7, final.evade?.dice ?? [], ev)
+  } else if (p.x === 0) total = 0
   // 방어 굴림 없는 피해: 전투 방패·날렵함은 적 특수 능력 피해 1마다 회피 굴림 (FAQ abilities-21)
   if (p.x === undefined && total > 0) {
     const ev = abilityEvade(g, p.uid, total, p.side)
@@ -320,8 +359,8 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
       text = { ko: `회피 ${ev.dice.join(' ')} → ${ev.ev}`, en: `evade ${ev.dice.join(' ')} → ${ev.ev}` }
     }
   }
-  // 피해 배분 전
-  if (total > 0) {
+  // 피해 배분 전 (명중 X(Y)는 주사위 창 단계에서 이미 물었다)
+  if (total > 0 && p.x === undefined) {
     const t = getUnit(g, p.uid)
     const r = await gate(h, g, { kind: 'damage', roll: { ...base, mods, totalDamage: total, removed: allocateDamage(t, total).removed } })
     g = r.game
