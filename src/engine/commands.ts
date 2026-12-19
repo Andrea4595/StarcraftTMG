@@ -33,7 +33,7 @@ import { missionActions, placeDroppedRelic, type RelicPicks } from './missions'
 import { engineRng } from './rng'
 import { respawnAt } from './zerg'
 import { roundScore } from './scoring'
-import type { Game, Model, Side } from './types'
+import type { FlamePick, Game, Model, Side } from './types'
 import { activateAbility, afterMove, afterPlace, attack, charge, dashTargets, drainHits, endActivation, gate, needsRoundStart, roundStart, type FlowHooks } from './flow'
 import { chooseCards, type ReactionOption } from './reactions'
 
@@ -66,7 +66,7 @@ export type Cmd =
   | { t: 'pileIn'; side: Side; unit: string; models: Model[] }
   | { t: 'hold'; side: Side; unit: string }
   | { t: 'mission'; side: Side; unit: string; action: string }
-  | { t: 'attack'; side: Side; unit: string; target: string; weapon: string; kind: 'ranged' | 'melee'; aim?: number; models?: number[] }
+  | { t: 'attack'; side: Side; unit: string; target: string; weapon: string; kind: 'ranged' | 'melee'; aim?: number; models?: number[]; flames?: FlamePick[] }
   /** targets: 다중 대상 돌격 (대상 모두, 첫 대상이 target) */
   | { t: 'charge'; side: Side; unit: string; target: string; targets?: string[] }
   | { t: 'end'; side: Side; unit: string }
@@ -349,7 +349,7 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       return a ? a.apply(g) : g
     }
     case 'attack':
-      return attack(h, g, cmd.unit, cmd.target, weaponById(g, cmd.unit, cmd.weapon), cmd.kind, cmd.aim, cmd.models)
+      return attack(h, g, cmd.unit, cmd.target, weaponById(g, cmd.unit, cmd.weapon), cmd.kind, cmd.aim, cmd.models, cmd.flames)
     case 'charge': {
       const dashing = hasFlag(getUnit(g, cmd.unit), 'dashing')
       const x = (await charge(h, g, cmd.unit, cmd.target, cmd.targets)).game
