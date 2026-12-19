@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipText } from './tip'
+import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
 import type { WeaponProfile } from '../types'
@@ -1506,6 +1507,8 @@ export function SimulatorApp() {
   const tipPlan = tip && tip.plans.length ? tip.plans[tip.i % tip.plans.length] : null
   const tipUid = tipPlan && planUnit(tipPlan)
   const tipTarget = tipPlan && planTarget(tipPlan)
+  /** 추천 코멘트: AI가 왜 이 수를 고르는지 (기대 피해·상성·돌격 확률·마커·노출) */
+  const tipWhy = tipPlan ? tipReasons(g, tipPlan, localize) : []
   /** 추천 단추: 누를 때마다 다음 추천 (유닛마다 하나, 최대 3개) */
   const tipButton = (
     <button type="button" className="btn sim-tip-btn" onClick={() => setTipState({ g, plans: tip ? tip.plans : tipPlans(g, turnSide), i: tip ? tip.i + 1 : 0 })}>
@@ -1519,6 +1522,13 @@ export function SimulatorApp() {
         <small>{t('AI라면', 'The AI would')}</small>
         {tipPlan ? t(tipText(g, tipPlan, localize).ko, tipText(g, tipPlan, localize).en) : t('지금은 패스해도 좋아요', 'Passing is fine now')}
       </span>
+      {tipWhy.length > 0 && (
+        <ul className="sim-tip-why" aria-label={t('추천 이유', 'Why')}>
+          {tipWhy.map((r, i) => (
+            <li key={i}>{t(r.ko, r.en)}</li>
+          ))}
+        </ul>
+      )}
       {tipPlan && !lesson && (
         <button type="button" className="btn sim-tip-pick sim-tip-do" disabled={running} onClick={() => void playTip(g, tipPlan)}>
           {t('추천대로 두기', 'Do it')}
