@@ -70,6 +70,7 @@ import {
   speedOf,
   targetingOverride,
   updateUnit,
+  unitDist,
   usesTemplate,
   withStatus,
   type Game,
@@ -770,6 +771,22 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     const o = opt(g, 'A-Marine', 'Griffin Support')
     expect(o).toHaveLength(1)
     expect(o[0].pick?.near?.within).toBe(12)
+  })
+
+  it('그리핀 지원 AI: 적 옆(1″ 밖·3″ 안)에, 아군은 3″ 밖에 놓고, 같은 카드의 죽음의 표식보다 먼저 쓴다', () => {
+    let g = setup([{ side: 'A', card: marine, models: 3 }, { side: 'B', card: zergling, models: 6 }], { A: [novaCovertOps] })
+    g = put(put(g, 'A-Marine', 15, 25), 'B-Zergling', 15, 13)
+    const o = opt(g, 'A-Marine', 'Griffin Support')[0]
+    expect(o.eager).toBe(true)
+    const mark = opt(g, 'A-Marine', 'Mark for Death')
+    expect(Math.max(...mark.map((m) => m.weight))).toBeLessThan(o.weight)
+    const g1 = applyActive(g, o)
+    const d = g1.units.find((u) => u.card.id === 'Sabotage Drone' && u.onField)!
+    expect(d).toBeTruthy()
+    const dist = (uid: string) => unitDist(d, getUnit(g1, uid))
+    expect(dist('B-Zergling')).toBeGreaterThan(1)
+    expect(dist('B-Zergling')).toBeLessThanOrEqual(3)
+    expect(dist('A-Marine')).toBeGreaterThan(3)
   })
 
   it('태우러 왔다고?: 교전 중이 아니면 행동 대신 배치(12)', () => {

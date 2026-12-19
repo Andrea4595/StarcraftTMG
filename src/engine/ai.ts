@@ -61,7 +61,7 @@ export interface AiOption {
 const enemiesOf = (game: Game, side: Side) => game.units.filter((e) => e.side !== side && e.onField && alive(e))
 
 /** 확률: d6에서 t 이상 */
-const pAtLeast = (t: number) => (t >= 7 ? 0 : t <= 1 ? 1 : (7 - t) / 6)
+export const pAtLeast = (t: number) => (t >= 7 ? 0 : t <= 1 ? 1 : (7 - t) / 6)
 const avgDie = (sDie: string) => {
   const m = /^D(\d)(?:\+(\d))?$/.exec(sDie.trim())
   if (!m) return 0
@@ -121,6 +121,16 @@ export function damageValue(target: Unit, dmg: number): number {
   const supply = Math.max(1, currentSupply(target))
   return kills * (1 + supply / Math.max(1, target.models.length)) + (kills >= target.models.length - 1e-6 ? 2 : 0)
 }
+
+/** 파괴 드론(좋은 하루 되세요)이 공세 단계 끝에 이 유닛에 줄 명중 5(1)의 가치. 구조물은 두 번 */
+export function droneHitValue(t: Unit): number {
+  const arm = parseTarget(t.card.stat.arm ?? '') ?? 7
+  return damageValue(t, 5 * (1 - pAtLeast(arm))) * (hasAbility(t, 'Structure') ? 2 : 1)
+}
+
+/** 이번 공세 단계 끝에 터질 파괴 드론 (이동·공세 단계에만) */
+export const liveDrones = (game: Game): Unit[] =>
+  game.phase === 'movement' || game.phase === 'assault' ? game.units.filter((d) => d.onField && alive(d) && hasAbility(d, 'Have a Nice Day')) : []
 
 /**
  * 공격 가치 = 입힐 피해 가치 + 막는 반격 가치.
@@ -301,8 +311,13 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
  * 깎는 만큼이 마커 점수(2~4)보다 작아서, 꼭 필요한 마커면 그래도 들어간다.
  */
 function dangerZones(game: Game, unit: Unit, models: Model[]): number {
-  if (isFlying(unit)) return 0
   let s = 0
+  // 파괴 드론 3″ 안 (누가 놓았든, 공중 유닛도): 공세 단계 끝에 명중 5(1). 받을 피해 가치보다 조금 더 깎는다
+  for (const d of liveDrones(game)) {
+    const c = d.models[0]
+    if (models.some((m) => Math.hypot(m.x - c.x, m.y - c.y) - unit.r - d.r <= 3)) s += 1.5 * droneHitValue(unit) + 0.8
+  }
+  if (isFlying(unit)) return s
   for (const t of game.tokens ?? []) {
     if (t.kind !== 'bileBomb' || t.side === unit.side || t.round !== game.round) continue
     const owner = game.units.find((x) => x.uid === t.owner)
@@ -903,7 +918,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           // 동료가 필요한 유닛은 동료 곁의 적에게만 돌격한다 (혼자 뛰어들면 능력을 못 쓴다)
           const pn = partnerNeed(unit)
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
-          const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1)
+          // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
+          const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
+          const v = (p * damageValue(e, dmg) + p * markerScore(game, unit, e.models) * 0.3) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * aiParam(unit.side, 'charge') })
         }
@@ -929,7 +946,20 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (t !== 1) for (const o of out.slice(start)) o.weight *= t
     }
   }
+  eagerFirst(out)
   return out
+}
+
+/**
+ * 공짜·라운드 끝에 사라지는 카드 효과(그리핀 지원)는 좋은 자리가 있으면 다른 선택보다 먼저 (고를 확률 80%).
+ * 유닛마다 같은 카드가 따로 뜨므로 나눠 갖는다. 플레이어는 거의 매 라운드 쓴다 (사용자 2026-12-19)
+ */
+function eagerFirst(out: AiOption[]): void {
+  const isEager = (o: AiOption) => o.plan.kind === 'ability' && !!o.plan.option.eager
+  const eager = out.filter(isEager)
+  if (!eager.length) return
+  const rest = out.filter((o) => !isEager(o)).reduce((n, o) => n + o.weight, 0)
+  for (const o of eager) o.weight = Math.max(o.weight, (4 * rest) / eager.length)
 }
 
 /**

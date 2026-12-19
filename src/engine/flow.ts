@@ -5,7 +5,7 @@
  */
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, type AiOption, type AiPlan } from './ai'
-import { markCreepCharge, universalCarrier } from './cards'
+import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
@@ -695,6 +695,11 @@ export function boardEval(g: Game, side: Side): number {
   let s = 0
   for (const u of g.units) {
     if (!alive(u)) continue
+    // 파괴 드론: 남은 몸값이 아니라 공세 끝에 터질 값 (3″ 안 적 피해 − 아군 피해)
+    if (hasAbility(u, 'Have a Nice Day')) {
+      if (u.onField && (g.phase === 'movement' || g.phase === 'assault')) s += (u.side === side ? 1 : -1) * droneScore(g, u.side, u).score
+      continue
+    }
     const v = u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
     s += u.side === side ? v : -v
   }
