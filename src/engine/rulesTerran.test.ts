@@ -36,7 +36,7 @@ import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
 import { barracksProxy } from '../data/terran/tactical/barracksProxy'
 import { rosterExclusionViolations } from '../roster/rosterCalc'
 import { terran } from '../data/terran'
-import { afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards } from '.'
+import { afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards, surpriseChoices } from '.'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
   activeOptions,
@@ -54,6 +54,7 @@ import {
   getUnit,
   isEngaged,
   isHidden,
+  aiPlan,
   newGame,
   passiveEvade,
   passiveTough,
@@ -443,7 +444,14 @@ describe('테란 노바·밤까마귀·특수작전 불곰', () => {
       { side: 'B', card: roach, models: 1 },
     ])
     g = { ...put(put(g, 'A-Nova Stealth Mode', 15, 24), 'B-Roach', 15, 8), phase: 'assault' }
-    g = updateUnit(g, 'A-Nova Stealth Mode', { flags: ['Head Shot'] })
+    // 움직였거나 교전 중이면 못 쓴다
+    expect(opt(status(g, 'A-Nova Stealth Mode', 'STATIONARY', false), 'A-Nova Stealth Mode', 'Head Shot')).toHaveLength(0)
+    g = status(g, 'A-Nova Stealth Mode', 'STATIONARY')
+    const o = opt(g, 'A-Nova Stealth Mode', 'Head Shot')
+    expect(o).toHaveLength(1)
+    g = applyActive(g, o[0])
+    // 게임당 1회
+    expect(opt(updateUnit(g, 'A-Nova Stealth Mode', { reactionsUsed: undefined, activesUsed: undefined }), 'A-Nova Stealth Mode', 'Head Shot')).toHaveLength(0)
     const w = effectiveWeapon(g, getUnit(g, 'A-Nova Stealth Mode'), getUnit(g, 'B-Roach'), weapon(novaStealthMode, 'C-20A Canister Rifle')).weapon
     expect(w.stat.dmg).toBe(3)
     expect(w.stat.keyword.some((k) => k.name === 'CONCENTRATED FIRE')).toBe(true)
@@ -678,7 +686,7 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(kws(g, 'A-Marine', 'B-Roach', weapon(marine, 'C-14 Rifle'))).not.toContain('PRECISION(1)')
   })
 
-  it('깜짝이야! (홀로 미끼): 라운드 끝에 예비 병력의 노바를 미끼와 대형 거리 안에', () => {
+  it('까꿍! (홀로그램 분신): 라운드 끝에 예비 병력의 노바를 미끼와 대형 거리 안에', () => {
     expect(has(holoDecoy, 'Surprise!')).toBe(true)
     let g = setup([{ side: 'A', card: holoDecoy, models: 1 }, { side: 'A', card: novaStealthMode, models: 1 }, { side: 'B', card: zergling, models: 1 }])
     g = put(put(g, 'A-' + holoDecoy.id, 15, 15), 'B-Zergling', 2, 2)
@@ -695,30 +703,74 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(rosterExclusionViolations(terran, roster)).toHaveLength(1)
   })
 
-  it('홀로 미끼 (노바 돌격 모드): 소환 (노바와 베이스 맞대기)', () => {
+  it('홀로그램 분신 (노바 돌격 모드): 소환 (노바와 베이스 접촉) 뒤 AI는 곧바로 적 쪽으로 이동', () => {
     let g = setup([{ side: 'A', card: novaAssaultMode, models: 1 }, { side: 'B', card: zergling, models: 1 }])
-    g = put(put(g, 'A-Nova Assault Mode', 15, 20), 'B-Zergling', 2, 2)
+    g = put(put(g, 'A-Nova Assault Mode', 15, 20), 'B-Zergling', 15, 5)
     const o = opt(g, 'A-Nova Assault Mode', 'Holo Decoy')
     expect(o).toHaveLength(1)
     g = applyActive(g, o[0])
-    const d = g.units.find((u) => u.card.id === 'Holo Decoy' && u.onField)
+    const d = g.units.find((u) => u.card.id === 'Holo Decoy' && u.onField)!
     expect(d).toBeTruthy()
+    // 소환된 단계에는 활성화하지 않는다 (활성화 마커)
+    expect(d.activated).toBe(true)
+    // 이동 행동(속도 7″): 노바 옆이 아니라 적 쪽으로 나아가 있다
+    const nova = getUnit(g, 'A-Nova Assault Mode')
+    expect(unitDist(d, nova)).toBeGreaterThan(3)
+    // 단일 모형 속도 = 7 + 3 (5.1)
+    expect(unitDist(d, nova)).toBeLessThanOrEqual(speedOf(d, g) + 0.1)
   })
 
-  it('홀로 미끼 자리 고르기: 3″ 밖을 누르면 3″ 끝으로 당겨 놓는다 (snapPick)', () => {
+  it('홀로그램 분신: 이미 분신이 판에 있어도 또 쓸 수 있다 (카드에 제한 없음)', () => {
+    let g = setup([{ side: 'A', card: novaAssaultMode, models: 1 }, { side: 'B', card: zergling, models: 1 }])
+    g = put(put(g, 'A-Nova Assault Mode', 15, 20), 'B-Zergling', 15, 5)
+    g = applyActive(g, opt(g, 'A-Nova Assault Mode', 'Holo Decoy')[0])
+    // 다음 활성화 (같은 활성화에 한 번 쓰는 제한은 따로)
+    g = updateUnit(g, 'A-Nova Assault Mode', { activesUsed: undefined })
+    g = { ...g, cards: g.cards && { ...g.cards, A: g.cards.A.map((c) => ({ ...c, ready: true })) } }
+    expect(opt(g, 'A-Nova Assault Mode', 'Holo Decoy')).toHaveLength(1)
+  })
+
+  it('홀로그램 분신 자리 고르기 (사람): 베이스 접촉으로 당겨 놓고, 놓은 뒤 속도만큼 이동이 남는다', () => {
     let g = setup([{ side: 'A', card: novaAssaultMode, models: 1 }, { side: 'B', card: zergling, models: 1 }])
     g = put(put(g, 'A-Nova Assault Mode', 15, 20), 'B-Zergling', 2, 2)
     const pk = opt(g, 'A-Nova Assault Mode', 'Holo Decoy')[0].pick!
-    const far = { x: 15, y: 8 }
-    expect(pickProblem(g, 'A', pk, far)).not.toBeNull()
-    const at = snapPick(g, 'A', pk, far)!
+    expect(pk.near!.within).toBeLessThan(0.1)
+    // 3″ 떨어진 곳은 이제 안 된다 (소환 = 베이스 접촉)
+    expect(pickProblem(g, 'A', pk, { x: 15, y: 15.5 })).not.toBeNull()
+    const at = snapPick(g, 'A', pk, { x: 15, y: 8 })!
     expect(at).toBeTruthy()
     expect(pickProblem(g, 'A', pk, at)).toBeNull()
-    // 노바 쪽으로 곧게 당긴 자리 (x는 그대로, 노바 위쪽)
-    expect(at.x).toBeCloseTo(15, 1)
-    expect(at.y).toBeLessThan(20)
-    const ok = { x: 15, y: 17 }
-    if (!pickProblem(g, 'A', pk, ok)) expect(snapPick(g, 'A', pk, ok)).toEqual(ok)
+    const g1 = pk.apply(g, at)
+    const d = g1.units.find((u) => u.card.id === 'Holo Decoy')!
+    // 이동 행동 한 번: 그 유닛의 속도만큼 (단일 모형 7 + 3)
+    expect(d.freeMove).toBe(10)
+  })
+
+  it('홀로그램 분신: 마커를 점령하지 못하니 AI·추천 이동이 마커로 가지 않고 적 4″ 안을 노린다', () => {
+    let g = setup([{ side: 'A', card: holoDecoy, models: 1 }, { side: 'B', card: zergling, models: 1 }], {}, [{ n: 5, x: 15, y: 9 }])
+    g = put(put(g, 'A-' + holoDecoy.id, 15, 15), 'B-Zergling', 24, 15)
+    const plan = aiPlan(g, 'A', seeded(3), 'A-' + holoDecoy.id)
+    expect(plan.kind).toBe('move')
+    const lead = (plan as { models: { x: number; y: number }[] }).models[0]
+    expect(Math.hypot(lead.x - 15, lead.y - 9)).toBeGreaterThan(4)
+    expect(Math.hypot(lead.x - 24, lead.y - 15)).toBeLessThan(6)
+  })
+
+  it('까꿍!: 전장의 노바도 분신 3″ 안(대형 유지)으로 다시 놓을 수 있다, 3″ 밖은 안 된다', () => {
+    let g = setup([{ side: 'A', card: holoDecoy, models: 1 }, { side: 'A', card: novaStealthMode, models: 1 }, { side: 'B', card: zergling, models: 1 }])
+    g = put(put(put(g, 'A-' + holoDecoy.id, 15, 15), 'A-Nova Stealth Mode', 25, 25), 'B-Zergling', 2, 2)
+    const ch = surpriseChoices(g, 'A')
+    expect(ch).toHaveLength(1)
+    expect(ch[0].units).toEqual(['A-Nova Stealth Mode'])
+    const nova = getUnit(g, 'A-Nova Stealth Mode')
+    const route = { kind: 'surprise' as const, via: 'A-' + holoDecoy.id }
+    expect(checkDeploy(g, nova, [{ ...nova.models[0], x: 15, y: 17.2 }], route).ok).toBe(true)
+    expect(checkDeploy(g, nova, [{ ...nova.models[0], x: 15, y: 20 }], route).ok).toBe(false)
+    // 정하면 (놓거나 넘기거나) 다시 묻지 않고, 라운드 종료 자동 처리도 건너뛴다
+    const done = updateUnit(g, 'A-' + holoDecoy.id, { flags: ['surpriseDone'] })
+    expect(surpriseChoices(done, 'A')).toHaveLength(0)
+    const reserve = updateUnit(done, 'A-Nova Stealth Mode', { onField: false })
+    expect(getUnit(resolveDelayed(reserve, 'roundEnd'), 'A-Nova Stealth Mode').onField).toBe(false)
   })
 
   it('운영 효율: 캐니스터 소총으로 인구수를 줄이면 소모한 비유일 전술 카드 하나를 준비', () => {

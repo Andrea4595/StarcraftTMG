@@ -16,7 +16,7 @@ export function entryRoute(game: Game, unit: Unit, route: DeployRoute, lead: Mod
   }
   const { w } = game.config.board
   const { ex, ey } = extent(lead, unit.base)
-  if (route.kind === 'ambush') return [to]
+  if (route.kind === 'ambush' || route.kind === 'surprise') return [to]
   if (route.kind === 'drop') return [{ x: route.x, y: route.y }, to]
   if (route.kind === 'gate') {
     // 아군 베이스가 진입 경계: 그 베이스 한가운데에서 나와 베이스 가장자리를 지나 들어온다

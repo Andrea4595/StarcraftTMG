@@ -3614,6 +3614,18 @@ button.sim-settings-item.sim-settings-link:hover {
   color: var(--text);
   font-size: 11px;
 }
+.sim-tip-why {
+  flex: 1 1 100%;
+  margin: 0;
+  padding-left: 40px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.4;
+}
+.sim-tip-why li::marker {
+  color: #facc15;
+}
 .sim-tip-pick {
   padding: 4px 10px !important;
   font-size: 12px !important;
@@ -5001,4 +5013,11 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-hit-callout.is-kill {
   border-color: rgba(248, 113, 113, 0.7);
   box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.4), 0 6px 18px rgba(0, 0, 0, 0.4);
+
+/* 판에서 누른 유닛 상세 모달: 카드 위 지금 상태 한 줄 */
+.sim-unit-state {
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
