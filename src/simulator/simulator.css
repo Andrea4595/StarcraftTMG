@@ -2736,25 +2736,41 @@ button.sim-status.is-link:hover {
   border: 1px dashed var(--border);
   border-radius: 8px;
 }
-.sim-random-roster-btn {
+.sim-random-roster-box {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  margin-bottom: 10px;
+  gap: 4px;
+  margin-bottom: 12px;
   padding: 10px 12px;
-  text-align: left;
-  border-style: dashed;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
 }
-.sim-random-roster-btn small {
+.sim-random-roster-box small {
   font-size: 12px;
   color: var(--text);
-  font-weight: 400;
 }
-.sim-random-roster-btn.is-on {
-  border-style: solid;
-  border-color: var(--accent, #5b9dff);
+.sim-random-roster-races {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+.sim-random-roster-races .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  font-size: 13px;
+  color: var(--roster-tab-color, var(--text-h));
+}
+.sim-random-roster-races .btn.is-on {
+  border-color: var(--roster-tab-color, var(--accent, #5b9dff));
+  background: color-mix(in srgb, var(--roster-tab-color, var(--accent, #5b9dff)) 16%, transparent);
+}
+.sim-random-roster-count {
+  font-size: 11px;
+  color: var(--text);
 }
 .sim-setup-sheet .roster-export-sheet.roster-export-sheet-narrow {
   width: 100%;

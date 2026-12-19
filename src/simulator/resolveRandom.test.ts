@@ -50,6 +50,12 @@ describe('시작 화면 무작위', () => {
     expect(setup.races.B).toBe(want.raceId)
     expect(setup.units.some((u) => u.side === 'B')).toBe(true)
     expect(setup.randomRoster?.B).toBe(false)
+    // 종족을 정하면 그 종족에서만
+    for (const race of ['terran', 'zerg', 'protoss'] as const) {
+      for (const x of [0, 0.1, 0.5, 0.99]) {
+        expect(resolveRandom(withRandomRoster(mine, 'B', race), () => x).setup.rosters?.B?.raceId).toBe(race)
+      }
+    }
     expect(setup.rosters?.A?.roster.id).toBe(TUTORIAL_ROSTERS.terran.id)
     expect(picks.rosters?.B?.name.ko).toBe(want.name)
     // 다시 로스터를 고르면 무작위가 풀린다
