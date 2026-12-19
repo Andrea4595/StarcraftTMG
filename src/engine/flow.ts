@@ -379,19 +379,20 @@ async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ g
 }
 
 /** 공격 선언 → 대상 지정 반응 → 굴림 */
-export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number): Promise<{ game: Game; roll: AttackRoll }> {
+export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<{ game: Game; roll: AttackRoll }> {
   const g0 = beginActivation(g00, attacker)
   const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-  let mods: AttackMods = aim !== undefined ? { aim } : {}
+  let mods: AttackMods = { ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}) }
   let tgt = target
   for (const o of r.used) {
     mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))
     if (o.effect.redirect) tgt = o.effect.redirect
   }
   // 대상이 바뀌면 고른 목표점은 다른 유닛의 모형이라 버린다
-  if (tgt !== target && mods.aim !== undefined) {
+  if (tgt !== target && (mods.aim !== undefined || mods.only)) {
     mods = { ...mods }
     delete mods.aim
+    delete mods.only
   }
   h.onGame?.(r.game)
   return { game: r.game, roll: rollAttack(r.game, attacker, tgt, weapon, kind, engineRng, mods) }
@@ -483,8 +484,8 @@ async function resolveSpill(h: FlowHooks, g: Game, parent: AttackRoll, uid: stri
 }
 
 /** 공격 하나: 선언 → 굴림 → 적용 */
-export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number): Promise<Game> {
-  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim)
+export async function attack(h: FlowHooks, g: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[]): Promise<Game> {
+  const d = await declareAttack(h, g, attacker, target, weapon, kind, aim, only)
   const s = await runSteps(h, d.game, d.roll)
   return resolveAttack(h, s.game, s.roll)
 }
@@ -792,7 +793,7 @@ async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first:
     const plan = aiFollowUpAttack(g, uid, used, decisionRng)
     if (!plan || (plan.kind !== 'shoot' && plan.kind !== 'melee')) break
     used.push(plan.weapon.id)
-    g = await applyCommand(h, g, { t: 'attack', side, unit: uid, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee' })
+    g = await applyCommand(h, g, { t: 'attack', side, unit: uid, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee', ...(plan.kind === 'melee' && plan.models ? { models: plan.models } : {}) })
   }
   return g
 }
@@ -843,7 +844,7 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?:
         return done(await exec(g, { t: 'hold', side, unit: plan.unit }), plan.unit)
       case 'shoot':
       case 'melee': {
-        g = await exec(g, { t: 'attack', side, unit: plan.unit, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee' })
+        g = await exec(g, { t: 'attack', side, unit: plan.unit, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee', ...(plan.kind === 'melee' && plan.models ? { models: plan.models } : {}) })
         g = await followUps(h, g, side, plan.unit, plan.weapon)
         return done(g, plan.unit)
       }
