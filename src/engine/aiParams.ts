@@ -37,9 +37,13 @@ export interface AiParams {
   turretBlock: number
   /** 콤보 (사용자 2026-12-20, combos.ts): 다른 아군이 거둘 약화·강화 이득을 능력 가중치에 더하는 배율, 곧 강화될 유닛은 기다린다 (0 = 끔) */
   combo: number
+  /** 콤보 짝 곁 자리 점수 배율 (combos.ts comboPosScore: 강화해 줄 아군 곁, 약화를 걸 적이 아군 사격에 닿는 자리. 0 = 끔) */
+  comboPos: number
+  /** 게임 플랜 (사용자 2026-12-20, gamePlan.ts): 두 로스터를 견줘 마커 장악·섬멸·하늘 장악 중 하나를 정하고 손잡이를 쪽·유닛마다 조금씩 바꾼다 (0 = 끔) */
+  plan: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1, combo: 0 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 0, lookMore: 0, turretBlock: 1, combo: 0, comboPos: 0, plan: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
 export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore'].includes(k))
