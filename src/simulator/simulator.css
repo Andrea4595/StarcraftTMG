@@ -5002,13 +5002,6 @@ button.sim-settings-item.sim-settings-link:hover {
   flex-wrap: wrap;
 }
 
-.btn.sim-update-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  font-size: 13px;
-}
 
 .sim-update-spin {
   animation: sim-update-spin 0.9s linear infinite;

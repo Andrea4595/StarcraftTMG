@@ -45,14 +45,25 @@ export function SimUpdateBar() {
 
   return (
     <div className="sim-update-bar">
-      <button type="button" className="btn sim-update-btn changelog-btn" onClick={openNews}>
-        <Megaphone size={15} aria-hidden="true" />
-        {t('업데이트 소식', "What's new")}
+      <button
+        type="button"
+        className="btn roster-icon-btn changelog-btn"
+        onClick={openNews}
+        title={t('업데이트 소식', "What's new")}
+        aria-label={hasNew ? t('업데이트 소식 (새 소식 있음)', "What's new (new)") : t('업데이트 소식', "What's new")}
+      >
+        <Megaphone size={17} aria-hidden="true" />
         {hasNew && <span className="changelog-btn-dot" aria-hidden="true" />}
       </button>
-      <button type="button" className="btn sim-update-btn" onClick={() => void check()} disabled={checking}>
-        <RefreshCw size={15} aria-hidden="true" className={checking ? 'sim-update-spin' : undefined} />
-        {checking ? t('확인 중…', 'Checking…') : t('업데이트 확인', 'Check for update')}
+      <button
+        type="button"
+        className="btn roster-icon-btn changelog-btn"
+        onClick={() => void check()}
+        disabled={checking}
+        title={t('업데이트 확인', 'Check for update')}
+        aria-label={checking ? t('업데이트 확인 중', 'Checking for update') : t('업데이트 확인', 'Check for update')}
+      >
+        <RefreshCw size={17} aria-hidden="true" className={checking ? 'sim-update-spin' : undefined} />
       </button>
       {open && (
         <Modal title={t('시뮬레이터 업데이트 소식', 'Simulator updates')} onClose={() => setOpen(false)} className="modal-panel-app-info">
