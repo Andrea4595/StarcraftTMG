@@ -3487,6 +3487,7 @@ export function SimulatorApp() {
                         <dd>
                           {localize(r.name)}
                           {r.theme && <span className="sim-random-theme">{t('테마', 'Theme')}</span>}
+                          {r.faction && <small className="sim-random-faction">{localize(r.faction)}</small>}
                         </dd>
                       </Fragment>
                     )
