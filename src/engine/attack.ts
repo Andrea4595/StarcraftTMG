@@ -355,8 +355,11 @@ function validFlames(game: Game, attacker: Unit, target: Unit, weapon: WeaponPro
   return out
 }
 
-/** 자동 배치 (AI·자리를 고르지 않았을 때): 덮는 대상 모형 수가 타수보다 많은 모형만 템플릿을 쓴다 */
-export function autoFlames(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, attackers?: Model[]): FlamePick[] {
+/**
+ * 자동 배치 (AI·자리를 고르지 않았을 때): 덮는 대상 모형 수가 타수보다 많은 모형만 템플릿을 쓴다.
+ * any면 (사람이 '템플릿 쓰기'를 고름) 한 기라도 덮으면 가장 많이 덮는 자리로 놓는다.
+ */
+export function autoFlames(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, attackers?: Model[], any = false): FlamePick[] {
   const perModel = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : 1
   const groundOnly = weapon.stat.tgt === 'Ground'
   const k = flamerLimit(attacker, kind)
@@ -368,7 +371,7 @@ export function autoFlames(game: Game, attacker: Unit, target: Unit, weapon: Wea
       const n = placeFlamer(game, attacker, m, target, groundOnly, id).cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
       if (!best || n > best.n) best = { f: { from: m.id, aim: id }, n }
     }
-    if (best && best.n > perModel) picks.push(best)
+    if (best && best.n > (any ? 0 : perModel)) picks.push(best)
   }
   return picks.sort((a, b) => b.n - a.n).slice(0, k).map((p) => p.f)
 }
