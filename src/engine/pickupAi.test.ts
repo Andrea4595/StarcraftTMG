@@ -59,6 +59,14 @@ describe('탑승 준비 됐나요? (레이너 특공대)', () => {
     expect(pickup(g)).toBeUndefined()
   })
 
+  it('AI: 같은 판이라도 4라운드(끝에서 두 번째)부터는 사소한 이득에도 쓴다 (끝까지 안 쓰면 낭비)', () => {
+    const g0 = put(put(setup([{ side: 'A', card: marine, models: 3 }, { side: 'B', card: zergling, models: 4 }]), 'A-Marine', 15, 26), 'B-Zergling', 15, 4)
+    const g = { ...g0, round: g0.config.mission.side.length - 1 }
+    const leap = onceLeap(g, getUnit(g, 'A-Marine'), 12)!
+    expect(leap.bar).toBeLessThan(1)
+    expect(pickup(g)).toBeTruthy()
+  })
+
   it('AI: 마지막 라운드, 걸어서는 못 닿는 마커가 12″ 안이면 순간 이동으로 잡는다', () => {
     let g = setup([{ side: 'A', card: marine, models: 3 }, { side: 'B', card: zergling, models: 1 }], [{ n: 5, x: 15, y: 13 }])
     g = lastRound(put(put(g, 'A-Marine', 15, 27), 'B-Zergling', 2, 28))
