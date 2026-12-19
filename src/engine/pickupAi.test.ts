@@ -49,8 +49,10 @@ describe('탑승 준비 됐나요? (레이너 특공대)', () => {
     expect(onceLeap(g, getUnit(g, 'A-Marine'), 12)!.margin).toBeGreaterThan(0)
     const o = pickup(g)
     expect(o).toBeTruthy()
-    const total = aiOptions(g, 'A', 'A-Marine').reduce((n, x) => n + x.weight, 0)
-    // 흥분제는 행동이 아니라 쓴 뒤에도 이어서 고를 수 있다. 행동 중에서는 이것이 압도적
+    // 흥분제는 행동이 아니라 쓴 뒤에도 이어서 고를 수 있다 (비교에서 뺀다). 행동 중에서는 이것이 압도적
+    const opts = aiOptions(g, 'A', 'A-Marine')
+    const total = opts.filter((x) => !(x.plan.kind === 'ability' && x.plan.option.ability.id === 'Stimpack')).reduce((n, x) => n + x.weight, 0)
+    expect(o!.weight).toBe(Math.max(...opts.map((x) => x.weight)))
     expect(o!.weight / total).toBeGreaterThan(0.55)
   })
 
