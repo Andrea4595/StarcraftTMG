@@ -655,14 +655,10 @@ export function autoCasualties(game: Game, roll: AttackRoll): number[] {
 export function applyAttack(game: Game, roll: AttackRoll, pick?: number[] | null): Game {
   const target = getUnit(game, roll.target)
   const attacker = getUnit(game, roll.attacker)
-<<<<<<< Updated upstream
   const legal = !!pick && pick.length === roll.removed && pick.every((id, k) => casualtyOptions(game, roll, pick.slice(0, k)).includes(id))
   const models = legal ? target.models.filter((m) => !pick!.includes(m.id)) : removeCasualties(game, target, attacker, roll.removed, roll.visible)
-=======
-  const models = removeCasualties(game, target, attacker, roll.removed, roll.visible)
   // 친 모형은 이번 활성화에 다시 치지 않는다 (8.8.1 4단계)
   if (roll.meleeModels?.length) game = updateUnit(game, roll.attacker, { meleeDone: [...(attacker.meleeDone ?? []), ...roll.meleeModels] })
->>>>>>> Stashed changes
   // 보호막은 첫 모형이 빠지거나 받은 피해가 보호막 수치를 넘으면 끝난다
   const shielded = target.shielded && roll.removed === 0 && roll.totalDamage + roll.priorMarker <= (target.card.stat.shld ?? 0)
   return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models })
