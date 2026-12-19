@@ -4,12 +4,14 @@
  */
 import type { Keyword } from '../types'
 import { josa } from '../korean'
-import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
-import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
+import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
+import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
-import { droneHitValue } from './ai'
+import { damageValue, droneHitValue, pAtLeast } from './ai'
+import { pierceDamage } from './attack'
+import { parseTarget } from '../roster/combatCalc'
 import { baseOf } from './shape'
 import type { Game, Side, Unit } from './types'
 
@@ -270,6 +272,30 @@ function droneScreenSpot(g: Game, side: Side): { x: number; y: number } | null {
   return null
 }
 
+/**
+ * 죽음의 표식으로 이 적에게 늘어날 피해 가치 (아군 무기 중 가장 큰 것, 이번 라운드에 닿을 만한 무기만).
+ * 치명타(1): 한 발이 방어 굴림 없이 피해 → 한 발 피해 × 방어 성공 확률. 정밀(1): 빗나간 한 발을 명중으로 → 한 발 피해 × 빗나갈 확률 × 방어 실패 확률.
+ * 그래서 한 발 피해가 큰 무기일수록 이득이 크다
+ */
+export function markGain(g: Game, side: Side, e: Unit): number {
+  const save = pAtLeast(parseTarget(e.card.stat.arm) ?? 7)
+  let best = 0
+  for (const f of g.units) {
+    if (f.side !== side || !f.onField || !alive(f) || hasAbility(f, 'Structure')) continue
+    const d = unitDist(f, e)
+    const spd = speedOf(f) ?? 0
+    for (const w of [...weaponsFor(f, 'Assault'), ...weaponsFor(f, 'Combat')]) {
+      const melee = w.stat.rng === 'E'
+      if (melee ? d > spd + 3 : typeof w.stat.rng === 'number' && d > w.stat.rng + spd) continue
+      const pHit = pAtLeast(parseTarget(w.stat.hit) ?? 4)
+      const per = pierceDamage(w, e) ?? w.stat.dmg
+      const dmg = per * save + per * (1 - pHit) * (1 - save)
+      best = Math.max(best, damageValue(e, dmg))
+    }
+  }
+  return best
+}
+
 /** 'X 유닛' (카드 문구의 Roach Unit 등): 이름이 X이거나 '변종 (X)'. 애바퀴(Roachling)처럼 이름만 비슷한 것은 아니다 (사용자 2026-12-19) */
 export const isKind = (u: Unit, kind: string) => u.card.id === kind || u.card.id.endsWith(`(${kind})`)
 
@@ -327,14 +353,14 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   // 활성화된 유닛 하나에만 쓴다. 지금 교전 중이거나 이번 활성화에 이미 이탈한 유닛에만 띄운다 (그 밖에는 효과가 없다)
   'Tactical Retreat': (g, u) => (hasFlag(u, 'noDisengagePenalty') || !(u.disengaged || isEngaged(g, u)) ? [] : [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }]),
   'Mark for Death': (g, u) => {
-    // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 인구수가 가장 큰 적을 우선
-    const foes = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))
+    // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 표식으로 늘어날 피해가 큰 적: 한 발 피해가 큰 무기(은신 노바의 헤드샷 등)가 노릴 수 있는 적 (사용자 2026-12-19)
+    const foes = [...enemies(g, u)].map((e) => ({ e, v: markGain(g, u.side, e) })).sort((p, q) => q.v - p.v || currentSupply(q.e) - currentSupply(p.e))
     // 같은 카드의 그리핀 지원과 둘 중 하나만 (카드 소모). 드론 놓을 좋은 자리가 있으면 그쪽을 쓴다
     const drone = g.cards?.[u.side]?.some((c) => c.card.id === 'Nova Covert Ops') && !!droneSpot(g, u.side)
-    return foes.map((e, i) => ({
+    return foes.map(({ e, v }, i) => ({
       target: e.uid,
       summary: { ko: `${josa(e.card.name.ko, '을/를')} 노리는 아군 첫 무기: 치명타(1)·정밀(1)`, en: `Friendly first weapon vs ${e.card.name.en}: CRITICAL HIT (1), PRECISION (1)` },
-      weight: (i === 0 ? 1 : 0.5) * (drone ? 0.1 : 1),
+      weight: (0.3 + Math.min(2.5, 1.5 * v)) * (i === 0 ? 1 : 0.4) * (drone ? 0.1 : 1),
       apply: (g0: Game) => friends(g0, u).reduce((x, f) => addBoost(x, f.uid, { name: { ko: '죽음의 표식', en: 'Mark for Death' }, weapons: 'all', keywords: [kw('CRITICAL HIT', 1), kw('PRECISION', 1)], vs: e.uid, once: true }), g0),
     }))
   },
