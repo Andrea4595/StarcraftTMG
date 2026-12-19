@@ -46,7 +46,7 @@ export const infestedSiegeTank: UnitCard = {
       cost: 0,
       rule: {
         en: 'When this Unit resolves an Armour Roll, it gains TOUGH (1), provided it does not currently have the SIEGE MODE Status.',
-        ko: '이 유닛이 방어 굴림을 처리할 때, 현재 공성 모드 상태가 아니라면 강인함(1)을 얻습니다.',
+        ko: '이 유닛이 방어 굴림을 수행할 때, 현재 공성 모드 상태가 아니라면 강인함(1)을 얻습니다.',
       },
     },
     {
@@ -90,7 +90,7 @@ export const infestedSiegeTank: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Engaged, this Unit may target and be targeted by Unengaged Enemy Units. In both cases, the defending Unit gains an Evade Roll against those attacks.',
-        ko: '교전 중인 동안, 이 유닛은 교전 중이 아닌 적 유닛을 대상으로 할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 선택될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
+        ko: '이 유닛은 교전 중인 동안에도 교전 중이 아닌 적 유닛을 대상으로 지정할 수 있으며, 교전 중이 아닌 적 유닛에게 대상으로 지정될 수 있습니다. 두 경우 모두, 방어 측 유닛은 해당 공격에 대해 회피 굴림을 할 수 있습니다.',
       },
     },
     {
@@ -176,7 +176,7 @@ export const infestedSiegeTank: UnitCard = {
         enhances: ['Shock Cannon'],
         rule: {
           en: "Target a Friendly Non-Engaged Unit on the battlefield (Line of Sight is not required). When this Unit resolves a Ranged Attack using the Shock Cannon weapon profile this Round, it may choose to ignore the weapon's standard Range characteristic. If it does, it may target an Enemy Unit that is Within 8\" of, and Visible to, a model of the selected Friendly Unit, treating that model as the acting model.",
-          ko: '전장에 있는 교전 중이 아닌 아군 유닛 1개를 대상으로 지정합니다. 시야는 필요하지 않습니다. 이번 라운드에 이 유닛이 크루시오 충격포 무기 프로필을 사용하여 원거리 공격을 처리할 때, 해당 무기의 기본 사거리 특성치를 무시할 수 있습니다. 그렇게 한다면, 선택한 아군 유닛의 모형 하나의 8인치 범위에 들어오고, 그 모형에게 보이는 적 유닛을 대상으로 지정할 수 있습니다. 이때 해당 아군 모형을 행동하는 모형으로 취급합니다.',
+          ko: '전장에 있는 교전 중이 아닌 아군 유닛 1개를 대상으로 지정합니다. 시야는 필요하지 않습니다. 이번 라운드에 이 유닛이 크루시오 충격포 무기 프로필을 사용하여 원거리 공격을 수행할 때, 해당 무기의 기본 사거리 특성치를 무시할 수 있습니다. 그렇게 한다면, 선택한 아군 유닛의 모형 하나의 8인치 범위에 들어오고, 그 모형에게 보이는 적 유닛을 대상으로 지정할 수 있습니다. 이때 해당 아군 모형을 행동하는 모형으로 취급합니다.',
         },
         // 원문에 아군 지정 사거리 제한이 없다(전장 전체). 지정한 아군 기준 8" 이내에서 실제 공격
         // 목표(적)를 고르는 2단계 능력이지만, 시뮬레이터 기능은 1단계(아군 지정)만 지원하면 된다.

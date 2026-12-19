@@ -1,6 +1,8 @@
 import type { Roster, RosterUnitEntry, UnitCard } from '../../types'
+import { useLang } from '../../LangContext'
 import { useRosterStore } from '../RosterContext'
-import { catalogSquadTierIndexes } from '../rosterCalc'
+import { catalogSquadTierIndexes, squadTierUnavailableNotice } from '../rosterCalc'
+import { showSquadTierNotice } from '../../components/card/SquadTable'
 
 /**
  * 컴팩트 스쿼드 등급 선택기. 서플라이(사각형)와 그 등급의 최대 모델 수만 보여준다. 고를 이유가
@@ -27,6 +29,7 @@ export function SquadTierSelector({
   interactive?: boolean
 }) {
   const store = useRosterStore()
+  const { lang } = useLang()
   const selectableIndexes = new Set(catalogSquadTierIndexes(unit))
   const spawned = entry.spawnedTierIndex
   const rosterTier = unit.squad[entry.squadTierIndex]
@@ -88,13 +91,18 @@ export function SquadTierSelector({
         }
 
         if (!selectable) {
+          // 고를 수 없는 칸: 누르면 왜 못 고르는지 짧은 안내를 띄운다 (등급은 바뀌지 않는다)
+          const notice = squadTierUnavailableNotice(unit, i)
           return (
-            <div
+            <button
+              type="button"
               className={`roster-squad-tier-chip roster-squad-tier-chip-disabled ${active ? 'roster-squad-tier-chip-active' : ''}`}
               key={i}
+              aria-disabled="true"
+              onClick={() => notice && showSquadTierNotice(lang === 'en' ? notice.en : notice.ko)}
             >
               {content}
-            </div>
+            </button>
           )
         }
 

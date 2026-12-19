@@ -65,7 +65,7 @@ export const zeratul: UnitCard = {
       cost: 1,
       rule: {
         en: 'If Unengaged, resolve the PLACE (6) effect.',
-        ko: '이 유닛이 교전 중이 아니라면 배치(6) 효과를 수행합니다.',
+        ko: '이 유닛이 교전 중이 아니라면, 배치(6) 효과를 수행합니다.',
       },
       simulatorFeature: { kind: 'selfMove', range: 6 },
     },
@@ -78,7 +78,7 @@ export const zeratul: UnitCard = {
       cost: 1,
       rule: {
         en: 'Set a Faction Indicator on the battlefield Within 8" of this Unit. While Enemy Units are Within 2" of this Faction Indicator they suffer DEBUFF Speed (2).',
-        ko: '이 유닛의 8인치 범위에 들어온 위치에 진영 표시 마커를 놓습니다. 적 유닛이 이 진영 표시 마커의 2인치 범위에 들어온 동안, 해당 적 유닛은 속도(2) 약화를 받습니다.',
+        ko: '이 유닛의 8인치 이내에 들어온 위치에 진영 표시 마커를 놓습니다. 적 유닛이 이 진영 표시 마커의 2인치 이내에 있는 동안, 해당 적 유닛은 속도(2) 약화를 받습니다.',
       },
       placesTokenId: 'Faction Marker',
       simulatorFeature: {

@@ -105,7 +105,7 @@ function SupplyGauge({ deployed, reserve, lost }: { deployed: number; reserve: n
 }
 
 /** 유닛 하나의 게임 상태와 서플라이(지금 값, 로스터 값) */
-function unitGameStatus(race: RaceData, entry: RosterUnitEntry) {
+export function unitGameStatus(race: RaceData, entry: RosterUnitEntry) {
   const unit = findUnit(race, entry.unitId)
   if (!unit) return undefined
   const tier = entry.spawnedTierIndex !== undefined ? unit.squad[entry.spawnedTierIndex] : undefined
@@ -133,11 +133,11 @@ export function SupplySummary({ race, roster }: { race: RaceData; roster: Roster
     <span
       className="game-ref-status-total"
       aria-label={t(
-        `서플 투입 ${deployed}, 대기 ${reserve}, 손실 ${lost}`,
+        `인구수: 전개 ${deployed}, 예비 병력 ${reserve}, 손실 ${lost}`,
         `Supply: ${deployed} deployed, ${reserve} in reserve, ${lost} lost`,
       )}
     >
-      {t('서플', 'Supply')}
+      {t('인구수', 'Supply')}
       <SupplyGauge deployed={deployed} reserve={reserve} lost={lost} />
     </span>
   )
@@ -179,7 +179,7 @@ export function UnitButtonGrid({
     const s = unitGameStatus(race, entry)
     return s ? [{ entry, name: localize(s.unit.name), ...s }] : []
   })
-  if (units.length === 0) return <div className="game-ref-empty">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
+  if (units.length === 0) return <div className="empty-note">{t('선택한 유닛이 없습니다.', 'No units selected.')}</div>
   return (
     <div className="game-ref-grid">
       {units.map(({ entry, unit, name, status, supply, rosterSupply }) => {
@@ -193,8 +193,8 @@ export function UnitButtonGrid({
             status === 'deployed'
               ? undefined
               : status === 'reserve'
-                ? t(`${name} (대기)`, `${name} (in reserve)`)
-                : t(`${name} (사망)`, `${name} (destroyed)`)
+                ? t(`${name} (예비 병력)`, `${name} (in reserve)`)
+                : t(`${name} (파괴됨)`, `${name} (destroyed)`)
           }
           onClick={() => onOpen({ kind: 'unit', entryId: entry.id })}
         >

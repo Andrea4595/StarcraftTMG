@@ -123,7 +123,7 @@ export const immortal: UnitCard = {
         cost: 1,
         rule: {
           en: 'Use before this Unit makes an Armour Roll. If this Unit has the Shielded Status, It gains TOUGH (2) for this roll.',
-          ko: '이 유닛이 방어 굴림을 굴리기 전에 사용합니다. 이 유닛이 보호막 가동 상태라면, 이번 방어 굴림에 강인함(2)을 얻습니다.',
+          ko: '이 유닛이 방어 굴림을 수행하기 전에 사용합니다. 이 유닛이 보호막 가동 상태라면, 이번 방어 굴림에 강인함(2)을 얻습니다.',
         },
       },
     },
@@ -178,7 +178,7 @@ export const immortal: UnitCard = {
         cost: 0,
         rule: {
           en: "While this Unit is Within 3\" of a Mission Marker, its Ranged Weapons gain CRITICAL HIT (1) when targeting an Enemy Unit that is also Within 3\" of that same Mission Marker.",
-          ko: '이 유닛이 임무 마커의 3인치 범위에 들어와 있는 동안, 해당 임무 마커의 3인치 범위에 들어온 적 유닛을 대상으로 사격할 때, 이 유닛의 원거리 무기는 치명타(1)를 얻습니다.',
+          ko: '이 유닛이 임무 마커의 3인치 이내에 들어와 있는 동안, 해당 임무 마커의 3인치 이내에 들어온 적 유닛을 대상으로 사격할 때, 이 유닛의 원거리 무기는 치명타(1)를 얻습니다.',
         },
       },
     },
@@ -193,7 +193,7 @@ export const immortal: UnitCard = {
         cost: 0,
         rule: {
           en: 'When this Unit makes a Ranged Attack, if the target Unit is more than 8" away, the attacking weapons gain PRECISION (1).',
-          ko: '이 유닛이 원거리 공격할 때, 대상 유닛이 8인치보다 멀다면, 공격 무기는 정밀(1)을 얻습니다.',
+          ko: '이 유닛이 원거리 공격을 수행할 때, 대상 유닛이 8인치보다 멀다면, 공격 무기는 정밀(1)을 얻습니다.',
         },
       },
     },

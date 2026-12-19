@@ -32,7 +32,7 @@ export const marine: UnitCard = {
       enhances: ['C-14 Rifle', 'Strike', 'Bayonet'],
       rule: {
         en: 'This Unit suffers NON-LETHAL DAMAGE (2). This Unit gains BUFF Speed (3). Additionally, its C-14 Rifle and all Close Combat Weapons gain PRECISION (3).',
-        ko: '이 유닛은 비살상 피해(2)를 받고, 속도(3) 강화를 얻습니다. 또한 이 유닛의 C-14 가우스 소총과 모든 근접전 무기는 정밀(3) 특성을 얻습니다.',
+        ko: '이 유닛은 비살상 피해(2)를 받습니다. 이 유닛은 속도(3) 강화를 얻습니다. 추가로, 이 유닛의 C-14 가우스 소총과 모든 근접전 무기는 정밀(3) 특성을 얻습니다.',
       },
     },
     {
@@ -80,7 +80,7 @@ export const marine: UnitCard = {
         cost: 1,
         rule: {
           en: 'This Unit is always eligible to make an Evade Roll against any Close Combat Attack targeting it and any Damage from an Enemy Special Ability.',
-          ko: '이 유닛은 자신을 대상으로 하는 모든 근접전 공격에 대해 항상 회피 굴림을 할 수 있으며, 적 특수 능력으로 받는 모든 피해를 회피 굴림할 수 있습니다.',
+          ko: '이 유닛은 자신을 대상으로 하는 모든 근접전 공격에 대해 항상 회피 굴림을 할 수 있으며, 적 특수 능력으로 받는 모든 피해에 대해 회피 굴림을 할 수 있습니다.',
         },
       },
     },

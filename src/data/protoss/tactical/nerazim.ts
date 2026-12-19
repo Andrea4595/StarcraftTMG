@@ -22,7 +22,7 @@ export const nerazim: TacticalCard = {
       cost: 0,
       rule: {
         en: 'If a Friendly Unit loses the HIDDEN Status it gains Buff Speed (2) and its first Weapon used CRITICAL HIT (2).',
-        ko: '아군 유닛이 은신 상태를 잃으면, 속도(2) 강화를 얻고 처음 사용하는 무기에 치명타(2)를 얻습니다.',
+        ko: '아군 유닛이 은신 상태를 잃으면, 속도(2) 강화를 얻고 처음 사용하는 무기에 치명타(2) 특성을 얻습니다.',
       },
     },
     {

@@ -1,5 +1,7 @@
 import type { RaceData, Roster, RosterUnitEntry } from '../types'
 import { makeId } from './makeId'
+import { parseUpgradeCounts } from './upgradeCounts'
+import { findBattlefieldCard, findMissionCard } from '../data/scenario'
 
 /**
  * 로스터 공유 링크. 서버에 아무것도 저장하지 않고 로스터 구성 자체를 URL 해시(#share=...)에 담는다.
@@ -13,7 +15,10 @@ const HASH_KEY = 'share='
 const FORMAT_VERSION = 1
 
 /** [unitId, squadTierIndex, upgradeIndexes, summonedBy?] - 링크 길이를 줄이려고 배열로 담는다 */
-type ShareUnit = [string, number, number[]] | [string, number, number[], string]
+type ShareUnit =
+  | [string, number, number[]]
+  | [string, number, number[], string]
+  | [string, number, number[], string | null, Record<string, number>]
 
 interface SharePayload {
   v: number
@@ -28,6 +33,8 @@ interface SharePayload {
   /** tacticalCardIds */
   t: string[]
   u: ShareUnit[]
+  /** [임무 카드 id들, 전장 카드 id들]. 고른 카드가 없거나 이 필드가 생기기 전의 링크에는 없다 */
+  s?: [string[], string[]]
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -60,11 +67,16 @@ export async function buildShareUrl(roster: Roster): Promise<string> {
     m: roster.mineralCap,
     t: roster.tacticalCardIds,
     u: roster.units.map((e) =>
-      e.summonedBy
-        ? [e.unitId, e.squadTierIndex, e.upgradeIndexes, e.summonedBy]
-        : [e.unitId, e.squadTierIndex, e.upgradeIndexes],
+      e.upgradeCounts
+        ? [e.unitId, e.squadTierIndex, e.upgradeIndexes, e.summonedBy ?? null, e.upgradeCounts]
+        : e.summonedBy
+          ? [e.unitId, e.squadTierIndex, e.upgradeIndexes, e.summonedBy]
+          : [e.unitId, e.squadTierIndex, e.upgradeIndexes],
     ),
   }
+  const missions = roster.missionCardIds ?? []
+  const battlefields = roster.battlefieldCardIds ?? []
+  if (missions.length > 0 || battlefields.length > 0) payload.s = [missions, battlefields]
   const json = new TextEncoder().encode(JSON.stringify(payload))
   const encoded = canCompress
     ? toBase64Url(await pipeThrough(json, new CompressionStream('deflate-raw')))
@@ -113,7 +125,7 @@ export async function decodeSharedRoster(encoded: string, races: RaceData[]): Pr
   const units: RosterUnitEntry[] = []
   for (const u of p.u) {
     if (!Array.isArray(u)) continue
-    const [unitId, squadTierIndex, upgradeIndexes, summonedBy] = u
+    const [unitId, squadTierIndex, upgradeIndexes, summonedBy, counts] = u
     const unit = race.units.find((x) => x.id === unitId)
     if (!unit || !Number.isInteger(squadTierIndex) || !isNumberArray(upgradeIndexes)) continue
     units.push({
@@ -123,12 +135,23 @@ export async function decodeSharedRoster(encoded: string, races: RaceData[]): Pr
       upgradeIndexes: upgradeIndexes.filter((i) => i < unit.upgrades.length),
       // Firestore가 undefined 값을 거부하므로 값이 없으면 키 자체를 만들지 않는다
       ...(typeof summonedBy === 'string' ? { summonedBy } : {}),
+      ...(parseUpgradeCounts(counts) ? { upgradeCounts: parseUpgradeCounts(counts) } : {}),
     })
   }
+
+  const [sharedMissions, sharedBattlefields] = Array.isArray(p.s) ? p.s : [[], []]
+  const missionCardIds = (Array.isArray(sharedMissions) ? sharedMissions : [])
+    .filter((id): id is string => typeof id === 'string' && findMissionCard(id) !== undefined)
+    .slice(0, 2)
+  const battlefieldCardIds = (Array.isArray(sharedBattlefields) ? sharedBattlefields : [])
+    .filter((id): id is string => typeof id === 'string' && findBattlefieldCard(id) !== undefined)
+    .slice(0, 2)
 
   return {
     id: makeId(),
     name: p.n.slice(0, 100),
+    ...(missionCardIds.length > 0 ? { missionCardIds } : {}),
+    ...(battlefieldCardIds.length > 0 ? { battlefieldCardIds } : {}),
     raceId: race.id,
     factionCardId,
     mineralCap: p.m,

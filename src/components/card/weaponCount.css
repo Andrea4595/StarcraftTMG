@@ -1,0 +1,37 @@
+/* '원하는 모형만' 업그레이드(예: 야생 변이)를 고른 모형 수 조절 버튼 */
+.card-weapon-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--gc-text-dim);
+  font-weight: normal;
+}
+
+/* 카드 색(--gc-*)에 맞춘 공용 Stepper */
+.card-weapon-count .stepper {
+  --border: var(--gc-border);
+  --bg: var(--gc-bg-raised);
+  --text-h: var(--gc-text);
+  --text: var(--gc-text-dim);
+}
+
+.card-weapon-count-max {
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--gc-text-dim);
+}
+
+/* 무기 스탯(과 키워드 줄) 바로 아래에 붙는 줄. 위 줄과 경계선 없이 한 무기로 묶어 보인다 */
+.card-weapon-table tr:has(+ .card-weapon-count-row) td {
+  border-bottom: none;
+}
+
+.card-weapon-table .card-weapon-count-row td {
+  padding-top: 0;
+}
+
+.card-weapon-count-row .card-weapon-count {
+  margin-top: 0;
+}

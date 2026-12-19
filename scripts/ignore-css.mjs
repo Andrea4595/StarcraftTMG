@@ -1,0 +1,3 @@
+// node에서 화면 코드가 import하는 .css를 빈 모듈로 (자동 대전 스크립트용): npx tsx --import ./scripts/ignore-css.mjs …
+import { register } from 'node:module'
+register('data:text/javascript,' + encodeURIComponent(`export async function load(url, ctx, next) { if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true }; return next(url, ctx) }`))

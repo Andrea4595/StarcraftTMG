@@ -1,0 +1,21 @@
+/* 바뀐 카드의 '업데이트' 표시. 알림은 화면 위쪽 알림(RosterCardChanges → TopToast)이 띄운다 */
+.card-changed-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #b45309;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+@media (prefers-color-scheme: dark) {
+  .card-changed-badge {
+    background: #fbbf24;
+    color: #16171d;
+  }
+}

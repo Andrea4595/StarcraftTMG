@@ -13,13 +13,13 @@ export const infestedCommandCenter: TacticalCard = {
     {
       kind: 'rule',
       id: 'Parasitic Bio-Toxins',
-      name: { en: 'Parasitic Bio-Toxins', ko: '기생 생체 독소' },
+      name: { en: 'Parasitic Bio-Toxins', ko: '기생성 생체 독소' },
       phase: 'Movement',
       type: 'Reaction',
       cost: 0,
       rule: {
         en: 'Immediately after a Friendly Infested Unit ends their action Within 8" of an Enemy Unit. That Enemy Unit gains the INFESTATION Status, this effect is treated as a DEBUFF.',
-        ko: '아군 감염 유닛이 적 유닛의 8인치 이내에서 행동을 끝낸 직후 사용합니다. 해당 적 유닛은 감염 상태를 얻으며, 이 효과는 약화 효과로 취급합니다.',
+        ko: '감염된 전투 분류를 가진 아군 유닛이 적 유닛의 8인치 이내에 들어온 상태로 행동을 끝낸 직후 사용합니다. 해당 적 유닛은 감염 상태를 얻습니다. 이 효과는 약화 효과로 취급합니다.',
       },
     },
     {

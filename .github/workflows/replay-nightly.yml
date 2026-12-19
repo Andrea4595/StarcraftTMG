@@ -1,0 +1,95 @@
+name: Replay nightly
+
+# 밤마다 실제 게임 기록(Firebase Storage engine-logs/)을 지금 엔진으로 다시 돌린다.
+# 어긋난 판은 그 판을 둔 커밋으로도 돌려 '그 뒤 바뀐 판'과 '버그 의심'을 나눈다 (scripts/replay-nightly.ts).
+# 요약만 ai-nightly-results 브랜치 replay/DATE.md에 남긴다 (기록 id와 어긋난 곳만, 사용자 id·로스터 이름 없음).
+# 저장소 비밀값 GCP_SA_KEY (Storage 읽기 권한 서비스 계정 키 JSON)가 있어야 돈다.
+on:
+  schedule:
+    - cron: '30 18 * * *' # 03:30 KST
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 며칠 안에 바뀐 기록만 (0 = 전부)
+        default: '0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: replay-nightly
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 기록을 둔 커밋으로 돌려 보려면 전체 이력이 필요하다
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --yes tsx --version
+      - name: Download engine-logs
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -z "$GCP_SA_KEY" ]; then echo "GCP_SA_KEY 비밀값이 없어 건너뜀" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          # 붙여 넣을 때 private_key의 \n이 실제 줄바꿈이 돼도 읽히게 다시 쓴다
+          # 붙여 넣으며 끼어든 줄바꿈도 걷어 내고 PEM을 64자씩 다시 감싼다
+          printf '%s' "$GCP_SA_KEY" > /tmp/sa.raw
+          python3 - <<'PY'
+          import json, re, textwrap
+          d = json.loads(open('/tmp/sa.raw').read(), strict=False)
+          body = re.sub(r'-----(BEGIN|END) PRIVATE KEY-----|\s', '', d['private_key'])
+          d['private_key'] = '-----BEGIN PRIVATE KEY-----\n' + '\n'.join(textwrap.wrap(body, 64)) + '\n-----END PRIVATE KEY-----\n'
+          # 다른 값에 끼어든 공백·보이지 않는 글자도 걷어 낸다
+          bad = {k: len(v) - len(re.sub(r'[^\x21-\x7e]', '', v)) for k, v in d.items() if isinstance(v, str) and k != 'private_key'}
+          print('stray chars', {k: n for k, n in bad.items() if n}, '| pem body', len(body), 'non-b64', len(re.sub(r'[A-Za-z0-9+/=]', '', body)))
+          for k, v in list(d.items()):
+              if isinstance(v, str) and k != 'private_key': d[k] = re.sub(r'[^\x21-\x7e]', '', v)
+          json.dump(d, open('/tmp/sa.json', 'w'))
+          PY
+          rm -f /tmp/sa.raw
+          # 키 모양 점검 (비밀 아닌 값만): 인증이 안 될 때 원인을 보려고
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/sa.json'))
+          pk = d.get('private_key', '')
+          print('key check: type', d.get('type'), '| email', d.get('client_email', '')[:6] + '…', '| key id', d.get('private_key_id', '')[:6] + '…', '| pem begin', pk.startswith('-----BEGIN PRIVATE KEY-----'), '| pem end', pk.strip().endswith('-----END PRIVATE KEY-----'), '| pem lines', pk.count('\n'), '| pem len', len(pk), '| token_uri', d.get('token_uri'), '| client_id', d.get('client_id', '')[:6] + '…', '| line lengths', [len(x) for x in pk.split('\n')], '| keys', sorted(d))
+          PY
+          gcloud auth activate-service-account --key-file=/tmp/sa.json -q
+          BUCKET="$(node -e 'console.log(require("/tmp/sa.json").project_id)').firebasestorage.app"
+          mkdir -p logs && gcloud storage cp -r "gs://$BUCKET/engine-logs" logs/ -q
+          rm -f /tmp/sa.json
+      - name: Replay
+        run: |
+          if [ ! -d logs ]; then exit 0; fi
+          SINCE=""
+          DAYS="${{ inputs.days || '0' }}"
+          if [ "$DAYS" != "0" ]; then SINCE="--since $(date -u -d "-$DAYS days" +%Y-%m-%dT%H:%M:%S)"; fi
+          npx tsx --import ./scripts/ignore-css.mjs scripts/replay-nightly.ts logs --out out/replay $SINCE || echo "BROKEN=1" >> "$GITHUB_ENV"
+          cat out/replay/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save summary to ai-nightly-results branch
+        if: always()
+        run: |
+          if [ ! -f out/replay/summary.md ]; then exit 0; fi
+          F="replay/$(date -u +%Y-%m-%d)-${{ github.run_number }}"
+          cp out/replay/summary.md /tmp/summary.md && cp out/replay/summary.json /tmp/summary.json
+          rm -rf logs out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin ai-nightly-results >/dev/null; then
+            git fetch -q origin ai-nightly-results && git checkout -q -B res FETCH_HEAD
+          else
+            git checkout -q --orphan res && git rm -rq --cached . && git clean -fdq
+          fi
+          mkdir -p replay && cp /tmp/summary.md "$F.md" && cp /tmp/summary.json "$F.json"
+          git add replay && git commit -qm "Replay nightly $F" && git push -q origin HEAD:ai-nightly-results
+      - name: Fail on suspected bugs
+        if: env.BROKEN == '1'
+        run: exit 1

@@ -18,7 +18,7 @@ export const warpGate: TacticalCard = {
       cost: 0,
       rule: {
         en: "The active Ground Unit Deploys from any table edge that is not a player's Entry Edge. This deployment must end more than 10\" away from any Enemy model. The controlling player cannot use this ability if another Friendly Ground Unit has already Deployed this Round.",
-        ko: '활성화된 지상 유닛은 플레이어의 진입 경계가 아닌 아무 테이블 가장자리에서 전개합니다. 이 전개는 모든 적 모형으로부터 10인치 초과해서 떨어진 위치에서 종료되어야 합니다. 조종 플레이어는 이번 라운드에 다른 아군 지상 유닛이 이미 전개되었다면 이 능력을 사용할 수 없습니다.',
+        ko: '활성화된 지상 유닛은 플레이어의 진입 경계가 아닌 아무 테이블 가장자리에서 전개됩니다. 이 전개는 모든 적 모형으로부터 10인치 초과 떨어진 위치에서 종료되어야 합니다. 조종 플레이어는 이번 라운드에 다른 아군 지상 유닛이 이미 전개되었다면 이 능력을 사용할 수 없습니다.',
       },
     },
     {

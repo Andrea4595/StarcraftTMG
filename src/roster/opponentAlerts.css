@@ -1,0 +1,109 @@
+/* ── 상대 주의 포인트 (OpponentAlerts.tsx). 줄 모양은 라운드 안내의 '이번 게임에서 처리할 것'과 같다 ── */
+
+/* 플레이 화면 머리줄의 주의 포인트 버튼: 옆의 주사위·메모 아이콘 버튼과 같은 모양 */
+.btn.alerts-open-btn {
+  display: inline-flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* 내 로스터 / 상대 탭: 라운드 안내 탭과 같은 모양, 두 칸 */
+.opp-alert-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.opp-alert-section + .opp-alert-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.opp-alert-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-h);
+}
+
+.opp-alert-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.opp-alert-group {
+  margin-top: 10px;
+}
+
+.opp-alert-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.opp-alert-group > .round-guide-mine-list > .round-guide-mine-item:first-child {
+  margin-top: 6px;
+}
+
+/* 반응형 능력 줄: 누르면 전문이 펼쳐진다 */
+.opp-alert-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.opp-alert-row > .round-guide-mine-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.opp-alert-cost {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.opp-alert-chevron {
+  flex: 0 0 auto;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text);
+  transition: transform 0.15s;
+}
+
+.opp-alert-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.opp-alert-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+

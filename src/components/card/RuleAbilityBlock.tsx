@@ -4,6 +4,8 @@ import { highlightKeywords } from './keywordHighlight'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 import { ResourceCostBubble } from './ResourceCostBubble'
 import { abilityTypeLabel, forLine } from './gameTerms'
+import { faqForAbility } from '../../data/faqLinks'
+import { FaqMarkButton } from '../FaqModal'
 
 
 
@@ -60,6 +62,7 @@ export function RuleAbilityBlock({
       </div>
       {forWeapon && <div className="card-weapon-for">{forLine(forWeapon, lang)}</div>}
       <p className="card-rule-text">{highlightKeywords(text)}</p>
+      <FaqMarkButton title={name} items={faqForAbility(ability.id)} />
       <RelatedAbilities items={relatedTo ?? []} />
       <RelatedAbilities items={referencedBy ?? []} />
     </div>

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { toPng } from 'html-to-image'
+import { Share2 } from 'lucide-react'
 import type { RaceData, Roster } from '../../types'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { RosterExportView, type ExportMode } from './RosterExportView'
 import { SimulatorExportGuide } from './SimulatorExportGuide'
 import { RosterShareModal } from './RosterShareModal'
 import { Tmg1SeedModal } from './Tmg1SeedModal'
+import { RosterTextModal } from './RosterTextModal'
+import '../rosterManage.css'
 import { buildSimulatorExport } from '../rosterCalc'
 import { useT } from '../../LangContext'
 
@@ -56,6 +59,7 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
   const [guideOpen, setGuideOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [seedOpen, setSeedOpen] = useState(false)
+  const [textOpen, setTextOpen] = useState(false)
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -126,12 +130,21 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
         aria-label={t('내보내기', 'Export')}
         title={t('내보내기', 'Export')}
       >
-        <span className="roster-icon roster-icon-export" aria-hidden="true" />
+        <Share2 size={17} aria-hidden="true" />
       </button>
 
       {state?.phase === 'choice' && (
         <Modal title={t('로스터 내보내기', 'Export Roster')} onClose={() => setState(null)} className="modal-panel-narrow">
-          <div className="roster-export-choice">
+          <div className="roster-export-choice roster-export-choice-3-2">
+            <ChoiceTile
+              icon="roster-icon-export-text"
+              title={t('텍스트', 'Text')}
+              desc={t('메신저에 붙여 넣을 글자 목록', 'A plain list to paste in a chat')}
+              onClick={() => {
+                setState(null)
+                setTextOpen(true)
+              }}
+            />
             <ChoiceTile
               icon="roster-icon-export-simple"
               title={t('간소화 로스터', 'Simple roster')}
@@ -182,6 +195,8 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
       )}
 
       {shareOpen && <RosterShareModal roster={roster} onClose={() => setShareOpen(false)} />}
+
+      {textOpen && <RosterTextModal race={race} roster={roster} onClose={() => setTextOpen(false)} />}
 
       {seedOpen && <Tmg1SeedModal race={race} roster={roster} onClose={() => setSeedOpen(false)} />}
 

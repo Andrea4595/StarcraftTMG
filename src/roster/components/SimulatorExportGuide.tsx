@@ -24,7 +24,7 @@ const UNIT_FIELDS: FieldDoc[] = [
   {
     field: 'stat',
     desc: {
-      ko: '보호막/이동력·대형/회피/방어/체력/크기 등 전체 특성. 해당 특성이 없는 유닛은 null',
+      ko: '보호막/속도/회피/방어/체력/크기 등 전체 특성. 해당 특성이 없는 유닛은 null',
       en: 'All stats such as shield, speed/formation, evade, armor, health and size. null if the unit lacks that stat',
     },
   },

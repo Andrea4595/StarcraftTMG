@@ -39,7 +39,7 @@ export const jimRaynor: UnitCard = {
       cost: 0,
       rule: {
         en: 'The Supply Value of all Friendly Units Within 8" of this Unit cannot be reduced below 1 for Contesting Mission Markers and completing objectives.',
-        ko: '이 유닛의 8인치 이내에 있는 모든 아군 유닛은 임무 마커를 두고 경합하거나 목표를 완료할 때 인구수가 1 미만으로 감소하지 않습니다.',
+        ko: '이 유닛의 8인치 이내의 모든 아군 유닛은 임무 마커를 두고 경합하거나 목표를 완료할 때 인구수가 1 미만으로 감소하지 않습니다.',
       },
     },
     {

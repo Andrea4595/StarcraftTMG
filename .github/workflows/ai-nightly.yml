@@ -1,0 +1,73 @@
+name: AI nightly tuning
+
+# 밤마다 반복 자동 대전으로 AI 손잡이(aiParams)를 조정하고, 고정 시험지에서 기본값과 맞붙여 결과를 남긴다.
+# 결과는 실행의 아티팩트(ai-nightly)로만 남기고 main은 바꾸지 않는다: 기본값 변경은 사람이 보고 정한다.
+on:
+  schedule:
+    - cron: '0 17 * * *' # 02:00 KST
+  workflow_dispatch:
+    inputs:
+      iters:
+        description: 후보 시험 횟수
+        default: '40'
+      pairs:
+        description: 후보마다 로스터 쌍 수 (판 수 = 2배)
+        default: '16'
+
+permissions:
+  contents: write # 결과 요약만 ai-nightly-results 브랜치에 쌓는다 (main은 건드리지 않음)
+
+concurrency:
+  group: ai-nightly
+  cancel-in-progress: false
+
+jobs:
+  tune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # tsx는 의존성에 없다 (로컬도 npx로 받아 씀): 한 번 받아 두면 일꾼 프로세스들이 같은 캐시를 쓴다
+      - run: npx --yes tsx --version
+      - name: Tune
+        run: |
+          START=""
+          if [ -f scripts/bench/best.json ]; then START="--start scripts/bench/best.json"; fi
+          npx tsx --import ./scripts/ignore-css.mjs scripts/ai-tune.ts --iters "${{ inputs.iters || '40' }}" --pairs "${{ inputs.pairs || '16' }}" --jobs "$(nproc)" --seed "${{ github.run_number }}" $START --out out/tune
+      - name: Bench (best vs default on the fixed suite)
+        run: |
+          COMPARE=""
+          if [ -f scripts/bench/baseline-v1.json ]; then COMPARE="--compare scripts/bench/baseline-v1.json"; fi
+          npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v1.json --cand out/tune/best.json --jobs "$(nproc)" $COMPARE --out out/bench
+          cat out/bench/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Tactic puzzles (best values)
+        if: always()
+        run: |
+          npx tsx --import ./scripts/ignore-css.mjs scripts/ai-puzzles.ts --tries 20 --params out/tune/best.json | tee out/puzzles.txt
+          { echo '```'; cat out/puzzles.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save summary to ai-nightly-results branch
+        if: always()
+        run: |
+          DIR="runs/$(date -u +%Y-%m-%d)-${{ github.run_number }}"
+          mkdir -p "/tmp/res/$DIR"
+          cp out/tune/best.json out/tune/tune.jsonl out/bench/summary.json out/bench/summary.md out/puzzles.txt "/tmp/res/$DIR/" 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin ai-nightly-results >/dev/null; then
+            git fetch -q origin ai-nightly-results && git checkout -q -B res FETCH_HEAD
+          else
+            git checkout -q --orphan res && git rm -rq --cached . && git clean -fdq -e out
+          fi
+          mkdir -p "$DIR" && cp -r "/tmp/res/$DIR/." "$DIR/"
+          git add runs && git commit -qm "AI nightly $DIR" && git push -q origin HEAD:ai-nightly-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-nightly
+          path: out/
+          retention-days: 30

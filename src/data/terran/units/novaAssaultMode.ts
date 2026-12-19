@@ -42,7 +42,7 @@ export const novaAssaultMode: UnitCard = {
       cost: 0,
       rule: {
         en: 'While Enemy Units are Within 6" of this Unit, they lose the HIDDEN Status.',
-        ko: '이 유닛의 6인치 이내에 들어온 적 유닛은 은신 상태를 잃습니다.',
+        ko: '적 유닛이 이 유닛의 6인치 이내에 있는 동안, 해당 유닛은 은신 상태를 잃습니다.',
       },
     },
     {
@@ -104,7 +104,7 @@ export const novaAssaultMode: UnitCard = {
       cost: 1,
       rule: {
         en: 'If Unengaged, resolve the PLACE (6) effect.',
-        ko: '이 유닛이 교전 중이 아니라면 배치(6) 효과를 수행합니다.',
+        ko: '이 유닛이 교전 중이 아니라면, 배치(6) 효과를 수행합니다.',
       },
       simulatorFeature: { kind: 'selfMove', range: 6 },
     },

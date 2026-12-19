@@ -3,7 +3,7 @@ import type { UnitCard } from '../../../types'
 export const reaver: UnitCard = {
   category: 'unit',
   id: 'Reaver',
-  name: { en: 'Reaver', ko: '리버' },
+  name: { en: 'Reaver', ko: '파괴자' },
   isUnique: false,
   wave: 4,
   type: 'Elite',
@@ -34,13 +34,13 @@ export const reaver: UnitCard = {
     {
       kind: 'rule',
       id: 'Limited Artificial Intelligence',
-      name: { en: 'Limited Artificial Intelligence', ko: '제한된 인공지능' },
+      name: { en: 'Limited Artificial Intelligence', ko: '제한적 인공지능' },
       phase: 'Any',
       type: 'Passive',
       cost: 0,
       rule: {
         en: 'If this Unit is a parent to any SUMMONED Unit, it cannot SUMMON another one.',
-        ko: '이 유닛이 소환한 유닛의 본체 유닛이라면, 다른 유닛을 소환할 수 없습니다.',
+        ko: '이 유닛이 소환된 유닛의 본체 유닛이라면, 다른 유닛을 추가로 소환할 수 없습니다.',
       },
     },
     {
@@ -53,19 +53,19 @@ export const reaver: UnitCard = {
       enhances: ['Scarab'],
       rule: {
         en: "This Unit's Scarab Special Ability can be used this Round even if it was already used.",
-        ko: '이 유닛의 스캐럽 특수 능력은 이미 사용했더라도 이번 라운드에 다시 사용할 수 있습니다.',
+        ko: '이 유닛의 갑충탄 특수 능력은 이미 사용했더라도 이번 라운드에 다시 사용할 수 있습니다.',
       },
     },
     {
       kind: 'rule',
       id: 'Scarab',
-      name: { en: 'Scarab', ko: '스캐럽' },
+      name: { en: 'Scarab', ko: '갑충탄' },
       phase: 'Movement',
       type: 'Active',
       cost: 0,
       rule: {
         en: 'Once per Game. Resolve the SUMMON (Scarab) effect. Then, the Scarab may immediately perform a Move action.',
-        ko: '게임당 1회. 소환(스캐럽) 효과를 수행합니다. 그 후 스캐럽은 즉시 이동 행동을 수행할 수 있습니다.',
+        ko: '게임당 1회. 소환(갑충탄) 효과를 수행합니다. 그런 다음 갑충탄은 즉시 이동 행동을 수행할 수 있습니다.',
       },
       summonsUnitId: 'Scarab',
       simulatorFeature: { kind: 'summonUnit', unitId: 'Scarab', placement: { rangeType: 'contact' } },
@@ -73,13 +73,13 @@ export const reaver: UnitCard = {
     {
       kind: 'rule',
       id: 'Siege Triangulation',
-      name: { en: 'Siege Triangulation', ko: '공성 삼각 측량' },
+      name: { en: 'Siege Triangulation', ko: '공성 측량' },
       phase: 'Assault',
       type: 'Active',
       cost: 1,
       rule: {
         en: 'Move a Scarab, Solarite Scarab or Phasing Scarab created by this Unit up to 5".',
-        ko: '이 유닛이 만든 스캐럽, 태양석 스캐럽 또는 위상 스캐럽 1기를 최대 5인치 이동시킵니다.',
+        ko: '이 유닛이 생성한 갑충탄, 태양석 갑충탄 또는 위상 갑충탄 하나를 최대 5인치 이동시킵니다.',
       },
     },
     {
@@ -97,7 +97,7 @@ export const reaver: UnitCard = {
     {
       kind: 'weapon',
       id: 'Crawl Over',
-      name: { en: 'Crawl Over', ko: '타고 넘기' },
+      name: { en: 'Crawl Over', ko: '기어넘기' },
       phase: 'Combat',
       stat: {
         rng: 'E',
@@ -117,13 +117,13 @@ export const reaver: UnitCard = {
       ability: {
         kind: 'rule',
         id: 'Solarite Scarab',
-        name: { en: 'Solarite Scarab', ko: '태양석 스캐럽' },
+        name: { en: 'Solarite Scarab', ko: '태양석 갑충탄' },
         phase: 'Movement',
         type: 'Active',
         cost: 0,
         rule: {
           en: 'Once per Game. Resolve the SUMMON (Solarite Scarab) effect. Then, the Solarite Scarab may immediately perform a Move action.',
-          ko: '게임당 1회. 소환(태양석 스캐럽) 효과를 수행합니다. 그 후 태양석 스캐럽은 즉시 이동 행동을 수행할 수 있습니다.',
+          ko: '게임당 1회. 소환(태양석 갑충탄) 효과를 수행합니다. 그런 다음 태양석 갑충탄은 즉시 이동 행동을 수행할 수 있습니다.',
         },
         summonsUnitId: 'Solarite Scarab',
         simulatorFeature: { kind: 'summonUnit', unitId: 'Solarite Scarab', placement: { rangeType: 'contact' } },
@@ -134,13 +134,13 @@ export const reaver: UnitCard = {
       ability: {
         kind: 'rule',
         id: 'Phasing Scarab',
-        name: { en: 'Phasing Scarab', ko: '위상 스캐럽' },
+        name: { en: 'Phasing Scarab', ko: '위상 갑충탄' },
         phase: 'Movement',
         type: 'Active',
         cost: 0,
         rule: {
           en: 'Once per Game. Resolve the SUMMON (Phasing Scarab) effect. Then, the Phasing Scarab may immediately perform a Move action.',
-          ko: '게임당 1회. 소환(위상 스캐럽) 효과를 수행합니다. 그 후 위상 스캐럽은 즉시 이동 행동을 수행할 수 있습니다.',
+          ko: '게임당 1회. 소환(위상 갑충탄) 효과를 수행합니다. 그런 다음 위상 갑충탄은 즉시 이동 행동을 수행할 수 있습니다.',
         },
         summonsUnitId: 'Phasing Scarab',
         simulatorFeature: { kind: 'summonUnit', unitId: 'Phasing Scarab', placement: { rangeType: 'contact' } },
@@ -158,7 +158,7 @@ export const reaver: UnitCard = {
         placesTokenId: 'Faction Marker',
         rule: {
           en: "Once per Game.This ability can be used while this Unit is in Reserves. Set a Faction Indicator anywhere on the battlefield more than 10\" away from any Enemy model. At the End of the Round, the controlling player may Deploy this Unit in base-to-base contact with this Faction Indicator. This Unit's Activation ends.",
-          ko: '게임당 1회. 이 능력은 이 유닛이 예비 병력에 있는 동안 사용할 수 있습니다. 적 모형으로부터 10인치 초과해서 떨어진 전장 아무 위치에 진영 표시 마커 1개를 놓습니다. 라운드 종료 시, 조종 플레이어는 이 유닛을 이 진영 표시 마커와 베이스 접촉 상태로 전개할 수 있습니다. 이 유닛의 활성화는 종료됩니다.',
+          ko: '게임당 1회. 이 능력은 이 유닛이 예비 병력에 있는 동안에도 사용할 수 있습니다. 전장 내 모든 적 모형으로부터 10인치 초과 떨어진 아무 위치에 진영 표시 마커 1개를 놓습니다. 라운드 종료 시, 조종 플레이어는 이 유닛을 해당 진영 표시 마커와 베이스 접촉 상태로 전개할 수 있습니다. 이 유닛의 활성화는 종료됩니다.',
         },
         simulatorFeature: {
           kind: 'placeToken',

@@ -23,6 +23,7 @@ export function UnitCardView({
   abilitiesOverride,
   squadHighlightIndex,
   onSelectAbility,
+  hideName = false,
 }: {
   unit: UnitCard
   resourceLabel: string
@@ -47,6 +48,8 @@ export function UnitCardView({
   squadHighlightIndex?: number
   /** 지정하면 이름 직접 언급으로 찾은 연관 어빌리티/무기 항목을 눌러 그 대상의 상세 모달로 이동할 수 있다 */
   onSelectAbility?: (ability: Ability) => void
+  /** 창 제목에 이미 이름이 있을 때 카드 안의 이름을 뺀다 (배지·분류는 그대로) */
+  hideName?: boolean
 }) {
   const localize = useLocalize()
   const { lang } = useLang()
@@ -62,7 +65,7 @@ export function UnitCardView({
         <div className="card-header-main">
           <div className="card-title-row">
             <div className="card-title">
-              {localize(unit.name)}
+              {!hideName && localize(unit.name)}
               {unit.isUnique && <span className="card-unique-badge">{lang === 'en' ? 'UNIQUE' : '유일'}</span>}
               <WaveBadge wave={unit.wave} />
               {requiredFactionTag && (

@@ -13,10 +13,6 @@ import {
   rosterResourceTotal,
   rosterSlotUsage,
   rosterSupplyTotal,
-  rosterUniqueViolations,
-  rosterExclusionViolations,
-  rosterRequiredCardGroupStatus,
-  rosterCardGroupMismatchedCards,
   CARD_GROUP_LABELS,
   requiredCardGroupOf,
   rosterGroupCard,
@@ -25,11 +21,18 @@ import {
 } from '../rosterCalc'
 import { BudgetGauge, gasGaugeSegments, mineralGaugeSegments } from './BudgetGauge'
 import { UnitEntryRow } from './UnitEntryRow'
+import { ScenarioCardsSection } from './ScenarioCardsSection'
 import { TacticalCardModal } from './TacticalCardModal'
 import { UnitModal } from './UnitModal'
 import { UnitConfigureView } from './UnitConfigureView'
-import { Modal } from './Modal'
+import { Modal } from '../../components/Modal'
 import { SlotUsageRow } from './SlotUsageRow'
+import { RosterWarnings } from './RosterWarnings'
+import { CardChangedBadge, RosterCardChanges } from './RosterCardChanges'
+import { rosterCardChanges, type StampedCard } from '../cardChanges'
+import { rosterTarget } from '../rosterTargets'
+import { RosterMemoSection } from './RosterMemo'
+import { OwnedModelsCheck } from './OwnedModelsCheck'
 import { ExpandablePicker } from './ExpandablePicker'
 import { MineralIcon } from './MineralIcon'
 import { FactionCardStep, GroupCardChoice } from './FactionCardStep'
@@ -121,7 +124,7 @@ function MineralCapEditor({
       inputMode="numeric"
       min={0}
       step={50}
-      aria-label={t('광물 예산 직접 입력', 'Enter mineral budget')}
+      aria-label={t('광물 한도 직접 입력', 'Enter mineral limit')}
       autoFocus
       value={text}
       onFocus={(e) => e.currentTarget.select()}
@@ -228,8 +231,8 @@ export function RosterPanel({
       <div className="roster-top-row">
         <div className="roster-top-field">
           <ExpandablePicker
-            ariaLabel={t(`광물 예산: ${roster.mineralCap}`, `Mineral budget: ${roster.mineralCap}`)}
-            leading={<MineralIcon size={20} title={t('광물 예산', 'Mineral budget')} />}
+            ariaLabel={t(`광물 한도: ${roster.mineralCap}`, `Mineral limit: ${roster.mineralCap}`)}
+            leading={<MineralIcon size={20} title={t('광물 한도', 'Mineral limit')} />}
             style={race ? ({ '--chip-color': RACE_THEME_COLORS[race.id] } as CSSProperties) : undefined}
             options={MINERAL_CAP_PRESETS.map((preset) => ({ value: preset, label: preset }))}
             value={roster.mineralCap}
@@ -241,7 +244,7 @@ export function RosterPanel({
             custom={{
               active: !MINERAL_CAP_PRESETS.some((preset) => preset === roster.mineralCap),
               label: roster.mineralCap,
-              ariaLabel: t('광물 예산 직접 입력', 'Enter mineral budget'),
+              ariaLabel: t('광물 한도 직접 입력', 'Enter mineral limit'),
               icon: <span className="roster-icon roster-icon-pencil" aria-hidden="true" />,
               renderEditor: (done) => (
                 <MineralCapEditor
@@ -281,7 +284,7 @@ export function RosterPanel({
 
       {step === 'mineral' ? (
         <div className="roster-empty roster-step-hint">
-          {t('이번 게임의 광물 예산을 골라 주세요.', 'Choose the mineral budget for this game.')}
+          {t('이번 게임의 광물 한도를 골라 주세요.', 'Choose the mineral limit for this game.')}
         </div>
       ) : !race ? (
         <div className="roster-empty roster-step-hint">
@@ -338,14 +341,21 @@ function RosterPanelBody({
   const resourceTotal = rosterResourceTotal(race, roster)
   const supplyTotal = rosterSupplyTotal(race, roster)
   const slotUsage = rosterSlotUsage(race, roster)
-  const uniqueViolations = rosterUniqueViolations(race, roster)
-  const exclusionViolations = rosterExclusionViolations(race, roster)
-  const cardGroupStatus = rosterRequiredCardGroupStatus(race, roster)
-  const cardGroupMismatched = rosterCardGroupMismatchedCards(race, roster)
   const factionCard = findFactionCard(race, roster)
   const requiredGroup = requiredCardGroupOf(race, roster)
   const groupCard = rosterGroupCard(race, roster)
   const groupLabel = requiredGroup ? localize(CARD_GROUP_LABELS[requiredGroup]) : ''
+
+  const cardChanges = rosterCardChanges(race, roster)
+  const changedIds = new Set(cardChanges.map((c) => c.target.card.id))
+  const openChangedCard = (target: StampedCard) => {
+    if (target.kind === 'unit') {
+      const entry = roster.units.find((e) => e.unitId === target.card.id)
+      if (entry) setModal({ kind: 'unit-detail', entryId: entry.id })
+    } else if (target.card.id === factionCard?.id) setModal({ kind: 'faction' })
+    else if (target.card.id === groupCard?.id) setModal({ kind: 'group' })
+    else setModal({ kind: 'tactical', focusCardId: target.card.id })
+  }
 
   const tacticalCardCounts = new Map<string, number>()
   for (const id of roster.tacticalCardIds) {
@@ -354,39 +364,22 @@ function RosterPanelBody({
 
   return (
     <>
-      {uniqueViolations.length > 0 && (
-        <div className="roster-warning">{t('Unique 중복', 'Duplicate Unique')}: {uniqueViolations.map(localize).join(', ')}</div>
-      )}
-      {exclusionViolations.length > 0 && (
-        <div className="roster-warning">
-          {t('동시 편성 불가', 'Cannot be fielded together')}: {exclusionViolations.map(([a, b]) => `${localize(a)} ↔ ${localize(b)}`).join(', ')}
-        </div>
-      )}
-      {cardGroupStatus && cardGroupStatus.count !== 1 && (
-        <div className="roster-warning">
-          {t(
-            `${localize(CARD_GROUP_LABELS[cardGroupStatus.group])}를 정확히 1장 넣어야 합니다 (현재 ${cardGroupStatus.count}장)`,
-            `You must include exactly 1 ${localize(CARD_GROUP_LABELS[cardGroupStatus.group])} (currently ${cardGroupStatus.count})`,
-          )}
-        </div>
-      )}
-      {cardGroupMismatched.length > 0 && (
-        <div className="roster-warning">
-          {t('현재 진영에서 쓸 수 없는 카드', 'Cards not usable with the current faction')}: {cardGroupMismatched.map((c) => localize(c.name)).join(', ')}
-        </div>
-      )}
+      <RosterWarnings race={race} roster={roster} />
+      <RosterCardChanges roster={roster} changes={cardChanges} onOpen={openChangedCard} />
 
       <div className="roster-section-title-row">
         <span className="roster-section-title">{t('전술 카드', 'Tactical Cards')}</span>
       </div>
       <div className="roster-resource-cp-row">
-        <BudgetGauge
-          label={t('가스', 'Gas')}
-          kind="gas"
-          total={gasTotal}
-          cap={gasCap}
-          segments={gasGaugeSegments(race, roster, localize)}
-        />
+        <div className="roster-target-wrap" data-roster-target={rosterTarget.gas}>
+          <BudgetGauge
+            label={t('가스', 'Gas')}
+            kind="gas"
+            total={gasTotal}
+            cap={gasCap}
+            segments={gasGaugeSegments(race, roster, localize)}
+          />
+        </div>
         <span className="roster-cp-badge">
           <span className="roster-cp-badge-icon" />
           {resourceTotal}
@@ -398,6 +391,7 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-clickable card-art-chip"
             role="button"
             tabIndex={0}
+            data-roster-target={rosterTarget.faction}
             onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
@@ -407,6 +401,7 @@ function RosterPanelBody({
             <div className="roster-tactical-chip-header">
               <ResourceSquares count={factionCard.resource} />
               {localize(factionCard.name)}
+              {changedIds.has(factionCard.id) && <CardChangedBadge />}
               <button
                 type="button"
                 className="roster-tactical-chip-remove"
@@ -425,6 +420,7 @@ function RosterPanelBody({
               sourceLabel={localize(factionCard.name)}
               onSelectAbility={onSelectAbility}
               localize={localize}
+              resourceLabel={race.resourceLabel.abbr}
             />
           </div>
         ) : (
@@ -432,6 +428,7 @@ function RosterPanelBody({
             className="roster-tactical-chip roster-tactical-chip-faction roster-tactical-chip-faction-empty roster-tactical-chip-clickable"
             role="button"
             tabIndex={0}
+            data-roster-target={rosterTarget.faction}
             onClick={() => setModal({ kind: 'faction' })}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'faction' })
@@ -447,6 +444,7 @@ function RosterPanelBody({
               className="roster-tactical-chip roster-tactical-chip-group roster-tactical-chip-clickable card-art-chip"
               role="button"
               tabIndex={0}
+              data-roster-target={rosterTarget.group}
               onClick={() => setModal({ kind: 'group' })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'group' })
@@ -456,6 +454,7 @@ function RosterPanelBody({
               <div className="roster-tactical-chip-header">
                 <span className="roster-tactical-chip-group-label">{groupLabel}</span>
                 {localize(groupCard.name)}
+                {changedIds.has(groupCard.id) && <CardChangedBadge />}
               </div>
               <AbilityChipsRow
                 abilities={groupCard.cardAbilities}
@@ -463,6 +462,7 @@ function RosterPanelBody({
                 sourceLabel={localize(groupCard.name)}
                 onSelectAbility={onSelectAbility}
                 localize={localize}
+                resourceLabel={race.resourceLabel.abbr}
               />
             </div>
           ) : (
@@ -470,6 +470,7 @@ function RosterPanelBody({
               className="roster-tactical-chip roster-tactical-chip-faction-empty roster-tactical-chip-group-empty roster-tactical-chip-clickable"
               role="button"
               tabIndex={0}
+              data-roster-target={rosterTarget.group}
               onClick={() => setModal({ kind: 'group' })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'group' })
@@ -489,6 +490,7 @@ function RosterPanelBody({
               key={id}
               role="button"
               tabIndex={0}
+              data-roster-target={rosterTarget.card(id)}
               onClick={() => setModal({ kind: 'tactical', focusCardId: id })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') setModal({ kind: 'tactical', focusCardId: id })
@@ -499,6 +501,7 @@ function RosterPanelBody({
                 {card && <ResourceSquares count={card.resource} />}
                 {cardName}
                 {count > 1 ? ` x${count}` : ''}
+                {changedIds.has(id) && <CardChangedBadge />}
                 <button
                   type="button"
                   className="roster-tactical-chip-remove"
@@ -518,6 +521,7 @@ function RosterPanelBody({
                   sourceLabel={cardName}
                   onSelectAbility={onSelectAbility}
                   localize={localize}
+                  resourceLabel={race.resourceLabel.abbr}
                 />
               )}
             </div>
@@ -534,22 +538,27 @@ function RosterPanelBody({
             <span className="roster-section-title">
               {t('유닛', 'Units')} ({roster.units.length})
             </span>
+            <OwnedModelsCheck race={race} roster={roster} />
           </div>
           <div className="roster-sticky-summary">
             <div className="roster-resource-row">
-              <BudgetGauge
-                label={t('광물', 'Minerals')}
-                kind="mineral"
-                total={mineralTotal}
-                cap={roster.mineralCap}
-                segments={mineralGaugeSegments(race, roster, localize)}
-              />
+              <div className="roster-target-wrap" data-roster-target={rosterTarget.mineral}>
+                <BudgetGauge
+                  label={t('광물', 'Minerals')}
+                  kind="mineral"
+                  total={mineralTotal}
+                  cap={roster.mineralCap}
+                  segments={mineralGaugeSegments(race, roster, localize)}
+                />
+              </div>
               <span className="roster-cp-badge roster-cp-badge-supply">
                 <span className="roster-cp-badge-icon" />
                 {supplyTotal}
               </span>
             </div>
-            <SlotUsageRow slotUsage={slotUsage} />
+            <div className="roster-target-wrap" data-roster-target={rosterTarget.slots}>
+              <SlotUsageRow slotUsage={slotUsage} />
+            </div>
           </div>
           <div className="roster-unit-list">
             {roster.units.length === 0 && <div className="roster-empty">{t('유닛을 추가하세요.', 'Add units.')}</div>}
@@ -557,15 +566,21 @@ function RosterPanelBody({
               const unit = findUnit(race, entry.unitId)
               if (!unit) return null
               return (
-                <UnitEntryRow
+                <div
                   key={entry.id}
-                  race={race}
-                  roster={roster}
-                  unit={unit}
-                  entry={entry}
-                  onShowDetail={() => setModal({ kind: 'unit-detail', entryId: entry.id })}
-                  onSelectAbility={onSelectAbility}
-                />
+                  className="roster-target-wrap"
+                  data-roster-target={`${rosterTarget.unit(unit.id)} ${rosterTarget.unitType(unit.type)}`}
+                >
+                  <UnitEntryRow
+                    race={race}
+                    roster={roster}
+                    unit={unit}
+                    entry={entry}
+                    changed={changedIds.has(unit.id)}
+                    onShowDetail={() => setModal({ kind: 'unit-detail', entryId: entry.id })}
+                    onSelectAbility={onSelectAbility}
+                  />
+                </div>
               )
             })}
             <button type="button" className="btn btn-block" onClick={() => setModal({ kind: 'unit-add' })}>
@@ -574,6 +589,10 @@ function RosterPanelBody({
           </div>
         </>
       )}
+
+      <ScenarioCardsSection roster={roster} />
+
+      <RosterMemoSection roster={roster} />
 
       {modal?.kind === 'tactical' && (
         <TacticalCardModal
