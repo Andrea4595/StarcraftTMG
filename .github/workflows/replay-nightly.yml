@@ -46,7 +46,7 @@ jobs:
           import json
           d = json.load(open('/tmp/sa.json'))
           pk = d.get('private_key', '')
-          print('key check: type', d.get('type'), '| email', d.get('client_email', '')[:6] + '…', '| key id', d.get('private_key_id', '')[:6] + '…', '| pem begin', pk.startswith('-----BEGIN PRIVATE KEY-----'), '| pem end', pk.strip().endswith('-----END PRIVATE KEY-----'), '| pem lines', pk.count('\n'), '| pem len', len(pk), '| token_uri', d.get('token_uri'))
+          print('key check: type', d.get('type'), '| email', d.get('client_email', '')[:6] + '…', '| key id', d.get('private_key_id', '')[:6] + '…', '| pem begin', pk.startswith('-----BEGIN PRIVATE KEY-----'), '| pem end', pk.strip().endswith('-----END PRIVATE KEY-----'), '| pem lines', pk.count('\n'), '| pem len', len(pk), '| token_uri', d.get('token_uri'), '| client_id', d.get('client_id', '')[:6] + '…', '| line lengths', [len(x) for x in pk.split('\n')], '| keys', sorted(d))
           PY
           gcloud auth activate-service-account --key-file=/tmp/sa.json -q
           BUCKET="$(node -e 'console.log(require("/tmp/sa.json").project_id)').firebasestorage.app"
