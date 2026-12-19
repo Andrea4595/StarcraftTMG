@@ -5153,3 +5153,12 @@ button.sim-settings-item.sim-settings-link:hover {
     fill: #b91c1c;
   }
 }
+
+/* 추천한 소환·설치·배치 능력이 놓을 자리 (유령) */
+.sim-tip-ghost { animation: sim-tip-ghost-pulse 1.6s ease-in-out infinite; }
+.sim-tip-ghost-token { opacity: 0.6; }
+.sim-tip-ghost-token circle,
+.sim-tip-ghost-token polygon { stroke: #3fb68b; stroke-width: 0.12; stroke-dasharray: 0.3 0.2; }
+.sim-tip-ghost-label { fill: #3fb68b; }
+@keyframes sim-tip-ghost-pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .sim-tip-ghost { animation: none; } }

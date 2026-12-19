@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
-import { planTarget, planUnit, tipPlans, tipText } from './tip'
+import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
@@ -1588,6 +1588,8 @@ export function SimulatorApp() {
   const tipPlan = tip && tip.plans.length ? tip.plans[tip.i % tip.plans.length] : null
   const tipUid = tipPlan && planUnit(tipPlan)
   const tipTarget = tipPlan && planTarget(tipPlan)
+  /** 소환·설치·배치 능력 추천: 놓을 자리 (판에 유령으로) */
+  const tipSpot = tipPlan ? tipSpotsCached(g, tipPlan) : null
   /** 추천 코멘트: AI가 왜 이 수를 고르는지 (기대 피해·상성·돌격 확률·마커·노출) */
   const tipWhy = tipPlan ? tipReasons(g, tipPlan, localize) : []
   /** 추천 단추: 누를 때마다 다음 추천 (유닛마다 하나, 최대 3개) */
@@ -1614,7 +1616,7 @@ export function SimulatorApp() {
       <Lightbulb size={16} aria-hidden className="sim-tip-icon" />
       <span className="sim-tip-text">
         <small>{t('AI라면', 'The AI would')}</small>
-        {tipPlan ? t(tipText(g, tipPlan, localize).ko, tipText(g, tipPlan, localize).en) : t('지금은 패스해도 좋아요', 'Passing is fine now')}
+        {tipPlan ? t(tipText(g, tipPlan, localize, !!tipSpot).ko, tipText(g, tipPlan, localize, !!tipSpot).en) : t('지금은 패스해도 좋아요', 'Passing is fine now')}
       </span>
       {tipWhy.length > 0 && (
         <ul className="sim-tip-why" aria-label={t('추천 이유', 'Why')}>
@@ -4497,6 +4499,7 @@ export function SimulatorApp() {
             selected={casualty ? casualty.q.roll.target : selected}
             highlight={pending ? null : highlight}
             preview={pending ? null : (boardPreview ?? tipPreview)}
+            tipGhost={pending || boardPreview || !tipSpot ? null : { ...tipSpot, label: t('추천 자리', 'Suggested spot') }}
             targetable={pending ? [] : shownTargets.length ? shownTargets : targetable}
             showControl
             onTapBoard={onTapBoard}

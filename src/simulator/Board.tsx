@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { accessOutline, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
+import { accessOutline, fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, FIRE_WALL } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { moveRoute } from './knownRoutes'
@@ -391,6 +391,7 @@ export function Board({
   selected,
   highlight,
   preview,
+  tipGhost,
   targetable,
   showControl,
   lead,
@@ -461,6 +462,8 @@ export function Board({
   selected: string | null
   highlight: BoardHighlight
   preview: BoardPreview | null
+  /** 추천한 소환·설치·배치 능력이 놓을 것 (유닛 모형·토큰 유령, 맨 앞 것 위에 label) */
+  tipGhost?: { units: { unit: Unit; models: Model[] }[]; tokens: Token[]; label: string } | null
   targetable: string[]
   showControl?: boolean
   onTapBoard?: (x: number, y: number) => void
@@ -1343,6 +1346,28 @@ export function Board({
             </g>
           </Arriving>
         ))}
+      {tipGhost && (
+        <g className="sim-tip-ghost" pointerEvents="none">
+          {tipGhost.tokens.map((tk, i) => (
+            <g key={`tgk${i}`} className={`sim-token sim-token-${tk.side} sim-token-${tk.kind} sim-tip-ghost-token`}>
+              {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? <polygon points={fireWallCorners(tk).map((c) => `${c.x},${c.y}`).join(' ')} /> : <circle cx={tk.x} cy={tk.y} r={0.6} />}
+              <text x={tk.x} y={tk.y + 0.25} textAnchor="middle">
+                {TOKEN_ICON[tk.kind]}
+              </text>
+            </g>
+          ))}
+          {tipGhost.units.map(({ unit, models }) => models.map((m, i) => <ModelGlyph key={`tgu${unit.uid}${m.id}`} unit={unit} m={m} ghost ok lead={i === 0} />))}
+          {(() => {
+            const first = tipGhost.units[0]
+            const at = first ? { x: first.models[0].x, y: first.models[0].y - first.unit.r } : tipGhost.tokens[0] ? { x: tipGhost.tokens[0].x, y: tipGhost.tokens[0].y - (tipGhost.tokens[0].kind === 'fireWall' || tipGhost.tokens[0].wall ? longReach(tipGhost.tokens[0].rot ?? 0) : 0.6) } : null
+            return at ? (
+              <text className="sim-hover-label sim-tip-ghost-label" x={at.x} y={at.y - 0.35} textAnchor="middle">
+                {tipGhost.label}
+              </text>
+            ) : null
+          })()}
+        </g>
+      )}
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
