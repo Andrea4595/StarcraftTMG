@@ -5442,3 +5442,95 @@ button.sim-settings-item.sim-settings-link:hover {
     stroke: rgba(255, 255, 255, 0.04);
   }
 }
+
+/* 위에서 본 모양 (TerrainArt.tsx, 사용자 2026-12-20) */
+.sim-ter-container {
+  fill-opacity: 0.85;
+}
+.sim-ter-container-0 {
+  fill: #8a4b3a;
+}
+.sim-ter-container-1 {
+  fill: #3f5f7f;
+}
+.sim-ter-container-2 {
+  fill: #5a6e45;
+}
+.sim-ter-container-3 {
+  fill: #9a7b38;
+}
+.sim-ter-rib {
+  stroke: rgba(0, 0, 0, 0.28);
+  stroke-width: 0.05;
+}
+.sim-ter-door {
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.09;
+}
+.sim-ter-crate {
+  fill: #000;
+  stroke: rgba(60, 35, 10, 0.6);
+  stroke-width: 0.06;
+}
+.sim-ter-tank {
+  fill: #8f96a3;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.06;
+}
+.sim-ter-tank-ring {
+  fill: none;
+  stroke: rgba(240, 190, 40, 0.75);
+  stroke-width: 0.14;
+}
+.sim-ter-ruin-floor {
+  fill: rgba(0, 0, 0, 0.22);
+}
+.sim-ter-ruin-wall {
+  fill: none;
+  stroke: #b49a84;
+  stroke-width: 0.9;
+  stroke-linejoin: miter;
+}
+.sim-ter-chunk {
+  fill: #9c8470;
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 0.04;
+}
+.sim-ter-wall-slope {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.22);
+  stroke-width: 0.26;
+}
+.sim-ter-joint {
+  stroke: rgba(0, 0, 0, 0.3);
+  stroke-width: 0.05;
+}
+/* 신전 (아이어·로스트 템플): 사암 지붕, 금빛 테두리와 문양, 환기구 없음 */
+.sim-ter-glyph {
+  display: none;
+  fill: none;
+  stroke: rgba(230, 190, 90, 0.35);
+  stroke-width: 0.12;
+}
+.sim-theme-aiur .sim-ter-glyph,
+.sim-theme-lostTemple .sim-ter-glyph {
+  display: inline;
+}
+.sim-theme-aiur .sim-ter-vents,
+.sim-theme-lostTemple .sim-ter-vents {
+  display: none;
+}
+.sim-theme-aiur .sim-terrain-building polygon,
+.sim-theme-lostTemple .sim-terrain-building polygon {
+  fill: #6f6552;
+  stroke: #8a7a5a;
+}
+.sim-theme-aiur .sim-ter-parapet,
+.sim-theme-lostTemple .sim-ter-parapet {
+  stroke: rgba(230, 190, 90, 0.3);
+}
+.sim-theme-aiur .sim-terrain-wall polygon,
+.sim-theme-lostTemple .sim-terrain-wall polygon {
+  fill: #7d7666;
+  stroke: #a89f8a;
+}

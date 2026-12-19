@@ -1,11 +1,13 @@
 import { memo, useId, type ReactNode } from 'react'
-import { accessOutline, crackLines, type Pt, type Terrain } from '../engine'
+import { accessOutline, crackLines, edgeDist, pointInPoly, type Pt, type Terrain } from '../engine'
 
 /*
  * 지형 그림 (사용자 2026-12-20 "지도가 밋밋하다"): 규칙에 쓰는 발자국(poly)은 그대로 두고 겉모양만 꾸민다.
  * - 그림자: 높이(크기)만큼 오른쪽 아래로 드리운다. 판을 뒤집어 보면(flip) 화면 기준으로 같은 쪽에 드리우게 방향도 뒤집는다
  * - 모서리 명암: 빛이 왼쪽 위에서 온다고 보고 그쪽 모서리는 밝게, 반대쪽은 어둡게
- * - 재질 무늬: 건물 금속 지붕, 벽 콘크리트, 상자 판자, 바리케이드 경고 줄무늬, 바위 각진 면, 부쉬 잎, 폐허 벽돌, 잔해 자갈
+ * - 재질: 건물 금속 지붕, 벽 콘크리트, 바리케이드 경고 줄무늬, 바위 각진 면, 잔해 자갈
+ * - 위에서 본 모양 (사용자 2026-12-20): 크기 2 상자 = 컨테이너, 크기 1 상자 = 나무 상자 더미 / 둥근 연료 탱크,
+ *   폐허 = 지붕 없는 건물(바닥·무너진 벽·돌무더기), 부쉬 = X자 발자국을 덮는 덤불
  * - 바닥 질감: 테마마다 땅 무늬 (TerrainGround)
  * 꾸밈은 모두 pointer-events 없음. 몸통 polygon과 크기 1 점선 테두리(앱 관례)는 그대로다.
  */
@@ -57,9 +59,8 @@ function materialOf(t: Terrain): string | null {
     case 'wall':
       return 'concrete'
     case 'ruin':
-      return 'bricks'
     case 'crates':
-      return 'crate'
+      return null
     case 'barricade':
       return 'hazard'
     case 'grass':
@@ -211,29 +212,198 @@ function Roof({ t }: { t: Terrain }) {
   return (
     <>
       <path className="sim-ter-parapet" d={d(inner)} />
-      {vents}
+      {/* 신전 문양 (아이어·로스트 템플만 CSS로 보인다. 그 테마는 환기구를 숨긴다) */}
+      <g className="sim-ter-glyph">
+        <circle cx={c.x} cy={c.y} r={rIn * 0.55} />
+        <path d={d([{ x: c.x, y: c.y - rIn * 0.4 }, { x: c.x + rIn * 0.4, y: c.y }, { x: c.x, y: c.y + rIn * 0.4 }, { x: c.x - rIn * 0.4, y: c.y }])} />
+      </g>
+      <g className="sim-ter-vents">{vents}</g>
     </>
   )
 }
 
-/** 부쉬: 테두리를 따라 잎 덩어리를 겹쳐 그린다 (발자국이 가는 X자 두 가닥이라 무늬만으로는 안 보인다) */
-function Leaves({ t }: { t: Terrain }) {
+
+/** 볼록 껍질 (부쉬 덤불 테두리) */
+function hull(ps: Pt[]): Pt[] {
+  const a = [...ps].sort((p, q) => p.x - q.x || p.y - q.y)
+  const cross = (o: Pt, p: Pt, q: Pt) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x)
+  const lo: Pt[] = []
+  for (const p of a) {
+    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop()
+    lo.push(p)
+  }
+  const up: Pt[] = []
+  for (const p of [...a].reverse()) {
+    while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop()
+    up.push(p)
+  }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)]
+}
+
+/** 네 점 다각형(직사각형)의 원점·긴 축·짧은 축. 아니면 null */
+function rectFrame(poly: Pt[]) {
+  if (poly.length !== 4) return null
+  const [p0, p1, , p3] = poly
+  const u = { x: p1.x - p0.x, y: p1.y - p0.y }
+  const v = { x: p3.x - p0.x, y: p3.y - p0.y }
+  if (Math.abs(u.x * v.x + u.y * v.y) > 1e-3) return null
+  const lu = Math.hypot(u.x, u.y)
+  const lv = Math.hypot(v.x, v.y)
+  return lu >= lv ? { o: p0, u, v, L: lu, W: lv } : { o: p0, u: v, v: u, L: lv, W: lu }
+}
+/** 직사각형 안 (s, t) ∈ [0,1]² 점 */
+const at = (f: NonNullable<ReturnType<typeof rectFrame>>, s: number, t: number): Pt => ({ x: f.o.x + f.u.x * s + f.v.x * t, y: f.o.y + f.u.y * s + f.v.y * t })
+const quad = (f: NonNullable<ReturnType<typeof rectFrame>>, s0: number, t0: number, s1: number, t1: number) => d([at(f, s0, t0), at(f, s1, t0), at(f, s1, t1), at(f, s0, t1)])
+
+/** 크기 2 상자 = 컨테이너: 칠한 철판 + 긴 쪽을 가로지르는 골 + 한쪽 끝 문 */
+function Container({ t }: { t: Terrain }) {
+  const f = rectFrame(t.poly)
+  if (!f) return null
   const rnd = hash(t.id)
-  const out: ReactNode[] = []
-  t.poly.forEach((a, i) => {
-    const b = t.poly[(i + 1) % t.poly.length]
-    const L = Math.hypot(b.x - a.x, b.y - a.y)
-    const n = Math.max(1, Math.round(L / 0.26))
-    for (let j = 0; j < n; j++) {
-      const f = (j + rnd() * 0.6) / n
-      const x = a.x + (b.x - a.x) * f
-      const y = a.y + (b.y - a.y) * f
-      const r = 0.15 + rnd() * 0.09
-      const tone = rnd()
-      out.push(<circle key={`${i}-${j}`} className={tone < 0.4 ? 'sim-ter-leaf-d' : 'sim-ter-leaf-l'} cx={x} cy={y} r={r} />)
-      if (tone > 0.75) out.push(<circle key={`${i}-${j}h`} className="sim-ter-leaf-hi" cx={x - 0.06} cy={y - 0.07} r={r * 0.4} />)
+  const hue = Math.floor(rnd() * 4)
+  const m = 0.12 / f.W
+  const n = Math.floor(f.L / 0.3)
+  const ribs: ReactNode[] = []
+  for (let i = 1; i < n; i++) {
+    const s = i / n
+    const a = at(f, s, m)
+    const b = at(f, s, 1 - m)
+    ribs.push(<line key={i} className="sim-ter-rib" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)
+  }
+  const door = rnd() < 0.5 ? 0.06 : 0.94
+  const da = at(f, door, m)
+  const db = at(f, door, 1 - m)
+  return (
+    <>
+      <path className={`sim-ter-container sim-ter-container-${hue}`} d={quad(f, 0, 0, 1, 1)} />
+      {ribs}
+      <line className="sim-ter-door" x1={da.x} y1={da.y} x2={db.x} y2={db.y} />
+    </>
+  )
+}
+
+/** 크기 1 네모 상자 = 나무 상자 더미: 1″ 남짓한 상자마다 뚜껑 테두리와 대각 버팀목 */
+function CrateStack({ t }: { t: Terrain }) {
+  const f = rectFrame(t.poly)
+  if (!f) return null
+  const rnd = hash(t.id)
+  const nx = Math.max(1, Math.round(f.L / 1))
+  const ny = Math.max(1, Math.round(f.W / 1))
+  const gx = 0.05 / f.L
+  const gy = 0.05 / f.W
+  const cells: ReactNode[] = []
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const s0 = i / nx + gx
+      const s1 = (i + 1) / nx - gx
+      const t0 = j / ny + gy
+      const t1 = (j + 1) / ny - gy
+      const flip = rnd() < 0.5
+      const a = at(f, flip ? s0 : s1, t0)
+      const b = at(f, flip ? s1 : s0, t1)
+      cells.push(
+        <g key={`${i}-${j}`}>
+          <path className="sim-ter-crate" d={quad(f, s0, t0, s1, t1)} fillOpacity={0.1 + rnd() * 0.25} />
+          <line className="sim-ter-brace" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        </g>,
+      )
     }
+  return <>{cells}</>
+}
+
+/** 둥근 상자 = 연료 탱크: 테두리 고리, 볼트, 가운데 뚜껑 */
+function Tank({ t }: { t: Terrain }) {
+  const c = centroid(t.poly)
+  const r = Math.min(...t.poly.map((p) => Math.hypot(p.x - c.x, p.y - c.y)))
+  const bolts = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2
+    return <circle key={i} className="sim-ter-rivet" cx={c.x + Math.cos(a) * r * 0.78} cy={c.y + Math.sin(a) * r * 0.78} r={0.05} />
   })
+  return (
+    <>
+      <circle className="sim-ter-tank" cx={c.x} cy={c.y} r={r * 0.92} />
+      <circle className="sim-ter-tank-ring" cx={c.x} cy={c.y} r={r * 0.66} />
+      {bolts}
+      <circle className="sim-ter-vent-shade" cx={c.x + 0.06} cy={c.y + 0.08} r={r * 0.28} />
+      <circle className="sim-ter-vent" cx={c.x} cy={c.y} r={r * 0.28} />
+    </>
+  )
+}
+
+/** 폐허: 지붕이 날아간 건물. 바닥 타일 + 군데군데 무너진 벽 테두리 + 안쪽 돌무더기 */
+function Ruin({ t, clip }: { t: Terrain; clip: string }) {
+  const rnd = hash(t.id)
+  const xs = t.poly.map((p) => p.x)
+  const ys = t.poly.map((p) => p.y)
+  const x0 = Math.min(...xs)
+  const y0 = Math.min(...ys)
+  const bw = Math.max(...xs) - x0
+  const bh = Math.max(...ys) - y0
+  const chunks: ReactNode[] = []
+  for (let k = 0, tries = 0; k < Math.round((bw * bh) / 6) + 2 && tries < 60; tries++) {
+    const p = { x: x0 + rnd() * bw, y: y0 + rnd() * bh }
+    if (!pointInPoly(p, t.poly) || edgeDist(p, t.poly) < 0.5) continue
+    // 무너진 벽 조각은 벽 가까이에 많다
+    if (edgeDist(p, t.poly) > 1.6 && rnd() < 0.7) continue
+    const r = 0.18 + rnd() * 0.28
+    const a0 = rnd() * Math.PI
+    const shape = Array.from({ length: 5 }, (_, i) => {
+      const a = a0 + (i / 5) * Math.PI * 2
+      const rr = r * (0.65 + rnd() * 0.45)
+      return { x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr }
+    })
+    chunks.push(<path key={k} className="sim-ter-chunk" d={d(shape)} />)
+    k++
+  }
+  // 무너진 벽: 고르지 않은 점선 (끊긴 곳 = 무너진 곳)
+  const dash = Array.from({ length: 6 }, (_, i) => (i % 2 ? 0.4 + rnd() * 0.9 : 1.2 + rnd() * 2.6).toFixed(2)).join(' ')
+  return (
+    <g clipPath={`url(#${clip})`}>
+      <path className="sim-ter-ruin-floor" d={d(t.poly)} />
+      <path className="sim-ter-ruin-wall" d={d(t.poly)} strokeDasharray={dash} />
+      {chunks}
+    </g>
+  )
+}
+
+/** 벽: 가장자리 경사면(안쪽 테두리) + 위 판 이음매. 위에서 보면 두꺼운 방벽 윗면 */
+function WallCap({ t, clip }: { t: Terrain; clip: string }) {
+  const f = rectFrame(t.poly)
+  const joints: ReactNode[] = []
+  if (f && f.L > 2) {
+    const n = Math.max(2, Math.round(f.L / 2))
+    for (let i = 1; i < n; i++) {
+      const a = at(f, i / n, 0)
+      const b = at(f, i / n, 1)
+      joints.push(<line key={i} className="sim-ter-joint" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)
+    }
+  }
+  return (
+    <g clipPath={`url(#${clip})`}>
+      <path className="sim-ter-wall-slope" d={d(t.poly)} />
+      {joints}
+    </g>
+  )
+}
+
+/** 부쉬: 가는 X자 발자국을 덮는 덤불. 껍질 안을 잎 덩어리로 채운다 */
+function Bush({ t }: { t: Terrain }) {
+  const rnd = hash(t.id)
+  const hp = hull(t.poly)
+  const xs = hp.map((p) => p.x)
+  const ys = hp.map((p) => p.y)
+  const out: ReactNode[] = []
+  const step = 0.3
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += step)
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
+      const p = { x: x + (rnd() - 0.5) * step, y: y + (rnd() - 0.5) * step }
+      if (!pointInPoly(p, hp)) continue
+      const e = edgeDist(p, hp)
+      const r = Math.min(0.32, 0.14 + e * 0.6) * (0.8 + rnd() * 0.4)
+      const tone = rnd()
+      out.push(<circle key={`${x}-${y}`} className={tone < 0.35 ? 'sim-ter-leaf-d' : 'sim-ter-leaf-l'} cx={p.x} cy={p.y} r={r} />)
+      if (tone > 0.8) out.push(<circle key={`${x}-${y}h`} className="sim-ter-leaf-hi" cx={p.x - r * 0.3} cy={p.y - r * 0.35} r={r * 0.4} />)
+    }
   return <g className="sim-ter-bush">{out}</g>
 }
 
@@ -256,16 +426,8 @@ function TerrainDefs({ id }: { id: string }) {
         <circle className="sim-ter-speck-l" cx={2.0} cy={0.7} r={0.04} />
         <path className="sim-ter-seam" d="M0 0V2.3" />
       </pattern>
-      <pattern id={`${id}-crate`} patternUnits="userSpaceOnUse" width={1} height={1}>
-        <rect className="sim-ter-plank" x={0.04} y={0.04} width={0.92} height={0.92} />
-        <path className="sim-ter-seam" d="M0.04 0.35H0.96M0.04 0.65H0.96" />
-        <path className="sim-ter-brace" d="M0.1 0.1L0.9 0.9" />
-      </pattern>
       <pattern id={`${id}-hazard`} patternUnits="userSpaceOnUse" width={0.7} height={0.7} patternTransform="rotate(45)">
         <rect className="sim-ter-stripe" x={0} y={0} width={0.35} height={0.7} />
-      </pattern>
-      <pattern id={`${id}-bricks`} patternUnits="userSpaceOnUse" width={1.2} height={0.8}>
-        <path className="sim-ter-seam" d="M0 0H1.2M0 0.4H1.2M0.3 0V0.4M0.9 0.4V0.8" />
       </pattern>
       <pattern id={`${id}-pebbles`} patternUnits="userSpaceOnUse" width={1.4} height={1.4}>
         <circle className="sim-ter-pebble" cx={0.3} cy={0.35} r={0.17} />
@@ -372,12 +534,21 @@ export const TerrainArt = memo(function TerrainArt({
         const c = centroid(tr.poly)
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.look ?? tr.kind}`}>
+            {(tr.kind === 'ruin' || (tr.kind === 'wall' && !tr.look)) && (
+              <clipPath id={`${id}-c${tr.id}`}>
+                <path d={d(tr.poly)} />
+              </clipPath>
+            )}
             <polygon points={pts(tr.poly)} />
             <g pointerEvents="none">
               {mat && <path className={`sim-ter-mat sim-ter-mat-${mat}`} d={d(tr.poly)} fill={`url(#${id}-${mat})`} />}
+              {tr.kind === 'crates' && tr.size >= 2 && <Container t={tr} />}
+              {tr.kind === 'crates' && tr.size < 2 && (tr.poly.length === 4 ? <CrateStack t={tr} /> : <Tank t={tr} />)}
+              {tr.kind === 'ruin' && <Ruin t={tr} clip={`${id}-c${tr.id}`} />}
+              {tr.kind === 'wall' && !tr.look && <WallCap t={tr} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'rock' && !tr.look && <RockFacets t={tr} lx={lx} ly={ly} />}
               {tr.kind === 'building' && <Roof t={tr} />}
-              {tr.kind === 'grass' && !tr.look && <Leaves t={tr} />}
+              {tr.kind === 'grass' && !tr.look && <Bush t={tr} />}
               {tr.kind !== 'grass' || tr.look ? <Bevel t={tr} lx={lx} ly={ly} /> : null}
               {crackLines(tr).map((ln, i) => (
                 <polyline key={`c${i}`} className="sim-crack" points={pts(ln)} />
