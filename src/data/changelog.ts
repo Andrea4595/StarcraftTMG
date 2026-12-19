@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-20',
     items: [
       { ko: '베이스 크기 바로잡음: 감염된 해병·감염된 부대원 40mm, 갑충탄 50mm', en: 'Base sizes corrected: Infested Marine / Infested Trooper 40mm, Scarabs 50mm' },
+      { ko: '시뮬레이터 지형을 위에서 본 모양으로: 덤불 부쉬, 지붕 없는 폐허, 컨테이너·나무 상자 더미·연료 탱크, 벽 윗면, 아이어·로스트 템플 신전 지붕. 비스듬한 도로 옆 고지대도 도로 방향으로', en: 'Simulator terrain drawn as seen from above: leafy bushes, roofless ruins, containers, crate stacks and fuel tanks, wall tops, temple roofs on Aiur/Lost Temple. High ground beside tilted roads now follows the road' },
       { ko: '시뮬레이터 전장 꾸밈: 지형에 그림자·입체 명암·재질(금속 지붕, 바위 면, 나무 상자, 부쉬 잎 등)과 테마별 바닥 질감', en: 'Simulator battlefield look: terrain gets shadows, shading and materials (metal roofs, rock facets, wooden crates, leafy bushes) plus a ground texture per theme' },
       { ko: '시뮬레이터 판의 모형 베이스에 유닛 사진이 보임 (한 모형만 둥글게 잘라서)', en: 'Simulator board: model bases now show the unit photo, cropped to one figure' },
       { ko: "시뮬레이터: '탑승 준비 됐나요?'를 교전 중인 유닛에도 쓸 수 있고, AI가 묶인 유닛 빼내기·마지막 라운드 마커 잡기 같은 결정적인 순간에 씀", en: "Simulator: 'Ready for Pickup?' now works on Engaged units, and the AI saves it for key moments (pulling a pinned unit out, grabbing a marker in the last round)" },
