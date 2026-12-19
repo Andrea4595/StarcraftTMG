@@ -214,7 +214,8 @@ export function chooseCards(game: Game, side: Side, cost: number, except?: strin
     const sum = set.reduce((a, c) => a + c.card.resource, 0)
     if (sum < cost) continue
     const waste = sum - cost
-    const keep = set.filter((c) => c.card.cardAbilities.length > 0).length
+    // 능력이 적힌 카드는 아낀다. 공짜 활성 능력(그리핀 지원 등)이 있는 카드는 더 아낀다: 내면 이번 라운드에 그 능력을 못 쓴다
+    const keep = set.reduce((a, c) => a + (c.card.cardAbilities.some((x) => x.type === 'Active' && x.cost === 0) ? 3 : c.card.cardAbilities.length > 0 ? 1 : 0), 0)
     if (!best || waste < best.waste || (waste === best.waste && (set.length < best.set.length || (set.length === best.set.length && keep < best.keep))))
       best = { set, waste, keep }
   }

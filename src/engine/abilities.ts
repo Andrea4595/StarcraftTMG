@@ -491,6 +491,8 @@ export interface ActiveOption {
   respawn?: { unit: string; x: number }
   /** 카드에 적힌 능력이면 그 카드 (쓰면 소모) */
   card?: string
+  /** AI: 공짜에 라운드가 끝나면 사라지는 효과라 좋은 자리가 있을 때 다른 선택보다 먼저 쓴다 (그리핀 지원) */
+  eager?: boolean
   /** 사람이 고른, 비용을 낼 카드 */
   payWith?: string[]
   sourceName?: Rule

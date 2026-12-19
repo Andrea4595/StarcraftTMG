@@ -4,11 +4,13 @@
  */
 import type { Keyword } from '../types'
 import { josa } from '../korean'
-import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
-import { alive, baseDist, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
+import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit } from './game'
+import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, unitDist } from './geometry'
+import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
+import { droneHitValue } from './ai'
+import { baseOf } from './shape'
 import type { Game, Side, Unit } from './types'
 
 const kw = (name: string, x?: number): Keyword => (x === undefined ? { name } : { name, suffix: `(${x})` })
@@ -198,6 +200,76 @@ const creepSpread: ActiveHandler = (g, u) => {
 
 const lowHp = (u: Unit) => u.damage > 0
 
+const DRONE_R = 40 / 25.4 / 2
+/** 자리 값을 재 보는 가상의 드론 */
+function droneAt(side: Side, p: { x: number; y: number }): Unit {
+  const card = cardById('Sabotage Drone')!
+  return { uid: 'drone?', side, card, r: baseRadius(card), base: baseOf(card), models: [{ id: -1, x: p.x, y: p.y, rot: 0 }], onField: true, activated: true, damage: 0, roundStartSupply: 0, disengaged: false, statuses: undefined, flags: undefined }
+}
+
+/** 그 자리 드론의 값: 3″ 안 적이 받을 피해 × 버틸 확률(교전 중·마커 위는 쉽게 못 비킨다) − 3″ 안 아군 피해 */
+export function droneScore(g: Game, side: Side, d: Unit): { score: number; foes: Unit[] } {
+  let score = 0
+  const foes: Unit[] = []
+  for (const x of g.units) {
+    // 다른 드론은 셈하지 않는다 (어차피 라운드 끝에 사라진다)
+    if (x.uid === d.uid || !x.onField || !alive(x) || hasAbility(x, 'Have a Nice Day') || unitDist(d, x) > 3) continue
+    const engaged = isEngaged(g, x)
+    if (x.side === side) {
+      score -= droneHitValue(x) * (engaged ? 1 : 0.7)
+      continue
+    }
+    const onMarker = g.config.markers.some((m) => x.models.some((mm) => Math.hypot(mm.x - m.x, mm.y - m.y) - x.r <= CONTROL_RANGE))
+    score += droneHitValue(x) * (engaged ? 1 : onMarker ? 0.8 : 0.5)
+    foes.push(x)
+  }
+  return { score, foes }
+}
+
+/** 적 모형 둘레(적 1″ 밖, 아군 12″ 안)에서 값이 가장 큰 자리 */
+export function droneSpot(g: Game, side: Side): { p: { x: number; y: number }; score: number; foes: Unit[] } | null {
+  const mine = g.units.filter((x) => x.side === side && x.onField && alive(x))
+  const foes = g.units.filter((x) => x.side !== side && x.onField && alive(x))
+  const cands: { p: { x: number; y: number }; score: number; foes: Unit[] }[] = []
+  for (const e of foes)
+    for (const m of e.models)
+      for (const dd of [1.3, 2.3])
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2
+          const p = { x: m.x + Math.cos(a) * (e.r + DRONE_R + dd), y: m.y + Math.sin(a) * (e.r + DRONE_R + dd) }
+          const d = droneAt(side, p)
+          if (foes.some((f) => unitDist(d, f) <= 1 + 1e-6)) continue
+          if (!mine.some((f) => unitDist(d, f) <= 12)) continue
+          const s = droneScore(g, side, d)
+          if (s.score > 0.2) cands.push({ p, ...s })
+        }
+  cands.sort((a, b) => b.score - a.score)
+  for (const c of cands.slice(0, 12)) {
+    const g1 = setUnit(g, side, 'Sabotage Drone', c.p, true, 0)
+    if (g1 !== g) return c
+  }
+  return null
+}
+
+/** 3″ 안에 적이 없을 때: 가장 가까운 적과 아군 사이 길목 (아군 3″ 밖), 적 사격을 받아 내거나 길을 막는다 */
+function droneScreenSpot(g: Game, side: Side): { x: number; y: number } | null {
+  const mine = g.units.filter((x) => x.side === side && x.onField && alive(x) && !hasAbility(x, 'Structure'))
+  const foes = g.units.filter((x) => x.side !== side && x.onField && alive(x))
+  let best: { f: Unit; e: Unit; d: number } | null = null
+  for (const f of mine) for (const e of foes) { const d = unitDist(f, e); if (!best || d < best.d) best = { f, e, d } }
+  if (!best) return null
+  const a = best.f.models[0], b = best.e.models[0]
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  for (const t of [5, 6, 7, 8, 10, 12]) {
+    if (t > len - 2) continue
+    const p = { x: a.x + ((b.x - a.x) / len) * t, y: a.y + ((b.y - a.y) / len) * t }
+    const d = droneAt(side, p)
+    if (mine.some((f) => unitDist(d, f) <= 3) || foes.some((f) => unitDist(d, f) <= 1 + 1e-6)) continue
+    if (setUnit(g, side, 'Sabotage Drone', p, true, 0) !== g) return p
+  }
+  return null
+}
+
 /** 'X 유닛' (카드 문구의 Roach Unit 등): 이름이 X이거나 '변종 (X)'. 애바퀴(Roachling)처럼 이름만 비슷한 것은 아니다 (사용자 2026-12-19) */
 export const isKind = (u: Unit, kind: string) => u.card.id === kind || u.card.id.endsWith(`(${kind})`)
 
@@ -238,9 +310,18 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     return [{ summary: { ko: `${ally.card.name.ko} 옆에 점 방어 드론 (라운드 종료 시 제거)`, en: `Point Defense Drone next to ${ally.card.name.en} (removed at End of Round)` }, weight: threatened ? 0.8 : 0.05, apply: (g0: Game) => setUnit(g0, u.side, 'Point Defense Drone', ally.models[0], true), pick: { cardId: 'Point Defense Drone', apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Point Defense Drone', p, true, 0) } }]
   },
   'Griffin Support': (g, u) => {
-    const threatened = [...friends(g, u)].filter((f) => threatNear(g, f, 12))[0]
-    const ally = threatened ?? u
-    return [{ summary: { ko: `${ally.card.name.ko} 12″ 안에 사보타주 드론 (라운드 종료 시 제거)`, en: `Sabotage Drone within 12″ of ${ally.card.name.en}` }, weight: threatened ? 0.7 : 0.05, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', ally.models[0], true), pick: { cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
+    // 사용자 2026-12-19: 플레이어는 거의 매 라운드 쓴다. 공세 끝에 3″ 안 모두(아군 포함)에게 명중 5(1)이라
+    // 적 옆(교전 중·마커 위처럼 쉽게 못 비키는 적)에 놓고, 아군은 3″ 밖에 둔다. 비킬 적에게도 자리를 빼앗는 값이 있다
+    const spot = droneSpot(g, u.side)
+    const fallback = !spot && droneScreenSpot(g, u.side)
+    const at = spot?.p ?? fallback
+    if (!at) return []
+    const left = g.units.filter((x) => x.side === u.side && alive(x) && !x.activated && x.uid !== u.uid && !hasAbility(x, 'Structure')).length
+    // 좋은 자리가 없으면 아껴 두되, 이번 단계 마지막 활성화쯤에는 그냥 쓴다 (안 쓰면 라운드 끝에 사라지는 공짜 카드)
+    const weight = spot ? 0.8 + Math.min(3, spot.score) : left <= 1 ? 1 : 0.3
+    const where = spot ? `${spot.foes.map((f) => f.card.name.ko).join('·')} 옆` : '적 쪽 길목'
+    const whereEn = spot ? `next to ${spot.foes.map((f) => f.card.name.en).join(', ')}` : 'in the enemy path'
+    return [{ summary: { ko: `사보타주 드론을 ${where}에 (공세 끝에 3″ 안 명중 5(1), 라운드 종료 시 제거)`, en: `Sabotage Drone ${whereEn} (End of Assault: HITS 5 (1) within 3″)` }, weight, eager: !!spot, apply: (g0: Game) => setUnit(g0, u.side, 'Sabotage Drone', at, true, 0), pick: { cardId: 'Sabotage Drone', near: { units: [...friends(g, u)].map((f) => f.uid).concat(u.uid), within: 12 }, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, 'Sabotage Drone', p, true, 0) } }]
   },
   'Ready for Pickup?': (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(12) (교전 범위 밖, 행동 대신)', en: 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }]),
   // 활성화된 유닛 하나에만 쓴다. 지금 교전 중이거나 이번 활성화에 이미 이탈한 유닛에만 띄운다 (그 밖에는 효과가 없다)
@@ -248,10 +329,12 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Mark for Death': (g, u) => {
     // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 인구수가 가장 큰 적을 우선
     const foes = [...enemies(g, u)].sort((p, q) => currentSupply(q) - currentSupply(p))
+    // 같은 카드의 그리핀 지원과 둘 중 하나만 (카드 소모). 드론 놓을 좋은 자리가 있으면 그쪽을 쓴다
+    const drone = g.cards?.[u.side]?.some((c) => c.card.id === 'Nova Covert Ops') && !!droneSpot(g, u.side)
     return foes.map((e, i) => ({
       target: e.uid,
       summary: { ko: `${josa(e.card.name.ko, '을/를')} 노리는 아군 첫 무기: 치명타(1)·정밀(1)`, en: `Friendly first weapon vs ${e.card.name.en}: CRITICAL HIT (1), PRECISION (1)` },
-      weight: i === 0 ? 1 : 0.5,
+      weight: (i === 0 ? 1 : 0.5) * (drone ? 0.1 : 1),
       apply: (g0: Game) => friends(g0, u).reduce((x, f) => addBoost(x, f.uid, { name: { ko: '죽음의 표식', en: 'Mark for Death' }, weapons: 'all', keywords: [kw('CRITICAL HIT', 1), kw('PRECISION', 1)], vs: e.uid, once: true }), g0),
     }))
   },
