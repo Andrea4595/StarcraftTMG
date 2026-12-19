@@ -2922,7 +2922,8 @@ export function SimulatorApp() {
         return !o.pick || isAi(sel.side) || (!pickedOnce.has(key) && !!pickedOnce.add(key))
       })
       // 자리를 고르는 능력은 대상이 없다 (대상별로 묶지 않는다). 역병처럼 비용마다 다르면 그 차이를 적는다
-      .map((o) => (o.pick && !isAi(sel.side) ? { ...o, target: undefined, summary: o.pick.hint ? { ko: `판에서 자리 고르기 · ${o.pick.hint.ko}`, en: `Pick the spot · ${o.pick.hint.en}` } : { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' } } : o))
+      // 사용자 2026-12-20: '자리 고르기'만으로는 무슨 능력인지 몰라서, 효과 한 줄(does)을 보인다. 자리 조건은 고를 때 안내에 나온다
+      .map((o) => (o.pick && !isAi(sel.side) ? { ...o, target: undefined, summary: o.pick.does ?? (o.pick.hint ? { ko: `판에서 자리 고르기 · ${o.pick.hint.ko}`, en: `Pick the spot · ${o.pick.hint.en}` } : { ko: '놓을 자리를 판에서 직접 골라요', en: 'Pick the spot on the board' }) } : o))
     const abilityChoice = (o: ActiveOption) => (
       <Choice
         key={o.id}
