@@ -39,7 +39,8 @@ jobs:
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
           if [ -z "$GCP_SA_KEY" ]; then echo "GCP_SA_KEY 비밀값이 없어 건너뜀" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          printf '%s' "$GCP_SA_KEY" > /tmp/sa.json
+          # 붙여 넣을 때 private_key의 \n이 실제 줄바꿈이 돼도 읽히게 다시 쓴다
+          printf '%s' "$GCP_SA_KEY" | python3 -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read(), strict=False)))' > /tmp/sa.json
           gcloud auth activate-service-account --key-file=/tmp/sa.json -q
           BUCKET="$(node -e 'console.log(require("/tmp/sa.json").project_id)').firebasestorage.app"
           mkdir -p logs && gcloud storage cp -r "gs://$BUCKET/engine-logs" logs/ -q
