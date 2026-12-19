@@ -91,7 +91,7 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
 }
 
 /** 무기 화력 대략치: 모형 수 × 타수 × 명중 확률 × 피해 (원거리·근접 성향 비교용) */
-function firepower(unit: Unit, phase: 'Assault' | 'Combat'): number {
+export function firepower(unit: Unit, phase: 'Assault' | 'Combat'): number {
   let best = 0
   for (const w of weaponsFor(unit, phase)) {
     if (phase === 'Assault' && w.stat.rng === 'E') continue

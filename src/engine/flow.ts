@@ -21,6 +21,8 @@ import {
   updateUnit,
 } from './game'
 import { aiParam } from './aiParams'
+import { learnedEval } from './evalFeatures'
+import { EVAL_WEIGHTS } from './evalWeights'
 import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
@@ -713,6 +715,7 @@ const ACTIVE: Game['phase'][] = ['movement', 'assault', 'combat']
  * 지금 점령할 마커 하나 2, 승점 1점 3.
  */
 export function boardEval(g: Game, side: Side): number {
+  if (aiParam(side, 'leval') >= 1) return learnedEval(g, side, EVAL_WEIGHTS)
   let s = 0
   for (const u of g.units) {
     if (!alive(u)) continue
