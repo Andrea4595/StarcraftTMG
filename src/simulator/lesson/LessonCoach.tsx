@@ -2,7 +2,7 @@
  * 단계별 튜토리얼 화면 조각: 장 고르기 창, '지금 할 일' 코치 상자, 장 끝 화면.
  * 게임 화면(SimulatorApp)은 이것들을 끼워 넣기만 한다.
  */
-import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { BookOpen, GraduationCap, Play, Swords, X } from 'lucide-react'
 import { RulebookModal } from '../../components/RulebookModal'
 import { Modal, useModalLayer } from '../../components/Modal'
@@ -277,14 +277,34 @@ function useBelowBoard(): number | null {
 }
 
 /** 코치 설명 한 토막 (새 설명이 나올 때마다 가운데에) */
-export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Lesson; line: CoachLine; button?: string; onButton: () => void; esc: boolean }) {
+type CardProps = { lesson: Lesson; line: CoachLine; button?: string; onButton: () => void; esc: boolean }
+export function LessonCard(p: CardProps) {
+  // 새 설명마다 돌격 주사위를 다시 굴린다
+  return <LessonCardInner key={`${p.line.stage}:${p.line.ko}`} {...p} />
+}
+const CHARGE_ROLL_MS = 750
+function LessonCardInner({ lesson, line, button, onButton, esc }: CardProps) {
   const t = useT()
   const stage = lesson.stages[Math.min(line.stage, lesson.stages.length - 1)]
+  /** 돌격 굴림: idle(아직) → rolling → done */
+  const [roll, setRoll] = useState<'idle' | 'rolling' | 'done'>(line.charge ? 'idle' : 'done')
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (roll !== 'rolling') return
+    const iv = window.setInterval(() => setTick((x) => x + 1), 80)
+    const to = window.setTimeout(() => setRoll('done'), CHARGE_ROLL_MS)
+    return () => {
+      window.clearInterval(iv)
+      window.clearTimeout(to)
+    }
+  }, [roll])
+  const rolled = roll === 'done'
+  const ch = line.charge
   return (
     <LessonCardShell
       esc={esc}
-      button={button ?? t('알겠어요', 'Got it')}
-      onButton={onButton}
+      button={rolled ? (button ?? t('알겠어요', 'Got it')) : t('주사위 굴리기', 'Roll the die')}
+      onButton={rolled ? onButton : () => roll === 'idle' && setRoll('rolling')}
       head={
         <>
           <GraduationCap size={15} aria-hidden className="sim-lesson-cap" />
@@ -298,21 +318,28 @@ export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Le
       }
     >
       <h3 className="sim-lcard-title">{t(stage.ko, stage.en)}</h3>
-      {line.charge && (
+      {ch && (
         <div className="sim-lcard-dice">
           <span className="sim-lcard-dice-what">{t('돌격 굴림', 'Charge roll')}</span>
           <span className="sim-lcard-charge">
-            <span className="sim-die">
-              <DieFace value={line.charge.die} />
+            <span className={`sim-die${roll === 'rolling' ? ' is-rolling' : ''}${roll === 'idle' ? ' is-idle' : ''}`}>
+              <DieFace value={roll === 'rolling' ? ((tick * 5) % 6) + 1 : rolled ? ch.die : 1} />
             </span>
-            <span>
-              {t(`주사위 ${line.charge.die} + 속도 ${line.charge.speed} = `, `${line.charge.die} + Speed ${line.charge.speed} = `)}
-              <b>{line.charge.die + line.charge.speed}″</b>
-              {t(` · 필요 약 ${line.charge.need}″ → `, ` · need ~${line.charge.need}″ → `)}
-              <b className={line.charge.die + line.charge.speed >= line.charge.need ? 'sim-lcard-ok' : 'sim-lcard-dice-dmg'}>
-                {line.charge.die + line.charge.speed >= line.charge.need ? t('닿음', 'reached') : t('못 닿음', 'short')}
-              </b>
-            </span>
+            {rolled ? (
+              <span>
+                {t(`주사위 ${ch.die} + 속도 ${ch.speed} = `, `${ch.die} + Speed ${ch.speed} = `)}
+                <b>{ch.die + ch.speed}″</b>
+                {t(` · 필요 약 ${ch.need}″ → `, ` · need ~${ch.need}″ → `)}
+                <b className={ch.die + ch.speed >= ch.need ? 'sim-lcard-ok' : 'sim-lcard-dice-dmg'}>
+                  {ch.die + ch.speed >= ch.need ? t('닿음', 'reached') : t('못 닿음', 'short')}
+                </b>
+              </span>
+            ) : (
+              <span>
+                {t(`주사위 ? + 속도 ${ch.speed} · 필요 약 ${ch.need}″ → `, `? + Speed ${ch.speed} · need ~${ch.need}″ → `)}
+                <b>{t(`${Math.max(1, Math.ceil(ch.need - ch.speed))} 이상이면 닿아요`, `${Math.max(1, Math.ceil(ch.need - ch.speed))}+ reaches`)}</b>
+              </span>
+            )}
           </span>
         </div>
       )}
@@ -334,10 +361,14 @@ export function LessonCard({ lesson, line, button, onButton, esc }: { lesson: Le
           </span>
         </div>
       )}
-      <p className="sim-lcard-text">
-        {t(line.ko, line.en)} {line.ref && <LessonRef refNum={line.ref} />}
-      </p>
-      {line.do && (
+      {rolled ? (
+        <p className="sim-lcard-text">
+          {t(line.ko, line.en)} {line.ref && <LessonRef refNum={line.ref} />}
+        </p>
+      ) : (
+        ch?.pre && <p className="sim-lcard-text">{t(ch.pre.ko, ch.pre.en)}</p>
+      )}
+      {rolled && line.do && (
         <p className="sim-lcard-do">
           <Play size={12} aria-hidden /> {t(line.do.ko, line.do.en)}
         </p>
