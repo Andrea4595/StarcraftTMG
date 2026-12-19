@@ -72,6 +72,8 @@ export interface Unit {
   maxModels?: number
   /** 파괴되기 직전 모형 자리 (파괴된 유닛에서 거리를 잴 때) */
   lastModels?: Model[]
+  /** 이번 활성화에 이미 근접 공격한 모형 id (8.8.1 4단계: 여러 적과 교전하면 남은 모형이 다른 적을 친다) */
+  meleeDone?: number[]
 }
 
 /** 무기에 붙는 변화 */
@@ -389,6 +391,10 @@ export interface AttackRoll {
   template?: { kind: 'BT' | 'FT'; covered: number; shapes: TemplateShape[]; spill: SpillGroup[] }
   /** 능력·상태가 바꾼 것 (주사위 화면 안내) */
   notes?: Rule[]
+  /** 근접 공격한 모형 id (8.8.1) */
+  meleeModels?: number[]
+  /** 여러 적과 교전 중 나눠 친 두 번째 이후 묶음: 상성 주사위·정밀·치명타는 첫 묶음에 다 썼다 (8.8.1 4단계, FAQ keywords-9) */
+  splitBatch?: boolean
   /** 템플릿 전이 묶음 (8.7.6): of = 주 대상 유닛, n = 덮인 모형 수, shield = 수호 방패로 줄인 주사위 */
   spill?: { of: string; n: number; shield?: number }
 }

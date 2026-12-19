@@ -222,7 +222,7 @@ function summonedNext(game: Game, parentUid: string): Unit | null {
 }
 
 function startPhase(game: Game, phase: Phase, first: Side): Game {
-  return { ...game, phase, firstPlayer: first, turn: first, passed: [], units: game.units.map((u) => ({ ...u, activated: false })) }
+  return { ...game, phase, firstPlayer: first, turn: first, passed: [], units: game.units.map((u) => ({ ...u, activated: false, meleeDone: undefined })) }
 }
 
 /** 굴림 대결 승자가 첫 라운드 선공 마커를 가진다 (8.1). goFirst: 이동 단계에 먼저 활성화할 쪽 */
@@ -240,7 +240,7 @@ export function pass(game: Game, side: Side): Game {
 /** 활성화를 마치고 차례를 넘긴다 */
 export function finishActivation(game: Game, uid: string): Game {
   const unit = getUnit(game, uid)
-  let g = relicUpkeep(updateUnit(game, uid, { activated: true }))
+  let g = relicUpkeep(updateUnit(game, uid, { activated: true, meleeDone: undefined }))
   // 카사르 디 템플라리: 곧바로 한 행동을 마친 유닛은 비살상 피해
   if (g.forcedNext?.uid === uid) {
     const x = g.forcedNext.nonLethal ?? 0
@@ -289,7 +289,7 @@ function nextPhase(game0: Game): Game {
   const first = game0.firstClaim ?? game.passed[0]
   if (game.phase === 'movement') return advance(startPhase(resolveStorms(game, 'movement'), 'assault', first))
   if (game.phase === 'assault') return advance(startPhase(resolveStorms(resolveDelayed(game, 'assaultEnd'), 'assault'), 'combat', first))
-  return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false })) }
+  return { ...game, phase: 'control', units: game.units.map((u) => ({ ...u, activated: false, meleeDone: undefined })) }
 }
 
 /* ───────── 이동 단계 행동 ───────── */

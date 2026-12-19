@@ -46,8 +46,6 @@ const NOT_ENGINE: Record<string, string> = {
   'deployment-8': '낱말 정의 (전개 대상 = 전개 행동)',
   'attack-6': '흐름 구조 (무기 묶음마다 대상 선언·처리)',
   'attack-7': '순서 자유 (전이 수정치 없음은 templates-4)',
-  'movement-8': '단순화: 베이스가 지붕 밖으로 나가지 않게만 놓는다 (불안정한 배치 없음)',
-  'keywords-9': '단순화: 근접 공격을 여러 유닛에 나누지 않는다 (나눈 묶음의 키워드 배분 없음)',
 }
 
 const lines: string[] = []

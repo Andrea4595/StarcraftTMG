@@ -36,7 +36,7 @@ import { cardPressure } from './reactions'
 import { aiParam } from './aiParams'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
-import { armedModels, chargeOdds, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { armedModels, chargeOdds, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit } from './types'
@@ -1132,6 +1132,8 @@ export function remainingWeapons(game: Game, unit: Unit, used: string[]): Weapon
   const isSide = (w: WeaponProfile) => w.stat.keyword.some((k) => k.name === 'SIDEARM')
   // 모형마다 주 무기는 하나 (8.7.3). 이미 주 무기를 쏜 모형 말고 이 무기를 든 모형이 남아 있으면 따로 쏜다
   // (전문가 무기 9.1.7: AGG-12 모형은 소총 묶음과 따로)
+  // 근접전 (8.8.1 4단계): 여러 적과 교전하면, 아직 치지 않은 모형이 칠 수 있는 적이 남아 있는 동안 같은 무기로 다른 적을 친다
+  if (game.phase === 'combat') return all.filter((w) => (isSide(w) ? !used.includes(w.id) : meleeTargets(game, unit, w).length > 0))
   const fired = new Set(all.filter((w) => used.includes(w.id) && !isSide(w)).flatMap((w) => armedModels(unit, w, unit.models).map((m) => m.id)))
   return all.filter((w) => !used.includes(w.id) && (isSide(w) || armedModels(unit, w, unit.models).some((m) => !fired.has(m.id))))
 }
@@ -1141,10 +1143,9 @@ export function aiFollowUpAttack(game: Game, uid: string, used: string[], rng: R
   const unit = game.units.find((u) => u.uid === uid)
   if (!unit || !unit.onField || !alive(unit) || isBurrowed(unit)) return null
   const melee = game.phase === 'combat'
-  const foes = melee ? engagedWith(game, unit) : enemiesOf(game, unit.side)
   const options: AiOption[] = []
   for (const w of remainingWeapons(game, unit, used))
-    for (const e of foes) {
+    for (const e of melee ? meleeTargets(game, unit, w) : enemiesOf(game, unit.side)) {
       if (!melee && rangedTargetProblem(game, unit, e, w)) continue
       const v = attackWeight(game, unit, e, w, melee ? 'melee' : 'ranged')
       if (v > 0) options.push({ plan: melee ? { kind: 'melee', unit: uid, target: e.uid, weapon: w } : { kind: 'shoot', unit: uid, target: e.uid, weapon: w }, weight: v })
