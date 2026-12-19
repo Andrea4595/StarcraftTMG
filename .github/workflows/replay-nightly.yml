@@ -41,6 +41,13 @@ jobs:
           if [ -z "$GCP_SA_KEY" ]; then echo "GCP_SA_KEY 비밀값이 없어 건너뜀" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           # 붙여 넣을 때 private_key의 \n이 실제 줄바꿈이 돼도 읽히게 다시 쓴다
           printf '%s' "$GCP_SA_KEY" | python3 -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read(), strict=False)))' > /tmp/sa.json
+          # 키 모양 점검 (비밀 아닌 값만): 인증이 안 될 때 원인을 보려고
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/sa.json'))
+          pk = d.get('private_key', '')
+          print('key check: type', d.get('type'), '| email', d.get('client_email', '')[:6] + '…', '| key id', d.get('private_key_id', '')[:6] + '…', '| pem begin', pk.startswith('-----BEGIN PRIVATE KEY-----'), '| pem end', pk.strip().endswith('-----END PRIVATE KEY-----'), '| pem lines', pk.count('\n'), '| pem len', len(pk), '| token_uri', d.get('token_uri'))
+          PY
           gcloud auth activate-service-account --key-file=/tmp/sa.json -q
           BUCKET="$(node -e 'console.log(require("/tmp/sa.json").project_id)').firebasestorage.app"
           mkdir -p logs && gcloud storage cp -r "gs://$BUCKET/engine-logs" logs/ -q
