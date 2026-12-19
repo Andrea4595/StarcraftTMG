@@ -21,6 +21,8 @@ import { hitsLogged } from './attack'
 import { parseTarget } from '../roster/combatCalc'
 import { engineRng } from './rng'
 import { fireWallSpot, longPickProblem, longToken } from './barrierAi'
+import { turretSpot } from './turretAi'
+import { aiParam } from './aiParams'
 import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
@@ -772,14 +774,22 @@ const ACTIVES: Record<string, ActiveHandler> = {
       },
     ]
   },
-  'Deploy Auto-Turret': (g, u) => [
-    {
-      summary: { ko: '6″ 안에 자동 포탑 설치', en: 'Set an Auto-Turret within 6″' },
-      weight: threatNear(g, u, 14) ? 1.4 : 0.3,
-      apply: (g0: Game) => summonUnit(g0, 'Auto-Turret', u.side, u.models[0], 6, u.uid),
-      pick: { cardId: 'Auto-Turret', near: { units: [u.uid], within: 6 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Auto-Turret', u.side, p, 0, u.uid) },
-    },
-  ],
+  'Deploy Auto-Turret': (g, u) => {
+    // 돌격을 막을 자리가 있으면 거기 (지킬 유닛 옆·길목, turretAi.ts). 없으면 적에게 가까운 자리 (사격용)
+    const spot = aiParam(u.side, 'turretBlock') > 0 ? turretSpot(g, u, 6) : null
+    return [
+      {
+        summary: { ko: '6″ 안에 자동 포탑 설치', en: 'Set an Auto-Turret within 6″' },
+        weight: Math.max(threatNear(g, u, 14) ? 1.4 : 0.3, spot ? Math.min(5, (0.8 + spot.gain * 1.5) * aiParam(u.side, 'turretBlock')) : 0),
+        apply: (g0: Game) => {
+          const at = spot ? (turretSpot(g0, getUnit(g0, u.uid), 6)?.at ?? spot.at) : undefined
+          const g1 = at ? summonUnit(g0, 'Auto-Turret', u.side, at, 0, u.uid) : g0
+          return g1 !== g0 ? g1 : summonUnit(g0, 'Auto-Turret', u.side, u.models[0], 6, u.uid)
+        },
+        pick: { cardId: 'Auto-Turret', near: { units: [u.uid], within: 6 }, apply: (g0: Game, p: { x: number; y: number }) => summonUnit(g0, 'Auto-Turret', u.side, p, 0, u.uid) },
+      },
+    ]
+  },
   'Incinerator Gauntlets': (g, u) => {
     // 상대가 지나갈 길을 가로지르는 자리·방향 (barrierAi.ts). 막을 길이 없으면 아껴 둔다
     const spot = fireWallSpot(g, u, 4)
