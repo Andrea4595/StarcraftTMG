@@ -1,7 +1,8 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Monitor } from 'lucide-react'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, scaleForMineralCap, type EngagementScale } from '../data/scenario'
-import { accessOutline, crackLines, markerColor, MARKER_R, terrainLayout, themeOf, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { markerColor, MARKER_R, terrainLayout, themeOf, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
 import { useLocalize, useT } from '../LangContext'
 import type { Roster } from '../types'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -246,6 +247,7 @@ export function sideColorVars(races: Record<Side, string>): CSSProperties {
 
 /** 판 미리 보기: 실제 지도와 같은 테마 색·지형 모양, 플레이어 색 영향권, 친화도 색 마커 */
 export function BoardPreview({ value }: { value: SetupState }) {
+  const artId = useTerrainArtId()
   // 무작위 판은 아직 모르니 빈 판(?)만, 무작위 테마는 지형 없이 판·영향권·마커만 그린다
   if (value.presetId === RANDOM) {
     return (
@@ -265,20 +267,11 @@ export function BoardPreview({ value }: { value: SetupState }) {
   return (
     <svg className={`sim-preview-map sim-theme-${cfg.terrainTheme ?? 'lostTemple'}`} style={sideColorVars(value.races)} viewBox={`-0.5 -0.5 ${w + 1} ${h + 1}`} role="img">
       <rect className="sim-field sim-preview-table" x={0} y={0} width={w} height={h} />
+      <TerrainGround w={w} h={h} id={artId} />
       {(cfg.roads ?? []).map((r, i) => (
         <polygon key={`road${i}`} className="sim-road" points={pts(r)} />
       ))}
-      {(cfg.terrain ?? []).map((t) => (
-        <g key={t.id} className={`sim-terrain sim-terrain-${t.look ?? t.kind}`}>
-          <polygon points={pts(t.poly)} />
-          {crackLines(t).map((ln, i) => (
-            <polyline key={`c${i}`} className="sim-crack" points={pts(ln)} />
-          ))}
-          {(t.access ?? []).map((a, i) => (
-            <path key={i} className="sim-access" d={`M${accessOutline(t, a).map((p) => `${p.x},${p.y}`).join('L')}Z`} />
-          ))}
-        </g>
-      ))}
+      <TerrainArt terrain={cfg.terrain ?? []} id={artId} />
       {(cfg.zones ?? []).map((z, i) => (
         <polygon key={i} className={`sim-zone sim-zone-${z.side}`} points={z.poly.map(([x, y]) => `${x},${y}`).join(' ')} />
       ))}
