@@ -52,7 +52,7 @@ const BASE_ART_CROP: Record<string, [number, number, number]> = {
   'raynors-raider-marine': [.55, .58, .7],
   'reaver-alt': [.4, .5, .85],
   'roach': [.5, .6, .85],
-  'roachling': [.5, .5, .7],
+  'roachling': [.53, .3, .5],
   'sabotage-drone': [.45, .38, .75],
   'scarab-alt': [.45, .55, .85],
   'sentry': [.6, .38, .6],
@@ -71,7 +71,7 @@ const BASE_ART_CROP: Record<string, [number, number, number]> = {
   'zagara': [.5, .45, 1.0],
   'zealot': [.5, .45, .8],
   'zeratul': [.55, .42, .95],
-  'zergling': [.62, .3, .45],
+  'zergling': [.72, .32, .42],
 }
 
 /** 주소 → 세로/가로 비율. 읽는 중이면 0, 못 읽으면 -1 */
