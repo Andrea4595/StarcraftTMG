@@ -8,7 +8,7 @@ import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Keyword, Rule, WeaponProfile } from '../types'
 import { zerg } from '../data/zerg'
-import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, updateUnit, weaponsFor } from './game'
+import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTierIndex, travel, updateUnit, weaponsFor } from './game'
 import { carriesRelic, markerLive } from './missions'
 import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
@@ -472,15 +472,36 @@ export function lungeMove(game: Game, uid: string, toward: string, max?: number)
   const dx = goal.x - start.x
   const dy = goal.y - start.y
   const dist = Math.hypot(dx, dy) || 1
-  const step = Math.min(max ?? speedOf(u, game), dist)
-  for (let f = 1; f > 0.05; f -= 0.05) {
-    const lead = { ...start, x: start.x + (dx / dist) * step * f, y: start.y + (dy / dist) * step * f }
+  const reach = max ?? speedOf(u, game)
+  const step = Math.min(reach, dist)
+  // 이동이다: 지나갈 수 없는 지형·모형은 돌아가는 길(travel)로 재고, 그 길이 이동 거리 안이어야 한다 (4.6, 8.5.3)
+  const placed = (lead: Model): Model[] | null => {
+    if (travel(game, u, start, lead) > reach + 1e-6) return null
     const models = u.models.length > 1 ? autoPlaceRest(game, { ...u, models: [lead, ...u.models.slice(1)] }, [lead]) : [lead]
-    if (models.length < u.models.length) continue
-    if (!checkPlacement(game, u, models).ok) continue
-    return updateUnit(game, uid, { models, statuses: withStatus(u, 'STATIONARY', false) })
+    if (models.length < u.models.length) return null
+    return checkPlacement(game, u, models).ok ? models : null
   }
-  return game
+  const done = (models: Model[]) => updateUnit(game, uid, { models, statuses: withStatus(u, 'STATIONARY', false) })
+  const gap = (p: { x: number; y: number }) => Math.hypot(goal.x - p.x, goal.y - p.y)
+  let best: { models: Model[]; d: number } | null = null
+  for (let f = 1; f > 0.05; f -= 0.05) {
+    const models = placed({ ...start, x: start.x + (dx / dist) * step * f, y: start.y + (dy / dist) * step * f })
+    if (!models) continue
+    if (f > 0.999) return done(models)
+    best = { models, d: gap(models[0]) }
+    break
+  }
+  // 곧은 길로 다 못 간다 (벽·다른 모형 등): 돌아가서 닿는 자리 중 목표에 가장 가까워지는 곳도 본다
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2
+    for (const r of [1, 0.75, 0.5, 0.25]) {
+      const lead = { ...start, x: start.x + Math.cos(ang) * reach * r, y: start.y + Math.sin(ang) * reach * r }
+      if (best && gap(lead) >= best.d) continue
+      const models = placed(lead)
+      if (models) best = { models, d: gap(lead) }
+    }
+  }
+  return best && best.d < gap(start) - 0.05 ? done(best.models) : game
 }
 
 /* ───────── 활성 능력 ───────── */
