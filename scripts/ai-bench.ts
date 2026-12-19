@@ -146,7 +146,7 @@ if (process.argv.includes('--worker')) {
         },
         onDecision: (g, side, plan) => {
           const hk = plan.kind === 'ability' ? HAZARD_ABILITY[plan.option.ability.id] : undefined
-          if (hk) uses.push({ kind: hk, round: g.round, uid: plan.unit, side })
+          if (hk && plan.kind === 'ability') uses.push({ kind: hk, round: g.round, uid: plan.option.unit, side })
           if (plan.kind === 'ability' && plan.option.ability.id === 'Phase Prism' && plan.option.target) {
             prism++
             const f = getUnit(g, plan.option.target)
