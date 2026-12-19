@@ -1013,6 +1013,8 @@ export function Board({
             <text x={cx} y={cy + 0.3} textAnchor="middle">
               {tr.look === 'rubble'
                 ? t('잔해 · 부쉬처럼 시야만 가림', 'Rubble · blocks sight like a bush')
+                : tr.look === 'debris'
+                ? t('잔해 더미 · 크기 1', 'Debris · Size 1')
                 : tr.look === 'cracked'
                 ? t('금 간 벽 · 부쉬처럼 시야만 가림, 지나가면 부서짐', 'Cracked wall · blocks sight like a bush, breaks when crossed')
                 : tr.kind === 'grass'
