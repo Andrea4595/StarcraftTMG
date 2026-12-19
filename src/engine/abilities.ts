@@ -903,7 +903,11 @@ export const RANGED_ONLY = new Set(['Vehicle Weapons', 'Infantry Weapons', "Let'
 export const ATTACK_ONLY = new Set(['Stimpack', 'Commando Stimpack', 'Super Stimpack', 'Ancient Pride', 'Feral Rage', 'Quick Strikes', 'Predation', 'Scourge Queen'])
 
 /** 이 능력이 지금 쓸모없는 '함정 버튼'인지 */
-function pointless(game: Game, u: Unit, id: string, after: boolean): boolean {
+/** '행동 대신' 쓰는 능력 (탑승 준비 됐나요?, 안전띠 매! 등): 이번 활성화의 행동을 이미 마쳤으면 못 쓴다 */
+const INSTEAD_OF_ACTION = /instead of (performing )?an? (standard |normal )?action|instead of performing an action/i
+
+function pointless(game: Game, u: Unit, id: string, after: boolean, rule?: string): boolean {
+  if (after && rule && INSTEAD_OF_ACTION.test(rule)) return true
   if (CHARGE_ONLY.has(id) && chargeUseless(u, after)) return true
   if (RANGED_ONLY.has(id)) return game.phase === 'combat' || (after && game.phase === 'assault')
   // 공세 단계에 행동을 마친 뒤: 교전 중이 아니면 전투 단계에 근접 공격할 일도 없다
@@ -944,7 +948,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
     if (fetid && /PLACE|\bset\b/i.test(a.rule.en)) continue
     // 이번 라운드에 놓인 구조물은 특수 능력을 못 쓴다
     if (hasFlag(u, 'justSet')) continue
-    if (pointless(game, u, a.id, after)) continue
+    if (pointless(game, u, a.id, after, a.rule.en)) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     const seen = new Map<string, number>()
     for (const o of h(game, u, a)) {
@@ -1017,7 +1021,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       for (const a of c.card.cardAbilities) {
         const h = a.type === 'Active' ? CARD_ACTIVES[a.id] : undefined
         if (!h || !(a.phase === 'Any' || a.phase === phase)) continue
-        if (pointless(game, u, a.id, after)) continue
+        if (pointless(game, u, a.id, after, a.rule.en)) continue
         if (/Once per Game/i.test(a.rule.en) && (game.onceUsed ?? []).includes(`${u.side}:${a.id}`)) continue
         const cost = typeof a.cost === 'number' ? a.cost : 0
         if (cost > resourcesReady(game, u.side, c.key)) continue
