@@ -23,6 +23,7 @@ import {
   forwardFormation,
   isEngaged,
   hasTag,
+  netMod,
   isFlying,
   immobile,
   speedOf,
@@ -34,6 +35,8 @@ import {
   freshMeleeIds,
 } from './geometry'
 import { roleOf } from './roles'
+import { comboPosScore, setupGain, waitScale } from './combos'
+import { planParam } from './gamePlan'
 import { cardPressure, resourcesReady } from './reactions'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
@@ -60,6 +63,8 @@ export type AiPlan =
 export interface AiOption {
   plan: AiPlan
   weight: number
+  /** 콤보: 이 능력이 다른 아군에게 깔아 주는 이득 (combos.ts setupGain). 한 수 앞 보기가 판세에 더한다 */
+  combo?: number
 }
 
 const enemiesOf = (game: Game, side: Side) => game.units.filter((e) => e.side !== side && e.onField && alive(e))
@@ -82,13 +87,16 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
   const models = n ?? (kind === 'ranged' ? modelsInRange(attacker, target, weapon, game) : freshMeleeIds(game, attacker, target, armedModels(attacker, baseWeapon, attacker.models).map((m) => m.id)).length)
   if (!models) return 0
   const prec = keywordNums(weapon, 'PRECISION')?.[0] ?? 0
-  const pHit = pAtLeast(parseTarget(weapon.stat.hit) ?? 4)
+  // 명중 약화(쇠약 타액 등)와 방어 약화(대장갑 미사일·부식성 산 등)는 실제 굴림(attack.ts)과 같게 반영한다:
+  // 약화를 걸어 둔 적을 아군이 이어서 노리는 콤보가 가중치에 보이도록 (사용자 2026-12-20)
+  const hitMod = netMod((attacker.mods ?? []).filter((m) => m.stat === 'hit' && (kind === 'ranged' || m.weapons === 'all')))
+  const pHit = pAtLeast(Math.min(6, Math.max(2, (parseTarget(weapon.stat.hit) ?? 4) - hitMod)))
   const dice = models * roa
   const hits = dice * pHit + Math.min(prec, dice * (1 - pHit))
   const surge = weapon.stat.surge.some((t) => target.card.tags.some((x) => x.name === t)) ? Math.min(hits, avgDie(weapon.stat.sDie)) : 0
   const crit = Math.min(hits - surge, keywordNums(weapon, 'CRITICAL HIT')?.[0] ?? 0)
   const toArmour = hits - surge - crit
-  const dmgDice = surge + crit + toArmour * (1 - pAtLeast(parseTarget(target.card.stat.arm) ?? 7))
+  const dmgDice = surge + crit + toArmour * (1 - pAtLeast(hitsArmTarget(game, target)))
   const evade = kind === 'ranged' && isEngaged(game, target) ? pAtLeast(Math.min(6, (parseTarget(target.card.stat.eva) ?? 7) + (keywordNums(weapon, 'ANTI-EVADE')?.[0] ?? 0))) : 0
   const per = pierceDamage(weapon, target) ?? weapon.stat.dmg
   const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
@@ -220,7 +228,7 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
       }
   }
   // 돌격해 올 적은 일부만 잡아도 충격·근접 피해가 줄고 다음 사격으로 이어서 끊는다: 잡는 비율이 작아도 30%는 쳐준다
-  return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge * aiParam(attacker.side, 'chargeThreat')
+  return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge * planParam(game, attacker, 'chargeThreat')
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
@@ -233,7 +241,7 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const near = models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
     if (!near) continue
     const held = game.markerControl[mk.n]
-    s += (held === unit.side ? 2 : 4) * aiParam(unit.side, 'marker')
+    s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker')
   }
   return s + relicScore(game, unit, models)
 }
@@ -379,6 +387,9 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
     const n = partnerNeed(h)
     if (n && isPartner(h, unit, n.tag) && unitDist(moved, h) <= n.range) s += 0.3
   }
+  // 콤보 짝 곁 (combos.ts): 강화해 줄 아군 곁, 약화를 걸 적이 아군 사격에 닿는 자리
+  const k = aiParam(unit.side, 'comboPos')
+  if (k > 0 && roleOf(unit.card).role !== 'support' && !need) s += k * comboPosScore(game, unit, moved, (f) => firepower(f, 'Assault'))
   return s
 }
 
@@ -609,12 +620,12 @@ function roleScore(game: Game, unit: Unit, moved: Unit): number {
     // 위험: 이 자리에서 받을 기대 손실. 지킬 아군이 내 몸값보다 귀할수록 위험을 더 감수한다
     const worth = (u: Unit) => damageValue(u, u.models.length * u.card.stat.hp)
     const ratio = Math.min(1.5, Math.max(0.3, worth(unit) / Math.max(0.1, worth(ward))))
-    s -= Math.min(3, exposure(game, unit, moved.models) * ratio) * aiParam(unit.side, 'exposure')
+    s -= Math.min(3, exposure(game, unit, moved.models) * ratio) * planParam(game, unit, 'exposure')
     return s
   }
   if (role === 'tank') return allies.length && mine <= Math.min(...allies.map(nearFoe)) + 1 ? 0.6 : 0
   // 물렁한 사격형: 사거리 안에 적이 있으면 좋고, 이 자리에서 받을 기대 손실만큼 깎는다 (거리 조절)
-  if (role === 'skirmisher') return ((mine <= range ? 0.6 : 0) - Math.min(3, exposure(game, unit, moved.models)) * aiParam(unit.side, 'exposure')) * (creepDuty(game, unit) ? 0.3 : 1)
+  if (role === 'skirmisher') return ((mine <= range ? 0.6 : 0) - Math.min(3, exposure(game, unit, moved.models)) * planParam(game, unit, 'exposure')) * (creepDuty(game, unit) ? 0.3 : 1)
   // 포격형
   return mine <= range && mine > 6 ? 0.6 : mine <= 6 ? -0.4 : 0
 }
@@ -647,13 +658,13 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
   let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
-    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 * aiParam(unit.side, 'rangedPos') : 0)))))
+    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 * planParam(game, unit, 'rangedPos') : 0)))))
     s += best
   }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {
     const d = Math.min(...enemies.map((e) => unitDist(moved, e)))
     // 근접형은 적에게 다가가고, 원거리형은 적 근접 사거리(약 3″) 안으로 들어가지 않으려 한다
-    if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4) * aiParam(unit.side, 'meleePos')
+    if (!prefersRanged(unit)) s += Math.max(0, 3 - d / 4) * planParam(game, unit, 'meleePos')
     else if (d < 3) s -= (3 - d) * 0.7
   }
   // 추적 미사일을 쏴 둔 밤까마귀는 공세 단계 끝까지 대상 8″ 안에 머문다 (사용자 테스트 판 2026-12-19: 대공이 약한 상대면 최전방까지)
@@ -1005,8 +1016,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
   const units = eligibleUnits(game, side).filter((u) => !focus || u.uid === focus)
   const enemies = enemiesOf(game, side)
   const out: AiOption[] = []
+  // 콤보 (combos.ts): 깔아 주는 능력의 이득, 곧 강화될 유닛 uid → 가장 큰 이득, 유닛마다 선택지 구간
+  const comboK = aiParam(side, 'combo')
+  const boostFor = new Map<string, number>()
+  const spans: { uid: string; start: number; end: number }[] = []
   for (const unit of units) {
     const start = out.length
+    spans.push({ uid: unit.uid, start, end: -1 })
     const siege = hasStatus(unit, 'SIEGE MODE')
     // 잠복: 이동·질주·이탈·위치 사수만
     const burrowed = isBurrowed(unit)
@@ -1039,7 +1055,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         if (!best || best.gain < 0.3) continue
         o = { ...raw, weight: Math.min(4, best.gain) / 2, place: { ...raw.place, at: best.at } }
       }
-      out.push({ plan: { kind: 'ability', option: o }, weight: o.weight * 0.6 * (o.cost > 0 || o.card || o.id.endsWith(':consume') ? spend : 1) })
+      const w = o.weight * 0.6 * (o.cost > 0 || o.card || o.id.endsWith(':consume') ? spend : 1)
+      // 콤보: 다른 아군이 이어서 거둘 이득을 더한다 (약화를 건 적을 아군이 쏘는 등)
+      const gain = comboK > 0 && units.length > 1 ? setupGain(game, o) : null
+      if (gain?.total) {
+        for (const [uid, d] of gain.per) if (uid !== unit.uid) boostFor.set(uid, Math.max(boostFor.get(uid) ?? 0, d))
+        out.push({ plan: { kind: 'ability', option: o }, weight: w + comboK * gain.total, combo: comboK * gain.total })
+      } else out.push({ plan: { kind: 'ability', option: o }, weight: w })
     }
     if (game.phase === 'movement') {
       if (!unit.onField) out.push(...deployOptions(game, unit))
@@ -1074,7 +1096,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
           const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
           if (p > 0) single.set(e.uid, v / p)
-          if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * aiParam(unit.side, 'charge') })
+          if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') })
         }
         out.push(...multiChargeOptions(game, unit, single))
       }
@@ -1105,7 +1127,17 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const t = tempoScale(game, unit)
       if (t !== 1) for (const o of out.slice(start)) o.weight *= t
     }
+    spans[spans.length - 1].end = out.length
   }
+  // 받는 쪽은 기다린다: 아직 활성화하지 않은 아군이 곧 강화해 줄 유닛은 지금 쏘거나 돌격하지 않게
+  if (!focus && game.phase === 'assault')
+    for (const sp of spans) {
+      const boost = boostFor.get(sp.uid) ?? 0
+      if (!boost) continue
+      const mine = out.slice(sp.start, sp.end).filter((o) => o.plan.kind === 'shoot' || o.plan.kind === 'charge')
+      const k = waitScale(Math.max(0, ...mine.map((o) => o.weight)), boost)
+      if (k < 1) for (const o of mine) o.weight *= k
+    }
   eagerFirst(out)
   return out
 }
@@ -1161,7 +1193,7 @@ function multiChargeOptions(game: Game, unit: Unit, single: Map<string, number>)
       const v = p * (Math.max(va, vb) + 0.4 * Math.min(va, vb))
       // 더 가치 있는 쪽을 첫 대상으로
       const pair = va >= vb ? [a.uid, b.uid] : [b.uid, a.uid]
-      if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: pair[0], targets: pair }, weight: v * aiParam(unit.side, 'charge') })
+      if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: pair[0], targets: pair }, weight: v * planParam(game, unit, 'charge') })
     }
   return out
 }
@@ -1287,7 +1319,7 @@ export function expectedMeleeIfEngaged(unit: Unit, target: Unit, base: WeaponPro
   const pHit = pAtLeast(parseTarget(w.stat.hit) ?? 4)
   const prec = keywordNums(w, 'PRECISION')?.[0] ?? 0
   const hits = dice * pHit + Math.min(prec, dice * (1 - pHit))
-  const dmg = hits * (1 - pAtLeast(parseTarget(target.card.stat.arm) ?? 7)) * (pierceDamage(w, target) ?? w.stat.dmg)
+  const dmg = hits * (1 - pAtLeast(game ? hitsArmTarget(game, target) : (parseTarget(target.card.stat.arm) ?? 7))) * (pierceDamage(w, target) ?? w.stat.dmg)
   return Math.min(target.models.length * target.card.stat.hp, dmg)
 }
 

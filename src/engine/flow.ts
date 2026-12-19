@@ -3,6 +3,7 @@
  * 화면(React) 없이 돌아가며, 사람이 고르거나 주사위를 보여 줘야 하는 곳은 FlowHooks로 열어 둔다.
  * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
  */
+import { setComboQuiet } from './combos'
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
@@ -869,6 +870,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   if (top.length < 2) return picked
   const base = Math.floor(decisionRng() * 1e9)
   simulating = true
+  const prevQ = setComboQuiet(true)
   const prevE = setEngineRng(Math.random)
   const prevD = setDecisionRng(Math.random)
   const prevL = setDamageListener(null)
@@ -901,7 +903,8 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
     // lookPrior > 0: 가중치 비율의 로그만큼 (압도적인 전술 판단은 판세 차이가 크게 나야만 뒤집힌다)
     const prior = aiParam(side, 'lookPrior')
-    const score = (s: (typeof scored)[number]) => s.sum / s.n + (prior > 0 ? prior * Math.log(Math.max(1e-3, s.o.weight / wMax)) : 0.3 * (s.o.weight / wMax))
+    // 콤보 이득은 판세에 안 보인다 (아직 쏘지 않은 아군이 거둔다): 80%를 더한다
+    const score = (s: (typeof scored)[number]) => s.sum / s.n + (prior > 0 ? prior * Math.log(Math.max(1e-3, s.o.weight / wMax)) : 0.3 * (s.o.weight / wMax)) + 0.8 * (s.o.combo ?? 0)
     scored.sort((a, b) => score(b) - score(a))
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
@@ -918,6 +921,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     setEngineRng(prevE)
     setDecisionRng(prevD)
     setDamageListener(prevL)
+    setComboQuiet(prevQ)
     simulating = false
   }
 }
