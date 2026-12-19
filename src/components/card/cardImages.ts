@@ -213,6 +213,11 @@ export function cardImageFocus(id: string): number {
   return (file ? CARD_IMAGE_FOCUS_Y[file] ?? DEFAULT_FOCUS_Y : DEFAULT_FOCUS_Y) / 100
 }
 
+/** id → 파일 이름(확장자 뺀 것). 시뮬레이터 베이스 사진의 자르는 자리 표처럼 파일별 값을 찾을 때 쓴다 */
+export function cardImageFile(id: string): string | undefined {
+  return CARD_IMAGE_FILES[id]?.replace(/\.webp$/, '')
+}
+
 const LOCAL_BASE: string | undefined = import.meta.env.VITE_CARD_IMAGE_BASE
 
 export function cardImageUrl(id: string): string | undefined {
