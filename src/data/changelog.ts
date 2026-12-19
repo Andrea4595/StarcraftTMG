@@ -19,6 +19,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-19',
+    items: [
+      { ko: '위쪽에 베타 기능(🧪) 버튼: 만들고 있는 규칙 엔진 시뮬레이터를 먼저 써 볼 수 있음', en: 'New Beta features (🧪) button at the top: try the rules engine simulator while it is being built' },
+    ],
+  },
+  {
     date: '2026-12-18',
     items: [
       { ko: '보유 모형 창에서 \'텍스트로 내려받기\': 모든 종족의 보유 모형 목록을 텍스트 파일로 받음', en: "Owned models window: 'Download as text' saves your owned model list for every race as a text file" },
