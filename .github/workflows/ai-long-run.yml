@@ -1,0 +1,58 @@
+name: AI long run
+
+# 클라우드 작업 컨테이너는 자주 다시 시작돼 몇 시간짜리 자동 대전이 끊긴다: 손으로 띄우는 긴 실행.
+# bench-aa = v3 시험지 기본값끼리 (기준선 baseline-v3.json 용), evolve = 로스터 진화 탐색 (scripts/roster-evolve.ts).
+# 요약은 ai-nightly-results 브랜치 runs/long-날짜-번호-작업/ 에 쌓는다 (main은 건드리지 않음).
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: bench-aa 또는 evolve
+        default: evolve
+      args:
+        description: 추가 인자 (evolve 예 --pop 24 --gens 12 --games 4 --look 0)
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ai-long-${{ inputs.task }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --yes tsx --version
+      - name: Run
+        run: |
+          case "${{ inputs.task }}" in
+            bench-aa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v3.json --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
+            evolve) npx tsx --import ./scripts/ignore-css.mjs scripts/roster-evolve.ts --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
+            *) echo "알 수 없는 작업: ${{ inputs.task }}"; exit 1 ;;
+          esac
+      - name: Save summary to ai-nightly-results branch
+        if: always()
+        run: |
+          DIR="runs/long-$(date -u +%Y-%m-%d)-${{ github.run_number }}-${{ inputs.task }}"
+          mkdir -p "/tmp/res/$DIR"
+          for f in out/run/summary.json out/run/summary.md out/run/report.md out/run/state.json out/run/games.jsonl out/run/gen-*.json; do
+            if [ -f "$f" ]; then cp "$f" "/tmp/res/$DIR/"; fi
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin ai-nightly-results >/dev/null; then
+            git fetch -q origin ai-nightly-results && git checkout -q -B res FETCH_HEAD
+          else
+            git checkout -q --orphan res && git rm -rq --cached . && git clean -fdq -e out
+          fi
+          mkdir -p "$DIR" && cp -r "/tmp/res/$DIR/." "$DIR/"
+          git add runs && git commit -qm "AI long run $DIR" && git push -q origin HEAD:ai-nightly-results
