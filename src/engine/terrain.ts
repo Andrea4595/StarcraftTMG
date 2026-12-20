@@ -31,8 +31,9 @@ export interface Terrain {
   access?: Pt[]
   /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허), cracked = 금 간 벽 (연구 시설). 규칙은 부쉬와 같다 (사용자 2026-12-18, 2026-12-20).
    *  debris = 잔해 더미 (연구 시설, 크기 1 바위: 지나갈 수 있지만 위에 멈출 수 없다).
-   *  trees = 나무가 빽빽한 숲 (아이어, 크기 2 벽 규칙 그대로, 사용자 2026-12-20) */
-  look?: 'rubble' | 'cracked' | 'debris' | 'trees'
+   *  trees = 나무가 빽빽한 숲 (아이어, 크기 2 벽 규칙 그대로, 사용자 2026-12-20).
+   *  sector / grate / fans / pylon = 3″ 칸 조립식 테란 구조물 세트 (코프룰루, 사용자 2026-12-21): 건물 지붕, 그레이팅 패드, 환풍기, 안테나 */
+  look?: 'rubble' | 'cracked' | 'debris' | 'trees' | 'sector' | 'grate' | 'fans' | 'pylon'
 }
 
 const EPS = 1e-6
@@ -846,15 +847,32 @@ const LOST_TEMPLE: Template[] = [
  * 건물은 3.2″ 골목을 사이에 두고 모여 있고(한 틀에 여러 채), 벽은 탁 트인 곳에 놓는다(open). 부쉬 대신 잔해
  */
 const ALLEY = 3.2
+/**
+ * 3″ 칸 조립식 구조물 세트 (사용자 2026-12-21: 서드파티 출력용 지형, 지붕 사각형 한 칸 = 3″).
+ * 칸을 붙여 만든 고지대 + 경사로·계단(접근 지점), 작은 소품(그레이팅 패드·환풍기·안테나)
+ */
+const CELL = 3
+const cells = (pts: [number, number][], cx: number, cy: number): Pt[] => centered(pts.map(([x, y]) => [x * CELL, y * CELL]), cx * CELL, cy * CELL)
+const sector = (poly: Pt[], access: Pt[], n = 1): Piece => ({ ...high(poly, access, 3, n), look: 'sector' })
+const SECTOR: Template[] = [
+  // 3×2칸 건물 한 채, 긴 옆면에 계단
+  { tier: 'high', make: () => [sector(cells([[0, 0], [3, 0], [3, 2], [0, 2]], 1.5, 1), [{ x: -1.5, y: 3 }])] },
+  // 2×2칸 + 모서리를 깎은 2×2칸 별채 (사진 앞쪽), 긴 옆면에 경사로
+  { tier: 'high', big: true, make: () => { const p = cells([[0, 0], [4, 0], [4, 4 / 3], [10 / 3, 2], [0, 2]], 2, 1); return [sector(p, [{ x: -3, y: 3 }])] } },
+  // 3×2칸 + 한 칸 밀려 붙은 2×3칸 (사진 뒤쪽): 붙인 고지대라 접근 지점 2개
+  { tier: 'high', big: true, make: () => { const p = cells([[0, 0], [3, 0], [3, -0.5], [5, -0.5], [5, 2.5], [3, 2.5], [3, 2], [0, 2]], 2.5, 1); return [sector(p, [{ x: -3, y: 3 }, { x: 7.5, y: 0 }], 2)] } },
+  // 2×2칸 탑, 한쪽에 계단
+  { tier: 'high', make: () => [sector(cells([[0, 0], [2, 0], [2, 2], [0, 2]], 1, 1), [{ x: 0, y: 3 }])] },
+  // 소품: 그레이팅 패드 (1칸×½칸), 환풍기 셋, 안테나
+  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: box(CELL, CELL / 2), look: 'grate' }] },
+  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: ngon(CELL * 0.45, 12), look: 'fans' }] },
+  { tier: 'low', open: true, make: () => [{ kind: 'crates', size: 1, poly: ngon(0.8, 8, 22.5), look: 'pylon' }] },
+]
+
 const KOPRULU: Template[] = [
-  // 건물은 큼직하게 (사용자 요청 2026-12-18)
-  { tier: 'high', make: () => [high(box(9, 7), [{ x: 0, y: 3.5 }, { x: 0, y: -3.5 }])] },
-  { tier: 'high', big: true, make: () => [high(box(12, 8), [{ x: -6, y: 0 }, { x: 6, y: 0 }])] },
-  { tier: 'high', big: true, make: () => [high(centered([[0, 0], [12, 0], [12, 6], [6, 6], [6, 12], [0, 12]], 6, 6), [{ x: 6, y: -3 }, { x: -3, y: 6 }])] },
-  { tier: 'high', make: () => [high(box(7, 7), [{ x: 0, y: 3.5 }], 4)] },
-  // 고지대에 붙은 건물 (그림의 갈색 상자 + 사다리 달린 흰 상자)
-  { tier: 'high', big: true, make: () => [high(rect(-5, -2.5, 10, 6), [{ x: -2, y: 3.5 }]), ruin(rect(0.5, -7.5, 4.5, 5))] },
-  { tier: 'high', make: () => [high(rect(-4.5, -2.5, 9, 5.5), [{ x: 1, y: 3 }]), ruin(rect(-4.5, -6.5, 4, 4))] },
+  // 고지대는 3″ 칸 조립식 건물 (SECTOR, 사용자 2026-12-21). 고지대에 붙은 폐허 (갈색 상자 + 사다리 달린 흰 상자)
+  { tier: 'high', big: true, make: () => [sector(rect(-6, -3, 9, 6), [{ x: -3, y: 3 }]), ruin(rect(0.5, -8, 4.5, 4.5))] },
+  { tier: 'high', make: () => [sector(rect(-4.5, -3, 9, 6), [{ x: 1.5, y: 3 }]), ruin(rect(-4.5, -7, 4, 3.5))] },
   // 건물 한 채
   { tier: 'block', make: () => [ruin(box(8, 5.5))] },
   { tier: 'block', make: () => [ruin(box(7, 7))] },
@@ -991,8 +1009,9 @@ const BIG_HIGH: Record<'lostTemple' | 'aiur' | 'koprulu' | 'refinery', Template[
     { tier: 'high', big: true, real: true, make: () => { const p = ngon(6.6, 8, 22.5); return [high(p, [edgeMid(p, 1), edgeMid(p, 3), edgeMid(p, 5), edgeMid(p, 7)])] } },
   ],
   koprulu: [
-    { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }])] } },
-    { tier: 'high', big: true, real: true, make: () => { const p = tee(BIG_L, BIG_W, BIG_W, 5); return [high(p, [{ x: -BIG_L / 2, y: 0 }, edgeMid(p, 4)], 3, 2)] } },
+    // 3″ 칸 조립식 (사용자 2026-12-21): 5×3칸 한 덩이, 5×2칸 + 2×2칸을 붙인 ㅗ자
+    { tier: 'high', big: true, real: true, make: () => { const p = box(15, 9); return [sector(p, [{ x: -15 / 2, y: 0 }])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = tee(15, 6, 6, 6); return [sector(p, [{ x: -15 / 2, y: 0 }, edgeMid(p, 4)], 2)] } },
   ],
   refinery: [
     { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }, { x: 0, y: BIG_W / 2 }])] } },
@@ -1045,7 +1064,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'koprulu',
     name: { ko: '코프룰루 폐허', en: 'Koprulu Ruins' },
     blurb: { ko: '갈래진 넓은 도로, 골목진 큰 폐허 건물과 고지대. 잔해는 부쉬처럼 시야만 가린다', en: 'Branching wide roads, big ruined blocks with alleys and high ground. Rubble blocks sight like bushes' },
-    templates: [...KOPRULU, ...BIG_HIGH.koprulu],
+    templates: [...KOPRULU, ...BIG_HIGH.koprulu, ...SECTOR],
     high: [1, 1.5],
     block: [5, 6],
     low: [1, 1.5],

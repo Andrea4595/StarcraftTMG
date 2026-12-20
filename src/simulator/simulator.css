@@ -5913,3 +5913,80 @@ button.sim-settings-item.sim-settings-link:hover {
     fill: #a8926a;
   }
 }
+
+/* 3″ 칸 조립식 테란 구조물 (코프룰루, 사용자 2026-12-21) */
+.sim-terrain-sector polygon {
+  fill: #a9a597;
+  stroke: #6f6c63;
+}
+.sim-ter-sector-seam {
+  fill: none;
+  stroke: rgba(40, 38, 32, 0.75);
+  stroke-width: 0.08;
+}
+.sim-ter-sector-panel {
+  fill: none;
+  stroke: rgba(40, 38, 32, 0.45);
+  stroke-width: 0.05;
+  stroke-linejoin: round;
+}
+.sim-terrain-sector .sim-ter-parapet {
+  stroke: #7c786c;
+}
+.sim-ter-grate {
+  fill: #3b3d40;
+  stroke: #24262a;
+  stroke-width: 0.07;
+}
+.sim-ter-grate-mesh {
+  stroke: none;
+}
+.sim-ter-grate-hole {
+  fill: #17181a;
+}
+.sim-terrain-grate polygon {
+  fill: #8f8c82;
+  stroke: #5f5c55;
+  stroke-dasharray: 0.3 0.2;
+}
+.sim-terrain-fans polygon {
+  fill: #8f8c82;
+  stroke: #5f5c55;
+  stroke-dasharray: 0.3 0.2;
+}
+.sim-ter-fan {
+  fill: #55585c;
+  stroke: #2a2c30;
+  stroke-width: 0.06;
+}
+.sim-ter-fan-blade {
+  stroke: #9a9da3;
+  stroke-width: 0.07;
+  stroke-linecap: round;
+}
+.sim-ter-fan-hub {
+  fill: #c6c8cc;
+}
+.sim-terrain-pylon polygon {
+  fill: rgba(120, 117, 108, 0.6);
+  stroke: #5f5c55;
+  stroke-dasharray: 0.3 0.2;
+}
+.sim-ter-pylon-leg {
+  stroke: #4c4e52;
+  stroke-width: 0.18;
+  stroke-linecap: round;
+}
+.sim-ter-pylon-top {
+  fill: #7a7d83;
+  stroke: #2a2c30;
+  stroke-width: 0.05;
+}
+.sim-ter-pylon-light {
+  fill: #ff5a4a;
+}
+@media (prefers-color-scheme: dark) {
+  .sim-terrain-sector polygon {
+    fill: #8d897d;
+  }
+}
