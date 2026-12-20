@@ -6239,3 +6239,106 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-theme-lostTemple .sim-ramp-step {
   fill: #d2b27a;
 }
+
+/* 분할 정복: 4분면 현황 (득점 단계) */
+.sim-quarters {
+  margin: 8px 0;
+}
+.sim-quarter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.sim-quarter {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  min-width: 0;
+}
+.sim-quarter-A {
+  border-color: var(--sim-A);
+  background: var(--sim-A-bg);
+}
+.sim-quarter-B {
+  border-color: var(--sim-B);
+  background: var(--sim-B-bg);
+}
+.sim-quarter-name {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.sim-quarter-score {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-h);
+}
+.sim-quarter-score .sim-side-A {
+  color: var(--sim-A);
+}
+.sim-quarter-score .sim-side-B {
+  color: var(--sim-B);
+}
+.sim-quarter-sep {
+  margin: 0 4px;
+  opacity: 0.6;
+}
+.sim-quarter-lead {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+.sim-quarter.is-tie .sim-quarter-lead {
+  opacity: 0.6;
+  font-weight: 400;
+}
+.sim-quarter ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sim-quarter li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.35;
+}
+.sim-quarter li .sim-side-dot {
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+}
+.sim-quarter-unit {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sim-quarter li b {
+  color: var(--text-h);
+  white-space: nowrap;
+}
+.sim-quarter li em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--sim-ok);
+  margin-left: 3px;
+}
+
+/* 분할 정복: 전장의 4분면 선과 4분면별 인구수 */
+.sim-quarter-line {
+  stroke: var(--text-h);
+  stroke-opacity: 0.35;
+  stroke-width: 0.07;
+  stroke-dasharray: 0.5 0.35;
+  pointer-events: none;
+}
+.sim-quarter-tally {
+  pointer-events: none;
+}

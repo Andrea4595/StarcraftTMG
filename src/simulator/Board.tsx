@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
+import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { useBaseArt } from './baseArt'
@@ -773,6 +773,13 @@ export function Board({
   const flipSupply = new Map(flips.flatMap((r) => r.contest.map((c) => [c.unit.uid, c.supply] as const)))
   const labelText = (u: Unit) => `${localize(u.card.name)} ${u.models.length}${supplyView ? t(` · 인구수 ${currentSupply(u)}`, ` · supply ${currentSupply(u)}`) : ''}${dimActivated && u.activated ? ' ✓' : ''}`
   const tallies = supplyView ? new Map(resolveMarkers(game).map((r) => [r.n, r.totals])) : null
+  // 분할 정복: 4분면 선과 4분면별 인구수 (득점 1단계에서는 판정 뒤 점령으로)
+  const quarters = isDivide(game) ? quarterTally(game, game.phase === 'control' ? { ...game.markerControl, ...Object.fromEntries(flipTo) } : game.markerControl) : null
+  const quarterText = (i: number) => {
+    const q = quarters![i]
+    return `${q.total.A} : ${q.total.B}${q.lead ? t(` ${name(q.lead)} 우세`, ` ${name(q.lead)} leads`) : ''}`
+  }
+  const quarterSpot = (i: number) => ({ x: i % 2 ? w / 2 + 0.8 : w / 2 - 0.8, y: i < 2 ? 1 : h - 0.45, anchor: (i % 2 ? 'start' : 'end') as 'start' | 'end' })
   const labelSpots = placeUnitLabels(
     game.units
       .filter((u) => alive(u) && u.onField && u.models.length)
@@ -789,11 +796,18 @@ export function Board({
       ...(game.tokens ?? []).map((tk) => ({ x: tk.x, y: tk.y, r: 0.6 })),
     ],
     { w, h },
-    game.config.markers.flatMap((mk) => [
+    [
+      ...(quarters ? [0, 1, 2, 3].map((i) => {
+        const p = quarterSpot(i)
+        const lw = labelWidth(quarterText(i))
+        return { x0: i % 2 ? p.x : p.x - lw, x1: i % 2 ? p.x + lw : p.x, y0: p.y - 0.9, y1: p.y + 0.3 }
+      }) : []),
+      ...game.config.markers.flatMap((mk) => [
       { x0: mk.x - MARKER_R, x1: mk.x + MARKER_R, y0: mk.y - MARKER_R - 1, y1: mk.y + MARKER_R + 1 },
       // 점령 표시 글씨 (점령 범위 아래쪽 안)
       { x0: mk.x - 2.2, x1: mk.x + 2.2, y0: mk.y + MARKER_R + CONTROL_RANGE - 1.1, y1: mk.y + MARKER_R + CONTROL_RANGE },
-    ]),
+      ]),
+    ],
   )
 
   return (
@@ -1076,6 +1090,25 @@ export function Board({
         </>
       )}
 
+      {quarters && (
+        <g className="sim-quarter-tally">
+          {(game.phase === 'control' || game.phase === 'vp') &&
+            quarters.map((q) => q.lead && <rect key={`qf${q.i}`} x={q.rect.x0} y={q.rect.y0} width={q.rect.x1 - q.rect.x0} height={q.rect.y1 - q.rect.y0} fill={`var(--sim-${q.lead})`} fillOpacity={0.07} />)}
+          <line className="sim-quarter-line" x1={w / 2} y1={0} x2={w / 2} y2={h} />
+          <line className="sim-quarter-line" x1={0} y1={h / 2} x2={w} y2={h / 2} />
+          {quarters.map((q) => {
+            const p = quarterSpot(q.i)
+            return (
+              <text key={`qt${q.i}`} className="sim-unit-label" x={p.x} y={p.y} textAnchor={p.anchor}>
+                <tspan className="sim-unit-label-A">{q.total.A}</tspan>
+                <tspan>{' : '}</tspan>
+                <tspan className="sim-unit-label-B">{q.total.B}</tspan>
+                {q.lead && <tspan className={`sim-unit-label-${q.lead}`}>{t(` ${name(q.lead)} 우세`, ` ${name(q.lead)} leads`)}</tspan>}
+              </text>
+            )
+          })}
+        </g>
+      )}
       {game.config.markers.map((mk) => {
         const to = flipTo.get(mk.n)
         const ctrl = to ?? game.markerControl[mk.n]
