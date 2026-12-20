@@ -465,4 +465,12 @@ describe('공식 로스트 템플 고지대 (사용자 2026-12-21)', () => {
     }
     expect(seen).toBeGreaterThan(0)
   })
+  it('고지대 조각은 뒤집히지 않는다 (사용자 2026-12-21: 현실에서 반전될 리 없다)', () => {
+    const area = (ps: { x: number; y: number }[]) => ps.reduce((s, p, i) => { const q = ps[(i + 1) % ps.length]; return s + p.x * q.y - q.x * p.y }, 0)
+    const signs = new Set<number>()
+    for (const zones of [undefined, [{ side: 'A' as const, poly: [[0, 0], [54, 0], [54, 6], [0, 6]] as [number, number][] }, { side: 'B' as const, poly: [[0, 30], [54, 30], [54, 36], [0, 36]] as [number, number][] }]])
+      for (let s = 1; s < 20; s++)
+        for (const t of terrainLayout({ w: 54, h: 36 }, [{ x: 27, y: 18 }], s, 'lostTemple', zones).terrain) if (t.ramps) signs.add(Math.sign(area(t.poly)))
+    expect([...signs]).toHaveLength(1)
+  }, 30000)
 })
