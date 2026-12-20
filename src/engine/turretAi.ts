@@ -12,7 +12,7 @@
  * 적이 다른 유닛으로 돌격을 바꾸는 것까지 친다 (대상마다 최댓값). 포탑에 돌격하는 것은 우리 손해로 치지 않는다.
  */
 import { damageValue, expectedMeleeIfEngaged, firepower, prefersRanged } from './ai'
-import { chargeOdds, chargeProblem } from './attack'
+import { chargeOdds, chargeRuleProblem } from './attack'
 import { weaponsFor } from './game'
 import { alive, baseRadius, isEngaged, speedOf, unitDist } from './geometry'
 import { boundR } from './shape'
@@ -49,23 +49,47 @@ function chargers(g: Game, side: Unit['side']): { e: Unit; melee: NonNullable<Re
   return out
 }
 
-/** e가 wards 중 하나에 돌격했을 때 가장 아픈 값과 그 대상 */
-function worstCharge(g: Game, e: Unit, melee: NonNullable<ReturnType<typeof weaponsFor>[number]>, wards: Unit[]): { v: number; ward: Unit | null } {
-  let best = { v: 0, ward: null as Unit | null }
-  const reach = speedOf(e, g) + 6 + 2
-  for (const w0 of wards) {
-    const w = g.units.find((x) => x.uid === w0.uid)
-    if (!w || !w.onField || !alive(w)) continue
-    if (unitDist(e, w) > reach) continue
-    if (chargeProblem(g, e, w)) continue
-    const p = chargeOdds(g, e, w).p
-    if (p <= 0) continue
-    // 사격형이 붙들리면 근접 피해에 더해 사격까지 잃는다 (공성 전차·노바)
-    const pinned = prefersRanged(w) ? 1.5 * damageValue(w, expectedMeleeIfEngaged(e, w, melee, g)) + 0.3 * firepower(w, 'Assault') : damageValue(w, expectedMeleeIfEngaged(e, w, melee, g))
-    const v = p * pinned
-    if (v > best.v) best = { v, ward: w }
-  }
-  return best
+/**
+ * 한 수 앞 보기는 비슷한 판을 수십 번 만든다: 돌격 길 찾기(chargeOdds, 한 번에 수십 ms)를 판이 달라도
+ * 길에 영향을 주는 것(돌격하는 유닛 주변 유닛의 자리, 역장, 속도·돌격 효과, 지형)이 같으면 다시 쓴다 (AI 생각 시간, 2026-12-20)
+ */
+const oddsCache = new WeakMap<object, Map<string, { p: number; need: number; speed: number }>>()
+function oddsNear(g: Game, e: Unit, w: Unit): { p: number; need: number; speed: number } {
+  const speed = speedOf(e, g)
+  const reach = speed + 6 + 2 + 6
+  const near = g.units.filter((o) => o.onField && alive(o) && (o.uid === w.uid || o.models.some((n) => e.models.some((m) => Math.hypot(m.x - n.x, m.y - n.y) <= reach))))
+  const key = [
+    e.uid,
+    w.uid,
+    speed,
+    (e.flags ?? []).filter((f) => f === 'Leap' || f === 'Metabolic Boost' || f === 'Charge').join(','),
+    ...near.map((o) => `${o.uid}:${o.side}:${o.models.map((m) => `${m.x},${m.y},${m.rot ?? 0}`).join(';')}`),
+    ...(g.tokens ?? []).filter((t) => t.kind === 'forceField').map((t) => JSON.stringify(t)),
+  ].join('|')
+  const terr = g.config.terrain ?? g.config
+  let m = oddsCache.get(terr)
+  if (!m) oddsCache.set(terr, (m = new Map()))
+  const hit = m.get(key)
+  if (hit) return hit
+  const o = chargeOdds(g, e, w)
+  const r = { p: o.p, need: o.need, speed: o.speed }
+  if (m.size > 4000) m.clear()
+  m.set(key, r)
+  return r
+}
+
+/** e가 w에 돌격했을 때의 아픈 값 (닿을 확률 × 피해 가치). 돌격할 수 없으면 0 */
+function chargeHurt(g: Game, e: Unit, melee: NonNullable<ReturnType<typeof weaponsFor>[number]>, w0: Unit): number {
+  const w = g.units.find((x) => x.uid === w0.uid)
+  if (!w || !w.onField || !alive(w)) return 0
+  if (unitDist(e, w) > speedOf(e, g) + 6 + 2) return 0
+  // chargeProblem과 같은 판정이지만 길 찾기(가장 무거운 계산)는 chargeOdds 한 번으로 (속도 + 6 안에 닿는 길이 없으면 0)
+  if (chargeRuleProblem(g, e, w)) return 0
+  const odds = oddsNear(g, e, w)
+  if (odds.p <= 0 || odds.need > odds.speed + 6) return 0
+  // 사격형이 붙들리면 근접 피해에 더해 사격까지 잃는다 (공성 전차·노바)
+  const pinned = prefersRanged(w) ? 1.5 * damageValue(w, expectedMeleeIfEngaged(e, w, melee, g)) + 0.3 * firepower(w, 'Assault') : damageValue(w, expectedMeleeIfEngaged(e, w, melee, g))
+  return odds.p * pinned
 }
 
 /** 밤까마귀 raven이 within″ 안에 자동 포탑을 놓아 돌격을 가장 많이 막는 자리. 막을 돌격이 없으면 null */
@@ -84,7 +108,13 @@ function turretSpotRaw(g: Game, raven: Unit, within: number): { at: Pt; gain: nu
   const wards = g.units.filter((f) => f.side === raven.side && f.onField && alive(f) && !isStructure(f) && !neverEngaged(f))
   const foes = chargers(g, raven.side)
   if (!wards.length || !foes.length) return null
-  const before = foes.map(({ e, melee }) => ({ e, melee, ...worstCharge(g, e, melee, wards) })).filter((x) => x.v > 0.05)
+  // 적마다 지킬 유닛별 아픈 값 (큰 순). 가장 아픈 것이 그 적의 값
+  const before = foes
+    .map(({ e, melee }) => {
+      const pairs = wards.map((w) => ({ w, v: chargeHurt(g, e, melee, w) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)
+      return { e, melee, pairs, v: pairs[0]?.v ?? 0, ward: pairs[0]?.w ?? null }
+    })
+    .filter((x) => x.v > 0.05)
   if (!before.length) return null
   const total0 = before.reduce((s, x) => s + x.v, 0)
 
@@ -130,8 +160,19 @@ function turretSpotRaw(g: Game, raven: Unit, within: number): { at: Pt; gain: nu
     if (g1 === g) continue
     let total1 = 0
     for (const b of before) {
-      const near = b.ward && b.ward.models.some((wm) => segDist(c, b.e.models[0], wm) <= 3 || Math.hypot(c.x - wm.x, c.y - wm.y) <= 3)
-      total1 += near ? worstCharge(g1, b.e, b.melee, wards).v : b.v
+      // 이 자리와 상관 있는 돌격(길 근처이거나 지킬 유닛 옆)만 다시 잰다. 포탑은 돌격을 막기만 하므로 다시 잰 값은 전보다 크지 않다:
+      // 큰 순으로 보며 지금까지의 최댓값보다 전 값이 작으면 더 볼 필요가 없다 (AI 생각 시간, 2026-12-20)
+      const near = (w: Unit) => w.models.some((wm) => segDist(c, b.e.models[0], wm) <= 3 || Math.hypot(c.x - wm.x, c.y - wm.y) <= 3)
+      if (!b.ward || !near(b.ward)) {
+        total1 += b.v
+        continue
+      }
+      let worst = 0
+      for (const { w, v } of b.pairs) {
+        if (v <= worst) break
+        worst = Math.max(worst, near(w) ? chargeHurt(g1, b.e, b.melee, w) : v)
+      }
+      total1 += worst
     }
     const gain = total0 - total1
     if (gain > 0.05 && (!best || gain > best.gain + 1e-9)) best = { at: c, gain }
