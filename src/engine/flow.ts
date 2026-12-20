@@ -928,12 +928,13 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   }
   const now = thinkListener ? boardEval(g, side) : 0
   try {
-    const scored: { o: AiOption; sum: number; n: number }[] = []
+    const scored: { o: AiOption; sum: number; n: number; vals: number[] }[] = []
     for (const [k, o] of top.entries()) {
-            thinkListener?.({ t: 'try', plan: o.plan, i: k + 1, of: top.length })
-      let sum = 0
-      for (let i = 0; i < LOOK_SAMPLES; i++) sum += await sample(o, i)
-      scored.push({ o, sum, n: LOOK_SAMPLES })
+      thinkListener?.({ t: 'try', plan: o.plan, i: k + 1, of: top.length })
+      const vals: number[] = []
+      for (let i = 0; i < LOOK_SAMPLES; i++) vals.push(await sample(o, i))
+      const sum = vals.reduce((x, y) => x + y, 0)
+      scored.push({ o, sum, n: LOOK_SAMPLES, vals })
       thinkListener?.({ t: 'scored', plan: o.plan, delta: sum / LOOK_SAMPLES - now })
     }
     // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
@@ -942,6 +943,11 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     // 콤보 이득은 판세에 안 보인다 (아직 쏘지 않은 아군이 거둔다): 80%를 더한다
     const score = (s: (typeof scored)[number]) => s.sum / s.n + (prior > 0 ? prior * Math.log(Math.max(1e-3, s.o.weight / wMax)) : 0.3 * (s.o.weight / wMax)) + 0.8 * (s.o.combo ?? 0)
     scored.sort((a, b) => score(b) - score(a))
+    // lookSure: 가중치 1위(손 판단)는 다른 후보가 같은 주사위의 모든 표본에서 앞설 때만 뒤집는다 (표본 2개의 우연한 차이로 확실한 전술을 버리지 않게)
+    if (aiParam(side, 'lookSure') >= 1 && scored[0].o !== top[0]) {
+      const head = scored.find((x) => x.o === top[0])!
+      if (!scored[0].vals.every((v, i) => v > head.vals[i] + 1e-9)) return head.o.plan
+    }
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
       thinkListener?.({ t: 'close', a: scored[0].o.plan, b: scored[1].o.plan })
