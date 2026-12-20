@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DieFace } from '../components/DieFace'
 import { useT } from '../LangContext'
 import { ORDER, type LadderData, type LadderStep } from './diceLadderData'
@@ -88,7 +88,8 @@ const LADDER_ROLL_MS = 750
 /**
  * upTo: 이 단계까지 줄을 보여 준다. fresh: 이 단계에서 새로 생긴 줄을 내려오고 굴리는 모습으로 (그 앞 단계 = prev)
  */
-export function DiceLadder({ data, upTo, prev, animate = true }: { data: LadderData; upTo: LadderStep; prev?: LadderStep; animate?: boolean }) {
+/** onSettled: 주사위가 다 내려오고 다 굴러 멈춘 순간 (자동 넘김 게이지를 이때부터 채운다) */
+export function DiceLadder({ data, upTo, prev, animate = true, onSettled }: { data: LadderData; upTo: LadderStep; prev?: LadderStep; animate?: boolean; onSettled?: () => void }) {
   const t = useT()
   const rows = layout(data, upTo, t)
   const prevAt = prev ? ORDER.indexOf(prev) : -1
@@ -98,8 +99,13 @@ export function DiceLadder({ data, upTo, prev, animate = true }: { data: LadderD
   /** carry: 위 줄에서 내려오는 중 · rolling: 굴리는 중 · done */
   const [phase, setPhase] = useState<'carry' | 'rolling' | 'done'>(!animate ? 'done' : anyCarry ? 'carry' : anyRoll ? 'rolling' : 'done')
   const [tick, setTick] = useState(0)
+  const settledRef = useRef(onSettled)
+  settledRef.current = onSettled
   useEffect(() => {
-    if (phase === 'done') return
+    if (phase === 'done') {
+      settledRef.current?.()
+      return
+    }
     if (phase === 'carry') {
       const to = window.setTimeout(() => setPhase(anyRoll ? 'rolling' : 'done'), LADDER_CARRY_MS)
       return () => window.clearTimeout(to)

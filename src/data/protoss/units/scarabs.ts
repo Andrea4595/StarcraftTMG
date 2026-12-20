@@ -72,7 +72,7 @@ function makeScarab(id: string, ko: string, move: number, weapon: WeaponProfile)
       siz: 1,
     },
     tags: [{ name: 'Psionic' }, { name: 'Ground' }],
-    baseSize: { shape: 'circle', diameterMm: 25 },
+    baseSize: { shape: 'circle', diameterMm: 50 },
     squad: [{ modelMin: 1, modelMax: 1, supply: 0, pts: 0 }],
     abilities: [...scarabCommonAbilities, weapon],
     upgrades: [],

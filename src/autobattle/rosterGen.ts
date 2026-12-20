@@ -23,9 +23,34 @@ export interface RosterGenOptions {
   exclude?: string[]
   /** 더 지켜야 할 조건 (예: 보유 모형 안에서만). 유닛·전술 카드를 넣을 때마다 본다 */
   fits?: (r: Roster) => boolean
+  /** 광물을 이만큼(한도 비율) 이상 쓸 때까지 다시 짠다 (기본 0.95). 못 채우면 가장 많이 쓴 로스터 */
+  minFill?: number
+  /** 다시 짜 볼 최대 횟수 (기본 16) */
+  tries?: number
 }
 
+/**
+ * 무작위 로스터. 한 번 짜면 비싼 유닛이 슬롯을 막아 광물이 많이 남을 때가 있다 (사용자 2026-12-20: 시험지 로스터 31%가 900/1000 미만):
+ * 광물을 minFill 이상 쓸 때까지 다시 짜고, 끝내 못 채우면 가장 많이 쓴 것을 쓴다.
+ */
 export function randomRoster(race: RaceData, rng: () => number, opts: RosterGenOptions = {}): Roster {
+  const cap = opts.mineralCap ?? 1000
+  const want = (opts.minFill ?? 0.95) * cap
+  let best: Roster | null = null
+  let bestTotal = -1
+  for (let i = 0; i < (opts.tries ?? 16); i++) {
+    const r = randomRosterOnce(race, rng, opts)
+    const t = rosterMineralTotal(race, r)
+    if (t > bestTotal) {
+      best = r
+      bestTotal = t
+    }
+    if (t >= want) break
+  }
+  return best!
+}
+
+function randomRosterOnce(race: RaceData, rng: () => number, opts: RosterGenOptions): Roster {
   const mineralCap = opts.mineralCap ?? 1000
   let r: Roster = {
     id: `auto-${race.id}-${++seq}`,

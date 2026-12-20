@@ -42,8 +42,8 @@ jobs:
       - name: Bench (best vs default on the fixed suite)
         run: |
           COMPARE=""
-          if [ -f scripts/bench/baseline-v1.json ]; then COMPARE="--compare scripts/bench/baseline-v1.json"; fi
-          npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v1.json --cand out/tune/best.json --jobs "$(nproc)" $COMPARE --out out/bench
+          if [ -f scripts/bench/baseline-v3.json ]; then COMPARE="--compare scripts/bench/baseline-v3.json"; fi
+          npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v3.json --cand out/tune/best.json --jobs "$(nproc)" $COMPARE --out out/bench
           cat out/bench/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Tactic puzzles (best values)
         if: always()

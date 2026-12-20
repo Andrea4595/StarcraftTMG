@@ -4,7 +4,7 @@
  * 보낼 때 함수를 빼고(toWire), 받은 쪽 판에서 같은 id의 선택지를 다시 찾아 함수를 붙인다(fromWire).
  */
 import type { AiOption, AiPlan } from './ai'
-import type { AiThought } from './flow'
+import type { AiThinkStep, AiThought } from './flow'
 import { findActive } from './commands'
 import type { ActiveOption } from './abilities'
 import type { Game } from './types'
@@ -20,6 +20,21 @@ function strip<T>(x: T): T {
 
 export const planToWire = (p: AiPlan): AiPlan => strip(p)
 export const optionsToWire = (o: AiOption[]): AiOption[] => o.map((x) => ({ plan: strip(x.plan), weight: x.weight }))
+/** '생각 중' 단계를 워커에서 보낼 꼴로 (후보의 함수 빼기). 화면은 이름·이유만 읽으므로 되돌리지 않는다 */
+export function stepToWire(s: AiThinkStep): AiThinkStep {
+  switch (s.t) {
+    case 'options':
+      return { ...s, top: s.top.map(strip) }
+    case 'try':
+    case 'scored':
+    case 'done':
+      return { ...s, plan: strip(s.plan) }
+    case 'close':
+      return { ...s, a: strip(s.a), b: strip(s.b) }
+    default:
+      return s
+  }
+}
 export const thoughtToWire = (t: AiThought): AiThought => ({ sampled: planToWire(t.sampled), picked: planToWire(t.picked), options: optionsToWire(t.options) })
 
 /** 받은 판단을 이 판의 선택지로 되돌린다. 능력을 이 판에서 못 찾으면 던진다 */

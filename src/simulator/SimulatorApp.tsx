@@ -2,6 +2,7 @@ import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, 
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
+import { ThinkingBox } from './ThinkingBox'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
@@ -117,6 +118,7 @@ import {
   type Game,
   type Phase,
   type AiPlan,
+  type AiThinkStep,
   type Model,
   type PlaceKind,
   type DeployRoute,
@@ -160,7 +162,7 @@ import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
 import { Board, boardSettled, type SpotTag, type BoardFocus, type BoardHighlight, type BoardHazard, type BoardPreview, type BoardThreat } from './Board'
 import { aroundPts, movedUnits, unitPts } from './camera'
-import { AttackDice } from './AttackDice'
+import { AttackDice, type AttackDiceAt } from './AttackDice'
 import { ReactionPrompt, declaredChargeOdds } from './ReactionPrompt'
 import { Recorder } from './gameRecord'
 import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
@@ -200,7 +202,7 @@ import { entryRoute } from './entryPath'
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
 type Pending =
-  | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void }
+  | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void; at?: AttackDiceAt }
   | { kind: 'charge'; id: number; roll: ChargeRoll; asked?: boolean; done: () => void }
 
 /** 반응 묻기 창 */
@@ -263,6 +265,12 @@ export function SimulatorApp() {
     return () => clearTimeout(id)
   }, [lang])
   const [setup, setSetup] = useState<SetupState>(defaultSetup)
+  /**
+   * 지금 판의 정해진 설정: '무작위' 로스터·판을 시작할 때 정한 것. setup은 다음 판을 위해 무작위 그대로 남으니,
+   * 게임 화면(로스터 창·색)은 이걸 본다. 다른 길로 setup이 바뀌면(이어 하기·멀티 등) setup 그대로
+   */
+  const [played, setPlayed] = useState<{ for: SetupState; s: SetupState } | null>(null)
+  const gameSetup = played && played.for === setup ? played.s : setup
   const [game, setGame] = useState<Game | null>(null)
   /** 단계별 튜토리얼 중인 장 (lesson/). 끝나면 시작 화면 설정을 되돌린다 */
   const [lesson, setLesson] = useState<Lesson | null>(null)
@@ -386,6 +394,11 @@ export function SimulatorApp() {
   /** 활성 능력을 써서 활성화가 시작된 유닛 (그 유닛이 행동을 마칠 때까지 다른 유닛은 못 고른다) */
   const [acting, setActing] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
+  /**
+   * 아직 끝나지 않은 공격 주사위 창들 (id → 최신 상태). 반응(폭파·광자 과충전 등)이 공격 도중 명중 X(Y)를 내면
+   * 그 주사위 창이 원래 창을 덮는다. 덮였던 공격은 여기서 이어 볼 자리를 찾아 다시 띄운다 (안 그러면 끝난 창만 남아 판이 멈춘다)
+   */
+  const liveAttacks = useRef(new Map<number, Extract<Pending, { kind: 'attack' }>>())
   const [termOpen, setTermOpen] = useState<TermHit | null>(null)
   /** 새 라운드 선공 굴림 대결 창 (승점이 같을 때) */
   const [roundRoll, setRoundRoll] = useState<{ A: [number, number]; B: [number, number]; first: Side; round: number } | null>(null)
@@ -556,6 +569,8 @@ export function SimulatorApp() {
   const spectate = setup.ai.A && setup.ai.B
   /* ───────── AI 대전 일시정지 (사용자 2026-12-18): AI가 새 행동을 시작하지 않고, 하던 행동은 다음 걸음에서 멈추며, 주사위 창도 저절로 넘어가지 않는다 ───────── */
   const [paused, setPaused] = useState(false)
+  /** 자동 상대가 지금 따져 보는 단계 ('자동으로 고르는 중…' 아래에 보인다) */
+  const [thinkSteps, setThinkSteps] = useState<AiThinkStep[]>([])
   const pausedRef = useRef(false)
   pausedRef.current = paused
   /** 일시정지가 풀릴 때까지 기다린다 (AI 활성화 안의 걸음 사이) */
@@ -672,7 +687,19 @@ export function SimulatorApp() {
         setSpotlight(null)
         // 명중 X(Y): 판 위 작은 창(굴리기 전 안내)을 닫고 주사위 창으로
         setHitCallout(null)
-        setPending({ kind: 'attack', id: pendingSeq++, roll, step, done })
+        const id = pendingSeq++
+        const p: Extract<Pending, { kind: 'attack' }> = {
+          kind: 'attack',
+          id,
+          roll,
+          step,
+          done: (r) => {
+            liveAttacks.current.delete(id)
+            done(r)
+          },
+        }
+        liveAttacks.current.set(id, p)
+        setPending(p)
       })
     },
     // 상대(AI·친구)가 반응·카드 능력을 쓴 순간: 따로 한 행동처럼 판에서 쓴 유닛·받는 유닛을 비추고, 판 위 작은 창에 효과와 소모된 카드
@@ -751,7 +778,7 @@ export function SimulatorApp() {
     },
     onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
     // 자동 상대의 무거운 판단은 Web Worker에서: 생각하는 동안에도 화면·애니메이션이 멈추지 않는다
-    think: (g0, side, focus) => thinkInWorker(g0, side, focus),
+    think: (g0, side, focus) => thinkInWorker(g0, side, focus, (step) => setThinkSteps((prev) => (step.t === 'plan' ? [step] : [...prev, step]))),
     placeCharge: async (side, q) => {
       const L = lockRef.current
       if (L) {
@@ -811,6 +838,7 @@ export function SimulatorApp() {
       setUseCallout(null)
       setHitCallout(null)
       setPending(null)
+      liveAttacks.current.clear()
       setRunning(false)
     }
   }
@@ -884,7 +912,9 @@ export function SimulatorApp() {
     finish(next, unit)
   }
 
-  const themeVars = useMemo(() => sideColorVars(setup.races), [setup.races])
+  // 게임 중엔 정해진 로스터의 종족 색, 시작 화면에선 고른 그대로
+  const colorRaces = game ? gameSetup.races : setup.races
+  const themeVars = useMemo(() => sideColorVars(colorRaces), [colorRaces])
 
   // 사격 중: 사거리 밖이거나 시야(7.1)가 안 나와 쏘지 못하는 공격 모형은 어둡게
   const idleShooters = useMemo(() => {
@@ -1213,7 +1243,12 @@ export function SimulatorApp() {
   useEffect(() => {
     if (!spectate || !phase || phase === 'gameOver' || paused || scenarioIntro) return
     const iv = window.setInterval(() => {
-      document.querySelector<HTMLButtonElement>('.sim-dice-actions .sim-primary:not([disabled]), .sim-panel .sim-primary:not([disabled]), .sim-center .sim-primary:not([disabled])')?.click()
+      // 게이지 버튼(주사위 창)은 게이지가 다 차야 넘어간다: 여기서 먼저 누르면 게이지와 시간이 어긋난다
+      const btn = ':not(.sim-auto-btn):not([disabled])'
+      const sel = [`.sim-panel .sim-primary${btn}`, `.sim-center .sim-primary${btn}`]
+      // 한 단계씩 보기: 주사위 창에 게이지가 없으니 예전처럼 누른다
+      if (aiSpeed === 'step') sel.unshift(`.sim-dice-actions .sim-primary${btn}`)
+      document.querySelector<HTMLButtonElement>(sel.join(', '))?.click()
     }, aiSpeed === 'fast' ? 500 : aiSpeed === 'slow' ? 2600 : 1600)
     return () => window.clearInterval(iv)
   }, [spectate, phase, aiSpeed, paused, scenarioIntro])
@@ -1290,7 +1325,9 @@ export function SimulatorApp() {
     setRolloff(null)
     setScenarioIntro(true)
     // 다음 판은 다른 지형으로 (연습 로스터로 시작했으면 그 로스터·AI 설정을 남겨 둔다). 무작위로 둔 칸은 다음 판에도 무작위
-    setSetup({ ...chosen, terrainSeed: newTerrainSeed() })
+    const next = { ...chosen, terrainSeed: newTerrainSeed() }
+    setSetup(next)
+    setPlayed({ for: next, s })
   }
 
   /** 저장한 판 이어 하기: 같은 처음 상태를 만들고 선택 기록을 다시 돌린다 (주사위 창 없이) */
@@ -2540,13 +2577,13 @@ export function SimulatorApp() {
         {detailUnit && (
           <Modal title={localize(detailUnit.card.name)} onClose={closeDetail}>
             <UnitStateLine unit={detailUnit} game={g} color={sideColors[detailUnit.side]} />
-            <SimUnitCard game={g} setup={setup} uid={detailUnit.uid} />
+            <SimUnitCard game={g} setup={gameSetup} uid={detailUnit.uid} />
           </Modal>
         )}
         {rosterOpen && !sideRosters && (
           <RosterViewModal
             game={g}
-            setup={setup}
+            setup={gameSetup}
             first={lockRef.current ? lockRef.current.me : !setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
             colors={sideColors}
             onClose={() => setRosterOpen(false)}
@@ -3441,6 +3478,9 @@ export function SimulatorApp() {
     <NetChat room={netRoom.id} uid={netRoom.uid} me={netRoom.me} players={netRoom.players} moveCount={() => lockRef.current?.applied ?? 0} sideName={sideName} style={themeVars} onMessages={onChatMessages} />
   )
 
+  // 자동 대 자동이면 주사위를 굴리는 창(선공 굴림 대결·공격·돌격·라운드 굴림 대결)의 초록 버튼은 게이지가 차면 저절로 넘어간다.
+  // 게이지가 곧 남은 시간: 다른 타이머가 먼저 누르지 않는다 (한 단계씩 보기면 직접 누른다). 임무·전장 소개 창이 떠 있으면 기다린다
+  const autoDiceMs = setup.ai.A && setup.ai.B && aiSpeed !== 'step' && !paused && !scenarioIntro ? (aiSpeed === 'fast' ? 1200 : aiSpeed === 'slow' ? 4500 : 2500) : undefined
   if (g.phase === 'rolloff') {
     // 주사위는 명령('rollOff')이 굴려 게임에 남긴다 (g.rolled). 화면은 잠깐 굴리는 모습을 보여 준 뒤 그 값을 편다
     const roll = () => {
@@ -3477,6 +3517,7 @@ export function SimulatorApp() {
                         <dd>
                           {localize(r.name)}
                           {r.theme && <span className="sim-random-theme">{t('테마', 'Theme')}</span>}
+                          {r.faction && <small className="sim-random-faction">{localize(r.faction)}</small>}
                         </dd>
                       </Fragment>
                     )
@@ -3530,7 +3571,8 @@ export function SimulatorApp() {
           </div>
           {!winner ? (
             canSys() ? (
-              <button type="button" className="btn sim-primary" onClick={roll} disabled={rolloff?.rolling}>
+              <button type="button" className={`btn sim-primary ${autoDiceMs && !rolloff ? 'sim-auto-btn' : ''}`} onClick={roll} disabled={rolloff?.rolling}>
+                {autoDiceMs && !rolloff && <AutoFill ms={autoDiceMs} onEnd={roll} />}
                 {t('굴림 대결', 'Roll off')}
               </button>
             ) : (
@@ -3541,7 +3583,8 @@ export function SimulatorApp() {
           ) : isAi(winner) ? (
             <>
               <p>{t(`${josa(sideName(winner), '이/가')} 이겨 먼저 움직이기로 했어요.`, `${sideName(winner)} wins and goes first.`)}</p>
-              <button type="button" className="btn sim-primary" onClick={() => begin(winner)}>
+              <button type="button" className={`btn sim-primary ${autoDiceMs ? 'sim-auto-btn' : ''}`} onClick={() => begin(winner)}>
+                {autoDiceMs && <AutoFill ms={autoDiceMs} onEnd={() => begin(winner)} />}
                 {t('이동 단계 시작', 'Start Movement Phase')}
               </button>
             </>
@@ -3572,8 +3615,6 @@ export function SimulatorApp() {
   const markers = g.phase === 'control' ? resolveMarkers(g) : []
   const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
 
-  // 자동 대 자동이면 주사위 창은 버튼 게이지가 차면 저절로 넘어간다 (한 단계씩 보기면 직접 누른다)
-  const autoDiceMs = setup.ai.A && setup.ai.B && aiSpeed !== 'step' && !paused ? (aiSpeed === 'fast' ? 1200 : aiSpeed === 'slow' ? 4500 : 2500) : undefined
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
   let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null
@@ -3666,16 +3707,34 @@ export function SimulatorApp() {
         key={pending.id}
         game={g}
         roll={pending.roll}
+        start={pending.at}
         beforeStep={async (step, r) => {
+          const id = pending.id
           const nr = await pending.step(step, r)
-          if (nr) setPending((p) => (p?.kind === 'attack' ? { ...p, roll: nr } : p))
+          const cur = liveAttacks.current.get(id)
+          if (nr && cur) liveAttacks.current.set(id, { ...cur, roll: nr })
+          if (nr) setPending((p) => (p?.kind === 'attack' && p.id === id ? { ...p, roll: nr } : p))
           return nr
+        }}
+        onStep={(at) => {
+          // 반응이 낸 명중 X(Y) 창이 이 창을 덮었다 끝났으면 (또는 사상자 고르기로 창이 닫혔으면) 이 공격을 이어서 다시 띄운다
+          const id = pending.id
+          const cur = liveAttacks.current.get(id)
+          if (!cur) return
+          const next = { ...cur, at }
+          liveAttacks.current.set(id, next)
+          setPending((p) => (p?.kind === 'attack' && p.id === id ? p : next))
         }}
         busy={gating || !!prompt}
         autoMs={autoDiceMs}
         onView={lesson ? setDiceStep : undefined}
         noSkip={!!lesson?.noSkip}
-        onDone={() => pending.done(pending.roll)}
+        onDone={() => {
+          const cur = liveAttacks.current.get(pending.id) ?? pending
+          // 덮였던 창이 다시 뜨기 전에 끝났으면 끝난 다른 창 대신 이 공격을 남긴다
+          setPending((p) => (p?.kind === 'attack' && p.id !== cur.id && !liveAttacks.current.has(p.id) ? cur : p))
+          cur.done(cur.roll)
+        }}
       />
     )
   } else if (pending?.kind === 'charge') {
@@ -4315,6 +4374,7 @@ export function SimulatorApp() {
           }
         >
           {supplyBar}
+          {!myTurn && !isRemote(g.turn) && !(paused && canPause) && <ThinkingBox game={g} steps={thinkSteps} />}
           {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
@@ -4501,7 +4561,7 @@ export function SimulatorApp() {
       {cardBar}
       {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
       <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side={topSide} colors={sideColors} pick={rosterPick?.side === topSide ? rosterPick.pick : undefined} footer={rosterPick?.side === topSide ? rosterPick.footer : undefined} />}
+        {sideRosters && <RosterSideColumn game={g} setup={gameSetup} side={topSide} colors={sideColors} pick={rosterPick?.side === topSide ? rosterPick.pick : undefined} footer={rosterPick?.side === topSide ? rosterPick.footer : undefined} />}
         <div className="sim-mid">
         <div className="sim-board-wrap">
           {paused && canPause && (
@@ -4636,7 +4696,7 @@ export function SimulatorApp() {
           )}
         </div>
         </div>
-        {sideRosters && <RosterSideColumn game={g} setup={setup} side={bottomSide} colors={sideColors} pick={rosterPick?.side === bottomSide ? rosterPick.pick : undefined} footer={rosterPick?.side === bottomSide ? rosterPick.footer : undefined} />}
+        {sideRosters && <RosterSideColumn game={g} setup={gameSetup} side={bottomSide} colors={sideColors} pick={rosterPick?.side === bottomSide ? rosterPick.pick : undefined} footer={rosterPick?.side === bottomSide ? rosterPick.footer : undefined} />}
         {paying && (
           <PayPicker
             game={gameRef.current ?? g}

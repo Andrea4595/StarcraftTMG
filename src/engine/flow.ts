@@ -3,6 +3,7 @@
  * 화면(React) 없이 돌아가며, 사람이 고르거나 주사위를 보여 줘야 하는 곳은 FlowHooks로 열어 둔다.
  * 시뮬레이터 화면도, 브라우저 없는 자동 대전도 이 함수들을 쓴다. 무작위는 모두 engineRng를 거친다.
  */
+import { setComboQuiet } from './combos'
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, PTS_REF, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
@@ -848,6 +849,33 @@ export function boardEval(g: Game, side: Side): number {
   return s + 3 * (g.vp[side] - g.vp[other])
 }
 
+/** 자동 상대가 지금 생각하는 단계 (화면의 '생각 중' 표시용). 판단 자체에는 영향 없음. 워커에서 보낼 때는 stepToWire */
+export type AiThinkStep =
+  /** 후보 만드는 중: 이번에 움직일 수 있는 유닛 수 */
+  | { t: 'plan'; units: number }
+  /** 후보를 만들었다: 전체 수와 가중치 상위 몇 개 */
+  | { t: 'options'; count: number; top: AiPlan[] }
+  /** 후보 하나를 판 복사본에서 상대 대응까지 돌려 보는 중 (i번째 / of개) */
+  | { t: 'try'; plan: AiPlan; i: number; of: number }
+  /** 돌려 본 결과: 지금 판세보다 얼마나 나아지나 (판세 점수 차) */
+  | { t: 'scored'; plan: AiPlan; delta: number }
+  /** 박빙인 두 후보를 더 굴려 보는 중 */
+  | { t: 'close'; a: AiPlan; b: AiPlan }
+  /** 골랐다 */
+  | { t: 'done'; plan: AiPlan }
+
+let thinkListener: ((s: AiThinkStep) => void) | null = null
+/** 생각 단계 듣기 (화면·워커). 앞 듣기를 돌려준다 */
+export function setAiThinkListener(fn: ((s: AiThinkStep) => void) | null): ((s: AiThinkStep) => void) | null {
+  const prev = thinkListener
+  thinkListener = fn
+  return prev
+}
+/** 바깥(진짜 판) 판단만 알린다. 한 수 앞 보기는 simulating을 켜 두므로 그 안에서는 thinkListener를 바로 부른다 */
+const report = (s: AiThinkStep) => {
+  if (thinkListener && !simulating) thinkListener(s)
+}
+
 /** 한 수 앞 보기 판 복사본을 돌리는 중 (그 안에서 다시 앞을 보지 않는다) */
 let simulating = false
 /** 같은 후보끼리 같은 주사위로 비교하는 표본 수 */
@@ -875,6 +903,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   if (top.length < 2) return picked
   const base = Math.floor(decisionRng() * 1e9)
   simulating = true
+  const prevQ = setComboQuiet(true)
   const prevE = setEngineRng(Math.random)
   const prevD = setDecisionRng(Math.random)
   const prevL = setDamageListener(null)
@@ -897,18 +926,25 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
       }
     return boardEval(x, side)
   }
+  const now = thinkListener ? boardEval(g, side) : 0
   try {
     const scored: { o: AiOption; sum: number; n: number }[] = []
-    for (const o of top) {
+    for (const [k, o] of top.entries()) {
+            thinkListener?.({ t: 'try', plan: o.plan, i: k + 1, of: top.length })
       let sum = 0
       for (let i = 0; i < LOOK_SAMPLES; i++) sum += await sample(o, i)
       scored.push({ o, sum, n: LOOK_SAMPLES })
+      thinkListener?.({ t: 'scored', plan: o.plan, delta: sum / LOOK_SAMPLES - now })
     }
     // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
-    const score = (s: (typeof scored)[number]) => s.sum / s.n + 0.3 * (s.o.weight / wMax)
+    // lookPrior > 0: 가중치 비율의 로그만큼 (압도적인 전술 판단은 판세 차이가 크게 나야만 뒤집힌다)
+    const prior = aiParam(side, 'lookPrior')
+    // 콤보 이득은 판세에 안 보인다 (아직 쏘지 않은 아군이 거둔다): 80%를 더한다
+    const score = (s: (typeof scored)[number]) => s.sum / s.n + (prior > 0 ? prior * Math.log(Math.max(1e-3, s.o.weight / wMax)) : 0.3 * (s.o.weight / wMax)) + 0.8 * (s.o.combo ?? 0)
     scored.sort((a, b) => score(b) - score(a))
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
+      thinkListener?.({ t: 'close', a: scored[0].o.plan, b: scored[1].o.plan })
       for (const s of scored.slice(0, 2)) {
         for (let i = LOOK_SAMPLES; i < LOOK_SAMPLES + LOOK_EXTRA; i++) s.sum += await sample(s.o, i)
         s.n += LOOK_EXTRA
@@ -922,6 +958,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     setEngineRng(prevE)
     setDecisionRng(prevD)
     setDamageListener(prevL)
+    setComboQuiet(prevQ)
     simulating = false
   }
 }
@@ -932,8 +969,12 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
  */
 export async function aiThink(g: Game, side: Side, focus?: string): Promise<AiThought> {
   const trace: { options: AiOption[] } = { options: [] }
+  if (thinkListener && !simulating) report({ t: 'plan', units: g.units.filter((u) => u.side === side && alive(u) && (focus ? u.uid === focus : !u.activated)).length })
   const sampled = aiPlan(g, side, decisionRng, focus, trace)
+  if (thinkListener && !simulating)
+    report({ t: 'options', count: trace.options.length, top: [...trace.options].sort((a, b) => b.weight - a.weight).slice(0, 3).map((o) => o.plan) })
   const picked = focus ? sampled : await lookAhead(g, side, trace.options, sampled)
+  report({ t: 'done', plan: picked })
   return { sampled, picked, options: trace.options }
 }
 

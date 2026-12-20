@@ -2,11 +2,13 @@
  * 자동 상대 판단을 Web Worker에 맡긴다 (aiWorker.ts). 계산하는 동안에도 화면·애니메이션이 멈추지 않는다.
  * 워커를 못 쓰거나 실패하면 null: 부르는 쪽이 예전처럼 화면에서 바로 계산한다.
  */
-import { decisionRng, thoughtFromWire, planFromWire, type AiOption, type AiThought, type Game, type Side } from '../engine'
+import { decisionRng, thoughtFromWire, planFromWire, type AiOption, type AiThinkStep, type AiThought, type Game, type Side } from '../engine'
 
 type Req = { kind: 'think'; game: Game; side: Side; focus?: string; seed: number } | { kind: 'options'; game: Game; side: Side }
 export type AiWorkerReq = Req & { id: number }
 export type AiWorkerRes = { id: number; ok: true; thought?: AiThought; options?: AiOption[] } | { id: number; ok: false; error: string }
+/** 워커가 보내는 것: 답, 또는 생각하는 중간 단계 */
+export type AiWorkerMsg = AiWorkerRes | { id: number; step: AiThinkStep }
 
 /** 이보다 오래 답이 없으면 워커를 버리고 화면에서 계산한다 */
 const TIMEOUT_MS = 20000
@@ -14,17 +16,24 @@ const TIMEOUT_MS = 20000
 let worker: Worker | null | undefined
 let seq = 0
 const waiting = new Map<number, (r: AiWorkerRes | null) => void>()
+const stepping = new Map<number, (s: AiThinkStep) => void>()
 
 function failAll() {
   for (const done of waiting.values()) done(null)
   waiting.clear()
+  stepping.clear()
 }
 
 function getWorker(): Worker | null {
   if (worker !== undefined) return worker
   try {
     const w = new Worker(new URL('./aiWorker.ts', import.meta.url), { type: 'module' })
-    w.onmessage = (e: MessageEvent<AiWorkerRes>) => {
+    w.onmessage = (e: MessageEvent<AiWorkerMsg>) => {
+      if ('step' in e.data) {
+        stepping.get(e.data.id)?.(e.data.step)
+        return
+      }
+      stepping.delete(e.data.id)
       const done = waiting.get(e.data.id)
       waiting.delete(e.data.id)
       done?.(e.data)
@@ -43,10 +52,11 @@ function getWorker(): Worker | null {
   return worker
 }
 
-function ask(req: Req): Promise<AiWorkerRes | null> {
+function ask(req: Req, onStep?: (s: AiThinkStep) => void): Promise<AiWorkerRes | null> {
   const w = getWorker()
   if (!w) return Promise.resolve(null)
   const id = ++seq
+  if (onStep) stepping.set(id, onStep)
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       if (!waiting.has(id)) return
@@ -65,6 +75,7 @@ function ask(req: Req): Promise<AiWorkerRes | null> {
     } catch (e) {
       console.warn('ai worker post failed', e)
       waiting.delete(id)
+      stepping.delete(id)
       clearTimeout(timer)
       resolve(null)
     }
@@ -72,10 +83,10 @@ function ask(req: Req): Promise<AiWorkerRes | null> {
 }
 
 /** FlowHooks.think: 워커에서 판단하고 이 판의 선택지로 되돌린다 */
-export async function thinkInWorker(game: Game, side: Side, focus?: string): Promise<AiThought | null> {
+export async function thinkInWorker(game: Game, side: Side, focus?: string, onStep?: (s: AiThinkStep) => void): Promise<AiThought | null> {
   // 워커의 가중치 추첨 시드도 화면의 판단용 무작위에서 뽑는다 (시드를 정해 둔 판이면 그대로 재현)
   const seed = Math.floor(decisionRng() * 4294967296)
-  const r = await ask({ kind: 'think', game, side, focus, seed })
+  const r = await ask({ kind: 'think', game, side, focus, seed }, onStep)
   if (!r || !r.ok || !r.thought) {
     if (r && !r.ok) console.warn('ai worker error', r.error)
     return null
