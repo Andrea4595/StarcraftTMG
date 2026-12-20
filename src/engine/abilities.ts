@@ -39,6 +39,8 @@ export const withStatus = (u: Unit, s: string, on: boolean): string[] | undefine
 }
 export const hasFlag = (u: Unit, f: string) => !!u.flags?.includes(f)
 export const hasAbility = (u: Unit, id: string) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id)
+/** 라운드 끝에 사라지는 유닛 (시한부 생명: 자동 포탑·파괴 드론, 카드로 잠깐 부른 유닛) */
+export const timedLife = (u: Unit) => hasAbility(u, 'Timed Life') || hasFlag(u, 'timedLife')
 
 /** 탐지 (Detection, Ghost Visor): 6″ 안의 적은 은신을 잃는다 */
 const DETECTORS = ['Detection', 'Ghost Visor']

@@ -1,11 +1,12 @@
 /**
  * 프로토스 능력 (그림자·사이오닉 폭풍·역장·공허의 감옥 토큰, 갑충탄, 대군주 알라라크 등). 카드 문장을 능력 id별로 코드로 옮긴다.
  */
-import { carriesRelic } from './missions'
+import { carriesRelic, markerLive } from './missions'
+import { roleOf } from './roles'
 import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
-import { addLog, currentSupply, getUnit, indicatorDeploy, updateUnit } from './game'
+import { CONTROL_RANGE, addLog, contestsMarkers, currentSupply, getUnit, indicatorDeploy, updateUnit, weaponCanTarget } from './game'
 import { alive, chargePlacement, hasTag, isEngaged, isFlying, speedOf, unitDist, engagedWith } from './geometry'
 import { applyDirectDamage, damageLogged, hitsLogged } from './attack'
 import { coverage } from './template'
@@ -18,12 +19,14 @@ import {
   friends,
   hasAbility,
   hasFlag,
+  hasStatus,
   enemyNonLethal,
   pickProblem,
   sizeOf,
   summonUnit,
   summonNextTo,
   threatNear,
+  timedLife,
   TOKEN_R,
   withStatus,
   within,
@@ -198,18 +201,44 @@ const bioFriends = (g: Game, u: Unit, d: number) => friends(g, u).filter((f) => 
 /** 알라라크 능력의 제물: 가장 값싼 아군 생체 유닛 */
 const victim = (g: Game, u: Unit) => [...bioFriends(g, u, 8)].sort((a, b) => a.card.stat.hp * a.models.length - b.card.stat.hp * b.models.length)[0]
 
-function shadeSpot(g: Game, u: Unit, range: number) {
+/**
+ * 그림자 토큰 자리. 라운드 종료 시 그 자리로 옮겨 다음 라운드를 거기서 시작한다.
+ * 사용자 테스트 판 2026-12-20: 가장 가까운 적(밤까마귀·앞의 불곰) 쪽 몇 걸음은 의미가 없다. 4번 마커를 점령하러 가거나,
+ * 앞의 불곰을 건너뛰고 뒤의 의무관을 노려 멀찍이 놓아야 했다.
+ * 목표 후보: 우리 것이 아니고 아군이 이미 넉넉히 경합하지 않는 마커 (적이 덜 지킬수록, 적 것이면 더 값지다),
+ * 뒤에 선 적 지원형·포병형 유닛. 앞의 근접·전열 유닛은 목표로 삼지 않는다. 걸어서 닿는 가까운 목표도 뺀다
+ */
+export function shadeSpot(g: Game, u: Unit, range: number): { x: number; y: number; value: number } | null {
   const lead = u.models[0]
-  const goal = [...g.config.markers.filter((mk) => g.markerControl[mk.n] !== u.side), ...enemies(g, u).map((e) => e.models[0])].sort(
-    (a, b) => Math.hypot(a.x - lead.x, a.y - lead.y) - Math.hypot(b.x - lead.x, b.y - lead.y),
-  )[0]
-  if (!goal) return null
-  const dx = goal.x - lead.x
-  const dy = goal.y - lead.y
-  const d = Math.hypot(dx, dy) || 1
-  const step = Math.min(range - TOKEN_R * 2, Math.max(0, d - 3))
-  if (step < 2) return null
-  return spotNear(g, { x: lead.x + (dx / d) * step, y: lead.y + (dy / d) * step }, (p) => tokenDist(u, p) + TOKEN_R * 2 <= range + 1e-6, 4)
+  const dist = (p: { x: number; y: number }) => Math.hypot(p.x - lead.x, p.y - lead.y)
+  const supplyNear = (side: 'A' | 'B', p: { x: number; y: number }, r: number) =>
+    g.units
+      .filter((x) => x.side === side && x.uid !== u.uid && x.onField && alive(x) && x.models.length && contestsMarkers(x) && x.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= r))
+      .reduce((n, x) => n + currentSupply(x), 0)
+  const foeSide = u.side === 'A' ? 'B' : 'A'
+  const goals: { x: number; y: number; stop: number; value: number }[] = []
+  for (const mk of g.config.markers.filter((m) => markerLive(g, m.n))) {
+    const held = g.markerControl[mk.n]
+    if (held === u.side) continue
+    const foe = supplyNear(foeSide, mk, CONTROL_RANGE + 3)
+    const mine = supplyNear(u.side, mk, CONTROL_RANGE + 1)
+    if (mine > foe + 1) continue
+    goals.push({ x: mk.x, y: mk.y, stop: 0.5, value: 3 + (held ? 1 : 0) - 0.4 * foe - 0.4 * mine })
+  }
+  for (const e of enemies(g, u)) {
+    const role = roleOf(e.card).role
+    if (role !== 'support' && role !== 'artillery') continue
+    goals.push({ x: e.models[0].x, y: e.models[0].y, stop: 4, value: 2.5 })
+  }
+  const best = goals
+    .filter((x) => dist(x) - x.stop >= 2)
+    .map((x) => ({ ...x, score: x.value - 0.08 * dist(x) }))
+    .sort((a, b) => b.score - a.score)[0]
+  if (!best) return null
+  const d = dist(best) || 1
+  const step = Math.min(range - TOKEN_R * 2, d - best.stop)
+  const at = spotNear(g, { x: lead.x + ((best.x - lead.x) / d) * step, y: lead.y + ((best.y - lead.y) / d) * step }, (p) => tokenDist(u, p) + TOKEN_R * 2 <= range + 1e-6, 4)
+  return at ? { ...at, value: best.score } : null
 }
 
 function scarabActive(cardId: string): ActiveHandler {
@@ -360,7 +389,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     return [
       {
         summary: { ko: '12″ 안에 그림자 토큰 (라운드 종료 시 그 자리로 이동)', en: 'Set a Shade token within 12″ (move there at End of Round)' },
-        weight: auto ? 0.8 : 0.03,
+        weight: auto ? (auto.value > 0.5 ? 0.8 : 0.3) : 0.03,
         apply: (g0: Game) => addToken(g0, { kind: 'shade', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
         pick: { does: { ko: '12″ 안에 그림자 토큰: 라운드 종료 시 유닛이 그 자리로 이동', en: 'Shade token within 12″: the Unit moves there at End of Round' }, token: { r: TOKEN_R, name: { ko: '그림자', en: 'Shade' } }, near: { units: [u.uid], within: 12, wholly: true }, awayFrom: -1, apply: (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'shade', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
       },
@@ -574,30 +603,42 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     ]
   },
   'Warp-In': placeAbility(6),
-  'Sentenced to Death': (g, u, a) =>
-    enemies(g, u)
+  // 사형 선고: 제라툴 자신의 근접 공격에만 치명타(2). 사용자 테스트 판 2026-12-20: 근접으로 못 치는 밤까마귀에 쓴 건 의미 없음,
+  // 썼다면 그 유닛에 돌격할 것을 전제로. 이번 라운드에 돌격해 칠 수 있는 (지상·14″ 안·소환물 아닌) 비싼 적만 고른다
+  'Sentenced to Death': (g, u, a) => {
+    const blade = u.card.abilities.find((w): w is WeaponProfile => w.kind === 'weapon' && w.stat.rng === 'E')
+    // 사람은 누구에게나 쓸 수 있다 (규칙상 전장 위 적 유닛 하나). 자동 상대만 가중치 0으로 거른다
+    const chargeable = (e: Unit) => !!blade && weaponCanTarget(blade, e) && !hasAbility(e, 'Structure') && !timedLife(e) && within(u, e, 14)
+    return enemies(g, u)
       .filter((e) => !u.gameUsed?.includes(`${a.id}:${e.uid}`))
       .map((e) => ({
         target: e.uid,
         summary: { ko: `${e.card.name.ko}: 근접 공격에 치명타(2)`, en: `${e.card.name.en}: Close Combat Attacks gain CRITICAL HIT (2)` },
-        weight: within(u, e, 14) ? 0.9 : 0.2,
+        weight: chargeable(e) ? 0.4 + 0.5 * Math.min(1, (modelPts(e) * e.models.length) / 150) : 0,
         apply: (g0: Game) => updateUnit(g0, u.uid, { gameUsed: [...(getUnit(g0, u.uid).gameUsed ?? []), `${a.id}:${e.uid}`] }),
-      })),
-  'Void Prison': (g, u) =>
-    enemies(g, u)
+      }))
+  },
+  // 공허 감옥: 2″ 안 적의 속도 -2 (토큰은 남는다). 사용자 테스트 판 2026-12-20: 움직일 일 없는 파괴 드론 옆은 의미 없음.
+  // 움직일 적(속도가 있고 구조물·소환물·공성 모드가 아닌 유닛)이 2″ 안에 많이 걸리는 자리만. 아직 활성화하지 않은 적은 이번 라운드에도 묶이니 더 값지다
+  'Void Prison': (g, u) => {
+    const movers = enemies(g, u).filter((e) => !!e.card.stat.spd && !hasAbility(e, 'Structure') && !timedLife(e) && !hasStatus(e, 'SIEGE MODE'))
+    const worth = (q: { x: number; y: number }) => movers.reduce((n, e) => n + (tokenDist(e, q) <= 2 + 1e-6 ? (e.activated ? 0.5 : 1) * Math.max(1, currentSupply(e)) : 0), 0)
+    // 사람은 어디든 놓을 수 있다: 대상 후보는 8″ 안 모든 적, 자동 상대만 걸리는 적이 없으면 가중치 0
+    return enemies(g, u)
       .filter((e) => e.models.some((m) => tokenDist(u, m) <= 8))
       .map((e) => {
         const p = spotNear(g, e.models[0], (q) => tokenDist(u, q) <= 8 + 1e-6 && tokenDist(e, q) <= 2, 3)
-        return { e, p }
+        return { e, p, v: p ? worth(p) : 0 }
       })
       .filter((x) => x.p)
-      .map(({ e, p }) => ({
+      .map(({ e, p, v }) => ({
         target: e.uid,
         summary: { ko: `${e.card.name.ko} 옆에 공허의 감옥 (2″ 안 적 속도 -2)`, en: `Void Prison by ${e.card.name.en} (enemies within 2″: DEBUFF Speed (2))` },
-        weight: e.activated ? 0.2 : 0.8,
+        weight: v >= 1 ? Math.min(1, 0.15 + 0.15 * v) : 0,
         apply: (g0: Game) => addToken(g0, { kind: 'voidPrison', side: u.side, x: p!.x, y: p!.y, owner: u.uid }),
         pick: { does: { ko: '8″ 안에 진영 표시 마커: 2″ 안의 적은 속도(2) 약화', en: 'Faction Indicator within 8″: enemies within 2″ suffer DEBUFF Speed (2)' }, token: { r: TOKEN_R, name: { ko: '진영 표시 마커', en: 'Faction Indicator' } }, near: { units: [u.uid], within: 8 }, awayFrom: -1, apply: (g0: Game, q: { x: number; y: number }) => addToken(g0, { kind: 'voidPrison', side: u.side, x: q.x, y: q.y, owner: u.uid }) },
-      })),
+      }))
+  },
   'Shadow Strike': (g, u) => {
     const foes = engagedWith(g, u)
     if (!foes.length) return []

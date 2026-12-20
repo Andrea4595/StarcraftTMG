@@ -43,7 +43,7 @@ import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
 
@@ -161,6 +161,16 @@ export function damageValue(target: Unit, dmg: number): number {
   return kills * per + wipe
 }
 
+/**
+ * 할 일을 다 한 시한부 유닛: 라운드 끝에 저절로 사라지고, 이번 라운드에 더 할 수 있는 것(활성화·아직 안 쓴 반응)이 없다.
+ * 사용자 테스트 판 2026-12-20: 경계 사격을 이미 쓴 자동 포탑을 쏜 건 의미 없음 (반응은 라운드에 한 번, 시한부 생명이라 두면 그만)
+ */
+export function spentTimed(u: Unit): boolean {
+  if (!timedLife(u)) return false
+  if (!u.activated && !hasAbility(u, 'Structure')) return false
+  return u.card.abilities.every((a) => a.kind !== 'rule' || a.type !== 'Reaction' || /REPEATABLE/.test(a.rule.en) || !!u.reactionsUsed?.includes(a.id))
+}
+
 /** 파괴 드론(좋은 하루 되세요)이 공세 단계 끝에 이 유닛에 줄 명중 5(1)의 가치. 구조물은 두 번 */
 export function droneHitValue(t: Unit): number {
   const arm = parseTarget(t.card.stat.arm ?? '') ?? 7
@@ -198,7 +208,7 @@ export const liveDrones = (game: Game): Unit[] =>
  */
 function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
   const dmg = expectedDamage(game, attacker, target, w, kind, n)
-  let v = damageValue(target, dmg)
+  let v = damageValue(target, dmg) * (spentTimed(target) ? 0.1 : 1)
   // 터지기 전의 파괴 드론을 부수면 그 폭발(우리 유닛 3″ 안)을 막는다
   if (hasAbility(target, 'Have a Nice Day') && liveDrones(game).includes(target)) {
     const hpLeft = target.models.length * target.card.stat.hp - target.damage
