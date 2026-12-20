@@ -244,9 +244,69 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const near = models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
     if (!near) continue
     const held = game.markerControl[mk.n]
-    s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1)
+    s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1) * planScale(game, unit, mk.n)
   }
   return s + relicScore(game, unit, models)
+}
+
+/** 마커 배정 배율: 배정받은 마커는 크게, 다른 마커에 배정됐으면 그 밖의 마커는 작게 */
+function planScale(game: Game, unit: Unit, n: number): number {
+  if (!aiParam(unit.side, 'markerPlan')) return 1
+  const to = markerPlan(game, unit.side).get(unit.uid)
+  return to == null ? 1 : to === n ? 2.2 : 0.6
+}
+
+const planCache = new WeakMap<Game, Partial<Record<Side, Map<string, number>>>>()
+/**
+ * 쪽 전체 마커 배정 (사용자 2026-12-20 '그렇게 시행해봐': 유닛마다 따로 점수를 매기면 한 마커에 몰리거나
+ * 노는 유닛이 생겨 마커 운영 감사에서 32판에 28번 놓쳤다). 판마다 한 번:
+ *   마커마다 모자란 인구수 = 적 (지금 경합 중 + 이번 라운드에 닿을 수 있는 아직 안 움직인 적의 절반) − 우리 (지금 경합 중), 우리 것이 아니면 +1
+ *   모자람이 작은(채울 수 있는) 마커부터, 아직 안 움직였고 교전·마커 밖이며 속도 × 2 안에 닿는 유닛을 가까운 순으로 배정.
+ *   다 채울 수 없으면 그 마커는 배정하지 않는다 (헛걸음 금지). 지원형(의무관 등)은 보호 대상 곁을 지키므로 빼고, 마커에 이미 있는 유닛은 그대로 센다
+ */
+export function markerPlan(game: Game, side: Side): Map<string, number> {
+  let bySide = planCache.get(game)
+  if (!bySide) planCache.set(game, (bySide = {}))
+  const hit = bySide[side]
+  if (hit) return hit
+  const plan = new Map<string, number>()
+  bySide[side] = plan
+  if (game.phase !== 'movement' && game.phase !== 'assault') return plan
+  const markers = liveMarkers(game)
+  const ring = (u: Unit, mk: { x: number; y: number }) => Math.max(0, Math.min(...u.models.map((m) => baseDist(m, u.base, { x: mk.x, y: mk.y }, MARKER_BASE))) - CONTROL_RANGE)
+  const sup = (u: Unit) => controlSupply(game, u, currentSupply(u))
+  const contesting = game.units.filter((u) => u.onField && alive(u) && contestsMarkers(u) && !isBurrowed(u))
+  const onAny = (u: Unit) => markers.some((mk) => ring(u, mk) <= 1e-6)
+  const reach = (u: Unit) => (game.phase === 'movement' ? 2 : 1) * (speedOf(u, game) ?? 0)
+  const free = contesting.filter((u) => u.side === side && !u.activated && !onAny(u) && !isEngaged(game, u) && !immobile(u) && roleOf(u.card).role !== 'support')
+  const need = markers.map((mk) => {
+    let mine = 0
+    let foe = 0
+    for (const u of contesting) {
+      const d = ring(u, mk)
+      if (u.side === side) mine += d <= 1e-6 ? sup(u) : 0
+      else foe += d <= 1e-6 ? sup(u) : !u.activated && !isEngaged(game, u) && d <= reach(u) ? 0.5 * sup(u) : 0
+    }
+    const held = game.markerControl[mk.n] === side
+    return { mk, gap: foe - mine + (held ? 0 : 1) }
+  })
+  const used = new Set<string>()
+  for (const { mk, gap } of need.filter((x) => x.gap > 0).sort((a, b) => a.gap - b.gap)) {
+    const cands = free.filter((u) => !used.has(u.uid) && ring(u, mk) <= reach(u)).sort((a, b) => ring(a, mk) - ring(b, mk))
+    const pick: Unit[] = []
+    let got = 0
+    for (const u of cands) {
+      if (got >= gap) break
+      pick.push(u)
+      got += Math.max(sup(u), 0.5)
+    }
+    if (got < gap) continue
+    for (const u of pick) {
+      used.add(u.uid)
+      plan.set(u.uid, mk.n)
+    }
+  }
+  return plan
 }
 
 /** 이 유닛을 뺀 지금 판에서 마커를 경합하는 쪽별 인구수·유닛 수 (판마다 캐시) */
@@ -715,7 +775,11 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
   if (hasAbility(unit, 'Lethal Hologram') && enemies.some((e) => unitDist(moved, e) <= 4)) s += 3
   // 아직 점령하지 못한 가장 가까운 마커 쪽으로 조금씩
   const mk = contestsMarkers(unit) ? nearestMarker(game, models[0]) : undefined
-  if (mk && game.markerControl[mk.n] !== unit.side) s += Math.max(0, 2 - Math.hypot(mk.x - models[0].x, mk.y - models[0].y) / 8)
+  // 배정받은 마커가 있으면 그 마커 쪽으로 (더 세게)
+  const to = aiParam(unit.side, 'markerPlan') ? markerPlan(game, unit.side).get(unit.uid) : undefined
+  const tmk = to != null ? liveMarkers(game).find((m) => m.n === to) : undefined
+  if (tmk) s += Math.max(0, 4 - Math.hypot(tmk.x - models[0].x, tmk.y - models[0].y) / 5)
+  else if (mk && game.markerControl[mk.n] !== unit.side) s += Math.max(0, 2 - Math.hypot(mk.x - models[0].x, mk.y - models[0].y) / 8)
   return s
 }
 
