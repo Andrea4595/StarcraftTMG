@@ -1,9 +1,9 @@
 /**
- * AI 시험지: 고정된 매치업 묶음(scripts/bench/v1.json)에서 두 AI 설정을 맞붙이고 (진영을 바꿔 한 번 더),
+ * AI 시험지: 고정된 매치업 묶음(scripts/bench/v3.json, 2026-12-20: 규칙에 맞는 단계·광물 95% 이상. v1은 9.1.6 이전 로스터)에서 두 AI 설정을 맞붙이고 (진영을 바꿔 한 번 더),
  * 승패와 함께 '환경·운영 지표'를 낸다. 학습·튜닝·AI 코드 변경을 같은 기준으로 재기 위한 도구.
  *
- *   시험지 만들기 (한 번):  npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --make 60 --suite scripts/bench/v1.json
- *   돌리기:               npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v1.json --jobs 4 --out /tmp/bench
+ *   시험지 만들기 (한 번):  npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --make 60 --first 700000 --suite scripts/bench/v3.json
+ *   돌리기:               npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v3.json --jobs 4 --out /tmp/bench
  *   --cand f.json   후보 AI 손잡이 값 (aiParams). 없으면 기본값 = 같은 AI끼리 (A/A: 잡음 측정)
  *   --base f.json   맞상대 손잡이 값 (없으면 기본값)
  *   --compare f     지난 결과(summary.json)와 지표를 나란히 (기준 AI v1과 비교)
@@ -101,9 +101,9 @@ if (make) {
     m.rosters.B.name = `${RACE_DATA[j].id}#${seed}b`
     return { seed, matchup: m }
   })
-  const suite: Suite = { version: 'v1', made: new Date().toISOString().slice(0, 10), matchups }
-  writeFileSync(arg('suite', 'scripts/bench/v1.json'), JSON.stringify(suite))
-  console.log(`suite ${matchups.length} matchups → ${arg('suite', 'scripts/bench/v1.json')}`)
+  const suite: Suite = { version: arg('version', 'v3'), made: new Date().toISOString().slice(0, 10), matchups }
+  writeFileSync(arg('suite', 'scripts/bench/v3.json'), JSON.stringify(suite))
+  console.log(`suite ${matchups.length} matchups → ${arg('suite', 'scripts/bench/v3.json')}`)
   process.exit(0)
 }
 
@@ -224,7 +224,7 @@ if (process.argv.includes('--worker')) {
 }
 
 /* ── 지휘: 일꾼에게 나눠 돌리고 요약 ── */
-const suiteFile = arg('suite', 'scripts/bench/v1.json')
+const suiteFile = arg('suite', 'scripts/bench/v3.json')
 const suite = readJson<Suite>(suiteFile, { version: '', made: '', matchups: [] })
 if (!suite.matchups.length) throw new Error(`no suite at ${suiteFile} (make one with --make N)`)
 const out = arg('out', 'ai-bench-out')
