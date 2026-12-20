@@ -1400,6 +1400,8 @@ export function crackLines(t: Terrain): Pt[][] {
 function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => number, twinPt: (p: Pt) => Pt, zones?: ZoneHint[]): Terrain[] {
   const { w, h } = board
   const T = 0.5
+  /** 외벽은 바깥쪽으로 더 두껍다 (사용자 2026-12-21). 안쪽 면은 그대로라 안쪽 통로는 변하지 않는다 */
+  const OUT = 0.7
   const DOOR = 3.6
   const LANE = 3
   const CHUNK = 6
@@ -1417,9 +1419,17 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
       const cw = Math.round(w * fx)
       const ch = square ? cw : Math.round(h * fy)
       if (square && Math.abs(fx - fy) > 0.001) continue
+      // 두꺼운 외벽도 판 가장자리 15% 띠 밖에
+      if ((w - cw) / 2 - T / 2 - OUT <= w * 0.15 + 0.05 || (h - ch) / 2 - T / 2 - OUT <= h * 0.15 + 0.05) continue
       const x0 = (w - cw) / 2
       const y0 = (h - ch) / 2
-      const edges = [rect(x0 - T / 2, y0 - T / 2, cw + T, T), rect(x0 - T / 2, y0 + ch - T / 2, cw + T, T), rect(x0 - T / 2, y0 - T / 2, T, ch + T), rect(x0 + cw - T / 2, y0 - T / 2, T, ch + T)]
+      const TT = T + OUT
+      const edges = [
+        rect(x0 - T / 2 - OUT, y0 - T / 2 - OUT, cw + T + 2 * OUT, TT),
+        rect(x0 - T / 2 - OUT, y0 + ch - T / 2, cw + T + 2 * OUT, TT),
+        rect(x0 - T / 2 - OUT, y0 - T / 2 - OUT, TT, ch + T + 2 * OUT),
+        rect(x0 + cw - T / 2, y0 - T / 2 - OUT, TT, ch + T + 2 * OUT),
+      ]
       let bad = 0
       for (const e of edges) {
         bad += markers.filter((m) => polyDist(m, e) < 2.5).length * 3
@@ -1440,8 +1450,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   type Door = { c: Pt; horiz: boolean }
   const uniqDoors = (ds: Door[]) => ds.filter((d, i) => ds.findIndex((e) => Math.hypot(e.c.x - d.c.x, e.c.y - d.c.y) < 1e-6) === i)
   /** 직사각형 둘레 벽 (문에서 끊고 CHUNK″ 안팎으로 나눈다). 네 변은 모서리 사이만, 모서리는 따로 작은 기둥 (어느 대칭에도 같은 꼴) */
-  const ring = (x0: number, y0: number, x1: number, y1: number, doors: Door[]): Piece[] => {
-    const out: Piece[] = []
+  const ring = (x0: number, y0: number, x1: number, y1: number, doors: Door[], thickOut = 0): Piece[] => {
     const cut = (a: number, b: number, holes: number[]) => {
       let segs: [number, number][] = [[a, b]]
       for (const c of holes) segs = segs.flatMap(([u, v]) => [[u, Math.min(v, c - DOOR / 2)], [Math.max(u, c + DOOR / 2), v]] as [number, number][]).filter(([u, v]) => v - u > 0.6)
@@ -1450,23 +1459,30 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
         return Array.from({ length: k }, (_, i) => [u + ((v - u) * i) / k, u + ((v - u) * (i + 1)) / k] as [number, number])
       })
     }
+    // 바깥쪽으로 더하는 두께: 위·왼쪽 변은 음의 방향, 아래·오른쪽 변은 양의 방향
+    const out = thickOut
+    const lo = (v: number, a: number) => (v === a ? out : 0)
+    const res: Piece[] = []
     for (const y of [y0, y1]) {
       const hs = doors.filter((d) => d.horiz && Math.abs(d.c.y - y) < 0.1).map((d) => d.c.x)
-      for (const [u, v] of cut(x0 + T / 2, x1 - T / 2, hs)) out.push({ kind: 'wall', size: 2, poly: rect(u, y - T / 2, v - u, T) })
+      for (const [u, v] of cut(x0 + T / 2, x1 - T / 2, hs)) res.push({ kind: 'wall', size: 2, poly: rect(u, y - T / 2 - lo(y, y0), v - u, T + out) })
     }
     for (const x of [x0, x1]) {
       const hs = doors.filter((d) => !d.horiz && Math.abs(d.c.x - x) < 0.1).map((d) => d.c.y)
-      for (const [u, v] of cut(y0 + T / 2, y1 - T / 2, hs)) out.push({ kind: 'wall', size: 2, poly: rect(x - T / 2, u, T, v - u) })
+      for (const [u, v] of cut(y0 + T / 2, y1 - T / 2, hs)) res.push({ kind: 'wall', size: 2, poly: rect(x - T / 2 - lo(x, x0), u, T + out, v - u) })
     }
-    for (const x of [x0, x1]) for (const y of [y0, y1]) out.push({ kind: 'wall', size: 2, poly: rect(x - T / 2, y - T / 2, T, T) })
-    return out
+    for (const x of [x0, x1]) for (const y of [y0, y1]) res.push({ kind: 'wall', size: 2, poly: rect(x - T / 2 - lo(x, x0), y - T / 2 - lo(y, y0), T + out, T + out) })
+    return res
   }
   /** 문을 막는 금 간 벽 (부쉬) */
   /** 같은 변에서 다른 문과 겹치거나 가까운 문 (넓게 트인 자리라 막지 않는다) */
   const crowded = (d: Door, ds: Door[]) => ds.some((e) => e !== d && e.horiz === d.horiz && Math.hypot(e.c.x - d.c.x, e.c.y - d.c.y) < DOOR + 1.5)
-  const plug = (d: Door): Piece => {
-    const base = crackedWall(DOOR - 0.6, T)
-    const poly = base.map((p) => (d.horiz ? { x: d.c.x + p.x, y: d.c.y + p.y } : { x: d.c.x - p.y, y: d.c.y + p.x }))
+  const plug = (d: Door, out = 0): Piece => {
+    const base = crackedWall(DOOR - 0.6, T + out)
+    // 외벽 문: 두꺼운 외벽처럼 바깥쪽으로 out만큼 더 (가운데를 바깥으로 out/2 옮긴다)
+    const sg = d.horiz ? (d.c.y < (Y0 + Y1) / 2 ? -1 : 1) : d.c.x < (X0 + X1) / 2 ? -1 : 1
+    const c = d.horiz ? { x: d.c.x, y: d.c.y + (sg * out) / 2 } : { x: d.c.x + (sg * out) / 2, y: d.c.y }
+    const poly = base.map((p) => (d.horiz ? { x: c.x + p.x, y: c.y + p.y } : { x: c.x - p.y, y: c.y + p.x }))
     return { kind: 'grass', size: 2, poly, look: 'cracked' }
   }
   const twinDoor = (d: Door): Door => {
@@ -1491,10 +1507,10 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   const twinOf = (t: Piece): Piece => ({ ...t, poly: t.poly.map(twinPt) })
   const plugRate = 0.5
   /** 문과 그 대칭 짝 문을 막는 금 간 벽 (짝은 꼴째로 옮겨 홈 자리까지 대칭) */
-  const plugPair = (d: Door): Piece[] => {
+  const plugPair = (d: Door, out = 0): Piece[] => {
     // 스스로 대칭인 자리(판 가운데 선 위)의 문은 금 간 벽 꼴이 대칭이 아니라 막지 않는다
     if (same2(twinPt(d.c), d.c)) return []
-    const p = plug(d)
+    const p = plug(d, out)
     return [p, twinOf(p)]
   }
 
@@ -1507,7 +1523,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     if (m.y > Y0 && m.y < Y1 && Math.min(Math.abs(m.x - X0), Math.abs(m.x - X1)) < 2.5) doors.push({ c: { x: Math.abs(m.x - X0) < Math.abs(m.x - X1) ? X0 : X1, y: m.y }, horiz: false })
   }
   doors = uniqDoors([...doors, ...doors.map(twinDoor)])
-  put(ring(X0, Y0, X1, Y1, doors).filter((t) => okArea(t.poly)))
+  put(ring(X0, Y0, X1, Y1, doors, OUT).filter((t) => okArea(t.poly)))
   const plugged = new Set<string>()
   const pluggedDoors = new Set<string>()
   const pk = (d: Door) => `${Math.round(d.c.x * 4)},${Math.round(d.c.y * 4)}`
@@ -1517,7 +1533,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     plugged.add(pk(d))
     plugged.add(pk(td))
     if (rnd() >= plugRate || crowded(d, doors)) continue
-    const ps = plugPair(d)
+    const ps = plugPair(d, OUT)
     if (ps.length && ps.every((t) => okArea(t.poly))) {
       put(ps)
       pluggedDoors.add(pk(d))
@@ -1569,7 +1585,8 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   let rooms = 0
   /** 외벽에 붙은 방: 외벽 한 변을 같이 쓴다 (맞닿거나 3″ 이상 떨어지거나) */
   const fitsTouch = (ps: Piece[], skip: Piece[] = []) =>
-    ps.every((t) => okArea(t.poly) && [...all, ...skip].every((o) => { const g = polyGap(t.poly, o.poly); return g < 0.05 || g >= LANE }))
+    // 맞닿아도 되는 건 벽끼리뿐 (문을 막은 금 간 벽에 방 벽이 붙으면 문이 막힌 채로 굳는다)
+    ps.every((t) => okArea(t.poly) && [...all, ...skip].every((o) => { const g = polyGap(t.poly, o.poly); return (g < 0.05 && o.kind === 'wall' && t.kind === 'wall') || g >= LANE }))
   const annex = (): Piece[] | null => {
     const sd = Math.floor(rnd() * 4)
     const L = 6 + rnd() * 4
