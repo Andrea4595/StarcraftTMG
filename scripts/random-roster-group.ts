@@ -11,6 +11,7 @@ import { seededRng } from '../src/autobattle/rng'
 import { findUnit, unitEntryMineralCost, rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../src/roster/rosterCalc'
 import { rosterViolations } from '../src/roster/rosterValidation'
 import { importRoster } from '../src/simulator/rosterImport'
+import { FACTION_HEROES } from '../src/simulator/factionHeroes'
 
 const CAPS = [1000, 2000]
 const TRIES = 300
@@ -58,6 +59,22 @@ const THEMES: Theme[] = [
   { key: 'nova-tanks', name: { ko: '노바의 공성 전차 포대', en: "Nova's Siege Battery" }, race: 'terran', faction: 'Nova Covert Ops', units: { 'Nova Stealth Mode': { min: 1 }, 'Siege Tank': { max: 3 }, Raven: {} }, fill: ['Marine', 'Marauder'] },
 ]
 
+/** 고른 로스터의 부대 이름 (로어에 어울리게): 진영 카드 → [1000, 2000] */
+const UNIT_NAMES: Record<string, [{ ko: string; en: string }, { ko: string; en: string }]> = {
+  "Raynor's Raiders": [{ ko: '하이페리온 강습대', en: 'Hyperion Strike Team' }, { ko: '마 사라 해방군', en: 'Mar Sara Liberators' }],
+  'Terran Armed Forces': [{ ko: '코랄 방위 순찰대', en: 'Korhal Defense Patrol' }, { ko: '자치령 알파 전대', en: 'Dominion Alpha Squadron' }],
+  'Nova Covert Ops': [{ ko: '유령 요원 침투조', en: 'Ghost Infiltration Cell' }, { ko: '그림자 송곳니 작전단', en: 'Shadow Fang Task Force' }],
+  "Kerrigan's Swarm": [{ ko: '칼날 여왕 선봉대', en: "Queen of Blades' Vanguard" }, { ko: '차 침공 군단', en: 'Char Invasion Brood' }],
+  'Zerg Swarm': [{ ko: '굶주린 사냥 무리', en: 'Ravenous Hunting Pack' }, { ko: '타르소니스 함락 무리', en: 'Fall of Tarsonis Brood' }],
+  "Zagara's Swarm": [{ ko: '자가라의 공포 무리', en: "Zagara's Terror Brood" }, { ko: '무리 어미 습격대', en: 'Broodmother Raid' }],
+  "Stukov's Forces": [{ ko: '브락시스 감염 순찰대', en: 'Braxis Infested Patrol' }, { ko: '감염된 UED 잔존군', en: 'Infested UED Remnant' }],
+  Daelaam: [{ ko: '아이어 탈환 선발대', en: 'Aiur Reclamation Vanguard' }, { ko: '황금 함대 원정군', en: 'Golden Armada Expedition' }],
+  Khalai: [{ ko: '칼라이 장인 방위대', en: 'Khalai Artisan Guard' }, { ko: '신관의 성전군', en: "Hierarch's Crusade" }],
+  Nerazim: [{ ko: '그림자 파수대', en: 'Shadow Watch' }, { ko: '샤쿠라스 수호대', en: 'Shakuras Wardens' }],
+  'Templar Caste': [{ ko: '기사단 순찰대', en: 'Templar Patrol' }, { ko: '콘클라베 성전대', en: 'Conclave Host' }],
+  "Tal'darim": [{ ko: '승천의 사슬', en: 'Chain of Ascension' }, { ko: '고위 군주의 학살단', en: "Highlord's Slaughter Host" }],
+}
+
 const out: Roster[] = []
 const info: Record<string, { theme: boolean; en: string }> = {}
 let n = 0
@@ -74,7 +91,12 @@ for (const race of RACE_DATA) {
       let best: { r: Roster; s: number } | null = null
       for (let i = 0; i < TRIES; i++) {
         const rng = seededRng(1000 * ++n + cap)
-        const r = randomRoster(race, rng, { mineralCap: cap, factionCardId: faction.id })
+        const heroes = FACTION_HEROES[faction.id] ?? []
+        const hero = heroes.length ? heroes[Math.floor(rng() * heroes.length)] : undefined
+        // 진영에 맞는 영웅 하나만: 다른 영웅은 빼고, 짝 영웅은 꼭 넣는다
+        const exclude = race.units.filter((u) => u.type === 'Hero' && u.id !== hero).map((u) => u.id)
+        const r = randomRoster(race, rng, { mineralCap: cap, factionCardId: faction.id, include: hero ? [hero] : [], exclude })
+        if (hero && !r.units.some((e) => e.unitId === hero)) continue
         const s = score(race, r)
         if (s > (best?.s ?? -1)) best = { r, s }
       }
@@ -83,7 +105,8 @@ for (const race of RACE_DATA) {
         continue
       }
       const slug = faction.id.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-      finish(race, best.r, `random-${slug}-${cap}`, `${faction.name.ko ?? faction.name.en} (${cap})`, `${faction.name.en} (${cap})`, false, best.s)
+      const nm = UNIT_NAMES[faction.id]?.[CAPS.indexOf(cap)] ?? { ko: faction.name.ko ?? faction.name.en, en: faction.name.en }
+      finish(race, best.r, `random-${slug}-${cap}`, `${nm.ko} (${cap})`, `${nm.en} (${cap})`, false, best.s)
     }
   }
 }

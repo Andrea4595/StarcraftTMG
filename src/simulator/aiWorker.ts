@@ -3,8 +3,8 @@
  * 자동 상대의 무거운 판단을 화면 밖에서 계산한다 (화면이 멈추지 않게).
  * 판은 바꾸지 않고 고른 수만 돌려준다: 실제 실행·주사위는 화면 쪽 흐름에서 그대로.
  */
-import { aiOptions, aiThink, optionsToWire, seeded, setDecisionRng, thoughtToWire } from '../engine'
-import type { AiWorkerReq, AiWorkerRes } from './aiWorkerClient'
+import { aiOptions, aiThink, optionsToWire, seeded, setAiThinkListener, setDecisionRng, stepToWire, thoughtToWire } from '../engine'
+import type { AiWorkerMsg, AiWorkerReq, AiWorkerRes } from './aiWorkerClient'
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -18,7 +18,13 @@ self.onmessage = (e: MessageEvent<AiWorkerReq>) => {
     try {
       if (q.kind === 'think') {
         setDecisionRng(seeded(q.seed))
-        res = { id: q.id, ok: true, thought: thoughtToWire(await aiThink(q.game, q.side, q.focus)) }
+        // 생각하는 단계를 그때그때 화면에 알린다 ('생각 중' 표시)
+        setAiThinkListener((step) => self.postMessage({ id: q.id, step: stepToWire(step) } satisfies AiWorkerMsg))
+        try {
+          res = { id: q.id, ok: true, thought: thoughtToWire(await aiThink(q.game, q.side, q.focus)) }
+        } finally {
+          setAiThinkListener(null)
+        }
       } else {
         res = { id: q.id, ok: true, options: optionsToWire(aiOptions(q.game, q.side)) }
       }

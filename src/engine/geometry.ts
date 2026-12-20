@@ -5,7 +5,7 @@ import { cardSpeedBonus } from './cards'
 import { alongRoute, engageable, linkTerrainClear, overlapsTerrain, pathClear, routeLength, standOn } from './terrain'
 import type { UnitCard } from '../types'
 import type { Game, Model, PlacementCheck, Side, Token, Unit } from './types'
-import { baseDist, baseOf, boundR, extent, farthestFrom, innerR, isRound, maxTravel, rimPoint, type Base } from './shape'
+import { baseApart, baseDist, baseOf, boundR, extent, farthestFrom, innerR, isRound, maxTravel, rimPoint, type Base } from './shape'
 import { chargeLead, chargePoses, chargeTargets, type ChargeTarget } from './charge'
 import { tokenEdgeDist } from './tokenShape'
 export { baseDist } from './shape'
@@ -91,8 +91,19 @@ export function withinCohesion(unit: Unit, lead: Model, m: Model): boolean {
   const r = innerR(unit.base)
   if (c + R - r <= cohesionOf(unit) + EPS) return true
   if (c + r - R > cohesionOf(unit) + EPS) return false
-  return farthestFrom(m, unit.base, lead, unit.base) <= cohesionOf(unit) + EPS
+  // 대형 짜기는 같은 방향 모형을 대표 모형 둘레 같은 격자 자리에 수없이 다시 재므로, 상대 위치로 기억해 둔다
+  if ((m.rot ?? 0) !== (lead.rot ?? 0)) return farthestFrom(m, unit.base, lead, unit.base) <= cohesionOf(unit) + EPS
+  const b = unit.base
+  const key = `${b.a},${b.b},${b.arm ?? ''},${b.tip ?? ''},${lead.rot ?? 0},${cohesionOf(unit)},${(m.x - lead.x).toFixed(4)},${(m.y - lead.y).toFixed(4)}`
+  let ok = cohesionMemo.get(key)
+  if (ok === undefined) {
+    ok = farthestFrom(m, unit.base, lead, unit.base) <= cohesionOf(unit) + EPS
+    if (cohesionMemo.size > 200000) cohesionMemo.clear()
+    cohesionMemo.set(key, ok)
+  }
+  return ok
 }
+const cohesionMemo = new Map<string, boolean>()
 
 const segDist = (a: Model, b: Model, p: Model) => {
   const dx = b.x - a.x
@@ -155,6 +166,18 @@ export interface EdgeSeg {
 
 /** 진입 경계 선분들 (5.6): 전개 카드 영향권이 판 가장자리에 닿는 변. 없으면 판 위·아래 변 전체 */
 export function entryEdges(game: Game, side: Side): EdgeSeg[] {
+  const zones = game.config.zones
+  if (!zones?.length) return computeEntryEdges(game, side)
+  // 전개 판단이 자리마다 부르므로 영향권 배열마다 기억해 둔다 (영향권은 게임 중에 바뀌지 않는다)
+  const { w, h } = game.config.board
+  const memo = edgeMemo.get(zones) ?? {}
+  edgeMemo.set(zones, memo)
+  const key = `${side},${w},${h}`
+  return (memo[key] ??= computeEntryEdges(game, side))
+}
+const edgeMemo = new WeakMap<object, Record<string, EdgeSeg[]>>()
+
+function computeEntryEdges(game: Game, side: Side): EdgeSeg[] {
   const { w, h } = game.config.board
   const zs = (game.config.zones ?? []).filter((z) => z.side === side)
   if (!zs.length) return side === 'A' ? [{ a: { x: 0, y: h }, b: { x: w, y: h }, n: { x: 0, y: -1 } }] : [{ a: { x: 0, y: 0 }, b: { x: w, y: 0 }, n: { x: 0, y: 1 } }]
@@ -236,25 +259,31 @@ export function wholeInZone(game: Game, side: Side, m: Model, base: Base): boole
  */
 function candidateSets(unit: Unit, lead: Model): Model[][] {
   const reach = cohesionOf(unit) + 2 * unit.r
-  const sets: Model[][] = []
-  const grids = isRound(unit.base)
-    ? [2 * unit.r + 0.15, 2 * unit.r + 0.02].map((gap) => ({ gx: gap, gy: gap * 0.866, hex: true }))
-    : [{ gx: 0.25, gy: 0.25, hex: false }]
-  for (const { gx, gy, hex } of grids) {
-    const spots: Model[] = []
-    const rows = Math.ceil(reach / gy) + 1
-    const cols = Math.ceil(reach / gx) + 1
-    for (let row = -rows; row <= rows; row++)
-      for (let col = -cols; col <= cols; col++) {
-        const dx = (col + (hex && row % 2 ? 0.5 : 0)) * gx
-        const dy = row * gy
-        if ((dx || dy) && Math.hypot(dx, dy) <= reach + EPS) spots.push({ id: 0, x: lead.x + dx, y: lead.y + dy, rot: lead.rot })
-      }
-    spots.sort((p, q) => centerDist(p, lead) - centerDist(q, lead) || p.y - q.y || p.x - q.x)
-    sets.push(spots)
+  const round = isRound(unit.base)
+  // 격자 자리는 대표 모형 기준 상대 위치라 유닛 모양마다 한 번만 만들고 정렬해 둔다 (대형 짜기가 수천 번 부른다)
+  const key = `${round ? `r${unit.r}` : 'o'},${reach}`
+  let rel = offsetMemo.get(key)
+  if (!rel) {
+    const grids = round
+      ? [2 * unit.r + 0.15, 2 * unit.r + 0.02].map((gap) => ({ gx: gap, gy: gap * 0.866, hex: true }))
+      : [{ gx: 0.25, gy: 0.25, hex: false }]
+    rel = grids.map(({ gx, gy, hex }) => {
+      const offs: [number, number][] = []
+      const rows = Math.ceil(reach / gy) + 1
+      const cols = Math.ceil(reach / gx) + 1
+      for (let row = -rows; row <= rows; row++)
+        for (let col = -cols; col <= cols; col++) {
+          const dx = (col + (hex && row % 2 ? 0.5 : 0)) * gx
+          const dy = row * gy
+          if ((dx || dy) && Math.hypot(dx, dy) <= reach + EPS) offs.push([dx, dy])
+        }
+      return offs.sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]) || p[1] - q[1] || p[0] - q[0])
+    })
+    offsetMemo.set(key, rel)
   }
-  return sets
+  return rel.map((offs) => offs.map(([dx, dy]) => ({ id: 0, x: lead.x + dx, y: lead.y + dy, rot: lead.rot })))
 }
+const offsetMemo = new Map<string, [number, number][][]>()
 
 /** placed 뒤에 남은 모형을 accept를 통과하는 가까운 자리부터 채운다 (넉넉한 간격 먼저, 모자라면 놓은 만큼만) */
 function packRest(unit: Unit, placed: Model[], accept: (m: Model, chosen: Model[]) => boolean, toward?: { x: number; y: number }): Model[] {
@@ -272,7 +301,7 @@ function packRest(unit: Unit, placed: Model[], accept: (m: Model, chosen: Model[
       if (out.length >= unit.models.length) break
       const m = { id: unit.models[out.length].id, x: sp.x, y: sp.y, rot: lead.rot }
       if (!withinCohesion(unit, lead, m)) continue
-      if (pad && out.some((o) => baseDist(o, unit.base, m, unit.base) < pad)) continue
+      if (pad && out.some((o) => !baseApart(o, unit.base, m, unit.base, pad))) continue
       if (accept(m, out)) out.push(m)
     }
     if (out.length >= unit.models.length) return out
@@ -292,7 +321,7 @@ export function formation(unit: Unit, x: number, y: number, bounds?: { w: number
     const { ex, ey } = extent(m, unit.base)
     return m.x - ex >= 0 && m.x + ex <= bounds.w && m.y - ey >= 0 && m.y + ey <= bounds.h
   }
-  const out = packRest(unit, [lead], (m, chosen) => fits(m) && chosen.every((o) => baseDist(o, unit.base, m, unit.base) >= 0.02))
+  const out = packRest(unit, [lead], (m, chosen) => fits(m) && chosen.every((o) => baseApart(o, unit.base, m, unit.base, 0.02)))
   // 자리가 모자라면 남은 모형은 대표 모형 자리에 겹쳐 두고, 배치 검사가 막는다
   return unit.models.map((m, i) => out[i] ?? { id: m.id, x, y, rot })
 }

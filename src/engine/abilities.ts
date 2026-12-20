@@ -14,7 +14,7 @@ import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, displaceable, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
-import { exposure, prismCounter, seekerHitValue, seekersOn } from './ai'
+import { exposure, prismCounter, reactivateValue, seekerHitValue, seekersOn } from './ai'
 import { alive, baseDist, CONTACT, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { hitsLogged } from './attack'
@@ -661,7 +661,8 @@ const ACTIVES: Record<string, ActiveHandler> = {
         out.push({
           target: f.uid,
           summary: { ko: `${f.card.name.ko}의 활성화 마커 제거`, en: `Remove ${f.card.name.en}'s Activation Marker` },
-          weight: 2,
+          // 다시 활성화해서 할 수 있는 것만큼 (이동 단계면 한 번 더 나아가 중앙 마커 선점, 사용자 2026-12-20)
+          weight: Math.max(0.3, reactivateValue(g, f.uid)),
           apply: (g0: Game) => updateUnit(g0, f.uid, { activated: false }),
           cost1: 2,
         } as never)
