@@ -17,6 +17,7 @@ import { setDamageListener } from '../src/engine/damageLog'
 import { seeded, setEngineRng } from '../src/engine/rng'
 import { boardEval } from '../src/engine/flow'
 import type { ActiveOption } from '../src/engine/abilities'
+import { setReactionProbe } from '../src/engine/reactions'
 import { modelPts } from '../src/engine/zerg'
 import type { Game, Unit, WeaponProfile } from '../src/engine/types'
 
@@ -27,6 +28,7 @@ const arg = (k: string, d: string) => {
 
 type Cand = { target: string; weapon: string; weight: number; est: number; dmg: number; value: number; raw?: number }
 type AbDec = { game: string; round: number; phase: string; card: string; ability: string; chosen: number; cands: { target: string; weight: number; value: number }[] }
+type ReDec = { game: string; round: number; used: string; usedW: number; blocked: { ability: string; w: number }[] }
 type Dec = { game: string; round: number; phase: string; unit: string; card: string; chosen: number; cands: Cand[] }
 
 const hpOf = (u: Unit | undefined) => (u ? u.models.length * u.card.stat.hp - u.damage + (u.shielded ? (u.card.stat.shld ?? 0) : 0) : 0)
@@ -85,10 +87,23 @@ async function collect() {
   const look = Number(arg('look', '0'))
   const decs: Dec[] = []
   const abs: AbDec[] = []
+  const res: ReDec[] = []
   let done = 0
   for (const { seed, matchup } of suite.matchups.slice(from, from + n)) {
     const id = `a${seed}`
     const m: Matchup = { ...matchup, aiParams: { A: { ...matchup.aiParams?.A, look }, B: { ...matchup.aiParams?.B, look } } }
+    // 반응: 활성화마다 쓴 반응과, 그 뒤 이미 써서 못 쓴 반응 (10.4 활성화당 하나)
+    const acts = new Map<string, ReDec>()
+    setReactionProbe((kind, g, side, opts) => {
+      const key = `${g.round}:${g.actSeq ?? 0}:${side}`
+      if (kind === 'used') {
+        if (!acts.has(key)) acts.set(key, { game: id, round: g.round, used: opts[0].ability.id, usedW: opts[0].weight, blocked: [] })
+        return
+      }
+      const a = acts.get(key)
+      if (!a) return
+      for (const o of opts) if (!a.blocked.some((b) => b.ability === o.ability.id && Math.abs(b.w - o.weight) < 1e-9)) a.blocked.push({ ability: o.ability.id, w: o.weight })
+    })
     await runBattle(m, seed * 2, id, {
       onDecision: (g: Game, side, plan: AiPlan, options: AiOption[]) => {
         if (plan.kind === 'ability') {
@@ -126,12 +141,15 @@ async function collect() {
         }
       },
     })
+    setReactionProbe(null)
+    res.push(...acts.values())
     console.error(`${++done}/${n} decisions ${decs.length}`)
   }
   const out = arg('json', '')
   if (out) {
     writeFileSync(out, JSON.stringify(decs))
     writeFileSync(out.replace(/\.json$/, '.abilities.json'), JSON.stringify(abs))
+    writeFileSync(out.replace(/\.json$/, '.reactions.json'), JSON.stringify(res))
   }
 }
 
@@ -241,6 +259,36 @@ function report() {
     '| 능력 | 결정 | 최선보다 1 이상 낮음 | 잃은 판세 | 예시 |',
     '|---|---|---|---|---|',
     ...[...ab].sort((a, b) => b[1].lost - a[1].lost).map(([k2, e]) => `| ${k2} | ${e.n} | ${e.bad} | ${e.lost.toFixed(1)} | ${e.sample} |`),
+  )
+  // 반응: 먼저 쓴 반응보다 가중치가 훨씬 큰 반응을 그 뒤 같은 활성화에 못 쓴 경우
+  const res = arg('report', '')
+    .split(',')
+    .map((f) => f.replace(/\.json$/, '.reactions.json'))
+    .filter((f) => existsSync(f))
+    .flatMap((f) => JSON.parse(readFileSync(f, 'utf8')) as ReDec[])
+  const re = new Map<string, { n: number; lost: number }>()
+  const usedN = new Map<string, number>()
+  let bad = 0
+  for (const r of res) {
+    usedN.set(r.used, (usedN.get(r.used) ?? 0) + 1)
+    const b = r.blocked.reduce<{ ability: string; w: number } | null>((a, x) => (!a || x.w > a.w ? x : a), null)
+    if (!b || b.w < 1.5 * r.usedW + 0.5) continue
+    bad++
+    const key = `${r.used} → 못 쓴 ${b.ability}`
+    const e = re.get(key) ?? { n: 0, lost: 0 }
+    e.n++
+    e.lost += b.w - r.usedW
+    re.set(key, e)
+  }
+  lines.push(
+    '',
+    `## 반응 (활성화마다 하나, 10.4): 쓴 반응 ${res.length}번 중 ${bad}번은 그 뒤 더 값진 반응(가중치 1.5배+0.5 이상)을 못 썼다`,
+    '',
+    '| 먼저 쓴 반응 → 못 쓴 반응 | 횟수 | 가중치 차 합 |',
+    '|---|---|---|',
+    ...[...re].sort((a, b) => b[1].lost - a[1].lost).map(([k2, e]) => `| ${k2} | ${e.n} | ${e.lost.toFixed(1)} |`),
+    '',
+    `쓴 반응 횟수: ${[...usedN].sort((a, b) => b[1] - a[1]).map(([k2, n2]) => `${k2} ${n2}`).join(', ')}`,
   )
   const out = arg('out', '')
   if (out) writeFileSync(out, lines.join('\n') + '\n')
