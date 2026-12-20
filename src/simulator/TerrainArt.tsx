@@ -57,7 +57,8 @@ function materialOf(t: Terrain, temple = false): string | null {
   if (t.look === 'rubble' || t.look === 'trees') return null
   switch (t.kind) {
     case 'building':
-      return 'metal'
+      // 신전 고지대: 사암 벽돌 (공식 로스트 템플 경사로, 사용자 2026-12-21)
+      return temple ? 'bricks' : 'metal'
     case 'wall':
       return 'concrete'
     case 'ruin':
@@ -237,7 +238,7 @@ function Access({ t, ap, id, temple }: { t: Terrain; ap: Pt; id: string; temple:
   const B = { x: b.x - u.x * inset, y: b.y - u.y * inset }
   const P = (p: Pt, k: number): Pt => ({ x: p.x + n.x * k, y: p.y + n.y * k })
   const DEPTH = 0.95
-  const STEPS = 4
+  const STEPS = temple ? 6 : 4
   const steps: ReactNode[] = []
   for (let i = 0; i < STEPS; i++) {
     const k0 = DEPTH * (1 - i / STEPS)
@@ -299,6 +300,7 @@ function Roof({ t, temple, gem, clip, grate }: { t: Terrain; temple: boolean; ge
       <g clipPath={`url(#${clip})`}>
         <path className="sim-ter-parapet" d={d(t.poly)} />
       </g>
+      {temple && <TempleOvergrowth t={t} clip={clip} />}
       {temple && <ProtossEmblem c={c} r={rIn} gem={gem} />}
       {!temple && <g className="sim-ter-vents">{vents}</g>}
     </>
@@ -425,6 +427,62 @@ function Pylon({ t }: { t: Terrain }) {
       <rect className="sim-ter-vent-shade" x={c.x - R * 0.35 + 0.1} y={c.y - R * 0.35 + 0.14} width={R * 0.7} height={R * 0.7} rx={0.06} />
       <rect className="sim-ter-pylon-top" x={c.x - R * 0.35} y={c.y - R * 0.35} width={R * 0.7} height={R * 0.7} rx={0.06} />
       <circle className="sim-ter-pylon-light" cx={c.x} cy={c.y} r={R * 0.12} />
+    </>
+  )
+}
+
+/**
+ * 신전 지붕의 풀·이끼와 가장자리 파란 문양 판 (공식 로스트 템플 경사로 도색 작례, 사용자 2026-12-21).
+ * 풀은 테두리 쪽에 몰리고 가운데(점령 마커 자리)는 비운다
+ */
+function TempleOvergrowth({ t, clip }: { t: Terrain; clip: string }) {
+  const rnd = hash(`${t.id}g`)
+  const xs = t.poly.map((p) => p.x)
+  const ys = t.poly.map((p) => p.y)
+  const grass: ReactNode[] = []
+  const step = 0.55
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += step)
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
+      const p = { x: x + (rnd() - 0.5) * step, y: y + (rnd() - 0.5) * step }
+      if (!pointInPoly(p, t.poly)) continue
+      const e = edgeDist(p, t.poly)
+      // 테두리에서 멀수록 드물게
+      if (rnd() > 0.55 - e * 0.32) continue
+      const r = 0.18 + rnd() * 0.24
+      grass.push(<circle key={`${x}-${y}`} className={rnd() < 0.4 ? 'sim-ter-grass-d' : 'sim-ter-grass-l'} cx={p.x} cy={p.y} r={r} />)
+    }
+  // 파란 문양 판: 긴 변마다 3″ 간격, 테두리 바로 안쪽
+  const glyphs: ReactNode[] = []
+  const n = t.poly.length
+  const sgn = area2(t.poly) > 0 ? 1 : -1
+  for (let i = 0; i < n; i++) {
+    const a = t.poly[i]
+    const b = t.poly[(i + 1) % n]
+    const L = Math.hypot(b.x - a.x, b.y - a.y)
+    if (L < 2.4) continue
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }
+    const nIn = { x: -u.y * sgn, y: u.x * sgn }
+    const k = Math.max(1, Math.floor(L / 3))
+    for (let j = 0; j < k; j++) {
+      const s0 = (L * (j + 0.5)) / k
+      const c = { x: a.x + u.x * s0 + nIn.x * 0.32, y: a.y + u.y * s0 + nIn.y * 0.32 }
+      // 접근 지점(계단) 자리는 비운다
+      if ((t.access ?? []).some((ap) => Math.hypot(ap.x - c.x, ap.y - c.y) < 2)) continue
+      const q = (du: number, dn: number): Pt => ({ x: c.x + u.x * du + nIn.x * dn, y: c.y + u.y * du + nIn.y * dn })
+      glyphs.push(
+        <g key={`${i}-${j}`}>
+          <path className="sim-ter-glyph" d={d([q(-0.28, -0.16), q(0.28, -0.16), q(0.28, 0.16), q(-0.28, 0.16)])} />
+          <path className="sim-ter-glyph-mark" d={`M${q(-0.14, 0.06).x},${q(-0.14, 0.06).y}L${q(-0.14, -0.06).x},${q(-0.14, -0.06).y}L${q(0.14, -0.06).x},${q(0.14, -0.06).y}L${q(0.14, 0.06).x},${q(0.14, 0.06).y}`} />
+        </g>,
+      )
+    }
+  }
+  return (
+    <>
+      <g className="sim-ter-overgrowth" clipPath={`url(#${clip})`}>
+        {grass}
+      </g>
+      <g className="sim-ter-glyphs">{glyphs}</g>
     </>
   )
 }
@@ -856,6 +914,9 @@ function TerrainDefs({ id }: { id: string }) {
       </pattern>
       <pattern id={`${id}-hazard`} patternUnits="userSpaceOnUse" width={0.7} height={0.7} patternTransform="rotate(45)">
         <rect className="sim-ter-stripe" x={0} y={0} width={0.35} height={0.7} />
+      </pattern>
+      <pattern id={`${id}-bricks`} patternUnits="userSpaceOnUse" width={1.6} height={1}>
+        <path className="sim-ter-brick" d="M0 0.5H1.6M0 1H1.6M0.4 0V0.5M1.2 0.5V1" />
       </pattern>
       <pattern id={`${id}-grate`} patternUnits="userSpaceOnUse" width={0.22} height={0.22}>
         <rect className="sim-ter-grate-hole" x={0.04} y={0.04} width={0.14} height={0.14} />

@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     items: [
+      { ko: '시뮬레이터: 로스트 템플을 공식 지형 도색처럼: 사암 벽돌 고지대에 풀 덮인 윗면·파란 문양 판·긴 돌계단, 회청색 돌에 황토 얼룩과 밝은 이끼, 파란 수정 줄, 연두 풀 부쉬', en: 'Simulator: Lost Temple now looks like the official painted terrain: sandstone-brick high ground with grassy tops, blue glyph panels and longer stone stairs, blue-grey stone with ochre and bright moss, blue crystal inlays, lime-green bushes' },
       { ko: '시뮬레이터: 코프룰루 폐허 고지대를 3″ 칸 조립식 테란 건물(패널 지붕·그레이팅, 계단)로 바꾸고 환풍기·그레이팅 패드·안테나 소품 추가', en: 'Simulator: Koprulu high ground is now modular 3″-grid Terran blocks (panel roofs, grates, stairs), plus fan, grate pad and antenna props' },
       { ko: '시뮬레이터: 로스트 템플·아이어에서 노랑·검정 빗금을 없애고 접근 지점 문턱은 사암·금 띠, 바리케이드는 돌 난간으로', en: 'Simulator: no more yellow-black hazard stripes on Lost Temple/Aiur; access sills are sandstone with a gold band and barricades are stone rails' },
       { ko: '시뮬레이터: 로스트 템플에 유선형 프로토스 고지대(초승달·렌즈·캡슐·물방울)와 판 가운데 접근 지점 2개짜리 큰 신전, 아이어 밀림에 크기 3 거대 바위·크기 2 나무 숲·부쉬를 더 많이', en: 'Simulator: flowing Protoss high ground (crescent, lens, capsule, teardrop) and a big central temple with two access points on Lost Temple; huge size-3 boulders, size-2 tree lines and more bushes in the Aiur Jungle' },
