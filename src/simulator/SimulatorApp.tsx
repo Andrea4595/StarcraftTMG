@@ -96,6 +96,8 @@ import {
   nearestOnSeg,
   hasPayChoice,
   hasStatus,
+  hiddenRevealedBy,
+  isHidden,
   onCreep,
   isBurrowed,
   missionActions,
@@ -5098,7 +5100,15 @@ function StatusChips({ unit, game }: { unit: Unit; game: Game }) {
   const t = useT()
   const localize = useLocalize()
   const chips: { label: string; bad?: boolean; entry?: KeywordEntry }[] = []
-  for (const s of unit.statuses ?? []) chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION', entry: statusEntry(s) })
+  for (const s of unit.statuses ?? []) {
+    // 탐지돼 풀린 은신은 무엇 때문인지 함께 (사용자 2026-12-20)
+    if (s === 'HIDDEN' && !isHidden(game, unit)) {
+      const by = hiddenRevealedBy(game, unit)
+      chips.push({ label: t(`은신 풀림 (${by.map((b) => b.ko).join(', ') || '탐지'})`, `HIDDEN revealed (${by.map((b) => b.en).join(', ') || 'detection'})`), bad: true, entry: statusEntry(s) })
+      continue
+    }
+    chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION', entry: statusEntry(s) })
+  }
   if (onCreep(game, unit)) chips.push({ label: t('점막 위', 'ON CREEP'), entry: keywordEntryForName('ON CREEP') })
   for (const m of unit.mods ?? []) chips.push({ label: `${localize(m.name)}: ${t(STAT_KO[m.stat], m.stat)} ${m.debuff ? '-' : '+'}${m.x}`, bad: m.debuff })
   if (!chips.length) return null

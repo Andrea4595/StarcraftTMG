@@ -48,6 +48,29 @@ export function isHidden(game: Game, u: Unit): boolean {
   return !game.units.some((d) => d.side !== u.side && d.onField && alive(d) && DETECTORS.some((id) => hasAbility(d, id)) && unitDist(d, u) <= 6 + 1e-6)
 }
 
+/** 은신(HIDDEN) 상태인데 지금 탐지돼 풀린 이유 (판 표시용). 은신이 아니거나 풀리지 않았으면 빈 배열 */
+export function hiddenRevealedBy(game: Game, u: Unit): { ko: string; en: string }[] {
+  if (!hasStatus(u, 'HIDDEN')) return []
+  const out: { ko: string; en: string }[] = []
+  for (const d of game.units) {
+    if (d.side === u.side || !d.onField || !alive(d) || unitDist(d, u) > 6 + 1e-6) continue
+    const a = d.card.abilities.find((x) => x.kind === 'rule' && DETECTORS.includes(x.id))
+    if (a) out.push({ ko: `${d.card.name.ko}의 ${a.name.ko}(6″)`, en: `${d.card.name.en}'s ${a.name.en} (6″)` })
+  }
+  if (scannedOut(game, u)) out.push({ ko: '스캐너 탐색 마커(6″)', en: 'Scanner Sweep marker (6″)' })
+  if (shadeDetects(game, u)) out.push({ ko: '네라짐 천리안 그림자(6″)', en: 'Nerazim Farsight shade (6″)' })
+  return out
+}
+
+/** 은신이 풀린 이유 한 줄: '밤까마귀의 탐지(6″)로 은신이 탐지됨' */
+export function hiddenRevealedText(game: Game, u: Unit): { ko: string; en: string } {
+  const by = hiddenRevealedBy(game, u)
+  return {
+    ko: by.length ? `${by.map((b) => b.ko).join(', ')}로 은신이 탐지됨` : '은신이 탐지됨',
+    en: by.length ? `HIDDEN revealed by ${by.map((b) => b.en).join(', ')}` : 'HIDDEN revealed',
+  }
+}
+
 /** 크기 (공성 모드 시전차는 3) */
 export const sizeOf = (u: Unit): number => (hasStatus(u, 'BURROWED') ? 0 : hasStatus(u, 'SIEGE MODE') && hasAbility(u, 'Mode Transformation') ? 3 : (u.card.stat.siz ?? 1))
 
