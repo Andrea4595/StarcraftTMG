@@ -55,8 +55,9 @@ describe('콤보 (사용자 2026-12-20)', () => {
     const gain = setupGain(g, anti(g, 'B-Stalker'))
     expect(gain.total).toBeGreaterThan(0)
     expect(gain.per.get('A-Marauder')).toBeGreaterThan(0)
-    // 불곰이 못 닿는 광전사에게는 이득이 없다
-    expect(setupGain(g, anti(g, 'B-Zealot')).total).toBe(0)
+    // 불곰이 못 닿는 광전사에게는 이득이 없다 (밤까마귀 사거리 12″ 안, 불곰 사거리+이동 밖)
+    const g2 = put(g, 'B-Zealot', 25, 17)
+    expect(setupGain(g2, anti(g2, 'B-Zealot')).total).toBe(0)
   })
 
   it('콤보를 켜면 대장갑 미사일 가중치가 오른다 (끄면 예전 그대로)', () => {

@@ -29,6 +29,7 @@ const centroid = (ps: Pt[]): Pt => ({
 function heightOf(t: Terrain): number {
   if (t.look === 'debris' || t.look === 'rubble') return 0.25
   if (t.look === 'cracked') return 0.6
+  if (t.look === 'trees') return 1.0
   switch (t.kind) {
     case 'building':
       return t.top ? 0.6 + 0.2 * t.size : 0.9
@@ -37,7 +38,7 @@ function heightOf(t: Terrain): number {
     case 'ruin':
       return 0.6
     case 'rock':
-      return t.size >= 2 ? 0.75 : 0.3
+      return t.size >= 3 ? 1.2 : t.size >= 2 ? 0.75 : 0.3
     case 'crates':
       return t.size >= 2 ? 0.6 : 0.35
     case 'barricade':
@@ -52,7 +53,7 @@ function heightOf(t: Terrain): number {
 /** 재질 무늬 id 꼬리 (TerrainDefs의 pattern) */
 function materialOf(t: Terrain): string | null {
   if (t.look === 'cracked' || t.look === 'debris') return 'concrete'
-  if (t.look === 'rubble') return null
+  if (t.look === 'rubble' || t.look === 'trees') return null
   switch (t.kind) {
     case 'building':
       return 'metal'
@@ -637,6 +638,37 @@ function WallCap({ t, clip }: { t: Terrain; clip: string }) {
   )
 }
 
+/** 나무 숲 (아이어, 사용자 2026-12-20): 발자국 안을 나무 갓(둥근 잎 덩어리)으로 빽빽하게. 빛 쪽에 밝은 잎 */
+function Trees({ t, lx, ly }: { t: Terrain; lx: number; ly: number }) {
+  const rnd = hash(t.id)
+  const xs = t.poly.map((p) => p.x)
+  const ys = t.poly.map((p) => p.y)
+  const crowns: { x: number; y: number; r: number }[] = []
+  const step = 0.55
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += step)
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
+      const p = { x: x + (rnd() - 0.5) * step, y: y + (rnd() - 0.5) * step }
+      if (!pointInPoly(p, t.poly)) continue
+      const e = edgeDist(p, t.poly)
+      crowns.push({ ...p, r: Math.min(0.75, 0.32 + e * 0.5) * (0.85 + rnd() * 0.3) })
+    }
+  // 큰 갓이 아래, 작은 갓이 위에 오게
+  crowns.sort((a, b) => b.r - a.r)
+  return (
+    <g className="sim-ter-trees">
+      {crowns.map((c, i) => (
+        <circle key={`s${i}`} className="sim-ter-crown-shade" cx={c.x - lx * 0.12} cy={c.y - ly * 0.12} r={c.r} />
+      ))}
+      {crowns.map((c, i) => (
+        <circle key={`c${i}`} className={i % 3 ? 'sim-ter-crown' : 'sim-ter-crown-d'} cx={c.x} cy={c.y} r={c.r * 0.92} />
+      ))}
+      {crowns.map((c, i) => (
+        <circle key={`h${i}`} className="sim-ter-crown-hi" cx={c.x + lx * c.r * 0.35} cy={c.y + ly * c.r * 0.35} r={c.r * 0.38} />
+      ))}
+    </g>
+  )
+}
+
 /** 부쉬: 가는 X자 발자국을 덮는 덤불. 껍질 안을 잎 덩어리로 채운다 */
 function Bush({ t }: { t: Terrain }) {
   const rnd = hash(t.id)
@@ -825,7 +857,8 @@ export const TerrainArt = memo(function TerrainArt({
               {tr.kind === 'rock' && !tr.look && <Boulder t={tr} clip={`${id}-c${tr.id}`} grad={`${id}-rock${flip ? 'f' : ''}`} />}
               {tr.kind === 'building' && <Roof t={tr} temple={temple} gem={gem} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'grass' && !tr.look && <Bush t={tr} />}
-              {(tr.kind !== 'grass' && tr.kind !== 'rock') || tr.look ? <Bevel t={tr} lx={lx} ly={ly} /> : null}
+              {tr.look === 'trees' && <Trees t={tr} lx={lx} ly={ly} />}
+              {((tr.kind !== 'grass' && tr.kind !== 'rock') || tr.look) && tr.look !== 'trees' ? <Bevel t={tr} lx={lx} ly={ly} /> : null}
               {crackLines(tr).map((ln, i) => (
                 <polyline key={`c${i}`} className="sim-crack" points={pts(ln)} />
               ))}

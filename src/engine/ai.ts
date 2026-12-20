@@ -43,7 +43,7 @@ import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { CHARGE_ONLY, RANGED_ONLY, activeOptions, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
 
@@ -100,7 +100,10 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
   const evade = kind === 'ranged' && isEngaged(game, target) ? pAtLeast(Math.min(6, (parseTarget(target.card.stat.eva) ?? 7) + (keywordNums(weapon, 'ANTI-EVADE')?.[0] ?? 0))) : 0
   const per = pierceDamage(weapon, target) ?? weapon.stat.dmg
   const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
-  return Math.min(hpLeft, dmgDice * (1 - evade) * per)
+  // 점사(CONCENTRATED FIRE X): 한 번에 X기까지만 없앤다 (불멸자 광자 분열기로 해병을 쏘면 1기)
+  const conc = keywordNums(weapon, 'CONCENTRATED FIRE')?.[0]
+  const cap = conc != null && conc < target.models.length ? conc * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0) + (target.card.stat.hp - 1) : Infinity
+  return Math.min(hpLeft, cap, dmgDice * (1 - evade) * per)
 }
 
 /** 무기 화력 대략치: 모형 수 × 타수 × 명중 확률 × 피해 (원거리·근접 성향 비교용) */
@@ -241,9 +244,47 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const near = models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
     if (!near) continue
     const held = game.markerControl[mk.n]
-    s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker')
+    s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1)
   }
   return s + relicScore(game, unit, models)
+}
+
+/** 이 유닛을 뺀 지금 판에서 마커를 경합하는 쪽별 인구수·유닛 수 (판마다 캐시) */
+const contestCache = new WeakMap<Game, Map<string, { sup: Record<Side, number>; n: Record<Side, number> }>>()
+function contestWithout(game: Game, uid: string, mk: { n: number; x: number; y: number }) {
+  let byKey = contestCache.get(game)
+  if (!byKey) contestCache.set(game, (byKey = new Map()))
+  const key = `${mk.n}:${uid}`
+  const hit = byKey.get(key)
+  if (hit) return hit
+  const out = { sup: { A: 0, B: 0 }, n: { A: 0, B: 0 } }
+  const center = { id: -1, x: mk.x, y: mk.y }
+  for (const u of game.units) {
+    if (u.uid === uid || !u.onField || !alive(u) || !contestsMarkers(u) || isBurrowed(u)) continue
+    if (!u.models.some((m) => baseDist(m, u.base, center, MARKER_BASE) <= CONTROL_RANGE + 1e-6)) continue
+    out.sup[u.side] += controlSupply(game, u, currentSupply(u))
+    out.n[u.side]++
+  }
+  byKey.set(key, out)
+  return out
+}
+
+/**
+ * 마커 자리 점수 배율 (마커 운영 감사 2026-12-20: 노는 유닛 하나만 들어왔어도 이기거나 지킬 마커를 32판에 28번 놓쳤다).
+ * 판정 규칙(resolveMarkers)대로 이 유닛이 들어갈 때와 안 들어갈 때를 견준다:
+ * 이 유닛이 들어가야 이기거나 지키면 크게
+ */
+function pivotScale(game: Game, unit: Unit, mk: { n: number; x: number; y: number }): number {
+  const c = contestWithout(game, unit.uid, mk)
+  const me = unit.side
+  const held = game.markerControl[mk.n] ?? null
+  const owner = (sup: Record<Side, number>, n: Record<Side, number>) =>
+    sup.A > sup.B ? 'A' : sup.B > sup.A ? 'B' : n.A > 0 && n.B === 0 ? 'A' : n.B > 0 && n.A === 0 ? 'B' : held
+  const without = owner(c.sup, c.n)
+  const mine = controlSupply(game, unit, currentSupply(unit))
+  const withMe = owner({ ...c.sup, [me]: c.sup[me] + mine } as Record<Side, number>, { ...c.n, [me]: c.n[me] + 1 } as Record<Side, number>)
+  // 넉넉한 마커를 깎아 보기도 했지만 (0.45배) 적이 나중에 들어와서 놓친 마커가 늘었다 (32판 28 → 35): 깎지 않는다
+  return withMe === me && without !== me ? 1.8 : 1
 }
 
 /**

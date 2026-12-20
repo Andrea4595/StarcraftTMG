@@ -5,7 +5,7 @@
  */
 import { setComboQuiet } from './combos'
 import type { WeaponProfile } from '../types'
-import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, type AiOption, type AiPlan } from './ai'
+import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, PTS_REF, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
 import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
@@ -31,9 +31,9 @@ import { removeExploded } from './protoss'
 import { aiReaction, cardPressure, applyReaction, instantBlocked, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
-import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
+import { abilityCmd, applyCommand, currentCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
 import type { AttackMods, AttackRoll, ChargeRoll, FlamePick, Game, ImpactAbility, Model, PendingHit, Phase, Side } from './types'
-import { beginActivation, setInfested, zergAfterAttack } from './zerg'
+import { beginActivation, modelPts, setInfested, zergAfterAttack } from './zerg'
 
 export type GateStep = 'defense' | 'evade' | 'damage'
 /** 방어·회피·피해 직전의 반응을 처리하고 바뀐 굴림을 돌려준다 (바뀐 게 없으면 null) */
@@ -202,7 +202,7 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
       continue
     }
     h.busy?.(true)
-    const pick0 = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, decisionRng, cardPressure(g, side))
+    const pick0 = h.ask ? await h.ask(side, trig, options, g) : await aiReactionLook(g, side, trig, options)
     const pick = pick0 && pinReactionPay(g, pick0)
     h.busy?.(false)
     h.onChoice?.({ r: reactAnswer(side, pick) })
@@ -831,7 +831,13 @@ export function boardEval(g: Game, side: Side): number {
       if (u.onField && (g.phase === 'movement' || g.phase === 'assault')) s += (u.side === side ? 1 : -1) * droneScore(g, u.side, u).score
       continue
     }
-    const v = u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
+    let v = u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
+    // 모형 점수 (damageValue와 같은 단위): 비싼 모형일수록 값지고, 점수 0인 소환물은 작게 (대상 선택 감사 2026-12-20)
+    if (aiParam(side, 'ptsValue')) {
+      const pts = modelPts(u)
+      const left = u.models.length - u.damage / Math.max(1, u.card.stat.hp)
+      v = left * (0.5 + 0.5 * (pts / PTS_REF)) + currentSupply(u) + (pts > 0 || currentSupply(u) > 0 ? 2 : 0.5)
+    }
     s += u.side === side ? v : -v
   }
   for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2
@@ -868,6 +874,62 @@ export function setAiThinkListener(fn: ((s: AiThinkStep) => void) | null): ((s: 
 /** 바깥(진짜 판) 판단만 알린다. 한 수 앞 보기는 simulating을 켜 두므로 그 안에서는 thinkListener를 바로 부른다 */
 const report = (s: AiThinkStep) => {
   if (thinkListener && !simulating) thinkListener(s)
+}
+
+/**
+ * 반응 한 수 앞 보기 (aiParam lookReact = 볼 반응 수, 0이면 끔): 지금 명령을 그 직전 판 복사본에서 다시 돌리며
+ * 이 트리거에 '안 씀'과 가중치 상위 반응을 하나씩 강제해 본 뒤 판세를 견준다 (표본마다 같은 주사위).
+ * 다시 돌린 명령의 앞부분 주사위는 진짜와 다르다: 그 반응을 이 명령에서 썼을 때의 평균 값을 본다
+ */
+export async function aiReactionLook(g: Game, side: Side, trig: Trigger, options: ReactionOption[]): Promise<ReactionOption | null> {
+  const pressure = cardPressure(g, side)
+  const base = () => aiReaction(options, decisionRng, pressure)
+  const k = Math.round(aiParam(side, 'lookReact'))
+  const ctx = currentCommand()
+  const useful = options.filter((o) => o.weight > 0)
+  if (k < 1 || simulating || !ctx || !useful.length || trig.kind === 'impactSplit') return base()
+  const cands: (ReactionOption | null)[] = [null, ...[...useful].sort((a, b) => b.weight - a.weight).slice(0, k)]
+  const seed = Math.floor(decisionRng() * 1e9)
+  simulating = true
+  const prevE = setEngineRng(Math.random)
+  const prevD = setDecisionRng(Math.random)
+  const prevL = setDamageListener(null)
+  try {
+    let best = 0
+    let bestScore = -Infinity
+    for (const [ci, c] of cands.entries()) {
+      let sum = 0
+      for (let i = 0; i < LOOK_SAMPLES; i++) {
+        setEngineRng(seeded(seed + i))
+        setDecisionRng(seeded(seed + 1000 + i))
+        let forced = false
+        const hf: FlowHooks = {
+          ask: async (s, t, opts) => {
+            if (!forced && s === side && t.kind === trig.kind) {
+              forced = true
+              return c ? (opts.find((o) => o.id === c.id) ?? null) : null
+            }
+            return aiReaction(opts, decisionRng, 0)
+          },
+        }
+        sum += boardEval(await applyCommand(hf, ctx.g, ctx.cmd), side)
+      }
+      // 자원 값: 라운드 안에 못 쓰고 남을 자원일수록 싸다 (aiReaction의 안 씀 몫과 같은 꼴)
+      const score = sum / LOOK_SAMPLES - (c ? 0.5 * c.cost * (1 - 0.7 * Math.min(1, pressure)) : 0)
+      if (score > bestScore + 1e-9) {
+        bestScore = score
+        best = ci
+      }
+    }
+    return cands[best]
+  } catch {
+    return base()
+  } finally {
+    setEngineRng(prevE)
+    setDecisionRng(prevD)
+    setDamageListener(prevL)
+    simulating = false
+  }
 }
 
 /** 한 수 앞 보기 판 복사본을 돌리는 중 (그 안에서 다시 앞을 보지 않는다) */
@@ -922,12 +984,13 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   }
   const now = thinkListener ? boardEval(g, side) : 0
   try {
-    const scored: { o: AiOption; sum: number; n: number }[] = []
+    const scored: { o: AiOption; sum: number; n: number; vals: number[] }[] = []
     for (const [k, o] of top.entries()) {
-            thinkListener?.({ t: 'try', plan: o.plan, i: k + 1, of: top.length })
-      let sum = 0
-      for (let i = 0; i < LOOK_SAMPLES; i++) sum += await sample(o, i)
-      scored.push({ o, sum, n: LOOK_SAMPLES })
+      thinkListener?.({ t: 'try', plan: o.plan, i: k + 1, of: top.length })
+      const vals: number[] = []
+      for (let i = 0; i < LOOK_SAMPLES; i++) vals.push(await sample(o, i))
+      const sum = vals.reduce((x, y) => x + y, 0)
+      scored.push({ o, sum, n: LOOK_SAMPLES, vals })
       thinkListener?.({ t: 'scored', plan: o.plan, delta: sum / LOOK_SAMPLES - now })
     }
     // 가중치(손으로 정한 판단)도 조금 믿는다: 판세가 같으면 가중치 큰 쪽
@@ -936,6 +999,11 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     // 콤보 이득은 판세에 안 보인다 (아직 쏘지 않은 아군이 거둔다): 80%를 더한다
     const score = (s: (typeof scored)[number]) => s.sum / s.n + (prior > 0 ? prior * Math.log(Math.max(1e-3, s.o.weight / wMax)) : 0.3 * (s.o.weight / wMax)) + 0.8 * (s.o.combo ?? 0)
     scored.sort((a, b) => score(b) - score(a))
+    // lookSure: 가중치 1위(손 판단)는 다른 후보가 같은 주사위의 모든 표본에서 앞설 때만 뒤집는다 (표본 2개의 우연한 차이로 확실한 전술을 버리지 않게)
+    if (aiParam(side, 'lookSure') >= 1 && scored[0].o !== top[0]) {
+      const head = scored.find((x) => x.o === top[0])!
+      if (!scored[0].vals.every((v, i) => v > head.vals[i] + 1e-9)) return head.o.plan
+    }
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
       thinkListener?.({ t: 'close', a: scored[0].o.plan, b: scored[1].o.plan })

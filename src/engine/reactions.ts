@@ -847,8 +847,28 @@ function instantAgainst(game: Game, side: Side, trig: Trigger): boolean {
   return !!atk && atk !== side && !!weapon && hasKeyword(weapon, 'INSTANT')
 }
 
+/**
+ * 감사용 엿보기 (scripts/ai-target-audit.ts): 반응을 쓴 순간('used')과, 이번 활성화에 이미 반응을 써서
+ * 못 쓰게 된 반응('blocked', 안 썼다면 나왔을 선택지)을 알린다. 평소에는 비어 있어 아무 일도 안 한다
+ */
+type ReactionProbe = (kind: 'used' | 'blocked', game: Game, side: Side, opts: ReactionOption[]) => void
+let probe: ReactionProbe | null = null
+export function setReactionProbe(fn: ReactionProbe | null): void {
+  probe = fn
+}
+
 export function reactionOptions(game: Game, side: Side, trig: Trigger, ignoreInstant = false): ReactionOption[] {
   const spent = (game.reactedAt?.[side] ?? -1) === (game.actSeq ?? 0)
+  if (spent && probe) {
+    const p = probe
+    probe = null
+    try {
+      const free = reactionOptions({ ...game, reactedAt: { ...game.reactedAt, [side]: -1 } }, side, trig, ignoreInstant).filter((o) => o.ability.type === 'Reaction' && o.weight > 0)
+      if (free.length) p('blocked', game, side, free)
+    } finally {
+      probe = p
+    }
+  }
   if (!ignoreInstant && instantAgainst(game, side, trig)) return []
   const phase = PHASE_OF[game.phase]
   const phaseOk = (a: RuleAbility) => a.phase === 'Any' || a.phase === phase
@@ -935,7 +955,10 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
     const u = getUnit(g, opt.unit)
     g = updateUnit(g, u.uid, { reactionsUsed: [...(u.reactionsUsed ?? []), opt.ability.id] })
   }
-  if (!passive) g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
+  if (!passive) {
+    g = { ...g, reactedAt: { ...g.reactedAt, [opt.side]: g.actSeq ?? 0 } }
+    probe?.('used', game, opt.side, [opt])
+  }
   if (/Once per Game/i.test(opt.ability.rule.en)) g = { ...g, onceUsed: [...(g.onceUsed ?? []), `${opt.side}:${opt.ability.id}`] }
   const e = opt.effect
   if (e.consume) g = removeOneModel(g, e.consume)
