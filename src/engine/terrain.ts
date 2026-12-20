@@ -718,7 +718,8 @@ interface Template {
 }
 const box = (w: number, h: number) => rect(-w / 2, -h / 2, w, h)
 const centered = (pts: [number, number][], cx: number, cy: number): Pt[] => pts.map(([x, y]) => ({ x: x - cx, y: y - cy }))
-const high = (poly: Pt[], access: Pt[], size = 3): Piece => ({ kind: 'building', size, top: true, poly, access })
+/** 고지대. 공식 지형은 고지대 조각마다 접근 지점이 하나뿐이라 (사용자 2026-12-20) 앞의 n개(기본 1)만 쓴다. 두 조각을 붙인 고지대는 n = 2 */
+const high = (poly: Pt[], access: Pt[], size = 3, n = 1): Piece => ({ kind: 'building', size, top: true, poly, access: access.slice(0, n) })
 const deg = Math.PI / 180
 /** 원점 가운데 정다각형 (반지름 r, n각, 첫 꼭짓점 각도 a0°) */
 const ngon = (r: number, n: number, a0 = 0): Pt[] => Array.from({ length: n }, (_, i) => ({ x: r * Math.cos((a0 + (360 * i) / n) * deg), y: r * Math.sin((a0 + (360 * i) / n) * deg) }))
@@ -922,7 +923,7 @@ const longOct = (L: number, W: number, cut: number): Pt[] => [
 const BIG_HIGH: Record<'lostTemple' | 'aiur' | 'koprulu' | 'refinery', Template[]> = {
   lostTemple: [
     { tier: 'high', big: true, real: true, make: () => { const p = longHex(BIG_L, BIG_W, 2); return [high(p, [edgeMid(p, 0), edgeMid(p, 3)])] } },
-    { tier: 'high', big: true, real: true, make: () => { const p = ell(BIG_L, BIG_L * 0.75, BIG_W); return [high(p, [edgeMid(p, 1), edgeMid(p, 4), edgeMid(p, 0)])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = ell(BIG_L, BIG_L * 0.75, BIG_W); return [high(p, [edgeMid(p, 1), edgeMid(p, 4)], 3, 2)] } },
   ],
   aiur: [
     { tier: 'high', big: true, real: true, make: () => { const p = longOct(BIG_L, BIG_W, 2.2); return [high(p, [edgeMid(p, 2), edgeMid(p, 6)])] } },
@@ -930,11 +931,11 @@ const BIG_HIGH: Record<'lostTemple' | 'aiur' | 'koprulu' | 'refinery', Template[
   ],
   koprulu: [
     { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }])] } },
-    { tier: 'high', big: true, real: true, make: () => { const p = tee(BIG_L, BIG_W, BIG_W, 5); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }, edgeMid(p, 4)])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = tee(BIG_L, BIG_W, BIG_W, 5); return [high(p, [{ x: -BIG_L / 2, y: 0 }, edgeMid(p, 4)], 3, 2)] } },
   ],
   refinery: [
     { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }, { x: 0, y: BIG_W / 2 }])] } },
-    { tier: 'high', big: true, real: true, make: () => { const p = ell(BIG_L, BIG_L * 0.75, BIG_W); return [high(p, [edgeMid(p, 1), edgeMid(p, 4)])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = ell(BIG_L, BIG_L * 0.75, BIG_W); return [high(p, [edgeMid(p, 1), edgeMid(p, 4)], 3, 2)] } },
   ],
 }
 

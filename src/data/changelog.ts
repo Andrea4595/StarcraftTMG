@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     items: [
+      { ko: '시뮬레이터 고지대 접근 지점을 공식 지형처럼 조각마다 하나로 (붙인 고지대는 둘)', en: 'Simulator high ground now has one access point per piece like the official terrain (two on joined high ground)' },
       { ko: '시뮬레이터: 실제 크기(약 15.6″×7.8″) 큰 고지대와 둘을 붙인 ㄱ·ㅗ자 고지대가 로스트 템플·아이어·코프룰루·정유 기지 판에 나옴', en: 'Simulator: full-size high ground (about 15.6″×7.8″) and joined L/T-shaped high ground now appear on Lost Temple, Aiur, Koprulu and Refinery boards' },
       { ko: '시뮬레이터 지형을 테마마다 어울리는 색·디자인으로: 로스트 템플·아이어는 사암·금·파란 보석의 프로토스 신전(석판·기둥 밑동), 코프룰루 잔해는 불탄 차량, 정유 기지는 강철과 경고 노랑, 연구 시설은 밝은 패널과 청록 띠', en: 'Simulator terrain now matches each theme: Protoss temples in sandstone, gold and blue crystals on Lost Temple/Aiur (slabs, pillar stumps), burnt-out cars as Koprulu rubble, steel and hazard yellow in the Refinery, bright panels with teal stripes in the Research Facility' },
       { ko: '베이스 크기 바로잡음: 감염된 해병·감염된 부대원 40mm, 갑충탄 50mm', en: 'Base sizes corrected: Infested Marine / Infested Trooper 40mm, Scarabs 50mm' },
