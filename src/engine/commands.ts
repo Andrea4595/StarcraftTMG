@@ -183,7 +183,22 @@ function pinPay(g: Game, cmd: Cmd): Cmd {
 }
 
 /** 명령 하나를 실행한다. 기록(h.onChoice)도 여기서 남긴다 */
+/** 지금 돌고 있는 가장 바깥 명령과 그 직전 판 (반응 한 수 앞 보기가 같은 명령을 판 복사본에서 다시 돌린다) */
+let cmdDepth = 0
+let cmdCtx: { g: Game; cmd: Cmd } | null = null
+export const currentCommand = () => cmdCtx
+
 export async function applyCommand(h: FlowHooks, g: Game, cmd0: Cmd): Promise<Game> {
+  if (cmdDepth === 0) cmdCtx = { g, cmd: cmd0 }
+  cmdDepth++
+  try {
+    return await applyCommandIn(h, g, cmd0)
+  } finally {
+    cmdDepth--
+  }
+}
+
+async function applyCommandIn(h: FlowHooks, g: Game, cmd0: Cmd): Promise<Game> {
   const cmd = pinPay(g, cmd0)
   h.onChoice?.({ c: cmd })
   // 명령 안에서 능력·카드·토큰이 낸 명중 X(Y)·피해는 쌓았다가 반응을 물으며 굴린다 (단계 종료 시 담즙·폭풍·추적 미사일 등은 명령 끝에)

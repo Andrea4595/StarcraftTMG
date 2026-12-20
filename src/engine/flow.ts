@@ -31,7 +31,7 @@ import { removeExploded } from './protoss'
 import { aiReaction, cardPressure, applyReaction, instantBlocked, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
-import { abilityCmd, applyCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
+import { abilityCmd, applyCommand, currentCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
 import type { AttackMods, AttackRoll, ChargeRoll, FlamePick, Game, ImpactAbility, Model, PendingHit, Phase, Side } from './types'
 import { beginActivation, modelPts, setInfested, zergAfterAttack } from './zerg'
 
@@ -202,7 +202,7 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
       continue
     }
     h.busy?.(true)
-    const pick0 = h.ask ? await h.ask(side, trig, options, g) : aiReaction(options, decisionRng, cardPressure(g, side))
+    const pick0 = h.ask ? await h.ask(side, trig, options, g) : await aiReactionLook(g, side, trig, options)
     const pick = pick0 && pinReactionPay(g, pick0)
     h.busy?.(false)
     h.onChoice?.({ r: reactAnswer(side, pick) })
@@ -874,6 +874,62 @@ export function setAiThinkListener(fn: ((s: AiThinkStep) => void) | null): ((s: 
 /** 바깥(진짜 판) 판단만 알린다. 한 수 앞 보기는 simulating을 켜 두므로 그 안에서는 thinkListener를 바로 부른다 */
 const report = (s: AiThinkStep) => {
   if (thinkListener && !simulating) thinkListener(s)
+}
+
+/**
+ * 반응 한 수 앞 보기 (aiParam lookReact = 볼 반응 수, 0이면 끔): 지금 명령을 그 직전 판 복사본에서 다시 돌리며
+ * 이 트리거에 '안 씀'과 가중치 상위 반응을 하나씩 강제해 본 뒤 판세를 견준다 (표본마다 같은 주사위).
+ * 다시 돌린 명령의 앞부분 주사위는 진짜와 다르다: 그 반응을 이 명령에서 썼을 때의 평균 값을 본다
+ */
+export async function aiReactionLook(g: Game, side: Side, trig: Trigger, options: ReactionOption[]): Promise<ReactionOption | null> {
+  const pressure = cardPressure(g, side)
+  const base = () => aiReaction(options, decisionRng, pressure)
+  const k = Math.round(aiParam(side, 'lookReact'))
+  const ctx = currentCommand()
+  const useful = options.filter((o) => o.weight > 0)
+  if (k < 1 || simulating || !ctx || !useful.length || trig.kind === 'impactSplit') return base()
+  const cands: (ReactionOption | null)[] = [null, ...[...useful].sort((a, b) => b.weight - a.weight).slice(0, k)]
+  const seed = Math.floor(decisionRng() * 1e9)
+  simulating = true
+  const prevE = setEngineRng(Math.random)
+  const prevD = setDecisionRng(Math.random)
+  const prevL = setDamageListener(null)
+  try {
+    let best = 0
+    let bestScore = -Infinity
+    for (const [ci, c] of cands.entries()) {
+      let sum = 0
+      for (let i = 0; i < LOOK_SAMPLES; i++) {
+        setEngineRng(seeded(seed + i))
+        setDecisionRng(seeded(seed + 1000 + i))
+        let forced = false
+        const hf: FlowHooks = {
+          ask: async (s, t, opts) => {
+            if (!forced && s === side && t.kind === trig.kind) {
+              forced = true
+              return c ? (opts.find((o) => o.id === c.id) ?? null) : null
+            }
+            return aiReaction(opts, decisionRng, 0)
+          },
+        }
+        sum += boardEval(await applyCommand(hf, ctx.g, ctx.cmd), side)
+      }
+      // 자원 값: 라운드 안에 못 쓰고 남을 자원일수록 싸다 (aiReaction의 안 씀 몫과 같은 꼴)
+      const score = sum / LOOK_SAMPLES - (c ? 0.5 * c.cost * (1 - 0.7 * Math.min(1, pressure)) : 0)
+      if (score > bestScore + 1e-9) {
+        bestScore = score
+        best = ci
+      }
+    }
+    return cands[best]
+  } catch {
+    return base()
+  } finally {
+    setEngineRng(prevE)
+    setDecisionRng(prevD)
+    setDamageListener(prevL)
+    simulating = false
+  }
 }
 
 /** 한 수 앞 보기 판 복사본을 돌리는 중 (그 안에서 다시 앞을 보지 않는다) */
