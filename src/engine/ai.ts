@@ -41,7 +41,7 @@ import { cardPressure, resourcesReady } from './reactions'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
-import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
+import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
@@ -305,6 +305,20 @@ function quarterScore(game: Game, unit: Unit, models: Model[]): number {
   else if (add > 0 && without > 0) s += Math.max(0, 1.2 - 0.3 * without) * k
   else if (add > 0 && without + add < 0) s += Math.max(0, 1 - 0.25 * -(without + add)) * k
   return s + relicScore(game, unit, models)
+}
+
+/**
+ * 공세 단계 달리기로 마커 판정이 바로 우리 쪽으로 바뀌면 (지금 판에서 resolveMarkers로 본다) 가중치를 키운다.
+ * 공세 단계가 라운드 끝 점령 판정 전 마지막 이동이라, 사격보다 먼저 (공세 달리기 진단 16판: 판정을 바꾸는 달리기 26번 중 7번은 사격을 골랐다)
+ */
+function runFlip(game: Game, unit: Unit, runs: AiOption[]): AiOption[] {
+  const k = aiParam(unit.side, 'runFlip')
+  // 분할 정복은 마커 1–4에 승점이 없다 (4분면 인구수로 본다: quarterScore)
+  if (!k || !runs.length || !contestsMarkers(unit) || (isDivide(game) && aiParam(unit.side, 'quarters'))) return runs
+  const ours = (g: Game) => resolveMarkers(g).filter((r) => r.after === unit.side).length
+  const base = ours(game)
+  for (const o of runs) if (o.plan.kind === 'move' && ours(placeUnit(game, unit.uid, o.plan.models)) > base) o.weight *= 1 + k
+  return runs
 }
 
 /** 마커 배정 배율: 배정받은 마커는 크게, 다른 마커에 배정됐으면 그 밖의 마커는 작게 */
@@ -1278,7 +1292,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         }
         out.push(...multiChargeOptions(game, unit, single))
       }
-      if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
+      if (!isEngaged(game, unit) && !siege) out.push(...runFlip(game, unit, moveOptions(game, unit, 'move')))
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
