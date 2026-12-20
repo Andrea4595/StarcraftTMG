@@ -3,6 +3,9 @@ import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbul
 import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
 import { ThinkingLine } from './ThinkingBox'
+import { AiRate } from './AiRate'
+import { gameSnapshot, topOptions } from './aiRating'
+import { sendAiRating } from './aiRatingSend'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
@@ -118,6 +121,8 @@ import {
   type Game,
   type Phase,
   type AiPlan,
+  type AiOption,
+  type LogEntry,
   type AiThinkStep,
   type Model,
   type PlaceKind,
@@ -164,7 +169,10 @@ import { Board, boardSettled, type SpotTag, type BoardFocus, type BoardHighlight
 import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice, type AttackDiceAt } from './AttackDice'
 import { ReactionPrompt, declaredChargeOdds } from './ReactionPrompt'
-import { Recorder } from './gameRecord'
+import { Recorder, type AiDecision } from './gameRecord'
+
+/** '방금' 띠의 AI 행동 평가에 쓸 것: 행동 전 판, 이번 활성화의 AI 판단들, 보인 기록 줄 */
+type NoticeAi = { before: Game; side: Side; decisions: AiDecision[]; lines: LogEntry[] }
 import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
 import { Choice, DecisionCard, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
@@ -440,14 +448,7 @@ export function SimulatorApp() {
   useEffect(() => {
     setFeedbackContext(() => {
       const g0 = gameRef.current
-      const snap = g0
-        ? {
-            ...g0,
-            units: g0.units.map(({ card, ...u }) => ({ ...u, card: card.id })),
-            cards: g0.cards && Object.fromEntries(Object.entries(g0.cards).map(([sd, cs]) => [sd, cs.map((c) => ({ key: c.key, card: c.card.id, ready: c.ready }))])),
-            log: g0.log.slice(-80),
-          }
-        : null
+      const snap = g0 ? gameSnapshot(g0) : null
       return { source: 'simulator', context: JSON.stringify({ at: new Date().toISOString(), url: location.href, ui: uiRef.current, game: snap }) }
     })
     return () => setFeedbackContext(null)
@@ -950,9 +951,11 @@ export function SimulatorApp() {
   const actStart = useRef<ActivationSnapshot | null>(null)
   const [recent, setRecent] = useState<RecentAction | null>(null)
   /** 판 옆(좁으면 아래) '방금' 띠: 상대(AI)의 공격·능력·카드, 새 라운드 선공. 판·머리말·창을 가리지 않고 다음 소식까지 남는다 */
-  const [notice, setNotice] = useState<{ seq: number; side?: Side; lines: React.ReactNode[]; loss?: string } | null>(null)
+  const [notice, setNotice] = useState<{ seq: number; side?: Side; lines: React.ReactNode[]; loss?: string; ai?: NoticeAi } | null>(null)
+  /** 활성화를 시작할 때 판과 그때까지의 AI 판단 수 ('방금' 띠의 AI 평가: 행동 전 판 + 이번에 고른 수) */
+  const actStartGame = useRef<{ game: Game; dec: number } | null>(null)
   const [noticeOpen, setNoticeOpen] = useState(false)
-  const showNotice = (n: { side?: Side; lines: React.ReactNode[]; loss?: string }) => {
+  const showNotice = (n: { side?: Side; lines: React.ReactNode[]; loss?: string; ai?: NoticeAi }) => {
     setNotice((o) => ({ seq: (o?.seq ?? 0) + 1, ...n }))
     setNoticeOpen(false)
   }
@@ -975,6 +978,7 @@ export function SimulatorApp() {
     const s = actStart.current
     if (!s) {
       actStart.current = snapshot(game)
+      actStartGame.current = { game, dec: recorder.current?.rec.decisions.length ?? 0 }
       return
     }
     if ((game.actSeq ?? 0) === s.seq && game.phase === phaseRef.current) noteStep(s, game)
@@ -1002,10 +1006,15 @@ export function SimulatorApp() {
             .map(([uid, n]) => ({ u: game.units.find((u) => u.uid === uid), n }))
             .filter((x) => x.u && isLocal(x.u.side))
             .map(({ u, n }) => `${localize(u!.card.name)} ${alive(u!) ? t(`${n}기`, `-${n}`) : t('파괴', 'destroyed')}`)
-          showNotice({ side: r.side ?? undefined, lines: lines.map(txt), loss: lossParts.length ? lossParts.join(', ') : undefined })
+          // AI 행동이면 평가(👍👎)를 받을 수 있게 행동 전 판과 이번에 고른 수를 들고 있는다
+          const st = actStartGame.current
+          const decs = st ? recorder.current?.rec.decisions.slice(st.dec).filter((d) => d.side === r.side) ?? [] : []
+          const ai: NoticeAi | undefined = st && r.side && setup.ai[r.side] && !lockRef.current ? { before: st.game, side: r.side, decisions: decs, lines: r.lines.slice(-12) } : undefined
+          showNotice({ side: r.side ?? undefined, lines: lines.map(txt), loss: lossParts.length ? lossParts.join(', ') : undefined, ai })
         }
       }
       actStart.current = snapshot(game)
+      actStartGame.current = { game, dec: recorder.current?.rec.decisions.length ?? 0 }
       if (aiSpeed === 'step' && setup.ai[game.turn]) setAiWait(true)
     }
     phaseRef.current = game.phase
@@ -1279,7 +1288,7 @@ export function SimulatorApp() {
   }, [])
 
   // 추천: 이 게임 상태에서 AI라면 고를 행동 (게임이 바뀌면 사라진다)
-  const [tipState, setTipState] = useState<{ g: Game; plans: AiPlan[]; i: number } | null>(null)
+  const [tipState, setTipState] = useState<{ g: Game; plans: AiPlan[]; i: number; options?: AiOption[] } | null>(null)
   const [tipBusy, setTipBusy] = useState(false)
   // 화면 둘러보기: 이 기기에서 처음 사람이 차례를 받을 때 한 번 (설정에서 다시 보기)
   const [tour, setTour] = useState(false)
@@ -1639,13 +1648,13 @@ export function SimulatorApp() {
       className="btn sim-tip-btn"
       disabled={tipBusy}
       onClick={async () => {
-        if (tip) return setTipState({ g, plans: tip.plans, i: tip.i + 1 })
+        if (tip) return setTipState({ ...tip, i: tip.i + 1 })
         // 후보 계산은 Web Worker에서 (화면이 멈추지 않게). 그사이 판이 바뀌었으면 버린다
         setTipBusy(true)
         const opts = await optionsInWorker(g, turnSide)
         setTipBusy(false)
         if (gameRef.current !== g) return
-        setTipState({ g, plans: tipPlans(g, turnSide, opts ?? undefined), i: 0 })
+        setTipState({ g, plans: tipPlans(g, turnSide, opts ?? undefined), i: 0, options: opts ?? undefined })
       }}
     >
       <Lightbulb size={15} aria-hidden /> {tipBusy ? t('생각 중…', 'Thinking…') : tip && tip.plans.length > 1 ? t('다른 추천', 'Another') : t('추천', 'Suggest')}
@@ -1678,6 +1687,27 @@ export function SimulatorApp() {
       <button type="button" className="sim-tip-close" aria-label={t('추천 닫기', 'Close suggestion')} onClick={() => setTipState(null)}>
         ×
       </button>
+      {tipPlan && !lesson && (
+        <AiRate
+          key={`${tip.i}`}
+          label={t('이 추천 어때요?', 'Rate this suggestion')}
+          onSend={(vote, comment) => {
+            const txt = tipText(g, tipPlan, localize, !!tipSpot)
+            return sendAiRating({
+              kind: 'tip',
+              vote,
+              comment,
+              game: g,
+              side: turnSide,
+              plan: tipPlan,
+              plans: tip.plans,
+              options: tip.options ? topOptions(tip.options) : undefined,
+              shown: { text: txt.ko, why: tipWhy.map((r) => r.ko) },
+              recordId: recorder.current?.rec.id,
+            })
+          }}
+        />
+      )}
     </div>
   )
   /** '추천대로 두기': 추천한 수를 그대로 실행하고, 이어지는 선택(능력 다음 행동·보조 무기)도 AI 판단으로 활성화를 끝까지. 주사위 창·반응은 평소대로 */
@@ -4641,6 +4671,26 @@ export function SimulatorApp() {
                 <div className="sim-notice-loss">
                   {t('잃음', 'Lost')}: {notice.loss}
                 </div>
+              )}
+              {notice.ai && !lesson && (
+                <AiRate
+                  label={t('AI의 이 수 어때요?', "Rate the AI's move")}
+                  onSend={(vote, comment) => {
+                    const a = notice.ai!
+                    return sendAiRating({
+                      kind: 'ai',
+                      vote,
+                      comment,
+                      game: a.before,
+                      side: a.side,
+                      plan: a.decisions[0]?.plan ?? null,
+                      options: a.decisions[0]?.options,
+                      shown: { lines: a.lines },
+                      followUps: a.decisions.slice(1).map((d) => d.plan),
+                      recordId: recorder.current?.rec.id,
+                    })
+                  }}
+                />
               )}
             </div>
           )}

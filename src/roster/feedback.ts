@@ -198,6 +198,8 @@ export async function submitFeedback(input: {
   author: { uid: string; name: string | null } | null
   /** 이미지를 올릴 수 있는지(로그인 여부). 익명이어도 로그인했으면 올릴 수 있다 */
   canUpload: boolean
+  /** 보낸 곳·상황을 직접 정한다 (AI 평가: 그 순간의 판). 없으면 걸어 둔 상황 */
+  origin?: { source: 'app' | 'simulator'; context?: string }
 }): Promise<string | null> {
   const images = input.canUpload ? await uploadImages(input.files.slice(0, FEEDBACK_IMAGES_MAX)) : []
   const base = {
@@ -207,7 +209,7 @@ export async function submitFeedback(input: {
     status: 'open',
     createdAt: serverTimestamp(),
     ua: navigator.userAgent.slice(0, 300),
-    ...feedbackOrigin(),
+    ...(input.origin ? { source: input.origin.source, ...(input.origin.context ? { context: input.origin.context.slice(0, FEEDBACK_CONTEXT_MAX) } : {}) } : feedbackOrigin()),
   }
   if (!input.author) {
     // 익명: 이 문서는 앱에서 다시 읽을 수 없으므로 id만 돌려주지 않는다
