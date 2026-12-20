@@ -771,7 +771,16 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
  * 지원형: 보호할 아군(가장 가까운 지원형 아닌 아군) 지원 사거리 안, 그리고 적에게서 그 아군보다 뒤.
  * 탱커: 아군 중 적에게 가장 가까운 자리. 포격형: 적이 사거리 안이되 6″ 넘게 떨어진 자리.
  */
+/** 역할 자리 점수 배율 손잡이 (야간 학습이 역할마다 따로 조절) */
+const ROLE_KNOB = { support: 'supportPos', tank: 'tankPos', skirmisher: 'skirmPos', artillery: 'artilleryPos' } as const
+
 function roleScore(game: Game, unit: Unit, moved: Unit): number {
+  const { role } = roleOf(unit.card)
+  if (role === 'line') return 0
+  return roleScoreRaw(game, unit, moved) * aiParam(unit.side, ROLE_KNOB[role])
+}
+
+function roleScoreRaw(game: Game, unit: Unit, moved: Unit): number {
   const { role, range, tag } = roleOf(unit.card)
   if (role === 'line') return 0
   const foes = enemiesOf(game, unit.side)
