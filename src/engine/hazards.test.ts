@@ -44,3 +44,20 @@ describe('위험 범위 미리 보기', () => {
     expect(hazardHit(g, u, fw, at(5, 12))).toBe(false)
   })
 })
+
+describe('놓기 전 범위 (사보타주 드론·화염 벽)', () => {
+  it('드론: 놓일 자리 3″ 안 유닛이 걸린다, 화염 벽은 1″ 범위만', async () => {
+    const { sabotageDrone } = await import('../data/terran/units/sabotageDrone')
+    const { pickBlast } = await import('.')
+    const g = setup('movement')
+    const ghost = { ...g.units[1], card: sabotageDrone, base: { a: 0.5, b: 0.5 }, r: 0.5, models: [] }
+    const near = pickBlast(g, ghost, { x: 5, y: 8 }, false)!
+    expect(near.h.range).toBe(3)
+    expect(near.caught.map((u) => u.uid)).toEqual([g.units[0].uid])
+    expect(pickBlast(g, ghost, { x: 15, y: 12 }, false)!.caught).toEqual([])
+    expect(pickBlast(g, g.units[1], { x: 5, y: 8 }, false)).toBeNull()
+    const fw = pickBlast(g, g.units[1], { x: 5, y: 8, rot: 1 }, true)!
+    expect(fw.h.token?.rot).toBe(1)
+    expect(fw.h.range).toBe(1)
+  })
+})

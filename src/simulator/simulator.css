@@ -405,7 +405,8 @@
 .sim-status-siege rect { fill: #4b6584; }
 .sim-status-infest rect { fill: #3f8f3a; }
 .sim-status-mark rect { fill: #c0392b; }
-.sim-status.is-off { opacity: 0.45; }
+.sim-status.is-off rect, .sim-status.is-off text { opacity: 0.55; }
+.sim-status-slash { stroke: #ef4444; stroke-width: 0.16; stroke-linecap: round; }
 
 .sim-unit-label-A {
   fill: var(--sim-A);
@@ -5362,6 +5363,25 @@ button.sim-settings-item.sim-settings-link:hover {
   }
 }
 
+/* 사보타주 드론·화염 벽을 놓기 전 범위: 위험 범위보다 진하게, 걸리는 유닛은 빨간 테두리 */
+.sim-blast-zone {
+  fill: rgba(220, 38, 38, 0.18);
+  stroke-width: 0.18;
+}
+
+.sim-blast-caught {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.13;
+  stroke-dasharray: 0.28 0.16;
+}
+
+@media (prefers-color-scheme: light) {
+  .sim-blast-caught {
+    stroke: #7f1d1d;
+  }
+}
+
 /* 추천한 소환·설치·배치 능력이 놓을 자리 (유령) */
 .sim-tip-ghost { animation: sim-tip-ghost-pulse 1.6s ease-in-out infinite; }
 .sim-tip-ghost-token { opacity: 0.6; }
@@ -6159,4 +6179,23 @@ button.sim-settings-item.sim-settings-link:hover {
 }
 .sim-ter-crater-hi {
   fill: rgba(190, 240, 255, 0.6);
+}
+
+/* 공식 로스트 템플 고지대의 긴 돌계단 경사로 (사용자 2026-12-21) */
+.sim-ramp-step {
+  fill: #cdb27c;
+  stroke: rgba(90, 60, 25, 0.45);
+  stroke-width: 0.04;
+}
+.sim-ramp-shade {
+  fill: rgba(0, 0, 0, 0.3);
+}
+.sim-ramp-rail {
+  stroke: #9c8156;
+  stroke-width: 0.32;
+  stroke-linecap: square;
+}
+.sim-theme-aiur .sim-ramp-step,
+.sim-theme-lostTemple .sim-ramp-step {
+  fill: #d2b27a;
 }

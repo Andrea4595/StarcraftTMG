@@ -15,6 +15,7 @@ import type { WeaponProfile } from '../types'
 import {
   alive,
   unitDist,
+  pickBlast,
   availableSupply,
   chargeOdds,
   chargeProblem,
@@ -96,6 +97,8 @@ import {
   nearestOnSeg,
   hasPayChoice,
   hasStatus,
+  hiddenRevealedBy,
+  isHidden,
   onCreep,
   isBurrowed,
   missionActions,
@@ -2171,6 +2174,18 @@ export function SimulatorApp() {
     }
     const m = restAt(hoverAt.x, hoverAt.y, placed)
     return { unit: sel, m, ok: checkModelSpot(g, sel, placed, m, placed[0], clear).ok }
+  })()
+
+  /** 사보타주 드론·화염 벽을 놓을 때: 놓일 자리의 폭발 범위(3″)·화염 벽 1″와, 지금 자리면 폭발에 걸리는 유닛 */
+  const blast = (() => {
+    if (!sel || mode?.kind !== 'summon' || !hoverGhost?.ok) return null
+    const m = hoverGhost.m
+    const b = pickBlast(pickG, hoverGhost.unit, { x: m.x, y: m.y, rot: hoverGhost.long?.rot }, mode.pick.long?.kind === 'fireWall')
+    if (!b) return null
+    const foes = b.caught.filter((u) => u.side !== sel.side).length
+    const own = b.caught.length - foes
+    const count = b.h.kind === 'drone' ? (b.caught.length ? ` · ${t(`걸리는 적 ${foes}${own ? ` · 아군 ${own}` : ''}`, `hits ${foes} enemy${own ? ` · ${own} friendly` : ''}`)}` : ` · ${t('걸리는 유닛 없음', 'no one in range')}`) : ''
+    return { ...b, label: `${hoverGhost.label ?? ''}${count}` }
   })()
 
   /** 사람이 두는 쪽의, 라운드 종료 시 까꿍! (아직 정하지 않은 첫 홀로그램 분신). 표지 옆 전개를 먼저 묻는다 */
@@ -4619,7 +4634,8 @@ export function SimulatorApp() {
             showControl
             onTapBoard={onTapBoard}
             onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
-            hover={hoverGhost}
+            hover={blast && hoverGhost ? { ...hoverGhost, label: blast.label } : hoverGhost}
+            blast={blast}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
             lead={flamePlan && sel && flamePlan.active !== null ? { uid: sel.uid, id: flamePlan.active } : chargeFix ? (chargeFix.pick !== null ? { uid: chargeFix.q.unit, id: chargeFix.models[chargeFix.pick].id } : null) : shownLead && sel && !preview?.models.length ? { uid: sel.uid, id: shownLead.id } : null}
             templates={pending?.kind === 'attack' ? pending.roll.template?.shapes : flamePreview ? (flamePreview.roll.template?.shapes ?? []) : (aimPreview?.template?.shapes ?? pickTemplate)}
@@ -5087,7 +5103,15 @@ function StatusChips({ unit, game }: { unit: Unit; game: Game }) {
   const t = useT()
   const localize = useLocalize()
   const chips: { label: string; bad?: boolean; entry?: KeywordEntry }[] = []
-  for (const s of unit.statuses ?? []) chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION', entry: statusEntry(s) })
+  for (const s of unit.statuses ?? []) {
+    // 탐지돼 풀린 은신은 무엇 때문인지 함께 (사용자 2026-12-20)
+    if (s === 'HIDDEN' && !isHidden(game, unit)) {
+      const by = hiddenRevealedBy(game, unit)
+      chips.push({ label: t(`은신 풀림 (${by.map((b) => b.ko).join(', ') || '탐지'})`, `HIDDEN revealed (${by.map((b) => b.en).join(', ') || 'detection'})`), bad: true, entry: statusEntry(s) })
+      continue
+    }
+    chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION', entry: statusEntry(s) })
+  }
   if (onCreep(game, unit)) chips.push({ label: t('점막 위', 'ON CREEP'), entry: keywordEntryForName('ON CREEP') })
   for (const m of unit.mods ?? []) chips.push({ label: `${localize(m.name)}: ${t(STAT_KO[m.stat], m.stat)} ${m.debuff ? '-' : '+'}${m.x}`, bad: m.debuff })
   if (!chips.length) return null

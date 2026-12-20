@@ -429,6 +429,38 @@ function TempleWall({ t, clip }: { t: Terrain; clip: string }) {
   )
 }
 
+/**
+ * 긴 돌계단 경사로 (공식 로스트 템플 고지대, 사용자 2026-12-21). q = [위 두 점(고지대 쪽), 아래 두 점(땅 쪽)].
+ * 계단 줄, 양옆 난간 벽, 위쪽일수록 밝게
+ */
+function Ramp({ q }: { q: Pt[] }) {
+  const [a, b, c, e] = q
+  const lerp = (p: Pt, r: Pt, f: number): Pt => ({ x: p.x + (r.x - p.x) * f, y: p.y + (r.y - p.y) * f })
+  const len = Math.hypot(e.x - a.x, e.y - a.y)
+  const n = Math.max(4, Math.round(len / 0.55))
+  const steps: ReactNode[] = []
+  for (let i = 0; i < n; i++) {
+    const f0 = i / n
+    const f1 = (i + 1) / n
+    steps.push(<path key={i} className="sim-ramp-step" d={d([lerp(a, e, f0), lerp(b, c, f0), lerp(b, c, f1), lerp(a, e, f1)])} fillOpacity={1 - 0.45 * f0} />)
+  }
+  // 난간: 긴 두 변을 안쪽으로 조금 들인 굵은 선
+  const w = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const k = 0.18 / w
+  const a1 = lerp(a, b, k)
+  const e1 = lerp(e, c, k)
+  const b1 = lerp(b, a, k)
+  const c1 = lerp(c, e, k)
+  return (
+    <g className="sim-ramp" pointerEvents="none">
+      <path className="sim-ramp-shade" d={d(q.map((p) => ({ x: p.x + 0.15, y: p.y + 0.2 })))} />
+      {steps}
+      <line className="sim-ramp-rail" x1={a1.x} y1={a1.y} x2={e1.x} y2={e1.y} />
+      <line className="sim-ramp-rail" x1={b1.x} y1={b1.y} x2={c1.x} y2={c1.y} />
+    </g>
+  )
+}
+
 /** 오벨리스크 (로스트 템플 크기 1): 위에서 본 길쭉한 돌 첨탑, 빛 받는 면과 그늘 면 + 가운데 파란 수정 */
 function Obelisk({ t, gem }: { t: Terrain; gem: string }) {
   const c = centroid(t.poly)
@@ -1160,7 +1192,10 @@ export const TerrainArt = memo(function TerrainArt({
               ))}
             </g>
             {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
-            {(tr.access ?? []).map((ap, i) => (
+            {(tr.ramps ?? []).map((q, i) => (
+              <Ramp key={`r${i}`} q={q} />
+            ))}
+            {!tr.ramps && (tr.access ?? []).map((ap, i) => (
               <Access key={i} t={tr} ap={ap} id={id} temple={temple} />
             ))}
             {label && (
