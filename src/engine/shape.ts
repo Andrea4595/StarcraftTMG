@@ -241,7 +241,34 @@ export function baseDist(m: Placed, s: Base, n: Placed, t: Base): number {
   if (isRound(s) && isRound(t)) return Math.hypot(m.x - n.x, m.y - n.y) - s.a - t.a
   if (isRound(s)) return sdPoint(m.x, m.y, n, t) - s.a
   if (isRound(t)) return sdPoint(n.x, n.y, m, s) - t.a
+  const g = twinGap(m, s, n, t)
+  if (g !== null && g >= 0) return g
   return rimExtreme(m, s, (p) => sdPoint(p.x, p.y, n, t), 1)
+}
+
+/**
+ * 같은 모양·같은 방향 타원 둘(한 유닛의 모형끼리 등) 사이 거리: 한 타원을 다른 쪽으로 옮긴 차이가
+ * 두 배 크기 타원(민코프스키 차)이므로, 중심끼리 벡터가 그 타원에서 떨어진 거리가 곧 베이스 거리다.
+ * 겹치면 음수(겹친 정도는 테두리 기준과 다를 수 있다). 해당하지 않으면 null
+ */
+function twinGap(m: Placed, s: Base, n: Placed, t: Base): number | null {
+  if (isCross(s) || isCross(t) || s.a !== t.a || s.b !== t.b || (m.rot ?? 0) !== (n.rot ?? 0)) return null
+  return sdPoint(n.x, n.y, m, { a: 2 * s.a, b: 2 * s.b })
+}
+
+/**
+ * baseDist(m, s, n, t) >= gap 인지. 감싸는 원·안쪽 원으로 먼저 가르고 애매할 때만 정확히 잰다
+ * (타원끼리 거리는 비싸서, 대형 짜기처럼 후보 자리를 수백 번 재는 곳에서 쓴다)
+ */
+export function baseApart(m: Placed, s: Base, n: Placed, t: Base, gap: number): boolean {
+  if (!isCross(s) && !isCross(t) && !(isRound(s) && isRound(t))) {
+    const c = Math.hypot(m.x - n.x, m.y - n.y)
+    if (c - boundR(s) - boundR(t) >= gap) return true
+    if (c - innerR(s) - innerR(t) < gap) return false
+    const g = twinGap(m, s, n, t)
+    if (g !== null && gap >= 0) return g >= gap
+  }
+  return baseDist(m, s, n, t) >= gap
 }
 
 /** 십자 베이스가 낀 거리: 원과는 정확히, 그 밖에는 외곽선 점과 상대 베이스의 거리로 */
