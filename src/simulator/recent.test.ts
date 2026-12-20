@@ -21,4 +21,18 @@ describe('recent', () => {
     noteStep(s, end)
     expect(diffActivation(s, end)!.moves[0].via).toBeUndefined()
   })
+  it('예비로 돌아간 유닛은 죽은 모형(lost)이 아니라 left로 남긴다', () => {
+    const s = snapshot(game(1, 1))
+    const back = { ...game(1, 1), units: [{ ...game(1, 1).units[0], onField: false }] } as Game
+    const r = diffActivation(s, back)!
+    expect(r.lost).toEqual([])
+    expect(r.left?.map((l) => l.m.id)).toEqual(['m1'])
+  })
+  it('모형이 없어지면 lost', () => {
+    const s = snapshot(game(1, 1))
+    const dead = { ...game(1, 1), units: [{ ...game(1, 1).units[0], models: [] }] } as unknown as Game
+    const r = diffActivation(s, dead)!
+    expect(r.lost.map((l) => l.m.id)).toEqual(['m1'])
+    expect(r.left).toBeUndefined()
+  })
 })

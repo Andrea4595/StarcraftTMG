@@ -170,7 +170,7 @@ export function ReplayView({
     const pts = [
       ...movedUnits(prev, f.game).flatMap((m) => m.pts),
       ...unitPts(f.game, recent.attacks.flatMap((a) => [a.attacker, a.target])),
-      ...recent.lost.map((l) => ({ x: l.m.x, y: l.m.y })),
+      ...[...recent.lost, ...(recent.left ?? [])].map((l) => ({ x: l.m.x, y: l.m.y })),
     ]
     return pts.length ? { key: at, pts } : null
   }, [f, at, frames, recent])

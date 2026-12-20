@@ -18,6 +18,8 @@ export interface RecentAction {
   moves: { uid: string; from: Model[]; to: Model[]; via?: Model[][] }[]
   /** 판에서 사라진 모형 (유닛, 자리) */
   lost: { uid: string; m: Model }[]
+  /** 예비 병력으로 돌아간 모형 (8.5.5). 죽은 게 아니라 판에서 잠시 빠진 것 */
+  left?: { uid: string; m: Model }[]
   attacks: RecentAttack[]
   lines: LogEntry[]
 }
@@ -68,6 +70,7 @@ export function noteStep(s: ActivationSnapshot, game: Game) {
 export function diffActivation(s: ActivationSnapshot, game: Game): RecentAction | null {
   const moves: RecentAction['moves'] = []
   const lost: RecentAction['lost'] = []
+  const left: NonNullable<RecentAction['left']> = []
   for (const u of game.units) {
     const from = s.pos.get(u.uid)
     const to = u.onField && alive(u) ? u.models : []
@@ -80,14 +83,16 @@ export function diffActivation(s: ActivationSnapshot, game: Game): RecentAction 
         moves.push({ uid: u.uid, from: kept, to, ...(via.length ? { via } : {}) })
       }
     } else if (!from && to.length) moves.push({ uid: u.uid, from: [], to })
-    if (from) for (const m of from) if (!to.some((n) => n.id === m.id)) lost.push({ uid: u.uid, m })
+    // 판을 떠났어도 모형이 남아 있으면 예비로 돌아간 것 (빨간 ×가 아니라 따로 그린다)
+    const away = !u.onField && alive(u)
+    if (from) for (const m of from) if (!to.some((n) => n.id === m.id)) (away && u.models.some((n) => n.id === m.id) ? left : lost).push({ uid: u.uid, m })
   }
   const lines = game.log.slice(s.logLen)
   const unit = game.units.find((u) => u.activated && !s.activated.has(u.uid))?.uid ?? null
   // 패스·단계 넘김처럼 유닛이 활성화하지 않았고 판에 변화도 없으면 직전 행동을 바꾸지 않는다
-  if (!moves.length && !lost.length && !s.attacks.length && !unit) return null
+  if (!moves.length && !lost.length && !left.length && !s.attacks.length && !unit) return null
   const side = unit ? game.units.find((u) => u.uid === unit)!.side : (lines.find((l) => l.side)?.side ?? null)
-  return { seq: s.seq, side, unit, moves, lost, attacks: s.attacks, lines }
+  return { seq: s.seq, side, unit, moves, lost, ...(left.length ? { left } : {}), attacks: s.attacks, lines }
 }
 
 export type AiSpeed = 'slow' | 'normal' | 'fast' | 'step'
