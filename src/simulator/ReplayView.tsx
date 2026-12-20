@@ -6,7 +6,7 @@
  * 재생 속도는 0.5×·1×·2×·4× 중에서 고르고, 다음에 열 때도 그대로 쓴다.
  * 키보드: ← → 한 단계, 스페이스 재생/멈춤, Home·End 처음·끝, + − 속도.
  */
-import { ChevronLeft, ChevronRight, Download, Link2, Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Dices, Download, Flag, Footprints, Link2, Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, Swords, Trophy, Zap, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Modal } from '../components/Modal'
 import { useLang, useT } from '../LangContext'
@@ -24,6 +24,17 @@ const PHASE: Record<string, [string, string]> = {
   control: ['득점·정리', 'Scoring'],
   vp: ['득점·정리', 'Scoring'],
   gameOver: ['게임 종료', 'Game over'],
+}
+
+/** 지도 위 단계 아이콘 */
+const PHASE_ICON: Record<string, LucideIcon> = {
+  rolloff: Dices,
+  movement: Footprints,
+  assault: Zap,
+  combat: Swords,
+  control: Flag,
+  vp: Flag,
+  gameOver: Trophy,
 }
 
 const STEP_MS = 1400
@@ -241,6 +252,7 @@ export function ReplayView({
             </div>
             <div className="sim-replay-board">
               <Board game={g} flip={flip} selected={null} highlight={null} preview={null} targetable={[]} showControl recent={recent} focus={focus} />
+              <RoundTrack round={g.round} rounds={g.config.mission.side.length} phase={g.phase} />
             </div>
             <div className="sim-replay-side">
                 <div className="sim-replay-step" aria-live="polite">
@@ -328,5 +340,33 @@ export function ReplayView({
         )}
       </div>
     </Modal>
+  )
+}
+
+/** 지도 위 라운드 막대 (지난 라운드·지금 라운드·남은 라운드)와 오른쪽 단계 아이콘 */
+function RoundTrack({ round, rounds, phase }: { round: number; rounds: number; phase: string }) {
+  const t = useT()
+  const over = phase === 'gameOver'
+  const Icon = PHASE_ICON[phase]
+  const name = over ? t('게임 종료', 'Game over') : t(PHASE[phase]?.[0] ?? phase, PHASE[phase]?.[1] ?? phase)
+  return (
+    <div className="sim-replay-track" aria-hidden>
+      <div className="sim-replay-track-bar">
+        {Array.from({ length: rounds }, (_, k) => {
+          const r = k + 1
+          const cls = r < round || (over && r === round) ? 'is-done' : r === round ? 'is-now' : 'is-next'
+          return (
+            <span key={r} className={`sim-replay-track-seg ${cls}`}>
+              {t(`${r}R`, `R${r}`)}
+            </span>
+          )
+        })}
+      </div>
+      {Icon && (
+        <span className="sim-replay-track-phase" title={name}>
+          <Icon size={16} aria-hidden />
+        </span>
+      )}
+    </div>
   )
 }

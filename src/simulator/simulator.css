@@ -5097,6 +5097,64 @@ button.sim-settings-item.sim-settings-link:hover {
   position: relative;
 }
 
+/* 다시 보기 지도 위 라운드 막대 + 단계 아이콘 (오른쪽 위: 왼쪽 위 '전체 보기' 단추와 겹치지 않게, 판 조작은 그대로 통과) */
+.sim-replay-track {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.sim-replay-track-bar {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(10, 20, 30, 0.85);
+}
+.sim-replay-track-seg {
+  width: clamp(28px, 8vw, 40px);
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #0b2233;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.sim-replay-track-seg:first-child {
+  border-radius: 6px 2px 2px 6px;
+}
+.sim-replay-track-seg:last-child {
+  border-radius: 2px 6px 6px 2px;
+}
+.sim-replay-track-seg.is-done {
+  background: #165e80;
+  color: rgba(255, 255, 255, 0.7);
+}
+.sim-replay-track-seg.is-now {
+  background: #2a93c4;
+  color: #fff;
+  box-shadow: 0 0 0 1px #7fd0f5 inset;
+}
+.sim-replay-track-seg.is-next {
+  background: rgba(22, 94, 128, 0.25);
+  color: rgba(255, 255, 255, 0.45);
+}
+.sim-replay-track-phase {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(10, 20, 30, 0.85);
+  color: #fff;
+}
+
 /* 상대가 공격을 시작할 때: 주사위 전에 공격자·방어자만 밝힌다 */
 .sim-spot-dim {
   fill: rgba(0, 0, 0, 0.62);
