@@ -1010,6 +1010,18 @@ function ambushFirst(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
   return opts.map((o) => (o === amb ? { ...o, weight: o.weight + 3 } : o.plan.kind === 'deploy' && !o.plan.route ? { ...o, weight: o.weight * 0.03 } : o))
 }
 
+/**
+ * 이미 활성화한 유닛을 한 번 더 활성화하면 얻을 것 (명령 2 CP: 활성화 마커 제거).
+ * 사용자 2026-12-20: 레이너는 명령으로 바이오닉 병력을 한 번 더 움직여 중앙으로 빠르게 보낸다.
+ * 그 유닛이 다시 활성화했을 때 고를 수 있는 행동(이동·사격·돌격 …) 중 가장 큰 가중치
+ */
+export function reactivateValue(game: Game, uid: string): number {
+  const u = game.units.find((x) => x.uid === uid)
+  if (!u || !u.onField || !alive(u) || !u.activated) return 0
+  const g1 = updateUnit(game, uid, { activated: false })
+  return Math.max(0, ...aiOptions(g1, u.side, uid).filter((o) => o.plan.kind !== 'ability' && o.plan.kind !== 'hold').map((o) => o.weight))
+}
+
 /** 지금 이 쪽이 할 수 있는 행동과 가중치 */
 export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
   valueSide = side
