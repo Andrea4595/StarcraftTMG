@@ -834,13 +834,25 @@ function creepDuty(game: Game, unit: Unit): boolean {
   return isZerg(unit) && spreadsCreep(unit) && unit.onField && uncreepedAllies(game, unit.side, unit.models[0], 12, unit.uid).length > 0
 }
 
+const nearMarker = (u: Unit, mk: MissionMarker, slack = 0) => u.models.some((m) => baseDist(m, u.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= CONTROL_RANGE + slack + 1e-6)
+
+/** 탱커형 유닛이 서 있는, 아직 우리 것이 아니거나 적도 붙어 다투는 마커 (교전으로 사격을 피할 자리) */
+export function pinMarker(game: Game, unit: Unit): MissionMarker | undefined {
+  if (!unit.onField || roleOf(unit.card).role !== 'tank' || isEngaged(game, unit)) return undefined
+  const foes = enemiesOf(game, unit.side)
+  return liveMarkers(game).find((mk) => nearMarker(unit, mk) && (game.markerControl[mk.n] !== unit.side || foes.some((e) => nearMarker(e, mk))))
+}
+
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
   let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
-    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 * planParam(game, unit, 'rangedPos') : 0)))))
+    // 공세 단계 달리기 (사용자 2026-12-21): 사거리에 두는 건 다음 라운드 이동 단계로도 되므로, 지금 자리에서 한 번 이동으로 닿지 않는 적만 센다
+    const late = game.phase === 'assault' && aiParam(unit.side, 'runRange') > 0
+    const reach = late ? speedOf(unit, game) : 0
+    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 && (!late || unitDist(unit, e) > maxRange(w) + reach) ? 3 * planParam(game, unit, 'rangedPos') : 0)))))
     s += best
   }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {
@@ -1281,6 +1293,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       // 원거리가 더 강한 유닛은 사격할 대상이 있으면 거의 돌격하지 않는다
       const rangedUnit = prefersRanged(unit)
       const chargeScale = rangedUnit ? (shots.length ? 0.03 : 0.1) : 1
+      // 마커를 다투는 탱커형 사격 유닛 (사용자 2026-12-21): 적에게 붙어 교전하면 교전 중이 아닌 적이 쏠 수 없다 (attack.ts: 교전 중인 대상은 PINPOINT만)
+      const pinMk = rangedUnit && aiParam(unit.side, 'tankPin') ? pinMarker(game, unit) : undefined
+      const pinGain = pinMk ? Math.min(6, exposure(game, unit, unit.models)) * 0.5 * aiParam(unit.side, 'tankPin') : 0
       if (melee && !siege && !burrowed) {
         /** 적마다 혼자 돌격할 때의 가치 (다중 대상 돌격 가치에 쓴다) */
         const single = new Map<string, number>()
@@ -1295,7 +1310,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
           // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
-          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
+          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') })
         }

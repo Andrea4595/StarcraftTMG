@@ -335,7 +335,8 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       if (cmd.how === 'free') {
         const before = getUnit(g, cmd.unit)
         const moved = Math.max(0, ...cmd.models.map((m) => { const o = before.models.find((x) => x.id === m.id); return o ? Math.hypot(o.x - m.x, o.y - m.y) : 0 }))
-        const d = Math.round(moved * 10) / 10
+        // 대표 모형만 그 거리를 가고 나머지는 대형 거리 안에서 다시 놓으므로 (사용자 2026-12-18), 다시 놓인 모형이 더 멀리 간 거리는 적지 않는다
+        const d = Math.round(Math.min(moved, before.freeMove ?? moved) * 10) / 10
         const stayed = moved < 1e-6
         const x = updateUnit(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, { freeMove: undefined })
         return stayed ? x : addLog(x, cmd.side, `${n.ko} ${d}″ 이동 (행동 수에 안 셈)`, `${n.en} moves ${d}″ (free)`)
