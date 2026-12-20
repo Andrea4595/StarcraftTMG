@@ -430,7 +430,27 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number, b
  * 판 전체에서 목적지까지 지형을 돌아가는 길 (대표 모형 중심의 꺾은선, 처음은 from).
  * 목적지가 지형 안이라 닿을 수 없으면 가장 가까이 갈 수 있는 곳까지. 공중이거나 곧장 갈 수 있으면 [from, to]
  */
+/**
+ * 한 수 앞 보기는 비슷한 판을 수십 번 만들어 같은 길을 몇 번이고 찾는다: 지형·막는 모형·출발·도착·유닛 크기가 같으면
+ * 전에 찾은 길을 다시 쓴다 (AI 생각 시간, 2026-12-20)
+ */
+const routeCache = new WeakMap<object, Map<string, Pt[]>>()
 export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[] = modelBlockers(g, unit, from)): Pt[] {
+  // 길에 영향을 주는 유닛 성질: 크기(베이스), 공중, 랩터 변종, 틈 통과 기준(거대·크기 3 이상). 좌표는 반올림 없이 그대로 (같은 판이면 같은 길)
+  const kind = `${unit.card.id}|${JSON.stringify(unit.base)}|${flying(unit) ? 'F' : ''}${raptor(unit) ? 'R' : ''}${hasRule(unit, 'Large') || (unit.card.stat.siz ?? 1) >= 3 ? 'L' : ''}`
+  const key = `${kind}|${from.x},${from.y}>${to.x},${to.y}|${bl.map((b) => `${b.x},${b.y},${b.r}`).join(';')}`
+  const terr = g.config.terrain ?? g.config
+  let m = routeCache.get(terr)
+  if (!m) routeCache.set(terr, (m = new Map()))
+  const hit = m.get(key)
+  if (hit) return hit.slice()
+  const r = routeTowardRaw(g, unit, from, to, bl)
+  if (m.size > 3000) m.clear()
+  m.set(key, r.slice())
+  return r
+}
+
+function routeTowardRaw(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]): Pt[] {
   // 목적지에 이미 있는 모형(돌격·추격 목표 등)은 길을 막지 않는다: 끝자리 검사는 놓기 단계에서 한다
   bl = bl.filter((b) => Math.hypot(to.x - b.x, to.y - b.y) >= b.r)
   // 높이가 다르면 접근 지점(사다리)을 지난다 (8.5.3). 랩터 변종은 지형을 그냥 넘는다
