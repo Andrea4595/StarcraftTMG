@@ -162,7 +162,7 @@ function placeReasons(game: Game, u: Unit, models: Model[], route: string | unde
     const pb = before ? best(game, u) : 0
     const when = game.phase === 'movement' ? { ko: '이번 공세 단계', en: 'This Assault Phase' } : { ko: '다음 라운드', en: 'Next round' }
     if (pa > pb + 0.05 && pa >= 0.2) out.push({ ko: `${when.ko} 돌격 성공 ${pct(pa)}${before ? ` (지금 자리 ${pct(pb)})` : ''}`, en: `${when.en}: charge ${pct(pa)}${before ? ` (from here ${pct(pb)})` : ''}` })
-  } else if (shotWeapons.length) {
+  } else if (shotWeapons.length && game.phase !== 'assault') {
     const na = shootable(g, moved)
     const nb = before ? shootable(game, u) : 0
     if (na > nb) out.push({ ko: `쏠 수 있는 적 ${before ? `${nb} → ` : ''}${na}`, en: `Enemies in range: ${before ? `${nb} → ` : ''}${na}` })

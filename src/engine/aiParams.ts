@@ -45,6 +45,10 @@ export interface AiParams {
   markerPlan: number
   /** 공세 단계 달리기로 마커 판정이 바로 바뀌면 가중치 × (1 + 이 값) (0 = 끔; 기본 1: 마커 운영 감사 32판 놓친 마커 41 → 33, 2026-12-21) */
   runFlip: number
+  /** 1 = 공세 단계 달리기는 '사거리에 둔다' 점수를 다음 이동으로 못 닿는 적에게만 준다 (사용자 2026-12-21: 다음 이동으로 되면 지금은 쏘거나 돌격) */
+  runRange: number
+  /** 마커를 다투는 탱커형 사격 유닛이 근처 적에게 돌격해 교전하면 받을 사격(노출)을 피하는 몫 × 이 값 (0 = 끔, 사용자 2026-12-21) */
+  tankPin: number
   /** 한 수 앞 보기 판세에 앞으로 받을 위협(exposure)을 이 배율로 뺀다 (0 = 끔): 이동 단계처럼 피해가 아직 안 난 결과도 구분한다 */
   lookThreat: number
   /** 드론·부식성 담즙·폭격을 이번 단계에 이미 움직인(활성화한) 적·교전 중인 적 옆에 놓는다 (1 = 켬, 0 = 예전 기준, 사용자 2026-12-19) */
@@ -65,10 +69,10 @@ export interface AiParams {
   quarters: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 
