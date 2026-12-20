@@ -712,6 +712,8 @@ interface Template {
   big?: boolean
   /** 탁 트인 곳(다른 지형에서 먼 자리)에 놓는다 */
   open?: boolean
+  /** 실제 크기 고지대 (BIG_HIGH): 고지대 자리 절반쯤은 이것부터 놓아 본다 */
+  real?: boolean
   make: (rnd: () => number) => Piece[]
 }
 const box = (w: number, h: number) => rect(-w / 2, -h / 2, w, h)
@@ -896,6 +898,46 @@ const REFINERY: Template[] = [
   { tier: 'low', make: () => [{ kind: 'barricade', size: 1, poly: box(4, 0.6) }] },
 ]
 
+
+/**
+ * 실제 크기 고지대 (사용자 2026-12-20: 출시된 로스트 템플 고지대는 아주 크고, 둘을 붙여 더 큰 고지대도 만든다).
+ * 공개 치수는 경사로 확장(약 393×197mm ≈ 15.6″×7.8″)뿐이라 그 판 크기를 기준으로 테마마다 한 덩이 + 붙인 덩이
+ */
+const BIG_L = 15.6
+const BIG_W = 7.8
+/** ㄱ자: 긴 팔 a, 짧은 팔 b, 폭 w (원점 가운데) */
+const ell = (a: number, b: number, w: number): Pt[] => centered([[0, 0], [a, 0], [a, w], [w, w], [w, b], [0, b]], a / 2, b / 2)
+/** ㅗ자: 가로 a×w 위에 가운데 기둥 s×h */
+const tee = (a: number, w: number, s: number, h: number): Pt[] =>
+  centered([[0, 0], [a, 0], [a, w], [(a + s) / 2, w], [(a + s) / 2, w + h], [(a - s) / 2, w + h], [(a - s) / 2, w], [0, w]], a / 2, (w + h) / 2)
+/** 양 끝을 깎은 긴 육각형 (신전 단) */
+const longHex = (L: number, W: number, cut: number): Pt[] => [
+  { x: -L / 2, y: 0 }, { x: -L / 2 + cut, y: -W / 2 }, { x: L / 2 - cut, y: -W / 2 }, { x: L / 2, y: 0 }, { x: L / 2 - cut, y: W / 2 }, { x: -L / 2 + cut, y: W / 2 },
+]
+/** 모서리를 깎은 긴 팔각형 */
+const longOct = (L: number, W: number, cut: number): Pt[] => [
+  { x: -L / 2 + cut, y: -W / 2 }, { x: L / 2 - cut, y: -W / 2 }, { x: L / 2, y: -W / 2 + cut }, { x: L / 2, y: W / 2 - cut },
+  { x: L / 2 - cut, y: W / 2 }, { x: -L / 2 + cut, y: W / 2 }, { x: -L / 2, y: W / 2 - cut }, { x: -L / 2, y: -W / 2 + cut },
+]
+const BIG_HIGH: Record<'lostTemple' | 'aiur' | 'koprulu' | 'refinery', Template[]> = {
+  lostTemple: [
+    { tier: 'high', big: true, real: true, make: () => { const p = longHex(BIG_L, BIG_W, 2); return [high(p, [edgeMid(p, 0), edgeMid(p, 3)])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = ell(BIG_L, BIG_L * 0.75, BIG_W); return [high(p, [edgeMid(p, 1), edgeMid(p, 4), edgeMid(p, 0)])] } },
+  ],
+  aiur: [
+    { tier: 'high', big: true, real: true, make: () => { const p = longOct(BIG_L, BIG_W, 2.2); return [high(p, [edgeMid(p, 2), edgeMid(p, 6)])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = ngon(6.6, 8, 22.5); return [high(p, [edgeMid(p, 1), edgeMid(p, 3), edgeMid(p, 5), edgeMid(p, 7)])] } },
+  ],
+  koprulu: [
+    { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = tee(BIG_L, BIG_W, BIG_W, 5); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }, edgeMid(p, 4)])] } },
+  ],
+  refinery: [
+    { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }, { x: 0, y: BIG_W / 2 }])] } },
+    { tier: 'high', big: true, real: true, make: () => { const p = ell(BIG_L, BIG_L * 0.75, BIG_W); return [high(p, [edgeMid(p, 1), edgeMid(p, 4)])] } },
+  ],
+}
+
 export type TerrainThemeId = 'lostTemple' | 'koprulu' | 'aiur' | 'refinery' | 'lab'
 
 /** 지형 테마: 쓰는 틀, 종류별 쌍 수(정규전 54″×36″ 기준, 판 넓이에 비례), 시야 가림막(부쉬·잔해), 도로, 고지대 위 점령지 확률 */
@@ -921,7 +963,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'lostTemple',
     name: { ko: '로스트 템플', en: 'Lost Temple' },
     blurb: { ko: '고르게 섞인 벽·바위·고지대, 길목을 가리는 부쉬', en: 'Balanced walls, rocks and high ground; bushes screen the chokes' },
-    templates: LOST_TEMPLE,
+    templates: [...LOST_TEMPLE, ...BIG_HIGH.lostTemple],
     high: [1, 1],
     block: [2, 3],
     low: [1, 2],
@@ -932,7 +974,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'koprulu',
     name: { ko: '코프룰루 폐허', en: 'Koprulu Ruins' },
     blurb: { ko: '갈래진 넓은 도로, 골목진 큰 폐허 건물과 고지대. 잔해는 부쉬처럼 시야만 가린다', en: 'Branching wide roads, big ruined blocks with alleys and high ground. Rubble blocks sight like bushes' },
-    templates: KOPRULU,
+    templates: [...KOPRULU, ...BIG_HIGH.koprulu],
     high: [1, 1.5],
     block: [5, 6],
     low: [1, 1.5],
@@ -944,7 +986,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'aiur',
     name: { ko: '아이어 밀림', en: 'Aiur Jungle' },
     blurb: { ko: '바위와 부쉬가 많아 시야가 짧다. 근접·은폐 유닛에게 유리', en: 'Rocks and bushes everywhere: short sight lines favour melee and stealth' },
-    templates: AIUR,
+    templates: [...AIUR, ...BIG_HIGH.aiur],
     high: [1, 1],
     block: [1.5, 2.5],
     low: [1, 2],
@@ -955,7 +997,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'refinery',
     name: { ko: '정유 기지', en: 'Refinery' },
     blurb: { ko: '가운데 벽이 판을 반으로 가르고, 5번 마커 자리와 양옆 샛길 둘로만 오갈 수 있다. 컨테이너·상자가 빽빽하다', en: 'A wall splits the board in half; cross at Marker 5 or two side gaps. Packed with containers and crates' },
-    templates: REFINERY,
+    templates: [...REFINERY, ...BIG_HIGH.refinery],
     high: [1, 1],
     block: [3, 4],
     low: [2, 3],
@@ -1754,11 +1796,15 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   let blockIdx = 0
   for (const tier of tiers) {
     const open = hasOpen && tier === 'block' ? blockIdx++ >= Math.ceil(nBlock * 0.6) : undefined
-    placed: for (let alt = 0; alt < (roads.length ? 8 : 3); alt++) {
-      const tpl = draw(tier, open)
+    // 실제 크기 고지대: 고지대 자리 절반쯤은 이것부터 (사용자 2026-12-20: 출시된 고지대는 아주 크다)
+    const reals = tier === 'high' ? of('high').filter((t) => t.real) : []
+    const realFirst = reals.length > 0 && rnd() < 0.55
+    placed: for (let alt = 0; alt < (roads.length ? 8 : 3) + (realFirst ? 2 : 0); alt++) {
+      const tpl = realFirst && alt < 2 ? reals[Math.floor(rnd() * reals.length)] : draw(tier, open)
       // 개활지 벽: 후보 자리 중 다른 지형에서 먼 곳부터
       const cands = tpl.open ? Array.from({ length: 40 }, spot).sort((a, b) => openness(b) - openness(a)) : null
-      for (let a = 0; a < (roads.length ? 600 : 50); a++) {
+      // 실제 크기 고지대(big)는 들어갈 자리가 드물어 더 많이 찾아본다
+      for (let a = 0; a < (roads.length ? 600 : tpl.real ? 400 : 50); a++) {
         // 고지대는 90° 단위, 나머지는 30° 단위로 돌린다
         // 도로가 있으면 건물·벽 모두 도로 방향(90° 단위)에 맞춘다
         const along = roadAngles.length > 0
