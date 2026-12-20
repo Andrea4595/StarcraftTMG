@@ -32,6 +32,8 @@ export function roleOf(card: UnitCard): { role: Role; range: number; tag?: strin
   // 갑충탄을 부르는 유닛 (파괴자): 피해는 갑충탄이 내고 제 무기(기어넘기)는 약하다. 적에게서 갑충탄이 닿는 거리(소환 + 이동 3″ + 돌격)를 두고 물러서 있는다
   const summonsScarab = card.abilities.some((a) => a.kind === 'rule' && /SUMMON \((Scarab|Solarite Scarab|Phasing Scarab)\)/.test(a.rule.en))
   if (summonsScarab) out = { role: 'skirmisher', range: 8 }
+  // 사이오닉 폭풍을 쓰는 고위 기사: 체력 3에 무기가 약한 시전자. 폭풍(사거리 안 적 무리)이 닿는 거리를 두고 물러선다
+  else if (card.abilities.some((a) => a.id === 'Psionic Storm') && card.stat.hp <= 3) out = { role: 'skirmisher', range: Math.max(8, longest) }
   else if (support.length && weapons.every((w) => w.kind !== 'weapon' || w.stat.rng === 'E' || (typeof w.stat.roa === 'number' && w.stat.roa <= 2))) out = { role: 'support', range: Math.min(...support), tag }
   else if (longest >= 18) out = { role: 'artillery', range: longest }
   // 탱커: 체력이 높고 실제로 버틴다 (장갑 3+ 이상, 또는 장갑 4+에 회피나 보호막). 회피·보호막 없는 장갑 4+는 대 중장갑 무기 한두 번에 쓰러진다 (사용자 2026-12-18: 골리앗)
