@@ -153,10 +153,14 @@ import {
   setDecisionRng,
   replayChoices,
   type Cmd,
+  isDivide,
+  quarterOf,
+  quarterTally,
 } from '../engine'
 import type { HitShow, UseShow } from '../engine'
 import { HitCallout, UseCallout } from './UseCallout'
 import { useLang, useLocalize, useT } from '../LangContext'
+import { QuarterGrid } from './QuarterGrid'
 import { josa } from '../korean'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { StatBoxes } from '../components/card/StatBoxes'
@@ -3695,6 +3699,16 @@ export function SimulatorApp() {
   /* ───────── 득점: 점령 결정 ───────── */
   const markers = g.phase === 'control' ? resolveMarkers(g) : []
   const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
+  // 분할 정복: 4분면 현황 (control을 주면 그 점령 상태로 본다)
+  const quarterView = (control?: Record<number, Side | null>) =>
+    isDivide(g) ? (
+      <QuarterGrid
+        quarters={quarterTally(g, control)}
+        sideName={sideName}
+        flip={netRoom?.me === 'B'}
+        straddle={g.units.filter((u) => u.onField && alive(u) && quarterOf(g.config.board, u.models, u.r) < 0).map((u) => localize(u.card.name))}
+      />
+    ) : null
 
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
@@ -3995,6 +4009,17 @@ export function SimulatorApp() {
             'Units with a model within 3″ and in Coherency contest. Compare total current supply, not model count; current supply comes from the squad tier of the models left. Control alone scores nothing.',
           )}
         </p>
+        {isDivide(g) && (
+          <>
+            <p className="sim-help">
+              {t(
+                '분할 정복: 마커 1–4는 점령해도 바로 승점이 없어요. 그 마커를 점령한 유닛이 4분면 인구수 +1을 받고, 마커 5만 승점 2점이에요. 판정 뒤 4분면 현황은 이래요.',
+                'Divide and Conquer: Markers 1–4 score nothing by themselves. A unit controlling one counts +1 supply in its quarter; only Marker 5 is worth 2 VPs. Quarters after this check:',
+              )}
+            </p>
+            {quarterView(Object.fromEntries(markers.map((r) => [r.n, r.after])))}
+          </>
+        )}
         {markers.map((r) => (
           <div key={r.n} className="sim-marker-result">
             <div className="sim-marker-head">
@@ -4130,6 +4155,7 @@ export function SimulatorApp() {
                 <p key={i}>{l}</p>
               ))}
             </div>
+            {quarterView()}
             {score.manual && (
               <p className="sim-help">
                 {t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 합계에서 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself in Total.')}

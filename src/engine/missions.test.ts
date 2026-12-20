@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
 import { MISSION_CARDS } from '../data/scenario'
-import { afterMissionScore, placeDroppedRelic, relicDropProblem, relicPickups, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, relicUpkeep, type Game, type GameConfig } from '.'
+import { afterMissionScore, currentSupply, placeDroppedRelic, relicDropProblem, relicPickups, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, quarterTally, relicUpkeep, type Game, type GameConfig } from '.'
 
 const markers = [[1, 18, 6], [2, 36, 6], [3, 36, 30], [4, 18, 30], [5, 27, 18]].map(([n, x, y]) => ({ n, x, y }))
 function make(id: string): Game {
@@ -19,6 +19,8 @@ function make(id: string): Game {
 function place(g: Game, uid: string, x: number, y: number): Game {
   return { ...g, units: g.units.map((u) => (u.uid === uid ? { ...u, onField: true, models: u.models.map((m, i) => ({ ...m, x: x + i * 1.1, y })) } : u)) }
 }
+
+const getUnitSupply = (g: Game, uid: string) => currentSupply(getUnit(g, uid))
 
 describe('임무 규칙', () => {
   it('보급품 투하: 라운드 시작에 마커를 활성화하고, 점령하면 활성화 라운드만큼 득점 후 제거', () => {
@@ -61,6 +63,22 @@ describe('임무 규칙', () => {
     const a = missionScore(g, 'A')!
     expect(a).toHaveLength(1)
     expect(a[0].vp).toBe(1)
+  })
+
+  it('분할 정복: 마커를 점령한 유닛은 +1, 선에 걸친 유닛은 어느 4분면에도 안 센다', () => {
+    let g = make('divide-and-conquer')
+    // 마커 1 (18, 6) 곁 해병 5기 = 인구수 + 1, 저글링은 같은 4분면 아래쪽
+    g = { ...place(g, 'A-Marine', 15, 7), markerControl: { 1: 'A' } }
+    g = place(g, 'B-Zergling', 4, 14)
+    const q = quarterTally(g)[0]
+    const marine = getUnitSupply(g, 'A-Marine')
+    expect(q.total.A).toBe(marine + 1)
+    expect(q.units.find((u) => u.unit.uid === 'A-Marine')?.marker).toBe(1)
+    // 마커를 상대가 점령하고 있으면 +1은 없다
+    expect(quarterTally({ ...g, markerControl: { 1: 'B' } })[0].total.A).toBe(marine)
+    // 가운데 세로선(27)에 걸치면 어느 쪽에도 안 센다
+    g = place(g, 'A-Marine', 25, 10)
+    expect(quarterTally(g).reduce((n, x) => n + x.total.A, 0)).toBe(0)
   })
 
   it('유물 사냥: 상대 색 마커를 집어 들고 따라 옮기다가 유닛이 사라지면 떨어뜨림', () => {

@@ -5,7 +5,7 @@
  */
 import { decisionRng } from './rng'
 import { creepAt, creepGain, isBurrowed, isInfested, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
-import { markerLive, missionActions } from './missions'
+import { isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
@@ -236,6 +236,7 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
 function markerScore(game: Game, unit: Unit, models: Model[]): number {
+  if (isDivide(game) && aiParam(unit.side, 'quarters')) return quarterScore(game, unit, models)
   // 마커를 점령·경합하지 못하는 유닛(공중·구조물·홀로그램 분신)은 마커를 신경 쓰지 않는다 (사용자 2026-12-19)
   if (!contestsMarkers(unit)) return 0
   let s = 0
@@ -246,6 +247,53 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const held = game.markerControl[mk.n]
     s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1) * planScale(game, unit, mk.n)
   }
+  return s + relicScore(game, unit, models)
+}
+
+/** 판마다 한 번 센 4분면 인구수 */
+const quarterCache = new WeakMap<Game, ReturnType<typeof quarterTally>>()
+const quartersOf = (game: Game) => {
+  let q = quarterCache.get(game)
+  if (!q) quarterCache.set(game, (q = quarterTally(game)))
+  return q
+}
+
+/**
+ * 분할 정복 자리 점수 (사용자 2026-12-21 '분할 정복에서는 미션 마커 점령을 다르게 봐야'):
+ * 마커 1–4는 점령해도 승점이 없고, 점령한 유닛이 자기 4분면 인구수 +1을 받을 뿐이다. 승점은 4분면마다 앞선 쪽 1점, 마커 5 점령 2점.
+ * 그래서 이 유닛이 이 자리에서 들어간 4분면의 승부(지는 → 비김 → 이김)를 얼마나 바꾸는지로 본다. 선에 걸치면 어디에도 안 센다.
+ * 마커 5는 가운데라 대개 선에 걸친다: 마커 5 점수는 따로 (승점 2라 보통 마커의 1.5배).
+ */
+function quarterScore(game: Game, unit: Unit, models: Model[]): number {
+  const k = planParam(game, unit, 'marker')
+  let s = 0
+  const canHold = contestsMarkers(unit) && !isBurrowed(unit)
+  let bonus = 0
+  if (canHold)
+    for (const mk of liveMarkers(game)) {
+      const center = { id: -1, x: mk.x, y: mk.y }
+      if (!models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)) continue
+      const c = contestWithout(game, unit.uid, mk)
+      const mine = c.sup[unit.side] + controlSupply(game, unit, currentSupply(unit))
+      const foe = c.sup[unit.side === 'A' ? 'B' : 'A']
+      const win = mine > foe || (mine === foe && (game.markerControl[mk.n] === unit.side || c.n[unit.side === 'A' ? 'B' : 'A'] === 0))
+      if (win) bonus = 1
+      if (mk.n === 5) s += (game.markerControl[mk.n] === unit.side ? 3 : 6) * k * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1)
+    }
+  const qi = quarterOf(game.config.board, models, unit.r)
+  if (qi < 0) return s
+  const q = quartersOf(game)[qi]
+  const foeSide: Side = unit.side === 'A' ? 'B' : 'A'
+  // 지금 이 4분면에 세어져 있으면 뺀 값이 '내가 없을 때'
+  const here = q.units.find((x) => x.unit.uid === unit.uid)
+  const without = q.total[unit.side] - (here ? here.supply + (here.marker !== null ? 1 : 0) : 0) - q.total[foeSide]
+  const add = currentSupply(unit) + bonus
+  const state = (d: number) => (d > 0 ? 1 : d < 0 ? -1 : 0)
+  const swing = state(without + add) - state(without)
+  // 승부를 바꾸면 크게 (승점 1점 = 보통 마커 하나 뺏기와 같은 4), 이미 이기는 곳은 넉넉할수록 덜 (적이 들어와도 버티게 조금)
+  if (swing > 0) s += 4 * swing * k
+  else if (add > 0 && without > 0) s += Math.max(0, 1.2 - 0.3 * without) * k
+  else if (add > 0 && without + add < 0) s += Math.max(0, 1 - 0.25 * -(without + add)) * k
   return s + relicScore(game, unit, models)
 }
 
@@ -843,6 +891,9 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
 /** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
 function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = contestsMarkers(unit) ? [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)] : []
+  // 분할 정복: 4분면 한가운데 (공중 유닛도 4분면 인구수는 센다)
+  if (isDivide(game) && aiParam(unit.side, 'quarters'))
+    for (const q of quartersOf(game)) out.push({ x: (q.rect.x0 + q.rect.x1) / 2, y: (q.rect.y0 + q.rect.y1) / 2 })
   const enemies = enemiesOf(game, unit.side)
   const lead = unit.models[0]
   for (const e of enemies) {
