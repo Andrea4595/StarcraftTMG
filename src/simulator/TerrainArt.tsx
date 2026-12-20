@@ -51,7 +51,7 @@ function heightOf(t: Terrain): number {
 }
 
 /** 재질 무늬 id 꼬리 (TerrainDefs의 pattern) */
-function materialOf(t: Terrain): string | null {
+function materialOf(t: Terrain, temple = false): string | null {
   if (t.look === 'cracked' || t.look === 'debris') return 'concrete'
   if (t.look === 'rubble' || t.look === 'trees') return null
   switch (t.kind) {
@@ -63,7 +63,8 @@ function materialOf(t: Terrain): string | null {
     case 'crates':
       return null
     case 'barricade':
-      return 'hazard'
+      // 신전 테마는 공사장 빗금 대신 돌 난간 (사용자 2026-12-21: 로템에 노랑·검정 빗금이 어색하다)
+      return temple ? null : 'hazard'
     case 'grass':
       return 'leaves'
     default:
@@ -224,9 +225,9 @@ function Boulder({ t, clip, grad }: { t: Terrain; clip: string; grad: string }) 
 
 /**
  * 접근 지점 (사용자 2026-12-20 "더 접근 지점처럼"): 건물 바깥으로 내려가는 계단 + 노란 난간,
- * 지붕 쪽에는 노랑·검정 줄무늬 출입구 턱. 규칙상 자리(accessSpan)는 그대로
+ * 지붕 쪽에는 노랑·검정 줄무늬 출입구 턱 (신전 테마는 사암 문턱). 규칙상 자리(accessSpan)는 그대로
  */
-function Access({ t, ap, id }: { t: Terrain; ap: Pt; id: string }) {
+function Access({ t, ap, id, temple }: { t: Terrain; ap: Pt; id: string; temple: boolean }) {
   const { a, b, n } = accessSpan(t, ap)
   const L = Math.hypot(b.x - a.x, b.y - a.y) || 1
   const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }
@@ -249,7 +250,9 @@ function Access({ t, ap, id }: { t: Terrain; ap: Pt; id: string }) {
       <path className="sim-access-shade" d={d([P(A, 0), P(B, 0), P({ x: B.x + 0.12, y: B.y + 0.16 }, DEPTH), P({ x: A.x + 0.12, y: A.y + 0.16 }, DEPTH)])} />
       {steps}
       {/* 지붕 쪽 출입구 턱 */}
-      <path className="sim-access-landing" d={d([P(A, 0), P(B, 0), P(B, -LAND), P(A, -LAND)])} fill={`url(#${id}-hazard)`} />
+      {/* 신전 테마는 빗금 대신 사암 문턱 + 금 띠 (사용자 2026-12-21) */}
+      <path className={`sim-access-landing${temple ? ' is-temple' : ''}`} d={d([P(A, 0), P(B, 0), P(B, -LAND), P(A, -LAND)])} fill={temple ? undefined : `url(#${id}-hazard)`} />
+      {temple && <line className="sim-access-sill" x1={P(A, -LAND / 2).x} y1={P(A, -LAND / 2).y} x2={P(B, -LAND / 2).x} y2={P(B, -LAND / 2).y} />}
       <path className="sim-access-frame" d={d([P(A, 0), P(B, 0), P(B, -LAND), P(A, -LAND)])} />
       {/* 난간 */}
       <line className="sim-access-rail" x1={P(A, DEPTH).x} y1={P(A, DEPTH).y} x2={P(A, -LAND).x} y2={P(A, -LAND).y} />
@@ -835,11 +838,11 @@ export const TerrainArt = memo(function TerrainArt({
         ))}
       </g>
       {terrain.map((tr) => {
-        const mat = materialOf(tr)
+        const mat = materialOf(tr, temple)
         const c = centroid(tr.poly)
         return (
           <g key={tr.id} className={`sim-terrain sim-terrain-${tr.look ?? tr.kind}`}>
-            {(tr.kind === 'ruin' || tr.kind === 'building' || tr.look === 'rubble' || ((tr.kind === 'wall' || tr.kind === 'rock') && !tr.look)) && (
+            {(tr.kind === 'ruin' || tr.kind === 'building' || tr.look === 'rubble' || ((tr.kind === 'wall' || tr.kind === 'rock') && !tr.look) || (temple && tr.kind === 'barricade')) && (
               <clipPath id={`${id}-c${tr.id}`}>
                 <path d={d(tr.look === 'rubble' ? hull(tr.poly) : tr.poly)} />
               </clipPath>
@@ -853,7 +856,7 @@ export const TerrainArt = memo(function TerrainArt({
                 (tr.poly.length === 4 ? temple ? <StoneBlocks t={tr} /> : <CrateStack t={tr} /> : temple ? <Pillar t={tr} /> : <Tank t={tr} />)}
               {tr.look === 'rubble' && <Wreck t={tr} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'ruin' && <Ruin t={tr} clip={`${id}-c${tr.id}`} />}
-              {tr.kind === 'wall' && !tr.look && <WallCap t={tr} clip={`${id}-c${tr.id}`} />}
+              {((tr.kind === 'wall' && !tr.look) || (temple && tr.kind === 'barricade')) && <WallCap t={tr} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'rock' && !tr.look && <Boulder t={tr} clip={`${id}-c${tr.id}`} grad={`${id}-rock${flip ? 'f' : ''}`} />}
               {tr.kind === 'building' && <Roof t={tr} temple={temple} gem={gem} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'grass' && !tr.look && <Bush t={tr} />}
@@ -865,7 +868,7 @@ export const TerrainArt = memo(function TerrainArt({
             </g>
             {/* 접근 지점 (사다리): 높이를 바꾸는 곳 */}
             {(tr.access ?? []).map((ap, i) => (
-              <Access key={i} t={tr} ap={ap} id={id} />
+              <Access key={i} t={tr} ap={ap} id={id} temple={temple} />
             ))}
             {label && (
               <text x={c.x} y={c.y + 0.3} textAnchor="middle">
