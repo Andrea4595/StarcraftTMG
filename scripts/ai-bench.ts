@@ -8,6 +8,7 @@
  *   --base f.json   맞상대 손잡이 값 (없으면 기본값)
  *   --compare f     지난 결과(summary.json)와 지표를 나란히 (기준 AI v1과 비교)
  *   --limit N       앞의 N개 매치업만
+ *   --resume        out/games.jsonl에서 두 판 다 끝난 매치업은 건너뛰고 잇는다
  *
  * 결과: out/games.jsonl (판마다 한 줄), out/summary.json, out/summary.md
  * 승패는 매치업마다 (진영 바꾼 두 판 평균 VP 차) 짝지어 평균과 95% 구간을 낸다: 구간이 0을 넘지 않으면 차이 없음.
@@ -232,9 +233,18 @@ const cand: AiParams = { ...DEFAULT_AI, ...readJson(arg('cand'), {}) }
 const base: AiParams = { ...DEFAULT_AI, ...readJson(arg('base'), {}) }
 const jobs = Number(arg('jobs', '4'))
 const limit = Number(arg('limit', String(suite.matchups.length)))
-const idx = suite.matchups.slice(0, limit).map((_, k) => k)
-const rows: GameRow[] = []
-writeFileSync(join(out, 'games.jsonl'), '')
+// --resume: 지난 실행(games.jsonl)에서 두 판 다 끝난 매치업은 건너뛴다 (환경이 재시작돼 끊긴 실행 잇기)
+const resumed: GameRow[] = []
+if (process.argv.includes('--resume') && existsSync(join(out, 'games.jsonl'))) {
+  const old = readFileSync(join(out, 'games.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as GameRow)
+  const n = new Map<number, number>()
+  for (const r of old) n.set(r.seed, (n.get(r.seed) ?? 0) + 1)
+  resumed.push(...old.filter((r) => n.get(r.seed) === 2))
+}
+const doneSeeds = new Set(resumed.map((r) => r.seed))
+const idx = suite.matchups.slice(0, limit).map((_, k) => k).filter((k) => !doneSeeds.has(suite.matchups[k].seed))
+const rows: GameRow[] = [...resumed]
+writeFileSync(join(out, 'games.jsonl'), resumed.map((r) => JSON.stringify(r) + '\n').join(''))
 const t0 = Date.now()
 await Promise.all(
   Array.from({ length: jobs }, (_, w) => idx.filter((k) => k % jobs === w))
