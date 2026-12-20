@@ -7,7 +7,7 @@ import { setComboQuiet } from './combos'
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, PTS_REF, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
-import { abilityEvade, addFlag, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
+import { abilityEvade, addFlag, impactImmune, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
@@ -674,6 +674,19 @@ export async function charge(h: FlowHooks, g00: Game, uid: string, target: strin
   // 번개 질주의 두 번째 돌격은 충격을 다시 하지 않는다
   const impacts = tk.noImpact || hasFlag(unit, 'dashing') || !getUnit(g, uid).onField ? [] : [impactOf(unit), ...c.used.map((o) => o.effect.impact?.impact)].filter((x): x is ImpactAbility => !!x)
   if (ids.length === 1) {
+    // 은신(11장 HIDDEN)·생체 구조물은 충격에 면역: 0개 굴림 창을 띄우지 않고 한 줄로 알린다
+    const foe0 = g.units.find((u) => u.uid === target)
+    if (impacts.length && foe0 && impactImmune(g, foe0)) {
+      const hid = isHidden(g, foe0)
+      g = addLog(
+        g,
+        unit.side,
+        `${foe0.card.name.ko}: ${hid ? '은신' : '생체 구조물'} 상태라 ${unit.card.name.ko}의 충격을 받지 않아요`,
+        `${foe0.card.name.en} is ${hid ? 'HIDDEN' : 'a Biological Structure'}: immune to ${unit.card.name.en}'s IMPACT`,
+      )
+      h.onGame?.(g)
+      return { game: g, success: true }
+    }
     for (const imp of impacts) {
       const me = getUnit(g, uid)
       const foe = g.units.find((u) => u.uid === target)
