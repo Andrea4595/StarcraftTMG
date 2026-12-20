@@ -30,8 +30,9 @@ export interface Terrain {
   /** 접근 지점 (사다리·경사로): 테두리 위의 점. 높이를 바꾸려면 이곳을 지나야 한다 (8.5.3) */
   access?: Pt[]
   /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허), cracked = 금 간 벽 (연구 시설). 규칙은 부쉬와 같다 (사용자 2026-12-18, 2026-12-20).
-   *  debris = 잔해 더미 (연구 시설, 크기 1 바위: 지나갈 수 있지만 위에 멈출 수 없다) */
-  look?: 'rubble' | 'cracked' | 'debris'
+   *  debris = 잔해 더미 (연구 시설, 크기 1 바위: 지나갈 수 있지만 위에 멈출 수 없다).
+   *  trees = 나무가 빽빽한 숲 (아이어, 크기 2 벽 규칙 그대로, 사용자 2026-12-20) */
+  look?: 'rubble' | 'cracked' | 'debris' | 'trees'
 }
 
 const EPS = 1e-6
@@ -714,6 +715,8 @@ interface Template {
   open?: boolean
   /** 실제 크기 고지대 (BIG_HIGH): 고지대 자리 절반쯤은 이것부터 놓아 본다 */
   real?: boolean
+  /** 판 가운데 하나만 놓는 큰 신전 (대칭이 자기 자신과 같은 꼴, 접근 지점 양쪽 2개) */
+  center?: boolean
   make: (rnd: () => number) => Piece[]
 }
 const box = (w: number, h: number) => rect(-w / 2, -h / 2, w, h)
@@ -787,6 +790,8 @@ function wallShard(rnd: () => number, len: number, wid: number): Pt[] {
 }
 const wall = (poly: Pt[]): Piece => ({ kind: 'wall', size: 2, poly })
 const ruin = (poly: Pt[]): Piece => ({ kind: 'ruin', size: 2, poly })
+/** 나무 숲: 규칙은 크기 2 벽, 그림만 숲 */
+const trees = (poly: Pt[]): Piece => ({ kind: 'wall', size: 2, poly, look: 'trees' })
 
 /**
  * 로스트 템플 지형 틀. 고지대는 미니어처 대회 판에서 흔한 꼴을 따른다: 사다리 1개짜리 건물, 접근 지점 2개짜리 큰 고지대(마주 보는 변·이웃한 변·같은 변 양 끝),
@@ -873,11 +878,14 @@ const AIUR: Template[] = [
   { tier: 'high', make: () => { const p = ngon(3.6, 8, 22.5); return [high(p, [edgeMid(p, 1), edgeMid(p, 5)])] } },
   { tier: 'high', big: true, make: () => { const p = ngon(4.6, 6, 0); return [high(p, [edgeMid(p, 0), edgeMid(p, 3)])] } },
   { tier: 'high', big: true, make: () => { const p = ngon(4.3, 8, 22.5); return [high(p, [edgeMid(p, 1), edgeMid(p, 5)])] } },
+  // 무너진 신전 벽 (둥근 벽) 하나
   { tier: 'block', make: () => [wall(thick(arcLine(4.5, 40, 140, 6)))] },
-  { tier: 'block', make: () => [wall(thick(arcLine(3.5, 20, 160, 7)))] },
+  // 나무가 빽빽한 숲 (크기 2 벽, 사용자 2026-12-20): 휘어진 숲띠, S자 숲띠, 짧은 숲 덩이
+  { tier: 'block', make: () => [trees(thick(arcLine(5, 30, 150, 8), 1.8))] },
+  { tier: 'block', make: () => [trees(thick([{ x: -4, y: -1.5 }, { x: -2, y: -1.8 }, { x: 0, y: -0.6 }, { x: 2, y: 0.8 }, { x: 4, y: 0.6 }], 1.8))] },
+  { tier: 'block', make: () => [trees(thick(arcLine(3.2, 0, 150, 7), 2))] },
+  { tier: 'block', make: (rnd) => [trees(rock(rnd, 2 + rnd() * 0.5, 9))] },
   { tier: 'block', make: (rnd) => [{ kind: 'rock', size: 2, poly: rock(rnd, 2.2 + rnd() * 0.8) }] },
-  { tier: 'block', make: (rnd) => [{ kind: 'rock', size: 2, poly: rock(rnd, 1.8 + rnd() * 0.6) }] },
-  { tier: 'block', make: (rnd) => [{ kind: 'rock', size: 2, poly: rock(rnd, 2.6 + rnd() * 0.6, 9) }] },
   { tier: 'low', make: (rnd) => [{ kind: 'rock', size: 1, poly: rock(rnd, 1.2 + rnd() * 0.4, 7) }] },
   { tier: 'low', make: (rnd) => [{ kind: 'rock', size: 1, poly: rock(rnd, 1.5, 7) }] },
 ]
@@ -899,6 +907,59 @@ const REFINERY: Template[] = [
   { tier: 'low', make: () => [{ kind: 'barricade', size: 1, poly: box(4, 0.6) }] },
 ]
 
+
+/* ───────── 프로토스 곡선형 고지대 (사용자 2026-12-20: 각지기보다 유선형으로 뻗는 형태) ─────────
+ * 접근 지점은 3″ 폭(ACCESS_WIDTH)이 필요해 늘 3.2″ 넘는 곧은 변(끝을 자른 면, 긴 옆면)에 둔다 */
+/** 초승달 띠: 반지름 r, a0°~a1°, 폭 t. 양 끝은 곧게 잘린 면 */
+const crescent = (r: number, a0: number, a1: number, t: number, steps = 10): Pt[] => thick(arcLine(r, a0, a1, steps), t)
+/** 렌즈 (두 원호가 만나는 잎꼴): 길이 L, 폭 W, 양 끝은 폭 cut으로 자른다 */
+function lens(L: number, W: number, cut: number, steps = 9): Pt[] {
+  // 끝을 자른 자리의 x (반폭이 cut/2가 되는 곳)
+  const R = (L * L) / (4 * W) + W / 4
+  const yAt = (x: number) => Math.sqrt(Math.max(0, R * R - x * x)) - (R - W / 2)
+  let xe = L / 2
+  while (xe > 0 && yAt(xe) < cut / 2) xe -= 0.02
+  const top = Array.from({ length: steps + 1 }, (_, i) => { const x = -xe + (2 * xe * i) / steps; return { x, y: -yAt(x) } })
+  const bot = top.map((p) => ({ x: p.x, y: -p.y })).reverse()
+  return [...top, ...bot]
+}
+/** 캡슐 (양 끝 반원): 길이 L, 폭 W */
+function capsule(L: number, W: number, steps = 7): Pt[] {
+  const r = W / 2
+  const c = L / 2 - r
+  const arc = (cx: number, a0: number) => Array.from({ length: steps + 1 }, (_, i) => { const a = (a0 + (180 * i) / steps) * deg; return { x: cx + r * Math.cos(a), y: r * Math.sin(a) } })
+  return [...arc(c, -90), ...arc(-c, 90)]
+}
+/** 물방울: 지름 2r 머리에서 꼬리로 가늘어져 폭 tail의 곧은 끝 (길이 L) */
+function drop(r: number, L: number, tail: number, steps = 12): Pt[] {
+  const head = { x: -L / 2 + r, y: 0 }
+  // 머리 원호 (꼬리 쪽을 향한 접선 각 ±a)
+  const a = Math.acos(Math.min(1, (r - tail / 2) / (L - r)))
+  const pts: Pt[] = []
+  for (let i = 0; i <= steps; i++) {
+    const t = a + ((2 * Math.PI - 2 * a) * i) / steps
+    pts.push({ x: head.x + r * Math.cos(t), y: head.y + r * Math.sin(t) })
+  }
+  pts.push({ x: L / 2, y: -tail / 2 }, { x: L / 2, y: tail / 2 })
+  return centered(pts.map((p) => [p.x, p.y] as [number, number]), 0, 0)
+}
+const PROTOSS_HIGH: Template[] = [
+  // 초승달 단: 안쪽이 오목한 띠, 한쪽 끝에 접근 지점
+  { tier: 'high', big: true, make: () => { const p = crescent(6, 205, 335, 3.6); return [high(p, [edgeMid(p, 10)])] } },
+  // 길게 휜 날개 (부메랑)
+  { tier: 'high', big: true, make: () => { const p = crescent(7.5, 200, 340, 3.4, 12); return [high(p, [edgeMid(p, 12)])] } },
+  // 렌즈 (카이다린 수정 꼴), 한쪽 끝에 접근 지점
+  { tier: 'high', big: true, make: () => { const p = lens(12, 6, 3.4); return [high(p, [edgeMid(p, 9)])] } },
+  // 캡슐 단: 긴 옆면에 접근 지점
+  { tier: 'high', big: true, make: () => { const p = capsule(11, 5); return [high(p, [{ x: 0, y: 2.5 }])] } },
+  // 물방울: 둥근 머리, 꼬리 끝에 접근 지점
+  { tier: 'high', make: () => { const p = drop(3.4, 10, 3.4); return [high(p, [edgeMid(p, 13)])] } },
+]
+/** 판 가운데 큰 신전 (로스트 템플): 양 끝 접근 지점 2개, 상하좌우 대칭이라 어느 대칭에서도 자기 자신과 같다 */
+const CENTER_TEMPLE: Template[] = [
+  { tier: 'high', big: true, center: true, make: () => { const p = lens(16, 7.8, 3.4, 11); return [high(p, [edgeMid(p, 11), edgeMid(p, 23)], 3, 2)] } },
+  { tier: 'high', big: true, center: true, make: () => { const p = capsule(15.6, 7.8, 9); return [high(p, [{ x: 0, y: 3.9 }, { x: 0, y: -3.9 }], 3, 2)] } },
+]
 
 /**
  * 실제 크기 고지대 (사용자 2026-12-20: 출시된 로스트 템플 고지대는 아주 크고, 둘을 붙여 더 큰 고지대도 만든다).
@@ -957,6 +1018,12 @@ export interface TerrainTheme {
   /** 바깥은 비우고 가운데에 외벽·방으로 된 시설 하나 (연구 시설, 사용자 2026-12-19) */
   lab?: boolean
   markerHigh: number
+  /** 실제 크기 고지대부터 놓아 볼 확률 (기본 0.55) */
+  realP?: number
+  /** 판 가운데 큰 신전을 놓아 볼 확률 (CENTER_TEMPLE) */
+  centerHigh?: number
+  /** 크기 3 거대 바위: 가운데 하나 또는 대칭 한 쌍 (아이어, 사용자 2026-12-20) */
+  hugeRocks?: boolean
 }
 
 export const TERRAIN_THEMES: TerrainTheme[] = [
@@ -964,12 +1031,15 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     id: 'lostTemple',
     name: { ko: '로스트 템플', en: 'Lost Temple' },
     blurb: { ko: '고르게 섞인 벽·바위·고지대, 길목을 가리는 부쉬', en: 'Balanced walls, rocks and high ground; bushes screen the chokes' },
-    templates: [...LOST_TEMPLE, ...BIG_HIGH.lostTemple],
+    // 프로토스 곡선형 고지대는 두 번 넣어 자주 나오게 (사용자 2026-12-20: '큰 고지대 둘' 느낌이 너무 강하다)
+    templates: [...LOST_TEMPLE, ...BIG_HIGH.lostTemple, ...PROTOSS_HIGH, ...PROTOSS_HIGH, ...CENTER_TEMPLE],
     high: [1, 1],
     block: [2, 3],
     low: [1, 2],
     screen: { pairs: [1, 2] },
     markerHigh: 0.3,
+    realP: 0.25,
+    centerHigh: 0.3,
   },
   {
     id: 'koprulu',
@@ -986,13 +1056,14 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
   {
     id: 'aiur',
     name: { ko: '아이어 밀림', en: 'Aiur Jungle' },
-    blurb: { ko: '바위와 부쉬가 많아 시야가 짧다. 근접·은폐 유닛에게 유리', en: 'Rocks and bushes everywhere: short sight lines favour melee and stealth' },
-    templates: [...AIUR, ...BIG_HIGH.aiur],
+    blurb: { ko: '거대한 바위, 나무가 빽빽한 숲, 곳곳의 부쉬로 시야가 짧다. 근접·은폐 유닛에게 유리', en: 'Huge boulders, dense tree lines and bushes everywhere: short sight lines favour melee and stealth' },
+    templates: [...AIUR, ...BIG_HIGH.aiur, ...PROTOSS_HIGH],
     high: [1, 1],
-    block: [1.5, 2.5],
+    block: [2, 3],
     low: [1, 2],
-    screen: { pairs: [3, 4] },
+    screen: { pairs: [5, 7] },
     markerHigh: 0.4,
+    hugeRocks: true,
   },
   {
     id: 'refinery',
@@ -1724,7 +1795,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     ...Array<Template['tier']>(pairs(theme.block, 1)).fill('block'),
     ...Array<Template['tier']>(pairs(theme.low, 1)).fill('low'),
   ]
-  const of = (tier: Template['tier']) => theme.templates.filter((t) => t.tier === tier && !(small && t.big))
+  const of = (tier: Template['tier']) => theme.templates.filter((t) => t.tier === tier && !t.center && !(small && t.big))
   // 같은 틀이 겹치지 않게 차례로 꺼낸다. 개활지 틀(open)이 있는 테마는 건물을 먼저 놓고 남은 탁 트인 곳에 벽을 놓는다
   const decks: Record<string, Template[]> = {}
   const draw = (tier: Template['tier'], open?: boolean) => {
@@ -1770,9 +1841,32 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     n++
     return true
   }
-  // 고지대 위 점령지: 마커 하나(와 그 대칭 마커)를 고지대 지붕 안에 품는다
   let tiers = want
-  if (rnd() < theme.markerHigh) {
+  // 판 가운데 큰 신전 (로스트 템플, 사용자 2026-12-20): 가운데에 하나, 접근 지점 양쪽 2개. 가운데 마커는 지붕 위에 둔다
+  let centered0 = false
+  const centerTpls = theme.templates.filter((t) => t.center && !small)
+  if (centerTpls.length && rnd() < (theme.centerHigh ?? 0)) {
+    const mid = { x: w / 2, y: h / 2 }
+    const near = markers.filter((m) => Math.hypot(m.x - mid.x, m.y - mid.y) < 1)
+    for (const tpl of shuffle(centerTpls)) {
+      if (tryPlace(tpl, rnd() < 0.75 ? 0 : 90 * deg, false, mid.x, mid.y, near)) {
+        centered0 = true
+        tiers = want.filter((t, i) => t !== 'high' || i !== want.indexOf('high'))
+        break
+      }
+    }
+  }
+  // 크기 3 거대 바위 (아이어, 사용자 2026-12-20): 대칭 한 쌍, 자리가 없으면 하나 덜 큰 것으로
+  if (theme.hugeRocks) {
+    const boulder: Template = { tier: 'block', make: (r) => [{ kind: 'rock', size: 3, poly: rock(r, 3.3 + r() * 0.7, 10) }] }
+    rocks: for (let k = 0; k < 2; k++)
+      for (let a = 0; a < 300; a++) {
+        const at = { x: w * (0.2 + rnd() * 0.6), y: EDGE + 3 + rnd() * (h - 2 * EDGE - 6) }
+        if (tryPlace(boulder, rnd() * Math.PI, false, at.x, at.y)) break rocks
+      }
+  }
+  // 고지대 위 점령지: 마커 하나(와 그 대칭 마커)를 고지대 지붕 안에 품는다
+  if (!centered0 && rnd() < theme.markerHigh) {
     const cands = shuffle(markers.filter((m) => markers.some((o) => same(o, twinPt(m)))))
     found: for (const m of cands) {
       for (const tpl of shuffle(of('high'))) {
@@ -1799,7 +1893,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     const open = hasOpen && tier === 'block' ? blockIdx++ >= Math.ceil(nBlock * 0.6) : undefined
     // 실제 크기 고지대: 고지대 자리 절반쯤은 이것부터 (사용자 2026-12-20: 출시된 고지대는 아주 크다)
     const reals = tier === 'high' ? of('high').filter((t) => t.real) : []
-    const realFirst = reals.length > 0 && rnd() < 0.55
+    const realFirst = reals.length > 0 && rnd() < (theme.realP ?? 0.55)
     placed: for (let alt = 0; alt < (roads.length ? 8 : 3) + (realFirst ? 2 : 0); alt++) {
       const tpl = realFirst && alt < 2 ? reals[Math.floor(rnd() * reals.length)] : draw(tier, open)
       // 개활지 벽: 후보 자리 중 다른 지형에서 먼 곳부터
