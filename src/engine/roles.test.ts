@@ -5,6 +5,7 @@ import { siegeTank } from '../data/terran/units/siegeTank'
 import { marine } from '../data/terran/units/marine'
 import { infestedMarine } from '../data/zerg/units/infestedMarine'
 import { goliath } from '../data/terran/units/goliath'
+import { reaver } from '../data/protoss/units/reaver'
 import { roleOf } from './roles'
 
 describe('roleOf', () => {
@@ -15,5 +16,7 @@ describe('roleOf', () => {
     expect(roleOf(marine).role).toBe('line')
     expect(roleOf(goliath).role).toBe('skirmisher')
     expect(roleOf(infestedMarine).role).toBe('tank')
+    // 파괴자: 갑충탄이 피해를 내므로 물러서서 거리를 둔다
+    expect(roleOf(reaver).role).toBe('skirmisher')
   })
 })
