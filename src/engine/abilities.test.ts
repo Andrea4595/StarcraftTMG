@@ -20,6 +20,7 @@ import {
   placeUnit,
   rangedTargetProblem,
   templateAimModels,
+  templateAimProblem,
   maxRange,
   rollAttack,
   resolveAttack,
@@ -195,6 +196,9 @@ describe('템플릿·소환·토큰·배치 (8.7.6, 11장)', () => {
     expect(templateAimModels(g, tank, target, w, 'ranged')).toEqual([near.id])
     const r = rollAttack(g, 'A-Siege Tank', 'B-Zergling', w, 'ranged', () => 0.99, { aim: far.id })
     expect(r.template?.shapes[0]).toMatchObject({ x: near.x, y: near.y })
+    // 화면에서 누른 모형이 목표점이 될 수 없으면 이유를 알려 준다 (엉뚱한 모형에 놓고 쏘지 않게)
+    expect(templateAimProblem(g, tank, target, w, 'ranged', near.id)).toBeNull()
+    expect(templateAimProblem(g, tank, target, w, 'ranged', far.id)?.ko).toContain('사거리')
   })
   it('자동 포탑 설치: 구조물은 활성화할 수 없고 라운드 끝에 사라진다', () => {
     const g = game()

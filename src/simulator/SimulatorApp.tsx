@@ -59,7 +59,7 @@ import {
   newGame,
   other,
   rangedTargetProblem,
-  templateAimModels,
+  templateAimProblem,
   autoFlames,
   flamerAims,
   flamerLimit,
@@ -362,6 +362,8 @@ export function SimulatorApp() {
   const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null)
   /** 템플릿 무기 목표점으로 가리킨 대상 모형 (마우스는 올려 둔 모형, 터치는 첫 탭) */
   const [aimRaw, setAim] = useState<{ uid: string; mid: number; key: string } | null>(null)
+  /** 템플릿 목표점이 될 수 없는 모형을 가리키거나 눌렀을 때 (사거리·시야 밖): 안내에 이유를 보인다 */
+  const [aimBadRaw, setAimBad] = useState<{ uid: string; mid: number; key: string } | null>(null)
   /** 화염 템플릿 놓기 (8.7.6 1단계): 대상 유닛, 놓은 템플릿(어느 모형이 어느 대상 모형 쪽으로), 지금 놓는 모형 */
   const [flamePlanRaw, setFlamePlan] = useState<{ key: string; target: string; picks: FlamePick[]; active: number | null } | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
@@ -1919,12 +1921,20 @@ export function SimulatorApp() {
         }
       }
       // 템플릿 무기: 누른 모형이 목표점. 터치는 첫 탭에 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 확정
+      // 사거리·시야 밖 모형을 누르면 엉뚱한 모형에 템플릿을 놓고 쏘지 않고, 왜 안 되는지 알려 준다 (8.7.6 → 8.7.3)
+      if (templateKind === 'BT' && mid !== undefined && targetable.includes(uid) && !aimOk(uid, mid)) {
+        setAim(null)
+        setAimBad({ uid, mid, key: aimKey })
+        return
+      }
       const aimAt = templateKind && mid !== undefined && targetable.includes(uid) && aimOk(uid, mid) ? mid : undefined
       if (aimAt !== undefined && touch && !(aim?.uid === uid && aim.mid === aimAt)) {
         setAim({ uid, mid: aimAt, key: aimKey })
+        setAimBad(null)
         return
       }
       setAim(null)
+      setAimBad(null)
       if (mode.kind === 'shoot') {
         if (rangedTargetProblem(g, sel, u, mode.weapon)) return
         void startAttack(g, sel.uid, uid, mode.weapon, 'ranged', aimAt)
@@ -2772,6 +2782,7 @@ export function SimulatorApp() {
     const how = window.matchMedia?.('(pointer: coarse)').matches
       ? { ko: '목표점으로 삼을 적 모형을 한 번 눌러 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 공격해요.', en: 'Tap an enemy model to preview the template, tap the same model again to attack.' }
       : { ko: '적 모형 위에 마우스를 올리면 템플릿 자리를 미리 보여 줘요. 누르면 그 모형을 목표점으로 공격해요.', en: 'Hover an enemy model to preview the template, click to attack with it as the aim point.' }
+    if (aimBad && !aimPreview) return { ko: `${aimBad.ko} 테두리가 있는 모형만 고를 수 있어요. ${how.ko}`, en: `${aimBad.en} Only outlined models can be picked. ${how.en}` }
     if (!aimPreview) return how
     const tp = aimPreview.template
     if (!tp)
@@ -2786,26 +2797,51 @@ export function SimulatorApp() {
     }
   }
   /** 템플릿 목표점이 될 수 있는 모형인가 (사거리·시야 안, 8.7.3/8.7.6) */
-  const aimOk = (uid: string, mid: number) =>
-    !sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee') || templateAimModels(g, sel, getUnit(g, uid), mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee').includes(mid)
+  const aimProblem = (uid: string, mid: number) => {
+    if (!sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee')) return null
+    const u = getUnit(g, uid)
+    // 실제 공격과 같은 무기(사거리 수정치 반영)로 판정
+    return templateAimProblem(g, sel, u, effectiveWeapon(g, sel, u, mode.weapon).weapon, mode.kind === 'shoot' ? 'ranged' : 'melee', mid)
+  }
+  const aimOk = (uid: string, mid: number) => !aimProblem(uid, mid)
+  /** 판에서 테두리 없이 흐리게 보일 적 모형: 지형에 가려 안 보이는 모형, 폭발 템플릿이면 목표점이 될 수 없는 모형(사거리·시야 밖)까지 */
+  const aimUnseen = (() => {
+    const base = !pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined
+    if (templateKind !== 'BT') return base
+    const out: Record<string, number[]> = { ...(base ?? {}) }
+    for (const uid of targetable) {
+      const ids = getUnit(g, uid).models.filter((m) => !aimOk(uid, m.id)).map((m) => m.id)
+      if (ids.length) out[uid] = [...new Set([...(out[uid] ?? []), ...ids])]
+    }
+    return out
+  })()
+  /** 가리킨(누른) 모형이 목표점이 될 수 없는 이유 */
+  const aimBad = templateKind === 'BT' && aimBadRaw?.key === aimKey && targetable.includes(aimBadRaw.uid) ? aimProblem(aimBadRaw.uid, aimBadRaw.mid) : null
   /** 마우스가 가리키는 대상 모형 (베이스 위) */
   const aimFromPoint = (p: { x: number; y: number } | null) => {
     let next: { uid: string; mid: number; key: string } | null = null
+    let bad: { uid: string; mid: number; key: string } | null = null
     if (p && templateKind) {
       let best = Infinity
       for (const uid of targetable) {
         const u = getUnit(g, uid)
         for (const m of u.models) {
-          if (!aimOk(uid, m.id)) continue
           const d = Math.hypot(m.x - p.x, m.y - p.y) - u.r
           if (d <= 0.15 && d < best) {
             best = d
-            next = { uid, mid: m.id, key: aimKey }
+            if (aimOk(uid, m.id)) {
+              next = { uid, mid: m.id, key: aimKey }
+              bad = null
+            } else {
+              next = null
+              bad = { uid, mid: m.id, key: aimKey }
+            }
           }
         }
       }
     }
     setAim((a) => (a?.uid === next?.uid && a?.mid === next?.mid && a?.key === next?.key ? a : next))
+    setAimBad((a) => (a?.uid === bad?.uid && a?.mid === bad?.mid && a?.key === bad?.key ? a : bad))
   }
 
   /** 능력 선택지에서 가리킨 대상 유닛 (판에서 그 유닛만 밝게 테두리) */
@@ -4638,7 +4674,7 @@ export function SimulatorApp() {
             attackLine={spotlight ? (spotlight.line ?? null) : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : flamePlan && sel ? { from: sel.uid, to: flamePlan.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={casualtyView ? casualtyView.idle : idleShooters}
-            unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
+            unseen={aimUnseen}
             loose={
               shownLead && sel
                 ? { uid: sel.uid, ids: sel.models.filter((m) => m.id !== shownLead.id && !(mode?.kind === 'pilein' && !pileInMovable(g, sel, m))).map((m) => m.id) }
