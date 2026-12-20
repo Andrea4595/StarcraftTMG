@@ -123,7 +123,7 @@ export function counterPlan(g: Game, side: Side): CounterPlan {
 
   const pairs: Pairing[] = []
   // 막이: 근접 적에게 약한 사격 유닛 곁에 막아 줄 유닛 (자동 포탑·역장·화염 벽을 놓는 유닛, 돌격 늦추기, 탱커)
-  const blockers = mine.filter((b) => ['Deploy Auto-Turret', 'Force Field', 'Incinerator Gauntlets', 'Concussive Shells', 'Holo Decoy'].some((id) => hasAbility(b, id)))
+  const blockers = mine.filter((b) => ['Deploy Auto-Turret', 'Force Field', 'Incinerator Gauntlets', 'Concussive Shells'].some((id) => hasAbility(b, id)))
   const meleeFoes = theirs.filter((e) => !prefersRanged(e))
   for (const a of mine.filter((u) => prefersRanged(u)).sort((x, y) => unitPts(y) - unitPts(x))) {
     let worst: { e: Unit; h: Hit } | null = null
@@ -159,8 +159,13 @@ export function counterPlan(g: Game, side: Side): CounterPlan {
   if (consumers.length)
     for (const f of mine.filter((u) => !consumers.includes(u) && u.models.length >= 3 && unitPts(u) / u.models.length <= 20).sort((x, y) => unitPts(x) / x.models.length - unitPts(y) / y.models.length))
       roles.push({ unit: f, role: '먹이', why: `모형당 ${Math.round(unitPts(f) / f.models.length)} 광물: 파멸충 흡수용` })
+  // 송장바퀴: 감염 애바퀴(게임당 1회 소환)로 부른 애바퀴를 파멸충 먹이로 (사용자 2026-12-20)
+  if (consumers.length)
+    for (const c of mine.filter((u) => hasAbility(u, 'Roachling Infestation')))
+      roles.push({ unit: c, role: '먹이', why: '감염 애바퀴로 부른 애바퀴를 파멸충 흡수용으로 댄다' })
   for (const d of mine.filter((u) => hasAbility(u, 'Holo Decoy'))) roles.push({ unit: d, role: '미끼', why: '홀로 디코이로 돌격·사격 대상을 끈다' })
-  for (const b of blockers) roles.push({ unit: b, role: '막이', why: '포탑·역장·화염 벽·진탕탄으로 돌격을 막는다' })
+  const BLOCK_KO: [string, string][] = [['Deploy Auto-Turret', '자동 포탑'], ['Force Field', '역장'], ['Incinerator Gauntlets', '화염 벽'], ['Concussive Shells', '진탕탄']]
+  for (const b of blockers) roles.push({ unit: b, role: '막이', why: `${BLOCK_KO.filter(([id]) => hasAbility(b, id)).map(([, ko]) => ko).join('·')}: 돌격을 막거나 늦춘다` })
 
   return { side, assignments, pairs, roles }
 }
@@ -174,7 +179,7 @@ export function counterPlanText(_g: Game, p: CounterPlan, title: string): string
   for (const a of p.assignments) {
     const t = a.threat ? ` — ${KO(a.threat.to)}에게 ${a.threat.hit.how} 한 번에 ${pct(a.threat.hit.share)}` : ''
     lines.push(`- **${KO(a.enemy)}** (${unitPts(a.enemy)} 광물)${t}`)
-    for (const s of a.answers) lines.push(`  - ${KO(s.unit)}: ${s.give.how} ${pct(s.give.share)} 깎음 / 받는 ${s.take ? `${s.take.how} ${pct(s.take.share)}` : '없음'}`)
+    for (const s of a.answers) lines.push(`  - ${KO(s.unit)}: ${s.give.how} ${pct(s.give.share)} 깎음 / 반격 ${s.take ? `${s.take.how} ${pct(s.take.share)}` : '없음'}`)
     if (!a.answers.length) lines.push('  - 맡을 유닛 없음 (마커·회피로 버틴다)')
   }
   lines.push('', '## 함께 붙일 짝', '')
