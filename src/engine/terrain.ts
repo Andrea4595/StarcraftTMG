@@ -742,6 +742,9 @@ interface Template {
   real?: boolean
   /** 판 가운데 하나만 놓는 큰 신전 (대칭이 자기 자신과 같은 꼴, 접근 지점 양쪽 2개) */
   center?: boolean
+  /** 실제 지형 조각처럼 좌우가 다른 꼴: 회전만 하고 뒤집지 않는다 (사용자 2026-12-21: 현실에서 반전될 리 없다).
+   *  선대칭 판에서는 짝이 뒤집혀 버리므로 점대칭 판에서만 놓는다 */
+  chiral?: boolean
   /** 판 옆 가장자리에 붙여 놓는 고지대 (sideHigh). 원점에서 왼쪽 끝(x = -W/2)이 기둥 뒷면이어야 한다 */
   side?: boolean
   make: (rnd: () => number) => Piece[]
@@ -895,13 +898,13 @@ const cells = (pts: [number, number][], cx: number, cy: number): Pt[] => centere
 const sector = (poly: Pt[], access: Pt[], n = 1): Piece => ({ ...high(poly, access, 3, n), look: 'sector' })
 const SECTOR: Template[] = [
   // 3×2칸 건물 한 채, 긴 옆면에 계단
-  { tier: 'high', make: () => [sector(cells([[0, 0], [3, 0], [3, 2], [0, 2]], 1.5, 1), [{ x: -1.5, y: 3 }])] },
+  { tier: 'high', chiral: true, make: () => [sector(cells([[0, 0], [3, 0], [3, 2], [0, 2]], 1.5, 1), [{ x: -1.5, y: 3 }])] },
   // 2×2칸 + 모서리를 깎은 2×2칸 별채 (사진 앞쪽), 긴 옆면에 경사로
-  { tier: 'high', big: true, make: () => { const p = cells([[0, 0], [4, 0], [4, 4 / 3], [10 / 3, 2], [0, 2]], 2, 1); return [sector(p, [{ x: -3, y: 3 }])] } },
+  { tier: 'high', chiral: true, big: true, make: () => { const p = cells([[0, 0], [4, 0], [4, 4 / 3], [10 / 3, 2], [0, 2]], 2, 1); return [sector(p, [{ x: -3, y: 3 }])] } },
   // 3×2칸 + 한 칸 밀려 붙은 2×3칸 (사진 뒤쪽): 붙인 고지대라 접근 지점 2개
-  { tier: 'high', big: true, make: () => { const p = cells([[0, 0], [3, 0], [3, -0.5], [5, -0.5], [5, 2.5], [3, 2.5], [3, 2], [0, 2]], 2.5, 1); return [sector(p, [{ x: -3, y: 3 }, { x: 7.5, y: 0 }], 2)] } },
+  { tier: 'high', chiral: true, big: true, make: () => { const p = cells([[0, 0], [3, 0], [3, -0.5], [5, -0.5], [5, 2.5], [3, 2.5], [3, 2], [0, 2]], 2.5, 1); return [sector(p, [{ x: -3, y: 3 }, { x: 7.5, y: 0 }], 2)] } },
   // 2×2칸 탑, 한쪽에 계단
-  { tier: 'high', make: () => [sector(cells([[0, 0], [2, 0], [2, 2], [0, 2]], 1, 1), [{ x: 0, y: 3 }])] },
+  { tier: 'high', chiral: true, make: () => [sector(cells([[0, 0], [2, 0], [2, 2], [0, 2]], 1, 1), [{ x: 0, y: 3 }])] },
   // 소품: 그레이팅 패드 (1칸×½칸), 환풍기 셋, 안테나
   { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: box(CELL, CELL / 2), look: 'grate' }] },
   { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: ngon(CELL * 0.45, 12), look: 'fans' }] },
@@ -910,8 +913,8 @@ const SECTOR: Template[] = [
 
 const KOPRULU: Template[] = [
   // 고지대는 3″ 칸 조립식 건물 (SECTOR, 사용자 2026-12-21). 고지대에 붙은 폐허 (갈색 상자 + 사다리 달린 흰 상자)
-  { tier: 'high', big: true, make: () => [sector(rect(-6, -3, 9, 6), [{ x: -3, y: 3 }]), ruin(rect(0.5, -8, 4.5, 4.5))] },
-  { tier: 'high', make: () => [sector(rect(-4.5, -3, 9, 6), [{ x: 1.5, y: 3 }]), ruin(rect(-4.5, -7, 4, 3.5))] },
+  { tier: 'high', chiral: true, big: true, make: () => [sector(rect(-6, -3, 9, 6), [{ x: -3, y: 3 }]), ruin(rect(0.5, -8, 4.5, 4.5))] },
+  { tier: 'high', chiral: true, make: () => [sector(rect(-4.5, -3, 9, 6), [{ x: 1.5, y: 3 }]), ruin(rect(-4.5, -7, 4, 3.5))] },
   // 건물 한 채
   { tier: 'block', make: () => [ruin(box(8, 5.5))] },
   { tier: 'block', make: () => [ruin(box(7, 7))] },
@@ -1047,17 +1050,17 @@ function ltPair(half: Pt[], cx: number, cy: number): Piece {
   return ltPiece([...half, ...half.map(R)], [ltAccess(), R(ltAccess())], [ramp, ramp.map(R)], cx, cy)
 }
 const LT_OFFICIAL: Template[] = [
-  { tier: 'high', big: true, real: true, make: () => [ltSingle()] },
+  { tier: 'high', big: true, real: true, chiral: true, make: () => [ltSingle()] },
   // 옆 가장자리에 붙이는 데만 쓴다 (덱에서는 빠진다)
-  { tier: 'high', big: true, side: true, make: () => [ltSingle()] },
+  { tier: 'high', big: true, side: true, chiral: true, make: () => [ltSingle()] },
 ]
 const LT_COMBOS: Template[] = [
   // 등 맞대기: 기둥 둘이 붙어 양 끝으로 경사로 (31″×8″)
-  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: LT.C, y: 0 }, ...ltRight()], 0, LT.H / 2)] },
+  { tier: 'high', big: true, center: true, chiral: true, make: () => [ltPair([{ x: LT.C, y: 0 }, ...ltRight()], 0, LT.H / 2)] },
   // 엇갈려 쌓기: 위 조각의 단 위에 아래 조각의 단이 붙는다 (약 20″×16″)
-  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: 0, y: 0 }, { x: LT.C, y: 0 }, { x: LT.C, y: LT.h }, ...corner(LT.E - LT.r, LT.h + LT.r, -90, 0)], LT.E / 2, LT.H)] },
+  { tier: 'high', big: true, center: true, chiral: true, make: () => [ltPair([{ x: 0, y: 0 }, { x: LT.C, y: 0 }, { x: LT.C, y: LT.h }, ...corner(LT.E - LT.r, LT.h + LT.r, -90, 0)], LT.E / 2, LT.H)] },
   // 기둥 잇기: 기둥 둘이 위아래로 이어지고 단은 양쪽으로 (약 26″×16″)
-  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: LT.C, y: -LT.H }, ...ltRight()], LT.C / 2, 0)] },
+  { tier: 'high', big: true, center: true, chiral: true, make: () => [ltPair([{ x: LT.C, y: -LT.H }, ...ltRight()], LT.C / 2, 0)] },
 ]
 
 const CENTER_TEMPLE: Template[] = [
@@ -1096,8 +1099,8 @@ const BIG_HIGH: Record<'lostTemple' | 'aiur' | 'koprulu' | 'refinery', Template[
   ],
   koprulu: [
     // 3″ 칸 조립식 (사용자 2026-12-21): 5×3칸 한 덩이, 5×2칸 + 2×2칸을 붙인 ㅗ자
-    { tier: 'high', big: true, real: true, make: () => { const p = box(15, 9); return [sector(p, [{ x: -15 / 2, y: 0 }])] } },
-    { tier: 'high', big: true, real: true, make: () => { const p = tee(15, 6, 6, 6); return [sector(p, [{ x: -15 / 2, y: 0 }, edgeMid(p, 4)], 2)] } },
+    { tier: 'high', chiral: true, big: true, real: true, make: () => { const p = box(15, 9); return [sector(p, [{ x: -15 / 2, y: 0 }])] } },
+    { tier: 'high', chiral: true, big: true, real: true, make: () => { const p = tee(15, 6, 6, 6); return [sector(p, [{ x: -15 / 2, y: 0 }, edgeMid(p, 4)], 2)] } },
   ],
   refinery: [
     { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }, { x: 0, y: BIG_W / 2 }])] } },
@@ -1878,7 +1881,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   const rampsOk = (t: Terrain) => (t.ramps ?? []).every((r) => markers.every((m) => polyDist(m, r) > 1.2))
   // 판 가운데 큰 고지대는 점대칭 꼴이라 점대칭 판에서만 놓인다: 그 판을 고르면 대칭도 점대칭으로
   const centerTry = !(w * h < 800) && theme.templates.some((t) => t.center) && rnd() < (theme.centerHigh ?? 0) && (!allowed?.length || allowed.includes('rot'))
-  const sym: TerrainSym = centerTry
+  // 뒤집지 않는 실제 고지대 조각(chiral)이 있는 테마는 되도록 점대칭 판으로 (선대칭이면 짝이 뒤집힌다)
+  const chiralTheme = theme.templates.some((t) => t.chiral) && (!allowed?.length || allowed.includes('rot'))
+  const sym: TerrainSym = centerTry || chiralTheme
     ? 'rot'
     : allowed?.length
     ? theme.roads && allowed.includes('rot')
@@ -1931,6 +1936,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   let n = 0
   /** 틀 하나를 (cx, cy)에 각도·뒤집기를 주어 놓고 대칭 짝도 놓는다. 짝이 자기 자신과 같으면(판 가운데) 하나만 */
   const tryPlace = (tpl: Template, ang: number, flip: boolean, cx: number, cy: number, skip: Pt[] = [], inside?: Pt): boolean => {
+    // 고지대는 뒤집지 않는다 (사용자 2026-12-21). 좌우가 다른 실제 조각은 선대칭 판에 놓지 않는다
+    if (tpl.tier === 'high') flip = false
+    if (tpl.chiral && sym !== 'rot') return false
     const c = Math.cos(ang)
     const sn = Math.sin(ang)
     const tf = (p: Pt): Pt => {
@@ -1996,10 +2004,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     side: for (let a = 0; a < 80; a++) {
       const left = rnd() < 0.5
       const cy = a % 4 === 0 ? h / 2 : EDGE + LT.H / 2 + rnd() * (h - 2 * EDGE - LT.H)
-      // 왼쪽 가장자리: 그대로 (기둥이 x=0), 오른쪽: 180° 돌려 기둥이 x=w. 위아래 뒤집기는 덤
-      const flipY = rnd() < 0.5
+      // 왼쪽 가장자리: 그대로 (기둥이 x=0), 오른쪽: 180° 돌려 기둥이 x=w (뒤집지 않는다)
       const before = all.length
-      if (!tryPlace(sideTpl, left ? (flipY ? 180 * deg : 0) : flipY ? 0 : 180 * deg, flipY, left ? half : w - half, cy, markers)) continue
+      if (!tryPlace(sideTpl, left ? 0 : 180 * deg, false, left ? half : w - half, cy, markers)) continue
       if (all.slice(before).every((t) => markersOk(t.poly) && rampsOk(t))) {
         tiers = want.filter((t, i) => t !== 'high' || i !== want.indexOf('high'))
         break side
