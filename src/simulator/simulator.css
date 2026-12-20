@@ -2243,6 +2243,15 @@ button.sim-status.is-link:hover {
   stroke: var(--sim-field);
   stroke-width: 0.18;
 }
+.sim-recent-left-label {
+  font-size: 0.7px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--sim-field);
+  stroke-width: 0.18;
+}
+.sim-recent-left-label-A { fill: var(--sim-A); }
+.sim-recent-left-label-B { fill: var(--sim-B); }
 .sim-recent-lost line {
   stroke: var(--sim-bad);
   stroke-width: 0.14;
