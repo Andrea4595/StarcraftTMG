@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ai-long-${{ inputs.task }}
+  group: ai-long-${{ inputs.task }}-${{ inputs.args }}
   cancel-in-progress: false
 
 jobs:
