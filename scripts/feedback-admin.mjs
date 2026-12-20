@@ -69,7 +69,10 @@ function plain(v) {
 const docToObj = (d) => ({ id: d.name.split('/').pop(), ...plain({ mapValue: { fields: d.fields } }) })
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-')
 
-async function listFeedback(all) {
+/** AI 평가(👍👎, src/simulator/aiRating.ts): 피드백 목록에서 빼고 ratings로 따로 본다 */
+const isRating = (f) => typeof f.text === 'string' && f.text.startsWith('[AI 평가')
+
+async function allFeedback() {
   const docs = []
   let pageToken = ''
   do {
@@ -78,13 +81,40 @@ async function listFeedback(all) {
     pageToken = page.nextPageToken ?? ''
   } while (pageToken)
   docs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  return docs
+}
+
+async function listFeedback(all) {
+  const docs = await allFeedback()
+  const ratings = docs.filter(isRating)
   for (const f of docs) {
+    if (isRating(f)) continue
     if (!all && (f.status === 'done' || f.status === 'declined')) continue
     const who = f.anonymous ? '익명' : f.authorName || f.uid
     const unanswered = !f.anonymous && (!f.lastAdminAt || f.lastActivityAt > f.lastAdminAt) ? ' *답변 필요' : ''
     console.log(`${f.id}  [${f.source ?? 'app'} ${f.category}/${f.status}] ${fmt(f.createdAt)}  ${who}${unanswered}${f.context ? '  (게임 상황 첨부)' : ''}`)
     console.log(`  ${f.text.replace(/\s+/g, ' ').slice(0, 120)}${f.images?.length ? `  (이미지 ${f.images.length})` : ''}`)
   }
+  if (ratings.length) console.log(`\n(AI 평가 ${ratings.length}건은 목록에서 뺌: ratings 명령으로)`)
+}
+
+/** AI 평가를 JSONL로: 한 줄에 { id, createdAt, text, ...context(판 상황·고른 수·후보) } */
+async function ratings(out) {
+  const docs = (await allFeedback()).filter(isRating)
+  const { writeFileSync } = await import('node:fs')
+  const lines = docs.map((f) => {
+    let ctx = null
+    try {
+      ctx = JSON.parse(f.context ?? 'null')
+    } catch {
+      // 잘린 상황은 빼고
+    }
+    return JSON.stringify({ id: f.id, createdAt: f.createdAt, text: f.text, ...(ctx ?? {}) })
+  })
+  const file = out ?? '/tmp/ai-ratings.jsonl'
+  writeFileSync(file, lines.join('\n') + (lines.length ? '\n' : ''))
+  for (const f of docs.slice(0, 30)) console.log(`${f.id}  ${fmt(f.createdAt)}  ${f.text.replace(/\s+/g, ' ').slice(0, 100)}`)
+  console.log(`\nAI 평가 ${docs.length}건 → ${file}`)
 }
 
 async function show(id) {
@@ -154,6 +184,7 @@ const flag = (name) => {
 
 if (cmd === 'list') await listFeedback(args.includes('--all'))
 else if (cmd === 'show') await show(args[0])
+else if (cmd === 'ratings') await ratings(args[0])
 else if (cmd === 'reply') {
   const status = flag('--status')
   await reply(args[0], args.slice(1).join(' '), status)
@@ -161,5 +192,5 @@ else if (cmd === 'reply') {
   await commit([statusWrite(args[0], args[1])])
   console.log(`상태 변경: ${args[0]} → ${args[1]}`)
 } else {
-  console.log('사용법: list [--all] | show <id> | reply <id> <text> [--status s] | status <id> <s>')
+  console.log('사용법: list [--all] | ratings [out.jsonl] | show <id> | reply <id> <text> [--status s] | status <id> <s>')
 }
