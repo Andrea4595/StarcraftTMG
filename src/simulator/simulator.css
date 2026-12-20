@@ -5818,3 +5818,24 @@ button.sim-settings-item.sim-settings-link:hover {
 @media (prefers-reduced-motion: reduce) {
   .sim-think-line:not(.is-done)::after { animation: none; content: '…'; }
 }
+/* 나무 숲 (아이어): 발자국은 짙은 숲 바닥, 위에 나무 갓 */
+.sim-terrain-trees polygon {
+  fill: #1f3a1d;
+  stroke: #2e5a2a;
+}
+.sim-ter-crown-shade {
+  fill: rgba(0, 0, 0, 0.35);
+}
+.sim-ter-crown {
+  fill: #2f6b2c;
+  stroke: rgba(0, 0, 0, 0.3);
+  stroke-width: 0.04;
+}
+.sim-ter-crown-d {
+  fill: #24552a;
+  stroke: rgba(0, 0, 0, 0.3);
+  stroke-width: 0.04;
+}
+.sim-ter-crown-hi {
+  fill: rgba(150, 210, 110, 0.35);
+}
