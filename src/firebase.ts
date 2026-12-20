@@ -25,7 +25,7 @@ export const app = initializeApp(firebaseConfig)
  * 로컬 개발(npm run dev)은 디버그 토큰을 쓴다: VITE_APPCHECK_DEBUG_TOKEN에 콘솔에 등록한 토큰을 넣거나,
  * 비워 두면 브라우저 콘솔에 찍히는 토큰을 콘솔 'App Check → 앱 → 디버그 토큰 관리'에 등록한다.
  */
-const APP_CHECK_SITE_KEY = '6LdoyUwuAAAAAIrUPQTqpv5kFHYlLSkHKAv4W6dR'
+const APP_CHECK_SITE_KEY = '6LdtZEwuAAAAABhRkhfOvNz3qi8v4s8omSbnOl2s'
 if (APP_CHECK_SITE_KEY && typeof window !== 'undefined' && typeof document !== 'undefined') {
   if (import.meta.env.DEV) {
     ;(self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string | boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN =
