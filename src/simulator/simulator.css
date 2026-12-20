@@ -5990,3 +5990,88 @@ button.sim-settings-item.sim-settings-link:hover {
     fill: #8d897d;
   }
 }
+
+/* 로스트 템플: 공식 도색 작례 (사용자 2026-12-21) — 고지대는 사암 벽돌 + 풀 덮인 윗면 + 파란 문양 판,
+   나머지 돌은 회청색에 황토 얼룩, 밝은 이끼, 파란 수정. 부쉬는 밝은 연두 풀 */
+.sim-ter-brick {
+  fill: none;
+  stroke: rgba(70, 50, 20, 0.28);
+  stroke-width: 0.05;
+}
+.sim-ter-mat-bricks {
+  stroke: none;
+}
+.sim-ter-grass-d {
+  fill: rgba(70, 130, 40, 0.75);
+}
+.sim-ter-grass-l {
+  fill: rgba(130, 190, 60, 0.7);
+}
+.sim-ter-glyph {
+  fill: #1f5f8a;
+  stroke: #7fd6ff;
+  stroke-width: 0.04;
+}
+.sim-ter-glyph-mark {
+  fill: none;
+  stroke: #9fe4ff;
+  stroke-width: 0.05;
+}
+.sim-theme-lostTemple .sim-terrain-building polygon {
+  fill: #b39462;
+  stroke: #8a6d40;
+}
+.sim-theme-lostTemple .sim-access-step {
+  fill: #c9ad78;
+}
+.sim-theme-lostTemple .sim-access-rail,
+.sim-theme-lostTemple .sim-access-frame {
+  stroke: #8a6d40;
+}
+.sim-theme-lostTemple .sim-access-sill {
+  stroke: #4fb6e8;
+}
+.sim-theme-lostTemple .sim-terrain-wall polygon,
+.sim-theme-lostTemple .sim-terrain-barricade polygon,
+.sim-theme-lostTemple .sim-terrain-crates polygon {
+  fill: #8e9aa6;
+  stroke: #b9a16a;
+}
+.sim-theme-lostTemple .sim-ter-inlay {
+  stroke: #56c3f5;
+  stroke-dasharray: 0.5 0.35;
+}
+.sim-theme-lostTemple .sim-ter-joint {
+  stroke: rgba(150, 110, 50, 0.55);
+}
+.sim-theme-lostTemple .sim-ter-rock-hi {
+  stop-color: #c3ccd5;
+}
+.sim-theme-lostTemple .sim-ter-rock-mid {
+  stop-color: #8e98a3;
+}
+.sim-theme-lostTemple .sim-ter-rock-lo {
+  stop-color: #8a6f43;
+}
+.sim-theme-lostTemple .sim-ter-moss {
+  fill: rgba(120, 200, 50, 0.55);
+}
+.sim-theme-lostTemple .sim-ter-slab,
+.sim-theme-lostTemple .sim-ter-pillar {
+  fill: #9aa6b1;
+}
+.sim-theme-lostTemple .sim-ter-pillar-ring {
+  stroke: #b9a16a;
+}
+.sim-theme-lostTemple .sim-ter-leaf-d {
+  fill: rgba(60, 140, 30, 0.75);
+}
+.sim-theme-lostTemple .sim-ter-leaf-l {
+  fill: rgba(150, 215, 60, 0.7);
+}
+.sim-theme-lostTemple .sim-ter-leaf-hi {
+  fill: rgba(215, 245, 140, 0.55);
+}
+.sim-theme-lostTemple .sim-terrain-grass polygon {
+  fill: rgba(50, 110, 30, 0.85);
+}
