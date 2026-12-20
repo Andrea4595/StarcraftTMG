@@ -2,7 +2,7 @@ import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, 
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
-import { ThinkingBox } from './ThinkingBox'
+import { ThinkingLine } from './ThinkingBox'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
@@ -569,7 +569,7 @@ export function SimulatorApp() {
   const spectate = setup.ai.A && setup.ai.B
   /* ───────── AI 대전 일시정지 (사용자 2026-12-18): AI가 새 행동을 시작하지 않고, 하던 행동은 다음 걸음에서 멈추며, 주사위 창도 저절로 넘어가지 않는다 ───────── */
   const [paused, setPaused] = useState(false)
-  /** 자동 상대가 지금 따져 보는 단계 ('자동으로 고르는 중…' 아래에 보인다) */
+  /** 자동 상대가 지금 따져 보는 단계 ('자동으로 고르는 중…' 자리에 혼잣말로 보인다) */
   const [thinkSteps, setThinkSteps] = useState<AiThinkStep[]>([])
   const pausedRef = useRef(false)
   pausedRef.current = paused
@@ -4327,7 +4327,7 @@ export function SimulatorApp() {
                 ? t('상대가 고르는 중…', 'opponent is choosing…')
                 : paused && canPause
                   ? t('일시정지 중', 'Paused')
-                  : t('자동으로 고르는 중…', 'thinking…')
+                  : <ThinkingLine game={g} steps={thinkSteps} fallback={t('자동으로 고르는 중…', 'thinking…')} />
               : sel && mode?.kind === 'summon'
                 ? (() => {
                     const nm = localize(mode.pick.token?.name ?? cardById(mode.pick.cardId ?? '')?.name ?? { ko: mode.pick.cardId ?? '?', en: mode.pick.cardId ?? '?' })
@@ -4374,7 +4374,6 @@ export function SimulatorApp() {
           }
         >
           {supplyBar}
-          {!myTurn && !isRemote(g.turn) && !(paused && canPause) && <ThinkingBox game={g} steps={thinkSteps} />}
           {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
