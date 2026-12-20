@@ -11,6 +11,9 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     items: [
       { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
       { ko: "로스터 '🎲 무작위': 게임 시작 때 준비된 로스터 중 하나를 무작위로", en: "Roster '🎲 Random': a prepared roster is picked at random when the game starts" },
+      { ko: 'AI가 생각하는 동안 어떤 후보와 이유를 따져 보는지 화면에 보여 줘요', en: 'While the AI thinks, the screen shows which options and reasons it is weighing' },
+      { ko: '지형을 위에서 본 모양으로 (덤불·폐허·컨테이너·연료 탱크 등), 테마마다 고지대와 신전·차량 디자인', en: 'Terrain drawn as seen from above (bushes, ruins, containers, fuel tanks…), with elevated terrain and themed designs per theme' },
+      { ko: '무작위 로스터는 진영에 맞는 영웅과 부대로', en: 'Random rosters use heroes and units that fit the faction' },
       { ko: '전장 꾸밈: 지형에 그림자·입체 명암·재질(금속 지붕, 바위 면, 나무 상자, 부쉬 잎 등)과 테마별 바닥 질감', en: 'Battlefield look: terrain gets shadows, shading and materials (metal roofs, rock facets, wooden crates, leafy bushes) plus a ground texture per theme' },
       { ko: "새 지형 테마 '연구 시설': 문이 여러 개인 외벽 안에 방·건물, 금 간 벽은 부수고 들어갈 수 있음", en: "New terrain theme 'Research Facility': rooms and buildings inside an outer wall with several doors; cracked walls can be broken through" },
       { ko: '무작위 로스터에 극단적인 테마 로스터 14개와 종족별 무작위', en: 'Random rosters: 14 extreme themed rosters plus random by race' },
