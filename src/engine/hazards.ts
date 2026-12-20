@@ -91,3 +91,20 @@ export function hazardHit(game: Game, unit: Unit, h: Hazard, models: Model[], fr
   // 사격 반응: 그 자리를 쏠 수 있는 무기가 있어야 한다 (시야·은신)
   return s.card.abilities.some((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng !== 'E' && !rangedTargetProblem(g2, s, moved, a))
 }
+
+/**
+ * 놓기 전에 보여 줄 범위 (사용자 2026-12-20): 사보타주 드론의 폭발 범위(3″)와 화염 벽의 1″.
+ * ghost = 놓일 것 (드론: 그 카드·베이스의 유닛, models 없음), p = 놓일 자리.
+ * caught = 지금 자리 그대로면 폭발에 걸리는 유닛 (드론만: 화염 벽은 지나가거나 그 안에 멈출 때 걸린다)
+ */
+export function pickBlast(game: Game, ghost: Unit, p: { x: number; y: number; rot?: number }, fireWall: boolean): { h: Hazard; caught: Unit[] } | null {
+  if (fireWall) {
+    const token: Token = { kind: 'fireWall', side: ghost.side, x: p.x, y: p.y, rot: p.rot ?? 0, owner: ghost.uid }
+    return { h: { key: 'blast', kind: 'fireWall', token, range: 1, name: { ko: '화염 벽', en: 'Fire Wall' }, effect: { ko: '지나가거나 1″ 안에 멈추면 명중 5(1)', en: 'HITS 5 (1) passing or ending within 1″' } }, caught: [] }
+  }
+  if (!hasAbility(ghost, 'Have a Nice Day')) return null
+  const d: Unit = { ...ghost, uid: '__blast', onField: true, models: [{ id: 0, x: p.x, y: p.y, rot: 0 }] }
+  // 엔진 규칙(haveANiceDay)과 같은 식: 드론 베이스에서 3″ 안의 모든 유닛 (아군 포함)
+  const caught = game.units.filter((x) => x.onField && alive(x) && unitDist(d, x) <= 3 + 1e-6)
+  return { h: { key: 'blast', kind: 'drone', source: d, range: 3, name: { ko: '폭발 범위', en: 'Blast' }, effect: { ko: '공세 단계 끝에 명중 5(1)', en: 'HITS 5 (1) at end of Assault' } }, caught }
+}
