@@ -1,0 +1,17 @@
+{
+  "marker": 1.02,
+  "exposure": 0.86,
+  "chargeThreat": 1,
+  "spend": 1.02,
+  "partner": 0.51,
+  "rangedPos": 1.17,
+  "meleePos": 0.68,
+  "charge": 1.58,
+  "tempo": 0.6,
+  "leval": 0,
+  "chargeAim": 1,
+  "lookDiv": 0,
+  "lookMore": 0,
+  "turretBlock": 1.31,
+  "lookDepth": 1
+}

@@ -1,0 +1,8 @@
+✓ shoot-the-charger 20/20 — 사격 유닛은 곧 돌격해 올 근접 유닛을 먼저 쏜다
+✓ ranged-card-needs-shot 20/20 — 쏠 대상이 없으면 원거리 강화 카드(발사 공격)를 쓰지 않는다
+✓ siege-held 20/20 — 공성 전차는 교전하지 않았으면 공성 모드를 풀지 않는다
+✓ medic-near-bio 20/20 — 메딕은 생체 아군 곁에 머문다
+✓ alarak-with-partner 20/20 — 알라라크는 동료(생체 아군) 8″ 안에 머문다
+✗ melee-charges 17/20 — 근접 유닛은 확실히 닿는 돌격을 놓치지 않는다
+    charge:A-Marine ×17, move ×3
+PUZZLES 0.975
