@@ -11,6 +11,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     items: [
       { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
       { ko: "로스터 '🎲 무작위': 게임 시작 때 준비된 로스터 중 하나를 무작위로", en: "Roster '🎲 Random': a prepared roster is picked at random when the game starts" },
+      { ko: "AI 추천과 AI가 방금 둔 수에 👍👎와 코멘트를 남길 수 있어요 (AI 개선에 써요)", en: "Rate AI suggestions and the AI's last move with 👍👎 and a comment (used to improve the AI)" },
       { ko: 'AI가 생각하는 동안 어떤 후보와 이유를 따져 보는지 화면에 보여 줘요', en: 'While the AI thinks, the screen shows which options and reasons it is weighing' },
       { ko: '지형을 위에서 본 모양으로 (덤불·폐허·컨테이너·연료 탱크 등), 테마마다 고지대와 신전·차량 디자인', en: 'Terrain drawn as seen from above (bushes, ruins, containers, fuel tanks…), with elevated terrain and themed designs per theme' },
       { ko: '무작위 로스터는 진영에 맞는 영웅과 부대로', en: 'Random rosters use heroes and units that fit the faction' },
