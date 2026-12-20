@@ -202,43 +202,58 @@ const bioFriends = (g: Game, u: Unit, d: number) => friends(g, u).filter((f) => 
 const victim = (g: Game, u: Unit) => [...bioFriends(g, u, 8)].sort((a, b) => a.card.stat.hp * a.models.length - b.card.stat.hp * b.models.length)[0]
 
 /**
- * 그림자 토큰 자리. 라운드 종료 시 그 자리로 옮겨 다음 라운드를 거기서 시작한다.
- * 사용자 테스트 판 2026-12-20: 가장 가까운 적(밤까마귀·앞의 불곰) 쪽 몇 걸음은 의미가 없다. 4번 마커를 점령하러 가거나,
- * 앞의 불곰을 건너뛰고 뒤의 의무관을 노려 멀찍이 놓아야 했다.
- * 목표 후보: 우리 것이 아니고 아군이 이미 넉넉히 경합하지 않는 마커 (적이 덜 지킬수록, 적 것이면 더 값지다),
- * 뒤에 선 적 지원형·포병형 유닛. 앞의 근접·전열 유닛은 목표로 삼지 않는다. 걸어서 닿는 가까운 목표도 뺀다
+ * 그림자 토큰 자리 (자동 상대). 라운드 종료 시(점수 계산 뒤) 그 자리로 옮겨 다음 라운드를 거기서 시작한다.
+ * 사용자 테스트 판 2026-12-20: '기왕 쓸 거면 의미 있게'. 가까운 적 쪽 몇 걸음처럼 걸어서도 되는 자리에는 쓰지 않는다.
+ * 의미 있는 경우만 자리를 내고, 없으면 null (쓰지 않는다):
+ *  - 마커: 우리 것이 아니고 아군이 넉넉히 경합하지 않는 마커인데 걸어서는 이번에 닿지 않고, 그림자로 옮기면 다음 라운드 이동으로 닿는다
+ *  - 빠지기: 다친 유닛이 적 위협 안에 있을 때, 모든 적에게서 멀리 (14″ 넘게) 빠지는 자리
+ *  - 기습: 뒤에 선 적 지원형·포병형 유닛 곁 (다음 라운드에 바로 덮친다)
+ * 어느 경우든 걸어서 가는 것보다 이속 + 2″ 넘게 더 가야 의미가 있다
  */
-export function shadeSpot(g: Game, u: Unit, range: number): { x: number; y: number; value: number } | null {
+export function shadeSpot(g: Game, u: Unit, range: number): { x: number; y: number; value: number; why: 'marker' | 'escape' | 'strike' } | null {
   const lead = u.models[0]
-  const dist = (p: { x: number; y: number }) => Math.hypot(p.x - lead.x, p.y - lead.y)
+  const speed = speedOf(u, g) ?? 0
+  const d2 = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y)
+  const ok = (p: { x: number; y: number }) => tokenDist(u, p) + TOKEN_R * 2 <= range + 1e-6
+  const toward = (goal: { x: number; y: number }, stop: number) => {
+    const d = d2(lead, goal) || 1
+    const step = Math.min(range - TOKEN_R * 2, d - stop)
+    return spotNear(g, { x: lead.x + ((goal.x - lead.x) / d) * step, y: lead.y + ((goal.y - lead.y) / d) * step }, ok, 4)
+  }
   const supplyNear = (side: 'A' | 'B', p: { x: number; y: number }, r: number) =>
     g.units
-      .filter((x) => x.side === side && x.uid !== u.uid && x.onField && alive(x) && x.models.length && contestsMarkers(x) && x.models.some((m) => Math.hypot(m.x - p.x, m.y - p.y) <= r))
+      .filter((x) => x.side === side && x.uid !== u.uid && x.onField && alive(x) && x.models.length && contestsMarkers(x) && x.models.some((m) => d2(m, p) <= r))
       .reduce((n, x) => n + currentSupply(x), 0)
   const foeSide = u.side === 'A' ? 'B' : 'A'
-  const goals: { x: number; y: number; stop: number; value: number }[] = []
+  const foes = enemies(g, u)
+  const cands: { x: number; y: number; value: number; why: 'marker' | 'escape' | 'strike' }[] = []
+  const jump = (goal: { x: number; y: number }, at: { x: number; y: number }) => d2(lead, goal) - d2(at, goal) >= speed + 2
   for (const mk of g.config.markers.filter((m) => markerLive(g, m.n))) {
     const held = g.markerControl[mk.n]
-    if (held === u.side) continue
+    if (held === u.side || d2(lead, mk) <= speed + CONTROL_RANGE + 1) continue
     const foe = supplyNear(foeSide, mk, CONTROL_RANGE + 3)
     const mine = supplyNear(u.side, mk, CONTROL_RANGE + 1)
     if (mine > foe + 1) continue
-    goals.push({ x: mk.x, y: mk.y, stop: 0.5, value: 3 + (held ? 1 : 0) - 0.4 * foe - 0.4 * mine })
+    const value = 3 + (held ? 1 : 0) - 0.4 * foe - 0.4 * mine
+    const at = value > 0 ? toward(mk, 0.5) : null
+    if (at && jump(mk, at) && d2(at, mk) <= speed + CONTROL_RANGE) cands.push({ ...at, value, why: 'marker' })
   }
-  for (const e of enemies(g, u)) {
+  const hurt = u.damage > 0 || (u.maxModels ?? u.models.length) > u.models.length
+  if (hurt && foes.length && threatNear(g, u, 10)) {
+    const cx = foes.reduce((n, e) => n + e.models[0].x, 0) / foes.length
+    const cy = foes.reduce((n, e) => n + e.models[0].y, 0) / foes.length
+    const away = { x: lead.x + (lead.x - cx) * 10, y: lead.y + (lead.y - cy) * 10 }
+    const at = toward(away, 0)
+    const near = (p: { x: number; y: number }) => Math.min(...foes.flatMap((e) => e.models.map((m) => d2(m, p))))
+    if (at && near(at) >= 14 && near(at) - near(lead) >= speed + 2) cands.push({ ...at, value: 2, why: 'escape' })
+  }
+  for (const e of foes) {
     const role = roleOf(e.card).role
     if (role !== 'support' && role !== 'artillery') continue
-    goals.push({ x: e.models[0].x, y: e.models[0].y, stop: 4, value: 2.5 })
+    const at = toward(e.models[0], 4)
+    if (at && jump(e.models[0], at) && d2(at, e.models[0]) <= speed + 3) cands.push({ ...at, value: 1.5, why: 'strike' })
   }
-  const best = goals
-    .filter((x) => dist(x) - x.stop >= 2)
-    .map((x) => ({ ...x, score: x.value - 0.08 * dist(x) }))
-    .sort((a, b) => b.score - a.score)[0]
-  if (!best) return null
-  const d = dist(best) || 1
-  const step = Math.min(range - TOKEN_R * 2, d - best.stop)
-  const at = spotNear(g, { x: lead.x + ((best.x - lead.x) / d) * step, y: lead.y + ((best.y - lead.y) / d) * step }, (p) => tokenDist(u, p) + TOKEN_R * 2 <= range + 1e-6, 4)
-  return at ? { ...at, value: best.score } : null
+  return cands.map((c) => ({ ...c, value: c.value - 0.05 * d2(lead, c) })).sort((a, b) => b.value - a.value)[0] ?? null
 }
 
 function scarabActive(cardId: string): ActiveHandler {
@@ -389,7 +404,8 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     return [
       {
         summary: { ko: '12″ 안에 그림자 토큰 (라운드 종료 시 그 자리로 이동)', en: 'Set a Shade token within 12″ (move there at End of Round)' },
-        weight: auto ? (auto.value > 0.5 ? 0.8 : 0.3) : 0.03,
+        // 의미 있는 자리가 없으면 자동 상대는 쓰지 않는다 (사람은 아무 데나 고를 수 있다)
+        weight: auto && auto.value > 0 ? 0.8 : 0,
         apply: (g0: Game) => addToken(g0, { kind: 'shade', side: u.side, x: spot.x, y: spot.y, owner: u.uid }),
         pick: { does: { ko: '12″ 안에 그림자 토큰: 라운드 종료 시 유닛이 그 자리로 이동', en: 'Shade token within 12″: the Unit moves there at End of Round' }, token: { r: TOKEN_R, name: { ko: '그림자', en: 'Shade' } }, near: { units: [u.uid], within: 12, wholly: true }, awayFrom: -1, apply: (g0: Game, p: { x: number; y: number }) => addToken(g0, { kind: 'shade', side: u.side, x: p.x, y: p.y, owner: u.uid }) },
       },
@@ -618,11 +634,17 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => updateUnit(g0, u.uid, { gameUsed: [...(getUnit(g0, u.uid).gameUsed ?? []), `${a.id}:${e.uid}`] }),
       }))
   },
-  // 공허 감옥: 2″ 안 적의 속도 -2 (토큰은 남는다). 사용자 테스트 판 2026-12-20: 움직일 일 없는 파괴 드론 옆은 의미 없음.
-  // 움직일 적(속도가 있고 구조물·소환물·공성 모드가 아닌 유닛)이 2″ 안에 많이 걸리는 자리만. 아직 활성화하지 않은 적은 이번 라운드에도 묶이니 더 값지다
+  // 공허 감옥: 2″ 안 적의 속도 -2 (토큰은 남는다). 사용자 테스트 판 2026-12-20: 움직일 일 없는 파괴 드론 옆은 의미 없음,
+  // '움직일 예정이며 움직임이 중요한 유닛'에게. 움직일 적(속도가 있고 구조물·시한부·공성 모드가 아님)마다
+  //   이번 라운드에 움직일 예정(아직 활성화 안 함)이면 1, 이미 움직였으면 0.3 (다음 라운드 시작에 걸릴 수도)
+  //   × 움직임의 중요도: 1 + 돌격해 오는 근접형 1 + 우리 것이 아닌 마커로 가는 길(속도 + 3″ 안) 1 + 비싼 유닛(점수) 최대 1
+  // 합이 2 이상인 자리만 쓴다
   'Void Prison': (g, u) => {
     const movers = enemies(g, u).filter((e) => !!e.card.stat.spd && !hasAbility(e, 'Structure') && !timedLife(e) && !hasStatus(e, 'SIEGE MODE'))
-    const worth = (q: { x: number; y: number }) => movers.reduce((n, e) => n + (tokenDist(e, q) <= 2 + 1e-6 ? (e.activated ? 0.5 : 1) * Math.max(1, currentSupply(e)) : 0), 0)
+    const melee = (e: Unit) => e.card.abilities.some((w) => w.kind === 'weapon' && w.stat.rng === 'E') && !e.card.abilities.some((w) => w.kind === 'weapon' && typeof w.stat.rng === 'number' && w.stat.rng >= 8)
+    const goingTo = (e: Unit) => g.config.markers.some((mk) => markerLive(g, mk.n) && g.markerControl[mk.n] !== e.side && Math.hypot(e.models[0].x - mk.x, e.models[0].y - mk.y) <= (e.card.stat.spd?.move ?? 0) + CONTROL_RANGE + 3)
+    const need = (e: Unit) => (e.activated ? 0.3 : 1) * (1 + (melee(e) ? 1 : 0) + (goingTo(e) ? 1 : 0) + Math.min(1, (modelPts(e) * e.models.length) / 200))
+    const worth = (q: { x: number; y: number }) => movers.reduce((n, e) => n + (tokenDist(e, q) <= 2 + 1e-6 ? need(e) : 0), 0)
     // 사람은 어디든 놓을 수 있다: 대상 후보는 8″ 안 모든 적, 자동 상대만 걸리는 적이 없으면 가중치 0
     return enemies(g, u)
       .filter((e) => e.models.some((m) => tokenDist(u, m) <= 8))
@@ -634,7 +656,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       .map(({ e, p, v }) => ({
         target: e.uid,
         summary: { ko: `${e.card.name.ko} 옆에 공허의 감옥 (2″ 안 적 속도 -2)`, en: `Void Prison by ${e.card.name.en} (enemies within 2″: DEBUFF Speed (2))` },
-        weight: v >= 1 ? Math.min(1, 0.15 + 0.15 * v) : 0,
+        weight: v >= 2 ? Math.min(1, 0.1 + 0.15 * v) : 0,
         apply: (g0: Game) => addToken(g0, { kind: 'voidPrison', side: u.side, x: p!.x, y: p!.y, owner: u.uid }),
         pick: { does: { ko: '8″ 안에 진영 표시 마커: 2″ 안의 적은 속도(2) 약화', en: 'Faction Indicator within 8″: enemies within 2″ suffer DEBUFF Speed (2)' }, token: { r: TOKEN_R, name: { ko: '진영 표시 마커', en: 'Faction Indicator' } }, near: { units: [u.uid], within: 8 }, awayFrom: -1, apply: (g0: Game, q: { x: number; y: number }) => addToken(g0, { kind: 'voidPrison', side: u.side, x: q.x, y: q.y, owner: u.uid }) },
       }))

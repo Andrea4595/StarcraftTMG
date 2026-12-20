@@ -25,19 +25,33 @@ const put = (g: Game, uid: string, x: number, y: number) => placeUnit(g, uid, fo
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
 
 describe('그림자 토큰 (사이오닉 이동) 자리', () => {
-  it('앞의 불곰을 건너뛰고 뒤의 의무관 쪽으로 멀찍이 놓는다', () => {
-    let g = setup([
-      { side: 'A', card: adept, models: 2 },
-      { side: 'B', card: marauder, models: 2 },
-      { side: 'B', card: medic, models: 1 },
-    ])
-    g = put(put(put(g, 'A-Adept', 3, 22), 'B-Marauder', 10, 17), 'B-Medic', 11, 4)
+  it('걸어서도 되는 가까운 적 쪽처럼 의미 있는 자리가 없으면 쓰지 않는다', () => {
+    let g = setup(
+      [
+        { side: 'A', card: adept, models: 2 },
+        { side: 'B', card: marauder, models: 2 },
+      ],
+      [{ n: 5, x: 6, y: 24 }],
+    )
+    g = { ...put(put(g, 'A-Adept', 3, 22), 'B-Marauder', 10, 17), markerControl: { 5: 'A' } }
+    expect(shadeSpot(g, getUnit(g, 'A-Adept'), 12)).toBeNull()
+    const opt = PROTOSS_ACTIVES['Psionic Transfer'](g, getUnit(g, 'A-Adept'), adept.abilities.find((x) => x.id === 'Psionic Transfer') as never)
+    expect(opt[0].weight).toBe(0)
+  })
+
+  it('다친 유닛이 적 위협 안이면 모든 적에게서 멀리 빠지는 자리에', () => {
+    let g = setup(
+      [
+        { side: 'A', card: adept, models: 2 },
+        { side: 'B', card: marine, models: 5 },
+      ],
+      [{ n: 5, x: 30, y: 30 }],
+    )
+    g = { ...put(put(g, 'A-Adept', 27, 18), 'B-Marine', 35, 18), markerControl: { 5: 'A' } }
+    g = updateUnit(g, 'A-Adept', { damage: 1 })
     const spot = shadeSpot(g, getUnit(g, 'A-Adept'), 12)!
-    expect(spot).not.toBeNull()
-    const lead = getUnit(g, 'A-Adept').models[0]
-    // 12″ 가까이 옮기고, 불곰보다 의무관 쪽 (불곰 바로 앞에 멈추지 않는다)
-    expect(dist(spot, lead)).toBeGreaterThan(8)
-    expect(dist(spot, { x: 11, y: 4 })).toBeLessThan(dist(lead, { x: 11, y: 4 }) - 8)
+    expect(spot?.why).toBe('escape')
+    expect(Math.min(...getUnit(g, 'B-Marine').models.map((m) => dist(m, spot)))).toBeGreaterThanOrEqual(14)
   })
 
   it('가까운 밤까마귀 쪽 몇 걸음보다 아무도 안 지키는 마커 쪽으로', () => {
@@ -50,6 +64,7 @@ describe('그림자 토큰 (사이오닉 이동) 자리', () => {
     )
     g = put(put(g, 'A-Adept', 26, 27), 'B-Raven', 20, 23)
     const spot = shadeSpot(g, getUnit(g, 'A-Adept'), 12)!
+    expect(spot.why).toBe('marker')
     expect(dist(spot, { x: 42, y: 24 })).toBeLessThan(8)
   })
 })
@@ -69,16 +84,27 @@ describe('사형 선고 대상', () => {
 })
 
 describe('공허 감옥 자리', () => {
-  it('움직일 일 없는 자동 포탑 곁에만 놓을 수 있으면 쓰지 않고, 아직 안 움직인 해병 곁이면 쓴다', () => {
-    let g = setup([
-      { side: 'A', card: zeratul, models: 1 },
-      { side: 'B', card: autoTurret, models: 1 },
-      { side: 'B', card: marine, models: 3 },
-    ])
+  // '움직일 예정이며 움직임이 중요한 유닛'에게
+  const scene = (activated: boolean) => {
+    let g = setup(
+      [
+        { side: 'A', card: zeratul, models: 1 },
+        { side: 'B', card: autoTurret, models: 1 },
+        { side: 'B', card: marine, models: 3 },
+      ],
+      [{ n: 3, x: 20, y: 4 }],
+    )
     g = put(put(put(g, 'A-Zeratul', 20, 18), 'B-Auto-Turret', 25, 18), 'B-Marine', 20, 11)
-    const opts = PROTOSS_ACTIVES['Void Prison'](g, getUnit(g, 'A-Zeratul'), zeratul.abilities.find((a) => a.id === 'Void Prison') as never)
+    if (activated) g = updateUnit(g, 'B-Marine', { activated: true })
+    return PROTOSS_ACTIVES['Void Prison'](g, getUnit(g, 'A-Zeratul'), zeratul.abilities.find((a) => a.id === 'Void Prison') as never)
+  }
+  it('움직일 일 없는 자동 포탑 곁에는 쓰지 않고, 마커로 갈 아직 안 움직인 해병 곁이면 쓴다', () => {
+    const opts = scene(false)
     expect(opts.find((o) => o.target === 'B-Auto-Turret')!.weight).toBe(0)
     expect(opts.find((o) => o.target === 'B-Marine')!.weight).toBeGreaterThan(0)
+  })
+  it('이미 움직인 해병 곁에는 쓰지 않는다', () => {
+    expect(scene(true).find((o) => o.target === 'B-Marine')!.weight).toBe(0)
   })
 })
 
