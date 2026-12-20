@@ -130,7 +130,9 @@ export function scannedOut(g: Game, u: Unit): boolean {
 const recall: ActiveHandler = (g, u) => {
   if (isEngaged(g, u) || !ground(u)) return []
   const hurt = u.damage > 0 || (u.maxModels ?? u.models.length) > u.models.length
-  return [{ summary: { ko: '예비 병력으로 복귀 (행동 대신)', en: 'Return to Reserves instead of an action' }, weight: hurt && threatNear(g, u, 10) ? 0.5 : 0.05, ends: true, apply: (g0: Game) => returnToReserves(g0, u.uid) }]
+  // 이번 라운드에 카드·능력을 들인 유닛(은신·무기 강화 등)을 불러들이면 그 카드가 헛것이 된다 (사용자 테스트 판 2026-12-20: 복귀시킬 거면 은신은 왜 걸었음?)
+  const invested = hasFlag(u, 'hiddenRound') || !!u.boosts?.length
+  return [{ summary: { ko: '예비 병력으로 복귀 (행동 대신)', en: 'Return to Reserves instead of an action' }, weight: invested ? 0 : hurt && threatNear(g, u, 10) ? 0.5 : 0.05, ends: true, apply: (g0: Game) => returnToReserves(g0, u.uid) }]
 }
 
 /** 라운드 종료 시 표지 옆에 지상 유닛 전개 */

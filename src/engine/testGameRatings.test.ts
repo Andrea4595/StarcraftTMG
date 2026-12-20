@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { adept } from '../data/protoss/units/adept'
+import { zeratul } from '../data/protoss/units/zeratul'
+import { marauder } from '../data/terran/units/marauder'
+import { marine } from '../data/terran/units/marine'
+import { medic } from '../data/terran/units/medic'
+import { raven } from '../data/terran/units/raven'
+import { autoTurret } from '../data/terran/units/autoTurret'
+import { MISSION_CARDS } from '../data/scenario'
+import { CARD_ACTIVES, PROTOSS_ACTIVES, formation, getUnit, newGame, placeUnit, shadeSpot, spentTimed, updateUnit, type Game, type GameConfig, type UnitSetup } from '.'
+
+// 사용자 테스트 판 2026-12-20 (리플레이 usy64gz9sjhv)에 남긴 AI 👎 평가 6건을 작은 장면으로
+const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
+function setup(units: UnitSetup[], markers: GameConfig['markers'] = [{ n: 5, x: 50, y: 34 }]): Game {
+  const config: GameConfig = {
+    board: { w: 54, h: 36 },
+    markers,
+    terrain: [],
+    mission: { id: 'frontlines', name: frontlines.name, side: frontlines.sides.skirmish },
+    players: { A: { name: 'P', race: 'Protoss' }, B: { name: 'T', race: 'Terran' } },
+  }
+  return { ...newGame(config, units), phase: 'movement', turn: 'A' }
+}
+const put = (g: Game, uid: string, x: number, y: number) => placeUnit(g, uid, formation(getUnit(g, uid), x, y, g.config.board))
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+
+describe('그림자 토큰 (사이오닉 이동) 자리', () => {
+  it('앞의 불곰을 건너뛰고 뒤의 의무관 쪽으로 멀찍이 놓는다', () => {
+    let g = setup([
+      { side: 'A', card: adept, models: 2 },
+      { side: 'B', card: marauder, models: 2 },
+      { side: 'B', card: medic, models: 1 },
+    ])
+    g = put(put(put(g, 'A-Adept', 3, 22), 'B-Marauder', 10, 17), 'B-Medic', 11, 4)
+    const spot = shadeSpot(g, getUnit(g, 'A-Adept'), 12)!
+    expect(spot).not.toBeNull()
+    const lead = getUnit(g, 'A-Adept').models[0]
+    // 12″ 가까이 옮기고, 불곰보다 의무관 쪽 (불곰 바로 앞에 멈추지 않는다)
+    expect(dist(spot, lead)).toBeGreaterThan(8)
+    expect(dist(spot, { x: 11, y: 4 })).toBeLessThan(dist(lead, { x: 11, y: 4 }) - 8)
+  })
+
+  it('가까운 밤까마귀 쪽 몇 걸음보다 아무도 안 지키는 마커 쪽으로', () => {
+    let g = setup(
+      [
+        { side: 'A', card: adept, models: 2 },
+        { side: 'B', card: raven, models: 1 },
+      ],
+      [{ n: 4, x: 42, y: 24 }],
+    )
+    g = put(put(g, 'A-Adept', 26, 27), 'B-Raven', 20, 23)
+    const spot = shadeSpot(g, getUnit(g, 'A-Adept'), 12)!
+    expect(dist(spot, { x: 42, y: 24 })).toBeLessThan(8)
+  })
+})
+
+describe('사형 선고 대상', () => {
+  it('근접으로 못 치는 공중 유닛(밤까마귀)은 고르지 않고, 돌격해 칠 수 있는 지상 유닛을 고른다', () => {
+    let g = setup([
+      { side: 'A', card: zeratul, models: 1 },
+      { side: 'B', card: raven, models: 1 },
+      { side: 'B', card: marauder, models: 2 },
+    ])
+    g = put(put(put(g, 'A-Zeratul', 20, 18), 'B-Raven', 26, 18), 'B-Marauder', 20, 10)
+    const opts = PROTOSS_ACTIVES['Sentenced to Death'](g, getUnit(g, 'A-Zeratul'), zeratul.abilities.find((a) => a.id === 'Sentenced to Death') as never)
+    expect(opts.find((o) => o.target === 'B-Raven')!.weight).toBe(0)
+    expect(opts.find((o) => o.target === 'B-Marauder')!.weight).toBeGreaterThan(0)
+  })
+})
+
+describe('공허 감옥 자리', () => {
+  it('움직일 일 없는 자동 포탑 곁에만 놓을 수 있으면 쓰지 않고, 아직 안 움직인 해병 곁이면 쓴다', () => {
+    let g = setup([
+      { side: 'A', card: zeratul, models: 1 },
+      { side: 'B', card: autoTurret, models: 1 },
+      { side: 'B', card: marine, models: 3 },
+    ])
+    g = put(put(put(g, 'A-Zeratul', 20, 18), 'B-Auto-Turret', 25, 18), 'B-Marine', 20, 11)
+    const opts = PROTOSS_ACTIVES['Void Prison'](g, getUnit(g, 'A-Zeratul'), zeratul.abilities.find((a) => a.id === 'Void Prison') as never)
+    expect(opts.find((o) => o.target === 'B-Auto-Turret')!.weight).toBe(0)
+    expect(opts.find((o) => o.target === 'B-Marine')!.weight).toBeGreaterThan(0)
+  })
+})
+
+describe('할 일을 다 한 자동 포탑', () => {
+  it('경계 사격을 이미 쓴 시한부 포탑은 다 쓴 유닛으로 본다', () => {
+    let g = setup([{ side: 'B', card: autoTurret, models: 1 }])
+    g = put(g, 'B-Auto-Turret', 20, 18)
+    expect(spentTimed(getUnit(g, 'B-Auto-Turret'))).toBe(false)
+    g = updateUnit(g, 'B-Auto-Turret', { reactionsUsed: ['Overwatch'] })
+    expect(spentTimed(getUnit(g, 'B-Auto-Turret'))).toBe(true)
+  })
+})
+
+describe('전략 소환 (예비 병력으로 복귀)', () => {
+  it('이번 라운드에 은신 카드를 들인 유닛은 불러들이지 않는다', () => {
+    let g = setup([
+      { side: 'A', card: adept, models: 2 },
+      { side: 'B', card: marine, models: 5 },
+    ])
+    g = put(put(g, 'A-Adept', 20, 18), 'B-Marine', 20, 12)
+    g = updateUnit(g, 'A-Adept', { damage: 1 })
+    const u = getUnit(g, 'A-Adept')
+    const ab = { id: 'Strategic Recall' } as never
+    expect(CARD_ACTIVES['Strategic Recall'](g, u, ab)[0].weight).toBeGreaterThan(0.1)
+    const hidden = updateUnit(g, 'A-Adept', { flags: ['hiddenRound'] })
+    expect(CARD_ACTIVES['Strategic Recall'](hidden, getUnit(hidden, 'A-Adept'), ab)[0].weight).toBe(0)
+  })
+})
