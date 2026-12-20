@@ -722,6 +722,8 @@ interface Template {
   real?: boolean
   /** 판 가운데 하나만 놓는 큰 신전 (대칭이 자기 자신과 같은 꼴, 접근 지점 양쪽 2개) */
   center?: boolean
+  /** 판 옆 가장자리에 붙여 놓는 고지대 (sideHigh). 원점에서 왼쪽 끝(x = -W/2)이 기둥 뒷면이어야 한다 */
+  side?: boolean
   make: (rnd: () => number) => Piece[]
 }
 const box = (w: number, h: number) => rect(-w / 2, -h / 2, w, h)
@@ -1024,7 +1026,11 @@ function ltPair(half: Pt[], cx: number, cy: number): Piece {
   const ramp = ltRamp()
   return ltPiece([...half, ...half.map(R)], [ltAccess(), R(ltAccess())], [ramp, ramp.map(R)], cx, cy)
 }
-const LT_OFFICIAL: Template[] = [{ tier: 'high', big: true, real: true, make: () => [ltSingle()] }]
+const LT_OFFICIAL: Template[] = [
+  { tier: 'high', big: true, real: true, make: () => [ltSingle()] },
+  // 옆 가장자리에 붙이는 데만 쓴다 (덱에서는 빠진다)
+  { tier: 'high', big: true, side: true, make: () => [ltSingle()] },
+]
 const LT_COMBOS: Template[] = [
   // 등 맞대기: 기둥 둘이 붙어 양 끝으로 경사로 (31″×8″)
   { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: LT.C, y: 0 }, ...ltRight()], 0, LT.H / 2)] },
@@ -1101,6 +1107,8 @@ export interface TerrainTheme {
   realP?: number
   /** 판 가운데 큰 신전을 놓아 볼 확률 (CENTER_TEMPLE) */
   centerHigh?: number
+  /** 옆 가장자리에 붙인 고지대를 놓아 볼 확률 (side 틀) */
+  sideHigh?: number
   /** 고지대를 45° 단위로 돌린다 (로스트 템플 배치 작례: 큰 경사로가 비스듬히 놓인다) */
   diagHigh?: boolean
   /** 크기 3 거대 바위: 가운데 하나 또는 대칭 한 쌍 (아이어, 사용자 2026-12-20) */
@@ -1121,6 +1129,7 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     low: [2, 3],
     screen: { pairs: [1, 2] },
     diagHigh: true,
+    sideHigh: 0.5,
     markerHigh: 0.3,
     realP: 0.8,
     centerHigh: 0.6,
@@ -1844,6 +1853,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   // 대칭: 점대칭(180° 회전) 또는 가로 가운데 선 대칭
   // 도로가 있는 판은 점대칭 (도로가 판 가운데를 지난다)
   // 배치 구역을 알면 그 구역끼리 맞바꾸는 대칭 중에서 고른다 (도로 판은 되도록 점대칭)
+  // 큰 고지대 (가운데 조합·옆 가장자리): 마커는 지붕 위(테두리에서 1.6″ 넘게 안쪽)에 오거나 2″ 넘게 떨어져야 한다
+  const markersOk = (poly: Pt[]) => markers.every((m) => (pointInPoly(m, poly) ? edgeDist(m, poly) >= 1.6 : polyDist(m, poly) > 1.9))
+  const rampsOk = (t: Terrain) => (t.ramps ?? []).every((r) => markers.every((m) => polyDist(m, r) > 1.2))
   // 판 가운데 큰 고지대는 점대칭 꼴이라 점대칭 판에서만 놓인다: 그 판을 고르면 대칭도 점대칭으로
   const centerTry = !(w * h < 800) && theme.templates.some((t) => t.center) && rnd() < (theme.centerHigh ?? 0) && (!allowed?.length || allowed.includes('rot'))
   const sym: TerrainSym = centerTry
@@ -1870,8 +1882,10 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   // 건물은 도로와 나란히 서는 일이 많다
   const roadAngles = roadLines.map((r) => Math.atan2(r.b.y - r.a.y, r.b.x - r.a.x))
   const onRoad = (poly: Pt[]) => roads.some((r) => polyGap(poly, r) < 0.3)
+  /** 판 옆 가장자리에 딱 붙여 놓는 중 (sideHigh) */
+  let hugSide = false
   const fits = (poly: Pt[], skip: Pt[] = [], against: Terrain[] = all) =>
-    poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= EDGE && p.y <= h - EDGE) &&
+    poly.every((p) => p.x >= (hugSide ? -1e-6 : GAP) && p.x <= w - (hugSide ? -1e-6 : GAP) && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => skip.some((s) => same(s, m)) || polyDist(m, poly) > 3) &&
     !onRoad(poly) &&
     against.every((t) => [t.poly, ...(t.ramps ?? [])].every((tp) => tp.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, tp) > GAP)))
@@ -1883,7 +1897,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     ...Array<Template['tier']>(pairs(theme.block, 1)).fill('block'),
     ...Array<Template['tier']>(pairs(theme.low, 1)).fill('low'),
   ]
-  const of = (tier: Template['tier']) => theme.templates.filter((t) => t.tier === tier && !t.center && !(small && t.big))
+  const of = (tier: Template['tier']) => theme.templates.filter((t) => t.tier === tier && !t.center && !t.side && !(small && t.big))
   // 같은 틀이 겹치지 않게 차례로 꺼낸다. 개활지 틀(open)이 있는 테마는 건물을 먼저 놓고 남은 탁 트인 곳에 벽을 놓는다
   const decks: Record<string, Template[]> = {}
   const draw = (tier: Template['tier'], open?: boolean) => {
@@ -1941,13 +1955,11 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   const centerTpls = theme.templates.filter((t) => t.center && !small)
   if (centerTpls.length && centerTry) {
     const mid = { x: w / 2, y: h / 2 }
-    // 마커는 지붕 위(테두리에서 1.6″ 넘게 안쪽)에 오거나 3″ 넘게 떨어져야 한다 (큰 조합 고지대는 마커 여럿을 품기도 한다)
-    const markersOk = (poly: Pt[]) => markers.every((m) => (pointInPoly(m, poly) ? edgeDist(m, poly) >= 1.6 : polyDist(m, poly) > 2))
     center: for (const tpl of shuffle(centerTpls)) {
       for (const [ang, flip] of shuffle<[number, boolean]>([[0, false], [0, true], [90 * deg, false], [90 * deg, true]])) {
         const before = all.length
         if (!tryPlace(tpl, ang, flip, mid.x, mid.y, markers)) continue
-        if (all.slice(before).every((t) => markersOk(t.poly) && (t.ramps ?? []).every((r) => markers.every((m) => polyDist(m, r) > 1.2)))) {
+        if (all.slice(before).every((t) => markersOk(t.poly) && rampsOk(t))) {
           centered0 = true
           tiers = want.filter((t, i) => t !== 'high' || i !== want.indexOf('high'))
           break center
@@ -1955,6 +1967,26 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
         all.length = before
       }
     }
+  }
+  // 옆 가장자리에 붙인 고지대 (사용자 2026-12-21: 판을 나누는 모양이 예쁘다): 공식 한 조각의 기둥 뒷면을 왼쪽(또는 오른쪽) 옆 가장자리에 붙이고 안쪽으로 뻗는다
+  const sideTpl = theme.templates.find((t) => t.side)
+  if (sideTpl && !centered0 && !small && rnd() < (theme.sideHigh ?? 0)) {
+    hugSide = true
+    const half = LT.W / 2
+    side: for (let a = 0; a < 80; a++) {
+      const left = rnd() < 0.5
+      const cy = a % 4 === 0 ? h / 2 : EDGE + LT.H / 2 + rnd() * (h - 2 * EDGE - LT.H)
+      // 왼쪽 가장자리: 그대로 (기둥이 x=0), 오른쪽: 180° 돌려 기둥이 x=w. 위아래 뒤집기는 덤
+      const flipY = rnd() < 0.5
+      const before = all.length
+      if (!tryPlace(sideTpl, left ? (flipY ? 180 * deg : 0) : flipY ? 0 : 180 * deg, flipY, left ? half : w - half, cy, markers)) continue
+      if (all.slice(before).every((t) => markersOk(t.poly) && rampsOk(t))) {
+        tiers = want.filter((t, i) => t !== 'high' || i !== want.indexOf('high'))
+        break side
+      }
+      all.length = before
+    }
+    hugSide = false
   }
   // 크기 3 거대 바위 (아이어, 사용자 2026-12-20): 대칭 한 쌍, 자리가 없으면 하나 덜 큰 것으로
   if (theme.hugeRocks) {
