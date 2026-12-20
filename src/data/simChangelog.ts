@@ -11,6 +11,11 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     items: [
       { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
       { ko: "로스터 '🎲 무작위': 게임 시작 때 준비된 로스터 중 하나를 무작위로", en: "Roster '🎲 Random': a prepared roster is picked at random when the game starts" },
+      { ko: '폭발 템플릿: 사거리·시야 밖이라 목표점이 될 수 없는 모형은 흐리게 보이고, 누르면 다른 모형에 씌우지 않고 이유를 알려 줘요', en: "Blast templates: models you can't aim at (out of range or sight) are dimmed, and tapping one tells you why instead of aiming elsewhere" },
+      { ko: '파괴 드론·화염 벽을 놓을 때 범위 미리 보기', en: 'Range preview when placing Interference Drones and Fire Walls' },
+      { ko: '은신한 대상에는 충격 창 대신 한 줄로 알림', en: 'Impacts against Hidden targets show a one-line notice instead of the impact window' },
+      { ko: '탐지된 은신 유닛 배지에 빨간 빗금과 탐지 이유', en: 'Detected Hidden units get a red-striped badge with the reason' },
+      { ko: '로스트 템플 공식 고지대 조각(긴 경사로)과 판 가장자리에 붙인 배치', en: 'Official Lost Temple elevated pieces (long ramps), placed against the board edges' },
       { ko: "AI 추천과 AI가 방금 둔 수에 👍👎와 코멘트를 남길 수 있어요 (AI 개선에 써요)", en: "Rate AI suggestions and the AI's last move with 👍👎 and a comment (used to improve the AI)" },
       { ko: 'AI가 생각하는 동안 어떤 후보와 이유를 따져 보는지 화면에 보여 줘요', en: 'While the AI thinks, the screen shows which options and reasons it is weighing' },
       { ko: '지형을 위에서 본 모양으로: 덤불 부쉬, 지붕 없는 폐허, 컨테이너·나무 상자 더미·연료 탱크, 벽 윗면', en: 'Terrain drawn as seen from above: bushes, roofless ruins, containers, crate stacks, fuel tanks, wall tops' },
