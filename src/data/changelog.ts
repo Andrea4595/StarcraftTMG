@@ -4,6 +4,7 @@
  * 날짜는 병합한 날(YYYY-MM-DD). 가장 위 묶음의 날짜가 바뀌면 헤더 버튼에 '새 소식' 점이 뜬다.
  * 포인트 패치는 kind: 'points'를 붙인다.
  * 카드 데이터가 바뀐 것은 '카드 업데이트'(cardChanges.ts)가 따로 알려 주므로, 여기서는 '앱' 변화를 다룬다.
+ * 시뮬레이터(/engine) 변화는 여기에 적지 않는다: 시뮬레이터 자체 업데이트 소식(simChangelog.ts)에 적는다.
  */
 export interface ChangelogItem {
   ko: string
@@ -21,20 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     items: [
-      { ko: '시뮬레이터: 로스트 템플 배치를 실제 게임 사진처럼: 얇고 긴 무너진 벽(양 끝 첨탑), 비스듬히 놓이는 고지대, 오벨리스크·수정 분화구·작은 바위, 녹색 바닥에 돌길 무늬', en: 'Simulator: Lost Temple layout now follows real game photos: long thin ruined walls with end spires, diagonal high ground, obelisks, crystal craters and small rocks, green ground with flagstones' },
-      { ko: '시뮬레이터: 로스트 템플을 공식 지형 도색처럼: 사암 벽돌 고지대에 풀 덮인 윗면·파란 문양 판·긴 돌계단, 회청색 돌에 황토 얼룩과 밝은 이끼, 파란 수정 줄, 연두 풀 부쉬', en: 'Simulator: Lost Temple now looks like the official painted terrain: sandstone-brick high ground with grassy tops, blue glyph panels and longer stone stairs, blue-grey stone with ochre and bright moss, blue crystal inlays, lime-green bushes' },
-      { ko: '시뮬레이터: 코프룰루 폐허 고지대를 3″ 칸 조립식 테란 건물(패널 지붕·그레이팅, 계단)로 바꾸고 환풍기·그레이팅 패드·안테나 소품 추가', en: 'Simulator: Koprulu high ground is now modular 3″-grid Terran blocks (panel roofs, grates, stairs), plus fan, grate pad and antenna props' },
-      { ko: '시뮬레이터: 로스트 템플·아이어에서 노랑·검정 빗금을 없애고 접근 지점 문턱은 사암·금 띠, 바리케이드는 돌 난간으로', en: 'Simulator: no more yellow-black hazard stripes on Lost Temple/Aiur; access sills are sandstone with a gold band and barricades are stone rails' },
-      { ko: '시뮬레이터: 로스트 템플에 유선형 프로토스 고지대(초승달·렌즈·캡슐·물방울)와 판 가운데 접근 지점 2개짜리 큰 신전, 아이어 밀림에 크기 3 거대 바위·크기 2 나무 숲·부쉬를 더 많이', en: 'Simulator: flowing Protoss high ground (crescent, lens, capsule, teardrop) and a big central temple with two access points on Lost Temple; huge size-3 boulders, size-2 tree lines and more bushes in the Aiur Jungle' },
-      { ko: '시뮬레이터 고지대 접근 지점을 공식 지형처럼 조각마다 하나로 (붙인 고지대는 둘)', en: 'Simulator high ground now has one access point per piece like the official terrain (two on joined high ground)' },
-      { ko: '시뮬레이터: 실제 크기(약 15.6″×7.8″) 큰 고지대와 둘을 붙인 ㄱ·ㅗ자 고지대가 로스트 템플·아이어·코프룰루·정유 기지 판에 나옴', en: 'Simulator: full-size high ground (about 15.6″×7.8″) and joined L/T-shaped high ground now appear on Lost Temple, Aiur, Koprulu and Refinery boards' },
-      { ko: '시뮬레이터 지형을 테마마다 어울리는 색·디자인으로: 로스트 템플·아이어는 사암·금·파란 보석의 프로토스 신전(석판·기둥 밑동), 코프룰루 잔해는 불탄 차량, 정유 기지는 강철과 경고 노랑, 연구 시설은 밝은 패널과 청록 띠', en: 'Simulator terrain now matches each theme: Protoss temples in sandstone, gold and blue crystals on Lost Temple/Aiur (slabs, pillar stumps), burnt-out cars as Koprulu rubble, steel and hazard yellow in the Refinery, bright panels with teal stripes in the Research Facility' },
       { ko: '베이스 크기 바로잡음: 감염된 해병·감염된 부대원 40mm, 갑충탄 50mm', en: 'Base sizes corrected: Infested Marine / Infested Trooper 40mm, Scarabs 50mm' },
-      { ko: '시뮬레이터 접근 지점을 계단과 출입구로, 바위를 둥근 돌무더기(금·이끼·자갈)로 그림', en: 'Simulator access points now look like stairs and hatches, and rocks like rounded boulders with cracks, moss and stones' },
-      { ko: '시뮬레이터 지형을 위에서 본 모양으로: 덤불 부쉬, 지붕 없는 폐허, 컨테이너·나무 상자 더미·연료 탱크, 벽 윗면, 아이어·로스트 템플 신전 지붕. 비스듬한 도로 옆 고지대도 도로 방향으로', en: 'Simulator terrain drawn as seen from above: leafy bushes, roofless ruins, containers, crate stacks and fuel tanks, wall tops, temple roofs on Aiur/Lost Temple. High ground beside tilted roads now follows the road' },
-      { ko: '시뮬레이터 전장 꾸밈: 지형에 그림자·입체 명암·재질(금속 지붕, 바위 면, 나무 상자, 부쉬 잎 등)과 테마별 바닥 질감', en: 'Simulator battlefield look: terrain gets shadows, shading and materials (metal roofs, rock facets, wooden crates, leafy bushes) plus a ground texture per theme' },
-      { ko: '시뮬레이터 판의 모형 베이스에 유닛 사진이 보임 (한 모형만 둥글게 잘라서)', en: 'Simulator board: model bases now show the unit photo, cropped to one figure' },
-      { ko: "시뮬레이터: '탑승 준비 됐나요?'를 교전 중인 유닛에도 쓸 수 있고, AI가 묶인 유닛 빼내기·마지막 라운드 마커 잡기 같은 결정적인 순간에 씀", en: "Simulator: 'Ready for Pickup?' now works on Engaged units, and the AI saves it for key moments (pulling a pinned unit out, grabbing a marker in the last round)" },
       { ko: '위쪽에 베타 기능(🧪) 버튼: 만들고 있는 기능을 먼저 써 볼 수 있음 (첫 기능: 내 로스터로 AI와 규칙대로 한 판)', en: 'New Beta features (🧪) button at the top: try features still being built (first up: a full game by the rules against the AI with your roster)' },
     ],
   },
@@ -54,7 +42,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { ko: '로스터의 유닛 카드: 이름 왼쪽 돋보기(또는 이름)를 누르면 유닛 상세, 비용은 오른쪽 ✕ 옆으로 (아래 \'유닛 상세\' 줄은 뺌)', en: "Unit cards: tap the magnifier (or the name) for unit details; cost moved right next to ✕ (the 'Unit details' row is gone)" },
       { ko: '유닛 상세 창과 게임 중 유닛 창: 겹치던 이름과 상자 한 겹을 빼서 더 넓게', en: 'Unit detail and in-game unit windows: dropped the repeated name and one box layer for more room' },
       { ko: '광물·가스 게이지: 칸을 누르면 말풍선으로 이름과 비용', en: 'Mineral/Gas gauges: tap a block to see its name and cost in a bubble' },
-      { ko: '간소화 로스터와 시뮬레이터 시작 화면의 업그레이드를 낮은 녹색 버블로', en: 'Upgrades in the simple roster and the simulator start screen are now slim green bubbles' },
+      { ko: '간소화 로스터의 업그레이드를 낮은 녹색 버블로', en: 'Upgrades in the simple roster are now slim green bubbles' },
       { ko: '로스터 편집 화면 양옆의 세로 테두리를 빼고, 폰에서는 카드가 화면 폭을 더 넓게 씀', en: 'Removed the side borders around the roster editor; on phones the cards now use more of the screen width' },
       { ko: '빈 메모는 \'+ 메모\' 버튼으로 접고, 게임 화면의 \'전체 갱신\'은 소모한 카드가 있을 때만', en: "Empty notes fold into a '+ Note' button, and 'Refresh all' shows only when cards are spent" },
       { ko: '라운드·승점 창의 고정 안내문을 줄이고, 다음 라운드·보급품 한도 초과·특수 승리 조건 충족 때 알림으로 알려 줌', en: 'Fewer fixed hints in the Round & VP window; notices pop up on next round, going over the Supply Limit, or meeting the special winning condition' },
