@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     items: [
+      { ko: '시뮬레이터: 로스트 템플·아이어에서 노랑·검정 빗금을 없애고 접근 지점 문턱은 사암·금 띠, 바리케이드는 돌 난간으로', en: 'Simulator: no more yellow-black hazard stripes on Lost Temple/Aiur; access sills are sandstone with a gold band and barricades are stone rails' },
       { ko: '시뮬레이터: 로스트 템플에 유선형 프로토스 고지대(초승달·렌즈·캡슐·물방울)와 판 가운데 접근 지점 2개짜리 큰 신전, 아이어 밀림에 크기 3 거대 바위·크기 2 나무 숲·부쉬를 더 많이', en: 'Simulator: flowing Protoss high ground (crescent, lens, capsule, teardrop) and a big central temple with two access points on Lost Temple; huge size-3 boulders, size-2 tree lines and more bushes in the Aiur Jungle' },
       { ko: '시뮬레이터 고지대 접근 지점을 공식 지형처럼 조각마다 하나로 (붙인 고지대는 둘)', en: 'Simulator high ground now has one access point per piece like the official terrain (two on joined high ground)' },
       { ko: '시뮬레이터: 실제 크기(약 15.6″×7.8″) 큰 고지대와 둘을 붙인 ㄱ·ㅗ자 고지대가 로스트 템플·아이어·코프룰루·정유 기지 판에 나옴', en: 'Simulator: full-size high ground (about 15.6″×7.8″) and joined L/T-shaped high ground now appear on Lost Temple, Aiur, Koprulu and Refinery boards' },

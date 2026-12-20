@@ -5898,3 +5898,18 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-ter-crown-hi {
   fill: rgba(150, 210, 110, 0.35);
 }
+
+/* 신전 테마 접근 지점 문턱: 빗금 대신 사암 + 금 띠 (사용자 2026-12-21) */
+.sim-access-landing.is-temple {
+  fill: #c9b285;
+}
+.sim-access-sill {
+  stroke: #d6b054;
+  stroke-width: 0.07;
+  stroke-dasharray: 0.5 0.18;
+}
+@media (prefers-color-scheme: dark) {
+  .sim-access-landing.is-temple {
+    fill: #a8926a;
+  }
+}
