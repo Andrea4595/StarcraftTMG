@@ -2,6 +2,7 @@ import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, 
 import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
+import { ThinkingBox } from './ThinkingBox'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
@@ -117,6 +118,7 @@ import {
   type Game,
   type Phase,
   type AiPlan,
+  type AiThinkStep,
   type Model,
   type PlaceKind,
   type DeployRoute,
@@ -567,6 +569,8 @@ export function SimulatorApp() {
   const spectate = setup.ai.A && setup.ai.B
   /* ───────── AI 대전 일시정지 (사용자 2026-12-18): AI가 새 행동을 시작하지 않고, 하던 행동은 다음 걸음에서 멈추며, 주사위 창도 저절로 넘어가지 않는다 ───────── */
   const [paused, setPaused] = useState(false)
+  /** 자동 상대가 지금 따져 보는 단계 ('자동으로 고르는 중…' 아래에 보인다) */
+  const [thinkSteps, setThinkSteps] = useState<AiThinkStep[]>([])
   const pausedRef = useRef(false)
   pausedRef.current = paused
   /** 일시정지가 풀릴 때까지 기다린다 (AI 활성화 안의 걸음 사이) */
@@ -774,7 +778,7 @@ export function SimulatorApp() {
     },
     onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
     // 자동 상대의 무거운 판단은 Web Worker에서: 생각하는 동안에도 화면·애니메이션이 멈추지 않는다
-    think: (g0, side, focus) => thinkInWorker(g0, side, focus),
+    think: (g0, side, focus) => thinkInWorker(g0, side, focus, (step) => setThinkSteps((prev) => (step.t === 'plan' ? [step] : [...prev, step]))),
     placeCharge: async (side, q) => {
       const L = lockRef.current
       if (L) {
@@ -4370,6 +4374,7 @@ export function SimulatorApp() {
           }
         >
           {supplyBar}
+          {!myTurn && !isRemote(g.turn) && !(paused && canPause) && <ThinkingBox game={g} steps={thinkSteps} />}
           {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
             ? eligible.map((u) => (
