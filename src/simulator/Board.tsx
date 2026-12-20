@@ -423,6 +423,7 @@ export function Board({
   supplyView,
   threats,
   hazards,
+  blast,
   hazardWarn,
   rotateDrag,
   confirmTaps,
@@ -456,6 +457,8 @@ export function Board({
   threats?: BoardThreat[] | null
   /** 위험 범위 (이동·배치·돌격 고르는 중) */
   hazards?: BoardHazard[] | null
+  /** 사보타주 드론·화염 벽을 놓기 전: 놓일 자리의 범위와 지금 폭발에 걸리는 유닛 */
+  blast?: { h: Hazard; caught: Unit[] } | null
   /** 고스트가 위험 범위에 걸렸을 때 고스트 위에 띄울 경고 */
   hazardWarn?: { x: number; y: number; r: number; text: string } | null
   /** 직전 활성화의 흔적 */
@@ -935,6 +938,21 @@ export function Board({
               </g>
             )
           })}
+        </g>
+      )}
+      {blast && (
+        <g className="sim-blast" pointerEvents="none">
+          {blast.h.token ? (
+            (() => {
+              const t = blast.h.token
+              const W = FIRE_WALL.l + blast.h.range * 2
+              const H = FIRE_WALL.w + blast.h.range * 2
+              return <rect className="sim-hazard-zone sim-blast-zone" x={t.x - W / 2} y={t.y - H / 2} width={W} height={H} rx={blast.h.range} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} />
+            })()
+          ) : (
+            blast.h.source?.models.map((m) => <BaseShape key={m.id} className="sim-hazard-zone sim-blast-zone" m={m} base={blast.h.source!.base} pad={blast.h.range} />)
+          )}
+          {blast.caught.map((u) => u.models.map((m) => <BaseShape key={`${u.uid}:${m.id}`} className="sim-blast-caught" m={m} base={u.base} pad={0.32} />))}
         </g>
       )}
       {threats && threats.length > 0 && (
