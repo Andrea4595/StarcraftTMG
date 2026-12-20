@@ -32,8 +32,9 @@ export interface Terrain {
   /** 겉모양만 다른 부쉬: rubble = 잔해 (코프룰루 폐허), cracked = 금 간 벽 (연구 시설). 규칙은 부쉬와 같다 (사용자 2026-12-18, 2026-12-20).
    *  debris = 잔해 더미 (연구 시설, 크기 1 바위: 지나갈 수 있지만 위에 멈출 수 없다).
    *  trees = 나무가 빽빽한 숲 (아이어, 크기 2 벽 규칙 그대로, 사용자 2026-12-20).
+   *  obelisk / crater = 로스트 템플 크기 1 소품 (오벨리스크, 수정 분화구, 사용자 2026-12-21).
    *  sector / grate / fans / pylon = 3″ 칸 조립식 테란 구조물 세트 (코프룰루, 사용자 2026-12-21): 건물 지붕, 그레이팅 패드, 환풍기, 안테나 */
-  look?: 'rubble' | 'cracked' | 'debris' | 'trees' | 'sector' | 'grate' | 'fans' | 'pylon'
+  look?: 'rubble' | 'cracked' | 'debris' | 'trees' | 'sector' | 'grate' | 'fans' | 'pylon' | 'obelisk' | 'crater'
 }
 
 const EPS = 1e-6
@@ -799,6 +800,26 @@ const trees = (poly: Pt[]): Piece => ({ kind: 'wall', size: 2, poly, look: 'tree
  * ㄱ자 고지대, 긴 능선, 감시탑, 팔각·육각 고지대. 벽은 6″ 안팎 조각 (FAQ: 긴 벽은 여러 지형으로 본다): 곧은 벽, ㄱ자, 120° 꺾인 벽, 반 육각형, 둥근 벽.
  * 부쉬는 틀이 아니라 다른 지형을 다 놓은 뒤 자리를 골라 깐다 (placeScreens)
  */
+/** 로스트 템플 벽 두께 */
+const LT_WALL = 0.7
+/** 무너진 벽 줄: 꺾인 줄을 2~3″마다 나눠 옆으로 조금씩 흔든다 (양 끝은 그대로) */
+function jagged(rnd: () => number, line: Pt[]): Pt[] {
+  const out: Pt[] = [line[0]]
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]
+    const b = line[i]
+    const L = Math.hypot(b.x - a.x, b.y - a.y)
+    const n = Math.max(1, Math.round(L / 2.6))
+    const nx = -(b.y - a.y) / L
+    const ny = (b.x - a.x) / L
+    for (let k = 1; k < n; k++) {
+      const j = (rnd() - 0.5) * 0.7
+      out.push({ x: a.x + ((b.x - a.x) * k) / n + nx * j, y: a.y + ((b.y - a.y) * k) / n + ny * j })
+    }
+    out.push(b)
+  }
+  return out
+}
 const LOST_TEMPLE: Template[] = [
   // ── 고지대 (크기 3 이상)
   { tier: 'high', make: () => [high(box(5, 4), [{ x: 0, y: 2 }])] },
@@ -819,27 +840,20 @@ const LOST_TEMPLE: Template[] = [
   { tier: 'high', big: true, make: () => { const p = ngon(4.6, 6, 0); return [high(p, [edgeMid(p, 0), edgeMid(p, 3)])] } },
   // 모서리를 깎은 긴 고지대 (양 끝 경사로)
   { tier: 'high', big: true, make: () => { const p = centered([[2, 0], [9, 0], [11, 2.5], [9, 5], [2, 5], [0, 2.5]], 5.5, 2.5); return [high(p, [edgeMid(p, 1), edgeMid(p, 4)])] } },
-  // ── 크기 2: 벽·바위
-  { tier: 'block', make: () => [wall(lWall(-3, -2.5, 6, 5))] },
-  { tier: 'block', make: () => [wall(box(6, 1))] },
-  { tier: 'block', make: () => [wall(box(4, 1))] },
-  // 120°로 꺾인 벽
-  { tier: 'block', make: () => [wall(thick([{ x: -4, y: 0 }, { x: 0, y: 0 }, { x: 2, y: 3.46 }]))] },
-  // 반으로 자른 육각형: 넓게 벌어진 ㄷ자
-  { tier: 'block', make: () => [wall(thick(ngon(3.5, 6, 0).slice(0, 4)))] },
-  // 둥근 벽: 반지름 4.5″, 100° 원호
-  { tier: 'block', make: () => [wall(thick(arcLine(4.5, 40, 140, 6)))] },
-  // 복도: 나란한 벽 두 장, 사이 3.5″
-  { tier: 'block', make: () => [wall(rect(-3, -2.75, 6, 1)), wall(rect(-3, 1.75, 6, 1))] },
-  // 바위
-  { tier: 'block', make: (rnd) => [{ kind: 'rock', size: 2, poly: rock(rnd, 2.2 + rnd() * 0.8) }] },
-  { tier: 'block', make: () => [{ kind: 'crates', size: 2, poly: box(4, 2) }] },
-  // ── 크기 1: 상자·낮은 방벽·연료 탱크
-  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: box(2, 2) }] },
-  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: box(3, 2) }] },
-  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: ngon(1.2, 10) }] },
+  // ── 크기 2: 얇고 긴 무너진 신전 벽 (배치 작례 실측 2026-12-21: 공성전차 150mm 베이스 기준 두께 약 0.7″, 길이 8~16″, 들쭉날쭉)
+  { tier: 'block', make: (rnd) => [wall(thick(jagged(rnd, [{ x: -7.5, y: 0 }, { x: 7.5, y: 0 }]), LT_WALL))] },
+  { tier: 'block', make: (rnd) => [wall(thick(jagged(rnd, [{ x: -6, y: -1 }, { x: 1, y: -1 }, { x: 5.5, y: 1.6 }]), LT_WALL))] },
+  { tier: 'block', make: (rnd) => [wall(thick(jagged(rnd, [{ x: -4, y: -3 }, { x: -4, y: 2 }, { x: 4, y: 2 }]), LT_WALL))] },
+  { tier: 'block', make: (rnd) => [wall(thick(jagged(rnd, [{ x: -5, y: 0 }, { x: 5, y: 0 }]), LT_WALL))] },
+  { tier: 'block', make: (rnd) => [wall(thick(jagged(rnd, [{ x: -6, y: 1.5 }, { x: -2, y: -1 }, { x: 2.5, y: -1 }, { x: 6, y: 1.5 }]), LT_WALL))] },
+  { tier: 'block', make: () => [wall(thick(arcLine(5.5, 30, 150, 8), LT_WALL))] },
+  // 바위 (작은 편)
+  { tier: 'block', make: (rnd) => [{ kind: 'rock', size: 2, poly: rock(rnd, 1.5 + rnd() * 0.5) }] },
+  // ── 크기 1: 오벨리스크, 수정 분화구, 작은 돌무더기
+  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: [{ x: -1.1, y: 0 }, { x: 0, y: -0.45 }, { x: 1.1, y: 0 }, { x: 0, y: 0.45 }], look: 'obelisk' }] },
+  { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: ngon(1.25, 10), look: 'crater' }] },
+  { tier: 'low', make: (rnd) => [{ kind: 'rock', size: 1, poly: rock(rnd, 1.1 + rnd() * 0.3, 7) }] },
   { tier: 'low', make: () => [{ kind: 'barricade', size: 1, poly: box(4, 0.6) }] },
-  { tier: 'low', make: () => [{ kind: 'barricade', size: 1, poly: thick([{ x: -2.5, y: 0 }, { x: 0, y: 0 }, { x: 1.25, y: 2.17 }], 0.6) }] },
 ]
 
 /**
@@ -1041,6 +1055,8 @@ export interface TerrainTheme {
   realP?: number
   /** 판 가운데 큰 신전을 놓아 볼 확률 (CENTER_TEMPLE) */
   centerHigh?: number
+  /** 고지대를 45° 단위로 돌린다 (로스트 템플 배치 작례: 큰 경사로가 비스듬히 놓인다) */
+  diagHigh?: boolean
   /** 크기 3 거대 바위: 가운데 하나 또는 대칭 한 쌍 (아이어, 사용자 2026-12-20) */
   hugeRocks?: boolean
 }
@@ -1053,9 +1069,11 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     // 프로토스 곡선형 고지대는 두 번 넣어 자주 나오게 (사용자 2026-12-20: '큰 고지대 둘' 느낌이 너무 강하다)
     templates: [...LOST_TEMPLE, ...BIG_HIGH.lostTemple, ...PROTOSS_HIGH, ...PROTOSS_HIGH, ...CENTER_TEMPLE],
     high: [1, 1],
-    block: [2, 3],
-    low: [1, 2],
+    // 배치 작례 (사용자 2026-12-21): 긴 벽 여럿 + 작은 소품, 큰 고지대는 비스듬히
+    block: [3, 4],
+    low: [2, 3],
     screen: { pairs: [1, 2] },
+    diagHigh: true,
     markerHigh: 0.3,
     realP: 0.25,
     centerHigh: 0.3,
@@ -1924,7 +1942,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
         const along = roadAngles.length > 0
         const ang = along
           ? roadAngles[Math.floor(rnd() * roadAngles.length)] + Math.floor(rnd() * 4) * 90 * deg
-          : (tier === 'high' ? Math.floor(rnd() * 4) * 90 : Math.floor(rnd() * 12) * 30) * deg
+          : (tier === 'high' ? (theme.diagHigh ? Math.floor(rnd() * 8) * 45 : Math.floor(rnd() * 4) * 90) : Math.floor(rnd() * 12) * 30) * deg
         const at = cands ? cands[Math.min(cands.length - 1, Math.floor(a / 4))] : spot()
         if (tryPlace(tpl, ang, rnd() < 0.5, at.x, at.y)) break placed
       }

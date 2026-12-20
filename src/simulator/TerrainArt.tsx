@@ -53,7 +53,7 @@ function heightOf(t: Terrain): number {
 /** 재질 무늬 id 꼬리 (TerrainDefs의 pattern) */
 function materialOf(t: Terrain, temple = false): string | null {
   if (t.look === 'cracked' || t.look === 'debris' || t.look === 'sector') return 'concrete'
-  if (t.look === 'grate' || t.look === 'fans' || t.look === 'pylon') return null
+  if (t.look === 'grate' || t.look === 'fans' || t.look === 'pylon' || t.look === 'obelisk' || t.look === 'crater') return null
   if (t.look === 'rubble' || t.look === 'trees') return null
   switch (t.kind) {
     case 'building':
@@ -373,6 +373,98 @@ function SectorRoof({ t, clip, grate }: { t: Terrain; clip: string; grate: strin
         <path className="sim-ter-parapet" d={d(t.poly)} />
       </g>
       {grates}
+    </>
+  )
+}
+
+/**
+ * 무너진 신전 벽 (로스트 템플 배치 작례, 사용자 2026-12-21): 띠 모양 벽(thick)의 가운데 줄을 되살려
+ * 돌 이음매, 이끼, 양 끝 첨탑을 그린다
+ */
+function TempleWall({ t, clip }: { t: Terrain; clip: string }) {
+  const m = t.poly.length / 2
+  if (m < 2 || !Number.isInteger(m)) return null
+  const L = (i: number) => t.poly[i]
+  const R = (i: number) => t.poly[t.poly.length - 1 - i]
+  const mid = (i: number): Pt => ({ x: (L(i).x + R(i).x) / 2, y: (L(i).y + R(i).y) / 2 })
+  const rnd = hash(t.id)
+  const joints: ReactNode[] = []
+  const moss: ReactNode[] = []
+  for (let i = 0; i < m - 1; i++) {
+    const a = mid(i)
+    const b = mid(i + 1)
+    const len = Math.hypot(b.x - a.x, b.y - a.y)
+    const k = Math.max(1, Math.round(len / 0.9))
+    for (let j = 1; j < k; j++) {
+      const f = j / k
+      const l = { x: L(i).x + (L(i + 1).x - L(i).x) * f, y: L(i).y + (L(i + 1).y - L(i).y) * f }
+      const r = { x: R(i).x + (R(i + 1).x - R(i).x) * f, y: R(i).y + (R(i + 1).y - R(i).y) * f }
+      joints.push(<line key={`${i}-${j}`} className="sim-ter-joint" x1={l.x} y1={l.y} x2={r.x} y2={r.y} />)
+      if (rnd() < 0.3) {
+        const c = { x: a.x + (b.x - a.x) * (f - 0.5 / k), y: a.y + (b.y - a.y) * (f - 0.5 / k) }
+        moss.push(<circle key={`m${i}-${j}`} className="sim-ter-moss" cx={c.x + (rnd() - 0.5) * 0.3} cy={c.y + (rnd() - 0.5) * 0.3} r={0.18 + rnd() * 0.15} />)
+      }
+    }
+  }
+  const spire = (c: Pt, key: string) => {
+    const s0 = 0.42
+    return (
+      <g key={key}>
+        <path className="sim-ter-obelisk-l" d={d([{ x: c.x - s0, y: c.y }, { x: c.x, y: c.y - s0 }, c])} />
+        <path className="sim-ter-obelisk-d" d={d([{ x: c.x, y: c.y - s0 }, { x: c.x + s0, y: c.y }, c])} />
+        <path className="sim-ter-obelisk-d" d={d([{ x: c.x + s0, y: c.y }, { x: c.x, y: c.y + s0 }, c])} />
+        <path className="sim-ter-obelisk-l" d={d([{ x: c.x, y: c.y + s0 }, { x: c.x - s0, y: c.y }, c])} />
+      </g>
+    )
+  }
+  return (
+    <>
+      <g clipPath={`url(#${clip})`}>
+        {joints}
+        {moss}
+      </g>
+      {spire(mid(0), 'a')}
+      {spire(mid(m - 1), 'b')}
+    </>
+  )
+}
+
+/** 오벨리스크 (로스트 템플 크기 1): 위에서 본 길쭉한 돌 첨탑, 빛 받는 면과 그늘 면 + 가운데 파란 수정 */
+function Obelisk({ t, gem }: { t: Terrain; gem: string }) {
+  const c = centroid(t.poly)
+  const [a, b, e, f] = t.poly
+  return (
+    <>
+      <path className="sim-ter-obelisk-l" d={d([a, b, c])} />
+      <path className="sim-ter-obelisk-l" d={d([e, f, c])} />
+      <path className="sim-ter-obelisk-d" d={d([b, e, c])} />
+      <path className="sim-ter-obelisk-d" d={d([f, a, c])} />
+      <circle className="sim-ter-gem" cx={c.x} cy={c.y} r={0.16} fill={`url(#${gem})`} />
+    </>
+  )
+}
+
+/** 수정 분화구 (로스트 템플 크기 1): 돌 둔덕 위 파란 웅덩이 셋 */
+function Craters({ t }: { t: Terrain }) {
+  const c = centroid(t.poly)
+  const R = Math.min(...t.poly.map((p) => Math.hypot(p.x - c.x, p.y - c.y)))
+  const rnd = hash(t.id)
+  const a0 = rnd() * Math.PI * 2
+  const pits = [0, 1, 2].map((i) => {
+    const a = a0 + (i * Math.PI * 2) / 3
+    const k = i === 0 ? 0.36 : 0.28
+    return { x: c.x + Math.cos(a) * R * 0.42, y: c.y + Math.sin(a) * R * 0.42, r: R * k }
+  })
+  return (
+    <>
+      <circle className="sim-ter-mound" cx={c.x} cy={c.y} r={R * 0.95} />
+      {pits.map((p, i) => (
+        <g key={i}>
+          <circle className="sim-ter-crater-rim" cx={p.x} cy={p.y} r={p.r * 1.25} />
+          <circle className="sim-ter-crater-pool" cx={p.x} cy={p.y} r={p.r} />
+          <circle className="sim-ter-crater-hi" cx={p.x - p.r * 0.25} cy={p.y - p.r * 0.25} r={p.r * 0.4} />
+        </g>
+      ))}
     </>
   )
 }
@@ -973,6 +1065,11 @@ function GroundTile() {
       {/* 기름 얼룩 (정유 기지) */}
       <ellipse className="sim-gnd-oil" cx={5} cy={2.4} rx={0.9} ry={0.55} />
       <ellipse className="sim-gnd-oil" cx={1.6} cy={5.2} rx={0.5} ry={0.35} />
+      {/* 돌길 (로스트 템플 배치 작례: 녹색 바닥에 바랜 판석 무늬) */}
+      <path
+        className="sim-gnd-flag"
+        d="M0 0H7M0 2.2H3.1M3.1 2.6H7M0 4.7H4.4M4.4 4.3H7M1.6 0V2.2M4.9 0V2.6M2.4 2.2V4.7M5.8 2.6V4.3M1.2 4.7V7M3.6 4.7V7M6.1 4.3V7M4.4 4.3V4.7M3.1 2.2V2.6"
+      />
       {/* 바닥 판 (연구 시설·정유 기지): 3.5″ 판 이음매 */}
       <path className="sim-gnd-plate" d="M0 0H7M0 3.5H7M0 0V7M3.5 0V7" />
     </>
@@ -1043,6 +1140,9 @@ export const TerrainArt = memo(function TerrainArt({
               {tr.look === 'grate' && <GratePad t={tr} grate={`${id}-grate`} />}
               {tr.look === 'fans' && <Fans t={tr} />}
               {tr.look === 'pylon' && <Pylon t={tr} />}
+              {theme === 'lostTemple' && tr.kind === 'wall' && !tr.look && <TempleWall t={tr} clip={`${id}-c${tr.id}`} />}
+              {tr.look === 'obelisk' && <Obelisk t={tr} gem={gem} />}
+              {tr.look === 'crater' && <Craters t={tr} />}
               {tr.kind === 'crates' &&
                 tr.size < 2 &&
                 !tr.look &&
