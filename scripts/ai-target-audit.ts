@@ -6,7 +6,7 @@
  * 가치 = 없앤 모형 × 모형 1기 점수 + 남은 모형에 준 피해 × (점수 ÷ 체력) × 0.5 (안 죽은 모형은 아직 싸운다).
  * 반응·튀는 피해·위협 제거는 셈하지 않는다.
  *
- *   npx tsx --import ./scripts/ignore-css.mjs scripts/ai-target-audit.ts --n 12 [--from 0] [--k 40] [--json OUT.json]
+ *   npx tsx --import ./scripts/ignore-css.mjs scripts/ai-target-audit.ts --n 12 [--from 0] [--k 40] [--look 3] [--json OUT.json]
  *   npx tsx --import ./scripts/ignore-css.mjs scripts/ai-target-audit.ts --report A.json,B.json --out FILE.md
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -14,7 +14,9 @@ import { runBattle, type Matchup } from '../src/autobattle/runner'
 import { applyAttack, rollAttack } from '../src/engine/attack'
 import { expectedDamage, type AiOption, type AiPlan } from '../src/engine/ai'
 import { setDamageListener } from '../src/engine/damageLog'
-import { seeded } from '../src/engine/rng'
+import { seeded, setEngineRng } from '../src/engine/rng'
+import { boardEval } from '../src/engine/flow'
+import type { ActiveOption } from '../src/engine/abilities'
 import { modelPts } from '../src/engine/zerg'
 import type { Game, Unit, WeaponProfile } from '../src/engine/types'
 
@@ -23,23 +25,26 @@ const arg = (k: string, d: string) => {
   return i >= 0 ? process.argv[i + 1] : d
 }
 
-type Cand = { target: string; weapon: string; weight: number; est: number; dmg: number; value: number }
+type Cand = { target: string; weapon: string; weight: number; est: number; dmg: number; value: number; raw?: number }
+type AbDec = { game: string; round: number; phase: string; card: string; ability: string; chosen: number; cands: { target: string; weight: number; value: number }[] }
 type Dec = { game: string; round: number; phase: string; unit: string; card: string; chosen: number; cands: Cand[] }
 
 const hpOf = (u: Unit | undefined) => (u ? u.models.length * u.card.stat.hp - u.damage + (u.shielded ? (u.card.stat.shld ?? 0) : 0) : 0)
 const ptsPerHp = (u: Unit) => modelPts(u) / Math.max(1, u.card.stat.hp + (u.card.stat.shld ?? 0))
 
-function simulate(g: Game, plan: Extract<AiPlan, { kind: 'shoot' | 'melee' }>, k: number): { dmg: number; value: number } {
+function simulate(g: Game, plan: Extract<AiPlan, { kind: 'shoot' | 'melee' }>, k: number): { dmg: number; value: number; raw: number } {
   const t0 = g.units.find((u) => u.uid === plan.target)!
   const before = hpOf(t0)
   const kind = plan.kind === 'shoot' ? 'ranged' : 'melee'
   let dmg = 0
   let value = 0
+  let raw = 0
   const per = ptsPerHp(t0)
   for (let i = 0; i < k; i++) {
     const rng = seeded(1000 + i)
     try {
       const roll = rollAttack(g, plan.unit, plan.target, plan.weapon, kind, rng, plan.kind === 'melee' && plan.models ? { only: plan.models } : {})
+      raw += roll.totalDamage
       const after = applyAttack(g, roll)
       const t1 = after.units.find((u) => u.uid === plan.target && u.models.length)
       const d = before - hpOf(t1)
@@ -47,10 +52,27 @@ function simulate(g: Game, plan: Extract<AiPlan, { kind: 'shoot' | 'melee' }>, k
       dmg += d
       value += removed * modelPts(t0) + Math.max(0, d - removed * (t0.card.stat.hp + (t0.card.stat.shld ?? 0))) * per * 0.5
     } catch {
-      return { dmg: 0, value: 0 }
+      return { dmg: 0, value: 0, raw: 0 }
     }
   }
-  return { dmg: dmg / k, value: value / k }
+  return { dmg: dmg / k, value: value / k, raw: raw / k }
+}
+
+/** 능력 효과 직후 판세 변화 (한 수 앞 보기와 같은 판세 점수), 주사위 시드 k개 평균 */
+function abilityValue(g: Game, o: ActiveOption, side: 'A' | 'B', k: number): number {
+  const base = boardEval(g, side)
+  let sum = 0
+  for (let i = 0; i < k; i++) {
+    const prev = setEngineRng(seeded(2000 + i))
+    try {
+      sum += boardEval(o.apply(g), side) - base
+    } catch {
+      return 0
+    } finally {
+      setEngineRng(prev)
+    }
+  }
+  return sum / k
 }
 
 async function collect() {
@@ -59,13 +81,30 @@ async function collect() {
   const from = Number(arg('from', '0'))
   const n = Number(arg('n', '12'))
   const k = Number(arg('k', '40'))
+  // 한 수 앞 보기 (앱 기본 3). 0이면 가중치 추첨만 (빠르다)
+  const look = Number(arg('look', '0'))
   const decs: Dec[] = []
+  const abs: AbDec[] = []
   let done = 0
   for (const { seed, matchup } of suite.matchups.slice(from, from + n)) {
     const id = `a${seed}`
-    const m: Matchup = { ...matchup, aiParams: { A: { ...matchup.aiParams?.A, look: 0 }, B: { ...matchup.aiParams?.B, look: 0 } } }
+    const m: Matchup = { ...matchup, aiParams: { A: { ...matchup.aiParams?.A, look }, B: { ...matchup.aiParams?.B, look } } }
     await runBattle(m, seed * 2, id, {
-      onDecision: (g: Game, _side, plan: AiPlan, options: AiOption[]) => {
+      onDecision: (g: Game, side, plan: AiPlan, options: AiOption[]) => {
+        if (plan.kind === 'ability') {
+          const o = plan.option
+          const same = options.flatMap((x) => (x.plan.kind === 'ability' && x.plan.option.unit === o.unit && x.plan.option.ability.id === o.ability.id ? [x.plan.option] : []))
+          if (same.length < 2 || !o.target) return
+          const prev = setDamageListener(null)
+          try {
+            const cands = same.map((x) => ({ target: x.target ? (g.units.find((u) => u.uid === x.target)?.card.name.en ?? x.target) : x.summary.en.slice(0, 30), weight: x.weight, value: abilityValue(g, x, side, 8) }))
+            const chosen = same.findIndex((x) => x.id === o.id)
+            if (chosen >= 0) abs.push({ game: id, round: g.round, phase: g.phase, card: g.units.find((u) => u.uid === o.unit)?.card.name.en ?? o.unit, ability: o.ability.id, chosen, cands })
+          } finally {
+            setDamageListener(prev)
+          }
+          return
+        }
         if (plan.kind !== 'shoot' && plan.kind !== 'melee') return
         const same = options.filter((o): o is AiOption & { plan: Extract<AiPlan, { kind: 'shoot' | 'melee' }> } => o.plan.kind === plan.kind && o.plan.unit === plan.unit)
         if (same.length < 2) return
@@ -76,7 +115,7 @@ async function collect() {
             const tgt = g.units.find((u) => u.uid === o.plan.target)!
             const est = expectedDamage(g, att, tgt, o.plan.weapon as WeaponProfile, plan.kind === 'shoot' ? 'ranged' : 'melee', o.plan.kind === 'melee' ? o.plan.models?.length : undefined)
             const s = simulate(g, o.plan, k)
-            return { target: tgt.card.name.en, weapon: o.plan.weapon.id, weight: o.weight, est, dmg: s.dmg, value: s.value }
+            return { target: tgt.card.name.en, weapon: o.plan.weapon.id, weight: o.weight, est, dmg: s.dmg, value: s.value, raw: s.raw }
           })
           const chosen = same.findIndex((o) => o.plan.target === plan.target && o.plan.weapon.id === plan.weapon.id)
           if (chosen < 0) return
@@ -90,7 +129,10 @@ async function collect() {
     console.error(`${++done}/${n} decisions ${decs.length}`)
   }
   const out = arg('json', '')
-  if (out) writeFileSync(out, JSON.stringify(decs))
+  if (out) {
+    writeFileSync(out, JSON.stringify(decs))
+    writeFileSync(out.replace(/\.json$/, '.abilities.json'), JSON.stringify(abs))
+  }
 }
 
 function report() {
@@ -129,6 +171,25 @@ function report() {
   const off = [...est]
     .filter(([, e]) => e.n >= 3 && Math.abs(e.est - e.dmg) / e.n >= 0.5 && (e.est > 1.4 * e.dmg || e.dmg > 1.4 * e.est))
     .sort((a, b) => Math.abs(b[1].est - b[1].dmg) / b[1].n - Math.abs(a[1].est - a[1].dmg) / a[1].n)
+  // 과잉 공격: 굴린 피해 중 대상 남은 체력을 넘어 버려진 몫 (고른 공격)
+  const waste = new Map<string, { n: number; raw: number; dmg: number; better: number }>()
+  let wRaw = 0
+  let wDmg = 0
+  for (const d of decs) {
+    const c = d.cands[d.chosen]
+    if (c.raw == null) continue
+    wRaw += c.raw
+    wDmg += c.dmg
+    const key = `${d.card} ${c.weapon} → ${c.target}`
+    const e = waste.get(key) ?? { n: 0, raw: 0, dmg: 0, better: 0 }
+    e.n++
+    e.raw += c.raw
+    e.dmg += c.dmg
+    // 덜 버리면서 가치가 같거나 큰 대안이 있었나
+    if (d.cands.some((o) => o !== c && o.value >= c.value * 0.95 && (o.raw ?? 0) - o.dmg < (c.raw - c.dmg) * 0.5)) e.better++
+    waste.set(key, e)
+  }
+  const wasteRows = [...waste].filter(([, e]) => e.raw > 0 && (e.raw - e.dmg) / e.raw >= 0.35).sort((a, b) => b[1].raw - b[1].dmg - (a[1].raw - a[1].dmg))
   const sumLost = regrets.reduce((s, r) => s + r.lost, 0)
   const lines = [
     `# AI 대상 선택 감사 (${new Set(decs.map((d) => d.game)).size}판, 대안이 있던 공격 결정 ${decs.length}개)`,
@@ -147,7 +208,40 @@ function report() {
     '| 무기 → 대상 | 횟수 | AI 추정 평균 | 실제 평균 |',
     '|---|---|---|---|',
     ...off.slice(0, 40).map(([k2, e]) => `| ${k2} | ${e.n} | ${(e.est / e.n).toFixed(2)} | ${(e.dmg / e.n).toFixed(2)} |`),
+    '',
+    `## 과잉 공격 (고른 공격의 굴린 피해 중 남은 체력을 넘어 버려진 몫, 전체 ${Math.round((100 * (wRaw - wDmg)) / Math.max(1, wRaw))}%)`,
+    '',
+    '| 무기 → 대상 | 횟수 | 버린 몫 | 덜 버리는 같은 가치 대안 |',
+    '|---|---|---|---|',
+    ...wasteRows.slice(0, 30).map(([k2, e]) => `| ${k2} | ${e.n} | ${Math.round((100 * (e.raw - e.dmg)) / e.raw)}% | ${e.better} |`),
   ]
+  // 능력 대상: 고른 대상의 효과 직후 판세 변화가 최선보다 1 이상 낮은 결정
+  const abs = arg('report', '')
+    .split(',')
+    .map((f) => f.replace(/\.json$/, '.abilities.json'))
+    .filter((f) => existsSync(f))
+    .flatMap((f) => JSON.parse(readFileSync(f, 'utf8')) as AbDec[])
+  const ab = new Map<string, { n: number; bad: number; lost: number; sample: string }>()
+  for (const d of abs) {
+    const c = d.cands[d.chosen]
+    const best = d.cands.reduce((a, b) => (b.value > a.value ? b : a))
+    const e = ab.get(d.ability) ?? { n: 0, bad: 0, lost: 0, sample: '' }
+    e.n++
+    if (best.value - c.value >= 1) {
+      e.bad++
+      e.lost += best.value - c.value
+      e.sample ||= `${d.game} R${d.round} ${d.card}: ${c.target} (${c.value.toFixed(1)}) 대신 ${best.target} (${best.value.toFixed(1)})`
+    }
+    ab.set(d.ability, e)
+  }
+  lines.push(
+    '',
+    `## 능력 대상 (대상이 둘 이상인 능력 결정 ${abs.length}개, 효과 직후 판세 점수 비교: 위치·지속 효과는 안 보임)`,
+    '',
+    '| 능력 | 결정 | 최선보다 1 이상 낮음 | 잃은 판세 | 예시 |',
+    '|---|---|---|---|---|',
+    ...[...ab].sort((a, b) => b[1].lost - a[1].lost).map(([k2, e]) => `| ${k2} | ${e.n} | ${e.bad} | ${e.lost.toFixed(1)} | ${e.sample} |`),
+  )
   const out = arg('out', '')
   if (out) writeFileSync(out, lines.join('\n') + '\n')
   console.log(lines.join('\n'))
