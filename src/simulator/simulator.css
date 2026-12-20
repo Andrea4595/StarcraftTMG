@@ -405,7 +405,8 @@
 .sim-status-siege rect { fill: #4b6584; }
 .sim-status-infest rect { fill: #3f8f3a; }
 .sim-status-mark rect { fill: #c0392b; }
-.sim-status.is-off { opacity: 0.45; }
+.sim-status.is-off rect, .sim-status.is-off text { opacity: 0.55; }
+.sim-status-slash { stroke: #ef4444; stroke-width: 0.16; stroke-linecap: round; }
 
 .sim-unit-label-A {
   fill: var(--sim-A);

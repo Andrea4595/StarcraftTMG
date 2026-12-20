@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { fireWallCorners, hasStatus, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
+import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { useBaseArt } from './baseArt'
@@ -160,14 +160,28 @@ function statusBadges(game: Game, u: Unit): StatusBadge[] {
   const has = (s: string) => hasStatus(u, s)
   if (has('BURROWED')) out.push({ key: 'burrow', glyph: ['잠', 'B'], name: ['잠복 (은신 포함, 크기 0, 마커 점령 불가)', 'BURROWED (HIDDEN, Size 0, no marker control)'] })
   if (has('HIDDEN') && !has('BURROWED')) out.push({ key: 'hidden', glyph: ['은', 'H'], name: ['은신 (4″ 밖에서는 노릴 수 없고 모든 공격에 회피)', 'HIDDEN (targetable only within 4″, Evades every attack)'] })
-  // 은신이지만 탐지 중이면 흐리게
-  if (has('HIDDEN') && !isHidden(game, u)) out.forEach((b) => (b.off = true))
+  // 은신이지만 탐지 중이면 빨간 빗금 + 무엇 때문에 풀렸는지 (사용자 2026-12-20)
+  if (has('HIDDEN') && !isHidden(game, u)) {
+    const { ko, en } = hiddenRevealedText(game, u)
+    out.forEach((b) => {
+      b.off = true
+      b.name = [`${ko} (지금은 4″ 밖에서도 노릴 수 있어요)`, `${en} (targetable from any range now)`]
+    })
+  }
   if (has('SIEGE MODE')) out.push({ key: 'siege', glyph: ['공', 'S'], name: ['공성 모드 (이동·질주·이탈·돌격 불가)', 'SIEGE MODE (no Move/Run/Disengage/Charge)'] })
   if (has('INFESTATION')) out.push({ key: 'infest', glyph: ['감', 'I'], name: ['감염', 'INFESTATION'] })
   // 죽음의 표식: 아직 표식 강화를 쓰지 않은 적 유닛이 하나라도 있으면 표시 (사용자 2026-12-19)
   if (game.units.some((x) => x.side !== u.side && alive(x) && x.boosts?.some((b) => b.vs === u.uid && b.name.en === 'Mark for Death')))
     out.push({ key: 'mark', glyph: ['표', 'M'], name: ['죽음의 표식 (이 유닛을 노리는 적의 첫 무기: 치명타(1)·정밀(1), 라운드 끝까지)', 'Mark for Death (enemy first weapon vs this unit: CRITICAL HIT (1), PRECISION (1), until end of Round)'] })
   return out
+}
+
+/** 탐지돼 은신이 풀린 유닛: 모형에 마우스를 올리면 무엇 때문인지 (사용자 2026-12-20) */
+function RevealedTitle({ game, u }: { game: Game; u: Unit }) {
+  const t = useT()
+  if (!hasStatus(u, 'HIDDEN') || isHidden(game, u)) return null
+  const { ko, en } = hiddenRevealedText(game, u)
+  return <title>{t(`${u.card.name.ko}: ${ko}`, `${u.card.name.en}: ${en}`)}</title>
 }
 
 /** 상태 아이콘: 이름 옆 작은 둥근 칸 하나에 한 글자 (마우스를 올리면 이름) */
@@ -177,11 +191,12 @@ function StatusIcons({ x, y, badges }: { x: number; y: number; badges: StatusBad
     <>
       {badges.map((b, i) => (
         <g key={b.key} className={`sim-status sim-status-${b.key} ${b.off ? 'is-off' : ''}`}>
-          <title>{t(b.name[0] + (b.off ? ' — 탐지됨' : ''), b.name[1] + (b.off ? ' (detected)' : ''))}</title>
+          <title>{t(b.name[0], b.name[1])}</title>
           <rect x={x + i * 1.1} y={y - 0.78} width={1} height={1} rx={0.5} />
           <text x={x + i * 1.1 + 0.5} y={y - 0.04} textAnchor="middle">
             {t(b.glyph[0], b.glyph[1])}
           </text>
+          {b.off && <line className="sim-status-slash" x1={x + i * 1.1 + 0.1} y1={y + 0.12} x2={x + i * 1.1 + 0.9} y2={y - 0.68} />}
         </g>
       ))}
     </>
@@ -1147,6 +1162,7 @@ export function Board({
               onTapUnit(u.uid, hit?.id, p?.x, p?.y, touchRef.current)
             }}
           >
+            <RevealedTitle game={game} u={u} />
             {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
             {models.map((m, mi) => (
               <Moving
