@@ -52,7 +52,8 @@ function heightOf(t: Terrain): number {
 
 /** 재질 무늬 id 꼬리 (TerrainDefs의 pattern) */
 function materialOf(t: Terrain, temple = false): string | null {
-  if (t.look === 'cracked' || t.look === 'debris') return 'concrete'
+  if (t.look === 'cracked' || t.look === 'debris' || t.look === 'sector') return 'concrete'
+  if (t.look === 'grate' || t.look === 'fans' || t.look === 'pylon') return null
   if (t.look === 'rubble' || t.look === 'trees') return null
   switch (t.kind) {
     case 'building':
@@ -262,7 +263,8 @@ function Access({ t, ap, id, temple }: { t: Terrain; ap: Pt; id: string; temple:
 }
 
 /** 건물 지붕: 안쪽 난간 테두리 + 환기구 몇 개 (id로 정해지는 자리) */
-function Roof({ t, temple, gem, clip }: { t: Terrain; temple: boolean; gem: string; clip: string }) {
+function Roof({ t, temple, gem, clip, grate }: { t: Terrain; temple: boolean; gem: string; clip: string; grate: string }) {
+  if (t.look === 'sector') return <SectorRoof t={t} clip={clip} grate={grate} />
   // 가장 안쪽 점(ㄱ자 건물도 지붕 한가운데)과 그 자리에서 테두리까지 거리
   const { c, r: rIn } = innerCenter(t.poly)
   const rnd = hash(t.id)
@@ -303,6 +305,129 @@ function Roof({ t, temple, gem, clip }: { t: Terrain; temple: boolean; gem: stri
   )
 }
 
+
+/**
+ * 3″ 칸 조립식 건물 지붕 (코프룰루, 사용자 2026-12-21): 칸 이음매 + 칸마다 꺾인 패널 줄,
+ * 몇 칸에는 그레이팅. 첫 변 방향을 칸 격자 방향으로 쓴다
+ */
+const SECTOR_CELL = 3
+/** 열린 선 (d()는 닫힌 다각형) */
+const line = (ps: Pt[]) => ps.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(3)} ${p.y.toFixed(3)}`).join('')
+function SectorRoof({ t, clip, grate }: { t: Terrain; clip: string; grate: string }) {
+  const o = t.poly[0]
+  const L0 = Math.hypot(t.poly[1].x - o.x, t.poly[1].y - o.y) || 1
+  const u = { x: (t.poly[1].x - o.x) / L0, y: (t.poly[1].y - o.y) / L0 }
+  const v = { x: -u.y, y: u.x }
+  const loc = t.poly.map((p) => ({ s: (p.x - o.x) * u.x + (p.y - o.y) * u.y, t: (p.x - o.x) * v.x + (p.y - o.y) * v.y }))
+  const s0 = Math.min(...loc.map((p) => p.s))
+  const s1 = Math.max(...loc.map((p) => p.s))
+  const t0 = Math.min(...loc.map((p) => p.t))
+  const t1 = Math.max(...loc.map((p) => p.t))
+  const W = (s: number, tt: number): Pt => ({ x: o.x + u.x * s + v.x * tt, y: o.y + u.y * s + v.y * tt })
+  const C = SECTOR_CELL
+  const rnd = hash(t.id)
+  const seams: ReactNode[] = []
+  const panels: ReactNode[] = []
+  const grates: ReactNode[] = []
+  for (let s = s0 + C; s < s1 - 0.1; s += C) seams.push(<path key={`s${s}`} className="sim-ter-sector-seam" d={line([W(s, t0), W(s, t1)])} />)
+  for (let tt = t0 + C; tt < t1 - 0.1; tt += C) seams.push(<path key={`t${tt}`} className="sim-ter-sector-seam" d={line([W(s0, tt), W(s1, tt)])} />)
+  const inside: { s: number; t: number }[] = []
+  for (let s = s0; s < s1 - 0.1; s += C)
+    for (let tt = t0; tt < t1 - 0.1; tt += C) {
+      const corners = [W(s + 0.2, tt + 0.2), W(s + C - 0.2, tt + 0.2), W(s + C - 0.2, tt + C - 0.2), W(s + 0.2, tt + C - 0.2)]
+      if (!corners.every((p) => pointInPoly(p, t.poly))) continue
+      inside.push({ s, t: tt })
+      // 칸 안 패널 줄: 한쪽으로 꺾인 선 하나 (칸마다 모양이 다르다)
+      const k = 0.3 + rnd() * 0.4
+      const j = 0.25 + rnd() * 0.5
+      const bend = rnd() < 0.5
+      panels.push(
+        <path
+          key={`p${s},${tt}`}
+          className="sim-ter-sector-panel"
+          d={line(bend ? [W(s, tt + C * k), W(s + C * j, tt + C * k), W(s + C * j + 0.4, tt + C * k + 0.4), W(s + C * j + 0.4, tt + C)] : [W(s + C * k, tt), W(s + C * k, tt + C * j - 0.4), W(s + C * k + 0.4, tt + C * j), W(s + C, tt + C * j)])}
+        />,
+      )
+    }
+  // 그레이팅: 가운데에서 가장 가까운 칸 하나 (큰 건물은 하나 더)
+  const cs = (s0 + s1) / 2
+  const ct = (t0 + t1) / 2
+  const picks = [...inside].sort((a, b) => Math.hypot(a.s + C / 2 - cs, a.t + C / 2 - ct) - Math.hypot(b.s + C / 2 - cs, b.t + C / 2 - ct)).slice(0, inside.length >= 6 ? 2 : 1)
+  for (const g of picks) {
+    const m = 0.75
+    const q = [W(g.s + m, g.t + m), W(g.s + C - m, g.t + m), W(g.s + C - m, g.t + C - m), W(g.s + m, g.t + C - m)]
+    grates.push(
+      <g key={`g${g.s},${g.t}`}>
+        <path className="sim-ter-grate" d={d(q)} />
+        <path className="sim-ter-grate-mesh" d={d(q)} fill={`url(#${grate})`} />
+      </g>,
+    )
+  }
+  return (
+    <>
+      <g clipPath={`url(#${clip})`}>
+        {panels}
+        {seams}
+        <path className="sim-ter-parapet" d={d(t.poly)} />
+      </g>
+      {grates}
+    </>
+  )
+}
+
+/** 그레이팅 패드 (크기 1): 테두리 판 + 철망 */
+function GratePad({ t, grate }: { t: Terrain; grate: string }) {
+  const f = rectFrame(t.poly)
+  if (!f) return null
+  const m = Math.min(0.25, f.W / 5)
+  const q = [at(f, m / f.L, m / f.W), at(f, 1 - m / f.L, m / f.W), at(f, 1 - m / f.L, 1 - m / f.W), at(f, m / f.L, 1 - m / f.W)]
+  return (
+    <>
+      <path className="sim-ter-grate" d={d(q)} />
+      <path className="sim-ter-grate-mesh" d={d(q)} fill={`url(#${grate})`} />
+    </>
+  )
+}
+
+/** 환풍기 셋 (크기 1): 둥근 받침 위 팬 세 개 */
+function Fans({ t }: { t: Terrain }) {
+  const c = centroid(t.poly)
+  const R = Math.min(...t.poly.map((p) => Math.hypot(p.x - c.x, p.y - c.y)))
+  const r = R * 0.42
+  return (
+    <>
+      {[90, 210, 330].map((a) => {
+        const x = c.x + Math.cos(a * (Math.PI / 180)) * R * 0.48
+        const y = c.y - Math.sin(a * (Math.PI / 180)) * R * 0.48
+        return (
+          <g key={a}>
+            <circle className="sim-ter-vent-shade" cx={x + 0.06} cy={y + 0.08} r={r} />
+            <circle className="sim-ter-fan" cx={x} cy={y} r={r} />
+            {[0, 60, 120].map((b) => (
+              <line key={b} className="sim-ter-fan-blade" x1={x - Math.cos(b * (Math.PI / 180)) * r * 0.8} y1={y - Math.sin(b * (Math.PI / 180)) * r * 0.8} x2={x + Math.cos(b * (Math.PI / 180)) * r * 0.8} y2={y + Math.sin(b * (Math.PI / 180)) * r * 0.8} />
+            ))}
+            <circle className="sim-ter-fan-hub" cx={x} cy={y} r={r * 0.25} />
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
+/** 안테나 탑 (크기 1): 십자 받침 + 기둥 꼭대기 */
+function Pylon({ t }: { t: Terrain }) {
+  const c = centroid(t.poly)
+  const R = Math.min(...t.poly.map((p) => Math.hypot(p.x - c.x, p.y - c.y)))
+  return (
+    <>
+      <line className="sim-ter-pylon-leg" x1={c.x - R} y1={c.y} x2={c.x + R} y2={c.y} />
+      <line className="sim-ter-pylon-leg" x1={c.x} y1={c.y - R} x2={c.x} y2={c.y + R} />
+      <rect className="sim-ter-vent-shade" x={c.x - R * 0.35 + 0.1} y={c.y - R * 0.35 + 0.14} width={R * 0.7} height={R * 0.7} rx={0.06} />
+      <rect className="sim-ter-pylon-top" x={c.x - R * 0.35} y={c.y - R * 0.35} width={R * 0.7} height={R * 0.7} rx={0.06} />
+      <circle className="sim-ter-pylon-light" cx={c.x} cy={c.y} r={R * 0.12} />
+    </>
+  )
+}
 
 /** 볼록 껍질 (부쉬 덤불 테두리) */
 function hull(ps: Pt[]): Pt[] {
@@ -732,6 +857,9 @@ function TerrainDefs({ id }: { id: string }) {
       <pattern id={`${id}-hazard`} patternUnits="userSpaceOnUse" width={0.7} height={0.7} patternTransform="rotate(45)">
         <rect className="sim-ter-stripe" x={0} y={0} width={0.35} height={0.7} />
       </pattern>
+      <pattern id={`${id}-grate`} patternUnits="userSpaceOnUse" width={0.22} height={0.22}>
+        <rect className="sim-ter-grate-hole" x={0.04} y={0.04} width={0.14} height={0.14} />
+      </pattern>
       <pattern id={`${id}-pebbles`} patternUnits="userSpaceOnUse" width={1.4} height={1.4}>
         <circle className="sim-ter-pebble" cx={0.3} cy={0.35} r={0.17} />
         <circle className="sim-ter-pebble" cx={0.95} cy={0.25} r={0.11} />
@@ -851,14 +979,18 @@ export const TerrainArt = memo(function TerrainArt({
             <g pointerEvents="none">
               {mat && <path className={`sim-ter-mat sim-ter-mat-${mat}`} d={d(tr.poly)} fill={`url(#${id}-${mat})`} />}
               {tr.kind === 'crates' && tr.size >= 2 && (temple ? <Slab t={tr} gem={gem} /> : <Container t={tr} />)}
+              {tr.look === 'grate' && <GratePad t={tr} grate={`${id}-grate`} />}
+              {tr.look === 'fans' && <Fans t={tr} />}
+              {tr.look === 'pylon' && <Pylon t={tr} />}
               {tr.kind === 'crates' &&
                 tr.size < 2 &&
+                !tr.look &&
                 (tr.poly.length === 4 ? temple ? <StoneBlocks t={tr} /> : <CrateStack t={tr} /> : temple ? <Pillar t={tr} /> : <Tank t={tr} />)}
               {tr.look === 'rubble' && <Wreck t={tr} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'ruin' && <Ruin t={tr} clip={`${id}-c${tr.id}`} />}
               {((tr.kind === 'wall' && !tr.look) || (temple && tr.kind === 'barricade')) && <WallCap t={tr} clip={`${id}-c${tr.id}`} />}
               {tr.kind === 'rock' && !tr.look && <Boulder t={tr} clip={`${id}-c${tr.id}`} grad={`${id}-rock${flip ? 'f' : ''}`} />}
-              {tr.kind === 'building' && <Roof t={tr} temple={temple} gem={gem} clip={`${id}-c${tr.id}`} />}
+              {tr.kind === 'building' && <Roof t={tr} temple={temple} gem={gem} clip={`${id}-c${tr.id}`} grate={`${id}-grate`} />}
               {tr.kind === 'grass' && !tr.look && <Bush t={tr} />}
               {tr.look === 'trees' && <Trees t={tr} lx={lx} ly={ly} />}
               {((tr.kind !== 'grass' && tr.kind !== 'rock') || tr.look) && tr.look !== 'trees' ? <Bevel t={tr} lx={lx} ly={ly} /> : null}
