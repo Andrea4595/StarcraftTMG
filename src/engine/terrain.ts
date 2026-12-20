@@ -35,6 +35,9 @@ export interface Terrain {
    *  obelisk / crater = 로스트 템플 크기 1 소품 (오벨리스크, 수정 분화구, 사용자 2026-12-21).
    *  sector / grate / fans / pylon = 3″ 칸 조립식 테란 구조물 세트 (코프룰루, 사용자 2026-12-21): 건물 지붕, 그레이팅 패드, 환풍기, 안테나 */
   look?: 'rubble' | 'cracked' | 'debris' | 'trees' | 'sector' | 'grate' | 'fans' | 'pylon' | 'obelisk' | 'crater'
+  /** 긴 경사로 (공식 로스트 템플 고지대, 사용자 2026-12-21): 사각형 [위쪽 두 점(고지대 접근 지점 쪽), 아래쪽 두 점(땅 쪽)].
+   *  규칙상으로는 그냥 땅이다. 그림과 다른 지형을 놓을 자리 계산에만 쓴다 */
+  ramps?: Pt[][]
 }
 
 const EPS = 1e-6
@@ -988,6 +991,49 @@ const PROTOSS_HIGH: Template[] = [
   { tier: 'high', make: () => { const p = drop(3.4, 10, 3.4); return [high(p, [edgeMid(p, 13)])] } },
 ]
 /** 판 가운데 큰 신전 (로스트 템플): 양 끝 접근 지점 2개, 상하좌우 대칭이라 어느 대칭에서도 자기 자신과 같다 */
+/**
+ * 공식 로스트 템플 고지대 (사용자 그림 2026-12-21, 약 15.6″×8″): 왼쪽 기둥 C×8″ + 아래쪽으로 뻗은 단(끝 모서리 둥금),
+ * 위쪽 빈자리에 땅에서 기둥으로 올라가는 긴 경사로. 접근 지점은 경사로가 닿는 기둥 옆면 하나.
+ * 둘을 180° 돌려 붙인 조합 셋 (등 맞대기, 엇갈려 쌓기, 기둥 잇기)은 점대칭이라 판 가운데에 하나로 놓는다
+ */
+const LT = { W: 15.6, H: 8, C: 5.35, E: 11.3, h: 4, r: 1, y0: 0.2, y1: 3.85 }
+/** 둥근 모서리: 중심 (cx, cy), a0°→a1° */
+const corner = (cx: number, cy: number, a0: number, a1: number): Pt[] =>
+  Array.from({ length: 5 }, (_, i) => { const a = (a0 + ((a1 - a0) * i) / 4) * deg; return { x: cx + LT.r * Math.cos(a), y: cy + LT.r * Math.sin(a) } })
+/** 기둥 오른쪽 위 꺾임부터 단 끝 둥근 두 모서리까지 (조각 하나의 오른쪽 둘레) */
+const ltRight = (): Pt[] => [{ x: LT.C, y: LT.h }, ...corner(LT.E - LT.r, LT.h + LT.r, -90, 0), ...corner(LT.E - LT.r, LT.H - LT.r, 0, 90)]
+const ltRamp = (): Pt[] => [{ x: LT.C, y: LT.y0 }, { x: LT.C, y: LT.y1 }, { x: LT.W, y: LT.y1 }, { x: LT.W, y: LT.y0 }]
+const ltAccess = (): Pt => ({ x: LT.C, y: (LT.y0 + LT.y1) / 2 })
+/** 점 (cx, cy) 둘레 180° 회전 */
+const rot180 = (cx: number, cy: number) => (p: Pt): Pt => ({ x: 2 * cx - p.x, y: 2 * cy - p.y })
+const shift = (dx: number, dy: number) => (p: Pt): Pt => ({ x: p.x + dx, y: p.y + dy })
+/** 고지대 조각 (경사로 포함)을 가운데로 옮긴다 */
+function ltPiece(poly: Pt[], access: Pt[], ramps: Pt[][], cx: number, cy: number): Piece {
+  const m = shift(-cx, -cy)
+  return { kind: 'building', size: 3, top: true, poly: poly.map(m), access: access.map(m), ramps: ramps.map((r) => r.map(m)) }
+}
+const ltSingle = (): Piece => {
+  const { W, H, C } = LT
+  const poly = [{ x: 0, y: 0 }, { x: C, y: 0 }, ...ltRight(), { x: 0, y: H }]
+  // 경사로까지 친 가운데
+  return ltPiece(poly, [ltAccess()], [ltRamp()], W / 2, H / 2)
+}
+/** 두 조각 합치기: 둘레 절반 H와 그 180° 회전 (점대칭 꼴) */
+function ltPair(half: Pt[], cx: number, cy: number): Piece {
+  const R = rot180(cx, cy)
+  const ramp = ltRamp()
+  return ltPiece([...half, ...half.map(R)], [ltAccess(), R(ltAccess())], [ramp, ramp.map(R)], cx, cy)
+}
+const LT_OFFICIAL: Template[] = [{ tier: 'high', big: true, real: true, make: () => [ltSingle()] }]
+const LT_COMBOS: Template[] = [
+  // 등 맞대기: 기둥 둘이 붙어 양 끝으로 경사로 (31″×8″)
+  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: LT.C, y: 0 }, ...ltRight()], 0, LT.H / 2)] },
+  // 엇갈려 쌓기: 위 조각의 단 위에 아래 조각의 단이 붙는다 (약 20″×16″)
+  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: 0, y: 0 }, { x: LT.C, y: 0 }, { x: LT.C, y: LT.h }, ...corner(LT.E - LT.r, LT.h + LT.r, -90, 0)], LT.E / 2, LT.H)] },
+  // 기둥 잇기: 기둥 둘이 위아래로 이어지고 단은 양쪽으로 (약 26″×16″)
+  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: LT.C, y: -LT.H }, ...ltRight()], LT.C / 2, 0)] },
+]
+
 const CENTER_TEMPLE: Template[] = [
   { tier: 'high', big: true, center: true, make: () => { const p = lens(16, 7.8, 3.4, 11); return [high(p, [edgeMid(p, 11), edgeMid(p, 23)], 3, 2)] } },
   { tier: 'high', big: true, center: true, make: () => { const p = capsule(15.6, 7.8, 9); return [high(p, [{ x: 0, y: 3.9 }, { x: 0, y: -3.9 }], 3, 2)] } },
@@ -1067,7 +1113,8 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     name: { ko: '로스트 템플', en: 'Lost Temple' },
     blurb: { ko: '고르게 섞인 벽·바위·고지대, 길목을 가리는 부쉬', en: 'Balanced walls, rocks and high ground; bushes screen the chokes' },
     // 프로토스 곡선형 고지대는 두 번 넣어 자주 나오게 (사용자 2026-12-20: '큰 고지대 둘' 느낌이 너무 강하다)
-    templates: [...LOST_TEMPLE, ...BIG_HIGH.lostTemple, ...PROTOSS_HIGH, ...PROTOSS_HIGH, ...CENTER_TEMPLE],
+    // 공식 고지대 한 조각과 그 조합 (사용자 2026-12-21) 위주, 프로토스 곡선형·작은 고지대는 가끔
+    templates: [...LOST_TEMPLE, ...LT_OFFICIAL, ...PROTOSS_HIGH, ...LT_COMBOS, ...LT_COMBOS, ...CENTER_TEMPLE],
     high: [1, 1],
     // 배치 작례 (사용자 2026-12-21): 긴 벽 여럿 + 작은 소품, 큰 고지대는 비스듬히
     block: [3, 4],
@@ -1075,8 +1122,8 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     screen: { pairs: [1, 2] },
     diagHigh: true,
     markerHigh: 0.3,
-    realP: 0.25,
-    centerHigh: 0.3,
+    realP: 0.8,
+    centerHigh: 0.6,
   },
   {
     id: 'koprulu',
@@ -1797,7 +1844,11 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   // 대칭: 점대칭(180° 회전) 또는 가로 가운데 선 대칭
   // 도로가 있는 판은 점대칭 (도로가 판 가운데를 지난다)
   // 배치 구역을 알면 그 구역끼리 맞바꾸는 대칭 중에서 고른다 (도로 판은 되도록 점대칭)
-  const sym: TerrainSym = allowed?.length
+  // 판 가운데 큰 고지대는 점대칭 꼴이라 점대칭 판에서만 놓인다: 그 판을 고르면 대칭도 점대칭으로
+  const centerTry = !(w * h < 800) && theme.templates.some((t) => t.center) && rnd() < (theme.centerHigh ?? 0) && (!allowed?.length || allowed.includes('rot'))
+  const sym: TerrainSym = centerTry
+    ? 'rot'
+    : allowed?.length
     ? theme.roads && allowed.includes('rot')
       ? 'rot'
       : allowed[Math.floor(rnd() * allowed.length)]
@@ -1823,7 +1874,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     poly.every((p) => p.x >= GAP && p.x <= w - GAP && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => skip.some((s) => same(s, m)) || polyDist(m, poly) > 3) &&
     !onRoad(poly) &&
-    against.every((t) => t.poly.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, t.poly) > GAP))
+    against.every((t) => [t.poly, ...(t.ramps ?? [])].every((tp) => tp.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, tp) > GAP)))
   // 정규전(54×36) 대비 넓이 비율로 쌍(대칭 두 개) 수를 정한다
   const k = (w * h) / 1944
   const pairs = ([a, b]: [number, number], min: number) => Math.max(min, Math.round((a + rnd() * (b - a)) * k))
@@ -1852,14 +1903,19 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
       const x = flip ? -p.x : p.x
       return { x: cx + x * c - p.y * sn, y: cy + x * sn + p.y * c }
     }
-    const pieces = tpl.make(rnd).map((pc) => ({ ...pc, poly: pc.poly.map(tf), ...(pc.access ? { access: pc.access.map(tf) } : {}) }))
+    const pieces = tpl.make(rnd).map((pc) => ({
+      ...pc,
+      poly: pc.poly.map(tf),
+      ...(pc.access ? { access: pc.access.map(tf) } : {}),
+      ...(pc.ramps ? { ramps: pc.ramps.map((r) => r.map(tf)) } : {}),
+    }))
     if (inside && !pieces.some((pc) => pointInPoly(inside, pc.poly) && edgeDist(inside, pc.poly) >= 1.6)) return false
     const before = all.length
     let ok = true
     const prior = all.slice()
     for (const pc of pieces) {
       // 한 틀 안 조각끼리는 붙어도 된다 (고지대에 붙은 건물, 골목)
-      if (!fits(pc.poly, skip, prior)) { ok = false; break }
+      if (!fits(pc.poly, skip, prior) || !(pc.ramps ?? []).every((r) => fits(r, skip, prior))) { ok = false; break }
       all.push({ ...pc, id: `t${n}a${all.length - before}` })
     }
     // 판 가운데 하나만 놓는 경우: 대칭 짝이 자기 자신과 겹쳐야 한다
@@ -1868,8 +1924,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     if (ok && !selfTwin)
       for (const pc of pieces) {
         const twin = pc.poly.map(twinPt)
-        if (!fits(twin, skip.map(twinPt))) { ok = false; break }
-        all.push({ ...pc, id: `t${n}b${all.length - before}`, poly: twin, ...(pc.access ? { access: pc.access.map(twinPt) } : {}) })
+        const twinRamps = (pc.ramps ?? []).map((r) => r.map(twinPt))
+        if (!fits(twin, skip.map(twinPt)) || !twinRamps.every((r) => fits(r, skip.map(twinPt)))) { ok = false; break }
+        all.push({ ...pc, id: `t${n}b${all.length - before}`, poly: twin, ...(pc.access ? { access: pc.access.map(twinPt) } : {}), ...(pc.ramps ? { ramps: twinRamps } : {}) })
       }
     if (!ok) {
       all.length = before
@@ -1882,14 +1939,20 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   // 판 가운데 큰 신전 (로스트 템플, 사용자 2026-12-20): 가운데에 하나, 접근 지점 양쪽 2개. 가운데 마커는 지붕 위에 둔다
   let centered0 = false
   const centerTpls = theme.templates.filter((t) => t.center && !small)
-  if (centerTpls.length && rnd() < (theme.centerHigh ?? 0)) {
+  if (centerTpls.length && centerTry) {
     const mid = { x: w / 2, y: h / 2 }
-    const near = markers.filter((m) => Math.hypot(m.x - mid.x, m.y - mid.y) < 1)
-    for (const tpl of shuffle(centerTpls)) {
-      if (tryPlace(tpl, rnd() < 0.75 ? 0 : 90 * deg, false, mid.x, mid.y, near)) {
-        centered0 = true
-        tiers = want.filter((t, i) => t !== 'high' || i !== want.indexOf('high'))
-        break
+    // 마커는 지붕 위(테두리에서 1.6″ 넘게 안쪽)에 오거나 3″ 넘게 떨어져야 한다 (큰 조합 고지대는 마커 여럿을 품기도 한다)
+    const markersOk = (poly: Pt[]) => markers.every((m) => (pointInPoly(m, poly) ? edgeDist(m, poly) >= 1.6 : polyDist(m, poly) > 2))
+    center: for (const tpl of shuffle(centerTpls)) {
+      for (const [ang, flip] of shuffle<[number, boolean]>([[0, false], [0, true], [90 * deg, false], [90 * deg, true]])) {
+        const before = all.length
+        if (!tryPlace(tpl, ang, flip, mid.x, mid.y, markers)) continue
+        if (all.slice(before).every((t) => markersOk(t.poly) && (t.ramps ?? []).every((r) => markers.every((m) => polyDist(m, r) > 1.2)))) {
+          centered0 = true
+          tiers = want.filter((t, i) => t !== 'high' || i !== want.indexOf('high'))
+          break center
+        }
+        all.length = before
       }
     }
   }
@@ -1978,7 +2041,7 @@ function placeScreens(
   const ok = (poly: Pt[], extra: Pt[][]) =>
     poly.every((p) => p.x >= 1 && p.x <= w - 1 && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => polyDist(m, poly) > 2) &&
-    all.every((t) => polyGap(poly, t.poly) > (t.kind === 'grass' ? 0.2 : clear)) &&
+    all.every((t) => polyGap(poly, t.poly) > (t.kind === 'grass' ? 0.2 : clear) && (t.ramps ?? []).every((r) => polyGap(poly, r) > 0.5)) &&
     extra.every((e) => polyGap(poly, e) > 0.1) &&
     ctx.roads.every((r) => polyGap(poly, r) > 0.3)
   const id0 = all.length

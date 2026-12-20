@@ -6133,3 +6133,22 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-ter-crater-hi {
   fill: rgba(190, 240, 255, 0.6);
 }
+
+/* 공식 로스트 템플 고지대의 긴 돌계단 경사로 (사용자 2026-12-21) */
+.sim-ramp-step {
+  fill: #cdb27c;
+  stroke: rgba(90, 60, 25, 0.45);
+  stroke-width: 0.04;
+}
+.sim-ramp-shade {
+  fill: rgba(0, 0, 0, 0.3);
+}
+.sim-ramp-rail {
+  stroke: #9c8156;
+  stroke-width: 0.32;
+  stroke-linecap: square;
+}
+.sim-theme-aiur .sim-ramp-step,
+.sim-theme-lostTemple .sim-ramp-step {
+  fill: #d2b27a;
+}

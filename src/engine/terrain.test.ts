@@ -4,6 +4,7 @@ import { zergling } from '../data/zerg/units/zergling'
 import { raptorZergling } from '../data/zerg/units/raptorZergling'
 import { MISSION_CARDS } from '../data/scenario'
 import { chargePlacement, elevationShort, routeToward, checkMove, checkPlacement, linkClear, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
+import { terrainLayout, edgeDist, polyGap } from './terrain'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const wall: Terrain = { id: 'w', kind: 'wall', size: 2, poly: [{ x: 6, y: 11.5 }, { x: 18, y: 11.5 }, { x: 18, y: 12.5 }, { x: 6, y: 12.5 }] }
@@ -441,5 +442,27 @@ describe('공중 이동 (11장 FLYING)', () => {
     const to = { ...r.models[0], x: 4 + 7, y: 18 - 7 }
     expect(travel(g, r, r.models[0], { ...r.models[0], x: 15, y: 18 })).toBeCloseTo(11, 5)
     expect(travel(g, r, r.models[0], to)).toBeCloseTo(Math.hypot(7, 7), 5)
+  })
+})
+
+describe('공식 로스트 템플 고지대 (사용자 2026-12-21)', () => {
+  it('경사로 끝이 접근 지점이고, 경사로 위에는 다른 지형이 없다', () => {
+    const markers = [{ x: 12, y: 12 }, { x: 42, y: 12 }, { x: 27, y: 18 }, { x: 12, y: 24 }, { x: 42, y: 24 }]
+    let seen = 0
+    for (let s = 1; s < 40; s++) {
+      const ts = terrainLayout({ w: 54, h: 36 }, markers, s, 'lostTemple').terrain
+      for (const t of ts.filter((x) => x.ramps)) {
+        seen++
+        expect(t.access?.length).toBe(t.ramps!.length)
+        for (const ap of t.access!) expect(edgeDist(ap, t.poly)).toBeLessThan(1e-6)
+        for (const r of t.ramps!) {
+          // 경사로 위쪽 변의 가운데가 접근 지점
+          const top = { x: (r[0].x + r[1].x) / 2, y: (r[0].y + r[1].y) / 2 }
+          expect(Math.min(...t.access!.map((ap) => Math.hypot(ap.x - top.x, ap.y - top.y)))).toBeLessThan(1e-6)
+          for (const o of ts) if (o !== t) expect(polyGap(r, o.poly)).toBeGreaterThan(0.1)
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0)
   })
 })
