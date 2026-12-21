@@ -5,8 +5,9 @@ import { marauder } from '../data/terran/units/marauder'
 import { marine } from '../data/terran/units/marine'
 import { raven } from '../data/terran/units/raven'
 import { autoTurret } from '../data/terran/units/autoTurret'
+import { goliath } from '../data/terran/units/goliath'
 import { MISSION_CARDS } from '../data/scenario'
-import { CARD_ACTIVES, PROTOSS_ACTIVES, formation, getUnit, newGame, placeUnit, shadeSpot, spentTimed, updateUnit, type Game, type GameConfig, type UnitSetup } from '.'
+import { CARD_ACTIVES, PROTOSS_ACTIVES, activeOptions, aiOptions, formation, getUnit, newGame, placeUnit, shadeSpot, spentTimed, updateUnit, type Game, type GameConfig, type UnitSetup } from '.'
 
 // 사용자 테스트 판 2026-12-20 (리플레이 usy64gz9sjhv)에 남긴 AI 👎 평가 6건을 작은 장면으로
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
@@ -130,5 +131,37 @@ describe('전략 소환 (예비 병력으로 복귀)', () => {
     expect(CARD_ACTIVES['Strategic Recall'](g, u, ab)[0].weight).toBeGreaterThan(0.1)
     const hidden = updateUnit(g, 'A-Adept', { flags: ['hiddenRound'] })
     expect(CARD_ACTIVES['Strategic Recall'](hidden, getUnit(hidden, 'A-Adept'), ab)[0].weight).toBe(0)
+  })
+})
+
+// 사용자 테스트 판 2026-12-21 저녁 AI 👎 평가 2건
+describe('목표물 고정 대상', () => {
+  it('자동포(지상 대상)로 노릴 수 없는 밤까마귀에는 쓰지 않는다', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: raven, models: 1 },
+      { side: 'B', card: marauder, models: 1 },
+    ])
+    // 비용을 낼 자원 카드 (능력 없음)
+    const pay = { id: 'pay', resource: 5, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
+    g = { ...g, cards: { ...g.cards, A: [{ key: 'pay', card: pay, ready: true }] } } as Game
+    g = { ...put(put(put(g, 'A-Goliath', 10, 24), 'B-Raven', 10, 16), 'B-Marauder', 16, 16), phase: 'movement' }
+    const opts = activeOptions(g, 'A-Goliath').filter((o) => o.ability.id === 'Target Lock')
+    expect(opts.find((o) => o.target === 'B-Raven')!.weight).toBe(0)
+    expect(opts.find((o) => o.target === 'B-Marauder')!.weight).toBeGreaterThan(0)
+  })
+})
+
+describe('아직 경계 사격이 남은 자동 포탑', () => {
+  it('근처에 활성화를 끝낼 우리 유닛이 없으면 포탑보다 밤까마귀를 쏜다', () => {
+    let g = setup([
+      { side: 'A', card: goliath, models: 1 },
+      { side: 'B', card: autoTurret, models: 1 },
+      { side: 'B', card: raven, models: 1 },
+    ])
+    g = { ...put(put(put(g, 'A-Goliath', 10, 24), 'B-Auto-Turret', 10, 13), 'B-Raven', 20, 18), phase: 'assault', turn: 'A' }
+    const shots = aiOptions(g, 'A').filter((o) => o.plan.kind === 'shoot' && o.plan.unit === 'A-Goliath')
+    const at = (t: string) => Math.max(0, ...shots.filter((o) => (o.plan as { target: string }).target === t).map((o) => o.weight))
+    expect(at('B-Raven')).toBeGreaterThan(at('B-Auto-Turret'))
   })
 })
