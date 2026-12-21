@@ -1824,6 +1824,50 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     rooms++
   }
 
+  // 바깥 엄폐물 (사용자 2026-12-21): 외벽 바깥 상하좌우 빈 곳에 ㄱ자 짧은 벽 하나씩 (대칭 짝과 함께). 사격 각을 살짝 피할 수 있게.
+  // 이미 그쪽에 엄폐물(짝으로 들어간 것 포함)이 있으면 건너뛴다
+  const covers: Pt[][] = []
+  {
+    const bx0 = Math.min(...V.map((p) => p.x)) - T / 2 - OUT
+    const bx1 = Math.max(...V.map((p) => p.x)) + T / 2 + OUT
+    const by0 = Math.min(...V.map((p) => p.y)) - T / 2 - OUT
+    const by1 = Math.max(...V.map((p) => p.y)) + T / 2 + OUT
+    const sides = [
+      { x0: w * 0.15 + 0.2, x1: bx0 - LANE, y0: h * 0.3, y1: h * 0.7 },
+      { x0: bx1 + LANE, x1: w * 0.85 - 0.2, y0: h * 0.3, y1: h * 0.7 },
+      // 위·아래는 배치 구역과 외벽 사이가 좁아 외벽 위·아래 어디든 (외벽 바깥 모서리 쪽 포함)
+      { x0: w * 0.15 + 0.2, x1: w * 0.85 - 0.2, y0: h * 0.15 + 0.2, y1: by0 },
+      { x0: w * 0.15 + 0.2, x1: w * 0.85 - 0.2, y0: by1, y1: h * 0.85 - 0.2 },
+    ]
+    const inSide = (poly: Pt[], sd: (typeof sides)[number]) => poly.every((p) => p.x >= sd.x0 && p.x <= sd.x1 && p.y >= sd.y0 && p.y <= sd.y1)
+    for (const sd of sides) {
+      if (sd.x1 - sd.x0 < 2.5 || sd.y1 - sd.y0 < 0.6) continue
+      if (covers.some((c) => inSide(c, sd))) continue
+      for (let k = 0; k < 80; k++) {
+        // ㄱ자: 긴 팔 3~4″, 짧은 팔 1.8~2.6″, 네 방향 중 하나. 자리가 좁으면(뒤쪽 시도) 일자 벽
+        const A = 3 + rnd() * 1
+        const B = 1.8 + rnd() * 0.8
+        const base: Pt[] = k < 40 ? [P(0, 0), P(A, 0), P(A, T), P(T, T), P(T, B), P(0, B)] : rect(0, 0, A, T)
+        const rot = k < 40 ? Math.floor(rnd() * 4) : rnd() < 0.7 ? 0 : 1
+        const turned = base.map((q) => [q, P(-q.y, q.x), P(-q.x, -q.y), P(q.y, -q.x)][rot])
+        const cx = sd.x0 + rnd() * (sd.x1 - sd.x0)
+        const cy = sd.y0 + rnd() * (sd.y1 - sd.y0)
+        const mx0 = Math.min(...turned.map((q) => q.x))
+        const my0 = Math.min(...turned.map((q) => q.y))
+        const mw = Math.max(...turned.map((q) => q.x)) - mx0
+        const mh = Math.max(...turned.map((q) => q.y)) - my0
+        const poly = turned.map((q) => P(cx - mw / 2 + q.x - mx0, cy - mh / 2 + q.y - my0))
+        if (!inSide(poly, sd)) continue
+        const c: Piece = { kind: 'wall', size: 2, poly }
+        const tc = twinOf(c)
+        if (!fitsAll([c]) || !fitsAll([tc], [c])) continue
+        put([c, tc])
+        covers.push(c.poly, tc.poly)
+        break
+      }
+    }
+  }
+
   // 잔해 (크기 1, 사용자 2026-12-20): 외벽 안과 바깥 모두에 고르게. 이미 놓인 잔해에서 가장 먼 자리를 골라(최선 후보) 몰리지 않게 한다.
   // 크기 1이라 지나갈 수 있으니 벽·다른 지형과 1.5″만 띄운다 (벽 사이 통로 3″은 그대로)
   const fitsDebris = (ps: Piece[], skip: Piece[] = []) =>
@@ -1917,8 +1961,10 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
       return v1 > u0 && v0 < u1
     })
   }
+  // 바깥 엄폐물은 금 간 벽으로 바꾸지 않는다
+  const coverKeys = new Set(covers.map(kOf))
   const crackPair = (t: Terrain): boolean => {
-    if (sideTouched(t)) return false
+    if (sideTouched(t) || coverKeys.has(kOf(t.poly))) return false
     const k = kOf(t.poly)
     const tk = kOf(t.poly.map(twinPt))
     const i = out.indexOf(t)
