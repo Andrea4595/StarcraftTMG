@@ -874,8 +874,10 @@ export function SimulatorApp() {
   }
   /** 번개 돌진: 두 번째 돌격을 하지 않기로 한 유닛 */
   const dashSkip = useRef<string | null>(null)
-  // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)
+  // 짧은 이동(소환 뒤 이동: 갑충탄)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (원래 속도로 돌아간다)
   const freeMoving = useRef<string | null>(null)
+  /** 능력·카드로 하는 짧은 이동 (자, 빨리빨리!): 자리를 확정할 때 비용을 치른다. 취소하면 쓰기 전 판으로 돌아가 카드가 남는다 */
+  const freePending = useRef<{ before: Game; cmd: Extract<Cmd, { t: 'ability' }>; uid: string } | null>(null)
   /** 소환한 유닛의 짧은 이동이 끝나면 돌아갈 부모 유닛 (갑충탄) */
   const freeMoveBack = useRef<{ uid: string; ends: boolean } | null>(null)
   /** 짧은 이동을 마친 판: 소환한 유닛이었다면 부모 유닛을 다시 고르고 그 활성화를 이어 간다 */
@@ -892,6 +894,15 @@ export function SimulatorApp() {
     const uid = freeMoving.current
     if (!uid || !game || mode?.kind === 'move' || running) return
     freeMoving.current = null
+    const pend = freePending.current
+    if (pend) {
+      // 아직 비용을 치르지 않았다: 쓰기 전 판으로 돌린다 (카드·자원 그대로)
+      freePending.current = null
+      freeMoveBack.current = null
+      setSelected(pend.uid)
+      commit(pend.before)
+      return
+    }
     const u = game.units.find((x) => x.uid === uid)
     if (u?.freeMove !== undefined) void exec(game, { t: 'move', side: u.side, unit: uid, models: u.models, how: 'free' }).then((next) => afterFreeMove(next, uid))
   })
@@ -1785,7 +1796,10 @@ export function SimulatorApp() {
     }
     // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
     if (o.freeMove !== undefined && human) {
-      commit(await exec(g0, { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }))
+      // 비용은 자리를 확정할 때 치른다 (취소하면 카드가 남게). 고르는 동안은 거리만 남겨 둔 판을 보여 준다
+      const cmd: Extract<Cmd, { t: 'ability' }> = { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }
+      freePending.current = { before: g0, cmd, uid: o.unit }
+      commit(updateUnit(g0, o.moveUnit ?? o.unit, { freeMove: o.freeMove }))
       // 다른 유닛이 움직이면 (공성 측량: 갑충탄) 그 유닛을 고르고, 다 옮기면 능력을 쓴 유닛으로 돌아온다
       const mover = o.moveUnit ?? o.unit
       if (o.moveUnit) freeMoveBack.current = { uid: o.unit, ends: !!o.ends }
@@ -2523,7 +2537,11 @@ export function SimulatorApp() {
       setPreview(null)
       setLeadId(null)
       setNextRot(null)
-      void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => afterFreeMove(next, uid))
+      const pend = freePending.current
+      freePending.current = null
+      // 능력으로 하는 짧은 이동: 이제 비용을 치르고 (능력 명령), 고른 자리로 옮긴다 (free 이동 명령)
+      if (pend) void exec(pend.before, pend.cmd).then((paid) => (paid === pend.before ? commit(paid) : exec(paid, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => afterFreeMove(next, uid))))
+      else void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => afterFreeMove(next, uid))
       return
     }
     const how = mode.kind === 'disengage' ? 'disengage' : mode.kind === 'run' ? 'run' : 'move'
