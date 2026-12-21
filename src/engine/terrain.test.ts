@@ -142,7 +142,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
     }
   })
   it('연구 시설: 가운데 외벽·방(크기 2 벽), 문 일부는 금 간 벽, 크기 1 잔해 더미는 안팎에 고르게, 통로 3″ 이상, 대칭', async () => {
-    const { terrainLayout, polyGap, polyDist, symmetriesFor, pointInPoly, edgeDist } = await import('./terrain')
+    const { terrainLayout, polyGap, polyDist, symmetriesFor, pointInPoly, edgeDist, stairPolys, accessSpan } = await import('./terrain')
     const zones = [
       { side: 'A' as const, poly: [[0, 30], [54, 30], [54, 36], [0, 36]] as [number, number][] },
       { side: 'B' as const, poly: [[0, 0], [54, 0], [54, 6], [0, 6]] as [number, number][] },
@@ -167,10 +167,12 @@ describe('지형 테마', { timeout: 30000 }, () => {
         for (const t of ts) {
           if (t.kind === 'wall') expect(t.size).toBe(2)
           else if (t.kind === 'grass') expect(t.look).toBe('cracked')
-          // 초소: 외벽 선에 걸친 크기 3 고지대, 안쪽·바깥쪽 접근 지점 둘. 마커를 얹으면 가장자리에서 1.6″ 안쪽
+          // 초소: 크기 3 고지대, 접근 지점 하나나 둘
           else if (t.kind === 'building') {
-            expect([t.size, t.top, t.access?.length]).toEqual([3, true, 2])
-            for (const m of ms) if (pointInPoly(m, t.poly)) expect(edgeDist(m, t.poly)).toBeGreaterThanOrEqual(1.59)
+            expect([t.size, t.top]).toEqual([3, true])
+            expect([1, 2]).toContain(t.access?.length)
+            // 마커를 얹으면 점령 범위(마커 둘레 3″)가 지붕 안에 든다
+            for (const m of ms) if (pointInPoly(m, t.poly)) expect(edgeDist(m, t.poly)).toBeGreaterThanOrEqual(3 + 20 / 25.4)
             posts++
           }
           else expect([t.kind, t.size, t.look]).toEqual(['rock', 1, 'debris'])
@@ -180,7 +182,10 @@ describe('지형 테마', { timeout: 30000 }, () => {
           const inBand = t.poly.some((p) => p.x <= b.w * 0.15 || p.x >= b.w * 0.85 || p.y <= b.h * 0.15 || p.y >= b.h * 0.85)
           const spur = inBand && t.kind === 'wall' && t.poly.length === 4 && Math.abs(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) - 1.2) < 1e-6
           if (spur) spurs++
-          if (t.look !== 'debris' && !spur) for (const p of t.poly) {
+          // 마커를 얹은 고지대는 마커를 따라 판 가장자리 2″까지 나갈 수 있다
+          const hill = t.kind === 'building' && ms.some((m) => pointInPoly(m, t.poly))
+          if (hill) for (const p of t.poly) expect(Math.min(p.x, p.y, b.w - p.x, b.h - p.y)).toBeGreaterThanOrEqual(1.99)
+          if (t.look !== 'debris' && !spur && !hill) for (const p of t.poly) {
             expect(p.x).toBeGreaterThan(b.w * 0.15)
             expect(p.x).toBeLessThan(b.w * 0.85)
             expect(p.y).toBeGreaterThan(b.h * 0.15)
@@ -204,6 +209,9 @@ describe('지형 테마', { timeout: 30000 }, () => {
         // 잔해 더미(크기 1)는 지나갈 수 있어 통로 계산에서 빼고, 다른 지형과 1.5″ 이상 떨어졌는지만 본다
         for (const d of ts.filter((t) => t.look === 'debris')) for (const o of ts) if (o !== d) expect(polyGap(d.poly, o.poly)).toBeGreaterThanOrEqual(1.49)
         // 통로 3″: 0.65″ 미만 틈(가장 작은 베이스도 못 지나간다)은 같은 벽으로 본다
+        // 고지대 계단 자리도 통로에 넣는다 (계단 폭 3″, 그림과 같은 자리)
+        for (const t of ts.filter((t) => t.kind === 'building')) for (const st of stairPolys(t)) for (const o of ts) if (o !== t && o.look !== 'debris') expect(polyGap(st, o.poly)).toBeGreaterThanOrEqual(2.99)
+        for (const t of ts.filter((t) => t.kind === 'building')) for (const ap of t.access ?? []) { const { a, b } = accessSpan(t, ap); expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThanOrEqual(2.99) }
         const gaps = new Map<string, number>()
         const gap = (a: (typeof ts)[number], c: (typeof ts)[number]) => {
           const k = a.id < c.id ? `${a.id}|${c.id}` : `${c.id}|${a.id}`
