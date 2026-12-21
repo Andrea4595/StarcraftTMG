@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import '../engine'
-import { activeOptions, aiActivation, aiOptions, getUnit, seeded, setDecisionRng, setEngineRng, type AiPlan } from '../engine'
+import { activeOptions, aiActivation, aiOptions, getUnit, markersInReach, seeded, setDecisionRng, setEngineRng, type AiPlan } from '../engine'
 import { CONTROL_RANGE, MARKER_BASE } from '../engine/game'
 import { baseDist } from '../engine/geometry'
 import { hydrateSnapshot, type RatingPuzzleFile } from './ratingPuzzles'
@@ -46,5 +46,14 @@ describe('평가 2026-12-22', () => {
     // 마커 1 (12, 12) 쪽: 지금 자리보다 가깝다
     const before = getUnit(g, uid).models[0]
     expect(Math.hypot(m.x - 12, m.y - 12)).toBeLessThan(Math.hypot(before.x - 12, before.y - 12) - 2)
+  })
+
+  it('이동 미리 보기: 그 자리면 점령 범위에 드는 마커 (노바는 지금 마커 5에서 0.03″ 모자람)', () => {
+    const g = hydrateSnapshot(rated('LHqOkz5qugRqdGDHVyCs').game)
+    const nova = getUnit(g, 'B-Nova Stealth Mode')
+    expect(markersInReach(g, nova, nova.models)).toEqual([])
+    expect(markersInReach(g, nova, [{ ...nova.models[0], x: 23.5, y: 12.5 }])).toEqual([5])
+    // 공중 유닛은 점령하지 못한다
+    expect(markersInReach(g, getUnit(g, 'B-Raven'), [{ ...getUnit(g, 'B-Raven').models[0], x: 27, y: 12 }])).toEqual([])
   })
 })

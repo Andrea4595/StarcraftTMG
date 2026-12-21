@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
+import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { useBaseArt } from './baseArt'
@@ -839,6 +839,15 @@ export function Board({
   const flipTo = new Map(flips.map((r) => [r.n, r.after as Side]))
   const flipSupply = new Map(flips.flatMap((r) => r.contest.map((c) => [c.unit.uid, c.supply] as const)))
   const labelText = (u: Unit) => `${localize(u.card.name)} ${u.models.length}${supplyView ? t(` · 인구수 ${currentSupply(u)}`, ` · supply ${currentSupply(u)}`) : ''}${dimActivated && u.activated ? ' ✓' : ''}`
+  // 이동·전개 미리 보기(또는 추천 유령)가 점령 범위(3″)에 드는 마커와, 지금은 들어 있지만 그 자리로 가면 벗어나는 마커 (사용자 2026-12-22)
+  const reachIn = new Set<number>()
+  const reachOut = new Set<number>()
+  const reachGhosts = preview?.models.length ? [{ unit: preview.unit, models: preview.models }] : hover && hover.unit.uid === selected ? [{ unit: hover.unit, models: [hover.m] }] : (tipGhost?.units ?? [])
+  for (const gh of reachGhosts) {
+    const inNow = markersInReach(game, gh.unit, gh.models)
+    for (const n of inNow) reachIn.add(n)
+    if (gh.unit.onField) for (const n of markersInReach(game, gh.unit, gh.unit.models)) if (!inNow.includes(n)) reachOut.add(n)
+  }
   const tallies = supplyView ? new Map(resolveMarkers(game).map((r) => [r.n, r.totals])) : null
   // 분할 정복: 4분면 선과 4분면별 인구수 (득점 1단계에서는 판정 뒤 점령으로)
   const quarters = isDivide(game) ? quarterTally(game, game.phase === 'control' ? { ...game.markerControl, ...Object.fromEntries(flipTo) } : game.markerControl) : null
@@ -1197,6 +1206,9 @@ export function Board({
             />
             {/* 이번 판정에서 점령하는 쪽이 바뀌는 마커: 새 주인 색으로 두껍게 깜빡인다 */}
             {to && <circle className={`sim-marker-flip sim-marker-flip-${to}`} cx={mk.x} cy={mk.y} r={MARKER_R + CONTROL_RANGE} />}
+            {/* 이동 미리 보기: 이 자리면 점령 범위 안 (초록 굵은 고리) / 지금 범위에서 벗어남 (회색 점선) */}
+            {reachIn.has(mk.n) && <circle className="sim-marker-reach" cx={mk.x} cy={mk.y} r={MARKER_R + CONTROL_RANGE} />}
+            {reachOut.has(mk.n) && <circle className="sim-marker-leave" cx={mk.x} cy={mk.y} r={MARKER_R + CONTROL_RANGE} />}
             {/* 마커 친화도 (9.2.1): 1·3 적색, 2·4 청색, 5 중립 */}
             <circle className={`sim-marker sim-marker-${markerColor(mk.n)}`} cx={mk.x} cy={mk.y} r={MARKER_R} strokeWidth={0.1} />
             <text className={`sim-marker-label sim-marker-label-${markerColor(mk.n)}`} x={mk.x} y={mk.y + 0.2} textAnchor="middle">
