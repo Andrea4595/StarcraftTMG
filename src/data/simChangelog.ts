@@ -25,6 +25,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     items: [
+      { ko: '분할 정복: 득점 단계와 전장에 4분면마다 양쪽 인구수·우세를 보여 주고, AI는 마커 대신 4분면 승부를 보고 움직여요', en: 'Divide and Conquer: scoring and the board show each quarter’s supply and who leads, and the AI plays for quarters instead of markers' },
       { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
       { ko: "로스터 '🎲 무작위': 게임 시작 때 준비된 로스터 중 하나를 무작위로", en: "Roster '🎲 Random': a prepared roster is picked at random when the game starts" },
       { ko: '폭발 템플릿: 사거리·시야 밖이라 목표점이 될 수 없는 모형은 흐리게 보이고, 누르면 다른 모형에 씌우지 않고 이유를 알려 줘요', en: "Blast templates: models you can't aim at (out of range or sight) are dimmed, and tapping one tells you why instead of aiming elsewhere" },
