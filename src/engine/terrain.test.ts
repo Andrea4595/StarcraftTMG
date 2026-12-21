@@ -67,7 +67,7 @@ describe('지형', () => {
     const bush: Terrain = { id: 'b', kind: 'grass', size: 2, poly: [{ x: 10, y: 20 }, { x: 14, y: 20 }, { x: 14, y: 21 }, { x: 10, y: 21 }] }
     const side: Terrain = { id: 's', kind: 'grass', size: 2, poly: [{ x: 1, y: 20 }, { x: 4, y: 20 }, { x: 4, y: 21 }, { x: 1, y: 21 }] }
     const g0 = game([bush, side])
-    let g = { ...g0, phase: 'movement' as const, units: g0.units.map((u) => (u.uid === 'A-Marine' ? { ...u, onField: false } : u)) }
+    let g: Game = { ...g0, phase: 'movement', units: g0.units.map((u) => (u.uid === 'A-Marine' ? { ...u, onField: false } : u)) }
     const models = formation(getUnit(g, 'A-Marine'), 12, 18, g.config.board)
     g = await applyCommand({}, g, { t: 'deploy', side: 'A', unit: 'A-Marine', models, route: { kind: 'edge' } })
     expect(getUnit(g, 'A-Marine').onField).toBe(true)
