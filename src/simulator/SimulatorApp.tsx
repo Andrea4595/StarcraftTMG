@@ -3445,7 +3445,7 @@ export function SimulatorApp() {
           pileDone === sel.uid ? t('대열 정비 끝', 'Piled in') : t('대열 정비 (선택)', 'Pile in (optional)'),
           { kind: 'pilein' },
           !canPile,
-          pileDone === sel.uid ? undefined : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
+          pileDone === sel.uid ? undefined : hasStatus(sel, 'SIEGE MODE') ? t('공성 모드에서는 대열 정비를 할 수 없어요.', 'A unit in Siege Mode cannot pile in.') : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
         ),
         // 공성 모드처럼 지금 못 쓰는 근접 무기도 보여 주되 막아 두고 이유를 적는다. 쓸 무기가 없으면 '공격하지 않기'로 넘어간다
         ...meleeAll.map((w) => {

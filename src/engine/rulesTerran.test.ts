@@ -38,6 +38,7 @@ import { barracksProxy } from '../data/terran/tactical/barracksProxy'
 import { rosterExclusionViolations } from '../roster/rosterCalc'
 import { terran } from '../data/terran'
 import { flamerAims, flamerLimit, flamerModels, afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards, surpriseChoices } from '.'
+import { checkPileInLead, pileInMovable } from './geometry'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
   activeOptions,
@@ -362,6 +363,22 @@ describe('테란 기계·영웅', () => {
     g = placeUnit(g, 'B-Zergling', [{ ...z.models[0], x: t.models[0].x, y: t.models[0].y - t.r - z.r - 0.2 }])
     g = status(g, 'A-Siege Tank', 'SIEGE MODE')
     expect(targetingOverride(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), weapon(siegeTank, 'Shock Cannon'))?.ok).toBe(false)
+  })
+
+  it('11장 공성 모드: 대열 정비 불가', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Mode Transformation')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(g, 'A-Siege Tank', 15, 20)
+    const t = getUnit(g, 'A-Siege Tank')
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'B-Zergling', [{ ...z.models[0], x: t.models[0].x, y: t.models[0].y - t.r - z.r - 1 }])
+    expect(pileInMovable(g, getUnit(g, 'A-Siege Tank'), t.models[0])).toBe(true)
+    g = status(g, 'A-Siege Tank', 'SIEGE MODE')
+    const s = getUnit(g, 'A-Siege Tank')
+    expect(pileInMovable(g, s, s.models[0])).toBe(false)
+    expect(checkPileInLead(g, s, { ...s.models[0], y: s.models[0].y - 0.5 }).ok).toBe(false)
   })
 
   it('여진탄: 공성 모드 피해 = 대상 크기 (최소 1)', () => {
