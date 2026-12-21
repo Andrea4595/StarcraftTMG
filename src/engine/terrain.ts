@@ -5,6 +5,7 @@
  * - 시야 (7.1): 위에서 본 2D 선. 지형을 지나면 완전 엄폐·직접 엄폐로 막히는지 본다 (7.1.1). 공중 유닛은 완전 엄폐 무시 (7.1.4)
  * 고지대: 지붕(top)이 있는 크기 3 이상 지형 위. 높이를 바꾸려면 접근 지점(access)을 지난다. 유효 크기 = 모형 + 지형, 고지대 엄폐, 높이가 다르면 교전 불가, 사각지대.
  */
+import { LAB_PRESETS } from './labPresets'
 import type { Game, Model, Unit } from './types'
 import { boundR as baseR, innerR } from './shape'
 import { tokenCircles } from './tokenShape'
@@ -1306,6 +1307,10 @@ function layRoads(board: { w: number; h: number }, rnd: () => number): Road[] {
  * 다만 고지대가 점령지(마커)를 품을 수 있고, 부쉬·잔해는 통로·지형 끝에 붙여 깐다.
  */
 export function terrainLayout(board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple', zones?: ZoneHint[]): { terrain: Terrain[]; roads: Pt[][] } {
+  if (theme === 'lab') {
+    const drawn = labPreset(board, markers, zones)
+    if (drawn) return { terrain: drawn, roads: [] }
+  }
   let best: { terrain: Terrain[]; roads: Pt[][] } = { terrain: [], roads: [] }
   let bestLanes = -1
   const allowed = zones?.length ? symmetriesFor(board, zones) : undefined
@@ -1320,6 +1325,33 @@ export function terrainLayout(board: { w: number; h: number }, markers: Pt[], se
     }
   }
   return best
+}
+/** 연구 시설: 사용자가 그린 판이 있는 전장이면 그대로 (labPresets.ts) */
+function labPreset(board: { w: number; h: number }, markers: Pt[], zones?: ZoneHint[]): Terrain[] | undefined {
+  if (!zones?.length) return undefined
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01
+  const flat = (z: ZoneHint) => z.poly.flatMap((q) => (Array.isArray(q) ? q : [q.x, q.y]))
+  const sameZone = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => near(v, b[i]))
+  const pre = LAB_PRESETS.find(
+    (r) =>
+      near(r.w, board.w) &&
+      near(r.h, board.h) &&
+      r.markers.length === markers.length &&
+      r.markers.every(([x, y]) => markers.some((m) => near(m.x, x) && near(m.y, y))) &&
+      r.zones.length === zones.length &&
+      r.zones.every((a) => zones.some((z) => sameZone(a, flat(z)))),
+  )
+  if (!pre) return undefined
+  const pts = (a: number[]) => a.flatMap((v, i) => (i % 2 ? [] : [{ x: v, y: a[i + 1] }]))
+  return pre.pieces.map(([kind, size, poly, o], i) => ({
+    id: `lab${i}`,
+    kind,
+    size,
+    poly: pts(poly),
+    ...(o?.top ? { top: true } : {}),
+    ...(o?.look ? { look: o.look } : {}),
+    ...(o?.access ? { access: pts(o.access) } : {}),
+  }))
 }
 export const defaultTerrain = (board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple', zones?: ZoneHint[]): Terrain[] =>
   terrainLayout(board, markers, seed, theme, zones).terrain
