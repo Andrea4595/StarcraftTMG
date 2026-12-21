@@ -282,6 +282,8 @@ function crossDist(m: Placed, s: Base, n: Placed, t: Base): number {
   let best = Infinity
   for (const p of crossOutline(m, s, 6)) best = Math.min(best, sdPoint(p.x, p.y, n, t))
   for (const p of crossOutline(n, t, 6)) best = Math.min(best, sdPoint(p.x, p.y, m, s))
+  // 외곽선이 서로 딱 포개지면(같은 자리·같은 방향) 점들이 모두 상대 테두리 위라 0이 나온다: 중심도 잰다
+  best = Math.min(best, sdPoint(m.x, m.y, n, t), sdPoint(n.x, n.y, m, s))
   return best
 }
 
