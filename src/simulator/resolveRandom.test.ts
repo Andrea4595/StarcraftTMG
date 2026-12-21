@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MISSION_CARDS } from '../data/scenario'
 import { TERRAIN_THEMES } from '../engine'
-import { RANDOM, buildConfig, deploymentPresets, pickRandomRoster, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
+import { RANDOM, buildConfig, deploymentPresets, inviteSide, pickRandomRoster, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 import { importRoster } from './rosterImport'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
@@ -97,4 +97,12 @@ describe('무작위 로스터 그룹', () => {
       expect(imp.skipped).toEqual([])
     })
   }
+})
+
+describe('inviteSide (친구와 대전에 들고 갈 내 쪽)', () => {
+  it('직접 두는 쪽: 기본(적색 직접·청색 자동)이면 적색', () => {
+    expect(inviteSide({ ...base, ai: { A: true, B: false } })).toBe('B')
+    expect(inviteSide({ ...base, ai: { A: false, B: true } })).toBe('A')
+    expect(inviteSide({ ...base, ai: { A: false, B: false } })).toBe('B')
+  })
 })
