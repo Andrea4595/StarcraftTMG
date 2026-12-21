@@ -237,8 +237,9 @@ function Access({ t, ap, id, temple }: { t: Terrain; ap: Pt; id: string; temple:
   const A = { x: a.x + u.x * inset, y: a.y + u.y * inset }
   const B = { x: b.x - u.x * inset, y: b.y - u.y * inset }
   const P = (p: Pt, k: number): Pt => ({ x: p.x + n.x * k, y: p.y + n.y * k })
-  const DEPTH = 0.95
-  const STEPS = temple ? 6 : 4
+  // 사용자 2026-12-21 (그림): 접근 지점은 바깥으로 2″쯤 내려오는 큼직한 계단으로
+  const DEPTH = 1.9
+  const STEPS = temple ? 10 : 7
   const steps: ReactNode[] = []
   for (let i = 0; i < STEPS; i++) {
     const k0 = DEPTH * (1 - i / STEPS)
