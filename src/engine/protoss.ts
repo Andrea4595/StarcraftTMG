@@ -8,7 +8,7 @@ import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
 import { CONTROL_RANGE, addLog, contestsMarkers, currentSupply, getUnit, indicatorDeploy, updateUnit, weaponCanTarget } from './game'
 import { alive, chargePlacement, hasTag, isEngaged, isFlying, speedOf, unitDist, engagedWith } from './geometry'
-import { applyDirectDamage, damageLogged, hitsLogged } from './attack'
+import { applyDirectDamage, chargeOdds, chargeProblem, damageLogged, hitsLogged } from './attack'
 import { coverage } from './template'
 import {
   addBoost,
@@ -26,6 +26,7 @@ import {
   summonUnit,
   summonNextTo,
   threatNear,
+  guardsHero,
   timedLife,
   TOKEN_R,
   withStatus,
@@ -362,8 +363,16 @@ export function applyZealousRound(g: Game, uid: string): Game {
   return addLog(g1, v.side, `반응: ${v.card.name.ko} · 열성의 원 — 피해 2 → 0, 활성화한 것으로 침`, `Reaction: ${v.card.name.en} · Zealous Round — 2 Damage → 0, counts as Activated`)
 }
 
+/**
+ * 알라라크의 제물 여유 (사용자 2026-12-22: 알라라크를 최대한 보호하고 알라라크가 딜을 넣는다).
+ * 8″ 안 생체 아군이 피해 2를 몇 번 더 받아 줄 수 있는지. 위협받는 알라라크는 이것을 제물(피해 -2) 몫으로 남겨 둔다
+ */
+export function sacrificeReserve(g: Game, u: Unit): number {
+  return bioFriends(g, u, 8).reduce((n, f) => n + Math.floor((f.models.length * f.card.stat.hp - f.damage) / 2), 0)
+}
+
 /** 알라라크: 아군 생체 유닛에 피해 2를 주고 효과 */
-function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: string; weight: number; apply: (g: Game) => Game; place?: number } | null): ActiveHandler {
+function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: string; weight: number; apply: (g: Game) => Game; place?: number; urgent?: boolean } | null): ActiveHandler {
   return (g, u) => {
     const v = victim(g, u)
     if (!v) return []
@@ -374,7 +383,8 @@ function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: st
       {
         target: v.uid,
         summary: { ko: `${v.card.name.ko}에 피해 2 · ${e.ko}`, en: `${v.card.name.en} suffers 2 Damage; ${e.en}` },
-        weight: e.weight - 2 / Math.max(1, v.card.stat.hp) * 0.5,
+        // 위협받는데 제물 여유가 적으면 아껴 둔다 (자기 능력으로 동료를 다 깎으면 제물이 없어 알라라크가 먼저 죽는다)
+        weight: (e.weight - 2 / Math.max(1, v.card.stat.hp) * 0.5) * (!e.urgent && (threatNear(g, u, 14) || isEngaged(g, u)) ? Math.min(1, Math.max(0, (sacrificeReserve(g, u) - 2) / 4)) : 1),
         apply: (g0: Game) => e.apply(applyDirectDamage(g0, v.uid, 2).game),
         place: e.place ? { unit: u.uid, range: e.place } : undefined,
       },
@@ -415,7 +425,11 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     enemies(g, u).some((e) => within(u, e, 14))
       ? [{ summary: { ko: '파동 글레이브 타수 +1', en: 'Glaive Cannon gains BUFF RoA (1)' }, weight: 1, apply: (g0: Game) => addBoost(g0, u.uid, { name: a.name, weapons: ['Glaive Cannon'], roa: 1 }) }]
       : [],
-  'Wrath of the Highlord': alarak((g, u, emp) => ({ ko: `${emp ? 6 : 4}″ 질주`, en: `${emp ? 6 : 4}″ Run`, weight: threatNear(g, u, 12) ? 0.6 : 0.1, apply: (x) => addFlag(x, u.uid, 'runPlace'), place: emp ? 6 : 4 })),
+  // 파괴 드론 3″ 안(공세 단계 끝에 명중 5(1))이면 빠져나가는 게 급하다: 교전 중이어도 질주로 벗어난다
+  'Wrath of the Highlord': alarak((g, u, emp) => {
+    const drone = (g.phase === 'movement' || g.phase === 'assault') && g.units.some((d) => d.side !== u.side && d.onField && alive(d) && d.card.abilities.some((a) => a.id === 'Have a Nice Day') && within(u, d, 3))
+    return { ko: `${emp ? 6 : 4}″ 질주`, en: `${emp ? 6 : 4}″ Run`, weight: drone ? 1.5 : threatNear(g, u, 12) ? 0.6 : 0.1, urgent: drone, apply: (x) => addFlag(x, u.uid, 'runPlace'), place: emp ? 6 : 4 }
+  }),
   'Destruction Wave': alarak((g, u, emp) => {
     const foe = [...enemies(g, u).filter((e) => within(u, e, 8))].sort((p, q) => q.models.length - p.models.length)[0]
     if (!foe) return null
@@ -429,8 +443,9 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       },
     }
   }),
+  // 이번 라운드에 칼을 휘두를 때만: 교전 중이거나, 공세 단계에 아직 활성화 전이고 돌격이 40% 이상 닿는 적이 있을 때 (써 놓고 가만히 있던 문제)
   'Empower Me': alarak((g, u, emp) =>
-    isEngaged(g, u) || enemies(g, u).some((e) => within(u, e, 10))
+    isEngaged(g, u) || (g.phase === 'assault' && !u.activated && enemies(g, u).some((e) => within(u, e, 13) && !chargeProblem(g, u, e) && chargeOdds(g, u, e).p >= 0.4))
       ? { ko: `파멸의 칼날 타수 +${emp ? 6 : 4}`, en: `Bane Blades gain BUFF RoA (${emp ? 6 : 4})`, weight: 1.3, apply: (x) => addBoost(x, u.uid, { name: { ko: '내게 힘을', en: 'Empower Me' }, weapons: ['Bane Blades'], roa: emp ? 6 : 4 }) }
       : null,
   ),
@@ -538,8 +553,9 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       },
     ]
   },
+  // 호위 (사용자 2026-12-22): 4″ 안에 아군을 자원으로 쓰는 영웅(알라라크)이 있으면 더 쓴다
   'Guardian Shield': (g, u, a) => [
-    { summary: { ko: '4″ 안 아군을 노리는 원거리 공격은 주사위 1개 적게', en: 'Ranged Attacks on friendly units within 4″ roll 1 fewer die' }, weight: threatNear(g, u, 18) ? 1 : 0.2, apply: (g0: Game) => addFlag(g0, u.uid, a.id) },
+    { summary: { ko: '4″ 안 아군을 노리는 원거리 공격은 주사위 1개 적게', en: 'Ranged Attacks on friendly units within 4″ roll 1 fewer die' }, weight: (threatNear(g, u, 18) ? 1 : 0.2) + (guardsHero(g, u) ? 0.8 : 0), apply: (g0: Game) => addFlag(g0, u.uid, a.id) },
   ],
   // 점멸: 교전 중이어도 쓸 수 있다 (카드에 '교전 중이 아니면' 조건이 없다). 놓는 자리만 적 교전 범위 밖
   Blink: (g, u) => {

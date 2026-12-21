@@ -528,6 +528,15 @@ export function partnerNeed(unit: Unit): { tag: string | null; range: number } |
 }
 const isPartner = (u: Unit, f: Unit, tag: string | null) => f.uid !== u.uid && f.side === u.side && f.onField && alive(f) && (!tag || f.card.tags.some((t) => t.name === tag))
 
+/**
+ * 호위할 영웅 (사용자 2026-12-22: 알라라크 아미는 죄다 알라라크에게 붙여서 최대한 보호하고 알라라크가 딜을 넣는다).
+ * 동료를 자원으로 쓰는 영웅(partnerNeed)이 전장에 있으면 그 영웅. 지원형(파수기)은 영웅을 지킬 아군으로, 영웅의 대상이 될 아군은 그 사거리 안으로 뭉친다
+ */
+export function escortHero(game: Game, unit: Unit): Unit | undefined {
+  if (aiParam(unit.side, 'escort') <= 0 || partnerNeed(unit)) return undefined
+  return game.units.find((h) => h.uid !== unit.uid && h.side === unit.side && h.onField && alive(h) && !!partnerNeed(h))
+}
+
 /** 대상이 될 아군 곁에 있는지: 필요한 유닛은 크게, 그 대상이 되어 줄 아군은 조금 */
 /** 흡수 먹이로 쓰기 좋은 정도: 모형당 체력이 낮고(값싸고) 모형이 많을수록 낮다 */
 const fodderCost = (u: Unit) => (u.card.stat.hp + (u.card.stat.shld ?? 0)) / Math.max(1, u.models.length)
@@ -585,7 +594,12 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
   for (const h of game.units) {
     if (h.uid === unit.uid || h.side !== unit.side || !h.onField || !alive(h)) continue
     const n = partnerNeed(h)
-    if (n && isPartner(h, unit, n.tag) && unitDist(moved, h) <= n.range) s += 0.3
+    if (!n || !isPartner(h, unit, n.tag)) continue
+    // 호위: 영웅의 제물·능력 대상이 되어 주려면 그 사거리 안. 떨어질수록 깎는다 (영웅이 혼자 남으면 제물이 없어 쉽게 죽는다)
+    const d = unitDist(moved, h)
+    const k = aiParam(unit.side, 'escort')
+    if (d <= n.range) s += 0.3 + 0.6 * k
+    else s -= k * Math.min(3, 0.6 + 0.15 * (d - n.range))
   }
   // 콤보 짝 곁 (combos.ts): 강화해 줄 아군 곁, 약화를 걸 적이 아군 사격에 닿는 자리
   const k = aiParam(unit.side, 'comboPos')
@@ -777,6 +791,9 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
   let best: { o: ActiveOption; gain: number } | null = null
   for (const raw of activeOptions(game, uid, true)) {
     if (!raw.place || raw.place.toward || raw.place.unit !== uid || raw.weight <= 0) continue
+    // 아군에게 피해를 주고 쓰는 능력(알라라크 군주의 분노: 동료 피해 2)은 그만한 값이 있을 때만 (사용자 2026-12-22: 동료는 알라라크의 제물·방패)
+    const ally = raw.target ? game.units.find((x) => x.uid === raw.target && x.side === unit.side) : undefined
+    const bar = ally ? 1.2 : 0.3
     const lead = unit.models[0]
     const now = exposure(game, unit, unit.models)
     if (now < 0.2) continue
@@ -787,10 +804,10 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
       const models = placeTo(game, uid, lead.x + Math.cos(a) * d, lead.y + Math.sin(a) * d, raw.place.range)
       if (!models) continue
       const gain = now - exposure(game, unit, models) + 0.3 * (positionScore(game, unit, models) - here)
-      if (!best || gain > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain }
+      if (!best || gain - bar > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain: gain - bar }
     }
   }
-  return best && best.gain >= 0.3 ? best.o : null
+  return best && best.gain >= 0 ? best.o : null
 }
 
 /**
@@ -819,7 +836,10 @@ function roleScoreRaw(game: Game, unit: Unit, moved: Unit): number {
     // 지킬 아군: 지원 능력이 닿는 종류(의무관은 생체)만. 없으면 마커라도 (사용자 2026-12-17: 그런 특수한 때가 아니면 늘 생체 아군 곁)
     const wards = allies.filter((f) => !tag || f.card.tags.some((t) => t.name === tag))
     if (!wards.length) return mine < 8 ? -1 : 0
-    const ward = [...wards].sort((a, b) => unitDist(moved, a) - unitDist(moved, b))[0]
+    // 호위할 영웅(알라라크)이 있으면 그 영웅을 지킨다 (수호 방패·회복 4″)
+    // 전개할 때는 영웅까지 한 번에 못 닿으니 가까운 아군 기준으로 들어오고 (escortDeploy가 먼저 내보낸다), 그다음부터 영웅 곁으로
+    const hero = unit.onField ? escortHero(game, unit) : undefined
+    const ward = hero && wards.includes(hero) ? hero : [...wards].sort((a, b) => unitDist(moved, a) - unitDist(moved, b))[0]
     const near = unitDist(moved, ward) <= range
     // 곁에 없으면 크게 깎고, 혼자 마커를 잡으러 가지 않게 마커 점수도 거의 지운다
     let s = near ? 1.5 : -2.5 - 0.8 * markerScore(game, unit, moved.models)
@@ -1108,8 +1128,18 @@ function emplaceDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
   return opts.map((o) => (o.plan.kind === 'deploy' ? { ...o, weight: Math.max(0.05, o.weight * early - 0.8 * exposure(game, unit, o.plan.models)) } : o))
 }
 
+/** 호위 (사용자 2026-12-22): 영웅(알라라크)을 지킬 지원형(파수기)은 영웅과 함께 일찍 전개한다 (보급품 한도에 밀려 끝까지 못 나오던 문제) */
+function escortDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  if (aiParam(unit.side, 'escort') <= 0 || roleOf(unit.card).role !== 'support' || !opts.length) return opts
+  // 영웅이 아직 예비 병력이어도 곧 나온다: 보급품 한도를 다른 유닛이 먼저 채우기 전에 같이 나간다
+  const hero = game.units.find((h) => h.uid !== unit.uid && h.side === unit.side && alive(h) && h.models.length > 0 && !!partnerNeed(h))
+  if (!hero) return opts
+  const k = aiParam(unit.side, 'escort')
+  return opts.map((o) => (o.plan.kind === 'deploy' ? { ...o, weight: o.weight * (1 + 2 * k) + 2.5 * k } : o))
+}
+
 function deployOptions(game: Game, unit: Unit): AiOption[] {
-  return emplaceDeploy(game, unit, prismDeploy(game, unit, snipeDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit))))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
+  return emplaceDeploy(game, unit, prismDeploy(game, unit, snipeDeploy(game, unit, escortDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit)))))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
 }
 
 /**
@@ -1145,7 +1175,8 @@ export function carriersForward(game: Game, unit: Unit, models: Model[]): Model[
 function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
   const { w, h } = game.config.board
   const enemies = enemiesOf(game, unit.side)
-  const targets = [...(contestsMarkers(unit) ? liveMarkers(game) : []), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: game.config.board.h / 2 }]
+  const hero = escortHero(game, unit)
+  const targets = [...(contestsMarkers(unit) ? liveMarkers(game) : []), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: game.config.board.h / 2 }, ...(hero ? [hero.models[0]] : [])]
   const out: AiOption[] = []
   // 진입 경계 선분마다, 마커·적에 가장 가까운 점에서 안쪽으로 속도만큼
   for (const seg of entryEdges(game, unit.side)) {
@@ -1335,9 +1366,12 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           // 동료가 필요한 유닛은 동료 곁의 적에게만 돌격한다 (혼자 뛰어들면 능력을 못 쓴다)
           const pn = partnerNeed(unit)
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
+          // 호위 (사용자 2026-12-22): 아직 움직이지 않은 동료(광전사)가 그 적에 닿을 수 있으면 동료가 먼저 붙게 기다린다 (알라라크가 혼자 먼저 맞지 않게)
+          const ek = pn ? aiParam(unit.side, 'escort') : 0
+          const screen = ek > 0 && !engagedWith(game, e).some((f) => isPartner(unit, f, pn!.tag)) && game.units.some((f) => isPartner(unit, f, pn!.tag) && !f.activated && !isEngaged(game, f) && unitDist(f, e) <= 12)
           // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
-          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
+          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) * (screen ? Math.max(0.2, 1 - 0.6 * ek) : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') })
         }
