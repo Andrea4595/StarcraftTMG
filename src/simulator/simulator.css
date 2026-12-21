@@ -6346,6 +6346,11 @@ button.sim-settings-item.sim-settings-link:hover {
   pointer-events: none;
 }
 
+/* 패스: 첫 번째 누름 뒤 '한 번 더 눌러 패스' (두 번 눌러야 패스) */
+.btn.sim-pass-btn.is-armed {
+  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
 /* 지나가며 없앤 지형 (수풀, 거대가 민 지형): 대표 모형이 닿을 때 흔들리다 부서져 사라진다 */
 .sim-ter-gone {
   transform-box: fill-box;
