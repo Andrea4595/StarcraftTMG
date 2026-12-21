@@ -7,6 +7,22 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-21',
+    items: [
+      { ko: 'AI가 테스트 판 👎 평가를 반영: 공중 유닛엔 목표물 고정을 안 걸고, 경계 사격만 남은 자동 포탑은 웬만하면 그냥 둬요', en: 'AI learns from 👎 ratings: no Target Lock on air units, and Auto-Turrets with only Overwatch left are usually left alone' },
+      { ko: 'AI가 그림자 토큰·사형 선고·공허 감옥을 의미 있을 때만 씀 (👎 평가 반영)', en: 'The AI uses Shadow tokens, Death Sentence and Void Prison only when they matter (from 👎 ratings)' },
+      { ko: "패스는 두 번 눌러야 확정 (첫 탭은 '한 번 더 눌러 패스')", en: "Pass needs two taps (the first shows 'Tap again to pass')" },
+      { ko: '공성 전차 등이 전개하며 지나간 덤불을 부수며 등장', en: 'Units like Siege Tanks crush bushes they pass through when deploying' },
+      { ko: '밤까마귀끼리 같은 자리에 겹쳐 놓이지 않게', en: 'Ravens no longer stack on the same spot' },
+      { ko: "연구 시설 판 새로: 큼직한 정문과 여러 모양 외벽, 엄폐 벽, 초소 고지대 위 마커, 임무별 고정 배치", en: 'Research Facility redone: big gates and varied outer walls, cover walls, markers on outpost elevated terrain, fixed layouts per mission' },
+      { ko: '접근 지점은 바깥으로 2″쯤 내려오는 큼직한 계단으로, 고지대 조각은 회전만 하고 뒤집지 않음', en: 'Access points are large stairs stepping about 2″ out; elevated pieces rotate but are never mirrored' },
+      { ko: '분할 정복: 4분면별 인구수 현황을 득점 화면과 판에 표시', en: 'Divide and Conquer: supply per quarter shown on the scoring screen and the board' },
+      { ko: "예비로 돌아간 모형은 점선 자리와 '↩ 예비로'로 표시", en: "Models returned to Reserve show a dashed spot and '↩ to Reserve'" },
+      { ko: '다시 보기: 지도 오른쪽 위에 라운드 막대와 지금 단계 아이콘', en: 'Replay: round bar and current phase icon at the top right of the map' },
+      { ko: 'AI 생각 시간 줄임', en: 'The AI thinks faster' },
+    ],
+  },
+  {
     date: '2026-12-20',
     items: [
       { ko: '판의 모형 베이스에 유닛 사진 (한 모형만 둥글게 잘라서)', en: 'Model bases on the board show the unit photo, cropped to one figure' },
