@@ -3,7 +3,7 @@ import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
 import { raptorZergling } from '../data/zerg/units/raptorZergling'
 import { MISSION_CARDS } from '../data/scenario'
-import { chargePlacement, elevationShort, routeToward, checkMove, checkPlacement, linkClear, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
+import { applyCommand, chargePlacement, elevationShort, routeToward, checkMove, checkPlacement, linkClear, defaultTerrain, formation, getUnit, newGame, placeUnit, rangedTargetProblem, travel, type Game, type GameConfig, type Terrain } from '.'
 import { terrainLayout, edgeDist, polyGap } from './terrain'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
@@ -61,6 +61,17 @@ describe('지형', () => {
     g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 2.5, 20, g.config.board))
     g = placeUnit(g, 'A-Marine', formation(getUnit(g, 'A-Marine'), 2.5, 13, g.config.board))
     expect(g.config.terrain).toHaveLength(0)
+  })
+
+  it('11장 수풀: 전개도 이동이라 진입 경계에서 들어오며 지나간 수풀은 없어진다', async () => {
+    const bush: Terrain = { id: 'b', kind: 'grass', size: 2, poly: [{ x: 10, y: 20 }, { x: 14, y: 20 }, { x: 14, y: 21 }, { x: 10, y: 21 }] }
+    const side: Terrain = { id: 's', kind: 'grass', size: 2, poly: [{ x: 1, y: 20 }, { x: 4, y: 20 }, { x: 4, y: 21 }, { x: 1, y: 21 }] }
+    const g0 = game([bush, side])
+    let g = { ...g0, phase: 'movement' as const, units: g0.units.map((u) => (u.uid === 'A-Marine' ? { ...u, onField: false } : u)) }
+    const models = formation(getUnit(g, 'A-Marine'), 12, 18, g.config.board)
+    g = await applyCommand({}, g, { t: 'deploy', side: 'A', unit: 'A-Marine', models, route: { kind: 'edge' } })
+    expect(getUnit(g, 'A-Marine').onField).toBe(true)
+    expect((g.config.terrain ?? []).map((t) => t.id)).toEqual(['s'])
   })
 
   it('기본 배치는 점대칭이고 진입 경계 6″을 비운다', () => {

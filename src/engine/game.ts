@@ -1,6 +1,6 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, facingOf, formation, checkModelSpot, checkPlacement, entryDepth, entryEdges, inZone, hasTag, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, facingOf, formation, checkModelSpot, checkPlacement, entryDepth, entryEdges, inZone, nearestOnSeg, hasTag, isEngaged, isFlying, speedOf } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
@@ -503,6 +503,27 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
 }
 
 /** 전개를 마친 뒤: 아군 베이스 진입 경계를 쓴 인구수를 적어 둔다 */
+/**
+ * 전개하며 판에 들어온 대표 모형이 출발한 곳 (수풀 키워드: 전개도 이동이라 지나간 수풀은 없어진다).
+ * 진입 경계 = 대표 모형에 가장 가까운 경계 지점, 옆 경계 = 그 옆 지점, 관문(차원 관문 등) = 그 베이스 한가운데.
+ * 놓기(잠복 기습·투하·신속 증원·까꿍!)는 길이 없어 null
+ */
+export function deployEntryPoint(game: Game, unit: Unit, route: DeployRoute, lead: Model): { x: number; y: number } | null {
+  if (route.kind === 'flank') return { x: route.edge === 'L' ? 0 : game.config.board.w, y: lead.y }
+  if (route.kind === 'gate') {
+    const c = game.units.find((u) => u.uid === route.via)?.models[0]
+    return c ? { x: c.x, y: c.y } : null
+  }
+  if (route.kind !== 'edge') return null
+  let best: { q: { x: number; y: number }; d: number } | null = null
+  for (const s of entryEdges(game, unit.side)) {
+    const q = nearestOnSeg(lead, s)
+    const d = Math.hypot(lead.x - q.x, lead.y - q.y)
+    if (!best || d < best.d) best = { q, d }
+  }
+  return best?.q ?? null
+}
+
 export function afterDeploy(game0: Game, uid: string, route: DeployRoute): Game {
   // 'transport': 개인 수송선으로 예비 병력에 돌아가 이번 활성화에 꼭 전개해야 했다
   let game = updateUnit(game0, uid, { flags: [...new Set([...(getUnit(game0, uid).flags ?? []).filter((f) => f !== 'transport'), 'deployed'])] })
@@ -583,7 +604,8 @@ export function elevationShort(game: Game, unit: Unit, to: Model): number | null
 
 /** 모형을 옮긴다. 움직이면 정지 상태를 잃는다 (11장 STATIONARY) */
 /** how 'place': 배치(PLACE) 효과. 이동이 아니라 역장을 부수지 않고(FAQ abilities-12), 지형을 밟지 않으며, 점막 종양도 치우지 않는다 (FAQ keywords-2) */
-export function placeUnit(game: Game, uid: string, models: Model[], how: 'move' | 'place' = 'move'): Game {
+/** entry: 판 밖(예비 병력)에서 전개할 때 대표 모형이 들어온 곳 (deployEntryPoint). 그 길에 걸친 수풀도 없어진다 */
+export function placeUnit(game: Game, uid: string, models: Model[], how: 'move' | 'place' = 'move', entry: { x: number; y: number } | null = null): Game {
   const u = getUnit(game, uid)
   const moved = !u.onField || models.some((m) => {
     const o = u.models.find((x) => x.id === m.id)
@@ -593,7 +615,7 @@ export function placeUnit(game: Game, uid: string, models: Model[], how: 'move' 
   const g00 = u.onField && moved && !isPlace ? crushForceFields(game, u, u.models[0], models[0]) : game
   // 풀숲은 지나가거나 위에 끝나면 없어진다
   // 거대(LARGE): 지나가거나 위에 끝난 크기 0·1 지형도 없어진다
-  const gone = moved && !isPlace ? trampledGrass(g00, u, u.onField ? u.models[0] : null, models) : []
+  const gone = moved && !isPlace ? trampledGrass(g00, u, u.onField ? u.models[0] : entry, models) : []
   const crushed = (g00.config.terrain ?? []).filter((t) => gone.includes(t.id) && t.kind !== 'grass').length
   const g0r = removeTerrain(g00, gone)
   const g0 = crushed ? addLog(g0r, u.side, `${u.card.name.ko} 거대: 크기 0·1 지형 ${crushed}개를 밀어 버렸다`, `${u.card.name.en} Large: crushed ${crushed} Size 0-1 terrain piece(s)`) : g0r
