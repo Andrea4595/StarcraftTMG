@@ -709,6 +709,9 @@
 
 /* 튜토리얼: 연습 로스터로 AI와 바로 한 판. 시작 화면 제목 줄 ⚙ 옆 (사용자 2026-12-18: 한 줄을 다 차지하지 않게) */
 .sim-tutorial-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 12px !important;
   font-weight: 600;
   white-space: nowrap;
