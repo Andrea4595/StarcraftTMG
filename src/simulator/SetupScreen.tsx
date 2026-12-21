@@ -164,7 +164,8 @@ export function resolveRandom(s: SetupState, rand: () => number = Math.random): 
   return { setup: out, picks }
 }
 
-/** 처음 열면 이 기기에 저장된 로스터를 최근 것부터 양쪽에 넣어 둔다 */
+/** 처음 열면 이 기기에 저장된 로스터를 최근 것부터 양쪽에 넣어 둔다.
+ *  내 쪽은 왼쪽(넓은 화면)·위(좁은 화면)에 오는 적색: 가장 최근 로스터를 넣고 직접 둔다. 오른쪽 청색이 자동 */
 export function defaultSetup(): SetupState {
   const saved = listedRosters(savedRosters())
   const base: SetupState = {
@@ -175,12 +176,12 @@ export function defaultSetup(): SetupState {
     missionId: RANDOM,
     terrainTheme: RANDOM,
     scale: 'skirmish',
-    ai: { A: false, B: true },
+    ai: { A: true, B: false },
     rosters: {},
   }
   const pairs: [Side, Roster | undefined][] = [
-    ['A', saved[0]],
-    ['B', saved[1] ?? saved[0]],
+    ['B', saved[0]],
+    ['A', saved[1] ?? saved[0]],
   ]
   return pairs.reduce((s, [side, r]) => {
     const imp = r && importRoster(r, side)
