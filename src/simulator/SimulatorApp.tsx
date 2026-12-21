@@ -69,6 +69,7 @@ import {
   usesTemplate,
   maxRange,
   resolveMarkers,
+  markersInReach,
   specialWinLead,
   markerColor,
   firingModels,
@@ -191,7 +192,7 @@ import { setFeedbackContext } from '../roster/feedback'
 import { noteRoute } from './knownRoutes'
 import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
-import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
+import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { NetChat } from './NetChat'
@@ -1156,6 +1157,7 @@ export function SimulatorApp() {
           (room) => {
             if (!room) return setNetView({ kind: 'error', code: 'notFound' })
             const me = mySide(room, uid)
+            if (me && room.status === 'draft' && room.rosterB) return setNetView({ kind: 'draft', id: roomId, room, me })
             if (me && room.status !== 'waiting' && room.rosterB) return void startNetGame(roomId, room, me, uid)
             if (me === 'A') return setNetView({ kind: 'host', id: roomId, room })
             if (!room.players.B) return setNetView((v) => (v?.kind === 'join' ? { ...v, room } : { kind: 'join', id: roomId, room }))
@@ -1205,9 +1207,9 @@ export function SimulatorApp() {
     setGame(g0)
   }
 
-  /** 친구와 대전: 지금 설정(청색 로스터·판·임무·지형)으로 방을 만들고 링크 화면으로 */
+  /** 친구와 대전: 지금 설정(직접 두는 쪽 로스터·판·임무·지형)으로 방을 만들고 링크 화면으로. 방에서는 청색으로 앉는다 */
   async function invite() {
-    const a = setup.rosters?.A
+    const a = setup.rosters?.[inviteSide(setup)]
     if (!a) return
     setNetView({ kind: 'loading' })
     try {
@@ -2988,6 +2990,20 @@ export function SimulatorApp() {
     return { x: at.x, y: at.y, r: sel.r, text: hit.map((x) => `⚠ ${localize(x.h.name)}: ${localize(x.h.effect)}`).join(' · ') }
   })()
 
+  /** 옮길 자리가 점령 범위(3″)에 드는 마커 / 지금은 들어 있는데 벗어나는 마커 (사용자 2026-12-22: 마커 안으로 들어가는 이동인지 강조) */
+  const markerReach = (() => {
+    if (!sel || !placeKind || pending) return null
+    const models = preview?.models.length ? preview.models : hoverGhost && mode?.kind !== 'summon' ? [hoverGhost.m] : []
+    if (!models.length) return null
+    const inside = markersInReach(g, sel, models)
+    const out = sel.onField ? markersInReach(g, sel, sel.models).filter((n) => !inside.includes(n)) : []
+    if (!inside.length && !out.length) return null
+    const list = (ns: number[]) => ns.map((n) => t(`마커 ${n}`, `marker ${n}`)).join(', ')
+    return [inside.length ? t(`이 자리면 ${list(inside)} 점령 범위 안이에요.`, `Here it is within control range of ${list(inside)}.`) : '', out.length ? t(`${list(out)} 점령 범위에서 벗어나요.`, `It leaves control range of ${list(out)}.`) : '']
+      .filter(Boolean)
+      .join(' ')
+  })()
+
   /** 돌격 자리 조정 중이면 고친 자리를 판에 보여 준다 */
   // 기준점만 고르는 능력(염동력 밀치기): 마우스 자리로 옮긴 방벽을 판에 미리 보여 준다
   const freePreview = (() => {
@@ -3926,6 +3942,7 @@ export function SimulatorApp() {
                   leadHint={deployHint}
                   clear={clear}
                   hazard={hazardWarn?.text}
+                  markers={markerReach ?? undefined}
                 />
               )
             : [
@@ -3994,6 +4011,7 @@ export function SimulatorApp() {
                   leadHint={deployHint}
                   clear={clear}
                   hazard={hazardWarn?.text}
+                  markers={markerReach ?? undefined}
                 />
               )
             : [
@@ -4609,6 +4627,7 @@ export function SimulatorApp() {
             leadHint={deployHint}
             clear={clear}
             hazard={hazardWarn?.text}
+            markers={markerReach ?? undefined}
           />
         )}
         {sel && <UnitSummary unit={sel} game={g} hoverWeapon={hoverWeapon} onHoverWeapon={setHoverWeapon} />}
@@ -5037,6 +5056,8 @@ function PlacementSteps(props: {
   clear?: number
   /** 옮길 자리가 위험 범위(화염 벽·경계 사격 등)에 걸릴 때 경고 */
   hazard?: string
+  /** 옮길 자리가 점령 범위에 드는(벗어나는) 마커 안내 */
+  markers?: string
 }) {
   const t = useT()
   const { unit, kind, placed, ok, reason } = props
@@ -5073,6 +5094,11 @@ function PlacementSteps(props: {
         <p className="sim-hazard-note" role="status">
           {t('여기로 가면 ', 'If you go here: ')}
           {props.hazard}
+        </p>
+      )}
+      {props.markers && (
+        <p className="sim-marker-reach-note" role="status">
+          {props.markers}
         </p>
       )}
       <ol className="sim-place-steps">

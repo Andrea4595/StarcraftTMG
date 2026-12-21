@@ -13,13 +13,16 @@ import { Modal } from '../components/Modal'
 import { RACE_DATA } from './races'
 import { importRoster, rosterFromShareText, savedRosters } from './rosterImport'
 import { BoardPreview, defaultSetup, type SetupState } from './SetupScreen'
-import { roomUrl, unpackRoster, type RoomDoc } from './net'
+import type { Side } from '../engine'
+import { roomUrl, setDraftOn, unpackRoster, type RoomDoc } from './net'
+import { NetDraft } from './NetDraft'
 
 export type NetView =
   | { kind: 'loading' }
   | { kind: 'error'; code: 'notFound' | 'full' | 'auth' | 'other' }
   | { kind: 'host'; id: string; room: RoomDoc }
   | { kind: 'join'; id: string; room: RoomDoc }
+  | { kind: 'draft'; id: string; room: RoomDoc; me: Side }
 
 /** 방 설정 → 미리 보기용 SetupState (로스터는 종족만) */
 function previewSetup(room: RoomDoc, guest?: Roster | null): SetupState {
@@ -39,7 +42,7 @@ function RoomCard({ room, guest }: { room: RoomDoc; guest?: Roster | null }) {
   const race = (id: string | null) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id ?? ''] ?? id ?? '', RACE_DATA.find((r) => r.id === id)?.name ?? id ?? '')
   return (
     <div className="sim-net-card">
-      <BoardPreview value={previewSetup(room, guest)} />
+      {!room.draft?.on && <BoardPreview value={previewSetup(room, guest)} />}
       <div className="sim-net-card-text">
         <span>
           <span className="sim-side-dot sim-side-A" /> {t('청색', 'Blue')}: <b>{a.name}</b> ({race(a.raceId)})
@@ -49,7 +52,7 @@ function RoomCard({ room, guest }: { room: RoomDoc; guest?: Roster | null }) {
           {guest && ` (${race(guest.raceId)})`}
         </span>
         <span>
-          {mission ? localize(mission.name) : ''} · {localize(SCALE_LABEL[room.setup.scale])}
+          {room.draft?.on ? t('임무·전장: 둘이 드래프트로 정해요', 'Mission & deployment: drafted together') : mission ? localize(mission.name) : ''} · {localize(SCALE_LABEL[room.setup.scale])}
         </span>
       </div>
     </div>
@@ -101,6 +104,8 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
       </div>
     )
 
+  if (view.kind === 'draft') return <NetDraft id={view.id} room={view.room} me={view.me} onLeave={onLeave} />
+
   if (view.kind === 'host') {
     const url = roomUrl(view.id)
     const copy = async () => {
@@ -115,7 +120,11 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
     return (
       <div className="sim-net">
         <h2>{t('친구와 대전', 'Play a friend')}</h2>
-        <p>{t('이 링크를 친구에게 보내 주세요. 친구가 열어 로스터를 고르면 바로 시작해요.', 'Send this link to your friend. The game starts as soon as they pick a roster.')}</p>
+        <p>
+          {view.room.draft?.on
+            ? t('이 링크를 친구에게 보내 주세요. 친구가 로스터를 고르면 둘이 임무·전장을 드래프트해요.', 'Send this link to your friend. Once they pick a roster, you draft the mission and deployment together.')
+            : t('이 링크를 친구에게 보내 주세요. 친구가 열어 로스터를 고르면 바로 시작해요.', 'Send this link to your friend. The game starts as soon as they pick a roster.')}
+        </p>
         <div className="sim-net-link">
           <input type="url" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={t('대전 링크', 'Match link')} />
           <button type="button" className="btn sim-primary" onClick={() => void copy()}>
@@ -128,6 +137,10 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
           )}
         </div>
         <RoomCard room={view.room} />
+        <label className="sim-net-toggle">
+          <input type="checkbox" checked={!!view.room.draft?.on} onChange={(e) => void setDraftOn(view.id, e.target.checked).catch((err) => console.warn('draft toggle failed', err))} />
+          {t('임무·전장은 친구와 드래프트로 정하기 (9.2)', 'Draft the mission & deployment with your friend (9.2)')}
+        </label>
         <p className="sim-net-wait">
           <span className="sim-net-dot" /> {t('친구를 기다리는 중…', 'Waiting for your friend…')}
         </p>

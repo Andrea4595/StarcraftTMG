@@ -295,6 +295,13 @@ export function BoardPreview({ value }: { value: SetupState }) {
   )
 }
 
+/** 친구와 대전에 들고 갈 내 쪽: 직접 두는 쪽 (둘 다면 왼쪽 적색). 방에서는 늘 청색(아래)으로 앉는다 */
+export function inviteSide(s: SetupState): Side {
+  if (!s.ai.B) return 'B'
+  if (!s.ai.A) return 'A'
+  return 'B'
+}
+
 /** 연습 로스터로 바로 한 판: 내 종족은 청색(아래), 상대 종족은 적색(위)·AI. 판·임무·지형은 지금 고른 그대로 */
 export function quickSetup(v: SetupState, mine: 'terran' | 'zerg'): SetupState {
   const other = mine === 'terran' ? 'zerg' : 'terran'
@@ -608,11 +615,11 @@ export function SetupScreen({
         <button
           type="button"
           className="btn sim-invite"
-          disabled={!value.rosters?.A}
-          title={value.rosters?.A ? t('청색 로스터로 방을 만들고 친구에게 링크를 보내요', 'Make a room with the Blue roster and send a link') : t('청색 로스터를 먼저 고르세요', 'Pick the Blue roster first')}
+          disabled={!value.rosters?.[inviteSide(value)]}
+          title={value.rosters?.[inviteSide(value)] ? t('내 로스터로 방을 만들고 친구에게 링크를 보내요', 'Make a room with my roster and send a link') : t('내 로스터를 먼저 고르세요', 'Pick my roster first')}
           onClick={onInvite}
         >
-          {t('친구와 대전 (청색으로, 링크 보내기)', 'Play a friend (as Blue, send a link)')}
+          {t('친구와 대전 (내 로스터로, 링크 보내기)', 'Play a friend (with my roster, send a link)')}
         </button>
       )}
     </div>

@@ -761,11 +761,13 @@ export function onceLeap(game: Game, unit: Unit, range: number): { at: { x: numb
  * 이 자리에서 아직 행동할 적에게 받을 기대 손실 (사격 + 돌격 근접, 손실 가치 단위).
  * 치고 빠지기(사용자 2026-12-17: 돌격 모드 노바는 쏜 뒤 벽 뒤로 숨는다)와 배치 능력의 안전 가치에 쓴다.
  */
-export function exposure(game: Game, unit: Unit, models: Model[]): number {
+export function exposure(game: Game, unit: Unit, models: Model[], still = false, share = false): number {
   const moved: Unit = { ...unit, models, onField: true }
   const g: Game = { ...game, units: game.units.map((u) => (u.uid === unit.uid ? moved : u)) }
   let dmg = 0
   for (const e of enemiesOf(g, unit.side)) {
+    // still: 이번 단계에 더 움직이지 못하는 적만 (이미 활성화했거나 움직이지 못하는 유닛)
+    if (still && !e.activated && !immobile(e)) continue
     let best = 0
     for (const w of weaponsFor(e, 'Assault')) {
       if (w.stat.rng === 'E' || rangedTargetProblem(g, e, moved, w)) continue
@@ -775,6 +777,11 @@ export function exposure(game: Game, unit: Unit, models: Model[]): number {
     if (melee && hasTag(e, 'Ground') && hasTag(moved, 'Ground')) {
       const p = pAtLeast(Math.ceil(unitDist(e, moved) - speedOf(e, g)))
       if (p > 0) best = Math.max(best, p * expectedMeleeIfEngaged(e, moved, melee, g))
+    }
+    // share: 적은 한 번에 하나만 쏜다. 지금 노릴 수 있는 다른 아군이 있으면 이 유닛이 받을 몫은 그만큼 나뉜다
+    if (share && best > 0) {
+      const others = g.units.filter((f) => f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f) && weaponsFor(e, 'Assault').some((w) => w.stat.rng !== 'E' && !rangedTargetProblem(g, e, f, w))).length
+      best /= 1 + others
     }
     dmg += best
   }
@@ -793,21 +800,25 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
     if (!raw.place || raw.place.toward || raw.place.unit !== uid || raw.weight <= 0) continue
     // 아군에게 피해를 주고 쓰는 능력(알라라크 군주의 분노: 동료 피해 2)은 그만한 값이 있을 때만 (사용자 2026-12-22: 동료는 알라라크의 제물·방패)
     const ally = raw.target ? game.units.find((x) => x.uid === raw.target && x.side === unit.side) : undefined
-    const bar = ally ? 1.2 : 0.3
     const lead = unit.models[0]
-    const now = exposure(game, unit, unit.models)
+    // 이동 단계에는 아직 활성화하지 않은 적이 공세 단계 전에 움직여 다시 겨눌 수 있다: 몇 인치 비켜서도 그 적에게서는 숨지 못하니
+    // 이미 움직인(움직일 수 없는) 적에게서 덜 노출되는 만큼만 센다 (사용자 AI 평가 2026-12-22: 전개 직후 '위상'은 의미 없이 카드만 씀)
+    const still = game.phase === 'movement'
+    const now = exposure(game, unit, unit.models, still, true)
     if (now < 0.2) continue
     const here = positionScore(game, unit, unit.models)
+    // 카드·자원을 쓰는 배치는 그만큼 확실한 이득이 있을 때만 (그 카드로 다른 데 쓸 수 있었다)
+    const bar = raw.card || raw.cost > 0 || ally ? 1.2 : 0.3
     for (let i = 0; i < 16; i++) {
       const a = (i / 8) * Math.PI
       const d = i % 2 ? raw.place.range : raw.place.range / 2
       const models = placeTo(game, uid, lead.x + Math.cos(a) * d, lead.y + Math.sin(a) * d, raw.place.range)
       if (!models) continue
-      const gain = now - exposure(game, unit, models) + 0.3 * (positionScore(game, unit, models) - here)
-      if (!best || gain - bar > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain: gain - bar }
+      const gain = now - exposure(game, unit, models, still, true) + 0.3 * (positionScore(game, unit, models) - here) - (bar - 0.3)
+      if (!best || gain > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain }
     }
   }
-  return best && best.gain >= 0 ? best.o : null
+  return best && best.gain >= 0.3 ? best.o : null
 }
 
 /**
@@ -901,6 +912,11 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
     const reach = late ? speedOf(unit, game) : 0
     const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 && (!late || unitDist(unit, e) > maxRange(w) + reach) ? 3 * planParam(game, unit, 'rangedPos') : 0)))))
     s += best
+    // 이 적을 노리고 쓴 강화(혈석 점멸 등, vs)가 있으면 그 적을 쏠 수 있는 자리에 머문다 (사용자 AI 평가 2026-12-22: 점멸로 다가간 뒤 도로 물러남)
+    for (const b of unit.boosts ?? []) {
+      const e = b.vs ? enemies.find((x) => x.uid === b.vs) : undefined
+      if (e && ranged.some((w) => modelsInRange(moved, e, w, game) > 0)) s += 2.5
+    }
   }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {
     const d = Math.min(...enemies.map((e) => unitDist(moved, e)))
@@ -918,8 +934,22 @@ function positionScore(game: Game, unit: Unit, models: Model[]): number {
   // 배정받은 마커가 있으면 그 마커 쪽으로 (더 세게)
   const to = aiParam(unit.side, 'markerPlan') ? markerPlan(game, unit.side).get(unit.uid) : undefined
   const tmk = to != null ? liveMarkers(game).find((m) => m.n === to) : undefined
-  if (tmk) s += Math.max(0, 4 - Math.hypot(tmk.x - models[0].x, tmk.y - models[0].y) / 5)
-  else if (mk && game.markerControl[mk.n] !== unit.side) s += Math.max(0, 2 - Math.hypot(mk.x - models[0].x, mk.y - models[0].y) / 8)
+  // 다가갈 마커: 배정받은 마커(더 세게), 없으면 아직 점령하지 못한 가장 가까운 마커
+  const goal = tmk ? { mk: tmk, top: 4, per: 5 } : mk && game.markerControl[mk.n] !== unit.side ? { mk, top: 2, per: 8 } : undefined
+  if (goal) {
+    // 이미 그 마커를 점령·경합하는 자리면 더 깊이 들어갈 까닭이 없다: 가장자리에 걸쳐서 다음에 갈 마커 쪽으로
+    // (사용자 AI 평가 2026-12-22: '마커 5는 이미 밟고 있음. 완전히 들어가기보다 향후 목적지로 빨리 갈 수 있게 걸치는 게 좋음')
+    const center = { id: -1, x: goal.mk.x, y: goal.mk.y }
+    const onIt = contestsMarkers(unit) && models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
+    if (!onIt) s += Math.max(0, goal.top - Math.hypot(goal.mk.x - models[0].x, goal.mk.y - models[0].y) / goal.per)
+    else {
+      s += goal.top
+      const next = liveMarkers(game)
+        .filter((m) => m.n !== goal.mk.n && game.markerControl[m.n] !== unit.side)
+        .sort((p, q) => Math.hypot(p.x - goal.mk.x, p.y - goal.mk.y) - Math.hypot(q.x - goal.mk.x, q.y - goal.mk.y))[0]
+      if (next) s += 0.8 * Math.max(0, 1 - Math.hypot(next.x - models[0].x, next.y - models[0].y) / 40)
+    }
+  }
   return s
 }
 
@@ -983,6 +1013,27 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
 /** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
 function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = contestsMarkers(unit) ? [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)] : []
+  // 이번 이동으로 닿는 마커의 가장자리, 다른 마커 쪽 (걸쳐 서서 다음 목적지에 가깝게, 사용자 AI 평가 2026-12-22)
+  if (contestsMarkers(unit)) {
+    const lead = unit.models[0]
+    const reach = CONTROL_RANGE + speedOf(unit, game)
+    for (const mk of liveMarkers(game)) {
+      const center = { id: -1, x: mk.x, y: mk.y }
+      if (!unit.models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= reach)) continue
+      for (const nx of liveMarkers(game)) {
+        if (nx.n === mk.n) continue
+        const d = Math.hypot(nx.x - mk.x, nx.y - mk.y)
+        if (d < 0.01) continue
+        let edge: { x: number; y: number } | null = null
+        for (let r = 0.5; r <= 10; r += 0.5) {
+          const p = { x: mk.x + ((nx.x - mk.x) / d) * r, y: mk.y + ((nx.y - mk.y) / d) * r }
+          if (baseDist({ ...lead, ...p }, unit.base, center, MARKER_BASE) > CONTROL_RANGE - 0.3) break
+          edge = p
+        }
+        if (edge) out.push(edge)
+      }
+    }
+  }
   // 분할 정복: 4분면 한가운데 (공중 유닛도 4분면 인구수는 센다)
   if (isDivide(game) && aiParam(unit.side, 'quarters'))
     for (const q of quartersOf(game)) out.push({ x: (q.rect.x0 + q.rect.x1) / 2, y: (q.rect.y0 + q.rect.y1) / 2 })

@@ -651,6 +651,18 @@ export interface MarkerResult {
 /** 임무 마커를 점령·경합할 수 있는 유닛인지 (8.9.1): 공중·구조물·분신(Decoy)은 못 한다. 잠복은 상태라 따로 본다 */
 export const contestsMarkers = (u: Unit) => !isFlying(u) && !isStructure(u) && !neverEngaged(u)
 
+/**
+ * 유닛을 models 자리에 두면 점령·경합 범위(3″, 8.9.1)에 드는 마커 번호. 이동 미리 보기에 쓴다 (사용자 2026-12-22: 마커 안으로 들어가는 이동인지 강조).
+ * 경합할 수 없는 유닛(공중·구조물·분신·잠복)과 운반 중인 마커는 빈 목록
+ */
+export function markersInReach(game: Game, unit: Unit, models: Model[]): number[] {
+  if (!contestsMarkers(unit) || isBurrowed(unit)) return []
+  return game.config.markers
+    .filter((mk) => !game.mission?.carried?.[mk.n])
+    .filter((mk) => models.some((m) => baseDist(m, unit.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= CONTROL_RANGE + 1e-6))
+    .map((mk) => mk.n)
+}
+
 export function resolveMarkers(game: Game): MarkerResult[] {
   // 운반 중인 마커는 점령 판정을 하지 않는다 (유물 사냥). 비활성 마커도 정상적으로 점령한다 (FAQ battlefield-2)
   return game.config.markers.filter((mk) => !game.mission?.carried?.[mk.n]).map((mk) => {
