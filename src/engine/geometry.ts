@@ -558,8 +558,11 @@ const inBaseContact = (game: Game, unit: Unit, m: Model) =>
 
 /** 대열 정비에 쓸 수 있는 대표 모형: 적과 베이스 접촉 중인 모형은 그 자리에 고정돼 움직일 수 없다 */
 export function pileInMovable(game: Game, unit: Unit, m: Model): boolean {
-  return !inBaseContact(game, unit, m)
+  return !pileInBlocked(unit) && !inBaseContact(game, unit, m)
 }
+
+/** 공성 모드(11장 SIEGE MODE)인 유닛은 대열 정비를 할 수 없다 */
+export const pileInBlocked = (unit: Unit): boolean => !!unit.statuses?.includes('SIEGE MODE')
 
 /**
  * 대열 정비 대표 모형 검사 (8.8.1 1단계): 최대 3″, 끝났을 때 교전 중인 유닛에 이전보다 가까이,
@@ -568,6 +571,7 @@ export function pileInMovable(game: Game, unit: Unit, m: Model): boolean {
 export function checkPileInLead(game: Game, unit: Unit, to: Model): PlacementCheck {
   const from = unit.models[0]
   const engaged = engagedWith(game, unit)
+  if (pileInBlocked(unit)) return { ok: false, ko: '공성 모드에서는 대열 정비를 할 수 없어요.', en: 'A unit in Siege Mode cannot pile in.' }
   if (!pileInMovable(game, unit, from)) return { ok: false, ko: '적과 베이스가 닿아 있는 모형은 그 자리에 고정돼 움직일 수 없어요.', en: 'A model in base contact with an enemy is locked in place.' }
   if (maxTravel(from, to, unit.base) > PILE_IN + EPS) return { ok: false, ko: `대열 정비는 최대 ${PILE_IN}″까지예요.`, en: `Pile-in is at most ${PILE_IN}″.` }
   const gap = (m: Model) => Math.min(...engaged.flatMap((e) => e.models.map((n) => baseDist(m, unit.base, n, e.base))))
