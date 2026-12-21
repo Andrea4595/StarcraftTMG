@@ -30,3 +30,13 @@ describe('친구와 대전 임무·전장 드래프트', () => {
     expect(draftResult(d)).toEqual({ missionId: 'relic-hunt', battlefieldId: 'encounter' })
   })
 })
+
+describe('드래프트 없이', () => {
+  it('둘 다 준비 완료하면 바로 끝 (방장이 정한 판)', () => {
+    const d: RoomDraft = { on: false, A: { m: [], b: [] } }
+    expect(draftStage(d)).toBe('bring')
+    d.B = { m: [], b: [] }
+    expect(draftStage(d)).toBe('done')
+    expect(draftResult(d)).toBeNull()
+  })
+})
