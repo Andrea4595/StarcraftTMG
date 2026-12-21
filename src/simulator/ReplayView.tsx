@@ -6,9 +6,11 @@
  * 재생 속도는 0.5×·1×·2×·4× 중에서 고르고, 다음에 열 때도 그대로 쓴다.
  * 키보드: ← → 한 단계, 스페이스 재생/멈춤, Home·End 처음·끝, + − 속도.
  */
-import { ChevronLeft, ChevronRight, Dices, Download, Flag, Footprints, Link2, Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, Swords, Trophy, Zap, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Dices, Download, Flag, Link2, Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, Trophy, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Modal } from '../components/Modal'
+import { PhaseBadge } from '../components/card/PhaseBadge'
+import type { Phase } from '../types'
 import { useLang, useT } from '../LangContext'
 import type { Side } from '../engine'
 import { Board } from './Board'
@@ -26,12 +28,10 @@ const PHASE: Record<string, [string, string]> = {
   gameOver: ['게임 종료', 'Game over'],
 }
 
-/** 지도 위 단계 아이콘 */
+/** 지도 위 단계 아이콘: 이동·공세·전투는 로스터 앱과 같은 페이즈 아이콘(PhaseBadge), 나머지는 공식 아이콘이 없어 lucide */
+const CARD_PHASE: Record<string, Phase> = { movement: 'Movement', assault: 'Assault', combat: 'Combat' }
 const PHASE_ICON: Record<string, LucideIcon> = {
   rolloff: Dices,
-  movement: Footprints,
-  assault: Zap,
-  combat: Swords,
   control: Flag,
   vp: Flag,
   gameOver: Trophy,
@@ -348,6 +348,7 @@ function RoundTrack({ round, rounds, phase }: { round: number; rounds: number; p
   const t = useT()
   const over = phase === 'gameOver'
   const Icon = PHASE_ICON[phase]
+  const cardPhase = CARD_PHASE[phase]
   const name = over ? t('게임 종료', 'Game over') : t(PHASE[phase]?.[0] ?? phase, PHASE[phase]?.[1] ?? phase)
   return (
     <div className="sim-replay-track" aria-hidden>
@@ -362,7 +363,11 @@ function RoundTrack({ round, rounds, phase }: { round: number; rounds: number; p
           )
         })}
       </div>
-      {Icon && (
+      {cardPhase ? (
+        <span className="sim-replay-track-phase" title={name}>
+          <PhaseBadge phase={cardPhase} />
+        </span>
+      ) : Icon && (
         <span className="sim-replay-track-phase" title={name}>
           <Icon size={16} aria-hidden />
         </span>
