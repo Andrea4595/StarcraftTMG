@@ -1,0 +1,54 @@
+name: AI nightly roster evolution
+
+# 밤마다 기본 AI로 무작위 로스터 진화(scripts/roster-evolve.ts)를 돌려, AI가 바뀔 때마다 종족 균형과 살아남는 조합이 어떻게 바뀌는지 쌓는다.
+# 결과는 ai-nightly-results 브랜치 runs/evolve-날짜-번호/ (main은 건드리지 않음). 무작위 로스터만 쓰므로 개인 로스터는 올라가지 않는다.
+on:
+  schedule:
+    - cron: '30 17 * * *' # 02:30 KST
+  workflow_dispatch:
+    inputs:
+      args:
+        description: roster-evolve 인자
+        default: '--pop 16 --gens 5 --games 4 --look 3'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ai-evolve-nightly
+  cancel-in-progress: false
+
+jobs:
+  evolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --yes tsx --version
+      - name: Evolve
+        run: npx tsx --import ./scripts/ignore-css.mjs scripts/roster-evolve.ts --jobs "$(nproc)" --seed "${{ github.run_number }}" ${{ inputs.args || '--pop 16 --gens 5 --games 4 --look 3' }} --out out/run
+      - name: Save summary to ai-nightly-results branch
+        if: always()
+        run: |
+          DIR="runs/evolve-$(date -u +%Y-%m-%d)-${{ github.run_number }}"
+          mkdir -p "/tmp/res/$DIR"
+          for f in out/run/report.md out/run/state.json out/run/gen-*.json; do
+            if [ -f "$f" ]; then cp "$f" "/tmp/res/$DIR/"; fi
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4; do
+            if git ls-remote --exit-code origin ai-nightly-results >/dev/null; then
+              git fetch -q origin ai-nightly-results && git checkout -q -B res FETCH_HEAD
+            else
+              git checkout -q --orphan res && git rm -rq --cached . && git clean -fdq -e out
+            fi
+            mkdir -p "$DIR" && cp -r "/tmp/res/$DIR/." "$DIR/"
+            git add runs && git commit -qm "AI evolve $DIR" && git push -q origin HEAD:ai-nightly-results && break
+            sleep $((i * 15))
+          done

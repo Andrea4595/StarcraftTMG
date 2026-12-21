@@ -5158,6 +5158,10 @@ button.sim-settings-item.sim-settings-link:hover {
   color: #fff;
 }
 
+.sim-replay-track-phase .card-phase-icon {
+  height: 16px;
+}
+
 /* 상대가 공격을 시작할 때: 주사위 전에 공격자·방어자만 밝힌다 */
 .sim-spot-dim {
   fill: rgba(0, 0, 0, 0.62);

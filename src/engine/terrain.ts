@@ -1316,7 +1316,20 @@ function layRoads(board: { w: number; h: number }, rnd: () => number): Road[] {
  * 진입 경계에서 6″, 마커에서 3″, 다른 지형·판 옆 가장자리에서 3″은 비운다 (크기 3 유닛도 지나가는 틈).
  * 다만 고지대가 점령지(마커)를 품을 수 있고, 부쉬·잔해는 통로·지형 끝에 붙여 깐다.
  */
+/** 지형 수 (크기 2 이상). 큰 고지대처럼 넓은 조각은 넓이 12″²마다 하나로 쳐서 최대 3개 */
+const solidCount = (ts: Terrain[]) => ts.filter((t) => t.size >= 2).reduce((a, t) => a + Math.max(1, Math.min(3, Math.floor(polyArea(t.poly) / 12))), 0)
+/** 같은 판을 여러 번 그릴 때(설정 화면 미리보기) 다시 만들지 않게 최근 몇 판을 기억한다 */
+const layoutCache = new Map<string, { terrain: Terrain[]; roads: Pt[][] }>()
 export function terrainLayout(board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple', zones?: ZoneHint[]): { terrain: Terrain[]; roads: Pt[][] } {
+  const key = JSON.stringify([board, markers, seed, theme, zones])
+  const hit = layoutCache.get(key)
+  if (hit) return hit
+  const lay = terrainLayout0(board, markers, seed, theme, zones)
+  layoutCache.set(key, lay)
+  if (layoutCache.size > 16) layoutCache.delete(layoutCache.keys().next().value!)
+  return lay
+}
+function terrainLayout0(board: { w: number; h: number }, markers: Pt[], seed: number, theme: TerrainThemeId, zones?: ZoneHint[]): { terrain: Terrain[]; roads: Pt[][] } {
   if (theme === 'lab') {
     const drawn = labPreset(board, markers, zones)
     if (drawn) return { terrain: drawn, roads: [] }
@@ -1324,16 +1337,24 @@ export function terrainLayout(board: { w: number; h: number }, markers: Pt[], se
   let best: { terrain: Terrain[]; roads: Pt[][] } = { terrain: [], roads: [] }
   let bestLanes = -1
   const allowed = zones?.length ? symmetriesFor(board, zones) : undefined
+  // 지형이 너무 적은 판은 다시 굴린다 (사용자 2026-12-21 "왜 벽이 하나도 없어?"): 크기 2 이상이 정규전 8개(넓이 비례, 최소 6)
+  const want = Math.max(6, Math.round((8 * board.w * board.h) / 1944))
+  let bestScore = -1
   for (let k = 0; k < 24; k++) {
     const lay = layTerrain(board, markers, (seed + k * 104729) >>> 0, themeOf(theme), allowed, zones)
     // 도로가 있는 판은 도로가 사격 통로 노릇을 하니 통로 수를 따지지 않는다. 연구 시설은 바깥이 다 열려 있다
     const lanes = lay.roads.length || themeOf(theme).divide || themeOf(theme).lab ? 9 : firingLanes(board, lay.terrain)
-    if (lanes >= 2) return lay
-    if (lanes > bestLanes) {
+    const solid = solidCount(lay.terrain)
+    // 지형 수 때문에 다시 굴리는 건 8번까지 (판 만드는 시간)
+    if (lanes >= 2 && (solid >= want || k >= 7)) return lay
+    const score = (lanes >= 2 ? 100 : lanes * 10) + Math.min(solid, want)
+    if (score > bestScore) {
       best = lay
+      bestScore = score
       bestLanes = lanes
     }
   }
+  void bestLanes
   return best
 }
 /** 연구 시설: 사용자가 그린 판이 있는 전장이면 그대로 (labPresets.ts) */
@@ -2505,6 +2526,23 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
         const at = cands ? cands[Math.min(cands.length - 1, Math.floor(a / 4))] : spot()
         if (tryPlace(tpl, ang, rnd() < 0.5, at.x, at.y)) break placed
       }
+    }
+  }
+  // 지형이 너무 적은 판 채우기 (사용자 2026-12-21 "왜 벽이 하나도 없어?"): 크기 2 이상 지형이 정규전 8개(넓이 비례, 최소 6) 미만이면
+  // 엄폐 틀(block·low)을 더 놓는다. 도로 판은 도로가 자리를 많이 먹어 자주 모자랐다
+  const solid = () => solidCount(all)
+  const target = Math.max(6, Math.round(8 * k))
+  // 작은 틀부터 (큰 건물은 남은 틈에 안 들어간다)
+  const area = (tp: Template) => tp.make(() => 0.5).reduce((acc, pc) => acc + polyArea(pc.poly), 0)
+  const fillers = [...of('block'), ...of('low')].filter((tp) => tp.make(() => 0.5).some((pc) => pc.size >= 2)).sort((a, b) => area(a) - area(b)).slice(0, 4)
+  for (let round = 0; fillers.length && solid() < target && round < 16; round++) {
+    const tpl = fillers[round % fillers.length]
+    for (let a = 0; a < 120; a++) {
+      const ang = roadAngles.length
+        ? roadAngles[Math.floor(rnd() * roadAngles.length)] + Math.floor(rnd() * 4) * 90 * deg
+        : Math.floor(rnd() * 12) * 30 * deg
+      const at = spot()
+      if (tryPlace(tpl, ang, rnd() < 0.5, at.x, at.y)) break
     }
   }
   if (theme.screen) placeScreens(all, theme.screen.look, pairs(theme.screen.pairs, 1), { w, h, EDGE, markers, rnd, twinPt, roads })

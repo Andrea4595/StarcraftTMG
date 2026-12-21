@@ -13,6 +13,7 @@ import { jimRaynor } from '../data/terran/units/jimRaynor'
 import { novaAssaultMode } from '../data/terran/units/novaAssaultMode'
 import { novaStealthMode } from '../data/terran/units/novaStealthMode'
 import { holoDecoy } from '../data/terran/units/holoDecoy'
+import { chargeProblem } from './attack'
 import { raven } from '../data/terran/units/raven'
 import { specOpsMarauder } from '../data/terran/units/specOpsMarauder'
 import { sabotageDrone } from '../data/terran/units/sabotageDrone'
@@ -37,6 +38,7 @@ import { barracksProxy } from '../data/terran/tactical/barracksProxy'
 import { rosterExclusionViolations } from '../roster/rosterCalc'
 import { terran } from '../data/terran'
 import { flamerAims, flamerLimit, flamerModels, afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards, surpriseChoices } from '.'
+import { checkPileInLead, pileInMovable } from './geometry'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
   activeOptions,
@@ -363,6 +365,22 @@ describe('테란 기계·영웅', () => {
     expect(targetingOverride(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), weapon(siegeTank, 'Shock Cannon'))?.ok).toBe(false)
   })
 
+  it('11장 공성 모드: 대열 정비 불가', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Mode Transformation')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(g, 'A-Siege Tank', 15, 20)
+    const t = getUnit(g, 'A-Siege Tank')
+    const z = getUnit(g, 'B-Zergling')
+    g = placeUnit(g, 'B-Zergling', [{ ...z.models[0], x: t.models[0].x, y: t.models[0].y - t.r - z.r - 1 }])
+    expect(pileInMovable(g, getUnit(g, 'A-Siege Tank'), t.models[0])).toBe(true)
+    g = status(g, 'A-Siege Tank', 'SIEGE MODE')
+    const s = getUnit(g, 'A-Siege Tank')
+    expect(pileInMovable(g, s, s.models[0])).toBe(false)
+    expect(checkPileInLead(g, s, { ...s.models[0], y: s.models[0].y - 0.5 }).ok).toBe(false)
+  })
+
   it('여진탄: 공성 모드 피해 = 대상 크기 (최소 1)', () => {
     expect(has(siegeTank, 'Aftershock Rounds')).toBe(true)
     let g = setup([
@@ -494,6 +512,9 @@ describe('테란 노바·밤까마귀·특수작전 불곰', () => {
     const z = getUnit(g, 'B-Zergling')
     g = placeUnit(g, 'B-Zergling', [{ ...z.models[0], x: d.models[0].x, y: d.models[0].y - d.r - z.r - 0.1 }])
     expect(isEngaged(g, getUnit(g, 'B-Zergling'))).toBe(false)
+    // 분신은 돌격 행동을 할 수 없고, 적도 분신에게 돌격할 수 없다
+    expect(chargeProblem(g, getUnit(g, 'A-' + holoDecoy.id), getUnit(g, 'B-Zergling'))).not.toBeNull()
+    expect(chargeProblem(g, getUnit(g, 'B-Zergling'), getUnit(g, 'A-' + holoDecoy.id))).not.toBeNull()
     expect(removeTimedLife(g).units.some((u) => u.uid === 'A-' + holoDecoy.id)).toBe(false)
   })
 

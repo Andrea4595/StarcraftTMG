@@ -875,8 +875,10 @@ export function SimulatorApp() {
   }
   /** 번개 돌진: 두 번째 돌격을 하지 않기로 한 유닛 */
   const dashSkip = useRef<string | null>(null)
-  // 짧은 이동(자, 빨리빨리!)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (카드는 이미 소모, 원래 속도로 돌아간다)
+  // 짧은 이동(소환 뒤 이동: 갑충탄)을 고르다 취소하면 제자리 0″ 이동으로 마친다 (원래 속도로 돌아간다)
   const freeMoving = useRef<string | null>(null)
+  /** 능력·카드로 하는 짧은 이동 (자, 빨리빨리!): 자리를 확정할 때 비용을 치른다. 취소하면 쓰기 전 판으로 돌아가 카드가 남는다 */
+  const freePending = useRef<{ before: Game; cmd: Extract<Cmd, { t: 'ability' }>; uid: string } | null>(null)
   /** 소환한 유닛의 짧은 이동이 끝나면 돌아갈 부모 유닛 (갑충탄) */
   const freeMoveBack = useRef<{ uid: string; ends: boolean } | null>(null)
   /** 짧은 이동을 마친 판: 소환한 유닛이었다면 부모 유닛을 다시 고르고 그 활성화를 이어 간다 */
@@ -893,6 +895,15 @@ export function SimulatorApp() {
     const uid = freeMoving.current
     if (!uid || !game || mode?.kind === 'move' || running) return
     freeMoving.current = null
+    const pend = freePending.current
+    if (pend) {
+      // 아직 비용을 치르지 않았다: 쓰기 전 판으로 돌린다 (카드·자원 그대로)
+      freePending.current = null
+      freeMoveBack.current = null
+      setSelected(pend.uid)
+      commit(pend.before)
+      return
+    }
     const u = game.units.find((x) => x.uid === uid)
     if (u?.freeMove !== undefined) void exec(game, { t: 'move', side: u.side, unit: uid, models: u.models, how: 'free' }).then((next) => afterFreeMove(next, uid))
   })
@@ -1787,7 +1798,10 @@ export function SimulatorApp() {
     }
     // 행동 수에 안 세는 짧은 이동 (자, 빨리빨리!): 비용을 치르고 (명령), 이동처럼 판에서 자리를 고른다 (다음 'move' free 명령)
     if (o.freeMove !== undefined && human) {
-      commit(await exec(g0, { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }))
+      // 비용은 자리를 확정할 때 치른다 (취소하면 카드가 남게). 고르는 동안은 거리만 남겨 둔 판을 보여 준다
+      const cmd: Extract<Cmd, { t: 'ability' }> = { t: 'ability', side, unit: o.unit, id: o.id, after, manual: true, ...(o.payWith ? { payWith: o.payWith } : {}) }
+      freePending.current = { before: g0, cmd, uid: o.unit }
+      commit(updateUnit(g0, o.moveUnit ?? o.unit, { freeMove: o.freeMove }))
       // 다른 유닛이 움직이면 (공성 측량: 갑충탄) 그 유닛을 고르고, 다 옮기면 능력을 쓴 유닛으로 돌아온다
       const mover = o.moveUnit ?? o.unit
       if (o.moveUnit) freeMoveBack.current = { uid: o.unit, ends: !!o.ends }
@@ -2525,7 +2539,11 @@ export function SimulatorApp() {
       setPreview(null)
       setLeadId(null)
       setNextRot(null)
-      void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => afterFreeMove(next, uid))
+      const pend = freePending.current
+      freePending.current = null
+      // 능력으로 하는 짧은 이동: 이제 비용을 치르고 (능력 명령), 고른 자리로 옮긴다 (free 이동 명령)
+      if (pend) void exec(pend.before, pend.cmd).then((paid) => (paid === pend.before ? commit(paid) : exec(paid, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => afterFreeMove(next, uid))))
+      else void exec(g, { t: 'move', side, unit: uid, models, how: 'free' }).then((next) => afterFreeMove(next, uid))
       return
     }
     const how = mode.kind === 'disengage' ? 'disengage' : mode.kind === 'run' ? 'run' : 'move'
@@ -3371,10 +3389,11 @@ export function SimulatorApp() {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
         return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : idleShotTips ? t('사거리 안 적은 있지만 못 쏴요. 적을 누르면(마우스를 올리면) 이유가 보여요', 'Enemies in range can’t be targeted. Tap (or hover) one to see why') : t('사거리·시야 안에 대상이 없어요', 'No target in range and sight'), rangeOf(w), (on) => setHoverWeapon(on ? w : null))
       })
-      const canCharge = !siege && !burrowed && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
+      const decoy = sel.card.abilities.some((a) => a.id === 'Decoy')
+      const canCharge = !siege && !burrowed && !decoy && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
       return withAbilities([
         ...shots,
-        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
+        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : decoy ? t('분신: 돌격 행동을 할 수 없어요', 'Decoy: cannot perform a Charge Action') : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
         ...chargeTargetBtns,
         // 함께 돌격: 붙어 있는 적 둘에게 한 번에 (대표 모형이 둘 모두의 1″ 안에 닿아야 해요)
         ...chargePairs.map(({ ids, odds: o }) => {
@@ -3428,7 +3447,7 @@ export function SimulatorApp() {
           pileDone === sel.uid ? t('대열 정비 끝', 'Piled in') : t('대열 정비 (선택)', 'Pile in (optional)'),
           { kind: 'pilein' },
           !canPile,
-          pileDone === sel.uid ? undefined : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
+          pileDone === sel.uid ? undefined : hasStatus(sel, 'SIEGE MODE') ? t('공성 모드에서는 대열 정비를 할 수 없어요.', 'A unit in Siege Mode cannot pile in.') : t('모든 모형이 적과 베이스가 닿아 있어 움직일 모형이 없어요.', 'Every model is in base contact, so none can move.'),
         ),
         // 공성 모드처럼 지금 못 쓰는 근접 무기도 보여 주되 막아 두고 이유를 적는다. 쓸 무기가 없으면 '공격하지 않기'로 넘어간다
         ...meleeAll.map((w) => {
