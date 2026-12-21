@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
 import { ThinkingLine } from './ThinkingBox'
@@ -1520,6 +1520,7 @@ export function SimulatorApp() {
               title={t('처음 하는 사람용 단계별 튜토리얼, 연습용 로스터로 AI와 한 판', 'Step-by-step tutorial for new players, or a practice game against the AI')}
               onClick={() => setLessonMenu(true)}
             >
+              <BookOpen size={15} aria-hidden="true" />
               {t('튜토리얼', 'Tutorial')}
             </button>
           }
