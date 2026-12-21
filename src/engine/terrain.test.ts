@@ -167,10 +167,10 @@ describe('지형 테마', { timeout: 30000 }, () => {
         for (const t of ts) {
           if (t.kind === 'wall') expect(t.size).toBe(2)
           else if (t.kind === 'grass') expect(t.look).toBe('cracked')
-          // 초소: 마커를 얹은 크기 3 고지대, 접근 지점 하나
+          // 초소: 외벽 선에 걸친 크기 3 고지대, 안쪽·바깥쪽 접근 지점 둘. 마커를 얹으면 가장자리에서 1.6″ 안쪽
           else if (t.kind === 'building') {
-            expect([t.size, t.top, t.access?.length]).toEqual([3, true, 1])
-            expect(ms.some((m) => pointInPoly(m, t.poly) && edgeDist(m, t.poly) >= 1.59)).toBe(true)
+            expect([t.size, t.top, t.access?.length]).toEqual([3, true, 2])
+            for (const m of ms) if (pointInPoly(m, t.poly)) expect(edgeDist(m, t.poly)).toBeGreaterThanOrEqual(1.59)
             posts++
           }
           else expect([t.kind, t.size, t.look]).toEqual(['rock', 1, 'debris'])
@@ -186,7 +186,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
             expect(p.y).toBeGreaterThan(b.h * 0.15)
             expect(p.y).toBeLessThan(b.h * 0.85)
           }
-          for (const m of ms) if (t.kind !== 'building') expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
+          for (const m of ms) if (t.kind !== 'building' || !pointInPoly(m, t.poly)) expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
         }
         // 잔해 더미는 외벽 안과 바깥 모두에
         const isSpur = (t: (typeof ts)[number]) => {
