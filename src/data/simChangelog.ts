@@ -16,7 +16,6 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
       { ko: '밤까마귀끼리 같은 자리에 겹쳐 놓이지 않게', en: 'Ravens no longer stack on the same spot' },
       { ko: "연구 시설 판 새로: 큼직한 정문과 여러 모양 외벽, 엄폐 벽, 초소 고지대 위 마커, 임무별 고정 배치", en: 'Research Facility redone: big gates and varied outer walls, cover walls, markers on outpost elevated terrain, fixed layouts per mission' },
       { ko: '접근 지점은 바깥으로 2″쯤 내려오는 큼직한 계단으로, 고지대 조각은 회전만 하고 뒤집지 않음', en: 'Access points are large stairs stepping about 2″ out; elevated pieces rotate but are never mirrored' },
-      { ko: '분할 정복: 4분면별 인구수 현황을 득점 화면과 판에 표시', en: 'Divide and Conquer: supply per quarter shown on the scoring screen and the board' },
       { ko: "예비로 돌아간 모형은 점선 자리와 '↩ 예비로'로 표시", en: "Models returned to Reserve show a dashed spot and '↩ to Reserve'" },
       { ko: '다시 보기: 지도 오른쪽 위에 라운드 막대와 지금 단계 아이콘', en: 'Replay: round bar and current phase icon at the top right of the map' },
       { ko: 'AI 생각 시간 줄임', en: 'The AI thinks faster' },
