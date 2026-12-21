@@ -6,12 +6,13 @@ import { roleOf } from './roles'
 import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
-import { CONTROL_RANGE, addLog, contestsMarkers, currentSupply, getUnit, indicatorDeploy, updateUnit, weaponCanTarget } from './game'
-import { alive, chargePlacement, hasTag, isEngaged, isFlying, speedOf, unitDist, engagedWith } from './geometry'
-import { applyDirectDamage, damageLogged, hitsLogged } from './attack'
+import { CONTROL_RANGE, MARKER_BASE, addLog, contestsMarkers, currentSupply, getUnit, indicatorDeploy, updateUnit, weaponCanTarget, weaponsFor } from './game'
+import { alive, baseDist, chargePlacement, hasTag, isEngaged, isFlying, speedOf, unitDist, engagedWith } from './geometry'
+import { applyDirectDamage, damageLogged, hitsLogged, rangedTargetProblem } from './attack'
 import { coverage } from './template'
 import {
   addBoost,
+  aiPlaceTarget,
   CONTACT_WITHIN,
   addFlag,
   cardById,
@@ -394,6 +395,24 @@ function alarak(effect: (g: Game, u: Unit, emp: boolean) => { ko: string; en: st
   }
 }
 
+/**
+ * 혈석 점멸로 그 적 쪽으로 배치할 가치: 그 적을 이번 공세 단계에 쏠 계획일 때만 (사용자 AI 평가 2026-12-22: '학살자 점멸은 대상을 공격할 계획일 때 써야지').
+ * 그 적 쪽으로 곧장 배치(6)한 자리에서 원거리 무기로 노릴 수 있으면 쓴다. 노릴 수 없는 적 쪽으로는 (공중 대상 무기가 없는 등) 거의 쓰지 않는다
+ */
+function bloodshardWeight(g: Game, u: Unit, e: Unit): number {
+  const at = aiPlaceTarget(g, u.uid, 6, e.uid)
+  if (!at) return 0
+  const moved: Unit = { ...u, models: at }
+  const g1: Game = { ...g, units: g.units.map((x) => (x.uid === u.uid ? moved : x)) }
+  const shoots = weaponsFor(moved, 'Assault').some((w) => w.stat.rng !== 'E' && !rangedTargetProblem(g1, moved, e, w))
+  if (!shoots) return 0.02
+  // 지금 지키는 마커(우리 것이거나 다투는 마커)에서 벗어나는 자리면 그 적을 쫓느라 마커를 버리는 셈: 그 적 쪽으로 가도 마커에 남을 때만
+  const on = (ms: Unit['models']) => (mk: { x: number; y: number }) => ms.some((m) => baseDist(m, u.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= CONTROL_RANGE)
+  const held = contestsMarkers(u) ? g.config.markers.filter((mk) => markerLive(g, mk.n) && on(u.models)(mk)) : []
+  if (held.length && !held.some(on(at))) return 0.2
+  return 1.1
+}
+
 export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Psionic Transfer': (g, u) => {
     // 유물을 든 동안은 쓸 수 없다 (FAQ abilities-19)
@@ -550,7 +569,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
         out.push({
           target: e.uid,
           summary: { ko: `${e.card.name.ko} 쪽으로 배치(6), 그 적에게 타수 +1`, en: `PLACE (6) towards ${e.card.name.en}; BUFF RoA (1) against it` },
-          weight: 1.1,
+          weight: bloodshardWeight(g, u, e),
           apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '핏빛 파편 점멸', en: 'Bloodshard Blink' }, weapons: 'all', roa: 1, vs: e.uid }),
           place: { unit: u.uid, range: 6, toward: e.uid },
         } as never)
