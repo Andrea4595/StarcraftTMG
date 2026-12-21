@@ -11,6 +11,9 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     items: [
       { ko: 'AI가 테스트 판 👎 평가를 반영: 공중 유닛엔 목표물 고정을 안 걸고, 경계 사격만 남은 자동 포탑은 웬만하면 그냥 둬요', en: 'AI learns from 👎 ratings: no Target Lock on air units, and Auto-Turrets with only Overwatch left are usually left alone' },
       { ko: 'AI가 그림자 토큰·사형 선고·공허 감옥을 의미 있을 때만 씀 (👎 평가 반영)', en: 'The AI uses Shadow tokens, Death Sentence and Void Prison only when they matter (from 👎 ratings)' },
+      { ko: '친구와 대전: 시작 화면에서 직접 두는 쪽(기본 적색) 로스터로 방을 만들어요', en: 'Play a friend: the room uses the roster of the side you play yourself (Red by default)' },
+      { ko: '시작 화면: 왼쪽(적색)이 내 쪽, 오른쪽(청색)이 자동 기본값', en: 'Setup screen: left (Red) is your side, right (Blue) is AI by default' },
+      { ko: '지형이 너무 적던 판(코프룰루 도로 판·소규모)을 채움', en: 'Sparse boards (Koprulu road, small games) get more terrain' },
       { ko: "패스는 두 번 눌러야 확정 (첫 탭은 '한 번 더 눌러 패스')", en: "Pass needs two taps (the first shows 'Tap again to pass')" },
       { ko: '공성 전차 등이 전개하며 지나간 덤불을 부수며 등장', en: 'Units like Siege Tanks crush bushes they pass through when deploying' },
       { ko: '밤까마귀끼리 같은 자리에 겹쳐 놓이지 않게', en: 'Ravens no longer stack on the same spot' },
