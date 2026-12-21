@@ -1837,10 +1837,12 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     /** dir: 0 왼쪽 가장자리에서 →, 1 오른쪽에서 ←, 2 위에서 ↓, 3 아래에서 ↑ */
     const spur = (dir: number, at: number, from: number, to: number): Pt[] =>
       dir < 2 ? rect(Math.min(from, to), at - TT / 2, Math.abs(to - from), TT) : rect(at - TT / 2, Math.min(from, to), TT, Math.abs(to - from))
-    const clear = (poly: Pt[], skip: Pt[][] = []) =>
+    /** line: 외벽에 붙이는 벽이면 그 외벽 선 좌표 (그 선의 외벽 조각·문 막이와는 맞닿아도 된다) */
+    const nearLine = (o: Pt[], horizLine: boolean, line: number) => o.every((q) => Math.abs((horizLine ? q.y : q.x) - line) <= T / 2 + OUT + POST + 0.6)
+    const clear = (poly: Pt[], skip: Pt[][] = [], att?: { horiz: boolean; line: number }) =>
       markers.every((m) => polyDist(m, poly) > MR + 0.4) &&
       zonePolys.every((z) => polyGap(poly, z) > 2) &&
-      all.every((o) => polyGap(poly, o.poly) >= LANE) &&
+      all.every((o) => polyGap(poly, o.poly) >= LANE || (att && nearLine(o.poly, att.horiz, att.line) && (o.kind === 'grass' || polyGap(poly, o.poly) < 0.05 || polyGap(poly, o.poly) >= 0.6))) &&
       skip.every((o) => polyGap(poly, o) >= LANE)
     const ctrlOk = (poly: Pt[]) => markers.every((m) => polyDist(m, poly) >= CTRL)
     const onSide = (poly: Pt[], dir: number) => (dir === 0 ? poly.every((p) => p.x < bx0) : dir === 1 ? poly.every((p) => p.x > bx1) : dir === 2 ? poly.every((p) => p.y < by0) : poly.every((p) => p.y > by1))
@@ -1851,19 +1853,40 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
       const sg = dir % 2 === 0 ? 1 : -1
       if ((inner - edge) * sg < 3) continue
       const span = dir < 2 ? h : w
-      // 판 가운데 줄(대칭 축 위면 짝 없이 하나)을 먼저, 그다음 그 근처. 점령 범위에 걸치는 자리는 쓰지 않는다
-      const ats = [span / 2, ...Array.from({ length: 40 }, () => span / 2 + (rnd() - 0.5) * span * 0.4)]
+      // 이쪽을 바라보는 외벽 문(정문 포함): 벽이 문 정면을 막지 않게 하고, 문 옆 벽이 시작되는 선(문설주)에 맞춰 뻗게 한다 (사용자 2026-12-21)
+      const facing = doors.filter((d) => d.horiz === dir >= 2 && outerEdges.some((e) => onEdge(d, e) && e.s === (dir % 2 === 0 ? -1 : 1)))
+      const along = (d: Door) => (d.horiz ? d.c.x : d.c.y)
+      const blocksDoor = (at: number) => facing.some((d) => Math.abs(at - along(d)) < (d.w ?? DOOR) / 2 + TT / 2 - 0.01)
+      // 문설주 자리 벽은 외벽 바깥 면에 붙인다
+      const jambs = facing.flatMap((d) => {
+        const line = d.horiz ? d.c.y : d.c.x
+        const to = line + (dir % 2 === 0 ? -1 : 1) * (T / 2 + OUT)
+        // 정문은 기둥 바로 바깥쪽 옆에 붙인다
+        const half = (d.w ?? DOOR) / 2 + (d.w ? T + OUT + POST : 0)
+        return [-1, 1].map((sg) => ({ at: along(d) + sg * (half + TT / 2), to, att: { horiz: d.horiz, line } }))
+      })
+      for (let i = jambs.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1))
+        ;[jambs[i], jambs[j]] = [jambs[j], jambs[i]]
+      }
+      // 문설주 자리를 먼저, 없으면 판 가운데 줄(대칭 축 위면 짝 없이 하나)과 그 근처. 점령 범위에 걸치는 자리는 쓰지 않는다
+      const free = [span / 2, ...Array.from({ length: 40 }, () => span / 2 + (rnd() - 0.5) * span * 0.4)].map((at) => ({ at, to: inner, att: undefined as { horiz: boolean; line: number } | undefined }))
+      const ats = [...jambs, ...free].filter((a) => !blocksDoor(a.at))
       let done = false
       for (const strict of [true]) {
-        for (const at of ats) {
+        for (const { at, to, att } of ats) {
+          if ((to - edge) * sg < 3) continue
+          // 붙이는 벽은 실제로 외벽 조각에 닿아야 한다 (문 옆이 비어 있으면 안 붙인다)
+          if (att && !all.some((o) => o.kind === 'wall' && polyGap(spur(dir, at, to - sg * 0.5, to), o.poly) < 0.05)) continue
           // 가장자리 쪽 끝: 판 끝에서 시작해 막히면 0.25″씩 안으로 물린다 (최소 길이 3″)
-          for (let from = edge; (inner - from) * sg >= 3; from += sg * 0.25) {
-            const poly = spur(dir, at, from, inner)
+          for (let from = edge; (to - from) * sg >= 3; from += sg * 0.25) {
+            const poly = spur(dir, at, from, to)
             if (strict && !ctrlOk(poly)) continue
-            if (!clear(poly)) continue
+            if (!clear(poly, [], att)) continue
             const tw = poly.map(twinPt)
             const self = poly.every((p) => tw.some((q) => same2(p, q)))
-            if (!self && !clear(tw, [poly])) continue
+            const tAtt = att && { horiz: att.horiz, line: att.horiz ? twinPt({ x: 0, y: att.line }).y : twinPt({ x: att.line, y: 0 }).x }
+            if (!self && !clear(tw, [poly], tAtt)) continue
             const ps: Piece[] = [{ kind: 'wall', size: 2, poly }]
             if (!self) ps.push({ kind: 'wall', size: 2, poly: tw })
             put(ps)
