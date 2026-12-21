@@ -154,6 +154,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
     ]
     const sqMarkers = [{ x: 6, y: 18 }, { x: 30, y: 18 }, { x: 18, y: 18 }]
     let cracked = 0
+    let spurs = 0
     let debrisIn = 0
     let debrisOut = 0
     for (const [b, ms, zs] of [[board, markers, zones], [sq, sqMarkers, sqZones]] as const)
@@ -166,8 +167,13 @@ describe('지형 테마', { timeout: 30000 }, () => {
           if (t.kind === 'wall') expect(t.size).toBe(2)
           else if (t.kind === 'grass') expect(t.look).toBe('cracked')
           else expect([t.kind, t.size, t.look]).toEqual(['rock', 1, 'debris'])
-          // 벽·금 간 벽은 바깥 띠(판 가장자리에서 가로·세로 15%)에 없다
-          if (t.look !== 'debris') for (const p of t.poly) {
+          // 벽·금 간 벽은 바깥 띠(판 가장자리에서 가로·세로 15%)에 없다. 판 가장자리에서 뻗는 엄폐 벽(외벽 두께 1.2″ 곧은 벽)만 예외
+          const xs = t.poly.map((p) => p.x)
+          const ys = t.poly.map((p) => p.y)
+          const inBand = t.poly.some((p) => p.x <= b.w * 0.15 || p.x >= b.w * 0.85 || p.y <= b.h * 0.15 || p.y >= b.h * 0.85)
+          const spur = inBand && t.kind === 'wall' && t.poly.length === 4 && Math.abs(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) - 1.2) < 1e-6
+          if (spur) spurs++
+          if (t.look !== 'debris' && !spur) for (const p of t.poly) {
             expect(p.x).toBeGreaterThan(b.w * 0.15)
             expect(p.x).toBeLessThan(b.w * 0.85)
             expect(p.y).toBeGreaterThan(b.h * 0.15)
@@ -176,7 +182,12 @@ describe('지형 테마', { timeout: 30000 }, () => {
           for (const m of ms) expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
         }
         // 잔해 더미는 외벽 안과 바깥 모두에
-        const wx = ts.filter((t) => t.kind === 'wall').flatMap((t) => t.poly)
+        const isSpur = (t: (typeof ts)[number]) => {
+          const xs = t.poly.map((p) => p.x)
+          const ys = t.poly.map((p) => p.y)
+          return t.poly.some((p) => p.x <= b.w * 0.15 || p.x >= b.w * 0.85 || p.y <= b.h * 0.15 || p.y >= b.h * 0.85) && t.kind === 'wall' && t.poly.length === 4 && Math.abs(Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) - 1.2) < 1e-6
+        }
+        const wx = ts.filter((t) => t.kind === 'wall' && !isSpur(t)).flatMap((t) => t.poly)
         const [x0, x1, y0, y1] = [Math.min(...wx.map((p) => p.x)), Math.max(...wx.map((p) => p.x)), Math.min(...wx.map((p) => p.y)), Math.max(...wx.map((p) => p.y))]
         for (const t of ts.filter((t) => t.look === 'debris')) {
           const p = t.poly[0]
@@ -211,6 +222,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
         expect(syms.some((s) => ts.every((t) => have.has(key(t.poly.map(map[s])))))).toBe(true)
       }
     expect(cracked).toBeGreaterThan(40)
+    expect(spurs).toBeGreaterThan(10)
     expect(debrisIn).toBeGreaterThan(28)
     expect(debrisOut).toBeGreaterThan(28)
   })
