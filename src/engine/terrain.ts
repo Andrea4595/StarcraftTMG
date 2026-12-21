@@ -5,6 +5,7 @@
  * - 시야 (7.1): 위에서 본 2D 선. 지형을 지나면 완전 엄폐·직접 엄폐로 막히는지 본다 (7.1.1). 공중 유닛은 완전 엄폐 무시 (7.1.4)
  * 고지대: 지붕(top)이 있는 크기 3 이상 지형 위. 높이를 바꾸려면 접근 지점(access)을 지난다. 유효 크기 = 모형 + 지형, 고지대 엄폐, 높이가 다르면 교전 불가, 사각지대.
  */
+import { LAB_PRESETS } from './labPresets'
 import type { Game, Model, Unit } from './types'
 import { boundR as baseR, innerR } from './shape'
 import { tokenCircles } from './tokenShape'
@@ -150,6 +151,16 @@ export function accessSpan(t: Terrain, ap: Pt): { a: Pt; b: Pt; n: Pt } {
   const mid = { x: best.a.x + ux * k, y: best.a.y + uy * k }
   if (pointInPoly({ x: mid.x + n.x * 0.05, y: mid.y + n.y * 0.05 }, t.poly)) n = { x: -n.x, y: -n.y }
   return { a: { x: best.a.x + ux * lo, y: best.a.y + uy * lo }, b: { x: best.a.x + ux * hi, y: best.a.y + uy * hi }, n }
+}
+
+/** 접근 지점 계단이 지붕 바깥으로 내려오는 길이 (그림, 사용자 2026-12-21). 통로 3″ 계산에도 넣는다 */
+export const STAIR_DEPTH = 1.9
+/** 접근 지점마다 계단 자리 (접근 지점 폭 × STAIR_DEPTH, 지붕 바깥쪽) */
+export function stairPolys(t: Terrain): Pt[][] {
+  return (t.access ?? []).map((ap) => {
+    const { a, b, n } = accessSpan(t, ap)
+    return [a, b, { x: b.x + n.x * STAIR_DEPTH, y: b.y + n.y * STAIR_DEPTH }, { x: a.x + n.x * STAIR_DEPTH, y: a.y + n.y * STAIR_DEPTH }]
+  })
 }
 
 /** 그릴 접근 지점 모양: 구간을 따라 두께 thick인 띠 (테두리 위에 걸친다) */
@@ -430,7 +441,27 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number, b
  * 판 전체에서 목적지까지 지형을 돌아가는 길 (대표 모형 중심의 꺾은선, 처음은 from).
  * 목적지가 지형 안이라 닿을 수 없으면 가장 가까이 갈 수 있는 곳까지. 공중이거나 곧장 갈 수 있으면 [from, to]
  */
+/**
+ * 한 수 앞 보기는 비슷한 판을 수십 번 만들어 같은 길을 몇 번이고 찾는다: 지형·막는 모형·출발·도착·유닛 크기가 같으면
+ * 전에 찾은 길을 다시 쓴다 (AI 생각 시간, 2026-12-20)
+ */
+const routeCache = new WeakMap<object, Map<string, Pt[]>>()
 export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[] = modelBlockers(g, unit, from)): Pt[] {
+  // 길에 영향을 주는 유닛 성질: 크기(베이스), 공중, 랩터 변종, 틈 통과 기준(거대·크기 3 이상). 좌표는 반올림 없이 그대로 (같은 판이면 같은 길)
+  const kind = `${unit.card.id}|${JSON.stringify(unit.base)}|${flying(unit) ? 'F' : ''}${raptor(unit) ? 'R' : ''}${hasRule(unit, 'Large') || (unit.card.stat.siz ?? 1) >= 3 ? 'L' : ''}`
+  const key = `${kind}|${from.x},${from.y}>${to.x},${to.y}|${bl.map((b) => `${b.x},${b.y},${b.r}`).join(';')}`
+  const terr = g.config.terrain ?? g.config
+  let m = routeCache.get(terr)
+  if (!m) routeCache.set(terr, (m = new Map()))
+  const hit = m.get(key)
+  if (hit) return hit.slice()
+  const r = routeTowardRaw(g, unit, from, to, bl)
+  if (m.size > 3000) m.clear()
+  m.set(key, r.slice())
+  return r
+}
+
+function routeTowardRaw(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]): Pt[] {
   // 목적지에 이미 있는 모형(돌격·추격 목표 등)은 길을 막지 않는다: 끝자리 검사는 놓기 단계에서 한다
   bl = bl.filter((b) => Math.hypot(to.x - b.x, to.y - b.y) >= b.r)
   // 높이가 다르면 접근 지점(사다리)을 지난다 (8.5.3). 랩터 변종은 지형을 그냥 넘는다
@@ -722,6 +753,9 @@ interface Template {
   real?: boolean
   /** 판 가운데 하나만 놓는 큰 신전 (대칭이 자기 자신과 같은 꼴, 접근 지점 양쪽 2개) */
   center?: boolean
+  /** 실제 지형 조각처럼 좌우가 다른 꼴: 회전만 하고 뒤집지 않는다 (사용자 2026-12-21: 현실에서 반전될 리 없다).
+   *  선대칭 판에서는 짝이 뒤집혀 버리므로 점대칭 판에서만 놓는다 */
+  chiral?: boolean
   /** 판 옆 가장자리에 붙여 놓는 고지대 (sideHigh). 원점에서 왼쪽 끝(x = -W/2)이 기둥 뒷면이어야 한다 */
   side?: boolean
   make: (rnd: () => number) => Piece[]
@@ -875,13 +909,13 @@ const cells = (pts: [number, number][], cx: number, cy: number): Pt[] => centere
 const sector = (poly: Pt[], access: Pt[], n = 1): Piece => ({ ...high(poly, access, 3, n), look: 'sector' })
 const SECTOR: Template[] = [
   // 3×2칸 건물 한 채, 긴 옆면에 계단
-  { tier: 'high', make: () => [sector(cells([[0, 0], [3, 0], [3, 2], [0, 2]], 1.5, 1), [{ x: -1.5, y: 3 }])] },
+  { tier: 'high', chiral: true, make: () => [sector(cells([[0, 0], [3, 0], [3, 2], [0, 2]], 1.5, 1), [{ x: -1.5, y: 3 }])] },
   // 2×2칸 + 모서리를 깎은 2×2칸 별채 (사진 앞쪽), 긴 옆면에 경사로
-  { tier: 'high', big: true, make: () => { const p = cells([[0, 0], [4, 0], [4, 4 / 3], [10 / 3, 2], [0, 2]], 2, 1); return [sector(p, [{ x: -3, y: 3 }])] } },
+  { tier: 'high', chiral: true, big: true, make: () => { const p = cells([[0, 0], [4, 0], [4, 4 / 3], [10 / 3, 2], [0, 2]], 2, 1); return [sector(p, [{ x: -3, y: 3 }])] } },
   // 3×2칸 + 한 칸 밀려 붙은 2×3칸 (사진 뒤쪽): 붙인 고지대라 접근 지점 2개
-  { tier: 'high', big: true, make: () => { const p = cells([[0, 0], [3, 0], [3, -0.5], [5, -0.5], [5, 2.5], [3, 2.5], [3, 2], [0, 2]], 2.5, 1); return [sector(p, [{ x: -3, y: 3 }, { x: 7.5, y: 0 }], 2)] } },
+  { tier: 'high', chiral: true, big: true, make: () => { const p = cells([[0, 0], [3, 0], [3, -0.5], [5, -0.5], [5, 2.5], [3, 2.5], [3, 2], [0, 2]], 2.5, 1); return [sector(p, [{ x: -3, y: 3 }, { x: 7.5, y: 0 }], 2)] } },
   // 2×2칸 탑, 한쪽에 계단
-  { tier: 'high', make: () => [sector(cells([[0, 0], [2, 0], [2, 2], [0, 2]], 1, 1), [{ x: 0, y: 3 }])] },
+  { tier: 'high', chiral: true, make: () => [sector(cells([[0, 0], [2, 0], [2, 2], [0, 2]], 1, 1), [{ x: 0, y: 3 }])] },
   // 소품: 그레이팅 패드 (1칸×½칸), 환풍기 셋, 안테나
   { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: box(CELL, CELL / 2), look: 'grate' }] },
   { tier: 'low', make: () => [{ kind: 'crates', size: 1, poly: ngon(CELL * 0.45, 12), look: 'fans' }] },
@@ -890,8 +924,8 @@ const SECTOR: Template[] = [
 
 const KOPRULU: Template[] = [
   // 고지대는 3″ 칸 조립식 건물 (SECTOR, 사용자 2026-12-21). 고지대에 붙은 폐허 (갈색 상자 + 사다리 달린 흰 상자)
-  { tier: 'high', big: true, make: () => [sector(rect(-6, -3, 9, 6), [{ x: -3, y: 3 }]), ruin(rect(0.5, -8, 4.5, 4.5))] },
-  { tier: 'high', make: () => [sector(rect(-4.5, -3, 9, 6), [{ x: 1.5, y: 3 }]), ruin(rect(-4.5, -7, 4, 3.5))] },
+  { tier: 'high', chiral: true, big: true, make: () => [sector(rect(-6, -3, 9, 6), [{ x: -3, y: 3 }]), ruin(rect(0.5, -8, 4.5, 4.5))] },
+  { tier: 'high', chiral: true, make: () => [sector(rect(-4.5, -3, 9, 6), [{ x: 1.5, y: 3 }]), ruin(rect(-4.5, -7, 4, 3.5))] },
   // 건물 한 채
   { tier: 'block', make: () => [ruin(box(8, 5.5))] },
   { tier: 'block', make: () => [ruin(box(7, 7))] },
@@ -1027,17 +1061,17 @@ function ltPair(half: Pt[], cx: number, cy: number): Piece {
   return ltPiece([...half, ...half.map(R)], [ltAccess(), R(ltAccess())], [ramp, ramp.map(R)], cx, cy)
 }
 const LT_OFFICIAL: Template[] = [
-  { tier: 'high', big: true, real: true, make: () => [ltSingle()] },
+  { tier: 'high', big: true, real: true, chiral: true, make: () => [ltSingle()] },
   // 옆 가장자리에 붙이는 데만 쓴다 (덱에서는 빠진다)
-  { tier: 'high', big: true, side: true, make: () => [ltSingle()] },
+  { tier: 'high', big: true, side: true, chiral: true, make: () => [ltSingle()] },
 ]
 const LT_COMBOS: Template[] = [
   // 등 맞대기: 기둥 둘이 붙어 양 끝으로 경사로 (31″×8″)
-  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: LT.C, y: 0 }, ...ltRight()], 0, LT.H / 2)] },
+  { tier: 'high', big: true, center: true, chiral: true, make: () => [ltPair([{ x: LT.C, y: 0 }, ...ltRight()], 0, LT.H / 2)] },
   // 엇갈려 쌓기: 위 조각의 단 위에 아래 조각의 단이 붙는다 (약 20″×16″)
-  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: 0, y: 0 }, { x: LT.C, y: 0 }, { x: LT.C, y: LT.h }, ...corner(LT.E - LT.r, LT.h + LT.r, -90, 0)], LT.E / 2, LT.H)] },
+  { tier: 'high', big: true, center: true, chiral: true, make: () => [ltPair([{ x: 0, y: 0 }, { x: LT.C, y: 0 }, { x: LT.C, y: LT.h }, ...corner(LT.E - LT.r, LT.h + LT.r, -90, 0)], LT.E / 2, LT.H)] },
   // 기둥 잇기: 기둥 둘이 위아래로 이어지고 단은 양쪽으로 (약 26″×16″)
-  { tier: 'high', big: true, center: true, make: () => [ltPair([{ x: LT.C, y: -LT.H }, ...ltRight()], LT.C / 2, 0)] },
+  { tier: 'high', big: true, center: true, chiral: true, make: () => [ltPair([{ x: LT.C, y: -LT.H }, ...ltRight()], LT.C / 2, 0)] },
 ]
 
 const CENTER_TEMPLE: Template[] = [
@@ -1076,8 +1110,8 @@ const BIG_HIGH: Record<'lostTemple' | 'aiur' | 'koprulu' | 'refinery', Template[
   ],
   koprulu: [
     // 3″ 칸 조립식 (사용자 2026-12-21): 5×3칸 한 덩이, 5×2칸 + 2×2칸을 붙인 ㅗ자
-    { tier: 'high', big: true, real: true, make: () => { const p = box(15, 9); return [sector(p, [{ x: -15 / 2, y: 0 }])] } },
-    { tier: 'high', big: true, real: true, make: () => { const p = tee(15, 6, 6, 6); return [sector(p, [{ x: -15 / 2, y: 0 }, edgeMid(p, 4)], 2)] } },
+    { tier: 'high', chiral: true, big: true, real: true, make: () => { const p = box(15, 9); return [sector(p, [{ x: -15 / 2, y: 0 }])] } },
+    { tier: 'high', chiral: true, big: true, real: true, make: () => { const p = tee(15, 6, 6, 6); return [sector(p, [{ x: -15 / 2, y: 0 }, edgeMid(p, 4)], 2)] } },
   ],
   refinery: [
     { tier: 'high', big: true, real: true, make: () => { const p = box(BIG_L, BIG_W); return [high(p, [{ x: -BIG_L / 2, y: 0 }, { x: BIG_L / 2, y: 0 }, { x: 0, y: BIG_W / 2 }])] } },
@@ -1283,6 +1317,10 @@ function layRoads(board: { w: number; h: number }, rnd: () => number): Road[] {
  * 다만 고지대가 점령지(마커)를 품을 수 있고, 부쉬·잔해는 통로·지형 끝에 붙여 깐다.
  */
 export function terrainLayout(board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple', zones?: ZoneHint[]): { terrain: Terrain[]; roads: Pt[][] } {
+  if (theme === 'lab') {
+    const drawn = labPreset(board, markers, zones)
+    if (drawn) return { terrain: drawn, roads: [] }
+  }
   let best: { terrain: Terrain[]; roads: Pt[][] } = { terrain: [], roads: [] }
   let bestLanes = -1
   const allowed = zones?.length ? symmetriesFor(board, zones) : undefined
@@ -1297,6 +1335,33 @@ export function terrainLayout(board: { w: number; h: number }, markers: Pt[], se
     }
   }
   return best
+}
+/** 연구 시설: 사용자가 그린 판이 있는 전장이면 그대로 (labPresets.ts) */
+function labPreset(board: { w: number; h: number }, markers: Pt[], zones?: ZoneHint[]): Terrain[] | undefined {
+  if (!zones?.length) return undefined
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01
+  const flat = (z: ZoneHint) => z.poly.flatMap((q) => (Array.isArray(q) ? q : [q.x, q.y]))
+  const sameZone = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => near(v, b[i]))
+  const pre = LAB_PRESETS.find(
+    (r) =>
+      near(r.w, board.w) &&
+      near(r.h, board.h) &&
+      r.markers.length === markers.length &&
+      r.markers.every(([x, y]) => markers.some((m) => near(m.x, x) && near(m.y, y))) &&
+      r.zones.length === zones.length &&
+      r.zones.every((a) => zones.some((z) => sameZone(a, flat(z)))),
+  )
+  if (!pre) return undefined
+  const pts = (a: number[]) => a.flatMap((v, i) => (i % 2 ? [] : [{ x: v, y: a[i + 1] }]))
+  return pre.pieces.map(([kind, size, poly, o], i) => ({
+    id: `lab${i}`,
+    kind,
+    size,
+    poly: pts(poly),
+    ...(o?.top ? { top: true } : {}),
+    ...(o?.look ? { look: o.look } : {}),
+    ...(o?.access ? { access: pts(o.access) } : {}),
+  }))
 }
 export const defaultTerrain = (board: { w: number; h: number }, markers: Pt[], seed = 7, theme: TerrainThemeId = 'lostTemple', zones?: ZoneHint[]): Terrain[] =>
   terrainLayout(board, markers, seed, theme, zones).terrain
@@ -1377,6 +1442,8 @@ export function crackLines(t: Terrain): Pt[][] {
 function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => number, twinPt: (p: Pt) => Pt, zones?: ZoneHint[]): Terrain[] {
   const { w, h } = board
   const T = 0.5
+  /** 외벽은 바깥쪽으로 더 두껍다 (사용자 2026-12-21). 안쪽 면은 그대로라 안쪽 통로는 변하지 않는다 */
+  const OUT = 0.7
   const DOOR = 3.6
   const LANE = 3
   const CHUNK = 6
@@ -1387,70 +1454,228 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     poly.every((p) => p.x >= 1 && p.x <= w - 1 && p.y >= 3 && p.y <= h - 3) &&
     markers.every((m) => polyDist(m, poly) > MR + 0.4) &&
     zonePolys.every((z) => polyGap(poly, z) > 2)
-  // 외벽 크기: 판의 44~66%에서 마커가 벽에 걸리지 않고(벽선에서 2.5″ 밖) 배치 구역과 떨어지는 크기 중 고른다 (같으면 큰 쪽, 비슷하면 무작위)
-  const cands: { cw: number; ch: number; bad: number }[] = []
-  for (let fx = 0.44; fx <= 0.661; fx += 0.02)
-    for (let fy = 0.44; fy <= 0.681; fy += 0.02) {
-      const cw = Math.round(w * fx)
-      const ch = square ? cw : Math.round(h * fy)
-      if (square && Math.abs(fx - fy) > 0.001) continue
+  // 점령 범위 (마커 가장자리에서 3″): 외벽에 걸치지 않게 외벽 크기를 고른다 (사용자 2026-12-21)
+  const CTRL = 3 + MR + 0.05
+  /** 정문 기둥이 외벽 바깥으로 더 나온 만큼 */
+  const POST = 0.3
+  /** 외벽 꼴 (사용자 2026-12-21: 꼭 직사각형일 필요는 없다): 네모, ㄹ자(Z·S), ㄷ자(한 변 가운데가 파임), ㄱ자(모서리 하나 파임), 工자(마주 보는 두 변이 파임) */
+  type Shape = 'rect' | 'z' | 's' | 'uL' | 'uR' | 'uT' | 'uB' | 'lTL' | 'lTR' | 'lBL' | 'lBR' | 'hX' | 'hY'
+  const SHAPES: Shape[] = ['rect', 'z', 's', 'uL', 'uR', 'uT', 'uB', 'lTL', 'lTR', 'lBL', 'lBR', 'hX', 'hY']
+  // 파인 크기 후보 (인치): 마커 점령 범위가 파인 자리에 쏙 들어가도록 여러 크기를 본다
+  // 파인 크기 후보 (인치): 고른 간격 몇 개 + 마커 점령 범위 바로 바깥에 벽 선이 오는 크기 (마커가 파인 자리나 안쪽에 쏙 들어가게)
+  const spread = (lo: number, hi: number) => (hi < lo ? [] : [lo, (lo + hi) / 2, hi])
+  /** 벽 선이 마커에서 점령 범위 + 벽 반 두께(안쪽) 또는 + 두꺼운 바깥 두께만큼 떨어지는 자리 */
+  const fitLines = (vs: number[]) => vs.flatMap((v) => [CTRL + T / 2 + 0.01, CTRL + T / 2 + OUT + 0.01].flatMap((d) => [v - d, v + d]))
+  const mx = fitLines(markers.map((m) => m.x))
+  const my = fitLines(markers.map((m) => m.y))
+  const pick = (lo: number, hi: number, fromLines: number[]) => [...new Set([...spread(lo, hi), ...fromLines.filter((v) => v >= lo && v <= hi)].map((v) => Math.round(v * 100) / 100))]
+  const dims = (sh: Shape, x0: number, y0: number, cw: number, ch: number): [number, number][] => {
+    if (sh === 'rect') return [[0, 0]]
+    const x1 = x0 + cw
+    const y1 = y0 + ch
+    // 파인 깊이: 왼쪽·오른쪽(또는 위·아래) 변에서 벽 선까지
+    const depthX = (lo: number, hi: number) => pick(lo, hi, mx.flatMap((l) => [l - x0, x1 - l]))
+    const depthY = (lo: number, hi: number) => pick(lo, hi, my.flatMap((l) => [l - y0, y1 - l]))
+    if (sh === 'z' || sh === 's' || sh[0] === 'l') return depthX(6, cw - 9).flatMap((a) => (square ? [[a, a] as [number, number]] : depthY(6, ch - 8).map((b) => [a, b] as [number, number])))
+    const v = sh === 'uL' || sh === 'uR' || sh === 'hX'
+    const perp = v ? cw : ch
+    const along = v ? ch : cw
+    const dHi = sh[0] === 'u' ? Math.min(perp - 10, perp * 0.4) : (perp - 10) / 2
+    const dd = v ? depthX(5, dHi) : depthY(5, dHi)
+    // 파인 폭: 가운데 선에서 양쪽 벽 선까지의 두 배
+    const c = v ? (y0 + y1) / 2 : (x0 + x1) / 2
+    const nn = pick(6, along - 10, (v ? my : mx).map((l) => 2 * Math.abs(l - c)))
+    return dd.flatMap((d) => nn.map((n) => [d, n] as [number, number]))
+  }
+  const P = (x: number, y: number): Pt => ({ x, y })
+  const shapeV = (sh: Shape, x0: number, y0: number, x1: number, y1: number, f: [number, number]): Pt[] | null => {
+    const cw = x1 - x0
+    const ch = y1 - y0
+    const xm = (x0 + x1) / 2
+    const ym = (y0 + y1) / 2
+    if (sh === 'rect') return [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)]
+    // 좁은 외벽을 꺾으면 벽 조각만 남은 것처럼 보인다
+    if (cw < 18 || ch < 15) return null
+    if (sh === 'z' || sh === 's') {
+      const [a, b] = f
+      if (a < 6 || b < 6 || cw - a < 9 || ch - b < 8) return null
+      return sh === 'z'
+        ? [P(x0, y0), P(x1 - a, y0), P(x1 - a, y0 + b), P(x1, y0 + b), P(x1, y1), P(x0 + a, y1), P(x0 + a, y1 - b), P(x0, y1 - b)]
+        : [P(x0 + a, y0), P(x1, y0), P(x1, y1 - b), P(x1 - a, y1 - b), P(x1 - a, y1), P(x0, y1), P(x0, y0 + b), P(x0 + a, y0 + b)]
+    }
+    if (sh[0] === 'u') {
+      const v = sh === 'uL' || sh === 'uR'
+      const [d, n] = f
+      if (d < 5 || n < 6 || ((v ? ch : cw) - n) / 2 < 5 || (v ? cw : ch) - d < 10 || d > (v ? cw : ch) * 0.4) return null
+      if (sh === 'uL') return [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1), P(x0, ym + n / 2), P(x0 + d, ym + n / 2), P(x0 + d, ym - n / 2), P(x0, ym - n / 2)]
+      if (sh === 'uR') return [P(x0, y0), P(x1, y0), P(x1, ym - n / 2), P(x1 - d, ym - n / 2), P(x1 - d, ym + n / 2), P(x1, ym + n / 2), P(x1, y1), P(x0, y1)]
+      if (sh === 'uT') return [P(x0, y0), P(xm - n / 2, y0), P(xm - n / 2, y0 + d), P(xm + n / 2, y0 + d), P(xm + n / 2, y0), P(x1, y0), P(x1, y1), P(x0, y1)]
+      return [P(x0, y0), P(x1, y0), P(x1, y1), P(xm + n / 2, y1), P(xm + n / 2, y1 - d), P(xm - n / 2, y1 - d), P(xm - n / 2, y1), P(x0, y1)]
+    }
+    if (sh[0] === 'l') {
+      const [a, b] = f
+      if (a < 6 || b < 6 || cw - a < 9 || ch - b < 8) return null
+      if (sh === 'lTL') return [P(x0 + a, y0), P(x1, y0), P(x1, y1), P(x0, y1), P(x0, y0 + b), P(x0 + a, y0 + b)]
+      if (sh === 'lTR') return [P(x0, y0), P(x1 - a, y0), P(x1 - a, y0 + b), P(x1, y0 + b), P(x1, y1), P(x0, y1)]
+      if (sh === 'lBL') return [P(x0, y0), P(x1, y0), P(x1, y1), P(x0 + a, y1), P(x0 + a, y1 - b), P(x0, y1 - b)]
+      return [P(x0, y0), P(x1, y0), P(x1, y1 - b), P(x1 - a, y1 - b), P(x1 - a, y1), P(x0, y1)]
+    }
+    // 工자: 마주 보는 두 변 가운데가 파인 꼴 (hX: 왼쪽·오른쪽, hY: 위·아래)
+    const v = sh === 'hX'
+    const [d, n] = f
+    // 파인 곳 안쪽 폭이 벽 두께(안 T/2 + 바깥 OUT)를 빼고도 3″ 남게
+    if (d < LANE + 2 * (T / 2 + OUT) || n < 6 || ((v ? ch : cw) - n) / 2 < 5 || (v ? cw : ch) - 2 * d < 10) return null
+    return v
+      ? [P(x0, y0), P(x1, y0), P(x1, ym - n / 2), P(x1 - d, ym - n / 2), P(x1 - d, ym + n / 2), P(x1, ym + n / 2), P(x1, y1), P(x0, y1), P(x0, ym + n / 2), P(x0 + d, ym + n / 2), P(x0 + d, ym - n / 2), P(x0, ym - n / 2)]
+      : [P(x0, y0), P(xm - n / 2, y0), P(xm - n / 2, y0 + d), P(xm + n / 2, y0 + d), P(xm + n / 2, y0), P(x1, y0), P(x1, y1), P(xm + n / 2, y1), P(xm + n / 2, y1 - d), P(xm - n / 2, y1 - d), P(xm - n / 2, y1), P(x0, y1)]
+  }
+  /** 변: a→b는 좌표가 커지는 쪽, s는 바깥 방향 (가로 변은 y, 세로 변은 x 부호) */
+  type Edge = { a: Pt; b: Pt; horiz: boolean; s: number; len: number }
+  const edgesOf = (V: Pt[]): Edge[] =>
+    V.map((p, i) => {
+      const q = V[(i + 1) % V.length]
+      const horiz = Math.abs(p.y - q.y) < 1e-9
+      const a = horiz ? (p.x < q.x ? p : q) : p.y < q.y ? p : q
+      const b = a === p ? q : p
+      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
+      const s = pointInPoly(horiz ? { x: mid.x, y: mid.y + 0.05 } : { x: mid.x + 0.05, y: mid.y }, V) ? -1 : 1
+      return { a, b, horiz, s, len: horiz ? b.x - a.x : b.y - a.y }
+    })
+  /** 변 단면 (벽 두께 방향 범위). 바깥쪽으로 out만큼 더 두껍다 */
+  const band = (e: Edge, out: number): [number, number] => {
+    const c = e.horiz ? e.a.y : e.a.x
+    const lo = c - T / 2 - (e.s < 0 ? out : 0)
+    return [lo, lo + T + out]
+  }
+  const symOk = (V: Pt[]) => V.every((p) => V.some((q) => Math.hypot(twinPt(p).x - q.x, twinPt(p).y - q.y) < 1e-6))
+  // 외벽 크기: 판의 34~66%에서 점령 범위가 외벽에 걸치지 않고 배치 구역과 떨어지는 크기·꼴 중 고른다
+  const cands: { cw: number; ch: number; sh: Shape; V: Pt[]; bad: number }[] = []
+  /** 꼴마다 판 대칭과 맞는지 (크기와 상관없다) */
+  const symCache: Partial<Record<Shape, boolean>> = {}
+  /** 변 하나의 외벽 전체 (양 끝 기둥까지, 두꺼운 두께로. extra: 바깥으로 더 나온 정문 기둥) */
+  const edgeRect = (e: Edge, extra = 0) => {
+    const [l0, h0] = band(e, OUT)
+    const lo = e.s < 0 ? l0 - extra : l0
+    const hi = e.s > 0 ? h0 + extra : h0
+    return e.horiz ? rect(e.a.x - T / 2 - OUT, lo, e.len + T + 2 * OUT, hi - lo) : rect(lo, e.a.y - T / 2 - OUT, hi - lo, e.len + T + 2 * OUT)
+  }
+  for (let cw = Math.round(w * 0.34); cw <= Math.round(w * 0.66); cw++)
+    for (let ch = Math.round(h * 0.34); ch <= Math.round(h * 0.68); ch++) {
+      if (square && cw !== ch) continue
+      // 두꺼운 외벽(정문 기둥 포함)도 판 가장자리 15% 띠 밖에
+      if ((w - cw) / 2 - T / 2 - OUT - POST <= w * 0.15 + 0.05 || (h - ch) / 2 - T / 2 - OUT - POST <= h * 0.15 + 0.05) continue
       const x0 = (w - cw) / 2
       const y0 = (h - ch) / 2
-      const edges = [rect(x0 - T / 2, y0 - T / 2, cw + T, T), rect(x0 - T / 2, y0 + ch - T / 2, cw + T, T), rect(x0 - T / 2, y0 - T / 2, T, ch + T), rect(x0 + cw - T / 2, y0 - T / 2, T, ch + T)]
-      let bad = 0
-      for (const e of edges) {
-        bad += markers.filter((m) => polyDist(m, e) < 2.5).length * 3
-        if (zonePolys.some((z) => polyGap(e, z) <= 2)) bad += 1
-      }
-      cands.push({ cw, ch, bad })
+      // 배치 구역과의 거리는 바깥 테두리(네모)로 본다. 파인 자리의 벽은 그보다 안쪽이다.
+      // 구역에 가까운 벽은 지워지니(okArea) 점령 범위가 걸치는 것(3)보다 무겁게 (6)
+      const box = shapeV('rect', x0, y0, x0 + cw, y0 + ch, [0, 0])!
+      const zoneBad = edgesOf(box).filter((e) => zonePolys.some((z) => polyGap(edgeRect(e), z) <= 2)).length * 6
+      for (const sh of SHAPES)
+        for (const f of dims(sh, x0, y0, cw, ch)) {
+          const V = shapeV(sh, x0, y0, x0 + cw, y0 + ch, f)
+          if (!V) continue
+          symCache[sh] ??= symOk(V)
+          if (!symCache[sh]) break
+          let bad = zoneBad
+          for (const e of edgesOf(V)) {
+            const r = edgeRect(e)
+            bad += markers.filter((m) => polyDist(m, r) < CTRL).length * 3
+          }
+          cands.push({ cw, ch, sh, V, bad })
+        }
     }
   const best = Math.min(...cands.map((c) => c.bad))
-  const top = cands.filter((c) => c.bad === best).sort((a, b) => b.cw * b.ch - a.cw * a.ch)
+  const okC = cands.filter((c) => c.bad === best)
+  // 꼴: 네모는 30%, 나머지는 다른 꼴 중 무작위 (되는 꼴만)
+  const shapesOk = [...new Set(okC.map((c) => c.sh))]
+  const others = shapesOk.filter((s) => s !== 'rect')
+  const pickSh = !others.length || (shapesOk.includes('rect') && rnd() < 0.3) ? 'rect' : others[Math.floor(rnd() * others.length)]
+  const top = okC.filter((c) => c.sh === pickSh).sort((a, b) => b.cw * b.ch - a.cw * a.ch)
   const pickC = top[Math.floor(rnd() * Math.min(3, top.length))]
   const cw = pickC.cw
   const ch = pickC.ch
+  const V = pickC.V
   const X0 = (w - cw) / 2
   const Y0 = (h - ch) / 2
-  const X1 = X0 + cw
-  const Y1 = Y0 + ch
+  const outerEdges = edgesOf(V)
+  const vArea0 = polyArea(V)
   type Piece = Omit<Terrain, 'id'>
-  type Door = { c: Pt; horiz: boolean }
+  /** w: 문 폭 (기본 DOOR). 정문은 넓다 */
+  /** post: 초소 자리 (벽만 비우고 정문 기둥·문 막이는 없다) */
+  type Door = { c: Pt; horiz: boolean; w?: number; post?: boolean }
   const uniqDoors = (ds: Door[]) => ds.filter((d, i) => ds.findIndex((e) => Math.hypot(e.c.x - d.c.x, e.c.y - d.c.y) < 1e-6) === i)
-  /** 직사각형 둘레 벽 (문에서 끊고 CHUNK″ 안팎으로 나눈다). 네 변은 모서리 사이만, 모서리는 따로 작은 기둥 (어느 대칭에도 같은 꼴) */
-  const ring = (x0: number, y0: number, x1: number, y1: number, doors: Door[]): Piece[] => {
-    const out: Piece[] = []
-    const cut = (a: number, b: number, holes: number[]) => {
-      let segs: [number, number][] = [[a, b]]
-      for (const c of holes) segs = segs.flatMap(([u, v]) => [[u, Math.min(v, c - DOOR / 2)], [Math.max(u, c + DOOR / 2), v]] as [number, number][]).filter(([u, v]) => v - u > 0.6)
-      return segs.flatMap(([u, v]) => {
-        const k = Math.max(1, Math.round((v - u) / CHUNK))
-        return Array.from({ length: k }, (_, i) => [u + ((v - u) * i) / k, u + ((v - u) * (i + 1)) / k] as [number, number])
-      })
+  const onEdge = (d: Door, e: Edge) =>
+    d.horiz === e.horiz && (e.horiz ? Math.abs(d.c.y - e.a.y) < 0.1 && d.c.x > e.a.x && d.c.x < e.b.x : Math.abs(d.c.x - e.a.x) < 0.1 && d.c.y > e.a.y && d.c.y < e.b.y)
+  const cut = (a: number, b: number, holes: { c: number; w: number }[]) => {
+    let segs: [number, number][] = [[a, b]]
+    for (const { c, w: dw } of holes) segs = segs.flatMap(([u, v]) => [[u, Math.min(v, c - dw / 2)], [Math.max(u, c + dw / 2), v]] as [number, number][]).filter(([u, v]) => v - u > 0.6)
+    return segs.flatMap(([u, v]) => {
+      const k = Math.max(1, Math.round((v - u) / CHUNK))
+      return Array.from({ length: k }, (_, i) => [u + ((v - u) * i) / k, u + ((v - u) * (i + 1)) / k] as [number, number])
+    })
+  }
+  /** 정문 기둥 두 개: 문 양옆에 벽보다 조금 굵은 네모. 안쪽 면은 벽과 같고 바깥으로만 POST″ 더 나온다 (안쪽 통로는 그대로) */
+  const gatePosts = (e: Edge, c: number, gw: number, out: number): Pt[][] => {
+    const PP = T + out + POST
+    const [b0, b1] = band(e, out)
+    const lo = e.s < 0 ? b0 - POST : b0
+    return [-1, 1].map((sg) => {
+      const along = c + sg * (gw / 2 + PP / 2)
+      return e.horiz ? rect(along - PP / 2, lo, PP, b1 - b0 + POST) : rect(lo, along - PP / 2, b1 - b0 + POST, PP)
+    })
+  }
+  /** 다각형 둘레 벽 (문에서 끊고 CHUNK″ 안팎으로 나눈다). 변은 꼭짓점 사이만, 꼭짓점은 따로 작은 기둥 (어느 대칭에도 같은 꼴) */
+  const polyRing = (VV: Pt[], doors: Door[], out = 0): Piece[] => {
+    const es = edgesOf(VV)
+    const res: Piece[] = []
+    for (const e of es) {
+      const [lo, hi] = band(e, out)
+      const hs = doors.filter((d) => onEdge(d, e)).map((d) => ({ c: e.horiz ? d.c.x : d.c.y, w: d.w ?? DOOR }))
+      const [u0, v0] = e.horiz ? [e.a.x, e.b.x] : [e.a.y, e.b.y]
+      for (const [u, v] of cut(u0 + T / 2, v0 - T / 2, hs)) res.push({ kind: 'wall', size: 2, poly: e.horiz ? rect(u, lo, v - u, hi - lo) : rect(lo, u, hi - lo, v - u) })
     }
-    for (const y of [y0, y1]) {
-      const hs = doors.filter((d) => d.horiz && Math.abs(d.c.y - y) < 0.1).map((d) => d.c.x)
-      for (const [u, v] of cut(x0 + T / 2, x1 - T / 2, hs)) out.push({ kind: 'wall', size: 2, poly: rect(u, y - T / 2, v - u, T) })
-    }
-    for (const x of [x0, x1]) {
-      const hs = doors.filter((d) => !d.horiz && Math.abs(d.c.x - x) < 0.1).map((d) => d.c.y)
-      for (const [u, v] of cut(y0 + T / 2, y1 - T / 2, hs)) out.push({ kind: 'wall', size: 2, poly: rect(x - T / 2, u, T, v - u) })
-    }
-    for (const x of [x0, x1]) for (const y of [y0, y1]) out.push({ kind: 'wall', size: 2, poly: rect(x - T / 2, y - T / 2, T, T) })
-    return out
+    // 꼭짓점 기둥: 가로 변 단면 × 세로 변 단면 (안으로 꺾인 모서리도 같은 규칙)
+    VV.forEach((_, i) => {
+      const e1 = es[i]
+      const e0 = es[(i - 1 + VV.length) % VV.length]
+      const [ylo, yhi] = band(e1.horiz ? e1 : e0, out)
+      const [xlo, xhi] = band(e1.horiz ? e0 : e1, out)
+      res.push({ kind: 'wall', size: 2, poly: rect(xlo, ylo, xhi - xlo, yhi - ylo) })
+    })
+    // 정문 기둥: 넓은 문 양옆에 벽보다 조금 굵은 네모 기둥 (바깥 둘레만)
+    if (out > 0)
+      for (const d of doors.filter((e) => (e.w ?? DOOR) > DOOR && !e.post)) {
+        const e = es.find((f) => onEdge(d, f))
+        if (!e) continue
+        for (const poly of gatePosts(e, d.horiz ? d.c.x : d.c.y, d.w ?? DOOR, out)) res.push({ kind: 'wall', size: 2, poly })
+      }
+    return res
+  }
+  const ring = (x0: number, y0: number, x1: number, y1: number, doors: Door[]): Piece[] => polyRing([P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], doors)
+  /** 직사각형이 외벽 안에 다 들어가는지 (파인 자리에 걸치지 않게, 0.5″ 간격 점으로 본다) */
+  const inRect = (x0: number, y0: number, x1: number, y1: number) => {
+    const nx = Math.ceil((x1 - x0) / 0.5)
+    const ny = Math.ceil((y1 - y0) / 0.5)
+    for (let i = 0; i <= nx; i++)
+      for (let j = 0; j <= ny; j++) if (!pointInPoly({ x: x0 + 0.02 + ((x1 - x0 - 0.04) * i) / nx, y: y0 + 0.02 + ((y1 - y0 - 0.04) * j) / ny }, V)) return false
+    return true
   }
   /** 문을 막는 금 간 벽 (부쉬) */
   /** 같은 변에서 다른 문과 겹치거나 가까운 문 (넓게 트인 자리라 막지 않는다) */
   const crowded = (d: Door, ds: Door[]) => ds.some((e) => e !== d && e.horiz === d.horiz && Math.hypot(e.c.x - d.c.x, e.c.y - d.c.y) < DOOR + 1.5)
-  const plug = (d: Door): Piece => {
-    const base = crackedWall(DOOR - 0.6, T)
-    const poly = base.map((p) => (d.horiz ? { x: d.c.x + p.x, y: d.c.y + p.y } : { x: d.c.x - p.y, y: d.c.y + p.x }))
+  const plug = (d: Door, out = 0): Piece => {
+    const base = crackedWall(DOOR - 0.6, T + out)
+    // 외벽 문: 두꺼운 외벽처럼 바깥쪽으로 out만큼 더 (가운데를 바깥으로 out/2 옮긴다)
+    const sg = out > 0 ? (outerEdges.find((e) => onEdge(d, e))?.s ?? 1) : 1
+    const c = d.horiz ? { x: d.c.x, y: d.c.y + (sg * out) / 2 } : { x: d.c.x + (sg * out) / 2, y: d.c.y }
+    const poly = base.map((p) => (d.horiz ? { x: c.x + p.x, y: c.y + p.y } : { x: c.x - p.y, y: c.y + p.x }))
     return { kind: 'grass', size: 2, poly, look: 'cracked' }
   }
   const twinDoor = (d: Door): Door => {
     const c = twinPt(d.c)
     // 대각선 대칭이면 가로·세로가 바뀐다
     const q = twinPt({ x: d.c.x + (d.horiz ? 1 : 0), y: d.c.y + (d.horiz ? 0 : 1) })
-    return { c, horiz: Math.abs(q.y - c.y) < 0.01 }
+    return { c, horiz: Math.abs(q.y - c.y) < 0.01, ...(d.w ? { w: d.w } : {}), ...(d.post ? { post: true } : {}) }
   }
   /** 변 위 문 자리: 모서리에서 문 반 폭 + 1″ 떨어진 곳 */
   const doorOn = (x0: number, y0: number, x1: number, y1: number, side: number): Door => {
@@ -1462,29 +1687,210 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     const y = y0 + m + rnd() * Math.max(0, y1 - y0 - 2 * m)
     return { c: { x: side === 2 ? x0 : x1, y }, horiz: false }
   }
+  const doorOnEdge = (e: Edge): Door => {
+    const m = DOOR / 2 + 1
+    const t = (e.horiz ? e.a.x : e.a.y) + m + rnd() * Math.max(0, e.len - 2 * m)
+    return e.horiz ? { c: { x: t, y: e.a.y }, horiz: true } : { c: { x: e.a.x, y: t }, horiz: false }
+  }
   const all: Terrain[] = []
   let n = 0
   const put = (ps: Piece[]) => ps.forEach((t) => all.push({ ...t, id: `lab${n++}` }))
+  // 고지대 계단 자리: 다른 지형이 통로 3″을 지키게 보이지 않는 벽으로 넣어 두고, 끝에서 뺀다
+  const putStairs = (ps: Piece[]) =>
+    ps.forEach((t) => stairPolys({ ...t, id: '' }).forEach((poly) => all.push({ kind: 'wall', size: 2, poly, id: `stair${n++}` })))
   const twinOf = (t: Piece): Piece => ({ ...t, poly: t.poly.map(twinPt) })
   const plugRate = 0.5
   /** 문과 그 대칭 짝 문을 막는 금 간 벽 (짝은 꼴째로 옮겨 홈 자리까지 대칭) */
-  const plugPair = (d: Door): Piece[] => {
+  const plugPair = (d: Door, out = 0): Piece[] => {
     // 스스로 대칭인 자리(판 가운데 선 위)의 문은 금 간 벽 꼴이 대칭이 아니라 막지 않는다
     if (same2(twinPt(d.c), d.c)) return []
-    const p = plug(d)
+    const p = plug(d, out)
     return [p, twinOf(p)]
   }
 
-  // 외벽: 긴 변에 문 1~2개, 짧은 변에 1개 + 외벽 가까운 마커 앞에 문. 대칭 짝 문도 낸다
-  let doors: Door[] = [doorOn(X0, Y0, X1, Y1, 0), doorOn(X0, Y0, X1, Y1, 2)]
-  if (rnd() < 0.6) doors.push(doorOn(X0, Y0, X1, Y1, 0))
-  if (rnd() < 0.5) doors.push(doorOn(X0, Y0, X1, Y1, 3))
-  for (const m of markers) {
-    if (m.x > X0 && m.x < X1 && Math.min(Math.abs(m.y - Y0), Math.abs(m.y - Y1)) < 2.5) doors.push({ c: { x: m.x, y: Math.abs(m.y - Y0) < Math.abs(m.y - Y1) ? Y0 : Y1 }, horiz: true })
-    if (m.y > Y0 && m.y < Y1 && Math.min(Math.abs(m.x - X0), Math.abs(m.x - X1)) < 2.5) doors.push({ c: { x: Math.abs(m.x - X0) < Math.abs(m.x - X1) ? X0 : X1, y: m.y }, horiz: false })
+  // 외벽: 가장 긴 가로·세로 변에 문 하나씩, 다른 변(문이 들어가는 길이)은 40%로. 외벽 가까운 마커 앞에도 문. 대칭 짝 문도 낸다
+  const longest = (hz: boolean) => outerEdges.filter((e) => e.horiz === hz).sort((a, b) => b.len - a.len)[0]
+  const lh = longest(true)
+  const lv = longest(false)
+  // 짧은 변(9″ 미만)은 문을 내면 벽이 거의 안 남아 외벽으로 안 읽힌다
+  let doors: Door[] = [lh, lv].filter((e) => e.len >= 7).map(doorOnEdge)
+  if (lh.len >= 24 && rnd() < 0.6) doors.push(doorOnEdge(lh))
+  for (const e of outerEdges) if (e !== lh && e !== lv && e.len >= 9 && rnd() < 0.4) doors.push(doorOnEdge(e))
+  for (const m of markers)
+    for (const e of outerEdges) {
+      const u = e.horiz ? m.x : m.y
+      const lo = (e.horiz ? e.a.x : e.a.y) + DOOR / 2 + 0.6
+      const hi = (e.horiz ? e.b.x : e.b.y) - DOOR / 2 - 0.6
+      if (u > lo && u < hi && Math.abs((e.horiz ? m.y : m.x) - (e.horiz ? e.a.y : e.a.x)) < 2.5) doors.push(e.horiz ? { c: { x: m.x, y: e.a.y }, horiz: true } : { c: { x: e.a.x, y: m.y }, horiz: false })
+    }
+  // 정문 (사용자 2026-12-21: 큼직한 정문 하나 둘): 긴 외벽 변 가운데에 넓은 문, 대칭 짝도. 근처 보통 문은 없앤다
+  // 넓이 7.5″, 변이 짧으면 6″
+  const GATES = [7.5, 6]
+  // 대칭 축이 가운데를 지나는 변(짝이 자기 자신)이면 정문 하나로 끝난다. 마주 보는 두 정문은 외벽을 둘로 갈라 보이게 해서 더 긴 변에만
+  const mid = (e: Edge) => ({ x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 })
+  const selfOf = (e: Edge) => same2(twinPt(mid(e)), mid(e))
+  // 정문 기둥도 점령 범위에 걸리지 않는 변만 (벽이 이미 걸친 마커는 따지지 않는다)
+  const gateOk = (gw: number) => outerEdges.filter((e) => e.len >= gw + 2 * (T + OUT + 0.5) + (selfOf(e) ? 6 : 13) && markers.every((m) => polyDist(m, edgeRect(e)) < CTRL || gatePosts(e, e.horiz ? (e.a.x + e.b.x) / 2 : (e.a.y + e.b.y) / 2, gw, OUT).every((q) => polyDist(m, q) >= CTRL)))
+  const GATE = GATES.find((gw) => gateOk(gw).length) ?? GATES[0]
+  const gateEdges = gateOk(GATE)
+  const maxLen = Math.max(...gateEdges.map((e) => e.len), 0)
+  const gateFrom = gateEdges.filter((e) => e.len >= maxLen * 0.6)
+  const selfE = gateEdges.filter(selfOf)
+  const pool = selfE.length && (rnd() < 0.7 || vArea0 < 500) ? selfE : gateFrom
+  const ge = pool.length ? pool[Math.floor(rnd() * pool.length)] : null
+  const gates = ge ? uniqDoors([{ c: { x: (ge.a.x + ge.b.x) / 2, y: (ge.a.y + ge.b.y) / 2 }, horiz: ge.horiz, w: GATE }].flatMap((g) => [g, twinDoor(g)])) : []
+  const nearGate = (d: Door) => gates.some((g) => g.horiz === d.horiz && Math.hypot(g.c.x - d.c.x, g.c.y - d.c.y) < GATE / 2 + DOOR / 2 + 1.5)
+  // 문과 대칭 짝이 같은 변에서 겹치면 둘 사이 가운데(대칭 축 위) 문 하나로 (겹친 문은 벽에 큰 구멍을 낸다)
+  const pairDoors = (d: Door): Door[] => {
+    const td = twinDoor(d)
+    const dd = Math.hypot(td.c.x - d.c.x, td.c.y - d.c.y)
+    if (td.horiz === d.horiz && dd > 1e-6 && dd < DOOR + 1.5) return [{ c: { x: (d.c.x + td.c.x) / 2, y: (d.c.y + td.c.y) / 2 }, horiz: d.horiz }]
+    return [d, td]
   }
-  doors = uniqDoors([...doors, ...doors.map(twinDoor)])
-  put(ring(X0, Y0, X1, Y1, doors).filter((t) => okArea(t.poly)))
+  doors = uniqDoors(doors.flatMap(pairDoors)).filter((d) => !nearGate(d))
+  doors = [...doors, ...gates]
+  // 초소 (사용자 2026-12-21, 그림): 외벽 선에 걸친 큰 크기 3 고지대(7~8.5″ 정사각). 그 자리 외벽은 비우고(양옆 0.3″ 틈),
+  // 안쪽·바깥쪽 면에 접근 지점 하나씩. 외벽 가까운 마커가 있으면 그 마커를 지붕에 얹는다 (가장자리에서 1.6″ 안쪽). 대칭 짝도
+  const outposts: Piece[] = []
+  const postDoors: Door[] = []
+  // 마커를 얹는 고지대는 점령 범위(마커 둘레 3″)보다 크게: 마커가 가장자리에서 CTRL 안쪽 (사용자 2026-12-21)
+  const ROOF = CTRL + 0.05
+  // 바깥 띠(판 가장자리 15%)에는 벽을 두지 않지만, 마커를 얹은 고지대는 마커를 따라 판 가장자리 2″까지 나갈 수 있다
+  const inBandOk = (poly: Pt[]) =>
+    poly.every((p) => p.x > w * 0.15 && p.x < w * 0.85 && p.y > h * 0.15 && p.y < h * 0.85) ||
+    (markers.some((q) => pointInPoly(q, poly)) && poly.every((p) => p.x >= 2 && p.x <= w - 2 && p.y >= 2 && p.y <= h - 2))
+  const stairsOf = (poly: Pt[], acc: Pt[]) => stairPolys({ id: '', kind: 'building', size: 3, top: true, poly, access: acc })
+  if (rnd() < 0.85) {
+    const S = Math.max(8 + rnd() * 1.2, 2 * ROOF + 0.2)
+    const mo = S / 2 - 1.5
+    type Cand = { e: Edge; along: number; o: number }
+    const cands2: Cand[] = []
+    for (const e of outerEdges) {
+      const line = e.horiz ? e.a.y : e.a.x
+      const lo = (e.horiz ? e.a.x : e.a.y) + S / 2 + 1.5
+      const hi = (e.horiz ? e.b.x : e.b.y) - S / 2 - 1.5
+      if (hi < lo) continue
+      for (const m of markers) {
+        // 마커가 지붕 위에 오도록, 변 안쪽으로 당겨 맞춘다 (마커가 가장자리 1.6″ 안에 드는지는 fine에서 본다)
+        const along = Math.max(lo, Math.min(hi, e.horiz ? m.x : m.y))
+        // 마커가 벽 선에서 점령 범위만큼 떨어져 있어도 지붕 가운데에 오게: 벽 선에 0.3″만 걸쳐도 된다
+        const o = Math.max(-(S / 2 - 0.3), Math.min(S / 2 - 0.3, (e.horiz ? m.y : m.x) - line))
+        cands2.push({ e, along, o })
+      }
+    }
+    // 마커 없는 자리도 몇 군데 (긴 변 위 무작위)
+    const markerCands = cands2.length
+    for (let k = 0; k < 24; k++) {
+      const e = outerEdges[Math.floor(rnd() * outerEdges.length)]
+      const lo = (e.horiz ? e.a.x : e.a.y) + S / 2 + 1.5
+      const hi = (e.horiz ? e.b.x : e.b.y) - S / 2 - 1.5
+      if (hi > lo) cands2.push({ e, along: lo + rnd() * (hi - lo), o: (rnd() * 2 - 1) * mo })
+    }
+    const placeOf = ({ e, along, o }: Cand) => {
+      const line = e.horiz ? e.a.y : e.a.x
+      const c = e.horiz ? P(along, line + o) : P(line + o, along)
+      const poly = rect(c.x - S / 2, c.y - S / 2, S, S)
+      const acc = e.horiz ? [P(along, c.y - S / 2), P(along, c.y + S / 2)] : [P(c.x - S / 2, along), P(c.x + S / 2, along)]
+      const door: Door = { c: e.horiz ? P(along, line) : P(line, along), horiz: e.horiz, w: S + 0.6, post: true }
+      return { poly, acc, door }
+    }
+    const fine = (e: Edge, along: number, poly: Pt[], acc: Pt[], skip: Pt[][] = []) =>
+      along - S / 2 - 1.5 >= (e.horiz ? e.a.x : e.a.y) &&
+      along + S / 2 + 1.5 <= (e.horiz ? e.b.x : e.b.y) &&
+      inBandOk(poly) &&
+      zonePolys.every((z) => polyGap(poly, z) > 2) &&
+      markers.every((q) => (pointInPoly(q, poly) ? edgeDist(q, poly) >= ROOF : polyDist(q, poly) > MR + 0.4)) &&
+      outerEdges.every((f) => f === e || polyGap(poly, edgeRect(f)) >= LANE) &&
+      // 계단 자리도 통로 3″
+      stairsOf(poly, acc).every((st) => outerEdges.every((f) => polyGap(st, edgeRect(f)) >= LANE || polyGap(st, edgeRect(f)) < 0.05) && zonePolys.every((z) => polyGap(st, z) > 1) && markers.every((q) => polyDist(q, st) > MR + 0.4) && skip.every((o) => polyGap(st, o) >= LANE)) &&
+      gates.every((g) => !onEdge(g, e) || Math.abs((e.horiz ? g.c.x : g.c.y) - along) >= S / 2 + (g.w ?? DOOR) / 2 + T + OUT + POST + LANE) &&
+      skip.every((o) => polyGap(poly, o) >= LANE)
+    const order2 = cands2.map((c, i) => ({ c, k: (i < markerCands ? 0 : 1) + rnd() }))
+    order2.sort((a, b) => a.k - b.k)
+    for (const { c } of order2) {
+      const { poly, acc, door } = placeOf(c)
+      if (!fine(c.e, c.along, poly, acc)) continue
+      const tw = poly.map(twinPt)
+      const self = poly.every((p) => tw.some((q) => same2(p, q)))
+      const td = twinDoor(door)
+      const te = outerEdges.find((f) => onEdge(td, f))
+      if (!self && (!te || !fine(te, td.horiz ? td.c.x : td.c.y, tw, acc.map(twinPt), [poly, ...stairsOf(poly, acc)]))) continue
+      outposts.push({ kind: 'building', size: 3, top: true, poly, access: acc })
+      postDoors.push(door)
+      if (!self) {
+        outposts.push({ kind: 'building', size: 3, top: true, poly: tw, access: acc.map(twinPt) })
+        postDoors.push({ ...td, post: true })
+      }
+      break
+    }
+  }
+  // 초소 자리 근처 보통 문은 없앤다
+  const nearPost = (d: Door) => postDoors.some((g) => g.horiz === d.horiz && Math.hypot(g.c.x - d.c.x, g.c.y - d.c.y) < (g.w ?? DOOR) / 2 + DOOR / 2 + 1.5)
+  doors = [...doors.filter((d) => !nearPost(d)), ...postDoors]
+  put(polyRing(V, doors, OUT).filter((t) => okArea(t.poly)))
+  put(outposts)
+  // 외벽 초소 계단 앞 3″ 안의 외벽 조각은 걷어 낸다 (계단 앞은 통로)
+  {
+    const st = outposts.flatMap((q) => stairPolys({ ...q, id: '' }))
+    for (let i = all.length - 1; i >= 0; i--) if (all[i].kind !== 'building' && st.some((z) => { const g = polyGap(z, all[i].poly); return g > 0.05 && g < LANE })) all.splice(i, 1)
+  }
+  putStairs(outposts)
+  // 외벽 초소에 마커가 안 올라갔으면, 외벽 안쪽 마커(짝 포함)에 따로 선 초소. 크기는 외벽 초소와 비슷하게, 접근 지점은 마주 보는 두 변 가운데
+  if (!outposts.some((o) => markers.some((m) => pointInPoly(m, o.poly))) && rnd() < 0.85) {
+    const order = markers.map((m, i) => ({ m, k: rnd(), i })).sort((a, b) => a.k - b.k)
+    const used = new Set<number>()
+    let posts = 0
+    for (const { m, i } of order) {
+      if (posts >= 2 || used.has(i)) continue
+      const tm = twinPt(m)
+      const j = markers.findIndex((q) => same2(q, tm))
+      const selfTwin = j === i
+      if (j < 0 || posts + (selfTwin ? 1 : 2) > 2) continue
+      for (let k = 0; k < 6; k++) {
+        // 점령 범위보다 크게 (마커가 가운데, 가장자리에서 ROOF 안쪽)
+        const S = 2 * ROOF + 0.1 + rnd() * 0.8
+        const poly = rect(m.x - S / 2, m.y - S / 2, S, S)
+        // 외벽·문 막이 벽은 고지대가 밀어낸다 (사용자 그림: 초소가 그 자리 벽을 대신한다). 다른 고지대·계단은 안 된다
+        const soft = (o: Terrain) => (o.kind === 'wall' || o.kind === 'grass') && !o.id.startsWith('stair')
+        const ok = (ps: Pt[], acc: Pt[], skip: Pt[][] = []) =>
+          inBandOk(ps) &&
+          zonePolys.every((z) => polyGap(ps, z) > 2) &&
+          markers.every((q) => (pointInPoly(q, ps) ? edgeDist(q, ps) >= ROOF : polyDist(q, ps) > MR + 0.4)) &&
+          all.every((o) => soft(o) || polyGap(ps, o.poly) >= LANE) &&
+          skip.every((o) => polyGap(ps, o) >= LANE) &&
+          // 계단 자리도 통로 3″
+          stairsOf(ps, acc).every((st) => zonePolys.every((z) => polyGap(st, z) > 1) && markers.every((q) => polyDist(q, st) > MR + 0.4) && all.every((o) => soft(o) || polyGap(st, o.poly) >= LANE) && skip.every((o) => polyGap(st, o) >= LANE))
+        const tw = poly.map(twinPt)
+        // 접근 지점: 마주 보는 두 변 가운데. 더 트인 축부터
+        const room = (p: Pt) => {
+          const q = P(p.x + (p.x - m.x) * 0.4, p.y + (p.y - m.y) * 0.4)
+          return Math.min(99, ...all.map((o) => polyDist(q, o.poly)))
+        }
+        const ns = [P(m.x, m.y - S / 2), P(m.x, m.y + S / 2)]
+        const we = [P(m.x - S / 2, m.y), P(m.x + S / 2, m.y)]
+        // 두 쪽이 안 되면 가장 트인 한 쪽만 (공식 고지대도 접근 지점 하나)
+        const singles = [...ns, ...we].sort((p, q) => room(q) - room(p)).map((p) => [p])
+        const accs = [...(Math.min(...ns.map(room)) >= Math.min(...we.map(room)) ? [ns, we] : [we, ns]), ...singles]
+        const acc = accs.find((a) => ok(poly, a) && (selfTwin || ok(tw, a.map(twinPt), [poly, ...stairsOf(poly, a)])))
+        if (!acc) continue
+        const pc: Piece = { kind: 'building', size: 3, top: true, poly, access: acc }
+        const pcs = selfTwin ? [pc] : [pc, { ...pc, poly: tw, access: acc.map(twinPt) }]
+        const zone = pcs.flatMap((q) => [q.poly, ...stairsOf(q.poly, q.access ?? [])])
+        const near = (ps: Pt[]) => zone.some((z) => polyGap(ps, z) < LANE)
+        // 벽을 너무 많이 밀어내면 외벽이 무너진 것처럼 보인다: 벽 조각의 1/3까지만
+        const walls = all.filter(soft)
+        if (walls.filter((o) => near(o.poly)).length > walls.length / 3) continue
+        for (let i = all.length - 1; i >= 0; i--) if (soft(all[i]) && near(all[i].poly)) all.splice(i, 1)
+        doors = doors.filter((d) => !near(rect(d.c.x - 0.1, d.c.y - 0.1, 0.2, 0.2)))
+        put(pcs)
+        putStairs(pcs)
+        used.add(i)
+        used.add(j)
+        posts += selfTwin ? 1 : 2
+        break
+      }
+    }
+  }
   const plugged = new Set<string>()
   const pluggedDoors = new Set<string>()
   const pk = (d: Door) => `${Math.round(d.c.x * 4)},${Math.round(d.c.y * 4)}`
@@ -1493,8 +1899,8 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     const td = twinDoor(d)
     plugged.add(pk(d))
     plugged.add(pk(td))
-    if (rnd() >= plugRate || crowded(d, doors)) continue
-    const ps = plugPair(d)
+    if (d.w || rnd() >= plugRate || crowded(d, doors)) continue
+    const ps = plugPair(d, OUT)
     if (ps.length && ps.every((t) => okArea(t.poly))) {
       put(ps)
       pluggedDoors.add(pk(d))
@@ -1527,7 +1933,8 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     }
     return ps
   }
-  const area = (cw * ch) / (31 * 22)
+  const vArea = polyArea(V)
+  const area = vArea / (31 * 22)
   // 작은 판은 짝 방이 잘 안 들어가니 가운데 방을 자주 둔다
   if (rnd() < (area < 0.7 ? 0.85 : 0.45)) {
     const s0 = 6 + rnd() * 2.5
@@ -1539,34 +1946,33 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     const ds = uniqDoors([d0, twinDoor(d0)])
     const ps = ring(x0, y0, x0 + rw, y0 + rh, ds)
     if (rnd() < 0.4 && !crowded(d0, ds)) ps.push(...plugPair(d0))
-    if (fitsAll(ps)) put(ps)
+    if (inRect(x0, y0, x0 + rw, y0 + rh) && fitsAll(ps)) put(ps)
   }
   const wantRooms = Math.max(1, Math.round((1.5 + rnd() * 1.5) * area))
   // 방이 하나도 안 들어가면 작은 방으로 다시
   let rooms = 0
   /** 외벽에 붙은 방: 외벽 한 변을 같이 쓴다 (맞닿거나 3″ 이상 떨어지거나) */
   const fitsTouch = (ps: Piece[], skip: Piece[] = []) =>
-    ps.every((t) => okArea(t.poly) && [...all, ...skip].every((o) => { const g = polyGap(t.poly, o.poly); return g < 0.05 || g >= LANE }))
+    // 맞닿아도 되는 건 벽끼리뿐 (문을 막은 금 간 벽에 방 벽이 붙으면 문이 막힌 채로 굳는다)
+    ps.every((t) => okArea(t.poly) && [...all, ...skip].every((o) => { const g = polyGap(t.poly, o.poly); return (g < 0.05 && o.kind === 'wall' && t.kind === 'wall') || g >= LANE }))
   const annex = (): Piece[] | null => {
-    const sd = Math.floor(rnd() * 4)
     const L = 6 + rnd() * 4
     const D = 6 + rnd() * 2.5
     const m = T + LANE
-    let x0: number, y0: number, x1: number, y1: number
-    if (sd < 2) {
-      x0 = X0 + m + rnd() * Math.max(0, cw - 2 * m - L)
-      x1 = x0 + L
-      y0 = sd === 0 ? Y0 : Y1 - D
-      y1 = y0 + D
-    } else {
-      y0 = Y0 + m + rnd() * Math.max(0, ch - 2 * m - L)
-      y1 = y0 + L
-      x0 = sd === 2 ? X0 : X1 - D
-      x1 = x0 + D
-    }
+    const es = outerEdges.filter((e) => e.len >= L + 2 * m)
+    if (!es.length) return null
+    const e = es[Math.floor(rnd() * es.length)]
+    // 외벽 한 변을 같이 쓰고 안쪽(바깥 방향의 반대)으로 D만큼
+    const u0 = (e.horiz ? e.a.x : e.a.y) + m + rnd() * (e.len - 2 * m - L)
+    const line = e.horiz ? e.a.y : e.a.x
+    const [v0, v1] = e.s < 0 ? [line, line + D] : [line - D, line]
+    const [x0, y0, x1, y1] = e.horiz ? [u0, v0, u0 + L, v1] : [v0, u0, v1, u0 + L]
+    if (!inRect(x0, y0, x1, y1)) return null
+    // 정문을 가리지 않게
+    if (gates.some((g) => onEdge(g, e) && (e.horiz ? g.c.x : g.c.y) + GATE / 2 + 2 > u0 && (e.horiz ? g.c.x : g.c.y) - GATE / 2 - 2 < u0 + L)) return null
     // 문은 외벽 맞은편 변에만 (옆 변 문은 외벽 문과 비스듬히 좁은 틈을 만든다)
-    const ds = [doorOn(x0, y0, x1, y1, [1, 0, 3, 2][sd])]
-    const onLine = (t: Piece) => t.poly.every((p) => (sd < 2 ? Math.abs(p.y - (sd === 0 ? Y0 : Y1)) : Math.abs(p.x - (sd === 2 ? X0 : X1))) <= T / 2 + 1e-6)
+    const ds = [doorOn(x0, y0, x1, y1, e.horiz ? (e.s < 0 ? 1 : 0) : e.s < 0 ? 3 : 2)]
+    const onLine = (t: Piece) => t.poly.every((p) => Math.abs((e.horiz ? p.y : p.x) - line) <= T / 2 + 1e-6)
     const ps = ring(x0, y0, x1, y1, ds).filter((t) => !onLine(t))
     if (rnd() < 0.45) ps.push(plug(ds[0]))
     return ps
@@ -1596,6 +2002,8 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
       const d2 = doorOn(x0, y0, x0 + rw, y0 + rh, Math.floor(rnd() * 4))
       if (!crowded(d2, ds)) ds.push(d2)
     }
+    // 파인 자리(외벽 바깥)에 들어가지 않게
+    if (!inRect(x0, y0, x0 + rw, y0 + rh)) continue
     const ps = roomPieces(x0, y0, x0 + rw, y0 + rh, uniqDoors(ds), rnd() < 0.45)
     const tw = ps.map(twinOf)
     if (!fitsAll(ps) || !fitsAll(tw, ps)) continue
@@ -1604,12 +2012,57 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     rooms++
   }
 
+  // 바깥 엄폐 벽 (사용자 2026-12-21, 그림): 판 가장자리에서 짧게(5~8″) 곧게 뻗는 외벽 두께(T+OUT) 벽. 상하좌우 한 줄씩 (대칭 짝과 함께).
+  // 한쪽이 막혀 그 옆을 따라 안전하게 들어갈 수 있다. 가장자리 쪽 끝은 판 끝에 붙이되 배치 구역(2″)이 막으면 그만큼 물린다.
+  // 다른 지형과 통로 3″, 점령 범위에 걸치는 자리는 쓰지 않는다. 자리가 없으면 그쪽은 건너뛴다
+  const covers: Pt[][] = []
+  {
+    const TT = T + OUT
+    const spur = (dir: number, at: number, from: number, to: number): Pt[] =>
+      dir < 2 ? rect(Math.min(from, to), at - TT / 2, Math.abs(to - from), TT) : rect(at - TT / 2, Math.min(from, to), TT, Math.abs(to - from))
+    const clear = (poly: Pt[], skip: Pt[][] = []) =>
+      markers.every((m) => polyDist(m, poly) >= CTRL) &&
+      zonePolys.every((z) => polyGap(poly, z) > 2) &&
+      all.every((o) => polyGap(poly, o.poly) >= LANE) &&
+      skip.every((o) => polyGap(poly, o) >= LANE)
+    const sideOf = (poly: Pt[]) => {
+      const xs = poly.map((p) => p.x)
+      const ys = poly.map((p) => p.y)
+      const ds = [Math.min(...xs), w - Math.max(...xs), Math.min(...ys), h - Math.max(...ys)]
+      return ds.indexOf(Math.min(...ds))
+    }
+    for (const dir of [0, 1, 2, 3]) {
+      if (covers.some((c) => sideOf(c) === dir)) continue
+      const edge = [0, w, 0, h][dir]
+      const sg = dir % 2 === 0 ? 1 : -1
+      const span = dir < 2 ? h : w
+      let done = false
+      for (let k = 0; k < 60 && !done; k++) {
+        const at = span / 2 + (rnd() - 0.5) * span * (k < 1 ? 0 : 0.6)
+        const L = 5 + rnd() * 3
+        // 판 끝에서 시작하고, 배치 구역에 막히면 0.5″씩 안으로 (끝까지 못 붙으면 판 끝에서 4″까지만)
+        for (let from = edge; Math.abs(from - edge) <= 4 && !done; from += sg * 0.5) {
+          const poly = spur(dir, at, from, from + sg * L)
+          if (!clear(poly)) continue
+          const tw = poly.map(twinPt)
+          const self = poly.every((p) => tw.some((q) => same2(p, q)))
+          if (!self && !clear(tw, [poly])) continue
+          const ps: Piece[] = [{ kind: 'wall', size: 2, poly }]
+          if (!self) ps.push({ kind: 'wall', size: 2, poly: tw })
+          put(ps)
+          covers.push(...ps.map((p) => p.poly))
+          done = true
+        }
+      }
+    }
+  }
+
   // 잔해 (크기 1, 사용자 2026-12-20): 외벽 안과 바깥 모두에 고르게. 이미 놓인 잔해에서 가장 먼 자리를 골라(최선 후보) 몰리지 않게 한다.
   // 크기 1이라 지나갈 수 있으니 벽·다른 지형과 1.5″만 띄운다 (벽 사이 통로 3″은 그대로)
   const fitsDebris = (ps: Piece[], skip: Piece[] = []) =>
     ps.every((t) => okArea(t.poly) && [...all, ...skip].every((o) => polyGap(t.poly, o.poly) >= 1.5))
   const debris: Pt[] = []
-  const inside = (p: Pt) => p.x > X0 && p.x < X1 && p.y > Y0 && p.y < Y1
+  const inside = (p: Pt) => pointInPoly(p, V)
   const scatter = (want: number, pick: () => Pt) => {
     for (let placed = 0, tries = 0; placed < want && tries < 40; tries++) {
       let best: { c: Piece; tc: Piece; d: number } | null = null
@@ -1631,8 +2084,13 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
       placed++
     }
   }
-  const outArea = (w * h - cw * ch) / (31 * 22)
-  scatter(Math.max(2, Math.round((2.5 + rnd()) * area)), () => ({ x: X0 + 1 + rnd() * (cw - 2), y: Y0 + 1 + rnd() * (ch - 2) }))
+  const outArea = (w * h - vArea) / (31 * 22)
+  scatter(Math.max(2, Math.round((2.5 + rnd()) * area)), () => {
+    for (;;) {
+      const p = { x: X0 + 1 + rnd() * (cw - 2), y: Y0 + 1 + rnd() * (ch - 2) }
+      if (inside(p)) return p
+    }
+  })
   scatter(Math.max(2, Math.round((1.4 + rnd() * 0.8) * outArea)), () => {
     for (;;) {
       const p = { x: 1 + rnd() * (w - 2), y: 3 + rnd() * (h - 6) }
@@ -1651,7 +2109,7 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
         changed = true
       }
   }
-  const out = all.filter((t) => keep.has(t))
+  const out = all.filter((t) => keep.has(t) && !t.id.startsWith('stair'))
 
   // 금 간 벽 늘리기 (사용자 2026-12-20): 벽 조각 일부를 같은 자리·같은 두께의 금 간 벽으로 바꾼다.
   // 몸으로 밀고 들어가면(부쉬 규칙) 부서져 길이 넓어진다. 자리가 줄기만 하니 통로 3″은 그대로
@@ -1692,8 +2150,10 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
       return v1 > u0 && v0 < u1
     })
   }
+  // 바깥 엄폐물은 금 간 벽으로 바꾸지 않는다
+  const coverKeys = new Set(covers.map(kOf))
   const crackPair = (t: Terrain): boolean => {
-    if (sideTouched(t)) return false
+    if (sideTouched(t) || coverKeys.has(kOf(t.poly))) return false
     const k = kOf(t.poly)
     const tk = kOf(t.poly.map(twinPt))
     const i = out.indexOf(t)
@@ -1858,7 +2318,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   const rampsOk = (t: Terrain) => (t.ramps ?? []).every((r) => markers.every((m) => polyDist(m, r) > 1.2))
   // 판 가운데 큰 고지대는 점대칭 꼴이라 점대칭 판에서만 놓인다: 그 판을 고르면 대칭도 점대칭으로
   const centerTry = !(w * h < 800) && theme.templates.some((t) => t.center) && rnd() < (theme.centerHigh ?? 0) && (!allowed?.length || allowed.includes('rot'))
-  const sym: TerrainSym = centerTry
+  // 뒤집지 않는 실제 고지대 조각(chiral)이 있는 테마는 되도록 점대칭 판으로 (선대칭이면 짝이 뒤집힌다)
+  const chiralTheme = theme.templates.some((t) => t.chiral) && (!allowed?.length || allowed.includes('rot'))
+  const sym: TerrainSym = centerTry || chiralTheme
     ? 'rot'
     : allowed?.length
     ? theme.roads && allowed.includes('rot')
@@ -1911,6 +2373,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   let n = 0
   /** 틀 하나를 (cx, cy)에 각도·뒤집기를 주어 놓고 대칭 짝도 놓는다. 짝이 자기 자신과 같으면(판 가운데) 하나만 */
   const tryPlace = (tpl: Template, ang: number, flip: boolean, cx: number, cy: number, skip: Pt[] = [], inside?: Pt): boolean => {
+    // 고지대는 뒤집지 않는다 (사용자 2026-12-21). 좌우가 다른 실제 조각은 선대칭 판에 놓지 않는다
+    if (tpl.tier === 'high') flip = false
+    if (tpl.chiral && sym !== 'rot') return false
     const c = Math.cos(ang)
     const sn = Math.sin(ang)
     const tf = (p: Pt): Pt => {
@@ -1976,10 +2441,9 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     side: for (let a = 0; a < 80; a++) {
       const left = rnd() < 0.5
       const cy = a % 4 === 0 ? h / 2 : EDGE + LT.H / 2 + rnd() * (h - 2 * EDGE - LT.H)
-      // 왼쪽 가장자리: 그대로 (기둥이 x=0), 오른쪽: 180° 돌려 기둥이 x=w. 위아래 뒤집기는 덤
-      const flipY = rnd() < 0.5
+      // 왼쪽 가장자리: 그대로 (기둥이 x=0), 오른쪽: 180° 돌려 기둥이 x=w (뒤집지 않는다)
       const before = all.length
-      if (!tryPlace(sideTpl, left ? (flipY ? 180 * deg : 0) : flipY ? 0 : 180 * deg, flipY, left ? half : w - half, cy, markers)) continue
+      if (!tryPlace(sideTpl, left ? 0 : 180 * deg, false, left ? half : w - half, cy, markers)) continue
       if (all.slice(before).every((t) => markersOk(t.poly) && rampsOk(t))) {
         tiers = want.filter((t, i) => t !== 'high' || i !== want.indexOf('high'))
         break side

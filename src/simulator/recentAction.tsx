@@ -1,6 +1,6 @@
 /**
  * 직전 활성화 보이기: 누가 어디서 어디로 움직였고, 누구를 공격해 무엇이 사라졌는지.
- * 판에는 흔적(이전 자리 그림자, 이동 화살표, 공격선, 사라진 모형 ×)을, 패널에는 '방금' 카드를 그린다.
+ * 판에는 흔적(이전 자리 그림자, 이동 화살표, 공격선, 사라진 모형 ×, 예비로 돌아간 모형 점선)을, 패널에는 '방금' 카드를 그린다.
  */
 import { type Pt, type Game, type Model, type Side, type Unit } from '../engine'
 import type { AiSpeed, RecentAction } from './recent'
@@ -15,11 +15,12 @@ const centroid = (ms: Model[]) => ({ x: ms.reduce((n, m) => n + m.x, 0) / ms.len
 
 /** 판 위 흔적 (유닛 아래 층에 그린다) */
 export function RecentTrail({ game, recent }: { game: Game; recent: RecentAction }) {
+  const t = useT()
   const unitOf = (uid: string) => game.units.find((u) => u.uid === uid)
   const posOf = (uid: string): Model[] => {
     const u = unitOf(uid)
     if (u && u.onField && u.models.length) return u.models
-    return recent.moves.find((m) => m.uid === uid)?.from ?? recent.lost.filter((l) => l.uid === uid).map((l) => l.m)
+    return recent.moves.find((m) => m.uid === uid)?.from ?? [...recent.lost, ...(recent.left ?? [])].filter((l) => l.uid === uid).map((l) => l.m)
   }
   return (
     <g className="sim-recent" pointerEvents="none">
@@ -85,6 +86,23 @@ export function RecentTrail({ game, recent }: { game: Game; recent: RecentAction
           <g key={`lost-${uid}-${m.id}`} className="sim-recent-lost">
             <line x1={m.x - r} y1={m.y - r} x2={m.x + r} y2={m.y + r} />
             <line x1={m.x - r} y1={m.y + r} x2={m.x + r} y2={m.y - r} />
+          </g>
+        )
+      })}
+      {[...new Set((recent.left ?? []).map((l) => l.uid))].map((uid) => {
+        const u = unitOf(uid)
+        const ms = recent.left!.filter((l) => l.uid === uid).map((l) => l.m)
+        if (!u) return null
+        const c = centroid(ms)
+        const top = Math.min(...ms.map((m) => m.y)) - u.base.b * 0.5 - 0.35
+        return (
+          <g key={`left-${uid}`} className="sim-recent-left">
+            {ms.map((m) => (
+              <BaseShape key={m.id} m={m} base={u.base} className={`sim-recent-ghost sim-recent-ghost-${u.side}`} />
+            ))}
+            <text className={`sim-recent-left-label sim-recent-left-label-${u.side}`} x={c.x} y={top} textAnchor="middle">
+              {t('↩ 예비로', '↩ Reserves')}
+            </text>
           </g>
         )
       })}

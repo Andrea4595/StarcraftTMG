@@ -1,0 +1,17 @@
+{
+  "marker": 1.512,
+  "exposure": 1.315,
+  "chargeThreat": 0.697,
+  "spend": 1.377,
+  "partner": 1.182,
+  "rangedPos": 1.024,
+  "meleePos": 0.677,
+  "charge": 1.205,
+  "tempo": 0.235,
+  "combo": 0.131,
+  "comboPos": 0.001,
+  "supportPos": 1.169,
+  "tankPos": 0.988,
+  "skirmPos": 1.012,
+  "artilleryPos": 0.831
+}

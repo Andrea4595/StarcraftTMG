@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: bench-aa, bench 또는 evolve
+        description: bench-aa, bench, spsa 또는 evolve
         default: evolve
       args:
         description: 추가 인자 (evolve 예 --pop 24 --gens 12 --games 4 --look 0)
@@ -37,6 +37,7 @@ jobs:
           case "${{ inputs.task }}" in
             bench-aa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v3.json --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
             bench) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
+            spsa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-spsa.ts --jobs "$(nproc)" --minutes 320 --seed "${{ github.run_number }}" ${{ inputs.args }} --out out/run ;;
             evolve) npx tsx --import ./scripts/ignore-css.mjs scripts/roster-evolve.ts --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
             *) echo "알 수 없는 작업: ${{ inputs.task }}"; exit 1 ;;
           esac
@@ -45,7 +46,7 @@ jobs:
         run: |
           DIR="runs/long-$(date -u +%Y-%m-%d)-${{ github.run_number }}-${{ inputs.task }}"
           mkdir -p "/tmp/res/$DIR"
-          for f in out/run/summary.json out/run/summary.md out/run/report.md out/run/state.json out/run/games.jsonl out/run/gen-*.json; do
+          for f in out/run/summary.json out/run/summary.md out/run/report.md out/run/state.json out/run/games.jsonl out/run/gen-*.json out/run/best.json; do
             if [ -f "$f" ]; then cp "$f" "/tmp/res/$DIR/"; fi
           done
           git config user.name "github-actions[bot]"

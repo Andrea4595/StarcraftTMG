@@ -14,6 +14,7 @@ import {
   addLog,
   advance,
   afterDeploy,
+  deployEntryPoint,
   applyMarkerControl,
   clearDropPoint,
   disengagePenaltyApplies,
@@ -157,9 +158,9 @@ export function whoDecides(g: Game): Side | null {
   return null
 }
 
-function placeAndTokens(g0: Game, side: Side, uid: string, models: Model[]): Game {
+function placeAndTokens(g0: Game, side: Side, uid: string, models: Model[], entry: { x: number; y: number } | null = null): Game {
   const before = getUnit(g0, uid)
-  const tk = triggerTokens(placeUnit(g0, uid, models), uid, before.onField ? before.models : [])
+  const tk = triggerTokens(placeUnit(g0, uid, models, 'move', entry), uid, before.onField ? before.models : [])
   let x = tk.game
   for (const l of tk.lines) x = say(x, side, l)
   return x
@@ -311,7 +312,8 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
         x = addLog(x, cmd.side, `까꿍!: ${n.ko}를 홀로그램 분신 옆에 놓음`, `Surprise!: ${n.en} set next to the Holo Decoy`)
         return was ? x : (await gate(h, x, { kind: 'entered', unit: cmd.unit })).game
       }
-      let x = afterDeploy(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, route)
+      const entry = getUnit(g, cmd.unit).onField ? null : deployEntryPoint(g, getUnit(g, cmd.unit), route, cmd.models[0])
+      let x = afterDeploy(placeAndTokens(g, cmd.side, cmd.unit, cmd.models, entry), cmd.unit, route)
       if (route.kind === 'drop') {
         x = addLog(clearDropPoint(x, route), cmd.side, `${n.ko}가 표지 옆에 전개 (라운드 종료)`, `${n.en} deploys at the indicator (End of Round)`)
         return (await gate(h, x, { kind: 'entered', unit: cmd.unit })).game
@@ -335,7 +337,8 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       if (cmd.how === 'free') {
         const before = getUnit(g, cmd.unit)
         const moved = Math.max(0, ...cmd.models.map((m) => { const o = before.models.find((x) => x.id === m.id); return o ? Math.hypot(o.x - m.x, o.y - m.y) : 0 }))
-        const d = Math.round(moved * 10) / 10
+        // 대표 모형만 그 거리를 가고 나머지는 대형 거리 안에서 다시 놓으므로 (사용자 2026-12-18), 다시 놓인 모형이 더 멀리 간 거리는 적지 않는다
+        const d = Math.round(Math.min(moved, before.freeMove ?? moved) * 10) / 10
         const stayed = moved < 1e-6
         const x = updateUnit(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, { freeMove: undefined })
         return stayed ? x : addLog(x, cmd.side, `${n.ko} ${d}″ 이동 (행동 수에 안 셈)`, `${n.en} moves ${d}″ (free)`)

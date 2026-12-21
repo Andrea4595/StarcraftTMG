@@ -2,7 +2,7 @@
  * 결정 카드: 플레이어가 무언가를 골라야 할 때마다 같은 틀을 쓴다.
  * 위: 누가(진영 색) · 무엇을 정할지, 가운데: 그 결정에 필요한 한 줄 안내, 아래: 같은 모양의 선택 버튼, 맨 아래: 보조 버튼.
  */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Side } from '../engine'
 import type { Rule } from '../types'
 import { useLocalize, useT } from '../LangContext'
@@ -123,5 +123,38 @@ export function DecisionCard({
       {children && <div className="sim-choices">{children}</div>}
       {footer && <div className="sim-decision-foot">{footer}</div>}
     </div>
+  )
+}
+
+/**
+ * 패스 버튼: 잘못 눌러 차례를 넘기지 않게 두 번 눌러야 패스한다 (사용자 2026-12-21).
+ * 첫 번째 누름은 '한 번 더 눌러 패스'로 바뀌기만 하고, 3초 안에 다시 눌러야 실제로 패스한다.
+ * resetKey가 바뀌면(다른 차례·단계) 처음 상태로 돌아간다.
+ */
+export function PassButton({ onPass, disabled, title, resetKey }: { onPass: () => void; disabled?: boolean; title?: string; resetKey?: string | number }) {
+  const t = useT()
+  const [armed, setArmed] = useState(false)
+  useEffect(() => setArmed(false), [resetKey])
+  useEffect(() => {
+    if (!armed) return
+    const id = window.setTimeout(() => setArmed(false), 3000)
+    return () => window.clearTimeout(id)
+  }, [armed])
+  return (
+    <button
+      type="button"
+      className={`btn sim-pass-btn ${armed ? 'is-armed' : ''}`}
+      disabled={disabled}
+      title={title}
+      aria-live="polite"
+      onBlur={() => setArmed(false)}
+      onClick={() => {
+        if (!armed) return setArmed(true)
+        setArmed(false)
+        onPass()
+      }}
+    >
+      {armed ? t('한 번 더 눌러 패스', 'Tap again to pass') : t('패스', 'Pass')}
+    </button>
   )
 }

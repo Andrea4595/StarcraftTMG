@@ -2246,6 +2246,15 @@ button.sim-status.is-link:hover {
   stroke: var(--sim-field);
   stroke-width: 0.18;
 }
+.sim-recent-left-label {
+  font-size: 0.7px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--sim-field);
+  stroke-width: 0.18;
+}
+.sim-recent-left-label-A { fill: var(--sim-A); }
+.sim-recent-left-label-B { fill: var(--sim-B); }
 .sim-recent-lost line {
   stroke: var(--sim-bad);
   stroke-width: 0.14;
@@ -5091,6 +5100,64 @@ button.sim-settings-item.sim-settings-link:hover {
   position: relative;
 }
 
+/* 다시 보기 지도 위 라운드 막대 + 단계 아이콘 (오른쪽 위: 왼쪽 위 '전체 보기' 단추와 겹치지 않게, 판 조작은 그대로 통과) */
+.sim-replay-track {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.sim-replay-track-bar {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(10, 20, 30, 0.85);
+}
+.sim-replay-track-seg {
+  width: clamp(28px, 8vw, 40px);
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #0b2233;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.sim-replay-track-seg:first-child {
+  border-radius: 6px 2px 2px 6px;
+}
+.sim-replay-track-seg:last-child {
+  border-radius: 2px 6px 6px 2px;
+}
+.sim-replay-track-seg.is-done {
+  background: #165e80;
+  color: rgba(255, 255, 255, 0.7);
+}
+.sim-replay-track-seg.is-now {
+  background: #2a93c4;
+  color: #fff;
+  box-shadow: 0 0 0 1px #7fd0f5 inset;
+}
+.sim-replay-track-seg.is-next {
+  background: rgba(22, 94, 128, 0.25);
+  color: rgba(255, 255, 255, 0.45);
+}
+.sim-replay-track-phase {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(10, 20, 30, 0.85);
+  color: #fff;
+}
+
 /* 상대가 공격을 시작할 때: 주사위 전에 공격자·방어자만 밝힌다 */
 .sim-spot-dim {
   fill: rgba(0, 0, 0, 0.62);
@@ -6198,4 +6265,129 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-theme-aiur .sim-ramp-step,
 .sim-theme-lostTemple .sim-ramp-step {
   fill: #d2b27a;
+}
+
+/* 분할 정복: 4분면 현황 (득점 단계) */
+.sim-quarters {
+  margin: 8px 0;
+}
+.sim-quarter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.sim-quarter {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  min-width: 0;
+}
+.sim-quarter-A {
+  border-color: var(--sim-A);
+  background: var(--sim-A-bg);
+}
+.sim-quarter-B {
+  border-color: var(--sim-B);
+  background: var(--sim-B-bg);
+}
+.sim-quarter-name {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.sim-quarter-score {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-h);
+}
+.sim-quarter-score .sim-side-A {
+  color: var(--sim-A);
+}
+.sim-quarter-score .sim-side-B {
+  color: var(--sim-B);
+}
+.sim-quarter-sep {
+  margin: 0 4px;
+  opacity: 0.6;
+}
+.sim-quarter-lead {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+.sim-quarter.is-tie .sim-quarter-lead {
+  opacity: 0.6;
+  font-weight: 400;
+}
+.sim-quarter ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sim-quarter li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.35;
+}
+.sim-quarter li .sim-side-dot {
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+}
+.sim-quarter-unit {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sim-quarter li b {
+  color: var(--text-h);
+  white-space: nowrap;
+}
+.sim-quarter li em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--sim-ok);
+  margin-left: 3px;
+}
+
+/* 분할 정복: 전장의 4분면 선과 4분면별 인구수 */
+.sim-quarter-line {
+  stroke: var(--text-h);
+  stroke-opacity: 0.35;
+  stroke-width: 0.07;
+  stroke-dasharray: 0.5 0.35;
+  pointer-events: none;
+}
+.sim-quarter-tally {
+  pointer-events: none;
+}
+
+/* 패스: 첫 번째 누름 뒤 '한 번 더 눌러 패스' (두 번 눌러야 패스) */
+.btn.sim-pass-btn.is-armed {
+  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
+}
+/* 지나가며 없앤 지형 (수풀, 거대가 민 지형): 대표 모형이 닿을 때 흔들리다 부서져 사라진다 */
+.sim-ter-gone {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sim-ter-gone 560ms ease-in both;
+}
+@keyframes sim-ter-gone {
+  0% { opacity: 1; transform: scale(1) rotate(0deg); }
+  25% { opacity: 1; transform: scale(1.06) rotate(-2deg); }
+  50% { opacity: 0.85; transform: scale(1.02) rotate(2deg); }
+  100% { opacity: 0; transform: scale(0.55) rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-ter-gone { animation: none; opacity: 0; }
 }

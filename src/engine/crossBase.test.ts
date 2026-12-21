@@ -44,6 +44,22 @@ describe('십자(+) 베이스 (밤까마귀)', () => {
     expect(extent(m, cross).ex).toBeCloseTo(cross.a)
     expect(extent({ ...m, rot: Math.PI / 4 }, cross).ex).toBeLessThan(cross.a)
   })
+  it('같은 자리·같은 방향으로 포갠 십자끼리는 겹침', () => {
+    expect(baseDist(m, cross, m, cross)).toBeLessThan(-0.05)
+    expect(baseDist({ x: 0.01, y: 0, rot: 0 }, cross, m, cross)).toBeLessThan(-0.05)
+  })
+  it('밤까마귀 둘을 같은 자리에 놓거나 옮길 수 없다', () => {
+    const g0 = game()
+    let g = newGame(g0.config, [
+      { side: 'A', card: raven, models: 1 },
+      { side: 'A', card: { ...raven, id: 'Raven2' }, models: 1 },
+    ])
+    g = placeUnit(g, 'A-Raven', [{ ...getUnit(g, 'A-Raven').models[0], x: 12, y: 12, rot: 0 }])
+    const r2 = getUnit(g, 'A-Raven2')
+    expect(checkPlacement(g, r2, [{ ...r2.models[0], x: 12, y: 12, rot: 0 }]).ok).toBe(false)
+    expect(checkPlacement(g, r2, [{ ...r2.models[0], x: 12.02, y: 12, rot: 0 }]).ok).toBe(false)
+    expect(checkPlacement(g, r2, [{ ...r2.models[0], x: 18, y: 12, rot: 0 }]).ok).toBe(true)
+  })
   it('원형 베이스와의 거리는 막대 기준', () => {
     const r = baseOf(marine)
     expect(baseDist({ x: 1.2, y: 1.2 }, r, m, cross)).toBeGreaterThan(0)

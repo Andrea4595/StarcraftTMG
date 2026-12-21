@@ -4,7 +4,7 @@
  */
 import { engineRng } from './rng'
 import type { Rule } from '../types'
-import { CONTROL_RANGE, addLog, currentSupply, getUnit, other } from './game'
+import { CONTROL_RANGE, addLog, currentSupply, getUnit, other, resolveMarkers } from './game'
 import { alive, isEngaged, engagedWith, wholeInZone } from './geometry'
 import { markerColor, colorOf } from './scoring'
 import { blocksMove, pointInPoly, terrainOf } from './terrain'
@@ -147,25 +147,11 @@ export function missionScore(g: Game, side: Side): MissionLine[] | null {
     return lines
   }
   if (id === 'divide-and-conquer') {
-    const { w, h } = g.config.board
-    const quads = [
-      [0, 0, w / 2, h / 2],
-      [w / 2, 0, w, h / 2],
-      [0, h / 2, w / 2, h],
-      [w / 2, h / 2, w, h],
-    ]
-    const names = ['왼쪽 위', '오른쪽 위', '왼쪽 아래', '오른쪽 아래']
-    const namesEn = ['top left', 'top right', 'bottom left', 'bottom right']
-    const holds = (u: Unit) => g.config.markers.some((m) => g.markerControl[m.n] === u.side && near(u, m))
-    quads.forEach(([x0, y0, x1, y1], i) => {
-      const sum = (s: Side) =>
-        g.units
-          .filter((u) => u.side === s && u.onField && alive(u) && u.models.every((m) => m.x - u.r >= x0 && m.x + u.r <= x1 && m.y - u.r >= y0 && m.y + u.r <= y1))
-          .reduce((n, u) => n + currentSupply(u) + (holds(u) ? 1 : 0), 0)
-      const mine = sum(side)
-      const theirs = sum(other(side))
-      if (mine > theirs) lines.push({ side, ko: `${names[i]} 4분면 인구수 ${mine} > ${theirs}`, en: `Quarter ${namesEn[i]}: supply ${mine} > ${theirs}`, vp: 1 })
-    })
+    for (const q of quarterTally(g)) {
+      const mine = q.total[side]
+      const theirs = q.total[other(side)]
+      if (mine > theirs) lines.push({ side, ko: `${q.name.ko} 4분면 ${mine} > ${theirs}`, en: `Quarter ${q.name.en}: supply ${mine} > ${theirs}`, vp: 1 })
+    }
     if (held.some((m) => m.n === 5)) lines.push({ side, ko: '마커 5 점령', en: 'Controls Marker 5', vp: 2 })
     return lines
   }
@@ -186,6 +172,81 @@ export function missionScore(g: Game, side: Side): MissionLine[] | null {
     return lines
   }
   return null
+}
+
+/* ───────── 분할 정복: 4분면 ───────── */
+
+export interface QuarterUnit {
+  unit: Unit
+  /** 현재 인구수 */
+  supply: number
+  /** 마커를 점령하고 있어 +1 */
+  marker: number | null
+}
+export interface Quarter {
+  i: number
+  name: Rule
+  rect: { x0: number; y0: number; x1: number; y1: number }
+  total: Record<Side, number>
+  units: QuarterUnit[]
+  /** 더 높은 쪽 (같으면 null) */
+  lead: Side | null
+}
+
+export const isDivide = (g: Game) => idOf(g) === 'divide-and-conquer'
+const QUARTER_NAMES: Rule[] = [
+  { ko: '왼쪽 위', en: 'top left' },
+  { ko: '오른쪽 위', en: 'top right' },
+  { ko: '왼쪽 아래', en: 'bottom left' },
+  { ko: '오른쪽 아래', en: 'bottom right' },
+]
+
+/** 분할 정복의 4분면 (전장을 가운데 선 둘로 나눈다) */
+export function quarterRects(board: { w: number; h: number }) {
+  const { w, h } = board
+  return [
+    { x0: 0, y0: 0, x1: w / 2, y1: h / 2 },
+    { x0: w / 2, y0: 0, x1: w, y1: h / 2 },
+    { x0: 0, y0: h / 2, x1: w / 2, y1: h },
+    { x0: w / 2, y0: h / 2, x1: w, y1: h },
+  ]
+}
+
+/** 유닛의 모든 모형(베이스 포함)이 완전히 들어가 있는 4분면 번호. 선에 걸치면 -1 */
+export function quarterOf(board: { w: number; h: number }, models: { x: number; y: number }[], r: number): number {
+  if (!models.length) return -1
+  return quarterRects(board).findIndex((q) => models.every((m) => m.x - r >= q.x0 - 1e-6 && m.x + r <= q.x1 + 1e-6 && m.y - r >= q.y0 - 1e-6 && m.y + r <= q.y1 + 1e-6))
+}
+
+/**
+ * 마커를 점령하고 있는 유닛 (분할 정복 +1): 그 마커를 경합할 수 있는 자리(8.9.1)에 있고, 그 마커를 자기 쪽이 점령하고 있다.
+ * control을 주면 그 점령 상태로 본다 (득점 1단계에서 판정 뒤를 미리 볼 때).
+ */
+export function markerHolders(g: Game, control: Record<number, Side | null> = g.markerControl): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const r of resolveMarkers(g))
+    for (const c of r.contest) if (control[r.n] === c.unit.side && !out.has(c.unit.uid)) out.set(c.unit.uid, r.n)
+  return out
+}
+
+/**
+ * 분할 정복 (임무 카드): 4분면마다 완전히 들어가 있는 유닛의 현재 인구수 합. 마커를 점령한 유닛은 +1.
+ * 공중 유닛도 인구수는 센다 (구역 판정은 점령과 달리 '완전히 들어간 유닛'만 본다).
+ */
+export function quarterTally(g: Game, control: Record<number, Side | null> = g.markerControl): Quarter[] {
+  const holders = markerHolders(g, control)
+  const qs: Quarter[] = quarterRects(g.config.board).map((rect, i) => ({ i, name: QUARTER_NAMES[i], rect, total: { A: 0, B: 0 }, units: [], lead: null }))
+  for (const u of g.units) {
+    if (!u.onField || !alive(u)) continue
+    const qi = quarterOf(g.config.board, u.models, u.r)
+    if (qi < 0) continue
+    const marker = holders.get(u.uid) ?? null
+    const supply = currentSupply(u)
+    qs[qi].units.push({ unit: u, supply, marker })
+    qs[qi].total[u.side] += supply + (marker !== null ? 1 : 0)
+  }
+  for (const q of qs) q.lead = q.total.A > q.total.B ? 'A' : q.total.B > q.total.A ? 'B' : null
+  return qs
 }
 
 /** 주격 조사: 받침이 있으면 '이', 없으면 '가' */

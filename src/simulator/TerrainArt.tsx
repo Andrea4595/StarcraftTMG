@@ -1,5 +1,5 @@
 import { memo, useId, type ReactNode } from 'react'
-import { accessSpan, crackLines, edgeDist, pointInPoly, type Pt, type Terrain } from '../engine'
+import { accessSpan, crackLines, STAIR_DEPTH, edgeDist, pointInPoly, type Pt, type Terrain } from '../engine'
 
 /*
  * 지형 그림 (사용자 2026-12-20 "지도가 밋밋하다"): 규칙에 쓰는 발자국(poly)은 그대로 두고 겉모양만 꾸민다.
@@ -231,14 +231,13 @@ function Boulder({ t, clip, grad }: { t: Terrain; clip: string; grad: string }) 
  */
 function Access({ t, ap, id, temple }: { t: Terrain; ap: Pt; id: string; temple: boolean }) {
   const { a, b, n } = accessSpan(t, ap)
-  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1
-  const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }
-  const inset = Math.min(0.12, L / 6)
-  const A = { x: a.x + u.x * inset, y: a.y + u.y * inset }
-  const B = { x: b.x - u.x * inset, y: b.y - u.y * inset }
+  // 접근 지점 폭(3″)을 그대로 그린다 (사용자 2026-12-21: 3″ 이상으로)
+  const A = a
+  const B = b
   const P = (p: Pt, k: number): Pt => ({ x: p.x + n.x * k, y: p.y + n.y * k })
-  const DEPTH = 0.95
-  const STEPS = temple ? 6 : 4
+  // 사용자 2026-12-21 (그림): 접근 지점은 바깥으로 2″쯤 내려오는 큼직한 계단으로 (통로 계산도 같은 자리)
+  const DEPTH = STAIR_DEPTH
+  const STEPS = temple ? 10 : 7
   const steps: ReactNode[] = []
   for (let i = 0; i < STEPS; i++) {
     const k0 = DEPTH * (1 - i / STEPS)

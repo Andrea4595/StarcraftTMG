@@ -28,6 +28,7 @@ import { EVAL_DIFF_WEIGHTS } from './evalDiffWeights'
 import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
+import { isDivide, quarterTally } from './missions'
 import { aiReaction, cardPressure, applyReaction, instantBlocked, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
@@ -853,7 +854,12 @@ export function boardEval(g: Game, side: Side): number {
     }
     s += u.side === side ? v : -v
   }
-  for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2
+  if (isDivide(g) && aiParam(side, 'quarters')) {
+    // 분할 정복: 앞선 4분면 하나 = 승점 1 (마커 1–4는 점령 유닛의 4분면 인구수 +1로만 보탠다), 마커 5 = 승점 2
+    const res = resolveMarkers(g)
+    for (const q of quarterTally(g, Object.fromEntries(res.map((r) => [r.n, r.after])))) if (q.lead) s += q.lead === side ? 2 : -2
+    for (const r of res) if (r.n === 5 && r.after) s += r.after === side ? 4 : -4
+  } else for (const r of resolveMarkers(g)) if (r.after) s += r.after === side ? 2 : -2
   // 위협: 이 자리에서 앞으로 받을 기대 손실 (exposure, 유닛 가치와 같은 단위). 이동 단계에는 피해가 없어 한 수 앞으로는 안 보이는 몫
   const k = aiParam(side, 'lookThreat')
   if (k > 0 && g.phase !== 'combat')

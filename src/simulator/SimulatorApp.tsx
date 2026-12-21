@@ -60,7 +60,7 @@ import {
   newGame,
   other,
   rangedTargetProblem,
-  templateAimModels,
+  templateAimProblem,
   autoFlames,
   flamerAims,
   flamerLimit,
@@ -154,10 +154,14 @@ import {
   setDecisionRng,
   replayChoices,
   type Cmd,
+  isDivide,
+  quarterOf,
+  quarterTally,
 } from '../engine'
 import type { HitShow, UseShow } from '../engine'
 import { HitCallout, UseCallout } from './UseCallout'
 import { useLang, useLocalize, useT } from '../LangContext'
+import { QuarterGrid } from './QuarterGrid'
 import { josa } from '../korean'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { StatBoxes } from '../components/card/StatBoxes'
@@ -178,7 +182,7 @@ import { Recorder, type AiDecision } from './gameRecord'
 /** '방금' 띠의 AI 행동 평가에 쓸 것: 행동 전 판, 이번 활성화의 AI 판단들, 보인 기록 줄 */
 type NoticeAi = { before: Game; side: Side; decisions: AiDecision[]; lines: LogEntry[] }
 import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
-import { Choice, DecisionCard, useCostLabel } from './Decision'
+import { Choice, DecisionCard, PassButton, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -365,6 +369,8 @@ export function SimulatorApp() {
   const [hoverAt, setHoverAt] = useState<{ x: number; y: number } | null>(null)
   /** 템플릿 무기 목표점으로 가리킨 대상 모형 (마우스는 올려 둔 모형, 터치는 첫 탭) */
   const [aimRaw, setAim] = useState<{ uid: string; mid: number; key: string } | null>(null)
+  /** 템플릿 목표점이 될 수 없는 모형을 가리키거나 눌렀을 때 (사거리·시야 밖): 안내에 이유를 보인다 */
+  const [aimBadRaw, setAimBad] = useState<{ uid: string; mid: number; key: string } | null>(null)
   /** 화염 템플릿 놓기 (8.7.6 1단계): 대상 유닛, 놓은 템플릿(어느 모형이 어느 대상 모형 쪽으로), 지금 놓는 모형 */
   const [flamePlanRaw, setFlamePlan] = useState<{ key: string; target: string; picks: FlamePick[]; active: number | null } | null>(null)
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
@@ -1924,12 +1930,20 @@ export function SimulatorApp() {
         }
       }
       // 템플릿 무기: 누른 모형이 목표점. 터치는 첫 탭에 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 확정
+      // 사거리·시야 밖 모형을 누르면 엉뚱한 모형에 템플릿을 놓고 쏘지 않고, 왜 안 되는지 알려 준다 (8.7.6 → 8.7.3)
+      if (templateKind === 'BT' && mid !== undefined && targetable.includes(uid) && !aimOk(uid, mid)) {
+        setAim(null)
+        setAimBad({ uid, mid, key: aimKey })
+        return
+      }
       const aimAt = templateKind && mid !== undefined && targetable.includes(uid) && aimOk(uid, mid) ? mid : undefined
       if (aimAt !== undefined && touch && !(aim?.uid === uid && aim.mid === aimAt)) {
         setAim({ uid, mid: aimAt, key: aimKey })
+        setAimBad(null)
         return
       }
       setAim(null)
+      setAimBad(null)
       if (mode.kind === 'shoot') {
         if (rangedTargetProblem(g, sel, u, mode.weapon)) return
         void startAttack(g, sel.uid, uid, mode.weapon, 'ranged', aimAt)
@@ -2777,6 +2791,7 @@ export function SimulatorApp() {
     const how = window.matchMedia?.('(pointer: coarse)').matches
       ? { ko: '목표점으로 삼을 적 모형을 한 번 눌러 템플릿을 미리 보고, 같은 모형을 한 번 더 누르면 공격해요.', en: 'Tap an enemy model to preview the template, tap the same model again to attack.' }
       : { ko: '적 모형 위에 마우스를 올리면 템플릿 자리를 미리 보여 줘요. 누르면 그 모형을 목표점으로 공격해요.', en: 'Hover an enemy model to preview the template, click to attack with it as the aim point.' }
+    if (aimBad && !aimPreview) return { ko: `${aimBad.ko} 테두리가 있는 모형만 고를 수 있어요. ${how.ko}`, en: `${aimBad.en} Only outlined models can be picked. ${how.en}` }
     if (!aimPreview) return how
     const tp = aimPreview.template
     if (!tp)
@@ -2791,26 +2806,51 @@ export function SimulatorApp() {
     }
   }
   /** 템플릿 목표점이 될 수 있는 모형인가 (사거리·시야 안, 8.7.3/8.7.6) */
-  const aimOk = (uid: string, mid: number) =>
-    !sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee') || templateAimModels(g, sel, getUnit(g, uid), mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee').includes(mid)
+  const aimProblem = (uid: string, mid: number) => {
+    if (!sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee')) return null
+    const u = getUnit(g, uid)
+    // 실제 공격과 같은 무기(사거리 수정치 반영)로 판정
+    return templateAimProblem(g, sel, u, effectiveWeapon(g, sel, u, mode.weapon).weapon, mode.kind === 'shoot' ? 'ranged' : 'melee', mid)
+  }
+  const aimOk = (uid: string, mid: number) => !aimProblem(uid, mid)
+  /** 판에서 테두리 없이 흐리게 보일 적 모형: 지형에 가려 안 보이는 모형, 폭발 템플릿이면 목표점이 될 수 없는 모형(사거리·시야 밖)까지 */
+  const aimUnseen = (() => {
+    const base = !pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined
+    if (templateKind !== 'BT') return base
+    const out: Record<string, number[]> = { ...(base ?? {}) }
+    for (const uid of targetable) {
+      const ids = getUnit(g, uid).models.filter((m) => !aimOk(uid, m.id)).map((m) => m.id)
+      if (ids.length) out[uid] = [...new Set([...(out[uid] ?? []), ...ids])]
+    }
+    return out
+  })()
+  /** 가리킨(누른) 모형이 목표점이 될 수 없는 이유 */
+  const aimBad = templateKind === 'BT' && aimBadRaw?.key === aimKey && targetable.includes(aimBadRaw.uid) ? aimProblem(aimBadRaw.uid, aimBadRaw.mid) : null
   /** 마우스가 가리키는 대상 모형 (베이스 위) */
   const aimFromPoint = (p: { x: number; y: number } | null) => {
     let next: { uid: string; mid: number; key: string } | null = null
+    let bad: { uid: string; mid: number; key: string } | null = null
     if (p && templateKind) {
       let best = Infinity
       for (const uid of targetable) {
         const u = getUnit(g, uid)
         for (const m of u.models) {
-          if (!aimOk(uid, m.id)) continue
           const d = Math.hypot(m.x - p.x, m.y - p.y) - u.r
           if (d <= 0.15 && d < best) {
             best = d
-            next = { uid, mid: m.id, key: aimKey }
+            if (aimOk(uid, m.id)) {
+              next = { uid, mid: m.id, key: aimKey }
+              bad = null
+            } else {
+              next = null
+              bad = { uid, mid: m.id, key: aimKey }
+            }
           }
         }
       }
     }
     setAim((a) => (a?.uid === next?.uid && a?.mid === next?.mid && a?.key === next?.key ? a : next))
+    setAimBad((a) => (a?.uid === bad?.uid && a?.mid === bad?.mid && a?.key === bad?.key ? a : bad))
   }
 
   /** 능력 선택지에서 가리킨 대상 유닛 (판에서 그 유닛만 밝게 테두리) */
@@ -3662,6 +3702,16 @@ export function SimulatorApp() {
   /* ───────── 득점: 점령 결정 ───────── */
   const markers = g.phase === 'control' ? resolveMarkers(g) : []
   const side = (s: Side) => <span className={`sim-side-name sim-side-${s}`}>{sideName(s)}</span>
+  // 분할 정복: 4분면 현황 (control을 주면 그 점령 상태로 본다)
+  const quarterView = (control?: Record<number, Side | null>) =>
+    isDivide(g) ? (
+      <QuarterGrid
+        quarters={quarterTally(g, control)}
+        sideName={sideName}
+        flip={netRoom?.me === 'B'}
+        straddle={g.units.filter((u) => u.onField && alive(u) && quarterOf(g.config.board, u.models, u.r) < 0).map((u) => localize(u.card.name))}
+      />
+    ) : null
 
   let panel: React.ReactNode
   // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
@@ -3962,6 +4012,17 @@ export function SimulatorApp() {
             'Units with a model within 3″ and in Coherency contest. Compare total current supply, not model count; current supply comes from the squad tier of the models left. Control alone scores nothing.',
           )}
         </p>
+        {isDivide(g) && (
+          <>
+            <p className="sim-help">
+              {t(
+                '분할 정복: 마커 1–4는 점령해도 바로 승점이 없어요. 그 마커를 점령한 유닛이 4분면 인구수 +1을 받고, 마커 5만 승점 2점이에요. 판정 뒤 4분면 현황은 이래요.',
+                'Divide and Conquer: Markers 1–4 score nothing by themselves. A unit controlling one counts +1 supply in its quarter; only Marker 5 is worth 2 VPs. Quarters after this check:',
+              )}
+            </p>
+            {quarterView(Object.fromEntries(markers.map((r) => [r.n, r.after])))}
+          </>
+        )}
         {markers.map((r) => (
           <div key={r.n} className="sim-marker-result">
             <div className="sim-marker-head">
@@ -4097,6 +4158,7 @@ export function SimulatorApp() {
                 <p key={i}>{l}</p>
               ))}
             </div>
+            {quarterView()}
             {score.manual && (
               <p className="sim-help">
                 {t('이 임무의 마커 점수는 특수 행동·구역이 필요해 자동 계산하지 않아요. 합계에서 직접 더하세요.', 'This mission’s marker points need special actions or zones, so add them yourself in Total.')}
@@ -4334,16 +4396,13 @@ export function SimulatorApp() {
             <div className="sim-row">
               {tipButton}
               {g.phase !== 'combat' && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
+                <PassButton
+                  resetKey={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}
+                  onPass={() => {
                     void exec(g, { t: 'pass', side: turnSide }).then(commit)
                     clearSelection()
                   }}
-                >
-                  {t('패스', 'Pass')}
-                </button>
+                />
               )}
             </div>
           </>
@@ -4404,18 +4463,15 @@ export function SimulatorApp() {
                   </button>
                 )}
                 {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && !running && (
-                  <button
-                    type="button"
-                    className="btn"
+                  <PassButton
+                    resetKey={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}
                     disabled={!!lessonBlock('pass', null)}
                     title={lessonBlock('pass', null) ?? undefined}
-                    onClick={() => {
+                    onPass={() => {
                       void exec(g, { t: 'pass', side: turnSide }).then(commit)
                       clearSelection()
                     }}
-                  >
-                    {t('패스', 'Pass')}
-                  </button>
+                  />
                 )}
               </>
             ) : undefined
@@ -4643,7 +4699,7 @@ export function SimulatorApp() {
             attackLine={spotlight ? (spotlight.line ?? null) : pending?.kind === 'attack' ? { from: pending.roll.attacker, to: pending.roll.target } : flamePlan && sel ? { from: sel.uid, to: flamePlan.target } : aimPreview && sel ? { from: sel.uid, to: aimPreview.target } : pending?.kind === 'charge' ? { from: pending.roll.unit, to: pending.roll.target } : tipUid && tipTarget ? { from: tipUid, to: tipTarget } : null}
             targeting={!pending && (shownTargets.length > 0 || mode?.kind === 'shoot' || mode?.kind === 'charge' || mode?.kind === 'melee')}
             idle={casualtyView ? casualtyView.idle : idleShooters}
-            unseen={!pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined}
+            unseen={aimUnseen}
             loose={
               shownLead && sel
                 ? { uid: sel.uid, ids: sel.models.filter((m) => m.id !== shownLead.id && !(mode?.kind === 'pilein' && !pileInMovable(g, sel, m))).map((m) => m.id) }

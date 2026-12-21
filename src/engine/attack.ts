@@ -118,6 +118,18 @@ export function templateAimModels(game: Game, attacker: Unit, target: Unit, weap
     .map((n) => n.id)
 }
 
+/** 이 대상 모형이 폭발 템플릿 목표점이 될 수 없는 이유 (templateAimModels와 같은 판정). 될 수 있으면 null */
+export function templateAimProblem(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, kind: 'ranged' | 'melee', mid: number): { ko: string; en: string } | null {
+  if (templateAimModels(game, attacker, target, weapon, kind).includes(mid)) return null
+  const n = target.models.find((x) => x.id === mid)
+  if (!n) return null
+  const max = maxRange(weapon)
+  const inRange = armedModels(attacker, weapon, attacker.models).some((m) => baseDist(m, attacker.base, n, target.base) <= max + 1e-6)
+  return inRange
+    ? { ko: '이 모형은 쏘는 모형에게 보이지 않아 템플릿 목표점이 될 수 없어요.', en: "This model can't be seen by the firing model, so it can't be the template's aim point." }
+    : { ko: `이 모형은 사거리(${max}″) 밖이라 템플릿 목표점이 될 수 없어요.`, en: `This model is out of range (${max}″), so it can't be the template's aim point.` }
+}
+
 /** 원거리 공격 대상이 될 수 없는 이유. 될 수 있으면 null (8.7.3 1단계) */
 export function rangedTargetProblem(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile): { ko: string; en: string } | null {
   if (!target.onField || !alive(target)) return { ko: '전장에 없어요.', en: 'Not on the battlefield.' }

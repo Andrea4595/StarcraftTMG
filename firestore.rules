@@ -29,7 +29,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.ua is string && request.resource.data.ua.size() <= 300
         && (!('source' in request.resource.data) || request.resource.data.source in ['app', 'simulator'])
-        && (!('context' in request.resource.data) || (request.resource.data.context is string && request.resource.data.context.size() <= 200000))
+        && (!('context' in request.resource.data) || (request.resource.data.context is string && request.resource.data.context.size() <= 100000))
         && (
           (request.resource.data.anonymous == true
             && request.resource.data.keys().hasOnly(['category', 'text', 'images', 'status', 'createdAt', 'ua', 'anonymous', 'source', 'context']))
@@ -61,28 +61,37 @@ service cloud.firestore {
     function simPlayers(room) {
       return get(/databases/$(database)/documents/simRooms/$(room)).data.players;
     }
+    // 공개 대비: 방은 주소(id)를 아는 사람만 열어 본다 (목록 보기 막음). 로스터 글은 2만 자까지
+    function isPlayer(room) {
+      return request.auth != null && request.auth.uid in [simPlayers(room).A, simPlayers(room).B];
+    }
     match /simRooms/{room} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null;
       allow create: if request.auth != null
         && request.resource.data.players.A == request.auth.uid
         && request.resource.data.players.B == null
         && request.resource.data.status == 'waiting'
+        && request.resource.data.rosterA is string && request.resource.data.rosterA.size() <= 20000
+        && request.resource.data.rosterB == null
         && request.resource.data.keys().hasOnly(['v', 'players', 'status', 'setup', 'rosterA', 'rosterB', 'seed', 'createdAt', 'updatedAt', 'build']);
       allow update: if request.auth != null && (
         (resource.data.players.B == null
           && request.resource.data.players.A == resource.data.players.A
           && request.resource.data.players.B == request.auth.uid
           && request.resource.data.status == 'playing'
+          && request.resource.data.rosterB is string && request.resource.data.rosterB.size() <= 20000
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'rosterB', 'status', 'updatedAt']))
         || ((request.auth.uid == resource.data.players.A || request.auth.uid == resource.data.players.B)
           && request.resource.data.players == resource.data.players
+          && request.resource.data.status in ['waiting', 'playing', 'over']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
       );
+      // 선택 기록: 두 플레이어만 읽는다. 한 판 1만 줄까지
       match /moves/{n} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null
-          && request.auth.uid in [simPlayers(room).A, simPlayers(room).B]
+        allow read: if isPlayer(room);
+        allow create: if isPlayer(room)
           && request.resource.data.by == request.auth.uid
+          && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 10000
           && request.resource.data.e is string && request.resource.data.e.size() <= 20000
           && request.resource.data.keys().hasOnly(['i', 'by', 'e', 'at']);
       }
@@ -109,7 +118,7 @@ service cloud.firestore {
         && request.resource.data.by == request.auth.uid
         && request.resource.data.v == 1
         && request.resource.data.d is string
-        && request.resource.data.d.size() > 0 && request.resource.data.d.size() <= 900000
+        && request.resource.data.d.size() > 0 && request.resource.data.d.size() <= 300000
         && request.resource.data.at == request.time
         && request.resource.data.keys().hasOnly(['v', 'd', 'by', 'at']);
     }

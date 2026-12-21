@@ -5,7 +5,7 @@
  */
 import { decisionRng } from './rng'
 import { creepAt, creepGain, isBurrowed, isInfested, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
-import { markerLive, missionActions } from './missions'
+import { isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
@@ -41,10 +41,11 @@ import { cardPressure, resourcesReady } from './reactions'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
-import { checkDeploy, contestsMarkers, currentSupply, getUnit, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
+import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, type ActiveOption } from './abilities'
+import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
+import { hazardsFor } from './hazards'
 import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
 
 export type AiPlan =
@@ -161,6 +162,16 @@ export function damageValue(target: Unit, dmg: number): number {
   return kills * per + wipe
 }
 
+/**
+ * 할 일을 다 한 시한부 유닛: 라운드 끝에 저절로 사라지고, 이번 라운드에 더 할 수 있는 것(활성화·아직 안 쓴 반응)이 없다.
+ * 사용자 테스트 판 2026-12-20: 경계 사격을 이미 쓴 자동 포탑을 쏜 건 의미 없음 (반응은 라운드에 한 번, 시한부 생명이라 두면 그만)
+ */
+export function spentTimed(u: Unit): boolean {
+  if (!timedLife(u)) return false
+  if (!u.activated && !hasAbility(u, 'Structure')) return false
+  return u.card.abilities.every((a) => a.kind !== 'rule' || a.type !== 'Reaction' || /REPEATABLE/.test(a.rule.en) || !!u.reactionsUsed?.includes(a.id))
+}
+
 /** 파괴 드론(좋은 하루 되세요)이 공세 단계 끝에 이 유닛에 줄 명중 5(1)의 가치. 구조물은 두 번 */
 export function droneHitValue(t: Unit): number {
   const arm = parseTarget(t.card.stat.arm ?? '') ?? 7
@@ -198,13 +209,16 @@ export const liveDrones = (game: Game): Unit[] =>
  */
 function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
   const dmg = expectedDamage(game, attacker, target, w, kind, n)
-  let v = damageValue(target, dmg)
+  const raw = damageValue(target, dmg) * (spentTimed(target) ? 0.1 : 1)
+  let v = raw
   // 터지기 전의 파괴 드론을 부수면 그 폭발(우리 유닛 3″ 안)을 막는다
   if (hasAbility(target, 'Have a Nice Day') && liveDrones(game).includes(target)) {
     const hpLeft = target.models.length * target.card.stat.hp - target.damage
     const p = Math.min(1, dmg / Math.max(1, hpLeft))
     for (const mine of game.units) if (mine.side === attacker.side && mine.onField && alive(mine) && unitDist(target, mine) <= 3) v += p * droneHitValue(mine)
   }
+  // 시한부 구조물은 라운드 끝에 저절로 사라지니 부수는 값(raw) 자체도 작게. 파괴 드론 폭발을 막는 값은 그대로
+  if (hasAbility(target, 'Structure')) return structureWeight(game, attacker, target, dmg, timedLife(target) ? v - 0.7 * raw : v)
   if (target.activated || v <= 0) return v
   const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
   if (frac <= 0) return v
@@ -234,8 +248,32 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
   return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge * planParam(game, attacker, 'chargeThreat')
 }
 
+/**
+ * 구조물(자동 포탑 등)을 칠 가치. 구조물은 활성화하지 않으니 (구조물 규칙) 막을 위협은 아직 안 쓴 반응(경계 사격) 한 번뿐이고,
+ * 그 범위 안에서 활성화를 끝낼 우리 유닛이 있어야 막을 값이 있다: 지금 쏘는 유닛은 그대로, 아직 활성화하지 않은 유닛은 비켜 설 수 있으니 반.
+ * 사용자 AI 평가 2026-12-21: '자동 포탑은 진짜 필요한 게 아니면 냅두기. 부숴 봤자 공격 기회만 낭비'
+ */
+function structureWeight(game: Game, attacker: Unit, target: Unit, dmg: number, v: number): number {
+  if (v <= 0) return v
+  const base = v
+  const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
+  if (frac <= 0) return base
+  let threat = 0
+  for (const mine of game.units) {
+    if (mine.side !== attacker.side || !mine.onField || !alive(mine)) continue
+    const now = mine.uid === attacker.uid
+    if (mine.activated && !now) continue
+    const hz = hazardsFor(game, mine).find((h) => h.kind === 'reaction' && h.source?.uid === target.uid)
+    if (!hz || unitDist(target, mine) > hz.range + 1e-6) continue
+    for (const tw of weaponsFor(target, 'Assault'))
+      if (!rangedTargetProblem(game, target, mine, tw)) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'ranged')) * (now ? 1 : 0.5))
+  }
+  return base + frac * threat
+}
+
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
 function markerScore(game: Game, unit: Unit, models: Model[]): number {
+  if (isDivide(game) && aiParam(unit.side, 'quarters')) return quarterScore(game, unit, models)
   // 마커를 점령·경합하지 못하는 유닛(공중·구조물·홀로그램 분신)은 마커를 신경 쓰지 않는다 (사용자 2026-12-19)
   if (!contestsMarkers(unit)) return 0
   let s = 0
@@ -247,6 +285,67 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1) * planScale(game, unit, mk.n)
   }
   return s + relicScore(game, unit, models)
+}
+
+/** 판마다 한 번 센 4분면 인구수 */
+const quarterCache = new WeakMap<Game, ReturnType<typeof quarterTally>>()
+const quartersOf = (game: Game) => {
+  let q = quarterCache.get(game)
+  if (!q) quarterCache.set(game, (q = quarterTally(game)))
+  return q
+}
+
+/**
+ * 분할 정복 자리 점수 (사용자 2026-12-21 '분할 정복에서는 미션 마커 점령을 다르게 봐야'):
+ * 마커 1–4는 점령해도 승점이 없고, 점령한 유닛이 자기 4분면 인구수 +1을 받을 뿐이다. 승점은 4분면마다 앞선 쪽 1점, 마커 5 점령 2점.
+ * 그래서 이 유닛이 이 자리에서 들어간 4분면의 승부(지는 → 비김 → 이김)를 얼마나 바꾸는지로 본다. 선에 걸치면 어디에도 안 센다.
+ * 마커 5는 가운데라 대개 선에 걸친다: 마커 5 점수는 따로 (승점 2라 보통 마커의 1.5배).
+ */
+function quarterScore(game: Game, unit: Unit, models: Model[]): number {
+  const k = planParam(game, unit, 'marker')
+  let s = 0
+  const canHold = contestsMarkers(unit) && !isBurrowed(unit)
+  let bonus = 0
+  if (canHold)
+    for (const mk of liveMarkers(game)) {
+      const center = { id: -1, x: mk.x, y: mk.y }
+      if (!models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)) continue
+      const c = contestWithout(game, unit.uid, mk)
+      const mine = c.sup[unit.side] + controlSupply(game, unit, currentSupply(unit))
+      const foe = c.sup[unit.side === 'A' ? 'B' : 'A']
+      const win = mine > foe || (mine === foe && (game.markerControl[mk.n] === unit.side || c.n[unit.side === 'A' ? 'B' : 'A'] === 0))
+      if (win) bonus = 1
+      if (mk.n === 5) s += (game.markerControl[mk.n] === unit.side ? 3 : 6) * k * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1)
+    }
+  const qi = quarterOf(game.config.board, models, unit.r)
+  if (qi < 0) return s
+  const q = quartersOf(game)[qi]
+  const foeSide: Side = unit.side === 'A' ? 'B' : 'A'
+  // 지금 이 4분면에 세어져 있으면 뺀 값이 '내가 없을 때'
+  const here = q.units.find((x) => x.unit.uid === unit.uid)
+  const without = q.total[unit.side] - (here ? here.supply + (here.marker !== null ? 1 : 0) : 0) - q.total[foeSide]
+  const add = currentSupply(unit) + bonus
+  const state = (d: number) => (d > 0 ? 1 : d < 0 ? -1 : 0)
+  const swing = state(without + add) - state(without)
+  // 승부를 바꾸면 크게 (승점 1점 = 보통 마커 하나 뺏기와 같은 4), 이미 이기는 곳은 넉넉할수록 덜 (적이 들어와도 버티게 조금)
+  if (swing > 0) s += 4 * swing * k
+  else if (add > 0 && without > 0) s += Math.max(0, 1.2 - 0.3 * without) * k
+  else if (add > 0 && without + add < 0) s += Math.max(0, 1 - 0.25 * -(without + add)) * k
+  return s + relicScore(game, unit, models)
+}
+
+/**
+ * 공세 단계 달리기로 마커 판정이 바로 우리 쪽으로 바뀌면 (지금 판에서 resolveMarkers로 본다) 가중치를 키운다.
+ * 공세 단계가 라운드 끝 점령 판정 전 마지막 이동이라, 사격보다 먼저 (공세 달리기 진단 16판: 판정을 바꾸는 달리기 26번 중 7번은 사격을 골랐다)
+ */
+function runFlip(game: Game, unit: Unit, runs: AiOption[]): AiOption[] {
+  const k = aiParam(unit.side, 'runFlip')
+  // 분할 정복은 마커 1–4에 승점이 없다 (4분면 인구수로 본다: quarterScore)
+  if (!k || !runs.length || !contestsMarkers(unit) || (isDivide(game) && aiParam(unit.side, 'quarters'))) return runs
+  const ours = (g: Game) => resolveMarkers(g).filter((r) => r.after === unit.side).length
+  const base = ours(game)
+  for (const o of runs) if (o.plan.kind === 'move' && ours(placeUnit(game, unit.uid, o.plan.models)) > base) o.weight *= 1 + k
+  return runs
 }
 
 /** 마커 배정 배율: 배정받은 마커는 크게, 다른 마커에 배정됐으면 그 밖의 마커는 작게 */
@@ -699,7 +798,16 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
  * 지원형: 보호할 아군(가장 가까운 지원형 아닌 아군) 지원 사거리 안, 그리고 적에게서 그 아군보다 뒤.
  * 탱커: 아군 중 적에게 가장 가까운 자리. 포격형: 적이 사거리 안이되 6″ 넘게 떨어진 자리.
  */
+/** 역할 자리 점수 배율 손잡이 (야간 학습이 역할마다 따로 조절) */
+const ROLE_KNOB = { support: 'supportPos', tank: 'tankPos', skirmisher: 'skirmPos', artillery: 'artilleryPos' } as const
+
 function roleScore(game: Game, unit: Unit, moved: Unit): number {
+  const { role } = roleOf(unit.card)
+  if (role === 'line') return 0
+  return roleScoreRaw(game, unit, moved) * aiParam(unit.side, ROLE_KNOB[role])
+}
+
+function roleScoreRaw(game: Game, unit: Unit, moved: Unit): number {
   const { role, range, tag } = roleOf(unit.card)
   if (role === 'line') return 0
   const foes = enemiesOf(game, unit.side)
@@ -753,13 +861,25 @@ function creepDuty(game: Game, unit: Unit): boolean {
   return isZerg(unit) && spreadsCreep(unit) && unit.onField && uncreepedAllies(game, unit.side, unit.models[0], 12, unit.uid).length > 0
 }
 
+const nearMarker = (u: Unit, mk: MissionMarker, slack = 0) => u.models.some((m) => baseDist(m, u.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= CONTROL_RANGE + slack + 1e-6)
+
+/** 탱커형 유닛이 서 있는, 아직 우리 것이 아니거나 적도 붙어 다투는 마커 (교전으로 사격을 피할 자리) */
+export function pinMarker(game: Game, unit: Unit): MissionMarker | undefined {
+  if (!unit.onField || roleOf(unit.card).role !== 'tank' || isEngaged(game, unit)) return undefined
+  const foes = enemiesOf(game, unit.side)
+  return liveMarkers(game).find((mk) => nearMarker(unit, mk) && (game.markerControl[mk.n] !== unit.side || foes.some((e) => nearMarker(e, mk))))
+}
+
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
   let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
-    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 ? 3 * planParam(game, unit, 'rangedPos') : 0)))))
+    // 공세 단계 달리기 (사용자 2026-12-21): 사거리에 두는 건 다음 라운드 이동 단계로도 되므로, 지금 자리에서 한 번 이동으로 닿지 않는 적만 센다
+    const late = game.phase === 'assault' && aiParam(unit.side, 'runRange') > 0
+    const reach = late ? speedOf(unit, game) : 0
+    const best = Math.max(0, ...enemies.map((e) => Math.max(...ranged.map((w) => (modelsInRange(moved, e, w, game) > 0 && (!late || unitDist(unit, e) > maxRange(w) + reach) ? 3 * planParam(game, unit, 'rangedPos') : 0)))))
     s += best
   }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {
@@ -843,6 +963,9 @@ function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: 
 /** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
 function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = contestsMarkers(unit) ? [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)] : []
+  // 분할 정복: 4분면 한가운데 (공중 유닛도 4분면 인구수는 센다)
+  if (isDivide(game) && aiParam(unit.side, 'quarters'))
+    for (const q of quartersOf(game)) out.push({ x: (q.rect.x0 + q.rect.x1) / 2, y: (q.rect.y0 + q.rect.y1) / 2 })
   const enemies = enemiesOf(game, unit.side)
   const lead = unit.models[0]
   for (const e of enemies) {
@@ -1197,6 +1320,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       // 원거리가 더 강한 유닛은 사격할 대상이 있으면 거의 돌격하지 않는다
       const rangedUnit = prefersRanged(unit)
       const chargeScale = rangedUnit ? (shots.length ? 0.03 : 0.1) : 1
+      // 마커를 다투는 탱커형 사격 유닛 (사용자 2026-12-21): 적에게 붙어 교전하면 교전 중이 아닌 적이 쏠 수 없다 (attack.ts: 교전 중인 대상은 PINPOINT만)
+      const pinMk = rangedUnit && aiParam(unit.side, 'tankPin') ? pinMarker(game, unit) : undefined
+      const pinGain = pinMk ? Math.min(6, exposure(game, unit, unit.models)) * 0.5 * aiParam(unit.side, 'tankPin') : 0
       if (melee && !siege && !burrowed) {
         /** 적마다 혼자 돌격할 때의 가치 (다중 대상 돌격 가치에 쓴다) */
         const single = new Map<string, number>()
@@ -1211,13 +1337,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const alone = pn && game.units.some((f) => isPartner(unit, f, pn.tag)) && !game.units.some((f) => isPartner(unit, f, pn.tag) && unitDist(f, e) <= pn.range + 1)
           // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
-          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom
+          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') })
         }
         out.push(...multiChargeOptions(game, unit, single))
       }
-      if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
+      if (!isEngaged(game, unit) && !siege) out.push(...runFlip(game, unit, moveOptions(game, unit, 'move')))
       for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
