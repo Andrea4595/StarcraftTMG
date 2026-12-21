@@ -166,6 +166,10 @@ export function chargeProblem(game: Game, unit: Unit, target: ChargeTarget): { k
 
 /** 거리 말고 돌격을 막는 이유 (속도 없음, 이탈, 교전 중, 지상 아님 등). 없으면 null */
 export function chargeRuleProblem(game: Game, unit: Unit, target: Unit): { ko: string; en: string } | null {
+  // 분신 (홀로그램 분신): 돌격 행동을 할 수 없고, 적이 돌격해 교전할 수도 없다
+  const decoy = (u: Unit) => u.card.abilities.some((a) => a.id === 'Decoy')
+  if (decoy(unit)) return { ko: '분신: 이 유닛은 돌격 행동을 할 수 없어요.', en: 'Decoy: this unit cannot perform a Charge Action.' }
+  if (decoy(target)) return { ko: '분신: 이 유닛과는 교전할 수 없어요.', en: 'Decoy: this unit cannot be Engaged.' }
   if (immobile(unit)) return { ko: '속도가 없는 유닛은 돌격할 수 없어요.', en: 'A unit with no Speed cannot Charge.' }
   if (unit.disengaged) return { ko: '이번 라운드에 이탈해서 돌격할 수 없어요.', en: 'Disengaged this round: no Charge.' }
   // 번개 질주: 두 번째 돌격은 교전 중이어도 되고, 처음 대상과는 다른 적에게

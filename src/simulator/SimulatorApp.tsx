@@ -3387,10 +3387,11 @@ export function SimulatorApp() {
         const any = g.units.some((u) => u.side !== sel.side && !rangedTargetProblem(g, sel, u, w))
         return btn(t(`사격: ${localize(w.name)}`, `Shoot: ${localize(w.name)}`), { kind: 'shoot', weapon: w }, !any || burrowed, burrowed ? burrowWhy : idleShotTips ? t('사거리 안 적은 있지만 못 쏴요. 적을 누르면(마우스를 올리면) 이유가 보여요', 'Enemies in range can’t be targeted. Tap (or hover) one to see why') : t('사거리·시야 안에 대상이 없어요', 'No target in range and sight'), rangeOf(w), (on) => setHoverWeapon(on ? w : null))
       })
-      const canCharge = !siege && !burrowed && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
+      const decoy = sel.card.abilities.some((a) => a.id === 'Decoy')
+      const canCharge = !siege && !burrowed && !decoy && g.units.some((u) => u.side !== sel.side && !chargeProblem(g, sel, u))
       return withAbilities([
         ...shots,
-        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
+        btn(t('돌격', 'Charge'), { kind: 'charge' }, !canCharge, still ? stillWhy : siege ? siegeWhy : burrowed ? burrowWhy : decoy ? t('분신: 돌격 행동을 할 수 없어요', 'Decoy: cannot perform a Charge Action') : t('돌격할 수 있는 적이 없어요', 'No enemy to charge'), t('속도 + 6″ 안의 적', 'enemy within Speed + 6″')),
         ...chargeTargetBtns,
         // 함께 돌격: 붙어 있는 적 둘에게 한 번에 (대표 모형이 둘 모두의 1″ 안에 닿아야 해요)
         ...chargePairs.map(({ ids, odds: o }) => {
