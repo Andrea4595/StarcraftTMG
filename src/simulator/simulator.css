@@ -6345,3 +6345,10 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-quarter-tally {
   pointer-events: none;
 }
+
+/* 패스: 첫 번째 누름 뒤 '한 번 더 눌러 패스' (두 번 눌러야 패스) */
+.btn.sim-pass-btn.is-armed {
+  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
+}

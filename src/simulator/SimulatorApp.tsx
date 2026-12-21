@@ -181,7 +181,7 @@ import { Recorder, type AiDecision } from './gameRecord'
 /** '방금' 띠의 AI 행동 평가에 쓸 것: 행동 전 판, 이번 활성화의 AI 판단들, 보인 기록 줄 */
 type NoticeAi = { before: Game; side: Side; decisions: AiDecision[]; lines: LogEntry[] }
 import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
-import { Choice, DecisionCard, useCostLabel } from './Decision'
+import { Choice, DecisionCard, PassButton, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
 import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/ScenarioCardsSection'
@@ -4394,16 +4394,13 @@ export function SimulatorApp() {
             <div className="sim-row">
               {tipButton}
               {g.phase !== 'combat' && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
+                <PassButton
+                  resetKey={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}
+                  onPass={() => {
                     void exec(g, { t: 'pass', side: turnSide }).then(commit)
                     clearSelection()
                   }}
-                >
-                  {t('패스', 'Pass')}
-                </button>
+                />
               )}
             </div>
           </>
@@ -4464,18 +4461,15 @@ export function SimulatorApp() {
                   </button>
                 )}
                 {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && !running && (
-                  <button
-                    type="button"
-                    className="btn"
+                  <PassButton
+                    resetKey={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}
                     disabled={!!lessonBlock('pass', null)}
                     title={lessonBlock('pass', null) ?? undefined}
-                    onClick={() => {
+                    onPass={() => {
                       void exec(g, { t: 'pass', side: turnSide }).then(commit)
                       clearSelection()
                     }}
-                  >
-                    {t('패스', 'Pass')}
-                  </button>
+                  />
                 )}
               </>
             ) : undefined
