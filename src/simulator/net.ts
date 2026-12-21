@@ -8,7 +8,7 @@
  * 로그인 화면은 없다: 구글 로그인을 안 했으면 보이지 않게 익명 로그인한다 (보안 규칙용 uid).
  */
 import { signInAnonymously, signInWithCustomToken } from 'firebase/auth'
-import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, type Timestamp, type Unsubscribe } from 'firebase/firestore'
+import { addDoc, collection, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, type Timestamp, type Unsubscribe } from 'firebase/firestore'
 import { auth, db } from '../firebase'
 import type { ChoiceEntry, Side } from '../engine'
 import type { Roster } from '../types'
@@ -17,11 +17,38 @@ import type { SetupState } from './SetupScreen'
 /** 방 문서에 남기는 판 설정 (로스터는 따로) */
 export type NetSetup = Pick<SetupState, 'presetId' | 'missionId' | 'scale' | 'terrainSeed'> & { terrainTheme: NonNullable<SetupState['terrainTheme']> }
 
+/** 한 사람이 가져온 임무 2장 + 전장 2장 */
+export interface DraftBring {
+  m: string[]
+  b: string[]
+}
+
+/** 드래프트 한 줄 (scenarioDraft의 DraftRow: 카드 키 'me:' = 청색(A), 'op:' = 적색(B)) */
+export interface NetDraftRow {
+  removed: string[]
+  picked: string | null
+}
+
+/**
+ * 임무·전장 드래프트 (기본 규칙서 9.2). on이면 친구가 들어온 뒤 status 'draft'에서 둘이 카드를 고르고, 끝나면 방장이 판 설정을 바꾸고 'playing'.
+ * 굴림 대결은 방 시드로 두 기기가 똑같이 굴린다 (draftRoll).
+ */
+export interface RoomDraft {
+  on: boolean
+  A?: DraftBring
+  B?: DraftBring
+  /** 임무 선정권을 가진 쪽 (전장 선정권은 다른 쪽) */
+  control?: Side
+  mission?: NetDraftRow
+  battlefield?: NetDraftRow
+}
+
 export interface RoomDoc {
   v: 1
   players: { A: string; B: string | null }
-  status: 'waiting' | 'playing' | 'over'
+  status: 'waiting' | 'draft' | 'playing' | 'over'
   setup: NetSetup
+  draft?: RoomDraft
   /** 로스터 JSON (Roster) */
   rosterA: string
   rosterB: string | null
@@ -53,7 +80,7 @@ export const unpackRoster = (s: string): Roster => JSON.parse(s) as Roster
 const ROOM_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'
 const newRoomId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => ROOM_CHARS[b % ROOM_CHARS.length]).join('')
 
-export async function createRoom(setup: NetSetup, roster: Roster): Promise<string> {
+export async function createRoom(setup: NetSetup, roster: Roster, draft = true): Promise<string> {
   const uid = await ensureUid()
   const id = newRoomId()
   const room: RoomDoc = {
@@ -63,6 +90,7 @@ export async function createRoom(setup: NetSetup, roster: Roster): Promise<strin
     setup,
     rosterA: packRoster(roster),
     rosterB: null,
+    draft: { on: draft },
     seed: Math.floor(Math.random() * 2 ** 31),
     build: import.meta.env.MODE,
   }
@@ -90,7 +118,7 @@ export async function joinRoom(id: string, roster: Roster): Promise<boolean> {
     const r = s.data() as RoomDoc
     if (r.players.B && r.players.B !== uid) return false
     if (r.players.A === uid) return false
-    tx.update(roomRef(id), { players: { A: r.players.A, B: uid }, rosterB: packRoster(roster), status: 'playing', updatedAt: serverTimestamp() })
+    tx.update(roomRef(id), { players: { A: r.players.A, B: uid }, rosterB: packRoster(roster), status: r.draft?.on ? 'draft' : 'playing', updatedAt: serverTimestamp() })
     return true
   })
 }
@@ -101,6 +129,24 @@ export const mySide = (r: RoomDoc, uid: string): Side | null => (r.players.A ===
 export async function setRoomStatus(id: string, status: RoomDoc['status']) {
   await setDoc(roomRef(id), { status, updatedAt: serverTimestamp() }, { merge: true })
 }
+
+/* ───────── 임무·전장 드래프트 ───────── */
+
+/** 방장 대기 중: 드래프트로 정할지 켜고 끈다 */
+export const setDraftOn = (id: string, on: boolean) => updateDoc(roomRef(id), { 'draft.on': on, updatedAt: serverTimestamp() })
+
+/** 가져올 카드를 정한다 (null이면 다시 고르기) */
+export const setDraftBring = (id: string, side: Side, bring: DraftBring | null) =>
+  updateDoc(roomRef(id), { [`draft.${side}`]: bring ?? deleteField(), updatedAt: serverTimestamp() })
+
+/** 굴림 대결 승자가 고른 임무 선정권 쪽 */
+export const setDraftControl = (id: string, side: Side) => updateDoc(roomRef(id), { 'draft.control': side, updatedAt: serverTimestamp() })
+
+export const setDraftRow = (id: string, kind: 'mission' | 'battlefield', row: NetDraftRow) =>
+  updateDoc(roomRef(id), { [`draft.${kind}`]: row, updatedAt: serverTimestamp() })
+
+/** 드래프트가 끝났다: 정해진 임무·전장으로 판 설정을 바꾸고 게임을 연다 (방장 기기) */
+export const finishDraft = (id: string, setup: NetSetup) => updateDoc(roomRef(id), { setup, status: 'playing', updatedAt: serverTimestamp() })
 
 /* ───────── 선택 기록 주고받기 ───────── */
 
