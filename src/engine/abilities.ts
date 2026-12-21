@@ -625,6 +625,9 @@ const seekerGain = (g: Game, e: Unit, debuff: (g: Game) => Game): number => {
 }
 /** 적이 공격 거리 안에 있을 것 같은지 (가중치용) */
 export const threatNear = (g: Game, u: Unit, d: number) => enemies(g, u).some((e) => within(u, e, d))
+/** 4″ 안에 아군을 자원으로 쓰는 영웅 (알라라크: 'Target another Friendly … Unit'): 수호 방패 등 지켜 줄 가치가 크다 */
+export const guardsHero = (g: Game, u: Unit) =>
+  g.units.some((h) => h.side === u.side && h.uid !== u.uid && h.onField && h.models.length > 0 && within(u, h, 4) && h.card.abilities.some((a) => a.kind === 'rule' && /[Tt]arget another Friendly/.test(a.rule.en)))
 
 export type ActiveHandler = (g: Game, u: Unit, a: RuleAbility) => Omit<ActiveOption, 'id' | 'unit' | 'ability' | 'cost'>[]
 
