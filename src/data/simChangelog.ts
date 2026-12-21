@@ -12,6 +12,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
       { ko: 'AI가 테스트 판 👎 평가를 반영: 공중 유닛엔 목표물 고정을 안 걸고, 경계 사격만 남은 자동 포탑은 웬만하면 그냥 둬요', en: 'AI learns from 👎 ratings: no Target Lock on air units, and Auto-Turrets with only Overwatch left are usually left alone' },
       { ko: 'AI가 👎 평가를 반영: 전개 직후 의미 없는 배치 카드는 아끼고, 혈석 점멸은 쏠 수 있는 적 쪽으로만, 거의 닿은 마커는 다음 목적지 쪽 가장자리에 걸쳐 서요', en: 'AI learns from 👎 ratings: no pointless PLACE cards right after deploying, Bloodshard Blink only toward an enemy it can shoot, and it stands on the edge of a marker facing its next goal' },
       { ko: 'AI가 그림자 토큰·사형 선고·공허 감옥을 의미 있을 때만 씀 (👎 평가 반영)', en: 'The AI uses Shadow tokens, Death Sentence and Void Prison only when they matter (from 👎 ratings)' },
+      { ko: '이동·전개 자리를 고를 때 그 자리면 점령 범위에 드는 마커를 노란 고리와 안내 글로 보여 주고, 벗어나는 마커도 알려 줘요', en: 'When picking a move or deploy spot, markers it would control are ringed in yellow with a note, and markers it would leave are flagged' },
       { ko: '친구와 대전: 시작 화면에서 직접 두는 쪽(기본 적색) 로스터로 방을 만들어요', en: 'Play a friend: the room uses the roster of the side you play yourself (Red by default)' },
       { ko: '시작 화면: 왼쪽(적색)이 내 쪽, 오른쪽(청색)이 자동 기본값', en: 'Setup screen: left (Red) is your side, right (Blue) is AI by default' },
       { ko: '지형이 너무 적던 판(코프룰루 도로 판·소규모)을 채움', en: 'Sparse boards (Koprulu road, small games) get more terrain' },
