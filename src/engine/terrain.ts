@@ -1720,6 +1720,46 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     }
   }
 
+  // 초소 (사용자 2026-12-21): 마커 한두 개를 크기 3 고지대(올라설 수 있는 건물) 위에 둔다. 마커를 가운데 두고 지붕 가장자리에서 1.6″ 이상 안쪽.
+  // 대칭 짝 마커도 같이 (판 가운데 마커면 하나). 다른 지형과 통로 3″, 접근 지점은 가장 트인 쪽 변 가운데 하나
+  if (rnd() < 0.9) {
+    const order = markers.map((m, i) => ({ m, k: rnd(), i })).sort((a, b) => a.k - b.k)
+    const used = new Set<number>()
+    let posts = 0
+    for (const { m, i } of order) {
+      if (posts >= 2 || used.has(i)) continue
+      const tm = twinPt(m)
+      const j = markers.findIndex((q) => same2(q, tm))
+      const selfTwin = j === i
+      if (j < 0 || posts + (selfTwin ? 1 : 2) > 2) continue
+      for (let k = 0; k < 6; k++) {
+        const S = 5 + rnd() * 1.5
+        const poly = rect(m.x - S / 2, m.y - S / 2, S, S)
+        const ok = (ps: Pt[], skip: Pt[][] = []) =>
+          ps.every((p) => p.x > w * 0.15 && p.x < w * 0.85 && p.y > h * 0.15 && p.y < h * 0.85) &&
+          zonePolys.every((z) => polyGap(ps, z) > 2) &&
+          markers.every((q) => (pointInPoly(q, ps) ? edgeDist(q, ps) >= 1.6 : polyDist(q, ps) > MR + 0.4)) &&
+          all.every((o) => polyGap(ps, o.poly) >= LANE) &&
+          skip.every((o) => polyGap(ps, o) >= LANE)
+        const tw = poly.map(twinPt)
+        if (!ok(poly) || (!selfTwin && !ok(tw, [poly]))) continue
+        // 접근 지점: 변 가운데 중 바깥으로 가장 트인 곳
+        const mids = [P(m.x, m.y - S / 2), P(m.x + S / 2, m.y), P(m.x, m.y + S / 2), P(m.x - S / 2, m.y)]
+        const room = (p: Pt) => {
+          const q = P(p.x + (p.x - m.x) * 0.4, p.y + (p.y - m.y) * 0.4)
+          return Math.min(99, ...all.map((o) => polyDist(q, o.poly)))
+        }
+        const acc = mids.reduce((a, b) => (room(b) > room(a) ? b : a))
+        const pc: Piece = { kind: 'building', size: 3, top: true, poly, access: [acc] }
+        put(selfTwin ? [pc] : [pc, { ...pc, poly: tw, access: [twinPt(acc)] }])
+        used.add(i)
+        used.add(j)
+        posts += selfTwin ? 1 : 2
+        break
+      }
+    }
+  }
+
   // 방·건물: 외벽 안에 대칭 짝으로. 가끔 판 가운데에 스스로 대칭인 방 하나
   const fitsAll = (ps: Piece[], skip: Piece[] = []) =>
     ps.every((t) => okArea(t.poly) && all.every((o) => polyGap(t.poly, o.poly) >= LANE) && skip.every((o) => polyGap(t.poly, o.poly) >= LANE))

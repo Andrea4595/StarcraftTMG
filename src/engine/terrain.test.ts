@@ -142,7 +142,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
     }
   })
   it('연구 시설: 가운데 외벽·방(크기 2 벽), 문 일부는 금 간 벽, 크기 1 잔해 더미는 안팎에 고르게, 통로 3″ 이상, 대칭', async () => {
-    const { terrainLayout, polyGap, polyDist, symmetriesFor } = await import('./terrain')
+    const { terrainLayout, polyGap, polyDist, symmetriesFor, pointInPoly, edgeDist } = await import('./terrain')
     const zones = [
       { side: 'A' as const, poly: [[0, 30], [54, 30], [54, 36], [0, 36]] as [number, number][] },
       { side: 'B' as const, poly: [[0, 0], [54, 0], [54, 6], [0, 6]] as [number, number][] },
@@ -155,6 +155,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
     const sqMarkers = [{ x: 6, y: 18 }, { x: 30, y: 18 }, { x: 18, y: 18 }]
     let cracked = 0
     let spurs = 0
+    let posts = 0
     let debrisIn = 0
     let debrisOut = 0
     for (const [b, ms, zs] of [[board, markers, zones], [sq, sqMarkers, sqZones]] as const)
@@ -166,6 +167,12 @@ describe('지형 테마', { timeout: 30000 }, () => {
         for (const t of ts) {
           if (t.kind === 'wall') expect(t.size).toBe(2)
           else if (t.kind === 'grass') expect(t.look).toBe('cracked')
+          // 초소: 마커를 얹은 크기 3 고지대, 접근 지점 하나
+          else if (t.kind === 'building') {
+            expect([t.size, t.top, t.access?.length]).toEqual([3, true, 1])
+            expect(ms.some((m) => pointInPoly(m, t.poly) && edgeDist(m, t.poly) >= 1.59)).toBe(true)
+            posts++
+          }
           else expect([t.kind, t.size, t.look]).toEqual(['rock', 1, 'debris'])
           // 벽·금 간 벽은 바깥 띠(판 가장자리에서 가로·세로 15%)에 없다. 판 가장자리에서 뻗는 엄폐 벽(외벽 두께 1.2″ 곧은 벽)만 예외
           const xs = t.poly.map((p) => p.x)
@@ -179,7 +186,7 @@ describe('지형 테마', { timeout: 30000 }, () => {
             expect(p.y).toBeGreaterThan(b.h * 0.15)
             expect(p.y).toBeLessThan(b.h * 0.85)
           }
-          for (const m of ms) expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
+          for (const m of ms) if (t.kind !== 'building') expect(polyDist(m, t.poly)).toBeGreaterThan(0.79)
         }
         // 잔해 더미는 외벽 안과 바깥 모두에
         const isSpur = (t: (typeof ts)[number]) => {
@@ -221,8 +228,9 @@ describe('지형 테마', { timeout: 30000 }, () => {
         const map = { rot: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: b.h - p.y }), mirrorY: (p: { x: number; y: number }) => ({ x: p.x, y: b.h - p.y }), mirrorX: (p: { x: number; y: number }) => ({ x: b.w - p.x, y: p.y }), transpose: (p: { x: number; y: number }) => ({ x: p.y, y: p.x }), anti: (p: { x: number; y: number }) => ({ x: b.w - p.y, y: b.h - p.x }) }
         expect(syms.some((s) => ts.every((t) => have.has(key(t.poly.map(map[s])))))).toBe(true)
       }
-    expect(cracked).toBeGreaterThan(40)
+    expect(cracked).toBeGreaterThan(34)
     expect(spurs).toBeGreaterThan(10)
+    expect(posts).toBeGreaterThan(5)
     expect(debrisIn).toBeGreaterThan(28)
     expect(debrisOut).toBeGreaterThan(28)
   })
