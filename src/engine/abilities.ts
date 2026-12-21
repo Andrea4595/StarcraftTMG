@@ -13,7 +13,7 @@ import { protoss } from '../data/protoss'
 import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
 import { autoPlaceRest, baseRadius, checkPlacement, displaceable, facingOf, inZone } from './geometry'
-import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit } from './game'
+import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit, weaponCanTarget } from './game'
 import { exposure, prismCounter, reactivateValue, seekerHitValue, seekersOn } from './ai'
 import { alive, baseDist, CONTACT, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
@@ -41,6 +41,18 @@ export const hasFlag = (u: Unit, f: string) => !!u.flags?.includes(f)
 export const hasAbility = (u: Unit, id: string) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id)
 /** 라운드 끝에 사라지는 유닛 (시한부 생명: 자동 포탑·파괴 드론, 카드로 잠깐 부른 유닛) */
 export const timedLife = (u: Unit) => hasAbility(u, 'Timed Life') || hasFlag(u, 'timedLife')
+
+/** 목표물 고정이 쓸모 있는 적: 전장의 아군 골리앗 유닛 하나라도 자동포로 그 적을 노릴 수 있다 (자동포는 지상 대상) */
+function targetLockUseful(g: Game, u: Unit, e: Unit): boolean {
+  return g.units.some(
+    (f) =>
+      f.side === u.side &&
+      f.onField &&
+      alive(f) &&
+      (f.card.id === 'Goliath' || f.card.id === 'Infested Goliath') &&
+      f.card.abilities.some((a) => a.kind === 'weapon' && a.id === 'Autocannon' && weaponCanTarget(a, e)),
+  )
+}
 
 /** 탐지 (Detection, Ghost Visor): 6″ 안의 적은 은신을 잃는다 */
 const DETECTORS = ['Detection', 'Ghost Visor']
@@ -661,7 +673,8 @@ const ACTIVES: Record<string, ActiveHandler> = {
       .map((e) => ({
         target: e.uid,
         summary: { ko: `${e.card.name.ko} 표적 고정`, en: `Target Lock on ${e.card.name.en}` },
-        weight: (hasTag(e, 'Light') || hasTag(e, 'Armoured') ? 1.5 : 0.2) + e.models.length * 0.05,
+        // 자동포(지상 대상)로 노릴 수 없는 적(공중 유닛 등)엔 아무 소용 없다 (사용자 AI 평가 2026-12-21)
+        weight: !targetLockUseful(g, u, e) ? 0 : (hasTag(e, 'Light') || hasTag(e, 'Armoured') ? 1.5 : 0.2) + e.models.length * 0.05,
         apply: (g0) => addFlag(g0, e.uid, `Target Lock:${u.side}`),
       })),
   Orders: (g, u, a) => {

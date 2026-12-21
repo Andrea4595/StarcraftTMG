@@ -45,6 +45,7 @@ import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolv
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
+import { hazardsFor } from './hazards'
 import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
 
 export type AiPlan =
@@ -208,13 +209,16 @@ export const liveDrones = (game: Game): Unit[] =>
  */
 function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
   const dmg = expectedDamage(game, attacker, target, w, kind, n)
-  let v = damageValue(target, dmg) * (spentTimed(target) ? 0.1 : 1)
+  const raw = damageValue(target, dmg) * (spentTimed(target) ? 0.1 : 1)
+  let v = raw
   // 터지기 전의 파괴 드론을 부수면 그 폭발(우리 유닛 3″ 안)을 막는다
   if (hasAbility(target, 'Have a Nice Day') && liveDrones(game).includes(target)) {
     const hpLeft = target.models.length * target.card.stat.hp - target.damage
     const p = Math.min(1, dmg / Math.max(1, hpLeft))
     for (const mine of game.units) if (mine.side === attacker.side && mine.onField && alive(mine) && unitDist(target, mine) <= 3) v += p * droneHitValue(mine)
   }
+  // 시한부 구조물은 라운드 끝에 저절로 사라지니 부수는 값(raw) 자체도 작게. 파괴 드론 폭발을 막는 값은 그대로
+  if (hasAbility(target, 'Structure')) return structureWeight(game, attacker, target, dmg, timedLife(target) ? v - 0.7 * raw : v)
   if (target.activated || v <= 0) return v
   const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
   if (frac <= 0) return v
@@ -242,6 +246,29 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
   }
   // 돌격해 올 적은 일부만 잡아도 충격·근접 피해가 줄고 다음 사격으로 이어서 끊는다: 잡는 비율이 작아도 30%는 쳐준다
   return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge * planParam(game, attacker, 'chargeThreat')
+}
+
+/**
+ * 구조물(자동 포탑 등)을 칠 가치. 구조물은 활성화하지 않으니 (구조물 규칙) 막을 위협은 아직 안 쓴 반응(경계 사격) 한 번뿐이고,
+ * 그 범위 안에서 활성화를 끝낼 우리 유닛이 있어야 막을 값이 있다: 지금 쏘는 유닛은 그대로, 아직 활성화하지 않은 유닛은 비켜 설 수 있으니 반.
+ * 사용자 AI 평가 2026-12-21: '자동 포탑은 진짜 필요한 게 아니면 냅두기. 부숴 봤자 공격 기회만 낭비'
+ */
+function structureWeight(game: Game, attacker: Unit, target: Unit, dmg: number, v: number): number {
+  if (v <= 0) return v
+  const base = v
+  const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
+  if (frac <= 0) return base
+  let threat = 0
+  for (const mine of game.units) {
+    if (mine.side !== attacker.side || !mine.onField || !alive(mine)) continue
+    const now = mine.uid === attacker.uid
+    if (mine.activated && !now) continue
+    const hz = hazardsFor(game, mine).find((h) => h.kind === 'reaction' && h.source?.uid === target.uid)
+    if (!hz || unitDist(target, mine) > hz.range + 1e-6) continue
+    for (const tw of weaponsFor(target, 'Assault'))
+      if (!rangedTargetProblem(game, target, mine, tw)) threat = Math.max(threat, damageValue(mine, expectedDamage(game, target, mine, tw, 'ranged')) * (now ? 1 : 0.5))
+  }
+  return base + frac * threat
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
