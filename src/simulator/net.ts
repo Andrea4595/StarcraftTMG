@@ -54,6 +54,8 @@ export interface RoomDoc {
   rosterB: string | null
   seed: number
   build: string
+  /** 한 판이 끝난 뒤 '다음 게임 준비'로 만든 방 (두 기기가 함께 옮겨 간다) */
+  next?: string
 }
 
 // 개발 중 시험용: 익명 로그인 없이 두 브라우저를 다른 사람으로 (서비스 계정이 만든 토큰)
@@ -120,6 +122,39 @@ export async function joinRoom(id: string, roster: Roster): Promise<boolean> {
     if (r.players.A === uid) return false
     tx.update(roomRef(id), { players: { A: r.players.A, B: uid }, rosterB: packRoster(roster), status: 'draft', updatedAt: serverTimestamp() })
     return true
+  })
+}
+
+/**
+ * 같은 상대와 다음 게임: 지난 방의 판 설정·드래프트 여부를 이어 새 방을 만들고 지난 방에 next로 적는다.
+ * 먼저 누른 사람이 새 방의 방장(청색)이다. 둘이 거의 같이 눌러도 지난 방의 next 하나로 모인다.
+ */
+export async function createNextRoom(oldId: string): Promise<string> {
+  const uid = await ensureUid()
+  const id = newRoomId()
+  return runTransaction(db, async (tx) => {
+    const s = await tx.get(roomRef(oldId))
+    if (!s.exists()) throw new Error('room gone')
+    const old = s.data() as RoomDoc
+    if (old.next) return old.next
+    const me = mySide(old, uid)
+    if (!me) throw new Error('not a player')
+    const mine = me === 'A' ? old.rosterA : old.rosterB
+    if (!mine) throw new Error('no roster')
+    const room: RoomDoc = {
+      v: 1,
+      players: { A: uid, B: null },
+      status: 'waiting',
+      setup: old.setup,
+      rosterA: mine,
+      rosterB: null,
+      draft: { on: old.draft?.on ?? false },
+      seed: Math.floor(Math.random() * 2 ** 31),
+      build: import.meta.env.MODE,
+    }
+    tx.set(roomRef(id), { ...room, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    tx.update(roomRef(oldId), { next: id, updatedAt: serverTimestamp() })
+    return id
   })
 }
 

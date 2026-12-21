@@ -74,7 +74,7 @@ service cloud.firestore {
         && request.resource.data.rosterA is string && request.resource.data.rosterA.size() <= 20000
         && request.resource.data.rosterB == null
         && request.resource.data.keys().hasOnly(['v', 'players', 'status', 'setup', 'rosterA', 'rosterB', 'seed', 'createdAt', 'updatedAt', 'build', 'draft']);
-      // 친구가 앉기 / 두 플레이어: 상태, 준비 화면의 로스터·규모(setup), 임무·전장 드래프트(draft)
+      // 친구가 앉기 / 두 플레이어: 상태, 준비 화면의 로스터·규모(setup), 임무·전장 드래프트(draft), 다음 게임 방(next)
       allow update: if request.auth != null && (
         (resource.data.players.B == null
           && request.resource.data.players.A == resource.data.players.A
@@ -87,7 +87,8 @@ service cloud.firestore {
           && request.resource.data.status in ['waiting', 'draft', 'playing', 'over']
           && request.resource.data.rosterA is string && request.resource.data.rosterA.size() <= 20000
           && (request.resource.data.rosterB == null || (request.resource.data.rosterB is string && request.resource.data.rosterB.size() <= 20000))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'draft', 'setup', 'rosterA', 'rosterB']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'draft', 'setup', 'rosterA', 'rosterB', 'next'])
+          && (!('next' in request.resource.data) || (request.resource.data.next is string && request.resource.data.next.size() <= 40)))
       );
       // 선택 기록: 두 플레이어만 읽는다. 한 판 1만 줄까지
       match /moves/{n} {

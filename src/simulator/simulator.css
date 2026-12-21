@@ -6518,3 +6518,15 @@ button.sim-settings-item.sim-settings-link:hover {
   padding: 12px;
   border-radius: 8px;
 }
+/* 친구와 대전: 같은 상대와 다음 게임 */
+.sim-next-game {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+/* 준비 화면 아래쪽이 채팅 버튼에 가리지 않게 */
+.sim-net-draft {
+  padding-bottom: 80px;
+}

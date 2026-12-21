@@ -13,6 +13,7 @@ import { raceNameLabel } from '../components/card/gameTerms'
 import { RosterExportView } from '../roster/components/RosterExportView'
 import { RACE_DATA } from './races'
 import { NetRosterChooser } from './NetRosterChooser'
+import { NetChat } from './NetChat'
 import { other, type Side } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { DieFace } from '../components/DieFace'
@@ -29,7 +30,7 @@ import { actorOf, bringReady, controlOf, defaultBring, draftResult, draftRoll, d
 const sideOf = (o: Owner): Side => (o === 'me' ? 'A' : 'B')
 const ownerOf = (s: Side): Owner => (s === 'A' ? 'me' : 'op')
 
-export function NetDraft({ id, room, me, onLeave, top }: { id: string; room: RoomDoc; me: Side; onLeave: () => void; top?: ReactNode }) {
+export function NetDraft({ id, room, me, uid, onLeave, top }: { id: string; room: RoomDoc; me: Side; uid: string; onLeave: () => void; top?: ReactNode }) {
   const t = useT()
   const localize = useLocalize()
   const d = room.draft ?? { on: true }
@@ -179,6 +180,7 @@ export function NetDraft({ id, room, me, onLeave, top }: { id: string; room: Roo
         </button>
       </div>
       {detail && <ScenarioDetailModal detail={detail} scale={scale} onClose={() => setDetail(null)} />}
+      <NetChat room={id} uid={uid} me={me} players={room.players} moveCount={() => 0} sideName={colorName} style={{ '--sim-A': '#3b82f6', '--sim-B': '#ef4444' } as CSSProperties} />
     </div>
   )
 }
