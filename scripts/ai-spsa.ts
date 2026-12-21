@@ -12,11 +12,12 @@
  *   --c X        흔드는 폭 (기본 0.25)  --lr X     학습률 (VP 1당 이동, 기본 0.03)
  *   --minutes M  이 시간이 지나면 멈춘다 (Actions 시간 제한)
  *   --seed N     매치업 시드
+ *   --start f    시작 값 (JSON, 지난 실행의 best.json에서 잇기)
  * 결과: out/state.json (θ, 평균, 세대 기록), out/summary.md, out/best.json (평균 값)
  * 한 수 앞 보기는 느려서 학습 중에는 끈다 (look 0). 채택 전 확인은 ai-bench(기본 켬)로.
  */
 import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
 import { seededRng } from '../src/autobattle/rng'
@@ -42,7 +43,9 @@ mkdirSync(out, { recursive: true })
 const rng = seededRng(seed0 * 104729)
 const clamp = (x: number) => Math.min(3, Math.max(0, x))
 
-const theta: Record<Key, number> = Object.fromEntries(SPSA_KEYS.map((k) => [k, DEFAULT_AI[k]])) as Record<Key, number>
+const startFile = arg('start', '')
+const start: Partial<Record<Key, number>> = startFile && existsSync(startFile) ? JSON.parse(readFileSync(startFile, 'utf8')) : {}
+const theta: Record<Key, number> = Object.fromEntries(SPSA_KEYS.map((k) => [k, start[k] ?? DEFAULT_AI[k]])) as Record<Key, number>
 const history: { gen: number; margin: number; wins: number; losses: number; theta: Record<Key, number>; sec: number }[] = []
 
 function params(t: Record<Key, number>): AiParams {
