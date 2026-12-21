@@ -6351,4 +6351,18 @@ button.sim-settings-item.sim-settings-link:hover {
   color: #fff;
   background: #dc2626;
   border-color: #dc2626;
+/* 지나가며 없앤 지형 (수풀, 거대가 민 지형): 대표 모형이 닿을 때 흔들리다 부서져 사라진다 */
+.sim-ter-gone {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sim-ter-gone 560ms ease-in both;
+}
+@keyframes sim-ter-gone {
+  0% { opacity: 1; transform: scale(1) rotate(0deg); }
+  25% { opacity: 1; transform: scale(1.06) rotate(-2deg); }
+  50% { opacity: 0.85; transform: scale(1.02) rotate(2deg); }
+  100% { opacity: 0; transform: scale(0.55) rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-ter-gone { animation: none; opacity: 0; }
 }

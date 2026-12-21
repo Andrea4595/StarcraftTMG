@@ -14,6 +14,7 @@ import {
   addLog,
   advance,
   afterDeploy,
+  deployEntryPoint,
   applyMarkerControl,
   clearDropPoint,
   disengagePenaltyApplies,
@@ -157,9 +158,9 @@ export function whoDecides(g: Game): Side | null {
   return null
 }
 
-function placeAndTokens(g0: Game, side: Side, uid: string, models: Model[]): Game {
+function placeAndTokens(g0: Game, side: Side, uid: string, models: Model[], entry: { x: number; y: number } | null = null): Game {
   const before = getUnit(g0, uid)
-  const tk = triggerTokens(placeUnit(g0, uid, models), uid, before.onField ? before.models : [])
+  const tk = triggerTokens(placeUnit(g0, uid, models, 'move', entry), uid, before.onField ? before.models : [])
   let x = tk.game
   for (const l of tk.lines) x = say(x, side, l)
   return x
@@ -311,7 +312,8 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
         x = addLog(x, cmd.side, `까꿍!: ${n.ko}를 홀로그램 분신 옆에 놓음`, `Surprise!: ${n.en} set next to the Holo Decoy`)
         return was ? x : (await gate(h, x, { kind: 'entered', unit: cmd.unit })).game
       }
-      let x = afterDeploy(placeAndTokens(g, cmd.side, cmd.unit, cmd.models), cmd.unit, route)
+      const entry = getUnit(g, cmd.unit).onField ? null : deployEntryPoint(g, getUnit(g, cmd.unit), route, cmd.models[0])
+      let x = afterDeploy(placeAndTokens(g, cmd.side, cmd.unit, cmd.models, entry), cmd.unit, route)
       if (route.kind === 'drop') {
         x = addLog(clearDropPoint(x, route), cmd.side, `${n.ko}가 표지 옆에 전개 (라운드 종료)`, `${n.en} deploys at the indicator (End of Round)`)
         return (await gate(h, x, { kind: 'entered', unit: cmd.unit })).game
