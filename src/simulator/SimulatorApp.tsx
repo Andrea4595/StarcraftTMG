@@ -1156,6 +1156,7 @@ export function SimulatorApp() {
           (room) => {
             if (!room) return setNetView({ kind: 'error', code: 'notFound' })
             const me = mySide(room, uid)
+            if (me && room.status === 'draft' && room.rosterB) return setNetView({ kind: 'draft', id: roomId, room, me })
             if (me && room.status !== 'waiting' && room.rosterB) return void startNetGame(roomId, room, me, uid)
             if (me === 'A') return setNetView({ kind: 'host', id: roomId, room })
             if (!room.players.B) return setNetView((v) => (v?.kind === 'join' ? { ...v, room } : { kind: 'join', id: roomId, room }))

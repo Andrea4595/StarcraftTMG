@@ -6371,3 +6371,75 @@ button.sim-settings-item.sim-settings-link:hover {
 @media (prefers-reduced-motion: reduce) {
   .sim-ter-gone { animation: none; opacity: 0; }
 }
+
+/* 친구와 대전: 임무·전장 드래프트 (NetDraft) */
+.sim-net-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.sim-net-draft h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.sim-bring-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.sim-bring h3 span {
+  font-weight: 400;
+  color: var(--text);
+}
+.sim-bring h3 .sim-bring-ok {
+  color: var(--sim-ok);
+  font-weight: 700;
+}
+.sim-bring-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sim-bring-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.sim-bring-item.is-on {
+  border-color: var(--sim-ok);
+  background: var(--sim-ok-bg);
+}
+.sim-bring-item label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.sim-bring-item label:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+.sim-app .btn.sim-bring-info {
+  font-size: 12px;
+  padding: 3px 8px;
+  flex: none;
+}
+/* 친구와 대전에서는 카드 주인 꼬리표를 색(청색 = 'me', 적색 = 'op')으로 */
+.sim-net-draft .scenario-owner-tag-me {
+  background: #3b82f6;
+  color: #fff;
+}
+.sim-net-draft .scenario-owner-tag-op {
+  background: #ef4444;
+  color: #fff;
+}

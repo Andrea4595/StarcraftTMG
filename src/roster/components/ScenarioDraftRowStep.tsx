@@ -20,6 +20,8 @@ export function ScenarioDraftRowStep({
   who,
   nameOf,
   onShowDetail,
+  locked = false,
+  noRedo = false,
 }: {
   kind: ScenarioKind
   /** 이 드래프트의 선정권을 가진 쪽 */
@@ -32,6 +34,10 @@ export function ScenarioDraftRowStep({
   who: (o: Owner) => string
   nameOf: (id: string) => string
   onShowDetail: (detail: ScenarioDetail) => void
+  /** 이 기기 사람의 차례가 아니다 (친구와 대전): 빼기·고르기 버튼을 막는다 */
+  locked?: boolean
+  /** '빼기부터 다시'를 숨긴다 (친구와 대전: 뺀 것은 상대 기기에도 이미 정해졌다) */
+  noRedo?: boolean
 }) {
   const t = useT()
   const remover: Owner = control === 'me' ? 'op' : 'me'
@@ -79,7 +85,7 @@ export function ScenarioDraftRowStep({
               <button
                 type="button"
                 className={`btn scenario-draft-action ${isPicked ? 'scenario-draft-action-picked' : ''}`}
-                disabled={!selectable}
+                disabled={!selectable || locked}
                 onClick={() => onChange(clickDraftCard(row, e.key))}
               >
                 {removing
@@ -94,7 +100,7 @@ export function ScenarioDraftRowStep({
           )
         })}
       </ul>
-      {!removing && (
+      {!removing && !noRedo && (
         <button type="button" className="btn scenario-draft-undo" onClick={() => onChange({ removed: [], picked: null })}>
           {t('빼기부터 다시', 'Redo removals')}
         </button>
