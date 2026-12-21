@@ -5,8 +5,14 @@
  * 3) 임무·전장마다 선정권이 없는 쪽이 4장 중 2장을 빼고, 선정권을 가진 쪽이 남은 2장 중 1장을 고른다
  * 모든 단계는 방 문서(draft)에 쓰고, 두 기기가 같은 문서를 보고 그린다. 끝나면 방장 기기가 판 설정을 바꾸고 게임을 연다.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { BATTLEFIELD_CARDS, MISSION_CARDS, findBattlefieldCard, findMissionCard } from '../data/scenario'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, findBattlefieldCard, findMissionCard, type EngagementScale } from '../data/scenario'
+import type { Roster } from '../types'
+import { Modal } from '../components/Modal'
+import { raceNameLabel } from '../components/card/gameTerms'
+import { RosterExportView } from '../roster/components/RosterExportView'
+import { RACE_DATA } from './races'
+import { NetRosterChooser } from './NetRosterChooser'
 import { other, type Side } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { DieFace } from '../components/DieFace'
@@ -16,21 +22,20 @@ import { ScenarioIcon } from '../roster/components/scenarioIcons'
 import { BattlefieldMap, ScenarioGlance } from '../roster/components/ScenarioViews'
 import { type DraftRow, type Owner } from '../roster/scenarioDraft'
 import '../roster/scenario.css'
-import { finishDraft, setDraftBring, setDraftControl, setDraftRow, unpackRoster, type DraftBring, type RoomDoc } from './net'
+import { finishDraft, setDraftBring, setDraftControl, setDraftOn, setDraftRow, setRoomRoster, setRoomScale, unpackRoster, type DraftBring, type RoomDoc } from './net'
 import { actorOf, bringReady, controlOf, defaultBring, draftResult, draftRoll, draftStage, rowOf, type NetDraftStage } from './netDraft'
 
 /** ScenarioDraftRowStep의 me/op = 청색(A)/적색(B) */
 const sideOf = (o: Owner): Side => (o === 'me' ? 'A' : 'B')
 const ownerOf = (s: Side): Owner => (s === 'A' ? 'me' : 'op')
 
-export function NetDraft({ id, room, me, onLeave }: { id: string; room: RoomDoc; me: Side; onLeave: () => void }) {
+export function NetDraft({ id, room, me, onLeave, top }: { id: string; room: RoomDoc; me: Side; onLeave: () => void; top?: ReactNode }) {
   const t = useT()
   const localize = useLocalize()
   const d = room.draft ?? { on: true }
   const scale = room.setup.scale
   const stage = draftStage(d)
   const roll = useMemo(() => draftRoll(room.seed), [room.seed])
-  const rosters = useMemo(() => ({ A: unpackRoster(room.rosterA), B: room.rosterB ? unpackRoster(room.rosterB) : null }), [room.rosterA, room.rosterB])
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -56,10 +61,11 @@ export function NetDraft({ id, room, me, onLeave }: { id: string; room: RoomDoc;
   // 끝나면 방장 기기가 판 설정(임무·전장)을 바꾸고 게임을 연다
   const finishing = useRef(false)
   useEffect(() => {
-    const r = draftResult(d)
-    if (!r || me !== 'A' || finishing.current) return
+    if (stage !== 'done' || me !== 'A' || finishing.current) return
     finishing.current = true
-    void finishDraft(id, { ...room.setup, missionId: r.missionId, presetId: `deploy:${r.battlefieldId}` }).catch((e) => {
+    const r = draftResult(d)
+    const setup = r ? { ...room.setup, missionId: r.missionId, presetId: `deploy:${r.battlefieldId}` } : room.setup
+    void finishDraft(id, setup).catch((e) => {
       console.warn('finish draft failed', e)
       finishing.current = false
       setFailed(true)
@@ -67,7 +73,7 @@ export function NetDraft({ id, room, me, onLeave }: { id: string; room: RoomDoc;
   })
 
   const body = (() => {
-    if (stage === 'bring') return <BringStep key={me} room={room} me={me} d={d} busy={busy} write={write} who={who} nameOf={nameOf} onShowDetail={setDetail} defaults={defaultBring((me === 'A' ? rosters.A : rosters.B)?.missionCardIds, (me === 'A' ? rosters.A : rosters.B)?.battlefieldCardIds)} id={id} />
+    if (stage === 'bring') return <PrepStep room={room} me={me} d={d} busy={busy} write={write} who={who} nameOf={nameOf} onShowDetail={setDetail} id={id} />
     if (stage === 'control') {
       const winner = roll.winner
       return (
@@ -109,7 +115,13 @@ export function NetDraft({ id, room, me, onLeave }: { id: string; room: RoomDoc;
       )
     }
     if (stage === 'mission' || stage === 'battlefield') return <RowStep key={stage} kind={stage} id={id} d={d} me={me} scale={scale} who={who} nameOf={nameOf(stage)} onShowDetail={setDetail} write={write} busy={busy} />
-    const r = draftResult(d)!
+    const r = draftResult(d)
+    if (!r)
+      return (
+        <p className="sim-net-wait">
+          <span className="sim-net-dot" /> {t('게임을 여는 중…', 'Opening the game…')}
+        </p>
+      )
     return (
       <>
         <div className="sim-draft-result">
@@ -141,7 +153,7 @@ export function NetDraft({ id, room, me, onLeave }: { id: string; room: RoomDoc;
   })()
 
   const steps: [NetDraftStage, string, string][] = [
-    ['bring', '카드 고르기', 'Bring cards'],
+    ['bring', '준비', 'Setup'],
     ['control', '굴림 대결', 'Roll-off'],
     ['mission', '임무', 'Mission'],
     ['battlefield', '전장', 'Deployment'],
@@ -150,14 +162,15 @@ export function NetDraft({ id, room, me, onLeave }: { id: string; room: RoomDoc;
   const at = steps.findIndex(([s]) => s === stage)
   return (
     <div className="sim-net sim-draft sim-net-draft" style={{ '--sim-A': '#3b82f6', '--sim-B': '#ef4444' } as CSSProperties}>
-      <h2>{t('임무·전장 드래프트', 'Mission & deployment draft')}</h2>
-      <ol className="sim-draft-steps">
+      <h2>{stage === 'bring' ? t('친구와 대전 준비', 'Match setup') : t('임무·전장 드래프트', 'Mission & deployment draft')}</h2>
+      {top}
+      {d.on && <ol className="sim-draft-steps">
         {steps.map(([s, ko, en], i) => (
           <li key={s} className={i === at ? 'is-on' : i < at ? 'is-done' : ''}>
             {t(ko, en)}
           </li>
         ))}
-      </ol>
+      </ol>}
       {body}
       {failed && <p className="sim-bad">{t('보내지 못했어요. 다시 눌러 주세요.', "Couldn't send. Try again.")}</p>}
       <div className="sim-net-actions">
@@ -172,8 +185,11 @@ export function NetDraft({ id, room, me, onLeave }: { id: string; room: RoomDoc;
 
 type Write = (f: () => Promise<unknown>) => Promise<void>
 
-/** 1단계: 내가 가져올 임무 2장·전장 2장 고르기 */
-function BringStep({
+/**
+ * 준비 화면: 내 로스터, 상대 로스터 보기, 전장 규모·드래프트 여부(방장), 가져갈 임무 2장·전장 2장, 준비 완료.
+ * 둘 다 준비 완료하면 굴림 대결로 넘어가고, 그 뒤로는 로스터를 바꿀 수 없다.
+ */
+function PrepStep({
   id,
   room,
   me,
@@ -183,7 +199,6 @@ function BringStep({
   who,
   nameOf,
   onShowDetail,
-  defaults,
 }: {
   id: string
   room: RoomDoc
@@ -194,40 +209,31 @@ function BringStep({
   who: (s: Side) => string
   nameOf: (k: ScenarioKind) => (id: string) => string
   onShowDetail: (x: ScenarioDetail) => void
-  defaults: DraftBring
 }) {
   const t = useT()
+  const localize = useLocalize()
   const scale = room.setup.scale
-  const sent = d[me]
-  const [bring, setBring] = useState<DraftBring>(() => sent ?? defaults)
-  const theirs = d[other(me)]
-
-  if (sent)
-    return (
-      <>
-        <p>{t('내가 가져갈 카드를 정했어요.', 'Your cards are set.')}</p>
-        <ul className="sim-draft-cards">
-          {sent.m.map((cid) => (
-            <li key={cid} className="sim-draft-card">
-              <ScenarioIcon kind="mission" id={cid} scale={scale} /> {nameOf('mission')(cid)}
-            </li>
-          ))}
-          {sent.b.map((cid) => (
-            <li key={cid} className="sim-draft-card">
-              <ScenarioIcon kind="battlefield" id={cid} scale={scale} /> {nameOf('battlefield')(cid)}
-            </li>
-          ))}
-        </ul>
-        <p className="sim-net-wait">
-          <span className="sim-net-dot" /> {t(`${who(other(me))}이 카드를 고르는 중…`, `${who(other(me))} is picking cards…`)}
-        </p>
-        <div className="sim-net-actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => void write(() => setDraftBring(id, me, null))}>
-            {t('다시 고르기', 'Change')}
-          </button>
-        </div>
-      </>
-    )
+  const mine = unpackRoster(me === 'A' ? room.rosterA : room.rosterB!)
+  const theirsRaw = me === 'A' ? room.rosterB : room.rosterA
+  const theirs = theirsRaw ? unpackRoster(theirsRaw) : null
+  const ready = d[me]
+  const oppReady = !!d[other(me)]
+  const host = me === 'A'
+  const [bring, setBring] = useState<DraftBring>(() => ready ?? defaultBring(mine.missionCardIds, mine.battlefieldCardIds))
+  // 로스터를 바꾸면 그 로스터에 넣어 둔 카드로 다시 체크
+  const rosterKey = mine.id
+  const [seenRoster, setSeenRoster] = useState(rosterKey)
+  if (seenRoster !== rosterKey) {
+    setSeenRoster(rosterKey)
+    setBring(defaultBring(mine.missionCardIds, mine.battlefieldCardIds))
+  }
+  const [viewing, setViewing] = useState<Roster | null>(null)
+  const raceName = (r: Roster) => {
+    const race = RACE_DATA.find((x) => x.id === r.raceId)
+    return race ? t(raceNameLabel(race.name, 'ko'), race.name) : ''
+  }
+  const mission = MISSION_CARDS.find((m) => m.id === room.setup.missionId)
+  const deploy = room.setup.presetId.startsWith('deploy:') ? findBattlefieldCard(room.setup.presetId.slice('deploy:'.length)) : null
 
   const toggle = (kind: 'm' | 'b', cid: string) =>
     setBring((x) => {
@@ -238,7 +244,7 @@ function BringStep({
     })
   const section = (kind: ScenarioKind) => {
     const k = kind === 'mission' ? 'm' : 'b'
-    const list = bring[k]
+    const list = (ready ?? bring)[k]
     const cards = kind === 'mission' ? MISSION_CARDS : BATTLEFIELD_CARDS
     return (
       <section className="sim-bring">
@@ -246,40 +252,119 @@ function BringStep({
           {kind === 'mission' ? t('임무 카드', 'Mission cards') : t('전장 카드', 'Deployment cards')} <span className={list.length === 2 ? 'sim-bring-ok' : ''}>{list.length}/2</span>
         </h3>
         <ul className="sim-bring-list">
-          {cards.map((c) => {
-            const on = list.includes(c.id)
-            return (
-              <li key={c.id} className={`sim-bring-item ${on ? 'is-on' : ''}`}>
-                <label>
-                  <input type="checkbox" checked={on} disabled={!on && list.length >= 2} onChange={() => toggle(k, c.id)} />
-                  <ScenarioIcon kind={kind} id={c.id} scale={scale} />
-                  <span>{nameOf(kind)(c.id)}</span>
-                </label>
-                <button type="button" className="btn sim-bring-info" onClick={() => onShowDetail({ kind, id: c.id })} aria-label={t('카드 보기', 'View card')}>
-                  {t('보기', 'View')}
-                </button>
-              </li>
-            )
-          })}
+          {cards
+            .filter((c) => !ready || list.includes(c.id))
+            .map((c) => {
+              const on = list.includes(c.id)
+              return (
+                <li key={c.id} className={`sim-bring-item ${on ? 'is-on' : ''}`}>
+                  <label>
+                    <input type="checkbox" checked={on} disabled={!!ready || (!on && list.length >= 2)} onChange={() => toggle(k, c.id)} />
+                    <ScenarioIcon kind={kind} id={c.id} scale={scale} />
+                    <span>{nameOf(kind)(c.id)}</span>
+                  </label>
+                  <button type="button" className="btn sim-bring-info" onClick={() => onShowDetail({ kind, id: c.id })} aria-label={t('카드 보기', 'View card')}>
+                    {t('보기', 'View')}
+                  </button>
+                </li>
+              )
+            })}
         </ul>
       </section>
     )
   }
+  const canReady = !d.on || bringReady(bring)
   return (
     <>
-      <p>
-        {t('가져갈 임무 2장과 전장 2장을 고르세요. 로스터에 넣어 둔 카드가 체크돼 있어요.', 'Pick 2 missions and 2 deployments to bring. Cards saved in your roster are checked.')}
-        {theirs && <b> {t('상대는 이미 골랐어요.', 'Your opponent is ready.')}</b>}
-      </p>
-      <div className="sim-bring-grid">
-        {section('mission')}
-        {section('battlefield')}
-      </div>
+      <section className="sim-prep-box">
+        <h3>{t('내 로스터', 'My roster')} <span className="sim-prep-who">{who(me)}</span></h3>
+        <NetRosterChooser side={me} picked={mine} disabled={!!ready || busy} onPick={(r) => void write(() => setRoomRoster(id, me, r))} />
+        {ready && <p className="sim-help">{t('준비 완료를 취소하면 로스터를 바꿀 수 있어요.', 'Cancel ready to change your roster.')}</p>}
+      </section>
+      <section className="sim-prep-box">
+        <h3>{t('상대 로스터', "Opponent's roster")} <span className="sim-prep-who">{who(other(me))}</span></h3>
+        {theirs ? (
+          <div className="sim-prep-opp">
+            <span>
+              <b>{theirs.name}</b> ({raceName(theirs)})
+            </span>
+            <span className={`sim-prep-ready ${oppReady ? 'is-on' : ''}`}>{oppReady ? t('준비 완료', 'Ready') : t('준비 중', 'Not ready')}</span>
+            <button type="button" className="btn" onClick={() => setViewing(theirs)}>
+              {t('로스터 보기', 'View roster')}
+            </button>
+          </div>
+        ) : (
+          <p className="sim-net-wait">
+            <span className="sim-net-dot" /> {t('친구를 기다리는 중…', 'Waiting for your friend…')}
+          </p>
+        )}
+      </section>
+      <section className="sim-prep-box">
+        <h3>{t('게임 설정', 'Game settings')}</h3>
+        {host ? (
+          <>
+            <div className="sim-seg sim-scale-seg" role="group" aria-label={t('전장 규모', 'Engagement scale')}>
+              {(['skirmish', 'standard'] as EngagementScale[]).map((sc) => (
+                <button key={sc} type="button" className={`btn ${scale === sc ? 'is-on' : ''}`} aria-pressed={scale === sc} disabled={busy} onClick={() => scale !== sc && void write(() => setRoomScale(id, sc))}>
+                  {localize(SCALE_LABEL[sc])}
+                </button>
+              ))}
+            </div>
+            <label className="sim-net-toggle">
+              <input type="checkbox" checked={!!d.on} disabled={busy} onChange={(e) => void write(() => setDraftOn(id, e.target.checked))} />
+              {t('임무·전장은 드래프트로 정하기 (9.2)', 'Draft the mission & deployment (9.2)')}
+            </label>
+            <p className="sim-help">{t('규모나 드래프트를 바꾸면 둘 다 준비 완료가 풀려요.', 'Changing these clears both players’ ready.')}</p>
+          </>
+        ) : (
+          <p>
+            {t('전장 규모', 'Scale')}: <b>{localize(SCALE_LABEL[scale])}</b> · {d.on ? t('임무·전장은 드래프트로 정해요', 'Mission & deployment by draft') : t('방장이 정한 임무·전장', "Host's mission & deployment")}
+          </p>
+        )}
+        {!d.on && (
+          <p className="sim-help">
+            {mission ? localize(mission.name) : ''}
+            {deploy ? ` · ${localize(deploy.sides[scale].name)}` : ''}
+          </p>
+        )}
+      </section>
+      {d.on && (
+        <>
+          <p>{ready ? t('가져갈 카드', 'Your cards') : t('가져갈 임무 2장과 전장 2장을 고르세요. 로스터에 넣어 둔 카드가 체크돼 있어요.', 'Pick 2 missions and 2 deployments to bring. Cards saved in your roster are checked.')}</p>
+          <div className="sim-bring-grid">
+            {section('mission')}
+            {section('battlefield')}
+          </div>
+        </>
+      )}
       <div className="sim-net-actions">
-        <button type="button" className="btn sim-primary" disabled={!bringReady(bring) || busy} onClick={() => void write(() => setDraftBring(id, me, bring))}>
-          {t('이 카드로 정하기', 'Bring these')}
-        </button>
+        {ready ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => void write(() => setDraftBring(id, me, null))}>
+            {t('준비 취소', 'Cancel ready')}
+          </button>
+        ) : (
+          <button type="button" className="btn sim-primary" disabled={!canReady || busy} onClick={() => void write(() => setDraftBring(id, me, d.on ? bring : { m: [], b: [] }))}>
+            {t('준비 완료', 'Ready')}
+          </button>
+        )}
+        {ready && theirs && !oppReady && (
+          <span className="sim-net-wait">
+            <span className="sim-net-dot" /> {t('상대를 기다리는 중…', 'Waiting for opponent…')}
+          </span>
+        )}
       </div>
+      {viewing && (
+        <Modal title={viewing.name} onClose={() => setViewing(null)} className="modal-panel-narrow">
+          {(() => {
+            const race = RACE_DATA.find((x) => x.id === viewing.raceId)
+            return race ? (
+              <div className="sim-opp-roster">
+                <RosterExportView race={race} roster={viewing} mode="simple" />
+              </div>
+            ) : null
+          })()}
+        </Modal>
+      )}
     </>
   )
 }

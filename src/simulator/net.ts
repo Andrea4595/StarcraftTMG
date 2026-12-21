@@ -118,7 +118,7 @@ export async function joinRoom(id: string, roster: Roster): Promise<boolean> {
     const r = s.data() as RoomDoc
     if (r.players.B && r.players.B !== uid) return false
     if (r.players.A === uid) return false
-    tx.update(roomRef(id), { players: { A: r.players.A, B: uid }, rosterB: packRoster(roster), status: r.draft?.on ? 'draft' : 'playing', updatedAt: serverTimestamp() })
+    tx.update(roomRef(id), { players: { A: r.players.A, B: uid }, rosterB: packRoster(roster), status: 'draft', updatedAt: serverTimestamp() })
     return true
   })
 }
@@ -132,10 +132,20 @@ export async function setRoomStatus(id: string, status: RoomDoc['status']) {
 
 /* ───────── 임무·전장 드래프트 ───────── */
 
-/** 방장 대기 중: 드래프트로 정할지 켜고 끈다 */
-export const setDraftOn = (id: string, on: boolean) => updateDoc(roomRef(id), { 'draft.on': on, updatedAt: serverTimestamp() })
+/** 둘 다 '준비 완료'를 풀어야 하는 변경 (규모·드래프트 켜기는 상대가 고른 카드·판단을 바꾼다) */
+const unready = { 'draft.A': deleteField(), 'draft.B': deleteField() }
 
-/** 가져올 카드를 정한다 (null이면 다시 고르기) */
+/** 방장: 드래프트로 정할지 켜고 끈다 */
+export const setDraftOn = (id: string, on: boolean) => updateDoc(roomRef(id), { 'draft.on': on, ...unready, updatedAt: serverTimestamp() })
+
+/** 방장: 전장 규모 (국지전·정규전) */
+export const setRoomScale = (id: string, scale: NetSetup['scale']) => updateDoc(roomRef(id), { 'setup.scale': scale, ...unready, updatedAt: serverTimestamp() })
+
+/** 준비 화면에서 내 로스터 바꾸기 (준비 완료 전에만) */
+export const setRoomRoster = (id: string, side: Side, roster: Roster) =>
+  updateDoc(roomRef(id), { [side === 'A' ? 'rosterA' : 'rosterB']: packRoster(roster), [`draft.${side}`]: deleteField(), updatedAt: serverTimestamp() })
+
+/** 준비 완료: 가져갈 카드를 정한다 (드래프트를 안 하면 빈 목록). null이면 준비 취소 */
 export const setDraftBring = (id: string, side: Side, bring: DraftBring | null) =>
   updateDoc(roomRef(id), { [`draft.${side}`]: bring ?? deleteField(), updatedAt: serverTimestamp() })
 

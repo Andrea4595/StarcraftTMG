@@ -6476,3 +6476,45 @@ button.sim-settings-item.sim-settings-link:hover {
   background: #ef4444;
   color: #fff;
 }
+.sim-prep-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.sim-prep-who {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text);
+}
+.sim-prep-opp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+.sim-prep-ready {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.sim-prep-ready.is-on {
+  border-color: var(--sim-ok);
+  color: var(--sim-ok);
+  font-weight: 700;
+}
+.sim-prep-box .sim-roster-row,
+.sim-prep-box .sim-net-link {
+  margin: 0;
+}
+/* 상대 로스터 보기: 간소화 로스터(내보내기 이미지 폭 420px)를 창 폭에 맞춘다 */
+.sim-opp-roster .roster-export-sheet-narrow {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+}
