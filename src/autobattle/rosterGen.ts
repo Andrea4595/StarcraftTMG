@@ -6,6 +6,7 @@ import type { RaceData, Roster, RosterUnitEntry } from '../types'
 import { rosterViolations } from '../roster/rosterValidation'
 import { catalogSquadTierIndexes, cardGroupOptions, rosterGasCap, rosterGasTotal, rosterMineralTotal, syncSummonedUnits, isAutoSummonedUnitId } from '../roster/rosterCalc'
 import { supported } from '../simulator/races'
+import { withUpgradeNeeds } from '../roster/upgradeNeeds'
 import { pick, shuffle } from './rng'
 
 /** 이 조건에서 지금 남는 위반 (진영 카드를 아직 안 골랐을 때의 경고 등은 신경 쓰지 않는다) */
@@ -85,8 +86,8 @@ function randomRosterOnce(race: RaceData, rng: () => number, opts: RosterGenOpti
     // 편성에서 고를 수 있는 등급만 (같은 값에 더 많은 모형이 되는 등급이 있으면 그 칸은 손실 표시일 뿐, 9.1.6)
     for (const tier of shuffle(rng, catalogSquadTierIndexes(card))) {
       const entry: RosterUnitEntry = { id: `e${++seq}`, unitId, squadTierIndex: tier, upgradeIndexes: [] }
-      // 업그레이드는 반쯤 확률로 하나
-      if (card.upgrades.length && rng() < 0.5) entry.upgradeIndexes = [Math.floor(rng() * card.upgrades.length)]
+      // 업그레이드는 반쯤 확률로 하나. 선행 업그레이드가 있어야 쓸모 있으면 함께 (예: 공성전차 성형작약탄 → 모드 변환)
+      if (card.upgrades.length && rng() < 0.5) entry.upgradeIndexes = withUpgradeNeeds(card, [Math.floor(rng() * card.upgrades.length)])
       for (const e of entry.upgradeIndexes.length ? [entry, { ...entry, upgradeIndexes: [] }] : [entry]) {
         const next = syncSummonedUnits(race, { ...r, units: [...r.units, e] })
         if (rosterMineralTotal(race, next) > mineralCap) continue

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { MISSION_CARDS } from '../data/scenario'
 import { TERRAIN_THEMES } from '../engine'
-import { RANDOM, buildConfig, deploymentPresets, pickRandomRoster, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
+import { RANDOM, buildConfig, deploymentPresets, inviteSide, pickRandomRoster, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 import { importRoster } from './rosterImport'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
 import { FACTION_HEROES } from './factionHeroes'
 import { rosterViolations } from '../roster/rosterValidation'
+import { upgradesMissingNeeds } from '../roster/upgradeNeeds'
 import { catalogSquadTierIndexes, findUnit, rosterGasCap, rosterGasTotal, rosterMineralTotal } from '../roster/rosterCalc'
 
 const base: SetupState = {
@@ -84,6 +85,8 @@ describe('무작위 로스터 그룹', () => {
       expect(rosterViolations(race, r)).toEqual([])
       // 로스터 빌더에서 고를 수 있는 분대 등급만 (9.1.6: 같은 값에 모형이 더 많은 등급이 있으면 고를 수 없다)
       for (const e of r.units.filter((x) => !x.summonedBy)) expect(catalogSquadTierIndexes(findUnit(race, e.unitId)!), e.unitId).toContain(e.squadTierIndex)
+      // 선행 업그레이드 없이 쓸모없는 업그레이드는 달지 않는다 (예: 모드 변환 없는 공성전차의 성형작약탄)
+      for (const e of r.units) expect(upgradesMissingNeeds(findUnit(race, e.unitId)!, e.upgradeIndexes), e.unitId).toEqual([])
       // 영웅은 진영 카드와 짝이 맞는 영웅만 (탈다림 = 알라라크 등), 영웅 칸이 있으면 꼭 하나
       const heroes = r.units.filter((e) => findUnit(race, e.unitId)?.type === 'Hero').map((e) => e.unitId)
       const allowed = FACTION_HEROES[r.factionCardId!] ?? []
@@ -97,4 +100,12 @@ describe('무작위 로스터 그룹', () => {
       expect(imp.skipped).toEqual([])
     })
   }
+})
+
+describe('inviteSide (친구와 대전에 들고 갈 내 쪽)', () => {
+  it('직접 두는 쪽: 기본(적색 직접·청색 자동)이면 적색', () => {
+    expect(inviteSide({ ...base, ai: { A: true, B: false } })).toBe('B')
+    expect(inviteSide({ ...base, ai: { A: false, B: true } })).toBe('A')
+    expect(inviteSide({ ...base, ai: { A: false, B: false } })).toBe('B')
+  })
 })

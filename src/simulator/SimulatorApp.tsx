@@ -192,7 +192,7 @@ import { setFeedbackContext } from '../roster/feedback'
 import { noteRoute } from './knownRoutes'
 import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
-import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
+import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { NetChat } from './NetChat'
@@ -1206,9 +1206,9 @@ export function SimulatorApp() {
     setGame(g0)
   }
 
-  /** 친구와 대전: 지금 설정(청색 로스터·판·임무·지형)으로 방을 만들고 링크 화면으로 */
+  /** 친구와 대전: 지금 설정(직접 두는 쪽 로스터·판·임무·지형)으로 방을 만들고 링크 화면으로. 방에서는 청색으로 앉는다 */
   async function invite() {
-    const a = setup.rosters?.A
+    const a = setup.rosters?.[inviteSide(setup)]
     if (!a) return
     setNetView({ kind: 'loading' })
     try {
