@@ -1824,46 +1824,56 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     rooms++
   }
 
-  // 바깥 엄폐물 (사용자 2026-12-21): 외벽 바깥 상하좌우 빈 곳에 ㄱ자 짧은 벽 하나씩 (대칭 짝과 함께). 사격 각을 살짝 피할 수 있게.
-  // 이미 그쪽에 엄폐물(짝으로 들어간 것 포함)이 있으면 건너뛴다
+  // 바깥 엄폐 벽 (사용자 2026-12-21): 판 가장자리에서 외벽 쪽으로 곧게 뻗는 외벽 두께(T+OUT) 벽. 상하좌우 한 줄씩 (대칭 짝과 함께).
+  // 한쪽이 완전히 막혀 있어 그 옆을 따라 안전하게 들어갈 수 있다. 가장자리 쪽 끝은 판 끝에 붙이되 배치 구역(2″)·마커 근처면 그만큼 물린다.
+  // 외벽과는 통로 3″를 둔다. 자리가 없으면 그쪽은 건너뛴다
   const covers: Pt[][] = []
   {
+    const TT = T + OUT
     const bx0 = Math.min(...V.map((p) => p.x)) - T / 2 - OUT
     const bx1 = Math.max(...V.map((p) => p.x)) + T / 2 + OUT
     const by0 = Math.min(...V.map((p) => p.y)) - T / 2 - OUT
     const by1 = Math.max(...V.map((p) => p.y)) + T / 2 + OUT
-    const sides = [
-      { x0: w * 0.15 + 0.2, x1: bx0 - LANE, y0: h * 0.3, y1: h * 0.7 },
-      { x0: bx1 + LANE, x1: w * 0.85 - 0.2, y0: h * 0.3, y1: h * 0.7 },
-      // 위·아래는 배치 구역과 외벽 사이가 좁아 외벽 위·아래 어디든 (외벽 바깥 모서리 쪽 포함)
-      { x0: w * 0.15 + 0.2, x1: w * 0.85 - 0.2, y0: h * 0.15 + 0.2, y1: by0 },
-      { x0: w * 0.15 + 0.2, x1: w * 0.85 - 0.2, y0: by1, y1: h * 0.85 - 0.2 },
-    ]
-    const inSide = (poly: Pt[], sd: (typeof sides)[number]) => poly.every((p) => p.x >= sd.x0 && p.x <= sd.x1 && p.y >= sd.y0 && p.y <= sd.y1)
-    for (const sd of sides) {
-      if (sd.x1 - sd.x0 < 2.5 || sd.y1 - sd.y0 < 0.6) continue
-      if (covers.some((c) => inSide(c, sd))) continue
-      for (let k = 0; k < 80; k++) {
-        // ㄱ자: 긴 팔 3~4″, 짧은 팔 1.8~2.6″, 네 방향 중 하나. 자리가 좁으면(뒤쪽 시도) 일자 벽
-        const A = 3 + rnd() * 1
-        const B = 1.8 + rnd() * 0.8
-        const base: Pt[] = k < 40 ? [P(0, 0), P(A, 0), P(A, T), P(T, T), P(T, B), P(0, B)] : rect(0, 0, A, T)
-        const rot = k < 40 ? Math.floor(rnd() * 4) : rnd() < 0.7 ? 0 : 1
-        const turned = base.map((q) => [q, P(-q.y, q.x), P(-q.x, -q.y), P(q.y, -q.x)][rot])
-        const cx = sd.x0 + rnd() * (sd.x1 - sd.x0)
-        const cy = sd.y0 + rnd() * (sd.y1 - sd.y0)
-        const mx0 = Math.min(...turned.map((q) => q.x))
-        const my0 = Math.min(...turned.map((q) => q.y))
-        const mw = Math.max(...turned.map((q) => q.x)) - mx0
-        const mh = Math.max(...turned.map((q) => q.y)) - my0
-        const poly = turned.map((q) => P(cx - mw / 2 + q.x - mx0, cy - mh / 2 + q.y - my0))
-        if (!inSide(poly, sd)) continue
-        const c: Piece = { kind: 'wall', size: 2, poly }
-        const tc = twinOf(c)
-        if (!fitsAll([c]) || !fitsAll([tc], [c])) continue
-        put([c, tc])
-        covers.push(c.poly, tc.poly)
-        break
+    /** dir: 0 왼쪽 가장자리에서 →, 1 오른쪽에서 ←, 2 위에서 ↓, 3 아래에서 ↑ */
+    const spur = (dir: number, at: number, from: number, to: number): Pt[] =>
+      dir < 2 ? rect(Math.min(from, to), at - TT / 2, Math.abs(to - from), TT) : rect(at - TT / 2, Math.min(from, to), TT, Math.abs(to - from))
+    const clear = (poly: Pt[], skip: Pt[][] = []) =>
+      markers.every((m) => polyDist(m, poly) > MR + 0.4) &&
+      zonePolys.every((z) => polyGap(poly, z) > 2) &&
+      all.every((o) => polyGap(poly, o.poly) >= LANE) &&
+      skip.every((o) => polyGap(poly, o) >= LANE)
+    const ctrlOk = (poly: Pt[]) => markers.every((m) => polyDist(m, poly) >= CTRL)
+    const onSide = (poly: Pt[], dir: number) => (dir === 0 ? poly.every((p) => p.x < bx0) : dir === 1 ? poly.every((p) => p.x > bx1) : dir === 2 ? poly.every((p) => p.y < by0) : poly.every((p) => p.y > by1))
+    for (const dir of [0, 1, 2, 3]) {
+      if (covers.some((c) => onSide(c, dir))) continue
+      const edge = [0, w, 0, h][dir]
+      const inner = [bx0 - LANE, bx1 + LANE, by0 - LANE, by1 + LANE][dir]
+      const sg = dir % 2 === 0 ? 1 : -1
+      if ((inner - edge) * sg < 3) continue
+      const span = dir < 2 ? h : w
+      // 판 가운데 줄(대칭 축 위면 짝 없이 하나)을 먼저, 그다음 그 근처. 점령 범위에 걸치는 자리는 쓰지 않는다
+      const ats = [span / 2, ...Array.from({ length: 40 }, () => span / 2 + (rnd() - 0.5) * span * 0.4)]
+      let done = false
+      for (const strict of [true]) {
+        for (const at of ats) {
+          // 가장자리 쪽 끝: 판 끝에서 시작해 막히면 0.25″씩 안으로 물린다 (최소 길이 3″)
+          for (let from = edge; (inner - from) * sg >= 3; from += sg * 0.25) {
+            const poly = spur(dir, at, from, inner)
+            if (strict && !ctrlOk(poly)) continue
+            if (!clear(poly)) continue
+            const tw = poly.map(twinPt)
+            const self = poly.every((p) => tw.some((q) => same2(p, q)))
+            if (!self && !clear(tw, [poly])) continue
+            const ps: Piece[] = [{ kind: 'wall', size: 2, poly }]
+            if (!self) ps.push({ kind: 'wall', size: 2, poly: tw })
+            put(ps)
+            covers.push(...ps.map((p) => p.poly))
+            done = true
+            break
+          }
+          if (done) break
+        }
+        if (done) break
       }
     }
   }
