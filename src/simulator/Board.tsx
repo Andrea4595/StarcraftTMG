@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
+import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { useBaseArt } from './baseArt'
@@ -336,10 +336,76 @@ function slideAlong(el: Element, route: Pt[], x: number, y: number, opts: { fade
     frames[0] = { ...frames[0], opacity: 0 }
     frames[frames.length - 1] = { ...frames[frames.length - 1], opacity: 1 }
   }
-  el.animate(frames, { id: SLIDE_ID, duration: Math.min(1400, (opts.fade ? 380 : 250) + total * 60), easing: 'ease-in-out', delay: opts.delay ?? 0, fill: 'backwards' })
+  el.animate(frames, { id: SLIDE_ID, duration: slideMs(total, !!opts.fade), easing: 'ease-in-out', delay: opts.delay ?? 0, fill: 'backwards' })
 }
 
 const SLIDE_ID = 'sim-slide'
+
+/** slideAlong이 길이 total인 길을 가는 시간 (ms) */
+const slideMs = (total: number, fade: boolean) => Math.min(1400, (fade ? 380 : 250) + total * 60)
+
+/**
+ * 지나가며 없앤 지형 (수풀, 거대 유닛이 민 크기 0·1 지형). 규칙에서는 명령 즉시 없어지지만,
+ * 판에서는 움직이는 대표 모형이 거기 닿을 때 부서져 사라지게 잠깐 더 그린다
+ */
+function TerrainGone({ game, flip, theme, artId, entering }: { game: Game; flip?: boolean; theme: string; artId: string; entering?: (u: Unit, m: Model) => Pt[] | null }) {
+  const prev = useRef<Game | null>(null)
+  const [gone, setGone] = useState<{ t: Terrain; delay: number; key: string }[]>([])
+  const terrain = game.config.terrain
+  useLayoutEffect(() => {
+    const before = prev.current
+    prev.current = game
+    if (!before || before.config.terrain === terrain) return
+    const now = new Set((terrain ?? []).map((t) => t.id))
+    const lost = (before.config.terrain ?? []).filter((t) => !now.has(t.id))
+    if (!lost.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // 이번에 움직인 대표 모형들이 간 길 (화면에 미끄러지는 길과 같은 길)
+    const routes: { pts: Pt[]; fade: boolean }[] = []
+    for (const u of game.units) {
+      const o = before.units.find((x) => x.uid === u.uid)
+      const a = o?.models[0]
+      const b = u.models[0]
+      if (!o || !u.onField || !b) continue
+      if (!o.onField) {
+        const r = entering?.(u, b)
+        if (r && r.length > 1) routes.push({ pts: r, fade: true })
+      } else if (a && Math.hypot(a.x - b.x, a.y - b.y) > 0.01) routes.push({ pts: moveRoute(game, u, a, b), fade: false })
+    }
+    const add = lost.map((t) => {
+      let best = { d: Infinity, delay: 0 }
+      for (const r of routes) {
+        const lens = r.pts.slice(1).map((p, k) => Math.hypot(p.x - r.pts[k].x, p.y - r.pts[k].y))
+        const total = lens.reduce((n, l) => n + l, 0)
+        if (total < 0.01) continue
+        let acc = 0
+        r.pts.slice(1).forEach((p, k) => {
+          const q = r.pts[k]
+          for (let i = 0; i <= 12; i++) {
+            const f = i / 12
+            const d = polyDist({ x: q.x + (p.x - q.x) * f, y: q.y + (p.y - q.y) * f }, t.poly)
+            if (d < best.d) best = { d, delay: slideMs(total, r.fade) * ((acc + lens[k] * f) / total) }
+          }
+          acc += lens[k]
+        })
+      }
+      return { t, delay: Math.round(best.delay), key: `${t.id}-${Date.now()}` }
+    })
+    setGone((g) => [...g, ...add])
+    const keys = new Set(add.map((x) => x.key))
+    const wait = Math.max(...add.map((x) => x.delay)) + 700
+    window.setTimeout(() => setGone((g) => g.filter((x) => !keys.has(x.key))), wait)
+  }, [terrain])
+  if (!gone.length) return null
+  return (
+    <g pointerEvents="none">
+      {gone.map((x) => (
+        <g key={x.key} className="sim-ter-gone" style={{ animationDelay: `${x.delay}ms` }}>
+          <TerrainArt terrain={[x.t]} id={`${artId}-gone-${x.key}`} flip={flip} theme={theme} />
+        </g>
+      ))}
+    </g>
+  )
+}
 
 /**
  * 판 위 모형이 다 미끄러져 멈출 때까지 기다린다. AI의 다음 판단은 계산이 무거워 화면을 잠깐 멈추게 하니,
@@ -519,6 +585,7 @@ export function Board({
   const t = useT()
   const localize = useLocalize()
   const artId = useTerrainArtId()
+  const theme = game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')
   // 지형 이름표 (마우스를 올렸을 때만 보인다). 언어가 바뀔 때만 새로 만들어 TerrainArt가 다시 그리지 않게
   const { lang } = useLang()
   const terrainLabel = useCallback(
@@ -1067,7 +1134,8 @@ export function Board({
         </g>
       )}
 
-      <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} theme={game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')} />
+      <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} theme={theme} />
+      <TerrainGone game={game} flip={flip} theme={theme} artId={artId} entering={entering} />
       {highlight?.kind === 'terrain' &&
         (game.config.terrain ?? [])
           .filter((tr) => tr.id === highlight.id)
