@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
+import { taldarimPylon } from '../data/protoss/units/taldarimPylon'
 import { MISSION_CARDS } from '../data/scenario'
 import { afterMissionScore, currentSupply, placeDroppedRelic, relicDropProblem, snapRelicDrop, relicPickups, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, quarterTally, relicUpkeep, type Game, type GameConfig } from '.'
 
@@ -111,6 +112,17 @@ describe('임무 규칙', () => {
     const mk = d.config.markers.find((m) => m.n === 1)!
     expect(Math.hypot(mk.x - 10, mk.y - 20)).toBeLessThanOrEqual(2)
     expect(mk.y >= 19.9 || mk.x < 8 || mk.x > 14).toBe(true)
+  })
+
+  it('유물 사냥: 구조물(탈다림 수정탑)은 유물을 들 수 없다', () => {
+    const card = MISSION_CARDS.find((m) => m.id === 'relic-hunt')!
+    let g = newGame({ ...make('relic-hunt').config, mission: { id: 'relic-hunt', name: card.name, side: card.sides.standard } }, [{ side: 'A', card: taldarimPylon, models: 1 }, { side: 'A', card: marine, models: 5 }, { side: 'B', card: zergling, models: 6 }])
+    const pylon = g.units.find((u) => u.card.id === taldarimPylon.id)!.uid
+    g = { ...place(place(g, pylon, 18, 8), 'A-Marine', 17, 6), markerControl: { 1: 'A' }, round: 2 }
+    expect(relicPickups(g)[0].units.map((u) => u.uid)).toEqual(['A-Marine'])
+    g = { ...g, units: g.units.map((u) => (u.uid === 'A-Marine' ? { ...u, onField: false } : u)) }
+    expect(relicPickups(g)).toEqual([])
+    expect(afterMissionScore(g, { 1: pylon }).mission?.carried?.[1]).toBeUndefined()
   })
 
   it('유물 사냥: 집을 유닛을 고르거나 안 들 수 있고, 떨어진 마커는 상대가 2″ 안에 옮긴다', () => {
