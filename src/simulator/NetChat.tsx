@@ -64,6 +64,11 @@ export function NetChat({
 
   useEffect(() => watchChat(room, players, setMsgs, (e) => console.warn('chat listen failed', e)), [room, players])
   useEffect(() => onMessages?.(msgs), [msgs, onMessages])
+  // 화면 오른쪽 아래에 떠 있는 채팅 버튼이 맨 아래 버튼(패스 등)을 가리지 않게, 떠 있는 동안 페이지 끝에 그만큼 여백을 둔다
+  useEffect(() => {
+    document.body.classList.add('sim-has-chat')
+    return () => document.body.classList.remove('sim-has-chat')
+  }, [])
 
   // 새 말: 창이 닫혀 있으면 단추 옆에 잠깐 보여 준다 (처음 불러온 지난 말은 빼고)
   useEffect(() => {
