@@ -46,6 +46,7 @@ import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, edgeDist, modelBlockers, pathClear, pointInPoly, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { fireWallSpot } from './barrierAi'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import { hazardsFor } from './hazards'
@@ -824,6 +825,16 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
   if (!unit || !unit.onField || !alive(unit)) return null
   let best: { o: ActiveOption; gain: number } | null = null
   for (const raw of timed('능력 후보', () => activeOptions(game, uid, true))) {
+    // 화염 벽 (화염 증폭기): 전개·이동한 뒤 돌격해 올 적 앞에 깐다 (사용자 2026-12-22: 광전사 막기·아군 보호에 좋다).
+    // 행동 전 선택지로만 두면 이동과 겨루다 거의 안 쓴다 (24판 중 5판)
+    if (raw.ability.id === 'Incinerator Gauntlets' && raw.weight > 0) {
+      const spot = timed('화염 벽 자리', () => fireWallSpot(game, unit, 4))
+      // 자원이 넉넉하면 막을 길이 있기만 해도 (점수 1), 빠듯하면 확실할 때만 (다른 능력·카드에 쓸 자원)
+      const bar = cardPressure(game, unit.side) >= 0.3 ? 1 : 1.4
+      const gain = spot && spot.score >= bar ? 0.3 * spot.score : 0
+      if (gain > 0 && (!best || gain > best.gain)) best = { o: raw, gain }
+      continue
+    }
     if (!raw.place || raw.place.toward || raw.place.unit !== uid || raw.weight <= 0) continue
     // 아군에게 피해를 주고 쓰는 능력(알라라크 군주의 분노: 동료 피해 2)은 그만한 값이 있을 때만 (사용자 2026-12-22: 동료는 알라라크의 제물·방패)
     const ally = raw.target ? game.units.find((x) => x.uid === raw.target && x.side === unit.side) : undefined

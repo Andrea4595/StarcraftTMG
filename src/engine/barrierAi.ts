@@ -10,7 +10,7 @@
 import { parseTarget } from '../roster/combatCalc'
 import { damageValue, expectedMeleeIfEngaged, prefersRanged } from './ai'
 import { CONTROL_RANGE, weaponsFor } from './game'
-import { alive, immobile, isFlying, speedOf } from './geometry'
+import { alive, entryEdges, immobile, isFlying, nearestOnSeg, speedOf } from './geometry'
 import { markerLive } from './missions'
 import { boundR } from './shape'
 import { blocksMove, modelBlockers, pathLength, pointInPoly, polyDist, terrainOf } from './terrain'
@@ -33,24 +33,50 @@ interface Lane {
   melee: boolean
 }
 
-/** movers가 이번 라운드에 가려는 길 (foes = 그들의 적) */
-function lanes(g: Game, movers: Unit[], foes: Unit[]): Lane[] {
+/**
+ * movers가 이번 라운드에 가려는 길 (foes = 그들의 적).
+ * ahead: 남아 있는 토큰(화염 벽)용. 근접형은 다음 라운드까지 닿을 거리(속도 2번 + 돌격)를 보고,
+ * 예비대의 근접형도 진입 경계에서 나와 돌격할 길로 본다 (화염 벽을 돌격해 올 적 앞에 미리 깐다)
+ */
+function lanes(g: Game, movers: Unit[], foes: Unit[], ahead = false): Lane[] {
   const out: Lane[] = []
   const markers = g.config.markers.filter((m) => markerLive(g, m.n))
   for (const e of movers) {
-    if (!e.onField || !alive(e) || immobile(e) || !e.models.length) continue
+    if (!alive(e) || immobile(e) || !e.models.length) continue
     const spd = speedOf(e, g)
     const r = boundR(e.base)
     const melee = weaponsFor(e, 'Combat')[0]
+    const meleeType = !!melee && !prefersRanged(e)
+    if (!e.onField) {
+      if (!ahead || !meleeType || isFlying(e)) continue
+      // 예비대 근접형: 진입 경계에서 가장 가까운 우리 유닛으로 (전개 이동 + 돌격)
+      let best: { t: Unit; p: Pt; from: Pt; d: number } | null = null
+      for (const t of foes) {
+        if (!t.onField || !alive(t) || isFlying(t)) continue
+        for (const m of t.models)
+          for (const sg of entryEdges(g, e.side)) {
+            const q = nearestOnSeg(m, sg)
+            const d = Math.hypot(m.x - q.x, m.y - q.y) - boundR(t.base)
+            if (d <= spd + 8 && (!best || d < best.d)) best = { t, p: m, from: q, d }
+          }
+      }
+      if (best && best.d > 0.5) {
+        const k = Math.max(0, best.d) / (best.d + boundR(best.t.base))
+        const to = { x: best.from.x + (best.p.x - best.from.x) * k, y: best.from.y + (best.p.y - best.from.y) * k }
+        out.push({ unit: e, from: best.from, to, value: 0.6 * Math.max(0.5, damageValue(best.t, expectedMeleeIfEngaged(e, best.t, melee, g))), melee: true })
+      }
+      continue
+    }
     const lead = e.models[0]
-    if (melee && !prefersRanged(e)) {
-      // 근접형: 이동 + 돌격(평균 7″)으로 닿을 만한 가장 가까운 우리 유닛
+    if (meleeType) {
+      // 근접형: 이동 + 돌격(평균 7″)으로 닿을 만한 가장 가까운 우리 유닛 (ahead면 다음 라운드까지)
+      const reach = ahead ? 2 * spd + 8 : spd + 8
       let best: { t: Unit; p: Pt; d: number } | null = null
       for (const t of foes) {
         if (!t.onField || !alive(t) || (isFlying(t) && !isFlying(e))) continue
         for (const m of t.models) {
           const d = Math.hypot(m.x - lead.x, m.y - lead.y) - r - boundR(t.base)
-          if (d <= spd + 8 && (!best || d < best.d)) best = { t, p: m, d }
+          if (d <= reach && (!best || d < best.d)) best = { t, p: m, d }
         }
       }
       if (best && best.d > 0.5) {
@@ -159,7 +185,8 @@ export function fireWallSpot(g: Game, u: Unit, within: number): { tk: Token; sco
   if (memo.has(u.uid)) return memo.get(u.uid)!
   const mine = g.units.filter((x) => x.side === u.side && x.onField && alive(x))
   const foes = g.units.filter((x) => x.side !== u.side && x.onField && alive(x))
-  const theirs = lanes(g, foes, mine)
+  // 예비대에서 나올 근접형도 본다 (화염 벽은 밟힐 때까지 남는다)
+  const theirs = lanes(g, g.units.filter((x) => x.side !== u.side && alive(x)), mine, true)
   const ours = lanes(g, mine, foes)
   const offs = [-1, 0, 1]
   const lead = u.models[0]
@@ -179,8 +206,8 @@ export function fireWallSpot(g: Game, u: Unit, within: number): { tk: Token; sco
           const f = blockedFrac(l, [tk], offs, 0)
           if (f) s -= f * (fireWallHurt(l.unit) + 0.3 * l.value)
         }
-        // 우리 모형 바로 옆이면 조금만 움직여도 밟는다
-        for (const o of mine) if (unitTokenDist(o, tk) < 1.2) s -= 0.5 * fireWallHurt(o)
+        // 우리 모형 바로 옆이면 조금만 움직여도 밟는다. 다만 우리 AI는 화염 벽을 돌아가고, 지킬 아군 바로 앞이 막는 자리이니 조금만 깎는다
+        for (const o of mine) if (unitTokenDist(o, tk) < 1.2) s -= (o.uid === u.uid ? 0.1 : 0.2) * fireWallHurt(o)
         // 상대가 밟을 만한 길이 있어야 쓴다
         if (s >= 1 && (!best || s > best.score)) best = { tk, score: s }
       }
