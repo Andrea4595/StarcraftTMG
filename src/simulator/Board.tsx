@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
+import { hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL, LONG_BASE, extent } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
-import { useBaseArt } from './baseArt'
+import { crossCoverR, useBaseArt } from './baseArt'
 import { moveRoute } from './knownRoutes'
 import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
 import type { RecentAction } from './recent'
@@ -81,7 +81,12 @@ export interface HoverGhost {
 
 /** 긴 토큰이 가운데에서 위로 뻗는 거리 (방향에 따라) */
 function longReach(rot: number): number {
-  return Math.max(...fireWallCorners({ x: 0, y: 0, rot }).map((c) => -c.y))
+  return extent({ x: 0, y: 0, rot }, LONG_BASE).ey
+}
+
+/** 긴 토큰(화염 벽·역장 방벽) 40×100mm 타원. pad만큼 키운 범위도 그린다 */
+function LongToken({ t, pad = 0, ...rest }: { t: { x: number; y: number; rot?: number }; pad?: number } & React.SVGProps<SVGEllipseElement>) {
+  return <ellipse cx={t.x} cy={t.y} rx={LONG_BASE.a + pad} ry={LONG_BASE.b + pad} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} {...rest} />
 }
 
 /** 예비 병력 칸에서는 큰 베이스를 줄여 그린다 (칸이 넘치거나 이름을 가리지 않게) */
@@ -236,9 +241,10 @@ export function BaseShape({ m, base, pad = 0, ...rest }: { m: Model; base: Base;
   return <ellipse cx={m.x} cy={m.y} rx={base.a + pad} ry={base.b + pad} transform={isRound(base) ? undefined : `rotate(${deg} ${m.x} ${m.y})`} {...rest} />
 }
 
-function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
+function ModelGlyph({ unit, m, ghost, ok, dim, lead, peek }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean; peek?: boolean }) {
   // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b, 십자는 막대 너비)
   const art = useBaseArt(unit)
+  const cross = isCross(unit.base)
   const r = isCross(unit.base) ? 0.7 : unit.base.b
   const color = `var(--sim-${unit.side})`
   const f = m.rot ?? facingOf(unit.side)
@@ -301,7 +307,18 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
     <g opacity={dim ? 0.35 : 1} pointerEvents={ghost ? 'none' : undefined}>
       {ghost && <BaseShape m={m} base={unit.base} pad={0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
       <BaseShape m={m} base={unit.base} fill="var(--sim-base)" stroke={spec.length ? 'var(--sim-specialist)' : color} strokeWidth={spec.length ? 0.16 : 0.09} />
-      {art ? (
+      {art && cross ? (
+        // 십자(X자) 베이스: 놓는 자리를 고르는 유령은 X자 그대로, 판 위 모형은 X자를 덮는 원 사진 (마우스를 올리면 숨김)
+        ghost ? (
+          body
+        ) : (
+          <g className={`sim-cross-art ${peek ? 'is-peek' : ''}`} pointerEvents="none">
+            <circle cx={m.x} cy={m.y} r={crossCoverR(unit.base)} fill="var(--sim-base)" />
+            {art(m)}
+            <circle cx={m.x} cy={m.y} r={crossCoverR(unit.base)} fill="none" stroke={spec.length ? 'var(--sim-specialist)' : color} strokeWidth={spec.length ? 0.16 : 0.12} />
+          </g>
+        )
+      ) : art ? (
         <>
           {art(m)}
           {/* 사진 위에 진영 색 테두리를 다시 그어 누구 모형인지 보이게 */}
@@ -758,6 +775,20 @@ export function Board({
   }, [full.w, full.h, full.x, full.y])
   // 터치로 누른 것인지 (두 번 탭 확정·넓은 판정은 터치에만)
   const touchRef = useRef(false)
+  /** 마우스가 올라간(터치는 누르고 있는) 십자 베이스 모형 'uid:id': 그 모형은 원 사진을 숨겨 X자만 보인다 */
+  const [peek, setPeek] = useState<string | null>(null)
+  const peekAt = (e: React.PointerEvent) => {
+    const p = toBoard(e)
+    let hit: string | null = null
+    if (p)
+      for (const u of game.units) {
+        if (!u.onField || !alive(u) || !isCross(u.base)) continue
+        const R = crossCoverR(u.base)
+        const m = u.models.find((m) => Math.hypot(m.x - p.x, m.y - p.y) <= R)
+        if (m) hit = `${u.uid}:${m.id}`
+      }
+    if (hit !== peek) setPeek(hit)
+  }
   const firstTap = useRef<{ x: number; y: number } | null>(null)
   const [tapMark, setTapMark] = useState<{ x: number; y: number } | null>(null)
   /** 떠 있는 유닛 안내 (화면 좌표) */
@@ -897,6 +928,7 @@ export function Board({
       onPointerDown={(e) => {
         touchRef.current = e.pointerType === 'touch'
         skipClick.current = false
+        if (e.pointerType === 'touch') peekAt(e)
         // 두 번째 손가락이면 (확대) 돌리기를 그만둔다
         if (drag.current) return endDrag()
         if (!rotateDrag || !e.isPrimary || e.button !== 0) return
@@ -904,6 +936,7 @@ export function Board({
         if (p) drag.current = { id: e.pointerId, at: p, sx: e.clientX, sy: e.clientY, on: false }
       }}
       onPointerUp={(e) => {
+        if (e.pointerType === 'touch' && peek) setPeek(null)
         const d = drag.current
         if (!d || d.id !== e.pointerId) return
         endDrag()
@@ -913,7 +946,10 @@ export function Board({
         setTapMark(null)
         rotateDrag.onDrop(d.at)
       }}
-      onPointerCancel={endDrag}
+      onPointerCancel={() => {
+        endDrag()
+        setPeek(null)
+      }}
       onClick={(e) => {
         if (skipClick.current) {
           skipClick.current = false
@@ -943,6 +979,7 @@ export function Board({
       }}
       // 손가락으로 끄는 것은 가리키기가 아니다 (터치는 두 번 탭으로 미리 보고 확정)
       onPointerMove={(e) => {
+        peekAt(e)
         const d = drag.current
         if (d && d.id === e.pointerId && rotateDrag) {
           // 조금(10px) 움직여야 끌기로 본다 (그냥 누르기와 구분)
@@ -966,6 +1003,7 @@ export function Board({
         if (onHoverBoard && e.pointerType !== 'touch' && !(touchRef.current && confirmTaps)) onHoverBoard(toBoard(e))
       }}
       onPointerLeave={(e) => {
+        if (peek) setPeek(null)
         if (e.pointerType === 'touch') return
         setTipAt(null)
         onHoverBoard?.(null)
@@ -1011,11 +1049,11 @@ export function Board({
             let lx = 0
             let ly = 0
             if (h.token) {
-              // 화염 벽: 토큰 직사각형을 사방 1″ 키운 둥근 직사각형
+              // 화염 벽: 토큰 타원을 사방 1″ 키운 타원
               const t = h.token
               const W = FIRE_WALL.l + h.range * 2
               const H = FIRE_WALL.w + h.range * 2
-              shape = <rect className={cls} x={t.x - W / 2} y={t.y - H / 2} width={W} height={H} rx={h.range} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} />
+              shape = <LongToken className={cls} t={t} pad={h.range} />
               lx = Math.min(w - 2, Math.max(2, t.x))
               ly = t.y - Math.max(W, H) / 2 - 0.25
             } else if (h.source) {
@@ -1050,12 +1088,7 @@ export function Board({
       {blast && (
         <g className="sim-blast" pointerEvents="none">
           {blast.h.token ? (
-            (() => {
-              const t = blast.h.token
-              const W = FIRE_WALL.l + blast.h.range * 2
-              const H = FIRE_WALL.w + blast.h.range * 2
-              return <rect className="sim-hazard-zone sim-blast-zone" x={t.x - W / 2} y={t.y - H / 2} width={W} height={H} rx={blast.h.range} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} />
-            })()
+            <LongToken className="sim-hazard-zone sim-blast-zone" t={blast.h.token} pad={blast.h.range} />
           ) : (
             blast.h.source?.models.map((m) => <BaseShape key={m.id} className="sim-hazard-zone sim-blast-zone" m={m} base={blast.h.source!.base} pad={blast.h.range} />)
           )}
@@ -1291,7 +1324,7 @@ export function Board({
               >
                 {/* 고스트로 옮겨 보는 모형은 손에 들고 있는 셈이라 원래 자리에서 사라진다 */}
                 <g opacity={moved(m) ? 0 : undefined}>
-                  <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
+                  <ModelGlyph unit={u} m={m} peek={peek === `${u.uid}:${m.id}`} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
                 </g>
               </Moving>
             ))}
@@ -1361,8 +1394,8 @@ export function Board({
           {tk.kind === 'voidPrison' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2 + 0.6} />}
           {tk.kind === 'corrosiveBile' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={(tk.aoe ?? 1) + 0.6} />}
           {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? (
-            // 화염 벽·역장 방벽: 40×100mm 직사각형
-            <polygon points={fireWallCorners(tk).map((c) => `${c.x},${c.y}`).join(' ')} />
+            // 화염 벽·역장 방벽: 40×100mm 타원
+            <LongToken className="sim-token-long" t={tk} />
           ) : (
             <circle cx={tk.x} cy={tk.y} r={0.6} />
           )}
@@ -1511,7 +1544,7 @@ export function Board({
         <g className="sim-tip-ghost" pointerEvents="none">
           {tipGhost.tokens.map((tk, i) => (
             <g key={`tgk${i}`} className={`sim-token sim-token-${tk.side} sim-token-${tk.kind} sim-tip-ghost-token`}>
-              {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? <polygon points={fireWallCorners(tk).map((c) => `${c.x},${c.y}`).join(' ')} /> : <circle cx={tk.x} cy={tk.y} r={0.6} />}
+              {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? <LongToken className="sim-token-long" t={tk} /> : <circle cx={tk.x} cy={tk.y} r={0.6} />}
               <text x={tk.x} y={tk.y + 0.25} textAnchor="middle">
                 {TOKEN_ICON[tk.kind]}
               </text>
@@ -1541,7 +1574,7 @@ export function Board({
               </text>
             </>
           ) : hover.long ? (
-            <polygon className="sim-hover-long" points={fireWallCorners({ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }).map((c) => `${c.x},${c.y}`).join(' ')} />
+            <LongToken className="sim-hover-long" t={{ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }} />
           ) : (
             <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
           )}

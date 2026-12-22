@@ -1,5 +1,5 @@
 import { useId, useSyncExternalStore } from 'react'
-import { isCross, type Model, type Unit } from '../engine'
+import { isCross, type Base, type Model, type Unit } from '../engine'
 import { cardImageFile, cardImageFocus, cardImageUrl } from '../components/card/cardImages'
 import { BaseShape } from './Board'
 
@@ -105,15 +105,22 @@ function useAspect(url: string | undefined): number {
   return aspects.get(url) ?? 0
 }
 
-/** 이 유닛의 베이스 사진을 그릴 수 있으면 그 요소를, 아니면 null (십자 베이스·사진 없음·읽는 중) */
+/**
+ * 십자(X자) 베이스를 다 덮는 원의 반지름: 중심에서 막대 끝 모서리까지.
+ * 십자 베이스 유닛(밤까마귀 등 공중 유닛)은 이 원 안에 사진을 넣어 X자를 덮고, 마우스를 올리면(터치는 누르는 동안) 사진을 숨겨 X자만 보인다
+ */
+export const crossCoverR = (b: Base) => Math.hypot(b.a, b.tip ?? b.arm ?? 0)
+
+/** 이 유닛의 베이스 사진을 그릴 수 있으면 그 요소를, 아니면 null (사진 없음·읽는 중) */
 export function useBaseArt(unit: Unit): ((m: Model) => React.ReactNode) | null {
-  const url = isCross(unit.base) ? undefined : cardImageUrl(unit.card.id)
+  const cross = isCross(unit.base)
+  const url = cardImageUrl(unit.card.id)
   const aspect = useAspect(url)
   const clip = useId()
   if (!url || aspect <= 0) return null
   const file = cardImageFile(unit.card.id) ?? ''
   const [cx, cy, size] = BASE_ART_CROP[file] ?? [0.5, cardImageFocus(unit.card.id), 1 / ZOOM]
-  const D = 2 * Math.max(unit.base.a, unit.base.b)
+  const D = 2 * (cross ? crossCoverR(unit.base) : Math.max(unit.base.a, unit.base.b))
   const W = D / size
   const H = W * aspect
   // 사진 끝이 베이스 안으로 들어오지 않게 자리를 사진 안쪽으로 당긴다
@@ -124,7 +131,7 @@ export function useBaseArt(unit: Unit): ((m: Model) => React.ReactNode) | null {
     return (
       <>
         <clipPath id={clip}>
-          <BaseShape m={m} base={unit.base} />
+          {cross ? <circle cx={m.x} cy={m.y} r={D / 2} /> : <BaseShape m={m} base={unit.base} />}
         </clipPath>
         <image
           className="sim-base-art"
