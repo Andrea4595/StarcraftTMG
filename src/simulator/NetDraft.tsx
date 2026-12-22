@@ -14,6 +14,7 @@ import { RosterExportView } from '../roster/components/RosterExportView'
 import { RACE_DATA } from './races'
 import { NetRosterChooser } from './NetRosterChooser'
 import { NetChat } from './NetChat'
+import { NetExperimentalNote } from './NetExperimentalNote'
 import { other, type Side } from '../engine'
 import { useLocalize, useT } from '../LangContext'
 import { DieFace } from '../components/DieFace'
@@ -164,7 +165,8 @@ export function NetDraft({ id, room, me, uid, onLeave, top }: { id: string; room
   const at = steps.findIndex(([s]) => s === stage)
   return (
     <div className="sim-net sim-draft sim-net-draft" style={{ '--sim-A': '#3b82f6', '--sim-B': '#ef4444' } as CSSProperties}>
-      <h2>{stage === 'bring' ? t('친구와 대전 준비', 'Match setup') : t('임무·전장 드래프트', 'Mission & deployment draft')}</h2>
+      <h2>{stage === 'bring' ? t('멀티 대전 준비', 'Multiplayer setup') : t('임무·전장 드래프트', 'Mission & deployment draft')}</h2>
+      {stage === 'bring' && <NetExperimentalNote />}
       {top}
       {d.on && <ol className="sim-draft-steps">
         {steps.map(([s, ko, en], i) => (
