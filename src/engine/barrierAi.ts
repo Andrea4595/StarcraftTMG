@@ -14,7 +14,7 @@ import { alive, immobile, isFlying, speedOf } from './geometry'
 import { markerLive } from './missions'
 import { boundR } from './shape'
 import { blocksMove, modelBlockers, pathLength, pointInPoly, polyDist, terrainOf } from './terrain'
-import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenEdgeDist } from './tokenShape'
+import { LONG_TOKEN, longOutline, longDist, segTokenDist, tokenEdgeDist } from './tokenShape'
 import { lightningWorth } from './protoss'
 import type { Game, Side, Token, Unit } from './types'
 
@@ -98,12 +98,12 @@ function fireWallHurt(u: Unit): number {
 /** 긴 토큰을 놓을 수 없는 까닭: 판 밖, 모형과 겹침, 다른 토큰과 겹침, 지나갈 수 없는 지형 위. 놓을 수 있으면 null */
 export function longProblem(g: Game, tk: Token, others: Token[] = []): 'board' | 'model' | 'token' | 'terrain' | null {
   const { w, h } = g.config.board
-  const cs = longCorners(tk)
+  const cs = longOutline(tk)
   if (cs.some((c) => c.x < 0 || c.y < 0 || c.x > w || c.y > h)) return 'board'
   for (const o of g.units) if (o.onField && o.models.some((m) => longDist(tk, m) < boundR(o.base))) return 'model'
   for (const o of [...(g.tokens ?? []), ...others]) if (tokenEdgeDist(o, tk) < LONG_TOKEN.w / 2 + 0.1 || cs.some((c) => tokenEdgeDist(o, c) < 0.02)) return 'token'
   // 건물·벽처럼 지나갈 수 없는 지형 위에는 놓지 않는다 (아무도 지나가지 않아 쓸모없다)
-  const pts = [tk, ...cs, ...cs.map((c, i) => ({ x: (c.x + cs[(i + 1) % 4].x) / 2, y: (c.y + cs[(i + 1) % 4].y) / 2 }))]
+  const pts = [tk, ...cs]
   for (const t of terrainOf(g)) if (blocksMove(t) && pts.some((p) => pointInPoly(p, t.poly))) return 'terrain'
   return null
 }
@@ -127,7 +127,7 @@ export function longPickProblem(g: Game, tk: Token, near: { units: string[]; wit
       if (!u?.onField) return false
       const r = boundR(u.base)
       return near.wholly
-        ? longCorners(tk).every((c) => u.models.some((m) => Math.hypot(c.x - m.x, c.y - m.y) - r <= near.within + 1e-6))
+        ? longOutline(tk).every((c) => u.models.some((m) => Math.hypot(c.x - m.x, c.y - m.y) - r <= near.within + 1e-6))
         : u.models.some((m) => longDist(tk, m) - r <= near.within + 1e-6)
     })
     if (!ok) return near.wholly ? { ko: `토큰 전체가 ${near.within}″ 안에 들어와야 해요.`, en: `The whole token must be within ${near.within}″.` } : { ko: `${near.within}″ 안에 놓아야 해요.`, en: `Must be set within ${near.within}″.` }
@@ -261,7 +261,7 @@ function forceWallSpotRaw(g: Game, u: Unit, range: number): { toks: Token[]; sco
   return bestWall(g, u, lanes(g, foes.filter(blockable), mine), lanes(g, mine.filter(blockable), foes), (c, rot) => {
     const toks = wallPair(u.side, u.uid, c, rot)
     // 완전히 8″ 안
-    return toks.every((t) => longCorners(t).every((p) => u.models.some((m) => Math.hypot(p.x - m.x, p.y - m.y) - boundR(u.base) <= range + 1e-6))) ? toks : null
+    return toks.every((t) => longOutline(t).every((p) => u.models.some((m) => Math.hypot(p.x - m.x, p.y - m.y) - boundR(u.base) <= range + 1e-6))) ? toks : null
   }, u.models[0], range)
 }
 
@@ -283,7 +283,7 @@ export function pushWallTo(g: Game, uid: string, c: Pt, range: number): Token[] 
   if (!walls.length) return null
   const c0 = { x: walls.reduce((n, t) => n + t.x, 0) / walls.length, y: walls.reduce((n, t) => n + t.y, 0) / walls.length }
   const toks = walls.map((t) => ({ ...t, x: t.x + c.x - c0.x, y: t.y + c.y - c0.y }))
-  if (!toks.every((t, i) => longCorners(t).every((p) => longDist(walls[i], p) <= range + 1e-6))) return null
+  if (!toks.every((t, i) => longOutline(t).every((p) => longDist(walls[i], p) <= range + 1e-6))) return null
   const g0: Game = { ...g, tokens: (g.tokens ?? []).filter((t) => !walls.includes(t)) }
   return toks.every((t, i) => freeLong(g0, t, toks.slice(0, i))) ? toks : null
 }
@@ -303,7 +303,7 @@ function pushWallSpotRaw(g: Game, u: Unit, range: number): { toks: Token[]; scor
   const best = bestWall(g0, u, theirs, ours, (c, rot) => {
     const toks = walls.length === 2 ? wallPair(u.side, u.uid, c, rot) : [{ ...walls[0], x: c.x, y: c.y, rot }]
     // 각 토큰이 원래 자리에서 6″ 안에 완전히 (원래 토큰 가장자리부터 잰다)
-    return toks.every((t, i) => longCorners(t).every((p) => longDist(walls[Math.min(i, walls.length - 1)], p) <= range + 1e-6)) ? toks : null
+    return toks.every((t, i) => longOutline(t).every((p) => longDist(walls[Math.min(i, walls.length - 1)], p) <= range + 1e-6)) ? toks : null
   }, c0, range + LONG_TOKEN.l, psi)
   return best && best.score > now + 0.5 ? { toks: best.toks, score: best.score - now } : null
 }

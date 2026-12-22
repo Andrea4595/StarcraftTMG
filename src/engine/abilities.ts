@@ -23,7 +23,7 @@ import { engineRng } from './rng'
 import { fireWallSpot, longPickProblem, longToken } from './barrierAi'
 import { turretSpot } from './turretAi'
 import { aiParam } from './aiParams'
-import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
+import { LONG_TOKEN, longOutline, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
@@ -1239,20 +1239,20 @@ export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game 
 
 export const TOKEN_R = 0.6
 
-/** 화염 벽 토큰 실측 40×100mm (인치): 짧은 변 w, 긴 변 l */
+/** 화염 벽 토큰 실측 40×100mm 타원 (인치): 짧은 지름 w, 긴 지름 l */
 export const FIRE_WALL = LONG_TOKEN
 
-/** 화염 벽 토큰의 네 꼭짓점 (긴 축이 rot 방향) */
-export const fireWallCorners = longCorners
+/** 화염 벽 토큰 테두리 위의 점들 (긴 축이 rot 방향) */
+export const fireWallOutline = longOutline
 
 /** 모형 베이스 가장자리에서 화염 벽 토큰까지 거리 (겹치면 0 이하). 토큰 둘레를 촘촘히 재서 근사 */
 export function fireWallDist(m: Model, base: Base, t: { x: number; y: number; rot?: number }): number {
   if (longDist(t, m) <= 0) return -1
-  const c = fireWallCorners(t)
+  const c = fireWallOutline(t, 48)
   let d = Infinity
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < c.length; i++) {
     const p = c[i]
-    const q = c[(i + 1) % 4]
+    const q = c[(i + 1) % c.length]
     const n = Math.max(2, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.1))
     for (let k = 0; k <= n; k++) d = Math.min(d, sdPoint(p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n, m, base))
   }

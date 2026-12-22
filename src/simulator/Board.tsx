@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { fireWallCorners, hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL } from '../engine'
+import { hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL, LONG_BASE, extent } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { useBaseArt } from './baseArt'
@@ -79,7 +79,12 @@ export interface HoverGhost {
 
 /** 긴 토큰이 가운데에서 위로 뻗는 거리 (방향에 따라) */
 function longReach(rot: number): number {
-  return Math.max(...fireWallCorners({ x: 0, y: 0, rot }).map((c) => -c.y))
+  return extent({ x: 0, y: 0, rot }, LONG_BASE).ey
+}
+
+/** 긴 토큰(화염 벽·역장 방벽) 40×100mm 타원. pad만큼 키운 범위도 그린다 */
+function LongToken({ t, pad = 0, ...rest }: { t: { x: number; y: number; rot?: number }; pad?: number } & React.SVGProps<SVGEllipseElement>) {
+  return <ellipse cx={t.x} cy={t.y} rx={LONG_BASE.a + pad} ry={LONG_BASE.b + pad} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} {...rest} />
 }
 
 /** 예비 병력 칸에서는 큰 베이스를 줄여 그린다 (칸이 넘치거나 이름을 가리지 않게) */
@@ -1009,11 +1014,11 @@ export function Board({
             let lx = 0
             let ly = 0
             if (h.token) {
-              // 화염 벽: 토큰 직사각형을 사방 1″ 키운 둥근 직사각형
+              // 화염 벽: 토큰 타원을 사방 1″ 키운 타원
               const t = h.token
               const W = FIRE_WALL.l + h.range * 2
               const H = FIRE_WALL.w + h.range * 2
-              shape = <rect className={cls} x={t.x - W / 2} y={t.y - H / 2} width={W} height={H} rx={h.range} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} />
+              shape = <LongToken className={cls} t={t} pad={h.range} />
               lx = Math.min(w - 2, Math.max(2, t.x))
               ly = t.y - Math.max(W, H) / 2 - 0.25
             } else if (h.source) {
@@ -1048,12 +1053,7 @@ export function Board({
       {blast && (
         <g className="sim-blast" pointerEvents="none">
           {blast.h.token ? (
-            (() => {
-              const t = blast.h.token
-              const W = FIRE_WALL.l + blast.h.range * 2
-              const H = FIRE_WALL.w + blast.h.range * 2
-              return <rect className="sim-hazard-zone sim-blast-zone" x={t.x - W / 2} y={t.y - H / 2} width={W} height={H} rx={blast.h.range} transform={`rotate(${((t.rot ?? 0) * 180) / Math.PI} ${t.x} ${t.y})`} />
-            })()
+            <LongToken className="sim-hazard-zone sim-blast-zone" t={blast.h.token} pad={blast.h.range} />
           ) : (
             blast.h.source?.models.map((m) => <BaseShape key={m.id} className="sim-hazard-zone sim-blast-zone" m={m} base={blast.h.source!.base} pad={blast.h.range} />)
           )}
@@ -1359,8 +1359,8 @@ export function Board({
           {tk.kind === 'voidPrison' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2 + 0.6} />}
           {tk.kind === 'corrosiveBile' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={(tk.aoe ?? 1) + 0.6} />}
           {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? (
-            // 화염 벽·역장 방벽: 40×100mm 직사각형
-            <polygon points={fireWallCorners(tk).map((c) => `${c.x},${c.y}`).join(' ')} />
+            // 화염 벽·역장 방벽: 40×100mm 타원
+            <LongToken className="sim-token-long" t={tk} />
           ) : (
             <circle cx={tk.x} cy={tk.y} r={0.6} />
           )}
@@ -1509,7 +1509,7 @@ export function Board({
         <g className="sim-tip-ghost" pointerEvents="none">
           {tipGhost.tokens.map((tk, i) => (
             <g key={`tgk${i}`} className={`sim-token sim-token-${tk.side} sim-token-${tk.kind} sim-tip-ghost-token`}>
-              {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? <polygon points={fireWallCorners(tk).map((c) => `${c.x},${c.y}`).join(' ')} /> : <circle cx={tk.x} cy={tk.y} r={0.6} />}
+              {tk.kind === 'fireWall' || (tk.kind === 'forceField' && tk.wall) ? <LongToken className="sim-token-long" t={tk} /> : <circle cx={tk.x} cy={tk.y} r={0.6} />}
               <text x={tk.x} y={tk.y + 0.25} textAnchor="middle">
                 {TOKEN_ICON[tk.kind]}
               </text>
@@ -1531,7 +1531,7 @@ export function Board({
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
           {hover.long ? (
-            <polygon className="sim-hover-long" points={fireWallCorners({ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }).map((c) => `${c.x},${c.y}`).join(' ')} />
+            <LongToken className="sim-hover-long" t={{ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }} />
           ) : (
             <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
           )}
