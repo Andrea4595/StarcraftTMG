@@ -4,6 +4,7 @@
  * 다시 보기는 굳혀 둔 단계를 그대로 풀어 보여 주므로 앱이 바뀐 뒤에도 끝까지 재생된다.
  */
 import { FileDown, FileUp, History, Trash2 } from 'lucide-react'
+import { boardFlipFor } from './boardFlip'
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../components/Modal'
 import { useLang, useT } from '../LangContext'
@@ -206,7 +207,7 @@ export function PlayHistoryModal({ onClose, onChanged }: { onClose: () => void; 
           replay={view.replay}
           chat={view.f.chat}
           sideName={(s) => historySideName(view.f.meta, s, t)}
-          flip={view.f.meta.kind === 'net' && view.f.meta.mine === 'B'}
+          flip={view.f.meta.kind === 'net' && !!view.f.meta.mine && boardFlipFor(view.replay.frames[0]?.game.config, view.f.meta.mine)}
           style={vars}
           onDownload={() => downloadPlayText(view.f, view.replay, lang === 'en' ? 'en' : 'ko', t)}
           onDownloadFile={() => downloadPlayFile(view.f)}

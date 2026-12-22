@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL, LONG_BASE, extent } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
@@ -497,6 +497,49 @@ export interface SpotTag {
   cls: 'side' | 'sim-spot-tag-def' | 'sim-spot-tag-help'
 }
 
+/**
+ * 사거리 테두리 묶음: 유닛 모형마다 그린 원의 바깥 테두리만 (겹친 안쪽 선은 지운다) + 유닛 아래 이름·거리 한 줄씩.
+ * 적 위협(빨강)과 마우스를 올린 유닛의 모든 사거리(그 쪽 색)가 같이 쓴다
+ */
+function RangeRings({ list, id, w, h, side }: { list: BoardThreat[]; id: string; w: number; h: number; side?: Side }) {
+  const cls = side ? 'sim-urange' : 'sim-threat'
+  return (
+    <g className={cls} pointerEvents="none" style={side ? ({ '--ring': `var(--sim-${side})` } as CSSProperties) : undefined}>
+      <clipPath id={`${id}-clip`}>
+        <rect x={0} y={0} width={w} height={h} />
+      </clipPath>
+      {list.map(({ unit, range }, i) => (
+        <g key={`${unit.uid}-${i}`} clipPath={`url(#${id}-clip)`}>
+          <mask id={`${id}-m${i}`}>
+            <rect x={-PAD - range} y={-PAD - range} width={w + (PAD + range) * 2} height={h + (PAD + range) * 2} fill="white" />
+            {unit.models.map((m) => (
+              <BaseShape key={m.id} m={m} base={unit.base} pad={range} fill="black" />
+            ))}
+          </mask>
+          <g mask={`url(#${id}-m${i})`}>
+            {unit.models.map((m) => (
+              <BaseShape key={m.id} className={`${cls}-ring`} m={m} base={unit.base} pad={range} />
+            ))}
+          </g>
+        </g>
+      ))}
+      {/* 유닛 아래에 이름과 거리 (하나마다 한 줄) */}
+      {list.map(({ unit, range, label }, i) => {
+        const m = unit.models[0]
+        const row = list.slice(0, i).filter((x) => x.unit.uid === unit.uid).length
+        // 유닛 사거리는 테두리마다 그 테두리 맨 위에 (반지름이 달라 겹치지 않고, 유닛 이름도 가리지 않는다)
+        const top = unit.models.reduce((a, b) => (b.y < a.y ? b : a), m)
+        const y = side ? Math.max(0.8, top.y - Math.max(unit.base.a, unit.base.b) - range - 0.2) : m.y + Math.max(unit.base.a, unit.base.b) + 0.85 + row * 0.8
+        return (
+          <text key={`l${unit.uid}-${i}`} className={`${cls}-label`} x={side ? top.x : m.x} y={y} textAnchor="middle">
+            {label} {range}″
+          </text>
+        )
+      })}
+    </g>
+  )
+}
+
 export function Board({
   game,
   selected,
@@ -522,6 +565,9 @@ export function Board({
   recent,
   supplyView,
   threats,
+  unitRanges,
+  inspected,
+  onHoverUnit,
   hazards,
   blast,
   hazardWarn,
@@ -555,6 +601,12 @@ export function Board({
   rotateDrag?: { onTurn: (rot: number) => void; onDrop: (p: Pt) => void } | null
   /** 적 사거리 (이동 중 위협 범위) */
   threats?: BoardThreat[] | null
+  /** 마우스를 올린(터치는 정보를 연) 유닛의 모든 사거리·범위: 그 쪽 색 테두리와 이름 (사용자 2026-12-22) */
+  unitRanges?: BoardThreat[] | null
+  /** 정보를 보고 있는 유닛 (고른 유닛과 따로): 점선 테두리 */
+  inspected?: string | null
+  /** 마우스가 유닛 위에 올라가거나 벗어날 때 (터치는 부르지 않는다) */
+  onHoverUnit?: (uid: string | null) => void
   /** 위험 범위 (이동·배치·돌격 고르는 중) */
   hazards?: BoardHazard[] | null
   /** 사보타주 드론·화염 벽을 놓기 전: 놓일 자리의 범위와 지금 폭발에 걸리는 유닛 */
@@ -1095,39 +1147,8 @@ export function Board({
           {blast.caught.map((u) => u.models.map((m) => <BaseShape key={`${u.uid}:${m.id}`} className="sim-blast-caught" m={m} base={u.base} pad={0.32} />))}
         </g>
       )}
-      {threats && threats.length > 0 && (
-        <g className="sim-threat" pointerEvents="none">
-          <clipPath id="sim-threat-clip">
-            <rect x={0} y={0} width={w} height={h} />
-          </clipPath>
-          {threats.map(({ unit, range }, i) => (
-            // 모형마다 그린 원의 바깥 테두리만: 안쪽을 가려 겹친 선을 지운다
-            <g key={`${unit.uid}-${i}`} clipPath="url(#sim-threat-clip)">
-              <mask id={`sim-threat-m${i}`}>
-                <rect x={-PAD - range} y={-PAD - range} width={w + (PAD + range) * 2} height={h + (PAD + range) * 2} fill="white" />
-                {unit.models.map((m) => (
-                  <BaseShape key={m.id} m={m} base={unit.base} pad={range} fill="black" />
-                ))}
-              </mask>
-              <g mask={`url(#sim-threat-m${i})`}>
-                {unit.models.map((m) => (
-                  <BaseShape key={m.id} className="sim-threat-ring" m={m} base={unit.base} pad={range} />
-                ))}
-              </g>
-            </g>
-          ))}
-          {/* 적 유닛 아래에 무기 이름과 사거리 (무기마다 한 줄) */}
-          {threats.map(({ unit, range, label }, i) => {
-            const m = unit.models[0]
-            const row = threats.slice(0, i).filter((x) => x.unit.uid === unit.uid).length
-            return (
-              <text key={`l${unit.uid}-${i}`} className="sim-threat-label" x={m.x} y={m.y + Math.max(unit.base.a, unit.base.b) + 0.85 + row * 0.8} textAnchor="middle">
-                {label} {range}″
-              </text>
-            )
-          })}
-        </g>
-      )}
+      {threats && threats.length > 0 && <RangeRings list={threats} id="sim-threat" w={w} h={h} />}
+      {unitRanges && unitRanges.length > 0 && <RangeRings list={unitRanges} id="sim-uranges" w={w} h={h} side={unitRanges[0].unit.side} />}
       {highlight?.kind === 'move' && (
         // 베이스 모양 그대로 키운 테두리 (타원형 베이스면 타원): 가장자리에서 radius − 베이스 긴 반지름만큼
         <BaseShape className="sim-hl-area sim-hl-ring" m={highlight.unit.models[0]} base={highlight.unit.base} pad={highlight.radius - Math.max(highlight.unit.base.a, highlight.unit.base.b)} />
@@ -1298,6 +1319,8 @@ export function Board({
             opacity={u0.onField ? undefined : 0}
             pointerEvents={u0.onField ? undefined : 'none'}
             className={`sim-unit ${isSel ? 'is-selected' : ''} ${canTarget ? 'is-targetable' : ''}`}
+            onPointerEnter={onHoverUnit && u0.onField ? (e) => e.pointerType === 'mouse' && onHoverUnit(u.uid) : undefined}
+            onPointerLeave={onHoverUnit && u0.onField ? (e) => e.pointerType === 'mouse' && onHoverUnit(null) : undefined}
             onClick={(e) => {
               if (!onTapUnit || skipClick.current) return
               // 터치로 자리를 놓는 중이면 모형 위를 눌러도 판을 누른 것처럼 (두 번 탭 확정)
@@ -1312,6 +1335,7 @@ export function Board({
           >
             <RevealedTitle game={game} u={u} />
             {(isSel || canTarget) && models.filter((m) => !unseen?.[u.uid]?.includes(m.id) && !idle?.[u.uid]?.includes(m.id)).map((m) => <BaseShape key={`s${m.id}`} className={isSel ? 'sim-sel-ring' : 'sim-target-ring'} m={m} base={u.base} pad={0.22} />)}
+            {!isSel && !canTarget && inspected === u.uid && u0.onField && models.map((m) => <BaseShape key={`i${m.id}`} className="sim-inspect-ring" m={m} base={u.base} pad={0.22} />)}
             {models.map((m, mi) => (
               <Moving
                 key={m.id}

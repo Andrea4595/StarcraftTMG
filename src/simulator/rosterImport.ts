@@ -18,6 +18,27 @@ export function savedRosters(): Roster[] {
   }
 }
 
+/**
+ * 친구와 대전에서 가져간 임무·전장 카드를 이 기기에 저장된 같은 로스터에 적는다 (사용자 2026-12-22).
+ * 다음에 그 로스터를 꺼내면 이 카드가 체크돼 있다. 로그인했으면 로스터 앱이 열릴 때 최신 updatedAt 쪽으로 클라우드에 올린다.
+ * 같은 카드면 건드리지 않는다. 고친 로스터가 있으면 true
+ */
+export function saveRosterScenario(rosterId: string, missionCardIds: string[], battlefieldCardIds: string[]): boolean {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
+    const list: Roster[] | undefined = Array.isArray(parsed?.rosters) ? parsed.rosters : undefined
+    const r = list?.find((x) => x?.id === rosterId)
+    if (!list || !r) return false
+    const same = (a: string[] | undefined, b: string[]) => (a ?? []).length === b.length && b.every((v) => (a ?? []).includes(v))
+    if (same(r.missionCardIds, missionCardIds) && same(r.battlefieldCardIds, battlefieldCardIds)) return false
+    const next = { ...r, missionCardIds, battlefieldCardIds, updatedAt: Date.now() }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, rosters: list.map((x) => (x === r ? next : x)) }))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export interface ImportedRoster {
   name: string
   raceId: string

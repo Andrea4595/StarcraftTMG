@@ -4,12 +4,14 @@
  * - 누르면 작은 창이 뜬다. 모달이 아니라 판·결정 창은 그대로 쓸 수 있다 (폰에서는 화면 아래쪽 일부만 쓴다).
  * - 주사위 창(공격·돌격 굴림) 위에도 떠서 굴리는 동안에도 말할 수 있다. 앱 모달(규칙 설명 등)보다는 아래.
  * - Esc는 모달이 없을 때만 이 창을 닫는다 (모달이 떠 있으면 맨 위 모달이 먼저).
+ * - 폰 (사용자 2026-12-22): 화면 맨 아래 가로 한 줄 전체가 채팅 줄이다 (말풍선 단추 + 입력 칸 + 보내기). 지난 말은 그 위로 펼친다.
  */
 import { MessageCircle, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { anyModalOpen } from '../components/Modal'
 import { useT } from '../LangContext'
+import { useMediaQuery } from '../roster/useMediaQuery'
 import type { Side } from '../engine'
 import { CHAT_MAX, sendChat, watchChat, type ChatMsg } from './net'
 
@@ -45,6 +47,8 @@ export function NetChat({
   sideName: (s: Side) => string
 }) {
   const t = useT()
+  /** 폰: 아래 한 줄 채팅 바 */
+  const bar = useMediaQuery('(max-width: 600px)')
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
@@ -64,6 +68,11 @@ export function NetChat({
 
   useEffect(() => watchChat(room, players, setMsgs, (e) => console.warn('chat listen failed', e)), [room, players])
   useEffect(() => onMessages?.(msgs), [msgs, onMessages])
+  // 화면 오른쪽 아래에 떠 있는 채팅 버튼이 맨 아래 버튼(패스 등)을 가리지 않게, 떠 있는 동안 페이지 끝에 그만큼 여백을 둔다
+  useEffect(() => {
+    document.body.classList.add('sim-has-chat')
+    return () => document.body.classList.remove('sim-has-chat')
+  }, [])
 
   // 새 말: 창이 닫혀 있으면 단추 옆에 잠깐 보여 준다 (처음 불러온 지난 말은 빼고)
   useEffect(() => {
@@ -118,8 +127,49 @@ export function NetChat({
   const who = (m: ChatMsg) => (m.by === uid ? t('나', 'Me') : m.side ? sideName(m.side) : '?')
   const opp: Side = me === 'A' ? 'B' : 'A'
 
+  const form = (
+    <form
+      className="sim-chat-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        send(text)
+      }}
+    >
+      <input
+        ref={inputRef}
+        className="sim-chat-input"
+        value={text}
+        maxLength={CHAT_MAX}
+        placeholder={t('메시지', 'Message')}
+        enterKeyHint="send"
+        onChange={(e) => setText(e.target.value)}
+        // 폰: 입력 칸을 누르면 지난 말도 함께 펼친다
+        onFocus={() => bar && setOpen(true)}
+      />
+      <button type="submit" className="btn sim-chat-send" disabled={!text.trim()} aria-label={t('보내기', 'Send')}>
+        <Send size={16} aria-hidden />
+      </button>
+    </form>
+  )
+
+  const fab = (
+    <button
+      type="button"
+      className={`sim-chat-fab ${open ? 'is-open' : ''}`}
+      aria-expanded={open}
+      aria-label={unread ? t(`채팅 (새 메시지 ${unread}개)`, `Chat (${unread} new)`) : t('채팅', 'Chat')}
+      onClick={() => {
+        setBubble(null)
+        setOpen((v) => !v)
+      }}
+    >
+      <MessageCircle size={20} aria-hidden />
+      {unread > 0 && !open && <span className="sim-chat-badge">{unread > 9 ? '9+' : unread}</span>}
+    </button>
+  )
+
   return createPortal(
-    <div className="sim-chat" style={style}>
+    <div className={`sim-chat ${bar ? 'is-bar' : ''}`} style={style}>
       {open && (
         <section className="sim-chat-panel" aria-label={t('채팅', 'Chat')}>
           <header className="sim-chat-head">
@@ -145,26 +195,7 @@ export function NetChat({
             ))}
           </div>
           {err && <p className="sim-chat-err">{t('보내지 못했어요. 다시 보내 주세요.', "Couldn't send. Try again.")}</p>}
-          <form
-            className="sim-chat-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              send(text)
-            }}
-          >
-            <input
-              ref={inputRef}
-              className="sim-chat-input"
-              value={text}
-              maxLength={CHAT_MAX}
-              placeholder={t('메시지', 'Message')}
-              enterKeyHint="send"
-              onChange={(e) => setText(e.target.value)}
-            />
-            <button type="submit" className="btn sim-chat-send" disabled={!text.trim()} aria-label={t('보내기', 'Send')}>
-              <Send size={16} aria-hidden />
-            </button>
-          </form>
+          {!bar && form}
         </section>
       )}
       {!open && bubble && (
@@ -172,19 +203,14 @@ export function NetChat({
           <b>{who(bubble)}</b> {bubble.text}
         </button>
       )}
-      <button
-        type="button"
-        className={`sim-chat-fab ${open ? 'is-open' : ''}`}
-        aria-expanded={open}
-        aria-label={unread ? t(`채팅 (새 메시지 ${unread}개)`, `Chat (${unread} new)`) : t('채팅', 'Chat')}
-        onClick={() => {
-          setBubble(null)
-          setOpen((v) => !v)
-        }}
-      >
-        <MessageCircle size={20} aria-hidden />
-        {unread > 0 && !open && <span className="sim-chat-badge">{unread > 9 ? '9+' : unread}</span>}
-      </button>
+      {bar ? (
+        <div className="sim-chat-bar">
+          {fab}
+          {form}
+        </div>
+      ) : (
+        fab
+      )}
     </div>,
     document.body,
   )
