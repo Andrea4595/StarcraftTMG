@@ -2030,46 +2030,36 @@
   fill: #a855f744;
   stroke: #a855f7;
 }
-/* 점막: 합친 범위 하나에 무늬 (CreepLayer) */
+/* 점막: 합친 범위 하나에 무늬 (CreepLayer). 채도를 낮춰 지도가 비쳐 보이게 */
 .sim-creep-base {
-  fill: #7e22ce;
-  fill-opacity: 0.26;
+  fill: #6a4572;
+  fill-opacity: 0.62;
 }
 .sim-creep-vein {
   fill: none;
-  stroke: #c084fc;
-  stroke-opacity: 0.38;
+  stroke: #a98bb0;
+  stroke-opacity: 0.4;
   stroke-width: 0.08;
   stroke-linecap: round;
 }
 .sim-creep-vein-thin {
   stroke-width: 0.05;
-  stroke-opacity: 0.28;
+  stroke-opacity: 0.22;
 }
 .sim-creep-bump {
-  fill: #a855f7;
-  fill-opacity: 0.45;
-  stroke: #e9d5ff;
-  stroke-opacity: 0.35;
+  fill: #7a5a82;
+  fill-opacity: 0.4;
+  stroke: #c9b3cc;
+  stroke-opacity: 0.2;
   stroke-width: 0.04;
 }
 .sim-creep-pore {
-  fill: #2e1065;
-  fill-opacity: 0.55;
+  fill: #2a1a2e;
+  fill-opacity: 0.45;
 }
 .sim-creep-blot {
-  fill: #581c87;
+  fill: #4a2f50;
   fill-opacity: 0.22;
-}
-.sim-creep-glow {
-  fill: none;
-  stroke: #9333ea;
-  stroke-opacity: 0.16;
-}
-.sim-creep-rim {
-  fill: none;
-  stroke: #d8b4fe;
-  stroke-opacity: 0.75;
 }
 .sim-token-darkSwarm circle {
   fill: #33415588;

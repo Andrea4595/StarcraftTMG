@@ -1,38 +1,65 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { creepCircles, type Game } from '../engine'
+
+/** 가장자리 울퉁불퉁함 (인치, ±). 규칙 범위는 그대로이고 그림만 살짝 들쭉날쭉하고 천천히 일렁인다 */
+const WOBBLE = 0.2
+const STEPS = 96
+
+/** 원 하나를 가장자리가 울퉁불퉁하고 조금 일렁이는 다각형으로 (선명한 경계, 흐림 없음) */
+function wobblyPath(c: { x: number; y: number; r: number }, i: number, t: number): string {
+  const ph = i * 1.7
+  // 둘레 길이에 맞춰 혹 개수를 정해 원 크기와 상관없이 혹 크기가 비슷하게
+  const n = Math.max(6, Math.round((2 * Math.PI * c.r) / 2.2))
+  let d = ''
+  for (let k = 0; k < STEPS; k++) {
+    const a = (k / STEPS) * Math.PI * 2
+    const v = 0.5 * Math.sin(n * a + ph + t) + 0.3 * Math.sin(Math.round(n * 1.7 + 1) * a - ph * 1.3 - 0.8 * t) + 0.2 * Math.sin(Math.round(n * 0.45 + 1) * a + ph * 0.7 + 0.5 * t)
+    const r = Math.max(0, c.r + WOBBLE * v)
+    d += `${k ? 'L' : 'M'}${(c.x + r * Math.cos(a)).toFixed(3)} ${(c.y + r * Math.sin(a)).toFixed(3)}`
+  }
+  return d + 'Z'
+}
+
+/** 일렁임 시계 (0.1초마다, 움직임 줄이기 설정이면 멈춤) */
+function useWobbleClock(on: boolean): number {
+  const [t, setT] = useState(0)
+  useEffect(() => {
+    if (!on || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const t0 = performance.now()
+    const h = window.setInterval(() => setT(((performance.now() - t0) / 1000) * 1.4), 100)
+    return () => window.clearInterval(h)
+  }, [on])
+  return t
+}
 
 /**
  * 점막: 모든 점막 근원(점막 종양, 점막 생성원 모형)의 6″ 범위를 하나로 합친 도형에 점막 무늬를 입힌다.
- * 합친 모양은 원들의 clipPath로 만들고, 가장자리는 "다른 원 안쪽이 아닌 곳"만 남긴 띠로 그려
- * 원끼리 겹친 자리에는 선이 생기지 않는다. 범위는 규칙(creepCircles)과 똑같다.
+ * 테두리 선·흐림 없이 가장자리를 울퉁불퉁한 경계로 자르고, 아주 살짝 일렁인다 (사용자 2026-12-22).
+ * part='ground'는 지형 그림 밑(땅)에, part='high'는 지형 그림 위에서 고지대 지붕 안에만 그린다.
+ * 범위는 규칙(creepCircles)과 같다.
  */
-export function CreepLayer({ game }: { game: Game }) {
+export function CreepLayer({ game, part }: { game: Game; part: 'ground' | 'high' }) {
   const raw = useId().replace(/:/g, '')
   const id = `sim-creep-${raw}`
   const cs = creepCircles(game)
-  if (!cs.length) return null
+  const high = part === 'high' ? (game.config.terrain ?? []).filter((tr) => tr.top) : []
+  const show = cs.length > 0 && (part === 'ground' || high.length > 0)
+  const t = useWobbleClock(show)
+  if (!show) return null
   const { w, h } = game.config.board
-  const circles = (shrink = 0, fill?: string) => cs.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={Math.max(0, c.r - shrink)} fill={fill} />)
-  // 가장자리 띠: 두께 bw, 합친 도형 안쪽에서 경계를 따라간다
-  const band = (bw: number, cls: string) => (
-    <g mask={`url(#${id}-m${String(bw).replace('.', '')})`} clipPath={`url(#${id}-c)`}>
-      {cs.map((c, i) => (
-        <circle key={i} className={cls} cx={c.x} cy={c.y} r={c.r} strokeWidth={bw * 2} />
-      ))}
-    </g>
-  )
-  const bandMask = (bw: number) => (
-    <mask id={`${id}-m${String(bw).replace('.', '')}`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={w + 20} height={h + 20}>
-      <rect x={-10} y={-10} width={w + 20} height={h + 20} fill="white" />
-      {circles(bw, 'black')}
-    </mask>
-  )
   return (
-    <g className="sim-creep" pointerEvents="none">
+    <g className="sim-creep" pointerEvents="none" clipPath={part === 'high' ? `url(#${id}-hc)` : undefined}>
       <defs>
-        <clipPath id={`${id}-c`}>{circles()}</clipPath>
-        {bandMask(0.18)}
-        {bandMask(0.7)}
+        {part === 'high' && (
+          <clipPath id={`${id}-hc`}>
+            {high.map((tr) => (
+              <polygon key={tr.id} points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+            ))}
+          </clipPath>
+        )}
+        <clipPath id={`${id}-c`}>
+          <path d={cs.map((c, i) => wobblyPath(c, i, t)).join('')} fillRule="nonzero" />
+        </clipPath>
         {/* 큰 무늬: 혈관처럼 갈라지는 줄기와 혹 */}
         <pattern id={`${id}-p1`} patternUnits="userSpaceOnUse" width={7} height={7} patternTransform="rotate(13)">
           <rect width={7} height={7} className="sim-creep-base" />
@@ -65,8 +92,6 @@ export function CreepLayer({ game }: { game: Game }) {
         <rect x={0} y={0} width={w} height={h} fill={`url(#${id}-p1)`} />
         <rect x={0} y={0} width={w} height={h} fill={`url(#${id}-p2)`} />
       </g>
-      {band(0.7, 'sim-creep-glow')}
-      {band(0.18, 'sim-creep-rim')}
     </g>
   )
 }

@@ -21,7 +21,7 @@ self.onmessage = (e: MessageEvent<AiWorkerReq>) => {
         // 생각하는 단계를 그때그때 화면에 알린다 ('생각 중' 표시)
         setAiThinkListener((step) => self.postMessage({ id: q.id, step: stepToWire(step) } satisfies AiWorkerMsg))
         try {
-          res = { id: q.id, ok: true, thought: thoughtToWire(await aiThink(q.game, q.side, q.focus)) }
+          res = { id: q.id, ok: true, thought: thoughtToWire(await aiThink(q.game, q.side, q.focus, q.budgetMs)) }
         } finally {
           setAiThinkListener(null)
         }

@@ -100,7 +100,7 @@ export interface FlowHooks {
   pickCasualties?: (side: Side, q: CasualtyAsk) => Promise<number[] | null> | number[] | null
   /**
    * 자동 상대의 판단(aiThink)을 다른 곳(화면: Web Worker)에서 계산한다. 화면이 멈추지 않게.
-   * null을 돌려주면 여기서 그대로 계산한다
+   * null이면 여기서 가볍게 (한 수 앞 보기 없이) 계산한다: 화면에서 오래 계산하면 창이 멈춘다
    */
   think?: (game: Game, side: Side, focus?: string) => Promise<AiThought | null>
 }
@@ -972,9 +972,9 @@ const LOOK_EXTRA = 4
  * 상대가 이어서 한 번 활성화한 뒤 판세(boardEval)를 잰다. 후보끼리 같은 주사위(표본마다 같은 시드)를 써서 운이 아니라 선택을 비교한다.
  * 진짜 판의 주사위·지표 듣기는 건드리지 않는다 (무작위 함수와 피해 듣기를 잠시 바꿨다 되돌린다).
  */
-async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPlan): Promise<AiPlan> {
+async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPlan, budgetMs?: number): Promise<AiPlan> {
   const n = Math.round(aiParam(side, 'look'))
-  if (n < 2 || simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
+  if (budgetMs === 0 || n < 2 || simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
   const sorted = [...options].sort((a, b) => b.weight - a.weight)
   const top = sorted.slice(0, n)
   if (!top.length) return picked
@@ -1014,9 +1014,13 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     return timed('판세 재기', () => boardEval(end, side))
   }
   const now = thinkListener ? boardEval(g, side) : 0
+  // budgetMs: 화면(워커)에서만. 이 시간을 넘기면 남은 후보(가중치가 낮은 쪽)와 박빙 더 굴리기를 건너뛴다
+  const t0 = Date.now()
+  const over = () => budgetMs !== undefined && Date.now() - t0 > budgetMs
   try {
     const scored: { o: AiOption; sum: number; n: number; vals: number[] }[] = []
     for (const [k, o] of top.entries()) {
+      if (k >= 2 && over()) break
       thinkListener?.({ t: 'try', plan: o.plan, i: k + 1, of: top.length })
       const vals: number[] = []
       for (let i = 0; i < LOOK_SAMPLES; i++) vals.push(await sample(o, i))
@@ -1036,7 +1040,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
       if (!scored[0].vals.every((v, i) => v > head.vals[i] + 1e-9)) return head.o.plan
     }
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
-    if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
+    if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && !over() && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
       thinkListener?.({ t: 'close', a: scored[0].o.plan, b: scored[1].o.plan })
       for (const s of scored.slice(0, 2)) {
         for (let i = LOOK_SAMPLES; i < LOOK_SAMPLES + LOOK_EXTRA; i++) s.sum += await timedAsync('박빙 더 굴리기', () => sample(s.o, i))
@@ -1058,9 +1062,10 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
 
 /**
  * 자동 상대의 한 번 판단 (무거운 계산: 후보 만들기 + 한 수 앞 보기). 판·주사위는 바꾸지 않는다.
- * 화면은 이것을 Web Worker에서 돌린다 (FlowHooks.think)
+ * 화면은 이것을 Web Worker에서 돌린다 (FlowHooks.think).
+ * budgetMs: 한 수 앞 보기에 쓸 시간 (0이면 건너뜀). 화면에서만 준다: 자동 대전·시험은 시간과 상관없이 같은 수를 둔다
  */
-export async function aiThink(g: Game, side: Side, focus?: string): Promise<AiThought> {
+export async function aiThink(g: Game, side: Side, focus?: string, budgetMs?: number): Promise<AiThought> {
   // 진짜 판의 판단만 시간을 잰다 (한 수 앞 보기 안의 판단은 바깥 기록의 구간으로 들어간다)
   const { value, timing } = await measureThink(async () => {
     const trace: { options: AiOption[] } = { options: [] }
@@ -1068,7 +1073,7 @@ export async function aiThink(g: Game, side: Side, focus?: string): Promise<AiTh
     const sampled = timed('후보 만들기', () => aiPlan(g, side, decisionRng, focus, trace))
     if (thinkListener && !simulating)
       report({ t: 'options', count: trace.options.length, top: [...trace.options].sort((a, b) => b.weight - a.weight).slice(0, 3).map((o) => o.plan) })
-    const picked = focus ? sampled : await timedAsync('한 수 앞 보기', () => lookAhead(g, side, trace.options, sampled))
+    const picked = focus ? sampled : await timedAsync('한 수 앞 보기', () => lookAhead(g, side, trace.options, sampled, budgetMs))
     report({ t: 'done', plan: picked })
     return { sampled, picked, options: trace.options }
   })
@@ -1101,7 +1106,7 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?:
   for (let guard = 0; guard < 12; guard++) {
     // first: 이미 정한 첫 수 ('추천대로 두기'). 그 뒤(능력 다음 행동·보조 무기·치고 빠지기)는 AI 판단 그대로
     const forced = guard === 0 && first ? first : null
-    const th: AiThought = forced ? { sampled: forced, picked: forced, options: [] } : ((await h.think?.(g, side, focus)) ?? (await aiThink(g, side, focus)))
+    const th: AiThought = forced ? { sampled: forced, picked: forced, options: [] } : (h.think ? ((await h.think(g, side, focus)) ?? (await aiThink(g, side, focus, 0))) : await aiThink(g, side, focus))
     const plan = forced ?? h.override?.(g, side, th.picked, th.options) ?? th.picked
     h.onDecision?.(g, side, plan, th.options, th.timing)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝

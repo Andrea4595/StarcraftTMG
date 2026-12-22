@@ -1136,6 +1136,7 @@ export function Board({
         <polygon key={`road${i}`} className="sim-road" points={r.map((p) => `${p.x},${p.y}`).join(' ')} />
       ))}
       <g className="sim-grid">{grid}</g>
+      <CreepLayer game={game} part="ground" />
 
       {highlight?.kind === 'deploy' && (
         <g>
@@ -1266,7 +1267,7 @@ export function Board({
 
       <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} theme={theme} />
       <TerrainGone game={game} flip={flip} theme={theme} artId={artId} entering={entering} />
-      <CreepLayer game={game} />
+      <CreepLayer game={game} part="high" />
       {highlight?.kind === 'zone' && <PickZoneArea zone={highlight.zone} pad={highlight.pad} w={w} h={h} />}
       {highlight?.kind === 'terrain' &&
         (game.config.terrain ?? [])
