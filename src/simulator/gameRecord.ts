@@ -5,7 +5,7 @@
  */
 import { getStorage, ref, uploadString } from 'firebase/storage'
 import { app, auth } from '../firebase'
-import type { AiOption, AiPlan, AttackRoll, ChoiceEntry, ChoiceLog, Game, Side, UnitSetup } from '../engine'
+import { trimTiming, type AiOption, type AiPlan, type AiTiming, type AttackRoll, type ChoiceEntry, type ChoiceLog, type Game, type Side, type UnitSetup } from '../engine'
 import type { SetupState } from './SetupScreen'
 import { saveBase } from './savedGame'
 import { planSummary } from './planSummary'
@@ -20,6 +20,8 @@ export interface AiDecision {
   /** 가중치 높은 순 후보 (최대 8개) */
   options: { plan: unknown; weight: number }[]
   total: number
+  /** 판단에 걸린 시간 (2026-12-22부터): 전체 ms, 워커 왕복 ms, 오래 걸린 구간 (aiTiming.ts) */
+  timing?: AiTiming
 }
 
 export interface GameRecord {
@@ -113,7 +115,7 @@ export class Recorder {
     }
   }
 
-  decision(game: Game, side: Side, plan: AiPlan, options: AiOption[]) {
+  decision(game: Game, side: Side, plan: AiPlan, options: AiOption[], timing?: AiTiming) {
     const sorted = [...options].sort((a, b) => b.weight - a.weight)
     this.rec.decisions.push({
       seq: this.rec.decisions.length,
@@ -123,6 +125,7 @@ export class Recorder {
       plan: planSummary(plan),
       options: sorted.slice(0, 8).map((o) => ({ plan: planSummary(o.plan), weight: Math.round(o.weight * 1000) / 1000 })),
       total: Math.round(options.reduce((n, o) => n + o.weight, 0) * 1000) / 1000,
+      ...(timing ? { timing: trimTiming(timing, 12) } : {}),
     })
     this.dirty = true
   }

@@ -4,6 +4,7 @@
  * - 지속 능력: 무기·방어·회피·대상 지정·인구수에 끼어든다
  * - 활성 능력: 활성화 중인 유닛이 행동 직전에 쓴다 (10.2). 이름별 라운드당 한 번 (REPEATABLE 제외)
  */
+import { timed } from './aiTiming'
 import { josa } from '../korean'
 import { reportDamage, withDamageSource } from './damageLog'
 import type { Keyword, Rule, RuleAbility, UnitCard, WeaponProfile } from '../types'
@@ -997,7 +998,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
     if (pointless(game, u, a.id, after, a.rule.en)) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     const seen = new Map<string, number>()
-    for (const o of h(game, u, a)) {
+    for (const o of timed(`능력: ${a.id}`, () => h(game, u, a))) {
       const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
       // 사이오닉 연결: 비용 -1 (라운드에 한 번)
       const linked = link && printed > 0
