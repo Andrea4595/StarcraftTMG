@@ -202,6 +202,9 @@ import { ReplayView } from './ReplayView'
 import { buildReplay, downloadText, replayText, type Replay, type ReplayChat } from './replay'
 import type { ChatMsg } from './net'
 import { loadReplay, replayFromUrl, replayUrl, sharedFrom, uploadReplay } from './replayShare'
+import { packReplay, unpackReplay } from './replayPack'
+import { saveHistory, type PlayFile } from './playHistory'
+import { PlayHistoryModal, downloadPlayFile } from './PlayHistory'
 import { importRoster } from './rosterImport'
 import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
@@ -514,7 +517,52 @@ export function SimulatorApp() {
   const shareReplay = async () => {
     const d = shareData()
     if (!d) throw new Error('not shareable')
-    return replayUrl(await uploadReplay(d))
+    const rp = replayOpen?.replay
+    return replayUrl(await uploadReplay(d, rp ? packReplay(rp) : undefined))
+  }
+  /* ───────── 플레이 기록 보관함 (사용자 2026-12-22): 끝낸 판을 이 기기에 모아 두고 언제든 다시 본다 ───────── */
+  const [historyOpen, setHistoryOpen] = useState(false)
+  /** 보관함에 넣은 판 (게임 기록 id) */
+  const [historySaved, setHistorySaved] = useState<string | null>(null)
+  const playFileOf = (rp: Replay, g: Game): PlayFile | null => {
+    const r = recorder.current
+    if (!r) return null
+    const L = lockRef.current
+    const ai = r.setup.ai
+    const kind: PlayFile['meta']['kind'] = L ? 'net' : ai.A && ai.B ? 'watch' : ai.A || ai.B ? 'ai' : 'local'
+    const mine: Side | undefined = L ? L.me : kind === 'ai' ? (ai.A ? 'B' : 'A') : undefined
+    const sr = sharedFrom(r.setup, r.rec.choices?.seed, r.rec.choices?.entries)
+    return {
+      kind: 'sctmg-replay',
+      v: 1,
+      meta: {
+        id: r.rec.id,
+        startedAt: r.rec.startedAt,
+        savedAt: new Date().toISOString(),
+        names: { A: g.config.players.A.name, B: g.config.players.B.name },
+        races: r.setup.races,
+        rosters: r.rec.setup.rosters,
+        mission: g.config.mission.name,
+        vp: g.vp,
+        round: g.round,
+        ...(mine ? { mine } : {}),
+        kind,
+        over: g.phase === 'gameOver',
+      },
+      replay: packReplay(rp),
+      chat: replayChat(),
+      upgrades: r.upgrades,
+      seed: r.rec.choices?.seed,
+      ...(sr ? { record: sr } : {}),
+      ...(import.meta.env.VITE_COMMIT ? { commit: String(import.meta.env.VITE_COMMIT) } : {}),
+    }
+  }
+  /** 다시 보기 창의 '재생용 파일' 단추 */
+  const downloadCurrentFile = async (have?: Replay | null) => {
+    const rp = have ?? (await makeReplay())
+    const g = gameRef.current
+    const f = rp && g && playFileOf(rp, g)
+    if (f) downloadPlayFile(f)
   }
   /** 받은 다시 보기 링크(?replay=)로 열었을 때: 설정 화면 대신 그 다시 보기를 화면 가득 바로 재생한다 */
   const [sharedView, setSharedView] = useState<
@@ -534,7 +582,8 @@ export function SimulatorApp() {
         if (!sr || !s) throw new Error('missing')
         setEngineRng(seeded(sr.seed))
         const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
-        const replay = await buildReplay(g0, sr.seed, sr.entries)
+        // 굳힌 다시 보기가 있으면 그대로 (앱이 바뀌어도 끝까지 재생), 없으면 선택 기록을 다시 돌린다
+        const replay = sr.p ? unpackReplay(sr.p) : await buildReplay(g0, sr.seed, sr.entries)
         const rec = new Recorder(s, g0, sr.seed)
         rec.rec.choices!.entries = [...sr.entries]
         const ps = g0.config.players
@@ -636,6 +685,24 @@ export function SimulatorApp() {
   const [running, setRunning] = useState(false)
   /** 판에서 누른 유닛 상세 정보 모달 */
   const [detailUid, setDetailUid] = useState<string | null>(null)
+  // 끝낸 판은 플레이 기록 보관함에 (튜토리얼 따라 하기는 빼고)
+  useEffect(() => {
+    const r = recorder.current
+    if (!game || game.phase !== 'gameOver' || running || lesson || !r?.rec.choices) return
+    const id = r.rec.id
+    if (historySaved === id) return
+    setHistorySaved(id)
+    void makeReplay()
+      .then((rp) => {
+        const f = rp && playFileOf(rp, game)
+        return f ? saveHistory(f) : undefined
+      })
+      .catch((e) => {
+        console.warn('play history save failed', e)
+        setHistorySaved((v) => (v === id ? null : v))
+      })
+    // 판이 끝난 때 한 번
+  }, [game, running, lesson])
   // 진행 중인 판 저장: 흐름이 멈춰 선택 기록이 명령 단위로 끝난 때마다 (끝난 판은 지운다)
   useEffect(() => {
     const base = saveRef.current
@@ -1591,6 +1658,13 @@ export function SimulatorApp() {
             }}
           />
         )}
+        <div className="sim-history-row">
+          <button type="button" className="btn" onClick={() => setHistoryOpen(true)}>
+            <History size={16} aria-hidden /> {t('플레이 기록', 'Play history')}
+          </button>
+          <span className="sim-history-row-hint">{t('끝낸 판 다시 보기 · 재생용 파일 불러오기', 'Replay past games · load a replay file')}</span>
+        </div>
+        {historyOpen && <PlayHistoryModal onClose={() => setHistoryOpen(false)} />}
         <SetupScreen
           value={setup}
           onChange={setSetup}
@@ -4468,6 +4542,7 @@ export function SimulatorApp() {
             <button type="button" className="btn" onClick={() => void downloadRecord()}>
               <Download size={16} aria-hidden /> {t('기록 내려받기 (텍스트)', 'Download record (text)')}
             </button>
+            {historySaved === recorder.current.rec.id && <p className="sim-help sim-history-saved">{t('이 판은 시작 화면의 플레이 기록에 남았어요. 언제든 다시 볼 수 있어요.', 'This game is kept in Play history on the start screen; replay it any time.')}</p>}
           </div>
         )}
         {tutPractice && (
@@ -4953,6 +5028,7 @@ export function SimulatorApp() {
               flip={flipBoard}
               style={themeVars}
               onDownload={() => void downloadRecord(replayOpen.replay)}
+              onDownloadFile={() => void downloadCurrentFile(replayOpen.replay)}
               onShare={shareData() ? shareReplay : undefined}
               onClose={() => setReplayOpen(null)}
             />
