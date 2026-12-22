@@ -7,7 +7,7 @@ import { setComboQuiet } from './combos'
 import type { WeaponProfile } from '../types'
 import { aiAfterAction, aiFollowUpAttack, aiPlan, exposure, PTS_REF, type AiOption, type AiPlan } from './ai'
 import { droneScore, markCreepCharge, universalCarrier } from './cards'
-import { abilityEvade, addFlag, impactImmune, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
+import { abilityEvade, nonLethal, addFlag, impactImmune, isHidden, afterAction, afterWeaponUsed, aiPlaceTarget, applyActive, placeTo, hasAbility, hasFlag, operationalEfficiency, triggerTokens, type ActiveOption } from './abilities'
 import { adjustCharge, allocateDamage, applyAttack, casualtyChoice, applyDirectDamage, chargeProblem, hitsArmTarget, hitsEvade, hitsRollText, impactOf, rerollWith, rollAttack, rollCharge, rollImpact, rollSpillAttack, spillLine } from './attack'
 import { withDamageSource } from './damageLog'
 import { parseTarget } from '../roster/combatCalc'
@@ -270,6 +270,7 @@ async function hitsFlow(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
 async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   const t0 = g0.units.find((u) => u.uid === p.uid)
   if (!t0 || !t0.onField || !alive(t0)) return g0
+  if (p.nonLethal) return nonLethalFlow(h, g0, p)
   const phase = g0.phase
   // 단계 끝에 생긴 효과(사이오닉 폭풍 등)는 활성화 밖: 반응은 선공 마커를 가진 쪽부터 (FAQ abilities-16)
   let g: Game = { ...g0, phase: p.phase, ...(p.phase !== phase ? { outside: true } : {}) }
@@ -407,6 +408,32 @@ async function hitsFlow0(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
   h.onGame?.(g)
   g = await afterSupplyLoss(h, g, p.uid, supplyBefore)
   return back(g)
+}
+
+/**
+ * 자기 능력의 비살상 피해 (전투 자극제): 피해 배분 전 반응(생명 유지·수혈)만 묻고 피해 마커에 더한다. 모형은 없애지 않는다.
+ * 주사위 창은 띄우지 않는다 (굴림이 없다). 반응이 없으면 묻지도 않는다
+ */
+async function nonLethalFlow(h: FlowHooks, g0: Game, p: PendingHit): Promise<Game> {
+  const t0 = getUnit(g0, p.uid)
+  const base: AttackRoll = {
+    kind: 'impact', hitsOf: p.label, attacker: p.uid, target: p.uid, weapon: null, models: 0, perModel: 0, hitTarget: 7, hitDice: [], surge: null,
+    hits: 0, surged: 0, armTarget: 7, defDice: [], evade: null, evadeReason: { ko: '', en: '' }, damagePer: p.dmg, pierce: false, damageDice: 0,
+    totalDamage: p.dmg, priorMarker: t0.damage, removed: 0, newMarker: t0.damage + p.dmg,
+  }
+  const r = await gate(h, g0, { kind: 'damage', roll: base })
+  let reduce = 0
+  for (const o of r.used) reduce += o.effect.mods?.reduce ?? 0
+  let g = nonLethal(r.game, p.uid, p.dmg)
+  // 생명 유지 등은 최종 피해(기존 피해 포함)를 줄인다 (FAQ: 피해 2가 있던 불곰이 피해 1을 더 받으면 3 모두 제거 가능)
+  if (reduce > 0) {
+    const t = getUnit(g, p.uid)
+    const cut = Math.min(reduce, t.damage)
+    g = updateUnit(g, p.uid, { damage: t.damage - cut })
+    g = addLog(g, t0.side, `${p.label.ko}: ${t0.card.name.ko} 비살상 피해 ${p.dmg}, 반응으로 최종 피해 -${cut}`, `${p.label.en}: ${t0.card.name.en} ${p.dmg} non-lethal damage, Total Damage -${cut} by reaction`)
+  }
+  h.onGame?.(g)
+  return g
 }
 
 /** 인구수가 줄었거나 유닛이 파괴됐으면 그 순간의 반응 (인구수 0인 유닛이 파괴돼도 감염은 묻는다) */

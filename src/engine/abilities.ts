@@ -622,6 +622,16 @@ export function nonLethal(g: Game, uid: string, x: number): Game {
   return updateUnit(g, uid, { damage, shielded: u.shielded && damage <= (u.card.stat.shld ?? 0) })
 }
 /**
+ * 자기 능력의 비살상 피해(X) (전투 자극제): '피해를 받는다'(11장 비살상 피해)라서 의무관 생명 유지 같은 피해 배분 전 반응을 쓸 수 있다.
+ * 명령을 처리하는 중이면(deferHits) 쌓아 두고 흐름이 반응을 묻는다 (커뮤니티 제보 2026-12-22: 의무관 옆 불곰 자극제에 생명 유지가 안 뜸)
+ */
+export function selfNonLethal(g: Game, uid: string, x: number, label: Rule): Game {
+  if (x <= 0) return g
+  if (!g.deferHits) return nonLethal(g, uid, x)
+  const u = getUnit(g, uid)
+  return { ...g, pendingHits: [...(g.pendingHits ?? []), { uid, dmg: x, src: uid, phase: g.phase, label, side: u.side, nonLethal: true }] }
+}
+/**
  * 전투 방패·날렵함 (FAQ abilities-21): 적 특수 능력이 주는 피해(비살상 피해·사이오닉 폭풍·역병 포함)에도 회피 굴림을 한다.
  * 피해 1마다 주사위 하나를 굴린다 (가정: 특수 능력 피해는 주사위 묶음이 없다). from: 효과를 낸 쪽 (같은 편이면 회피 없음)
  */
@@ -679,7 +689,7 @@ function stim(speed: number, prec: number, weapons: WeaponBoost['weapons'], self
         },
         weight: fragile ? 0.02 : (close || engaged ? 2.5 : 0.3) - selfDamage * 0.3,
         apply: (g0) => {
-          let x = selfDamage ? nonLethal(g0, u.uid, selfDamage) : g0
+          let x = selfDamage ? selfNonLethal(g0, u.uid, selfDamage, a.name) : g0
           x = addMod(x, u.uid, { stat: 'spd', x: speed, debuff: false, name: a.name })
           return addBoost(x, u.uid, { name: a.name, weapons, keyword: { name: 'PRECISION', suffix: `(${prec})` } })
         },

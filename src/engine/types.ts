@@ -259,6 +259,8 @@ export interface PendingHit {
   side: Side | null
   /** 처리한 뒤 이 유닛의 감염 상태를 없앤다 (감염체 폭발: 능력이 끝난 직후) */
   uninfest?: true
+  /** 비살상 피해 (모형을 없애지 않는다): 전투 자극제 같은 자기 능력. 피해 배분 전 반응(생명 유지 등)만 묻는다 */
+  nonLethal?: true
 }
 
 export interface Token {

@@ -373,8 +373,7 @@ describe('프로토스 영웅', () => {
     const walled = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
     const scu = walled.units.find((u) => u.card.id === scarab.id)!
     const placedAt = summonNextTo(g, scarab.id, 'A-Reaver', getUnit(g, 'B-Marine').models[0]).units.find((u) => u.card.id === scarab.id)!.models[0]
-    // 벽 너머(해병 쪽)로 갔지만, 돌아가는 길이 속도 안이다
-    expect(scu.models[0].y).toBeLessThan(18)
+    // 벽을 뚫고 지나가지 않는다: 돌아가는 길이 속도(갑충탄 카드 3″) 안이다
     expect(travel(walled, scu, placedAt, scu.models[0])).toBeLessThanOrEqual(speedOf(scu, walled) + 1e-6)
   })
 
@@ -576,10 +575,23 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     const after = getUnit(applyActive(g, tri), sc.uid).models[0]
     expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThanOrEqual(5 + 1e-6)
     expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(0)
-    // 초소형 공장: 이미 쓴 갑충탄 능력을 이번 라운드 다시
+    // 초소형 공장은 일반 갑충탄만 다시 쓰게 한다: 태양석 갑충탄만 쓴 판에서는 쓸 일이 없다 (커뮤니티 제보 2026-12-22)
     g = { ...g, phase: 'movement' }
-    const mf = opt(g, 'A-Reaver', 'Microfactory')
-    expect(mf).toHaveLength(1)
+    expect(opt(g, 'A-Reaver', 'Microfactory')).toHaveLength(0)
+  })
+
+  it('초소형 공장은 일반 갑충탄만 다시 쓰게 한다 (태양석·위상 갑충탄은 아님, 커뮤니티 제보 2026-12-22)', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1, upgrades: [up(reaver, 'Solarite Scarab'), up(reaver, 'Phasing Scarab')] }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 14)
+    // 태양석 갑충탄만 쓴 판: 초소형 공장을 쓸 일이 없다
+    g = updateUnit(g, 'A-Reaver', { gameUsed: ['Solarite Scarab'] })
+    expect(opt(g, 'A-Reaver', 'Microfactory')).toHaveLength(0)
+    // 셋 다 쓴 판: 초소형 공장 뒤에는 일반 갑충탄만 다시
+    g = updateUnit(g, 'A-Reaver', { gameUsed: ['Scarab', 'Solarite Scarab', 'Phasing Scarab'] })
+    g = applyActive(g, opt(g, 'A-Reaver', 'Microfactory')[0])
+    expect(opt(g, 'A-Reaver', 'Scarab').length).toBeGreaterThan(0)
+    expect(opt(g, 'A-Reaver', 'Solarite Scarab')).toHaveLength(0)
+    expect(opt(g, 'A-Reaver', 'Phasing Scarab')).toHaveLength(0)
   })
 
   it('수송선 (리버): 예비 병력에서 적 10″ 밖에 표지, 게임당 1회', () => {

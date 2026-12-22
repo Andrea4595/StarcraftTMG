@@ -13,6 +13,8 @@ import { SimUpdateBar } from './SimUpdates'
 import { Modal } from '../components/Modal'
 import type { WeaponProfile } from '../types'
 import {
+  DROP_R,
+  baseDist,
   alive,
   unitDist,
   pickBlast,
@@ -2191,6 +2193,20 @@ export function SimulatorApp() {
         const d = Math.hypot(x - c.x, y - c.y)
         const k = d > reach ? reach / d : 1
         lead = inBoard({ id: u.models[0].id, x: c.x + (x - c.x) * k, y: c.y + (y - c.y) * k, rot })
+      } else if (route.kind === 'drop') {
+        // 드롭십·대군주·차원 분광기 표지: 누른 쪽에서 표지에 베이스가 닿게 (진입 경계와는 상관없다, 커뮤니티 제보 2026-12-22)
+        const mk = { x: route.x, y: route.y, rot: 0 }
+        const dx = x - route.x
+        const dy = y - route.y
+        const d = Math.hypot(dx, dy)
+        const ux = d < 0.01 ? 0 : dx / d
+        const uy = d < 0.01 ? -1 : dy / d
+        let s = DROP_R
+        while (s < DROP_R + 2 * Math.max(u.base.a, u.base.b) + 0.5 && baseDist({ x: route.x + ux * s, y: route.y + uy * s, rot }, u.base, mk, { a: DROP_R, b: DROP_R }) < 0.02) s += 0.02
+        lead = { id: u.models[0].id, x: route.x + ux * s, y: route.y + uy * s, rot }
+      } else if (route.kind === 'surprise') {
+        // 까꿍!: 홀로그램 분신 둘레에 놓는다 (진입 경계가 아니다). 범위 검사는 엔진(routeLead)이 한다
+        lead = inBoard({ id: u.models[0].id, x, y, rot })
       } else if (route.kind === 'flank') {
         const xx = route.edge === 'L' ? Math.max(ex, Math.min(x, speed - ex)) : Math.min(w - ex, Math.max(x, w - speed + ex))
         lead = { id: u.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
