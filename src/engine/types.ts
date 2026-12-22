@@ -407,10 +407,15 @@ export interface AttackRoll {
   spill?: { of: string; n: number; shield?: number }
 }
 
-/** 화염 템플릿 하나: from = 템플릿을 쓰는 공격 모형 id, aim = 목표점 대상 모형 id */
+/**
+ * 화염 템플릿 하나: from = 템플릿을 쓰는 공격 모형 id, aim = 목표점 대상 모형 id.
+ * skew = 좁은 끝을 베이스 가장자리를 따라 옮겨 방향을 조금 트는 정도 (-1~1, 0 = 두 중심을 잇는 선).
+ * 어느 쪽이든 좁은 끝은 베이스 가장자리에 붙고 축은 목표점(대상 모형 베이스 중심)을 지난다 (8.7.6 1단계)
+ */
 export interface FlamePick {
   from: number
   aim: number
+  skew?: number
 }
 
 /** 템플릿 전이 (8.7.6): 덮인 다른 유닛 하나 */

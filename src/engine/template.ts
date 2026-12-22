@@ -110,13 +110,32 @@ export function placeBlast(game: Game, target: Unit, groundOnly: boolean, aim?: 
   return { shape: best!.shape, cover: best!.cover }
 }
 
+/**
+ * 화염 템플릿 방향 (8.7.6 1단계): 좁은 끝이 공격 모형 베이스 가장자리에 붙고, 축이 목표점(대상 모형 베이스 중심)을 향한다.
+ * skew(-1~1)는 좁은 끝을 가장자리를 따라 옮겨 축을 트는 정도: 1이면 축이 베이스에 접할 때까지 (축은 늘 목표점을 지난다).
+ */
+export function flamerSpot(from: { x: number; y: number }, r: number, at: { x: number; y: number }, skew = 0): { x: number; y: number; dir: number } {
+  const wx = at.x - from.x
+  const wy = at.y - from.y
+  const d = Math.hypot(wx, wy)
+  const base = Math.atan2(wy, wx)
+  const s = Math.max(-1, Math.min(1, skew))
+  if (d <= r + EPS || !s) return { x: from.x + Math.cos(base) * r, y: from.y + Math.sin(base) * r, dir: base }
+  const dir = base + s * Math.asin(Math.min(1, r / d)) * 0.999
+  const ux = Math.cos(dir)
+  const uy = Math.sin(dir)
+  // 목표점에서 축을 거꾸로 따라가다 베이스 가장자리에 닿는 첫 점
+  const wu = wx * ux + wy * uy
+  const t = wu - Math.sqrt(Math.max(0, wu * wu - (d * d - r * r)))
+  return { x: at.x - ux * t, y: at.y - uy * t, dir }
+}
+
 /** 화염 템플릿: 공격 모형 베이스 가장자리에서 대상 모형(aim이 있으면 그 모형) 쪽으로 */
-export function placeFlamer(game: Game, attacker: Unit, from: Model, target: Unit, groundOnly: boolean, aim?: number): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
+export function placeFlamer(game: Game, attacker: Unit, from: Model, target: Unit, groundOnly: boolean, aim?: number, skew = 0): { shape: TemplateShape; cover: { unit: Unit; n: number }[] } {
   let best: { shape: TemplateShape; cover: { unit: Unit; n: number }[]; main: number } | null = null
   for (const m of aimed(target, aim)) {
-    const dir = Math.atan2(m.y - from.y, m.x - from.x)
-    const edge = attacker.base.a
-    const shape: TemplateShape = { kind: 'FT', x: from.x + Math.cos(dir) * edge, y: from.y + Math.sin(dir) * edge, dir, at: { x: m.x, y: m.y, air: isFlying(target) }, from: { x: from.x, y: from.y } }
+    const sp = flamerSpot(from, attacker.base.a, m, skew)
+    const shape: TemplateShape = { kind: 'FT', x: sp.x, y: sp.y, dir: sp.dir, at: { x: m.x, y: m.y, air: isFlying(target) }, from: { x: from.x, y: from.y } }
     const cover = coverage(game, shape, groundOnly).filter((c) => c.unit.uid !== attacker.uid)
     const main = cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
     if (!best || main > best.main) best = { shape, cover, main }
