@@ -78,7 +78,7 @@ describe('전술 카드 분배 계획', () => {
     expect(cardPlan(g, 'A')[0]?.units).toEqual(['A-Goliath'])
   })
 
-  it('사관학교: 지원 유닛(의무관)이 할인을 받을 때까지 비용으로 내지 않는다', () => {
+  it('사관학교: 지원 유닛(의무관)이 CP 능력을 쓸 생각이면 할인을 받을 때까지 비용으로 내지 않는다', () => {
     let g = newGame(
       config,
       [
@@ -92,6 +92,13 @@ describe('전술 카드 분배 계획', () => {
     g = placeUnit(g, 'A-Medic', formation(getUnit(g, 'A-Medic'), 18, 31, g.config.board))
     g = placeUnit(g, 'B-Zealot', formation(getUnit(g, 'B-Zealot'), 18, 10, g.config.board))
     g = { ...g, phase: 'movement', turn: 'A' }
+    // 다친 아군이 없으면 의무관이 CP를 쓸 일이 없다: 사관학교를 아무나 내도 된다
+    expect(cardPlan(g, 'A').some((c) => c.discount)).toBe(false)
+    // 의무관을 전개하지 않았으면 마찬가지
+    const reserve = updateUnit({ ...g, units: g.units.map((u) => (u.uid === 'A-Marine' ? { ...u, damage: 1 } : u)) }, 'A-Medic', { onField: false })
+    expect(cardPlan(reserve, 'A').some((c) => c.discount)).toBe(false)
+    // 해병이 다쳐 의료 키트를 쓸 생각이면 할인을 받을 때까지 남겨 둔다
+    g = { ...g, units: g.units.map((u) => (u.uid === 'A-Marine' ? { ...u, damage: 1 } : u)) }
     const plan = cardPlan(g, 'A')
     const ac = plan.find((c) => c.discount)
     expect(ac?.units).toEqual(['A-Medic'])
