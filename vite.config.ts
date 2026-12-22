@@ -1,6 +1,7 @@
 import { defineConfig, runnerImport, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import darkThemeClass from 'postcss-dark-theme-class'
 
 const DATA_EXPORT_FILE = 'data.json'
 
@@ -30,6 +31,12 @@ function dataExportPlugin(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   base: '/StarcraftTMG/',
+  css: {
+    postcss: {
+      // 화면 테마 설정: prefers-color-scheme 블록을 html.is-dark / html.is-light 로도 복사해 강제로 고를 수 있게 한다 (src/theme.ts)
+      plugins: [darkThemeClass({ darkSelector: '.is-dark', lightSelector: '.is-light' })],
+    },
+  },
   build: {
     rollupOptions: {
       // /engine: 주소를 아는 사람만 들어오는 규칙 엔진 시뮬레이터. 로스터 앱과 따로 불러온다

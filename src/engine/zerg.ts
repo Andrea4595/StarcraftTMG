@@ -57,6 +57,15 @@ export function onCreep(game: Game, u: Unit): boolean {
   return game.units.some((s) => s.onField && alive(s) && hasAbility(s, 'Source of Creep') && unitDist(s, u) <= 6 + 1e-6)
 }
 
+/** 점막이 덮는 원들: 점막 종양 토큰과 점막 생성원 모형마다 6″ (토큰·받침 반지름 포함). 판 그림도 이것을 쓴다 */
+export function creepCircles(game: Game, side?: Side): { x: number; y: number; r: number }[] {
+  const out: { x: number; y: number; r: number }[] = []
+  for (const t of game.tokens ?? []) if (t.kind === 'creepTumor' && (!side || t.side === side)) out.push({ x: t.x, y: t.y, r: 6 + TOKEN_R })
+  for (const s of game.units)
+    if ((!side || s.side === side) && s.onField && alive(s) && hasAbility(s, 'Source of Creep')) for (const m of s.models) out.push({ x: m.x, y: m.y, r: 6 + s.r })
+  return out
+}
+
 /** 점막 위인 점 (점막 종양 6″ 안, 토큰 반지름 포함) */
 export function creepAt(game: Game, p: Pt, side?: Side): boolean {
   if ((game.tokens ?? []).some((t) => t.kind === 'creepTumor' && (!side || t.side === side) && Math.hypot(p.x - t.x, p.y - t.y) <= 6 + TOKEN_R)) return true

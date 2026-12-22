@@ -8,6 +8,7 @@ import { AuthButton } from './AuthButton'
 import { GameHistoryButton } from './GameHistory'
 import { AppInfoButton } from './AppInfoButton'
 import { BetaButton } from './BetaButton'
+import { SettingsButton } from './SettingsButton'
 import { useT } from '../../LangContext'
 import { RosterUndoToast } from './RosterUndoToast'
 import { RosterListModal } from './RosterListModal'
@@ -69,6 +70,7 @@ export function RosterSwitcher({
         <GameHistoryButton />
         <BetaButton />
         <AppInfoButton />
+        <SettingsButton />
         <AuthButton />
       </div>
     </div>

@@ -3025,6 +3025,9 @@ export function SimulatorApp() {
       : sel && mode?.kind === 'place' && !pending
       ? // 배치(X): 대표 모형 중심이 X″ 안 → 베이스 가장자리가 닿는 곳까지 테두리
         { kind: 'move', unit: sel, radius: mode.range + Math.max(sel.base.a, sel.base.b) }
+      : sel && mode?.kind === 'summon' && mode.pick.zone && !pending
+      ? // 점막 확산 등: 놓을 수 있는 영역을 점막 위에 밝게 (점막 위라고 다 되는 게 아니다)
+        { kind: 'zone' as const, zone: mode.pick.zone(pickG), pad: mode.pick.token?.r ?? 0.5 }
       : sel && mode?.kind === 'summon' && mode.pick.near && !pending
       ? // 소환 자리 (홀로그램 분신 등): 놓을 베이스가 통째로 들어가는 영역 (기준 베이스 가장자리에서 within″ + 놓을 베이스 지름)
         (() => {

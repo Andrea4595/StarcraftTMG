@@ -6,6 +6,9 @@ import { RecentTrail } from './recentAction'
 import { crossCoverR, useBaseArt } from './baseArt'
 import { moveRoute } from './knownRoutes'
 import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
+import { CreepLayer } from './CreepLayer'
+import { PickZoneArea } from './PickZoneArea'
+import type { PickZone } from '../engine/abilities'
 import type { RecentAction } from './recent'
 import { RulerBar, RulerLayer } from './BoardRuler'
 import { pickEnd, sameEnd, type RulerEnd } from './boardRuler'
@@ -22,6 +25,8 @@ export type BoardHighlight =
   | { kind: 'range'; unit: Unit; range: number }
   /** 이 유닛들 베이스에서 pad만큼 넓힌 영역 (소환 자리 범위): 사거리처럼 한 덩어리로, 글자 하나 */
   | { kind: 'near'; units: Unit[]; pad: number; label: string }
+  /** 놓을 수 있는 영역 (점막 확산 등, SummonPick.zone): 점막 위에 밝게. pad = 토큰 반지름 */
+  | { kind: 'zone'; zone: PickZone; pad: number }
   | { kind: 'cohesion'; lead: Model; base: Base; dist: number; label: string }
   /** 점 자리들 (돌격 자리 고치기: 대표 모형 중심이 끝날 수 있는 곳). 설명은 결정 카드에 */
   | { kind: 'spots'; pts: { x: number; y: number }[]; r: number }
@@ -1131,6 +1136,7 @@ export function Board({
         <polygon key={`road${i}`} className="sim-road" points={r.map((p) => `${p.x},${p.y}`).join(' ')} />
       ))}
       <g className="sim-grid">{grid}</g>
+      <CreepLayer game={game} part="ground" />
 
       {highlight?.kind === 'deploy' && (
         <g>
@@ -1261,6 +1267,8 @@ export function Board({
 
       <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} theme={theme} />
       <TerrainGone game={game} flip={flip} theme={theme} artId={artId} entering={entering} />
+      <CreepLayer game={game} part="high" />
+      {highlight?.kind === 'zone' && <PickZoneArea zone={highlight.zone} pad={highlight.pad} w={w} h={h} />}
       {highlight?.kind === 'terrain' &&
         (game.config.terrain ?? [])
           .filter((tr) => tr.id === highlight.id)
@@ -1471,7 +1479,6 @@ export function Board({
 
       {(game.tokens ?? []).map((tk, i) => (
         <g key={`tk${i}`} className={`sim-token sim-token-${tk.side} sim-token-${tk.kind}`}>
-          {tk.kind === 'creepTumor' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={6 + 0.6} />}
           {tk.kind === 'darkSwarm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={4 + 0.6} />}
           {tk.kind === 'scan' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={6} />}
           {tk.kind === 'psionicStorm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2.5} />}
