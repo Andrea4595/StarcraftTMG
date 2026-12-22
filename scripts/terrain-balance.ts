@@ -3,6 +3,7 @@
  * 같은 로스터가 A(파랑)일 때와 B(빨강)일 때 VP 차이로 '파랑 쪽이 얼마나 유리한가'를 잰다 (로스터 세기는 진영 교대로 지워진다).
  *
  *   시험지:  npx tsx --import ./scripts/ignore-css.mjs scripts/terrain-balance.ts --make 10 --scale skirmish --suite /tmp/s.json (Actions 시간 제한 때문에 홀짝으로 -1·-2 두 파일로 나눠 둔다)
+ *   한 테마만: --theme lostTemple
  *   돌리기:  scripts/ai-bench.ts --suite scripts/bench/terrain-skirmish-1.json --cand scripts/bench/base-look0.json --base scripts/bench/base-look0.json --jobs 4 --out OUT
  *   보고서:  npx tsx --import ./scripts/ignore-css.mjs scripts/terrain-balance.ts --report OUT/games.jsonl --suite scripts/bench/terrain-skirmish-1.json (여럿은 쉼표로: --report a,b --suite a,b)
  */
@@ -30,7 +31,7 @@ if (make) {
   const matchups: Suite['matchups'] = []
   let seed = first
   for (const card of BATTLEFIELD_CARDS)
-    for (const theme of TERRAIN_THEMES)
+    for (const theme of TERRAIN_THEMES.filter((t) => !arg('theme') || t.id === arg('theme')))
       for (let k = 0; k < make; k++, seed++) {
         const rng = seededRng(seed * 104729)
         const i = Math.floor(rng() * RACE_DATA.length)
