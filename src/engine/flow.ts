@@ -30,6 +30,7 @@ import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
 import { isDivide, quarterTally } from './missions'
+import { planReactions } from './cardPlan'
 import { aiReaction, cardPressure, applyReaction, instantBlocked, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
@@ -207,7 +208,7 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
       continue
     }
     h.busy?.(true)
-    const pick0 = h.ask ? await h.ask(side, trig, options, g) : await aiReactionLook(g, side, trig, options)
+    const pick0 = h.ask ? await h.ask(side, trig, options, g) : await aiReactionLook(g, side, trig, planReactions(g, side, options))
     const pick = pick0 && pinReactionPay(g, pick0)
     h.busy?.(false)
     h.onChoice?.({ r: reactAnswer(side, pick) })

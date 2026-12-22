@@ -38,6 +38,7 @@ import {
 import { roleOf } from './roles'
 import { comboPosScore, setupGain, waitScale } from './combos'
 import { planParam } from './gamePlan'
+import { aiPayWith, claimScale, spendsClaim } from './cardPlan'
 import { cardPressure, resourcesReady } from './reactions'
 import { timed } from './aiTiming'
 import { boardCache, boardKey, unitKey } from './boardKey'
@@ -825,6 +826,8 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
   let best: { o: ActiveOption; gain: number } | null = null
   for (const raw of timed('능력 후보', () => activeOptions(game, uid, true))) {
     if (!raw.place || raw.place.toward || raw.place.unit !== uid || raw.weight <= 0) continue
+    // 다른 유닛 몫으로 맡겨 둔 카드는 빠지는 데 쓰지 않는다 (cardPlan.ts)
+    if (raw.card && claimScale(game, raw) < 1) continue
     // 아군에게 피해를 주고 쓰는 능력(알라라크 군주의 분노: 동료 피해 2)은 그만한 값이 있을 때만 (사용자 2026-12-22: 동료는 알라라크의 제물·방패)
     const ally = raw.target ? game.units.find((x) => x.uid === raw.target && x.side === unit.side) : undefined
     const lead = unit.models[0]
@@ -845,7 +848,9 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
       if (!best || gain > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain }
     }
   }
-  return best && best.gain >= 0.3 ? best.o : null
+  if (!best || best.gain < 0.3) return null
+  const pay = best.o.cost > 0 && !best.o.payWith ? aiPayWith(game, unit.side, best.o.cost, best.o.card) : undefined
+  return pay ? { ...best.o, payWith: pay } : best.o
 }
 
 /**
@@ -1445,7 +1450,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         if (!best || best.gain < 0.3) continue
         o = { ...raw, weight: Math.min(4, best.gain) / 2, place: { ...raw.place, at: best.at } }
       }
-      const w = o.weight * 0.6 * (o.cost > 0 || o.card || o.id.endsWith(':consume') ? spend : 1)
+      // 전술 카드 분배 계획 (cardPlan.ts): 비용은 맡겨 둔 카드를 피해서 내고, 다른 유닛 몫의 카드는 아낀다
+      const pay = o.cost > 0 && !o.payWith ? aiPayWith(game, side, o.cost, o.card) : undefined
+      if (pay) o = { ...o, payWith: pay }
+      // 맡겨 둔 카드를 비용으로 내면 그 주인 몫(계획한 쓰임의 가치)을 잃는다
+      const lost = spendsClaim(game, side, pay, o.card)
+      const w0 = o.weight * 0.6 * (o.cost > 0 || o.card || o.id.endsWith(':consume') ? spend : 1) * claimScale(game, o)
+      const w = lost ? Math.max(w0 * 0.1, w0 - 0.6 * spend * lost) : w0
       // 콤보: 다른 아군이 이어서 거둘 이득을 더한다 (약화를 건 적을 아군이 쏘는 등)
       const gain = comboK > 0 && units.length > 1 ? timed('콤보 이득', () => setupGain(game, o)) : null
       if (gain?.total) {
