@@ -5,6 +5,8 @@ import { CONTROL_RANGE, MARKER_BASE } from '../engine/game'
 import { baseDist, wholeInZone } from '../engine/geometry'
 import { hydrateSnapshot, type RatingPuzzleFile } from './ratingPuzzles'
 import { adept } from '../data/protoss/units/adept'
+import { expectedDamage, killChance } from '../engine/ai'
+import { weaponsFor } from '../engine/game'
 
 // 사용자 테스트 판 2026-12-22 (다시보기 d65vk57264yy) AI 👎 평가를 그 판 그대로 다시 둬 본다
 const files = import.meta.glob('../../scripts/bench/rating-puzzles/*.json', { eager: true, import: 'default' }) as Record<string, RatingPuzzleFile>
@@ -113,4 +115,21 @@ describe('사용자 답 2026-12-22', () => {
     if (top.kind !== 'move') return
     expect(top.models.every((m) => wholeInZone(g, 'B', m, u.base))).toBe(true)
   }, 60_000)
+})
+
+describe('평가 2026-12-22 밤 (공개 뒤 커뮤니티)', () => {
+  it('날렵함(늘 회피 3+) 갑충탄은 회피까지 쳐서, 레일건으로는 잡기 어려운 걸 안다', () => {
+    const f = rated('I728Xko2kqqoQW4Qao4o')
+    const g = hydrateSnapshot(f.game)
+    const raven = getUnit(g, 'A-Raven-4')
+    const scarab = getUnit(g, 'B-Scarab-s15')
+    const rail = weaponsFor(raven, 'Assault')[0]
+    // 4발 3+ 명중, 방어 6+, 회피 3+ → 피해 1도 안 된다 (전에는 회피를 빼서 2.2)
+    expect(expectedDamage(g, raven, scarab, rail, 'ranged')).toBeLessThan(1)
+    expect(killChance(g, raven, scarab, rail, 'ranged')).toBeLessThan(0.25)
+    const shots = aiOptions(g, 'A').filter((o) => o.plan.kind === 'shoot' && o.plan.unit === 'A-Raven-4')
+    const w = (t: string) => shots.find((o) => o.plan.kind === 'shoot' && o.plan.target === t)!.weight
+    // 전에는 갑충탄 6.1 대 리버 0.8 (8배): 이제 비슷한 값
+    expect(w('B-Scarab-s15')).toBeLessThan(1.5 * w('B-Reaver'))
+  })
 })

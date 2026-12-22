@@ -7,6 +7,16 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-23',
+    items: [
+      { ko: 'AI가 날렵함·은신처럼 늘 회피하는 대상은 회피까지 쳐서, 잡기 어려운 갑충탄에 사격을 낭비하지 않아요', en: 'The AI counts Evade for targets that always evade (Nimble, Hidden), so it stops wasting shots on Scarabs it can barely hurt' },
+      { ko: '리버 초소형 공장은 일반 갑충탄만 다시 쓸 수 있어요', en: "The Reaver's Microfactory only lets the regular Scarab be used again" },
+      { ko: '드롭십·대군주·차원 분광기 표지 옆 전개에서 유닛을 표지에 닿게 놓을 수 있어요', en: 'Deploying next to a Dropship, Overlord or Warp Prism indicator now lets you place the unit touching it' },
+      { ko: '늘 한 기인 유닛(영웅·공성 전차·골리앗 등)이 카드 속도보다 3″ 더 움직이던 문제를 고쳤어요', en: 'Fixed always-single units (heroes, Siege Tanks, Goliaths…) moving 3″ more than their card speed' },
+      { ko: '전투 자극제 피해에도 의무관 생명 유지를 쓸 수 있어요', en: "Medics' Life Support can now be used against Stimpack damage" },
+    ],
+  },
+  {
     date: '2026-12-22',
     items: [
       { ko: '연구 시설 지형 테마를 임시로 뺐어요 (이미 한 판·다시 보기는 그대로 열려요)', en: 'The Research Facility terrain theme is temporarily removed (past games and replays still open)' },

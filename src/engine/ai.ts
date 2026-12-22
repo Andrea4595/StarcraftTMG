@@ -47,7 +47,7 @@ import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, edgeDist, modelBlockers, pathClear, pointInPoly, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
-import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
+import { CHARGE_ONLY, RANGED_ONLY, activeOptions, passiveEvade, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import { hazardsFor } from './hazards'
 import type { Game, MissionMarker, Model, Rng, Side, Unit, WeaponBoost } from './types'
@@ -102,13 +102,43 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
   const crit = Math.min(hits - surge, keywordNums(weapon, 'CRITICAL HIT')?.[0] ?? 0)
   const toArmour = hits - surge - crit
   const dmgDice = surge + crit + toArmour * (1 - pAtLeast(hitsArmTarget(game, target)))
-  const evade = kind === 'ranged' && isEngaged(game, target) ? pAtLeast(Math.min(6, (parseTarget(target.card.stat.eva) ?? 7) + (keywordNums(weapon, 'ANTI-EVADE')?.[0] ?? 0))) : 0
+  // 회피: 교전 중인 대상을 쏠 때, 또는 능력으로 늘 회피할 때 (날렵함 갑충탄·은신·고지대 엄폐 등, 실제 굴림 attack.ts와 같게).
+  // AI 평가 2026-12-22: 날렵함(회피 3+)인 갑충탄을 레일건으로 쏜 것 = 회피를 빼고 계산해 잡을 줄 알았다
+  const passive = passiveEvade(game, attacker, target, kind)
+  const evT = Math.min(6, (parseTarget(target.card.stat.eva) ?? 7) + (keywordNums(weapon, 'ANTI-EVADE')?.[0] ?? 0))
+  const evade = (kind === 'ranged' && isEngaged(game, target)) || passive ? (evT >= 7 ? 0 : pAtLeast(Math.max(2, evT - (passive?.mod ?? 0)))) : 0
   const per = pierceDamage(weapon, target) ?? weapon.stat.dmg
   const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
   // 점사(CONCENTRATED FIRE X): 한 번에 X기까지만 없앤다 (불멸자 광자 분열기로 해병을 쏘면 1기)
   const conc = keywordNums(weapon, 'CONCENTRATED FIRE')?.[0]
   const cap = conc != null && conc < target.models.length ? conc * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0) + (target.card.stat.hp - 1) : Infinity
   return Math.min(hpLeft, cap, dmgDice * (1 - evade) * per)
+}
+
+/**
+ * 모형 하나뿐인 대상을 이 공격으로 없앨 확률 (대략: 피해 주사위마다 같은 확률로 통과한다고 보고 이항 분포).
+ * 한 기짜리는 피해를 일부 줘도 위협이 그대로라 (갑충탄·파괴 드론·영웅) 막는 반격 몫은 없앨 확률로 센다
+ */
+export function killChance(game: Game, attacker: Unit, target: Unit, baseWeapon: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
+  const weapon = effectiveWeapon(game, attacker, target, baseWeapon).weapon
+  const dmg = expectedDamage(game, attacker, target, baseWeapon, kind, n)
+  const per = Math.max(1, pierceDamage(weapon, target) ?? weapon.stat.dmg)
+  const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
+  if (dmg >= hpLeft - 1e-6) return 1
+  const models = n ?? (kind === 'ranged' ? modelsInRange(attacker, target, weapon, game) : armedModels(attacker, baseWeapon, attacker.models).length)
+  const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : Math.min(3, target.models.length)
+  const dice = Math.max(1, Math.round(models * roa))
+  const q = Math.min(1, dmg / per / dice)
+  const need = Math.ceil(hpLeft / per - 1e-9)
+  if (need > dice) return 0
+  // P(이항(dice, q) ≥ need)
+  let p = 0
+  let c = 1
+  for (let k = 0; k <= dice; k++) {
+    if (k > 0) c = (c * (dice - k + 1)) / k
+    if (k >= need) p += c * q ** k * (1 - q) ** (dice - k)
+  }
+  return Math.min(1, p)
 }
 
 /** 무기 화력 대략치: 모형 수 × 타수 × 명중 확률 × 피해 (원거리·근접 성향 비교용) */
@@ -216,7 +246,9 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
   // 영웅 (진영 카드의 조커, 팀 운영의 핵심): 드러나 있을 때 잡을 가치를 더 친다. 혼자 떨어져 있으면 (예비대 복귀·아군 합류 전) 더.
   // 사용자 답 2026-12-22 (아르타니스를 노바 헤드샷으로 먼저 잡은 이유)
   const hero = target.card.type === 'Hero' ? (game.units.some((f) => f.side === target.side && f !== target && f.onField && alive(f) && unitDist(f, target) <= 4) ? 1.3 : 1.6) : 1
-  const raw = damageValue(target, dmg) * (spentTimed(target) ? 0.1 : 1) * hero
+  // 시한부 한 기짜리(갑충탄 등)는 라운드 끝에 저절로 사라지니, 남기는 피해는 값이 없다: 없앨 확률 × 없앤 값만
+  const timedOne = timedLife(target) && target.models.length === 1 && !hasAbility(target, 'Structure')
+  const raw = (timedOne ? killChance(game, attacker, target, w, kind, n) * damageValue(target, target.card.stat.hp) : damageValue(target, dmg)) * (spentTimed(target) ? 0.1 : 1) * hero
   let v = raw
   // 터지기 전의 파괴 드론을 부수면 그 폭발(우리 유닛 3″ 안)을 막는다
   if (hasAbility(target, 'Have a Nice Day') && liveDrones(game).includes(target)) {
@@ -227,7 +259,7 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
   // 시한부 구조물은 라운드 끝에 저절로 사라지니 부수는 값(raw) 자체도 작게. 파괴 드론 폭발을 막는 값은 그대로
   if (hasAbility(target, 'Structure')) return structureWeight(game, attacker, target, dmg, timedLife(target) ? v - 0.7 * raw : v)
   if (target.activated || v <= 0) return v
-  const frac = Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
+  const frac = target.models.length === 1 ? killChance(game, attacker, target, w, kind, n) : Math.min(1, dmg / Math.max(1, target.card.stat.hp) / Math.max(1, target.models.length))
   if (frac <= 0) return v
   let threat = 0
   let charge = 0
@@ -252,7 +284,9 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
       }
   }
   // 돌격해 올 적은 일부만 잡아도 충격·근접 피해가 줄고 다음 사격으로 이어서 끊는다: 잡는 비율이 작아도 30%는 쳐준다
-  return v + frac * threat + Math.min(1, Math.max(frac * 1.5, 0.3)) * charge * planParam(game, attacker, 'chargeThreat')
+  // 한 기짜리는 없애지 못하면 돌격도 그대로 온다: 없앨 확률만큼만
+  const stop = target.models.length === 1 ? frac : Math.min(1, Math.max(frac * 1.5, 0.3))
+  return v + frac * threat + stop * charge * planParam(game, attacker, 'chargeThreat')
 }
 
 /**
