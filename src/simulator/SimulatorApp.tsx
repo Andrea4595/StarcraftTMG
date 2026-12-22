@@ -86,6 +86,7 @@ import {
   weaponUsable,
   effectiveWeapon,
   aiReaction,
+  planReactions,
   activeOptions,
   blockedActives,
   ATTACK_ONLY,
@@ -732,7 +733,7 @@ export function SimulatorApp() {
     })
   }, [game, running])
   const hooks = (): FlowHooks => ({
-    ask: async (side, trig, options) => {
+    ask: async (side, trig, options, g) => {
       const L = lockRef.current
       if (L) {
         // 친구와 대전: 기록에 이미 있는 답이면 그대로 (다시 들어와 따라가는 중), 상대 몫이면 상대 답을 기다린다
@@ -751,7 +752,7 @@ export function SimulatorApp() {
       }
       // 충격 나누기는 반응이 아니라 돌격한 쪽의 선택: 자동 상대는 가장 나은 몫으로
       if (isAi(side) && trig.kind === 'impactSplit') return options.reduce((a, b) => (b.weight > a.weight ? b : a))
-      if (isAi(side) && !ASK_REACT.includes(side)) return aiReaction(options)
+      if (isAi(side) && !ASK_REACT.includes(side)) return aiReaction(planReactions(g, side, options))
       const pick = await askSide(side, trig, options)
       setPrompt(null)
       return pick
