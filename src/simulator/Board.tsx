@@ -6,6 +6,7 @@ import { RecentTrail } from './recentAction'
 import { crossCoverR, useBaseArt } from './baseArt'
 import { moveRoute } from './knownRoutes'
 import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
+import { CreepLayer } from './CreepLayer'
 import type { RecentAction } from './recent'
 import { RulerBar, RulerLayer } from './BoardRuler'
 import { pickEnd, sameEnd, type RulerEnd } from './boardRuler'
@@ -1261,6 +1262,7 @@ export function Board({
 
       <TerrainArt terrain={game.config.terrain ?? []} id={artId} flip={flip} label={terrainLabel} theme={theme} />
       <TerrainGone game={game} flip={flip} theme={theme} artId={artId} entering={entering} />
+      <CreepLayer game={game} />
       {highlight?.kind === 'terrain' &&
         (game.config.terrain ?? [])
           .filter((tr) => tr.id === highlight.id)
@@ -1471,7 +1473,6 @@ export function Board({
 
       {(game.tokens ?? []).map((tk, i) => (
         <g key={`tk${i}`} className={`sim-token sim-token-${tk.side} sim-token-${tk.kind}`}>
-          {tk.kind === 'creepTumor' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={6 + 0.6} />}
           {tk.kind === 'darkSwarm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={4 + 0.6} />}
           {tk.kind === 'scan' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={6} />}
           {tk.kind === 'psionicStorm' && <circle className="sim-token-area" cx={tk.x} cy={tk.y} r={2.5} />}
