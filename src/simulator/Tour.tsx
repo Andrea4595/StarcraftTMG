@@ -23,7 +23,7 @@ export const GAME_TOUR: TourStep[] = [
     en: 'The battlefield. Shaded areas are each side’s deployment zone; edge colours show you (blue) and the opponent (red). Tap a unit to pick it, tap the table to choose where it goes.',
   },
   {
-    sel: '.sim-roster-side.has-footer, .sim-panel',
+    sel: '.sim-panel',
     ko: '할 일 카드예요. 두 사람이 유닛을 하나씩 번갈아 활성화해요. 유닛을 고르고 행동을 고르세요. 할 게 없으면 패스해요.',
     en: 'What to do. Players take turns activating one unit at a time. Pick a unit, then an action. Pass when you are done.',
   },

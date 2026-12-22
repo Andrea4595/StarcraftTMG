@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, BookOpen, ChevronRight, Columns3, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronRight, Compass, Download, History, Lightbulb, MessageSquareWarning, Pause, Play, Settings } from 'lucide-react'
 import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
 import { ThinkingLine } from './ThinkingBox'
@@ -86,6 +86,7 @@ import {
   weaponUsable,
   effectiveWeapon,
   aiReaction,
+  planReactions,
   activeOptions,
   blockedActives,
   ATTACK_ONLY,
@@ -209,7 +210,8 @@ import { importRoster } from './rosterImport'
 import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
 import { boardFlipFor } from './boardFlip'
-import { RosterSideColumn, RosterViewModal, SimUnitCard } from './RosterView'
+import { SimUnitCard } from './RosterView'
+import { SideTray } from './SideTray'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
@@ -383,7 +385,6 @@ export function SimulatorApp() {
   const [flameBad, setFlameBad] = useState<number | null>(null)
   useEffect(() => setFlameBad(null), [flamePlanRaw])
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
-  const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
   const [scenarioOpen, setScenarioOpen] = useState<ScenarioDetail | null>(null)
   /** 새 판을 시작하면 한 번 임무·전장 카드를 크게 띄운다 */
@@ -686,8 +687,27 @@ export function SimulatorApp() {
   }, [game, lesson, review])
   /** 흐름이 도는 동안 (자동 상대·입력이 끼어들지 않게) */
   const [running, setRunning] = useState(false)
-  /** 판에서 누른 유닛 상세 정보 모달 */
+  /**
+   * 정보를 보는 유닛 (사용자 2026-12-22): 판·예비대에서 지금 고를 수 없는 유닛을 누르면 오른쪽(폰은 아래 창)에 짧게.
+   * 카드 전문 모달은 그 정보의 '자세히'를 눌렀을 때만 (detailCard)
+   */
   const [detailUid, setDetailUid] = useState<string | null>(null)
+  const [detailCard, setDetailCard] = useState<string | null>(null)
+  /** 정보를 보는 유닛의 무기 줄에 마우스를 올렸을 때 (그 무기 사거리) */
+  const [inspWeapon, setInspWeapon] = useState<WeaponProfile | null>(null)
+  /** 판에서 마우스를 올린 유닛: 그 유닛의 모든 사거리·범위 */
+  const [hoverUnit, setHoverUnit] = useState<string | null>(null)
+  /** 정보 칸을 새로 열면 오른쪽 칸 안에서 보이게 한 번 굴린다 */
+  const inspShown = useRef<string | null>(null)
+  /** 마우스가 없는 화면 (터치): 올려 보기 대신 누른 유닛 정보로 */
+  const noHover = useMediaQuery('(hover: none)')
+  /** 넓은 화면은 정보를 오른쪽 칸에, 좁은 화면은 아래에서 올라오는 낮은 창으로 */
+  const sideInfo = useMediaQuery('(min-width: 1100px)')
+  const inspect = (uid: string | null) => {
+    inspShown.current = null
+    setDetailUid((cur) => (uid === cur ? null : uid))
+    setInspWeapon(null)
+  }
   // 끝낸 판은 플레이 기록 보관함에 (튜토리얼 따라 하기는 빼고)
   useEffect(() => {
     const r = recorder.current
@@ -732,7 +752,7 @@ export function SimulatorApp() {
     })
   }, [game, running])
   const hooks = (): FlowHooks => ({
-    ask: async (side, trig, options) => {
+    ask: async (side, trig, options, g) => {
       const L = lockRef.current
       if (L) {
         // 친구와 대전: 기록에 이미 있는 답이면 그대로 (다시 들어와 따라가는 중), 상대 몫이면 상대 답을 기다린다
@@ -751,7 +771,7 @@ export function SimulatorApp() {
       }
       // 충격 나누기는 반응이 아니라 돌격한 쪽의 선택: 자동 상대는 가장 나은 몫으로
       if (isAi(side) && trig.kind === 'impactSplit') return options.reduce((a, b) => (b.weight > a.weight ? b : a))
-      if (isAi(side) && !ASK_REACT.includes(side)) return aiReaction(options)
+      if (isAi(side) && !ASK_REACT.includes(side)) return aiReaction(planReactions(g, side, options))
       const pick = await askSide(side, trig, options)
       setPrompt(null)
       return pick
@@ -1024,16 +1044,6 @@ export function SimulatorApp() {
     return ids.length ? { [a.uid]: ids } : undefined
   }, [game, pending])
   const sideColors = { A: (themeVars as Record<string, string>)['--sim-A'], B: (themeVars as Record<string, string>)['--sim-B'] }
-  // 넓은 화면: 양쪽 로스터(게임 모드 화면)를 지도 양옆에 늘 띄우고, 결정·기록은 지도 아래에 둔다
-  // 넓은 화면: 지도 양옆 로스터 열. 버튼으로 켜고 끈다 (기본은 꺼 두고 지금 할 일만, 사용자 2026-12-18)
-  const wideLayout = useMediaQuery('(min-width: 1400px)')
-  const [rostersOn, setRostersOn] = useState(() => localStorage.getItem('sim.rosters') === '1')
-  const toggleRosters = () =>
-    setRostersOn((on) => {
-      localStorage.setItem('sim.rosters', on ? '0' : '1')
-      return !on
-    })
-  const sideRosters = wideLayout && rostersOn
 
   const clearSelection = () => {
     setSelected(null)
@@ -1989,7 +1999,7 @@ export function SimulatorApp() {
     }
     // 고르는 상황이 아니면 (AI 차례 등) 누른 유닛의 상세 정보를 연다
     if (pending || gating || prompt) return
-    if (running) return setDetailUid(uid)
+    if (running) return inspect(uid)
     // 능력 대상 고르는 중: 빛나는 대상을 누르면 그 대상으로 쓴다 (다른 유닛은 무시)
     if (targetPick) {
       const o = targetPick.opts.find((x) => x.target === uid)
@@ -1997,8 +2007,8 @@ export function SimulatorApp() {
       return
     }
     // 보조 무기로 활성화를 이어 가는 동안은 그 유닛과 대상만 고른다
-    if (sidearm && !mode && uid !== sidearm.uid) return setDetailUid(uid)
-    if (acting && !mode && uid !== acting) return setDetailUid(uid)
+    if (sidearm && !mode && uid !== sidearm.uid) return inspect(uid)
+    if (acting && !mode && uid !== acting) return inspect(uid)
     const u = getUnit(g, uid)
     // 화염 템플릿 놓는 중: 자기 모형을 누르면 그 모형의 템플릿을 놓는다 (놓을 수 있는 모형만)
     // 아직 템플릿이 없는 모형을 누르면 바로 그 모형이 가장 많이 덮는 쪽으로 쏜다 (한도가 찼으면 주황 고리 모형 대신)
@@ -2101,8 +2111,9 @@ export function SimulatorApp() {
       return
     }
     if (!myTurn || u.side !== turnSide || u.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === uid)) {
-      // 이번에 활성화할 수 없는 유닛(적·활성화를 마친 유닛·상대 차례)은 고르는 상황이 아니니 상세 정보를 연다
-      if (!mode) setDetailUid(uid)
+      // 이번에 활성화할 수 없는 유닛(적·활성화를 마친 유닛·상대 차례)은 고르는 상황이 아니니 정보만 본다 (고른 유닛은 그대로)
+      if (!mode) return inspect(uid)
+      setDetailUid(null)
       setSelected(uid)
       setMode(null)
       setPreview(null)
@@ -2110,6 +2121,7 @@ export function SimulatorApp() {
       setLeadId(null)
       return
     }
+    setDetailUid(null)
     setSelected(uid)
     setMode(null)
     setPreview(null)
@@ -2735,19 +2747,9 @@ export function SimulatorApp() {
   )
   /** 준비된 카드 자원 (10.5) */
   const resAbbr = (s: Side) => RACE_DATA.find((r) => r.race === g.config.players[s].race)?.resourceLabel.abbr ?? 'CP'
-  // 상단 한 줄 왼쪽: 로스터(좁은 화면)·임무·전장 카드 보기
+  // 상단 한 줄 왼쪽: 임무·전장 카드 보기 (로스터 버튼은 빼고 예비대·카드를 지도 위아래 줄로, 사용자 2026-12-22)
   const topLeft = (
     <>
-      {wideLayout ? (
-        <button type="button" className={`sim-cardbar-side sim-roster-btn ${rostersOn ? 'is-on' : ''}`} aria-pressed={rostersOn} onClick={toggleRosters}>
-          <Columns3 size={14} aria-hidden />
-          {t('로스터', 'Rosters')}
-        </button>
-      ) : (
-        <button type="button" className="sim-cardbar-side sim-roster-btn" onClick={() => setRosterOpen(true)}>
-          {t('로스터', 'Rosters')}
-        </button>
-      )}
       {g.config.mission.id && (
         <button
           type="button"
@@ -2772,8 +2774,8 @@ export function SimulatorApp() {
       )}
     </>
   )
-  const detailUnit = detailUid ? g.units.find((u) => u.uid === detailUid && u.models.length > 0) : undefined
-  const closeDetail = () => setDetailUid(null)
+  const detailUnit = detailCard ? g.units.find((u) => u.uid === detailCard && u.models.length > 0) : undefined
+  const closeDetail = () => setDetailCard(null)
   // 색이 정해진 판이면 전장 영향권에 나/상대를 붙인다 (청색 = A, 적색 = B)
   const myColor = lockRef.current ? (lockRef.current.me === 'B' ? 'red' : 'blue') : setup.ai.A && !setup.ai.B ? 'red' : !setup.ai.A && setup.ai.B ? 'blue' : undefined
   const cardBar = (
@@ -2800,15 +2802,6 @@ export function SimulatorApp() {
             <UnitStateLine unit={detailUnit} game={g} color={sideColors[detailUnit.side]} />
             <SimUnitCard game={g} setup={gameSetup} uid={detailUnit.uid} />
           </Modal>
-        )}
-        {rosterOpen && !sideRosters && (
-          <RosterViewModal
-            game={g}
-            setup={gameSetup}
-            first={lockRef.current ? lockRef.current.me : !setup.ai.A ? 'A' : !setup.ai.B ? 'B' : 'A'}
-            colors={sideColors}
-            onClose={() => setRosterOpen(false)}
-          />
         )}
       </>
   )
@@ -3016,6 +3009,7 @@ export function SimulatorApp() {
 
   /** 능력 선택지에서 가리킨 대상 유닛 (판에서 그 유닛만 밝게 테두리) */
   const shownTargets = pending ? [] : (hoverTarget ?? targetPick?.opts.map((o) => o.target!) ?? []).filter((uid) => g.units.some((u) => u.uid === uid && u.onField && alive(u)))
+  const inspUnit = detailUid ? g.units.find((u) => u.uid === detailUid && alive(u)) : undefined
   const highlight: BoardHighlight = chargeFix
     ? chargeFix.pick !== null && chargeFix.pick > 0
       ? { kind: 'cohesion', lead: chargeFix.models[0], base: getUnit(g, chargeFix.q.unit).base, dist: cohesionOf(getUnit(g, chargeFix.q.unit)), label: `${t('대형', 'Coherency')} ${cohesionOf(getUnit(g, chargeFix.q.unit))}″` }
@@ -3060,7 +3054,9 @@ export function SimulatorApp() {
               ? { kind: 'range', unit: sel, range: hoverRange }
               : sel && !mode && hoverWeapon && hoverWeapon.stat.rng !== 'E'
                 ? { kind: 'range', unit: { ...sel, models: armedModels(sel, hoverWeapon, sel.models) }, range: hoverWeapon.stat.rng }
-                : null
+                : !mode && !placeKind && inspUnit?.onField && inspWeapon && inspWeapon.stat.rng !== 'E'
+                  ? { kind: 'range', unit: { ...inspUnit, models: armedModels(inspUnit, inspWeapon, inspUnit.models) }, range: inspWeapon.stat.rng }
+                  : null
 
   /**
    * 고르기 포커스 (사용자 요청 2026-12-18): 여러 대상 중 하나를 고르거나 범위 안 자리를 고를 때
@@ -3093,6 +3089,35 @@ export function SimulatorApp() {
         return null
     }
   })()
+
+  /**
+   * 유닛에 마우스를 올리면 그 유닛의 모든 사거리·범위 (사용자 2026-12-22). 터치는 올릴 수 없으니 정보를 연 유닛.
+   * 자리·대상을 고르는 중에는 그 표시와 겹치지 않게 그리지 않는다
+   */
+  const rangesFor = (u: Unit): BoardThreat[] => {
+    const out: { range: number; label: string; models: Model[] }[] = []
+      const add = (range: number, label: string, models = u.models) => {
+        const same = out.find((x) => x.range === range && x.models.length === models.length)
+        if (same) {
+          if (!same.label.split(' · ').includes(label)) same.label += ` · ${label}`
+        } else out.push({ range, label, models })
+      }
+      for (const w of weaponsFor(u, 'Assault')) if (w.stat.rng !== 'E') add(maxRange(w), localize(w.name), armedModels(u, w, u.models))
+      for (const a of u.card.abilities) {
+        if (a.kind !== 'rule') continue
+        const r = abilityRange(a)
+        if (r) add(r, localize(a.name))
+      }
+      for (const r of u.card.ranges ?? []) if (!out.some((x) => x.range === r.inch)) add(r.inch, t('범위', 'Range'))
+      return out
+        .filter((x) => x.models.length > 0)
+        .sort((a, b) => a.range - b.range)
+        .map((x) => ({ unit: { ...u, models: x.models }, range: x.range, label: x.label }))
+  }
+  const quietBoard = !!pending || !!mode || !!placeKind || !!targetPick || !!casualty || !!chargeFix || !!relicDrop || !!flamePlan
+  const rangeUid = quietBoard ? null : (hoverUnit ?? (noHover ? detailUid : null))
+  const rangeUnit = rangeUid ? g.units.find((u) => u.uid === rangeUid && u.onField && alive(u)) : undefined
+  const unitRanges = rangeUnit ? rangesFor(rangeUnit) : null
 
   /** 이동·질주·이탈·전개 중: 고스트(마우스 자리, 없으면 놓은 대표 모형)를 칠 수 있는 적 무기마다 사거리 테두리 */
   const ghostLead = placeKind && !pending ? (hoverGhost && !(preview?.models.length) ? hoverGhost.m : preview?.models[0]) : undefined
@@ -3907,9 +3932,32 @@ export function SimulatorApp() {
       />
     ) : null
 
+  /**
+   * 정보를 보는 유닛 (고른 유닛과 따로): 넓은 화면은 결정 창 아래, 좁은 화면은 화면 아래에서 올라오는 낮은 창.
+   * 무기 줄에 마우스를 올리면(터치는 누르면) 판에 그 무기 사거리. 카드 전문은 '자세히'
+   */
+  const inspectBox =
+    inspUnit && inspUnit.uid !== sel?.uid && !pending ? (
+      <section
+        className={`sim-inspect ${sideInfo ? '' : 'is-sheet'}`}
+        aria-label={t('유닛 정보', 'Unit info')}
+        ref={(el) => {
+          if (!el || !sideInfo || inspShown.current === inspUnit.uid) return
+          inspShown.current = inspUnit.uid
+          el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        }}
+      >
+        <div className="sim-inspect-head">
+          <span>{t('유닛 정보', 'Unit info')}</span>
+          <button type="button" className="btn sim-inspect-close" aria-label={t('닫기', 'Close')} onClick={() => inspect(null)}>
+            ✕
+          </button>
+        </div>
+        <UnitSummary unit={inspUnit} game={g} hoverWeapon={inspWeapon} onHoverWeapon={setInspWeapon} onMore={() => setDetailCard(inspUnit.uid)} />
+      </section>
+    ) : null
+
   let panel: React.ReactNode
-  // 넓은 화면: 유닛 고르기는 차례인 쪽 로스터 열에서 (안내·패스는 열 아래 고정 칸)
-  let rosterPick: { side: Side; footer: React.ReactNode; pick: { uids: string[]; onPick: (uid: string) => void } } | null = null
   if (casualty) {
     const c = casualty
     const tu = getUnit(c.q.game, c.q.roll.target)
@@ -4598,40 +4646,9 @@ export function SimulatorApp() {
       ) : null
     // 이동·전개 자리를 고르는 중에는 '무엇을 할까요?' 카드를 숨기고 진행 단계만 보인다 (취소는 단계 창에서)
     const placing = !!sel && !pending && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'place' || mode?.kind === 'respawn')
-    const pickInRoster = sideRosters && myTurn && !sel && eligible.length > 0 && !acting && !sidearm && !pending && !prompt && !running
-    if (pickInRoster)
-      rosterPick = {
-        side: turnSide,
-        pick: { uids: eligible.map((u) => u.uid), onPick: (uid) => onTapUnit(uid) },
-        footer: (
-          <>
-            <h3 key={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}>
-              <span>{sideName(turnSide)}</span>
-              {t('활성화할 유닛을 고르세요', 'Pick a unit to activate')}
-            </h3>
-            <div>
-              {t('위 로스터에서 테두리가 빛나는 유닛을 누르세요.', 'Tap a highlighted unit in the roster above.')} <RuleRefButton num={help.ref}>{help.ref}</RuleRefButton>
-            </div>
-            {supplyBar}
-            {tipBox}
-            <div className="sim-row">
-              {tipButton}
-              {g.phase !== 'combat' && (
-                <PassButton
-                  resetKey={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}
-                  onPass={() => {
-                    void exec(g, { t: 'pass', side: turnSide }).then(commit)
-                    clearSelection()
-                  }}
-                />
-              )}
-            </div>
-          </>
-        ),
-      }
     panel = (
       <div className="sim-panel-body">
-        {!placing && !pickInRoster && <DecisionCard
+        {!placing && <DecisionCard
           action={
             !myTurn && !isRemote(g.turn) && canPause && (
               <button
@@ -4816,7 +4833,8 @@ export function SimulatorApp() {
             markers={markerReach ?? undefined}
           />
         )}
-        {sel && <UnitSummary unit={sel} game={g} hoverWeapon={hoverWeapon} onHoverWeapon={setHoverWeapon} />}
+        {sel && <UnitSummary unit={sel} game={g} hoverWeapon={hoverWeapon} onHoverWeapon={setHoverWeapon} onMore={() => setDetailCard(sel.uid)} />}
+        {sideInfo && inspectBox}
         <Log game={g} rec={recStatus} />
       </div>
     )
@@ -4824,6 +4842,20 @@ export function SimulatorApp() {
 
   const topSide: Side = flipBoard ? 'A' : 'B'
   const bottomSide: Side = flipBoard ? 'B' : 'A'
+  /** 지도 위(상대)·아래(나) 줄: 예비대와 전술·진영 카드 (사용자 2026-12-22) */
+  const trayPickable = myTurn && !sel && !acting && !sidearm && !pending && !prompt && !running ? eligibleUnits(g, turnSide).map((u) => u.uid) : []
+  const tray = (side: Side) => (
+    <SideTray
+      game={g}
+      side={side}
+      name={sideName(side)}
+      color={sideColors[side]}
+      res={resAbbr(side)}
+      selected={[selected, detailUid]}
+      pickable={trayPickable}
+      onTapUnit={(uid) => onTapUnit(uid)}
+    />
+  )
 
   const reactionPrompt = prompt && (
             <ReactionPrompt
@@ -4882,11 +4914,14 @@ export function SimulatorApp() {
       )}
       {netChat}
       {cardBar}
-      {/* 로스터 열을 켠 넓은 화면만 세 열(로스터 | 지도 + 아래 결정 | 로스터). 끄면 1100px 이상과 같은 '지도 | 결정' 두 열 (UI/UX 평가 2026-12-18) */}
-      <div className={`sim-layout ${sideRosters ? 'has-rosters' : ''}`}>
-        {sideRosters && <RosterSideColumn game={g} setup={gameSetup} side={topSide} colors={sideColors} pick={rosterPick?.side === topSide ? rosterPick.pick : undefined} footer={rosterPick?.side === topSide ? rosterPick.footer : undefined} />}
+      {!sideInfo && inspectBox}
+      {/* '지도(위아래로 두 플레이어의 예비대·카드 줄) | 결정' 두 열 (UI/UX 평가 2026-12-18, 사용자 2026-12-22) */}
+      <div className="sim-layout">
         <div className="sim-mid">
         <div className="sim-board-wrap">
+          <div className="sim-board-col">
+          {tray(topSide)}
+          <div className="sim-board-box">
           {paused && canPause && (
             <div className="sim-paused-pill" role="status">
               <Pause size={14} aria-hidden /> {t('일시정지 중', 'Paused')}
@@ -4927,6 +4962,9 @@ export function SimulatorApp() {
             }
             onTapUnit={onTapUnit}
             threats={threats}
+            unitRanges={unitRanges}
+            inspected={detailUid}
+            onHoverUnit={setHoverUnit}
             hazards={hazards}
             hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
@@ -4944,6 +4982,9 @@ export function SimulatorApp() {
                 : declaredTags
             }
           />
+          </div>
+          {tray(bottomSide)}
+          </div>
         </div>
         <div className="sim-panel">
           {lessonCoach}
@@ -5041,7 +5082,6 @@ export function SimulatorApp() {
           )}
         </div>
         </div>
-        {sideRosters && <RosterSideColumn game={g} setup={gameSetup} side={bottomSide} colors={sideColors} pick={rosterPick?.side === bottomSide ? rosterPick.pick : undefined} footer={rosterPick?.side === bottomSide ? rosterPick.footer : undefined} />}
         {paying && (
           <PayPicker
             game={gameRef.current ?? g}
@@ -5432,7 +5472,7 @@ function UnitStateLine({ unit, game, color }: { unit: Unit; game: Game; color: s
   )
 }
 
-function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon }: { unit: Unit; game: Game; hoverWeapon?: WeaponProfile | null; onHoverWeapon?: (w: WeaponProfile | null) => void }) {
+function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon, onMore }: { unit: Unit; game: Game; hoverWeapon?: WeaponProfile | null; onHoverWeapon?: (w: WeaponProfile | null) => void; onMore?: () => void }) {
   const t = useT()
   const localize = useLocalize()
   const weapons = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
@@ -5440,8 +5480,16 @@ function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon }: { unit: Unit; g
     <div className="game-card sim-unit-card">
       <div className="sim-unit-card-head">
         <span className={`sim-side-dot sim-side-${unit.side}`} />
-        {localize(unit.card.name)} · {t(`${unit.models.length}기, 인구수 ${currentSupply(unit)}`, `${unit.models.length} models, supply ${currentSupply(unit)}`)}
-        {unit.damage > 0 && <span className="sim-dmg"> · {t(`피해 마커 ${unit.damage}`, `damage ${unit.damage}`)}</span>}
+        <span className="sim-unit-card-title">
+          {localize(unit.card.name)} · {unit.onField ? t(`${unit.models.length}기, 인구수 ${currentSupply(unit)}`, `${unit.models.length} models, supply ${currentSupply(unit)}`) : t(`예비 병력 ${unit.models.length}기`, `In reserve, ${unit.models.length} models`)}
+          {unit.damage > 0 && <span className="sim-dmg"> · {t(`피해 마커 ${unit.damage}`, `damage ${unit.damage}`)}</span>}
+          {unit.activated && <span> · {t('활성화 마침', 'Activated')}</span>}
+        </span>
+        {onMore && (
+          <button type="button" className="btn sim-unit-more" onClick={onMore}>
+            {t('자세히', 'Details')}
+          </button>
+        )}
       </div>
       <StatusChips unit={unit} game={game} />
       <StatBoxes unit={unit.card} />
