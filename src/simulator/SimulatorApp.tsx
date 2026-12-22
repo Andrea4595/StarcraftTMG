@@ -9,6 +9,7 @@ import { sendAiRating } from './aiRatingSend'
 import { tipReasons } from './tipReason'
 import { GAME_TOUR, Tour, TOUR_KEY } from './Tour'
 import { SimFeedbackModal } from './SimFeedback'
+import { SimUpdateBar } from './SimUpdates'
 import { Modal } from '../components/Modal'
 import type { WeaponProfile } from '../types'
 import {
@@ -1659,6 +1660,7 @@ export function SimulatorApp() {
             </button>
           }
         />
+        <SimUpdateBar />
         {(saved || resumeError) && (
           <ResumeCard
             saved={saved}
