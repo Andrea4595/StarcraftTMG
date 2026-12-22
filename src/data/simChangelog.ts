@@ -14,7 +14,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
       { ko: 'X자 베이스 공중 유닛에도 원형 사진', en: 'Air units on X-shaped bases also show a round photo' },
       { ko: '유물 사냥: 떨어진 마커를 놓을 때 고스트 미리 보기', en: 'Relic Hunt: ghost preview when placing a dropped marker' },
       { ko: '화염 템플릿: 쏘는 모형 바꾸기와 방향 조금 틀기', en: 'Flamer templates: switch the firing model and nudge the direction' },
-      { ko: 'AI 사도가 공명 파열포·유도 장치 업그레이드를 달면 파동 글레이브를 못 쓰던 문제를 고쳤어요', en: 'Fixed AI Adepts losing Glaive Cannon after taking the Resonating Glaives or guidance upgrades' },
+      { ko: 'AI 사도가 공명 파열포·유도 장치 업그레이드를 달면 파동 글레이브를 못 쓰던 문제를 고쳤어요', en: 'Fixed AI Adepts being unable to use their Glaive Cannon after taking certain upgrades' },
       { ko: 'AI가 신속한 타격 같은 첫 무기 강화를 한 유닛에 두 번 쓰지 않아요', en: "The AI no longer uses a first-weapon boost like Rapid Strike twice on one unit" },
       { ko: 'AI 알라라크가 호위와 함께 움직이고, AI 판단이 더 빨라짐', en: 'AI Alarak moves with its escort, and AI decisions are faster' },
     ],
