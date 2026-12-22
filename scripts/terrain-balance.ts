@@ -81,7 +81,7 @@ const fmt = (xs: number[]) => {
   const sig = Math.abs(s.mean) > s.ci ? (s.mean > 0 ? ' **파랑 유리**' : ' **빨강 유리**') : ''
   return `${s.mean >= 0 ? '+' : ''}${s.mean.toFixed(2)} ±${s.ci.toFixed(2)} (${s.n})${sig}`
 }
-const cardName = (id: string) => BATTLEFIELD_CARDS.find((c) => c.id === id)?.sides.standard.name ?? id
+const cardName = (id: string) => BATTLEFIELD_CARDS.find((c) => c.id === id)?.sides.standard.name.ko ?? id
 const themeName = (id: string) => TERRAIN_THEMES.find((t) => t.id === id)?.name.ko ?? id
 const by = <K extends string>(key: (p: (typeof pairs)[number]) => K) => {
   const m = new Map<K, number[]>()

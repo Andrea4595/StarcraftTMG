@@ -1891,7 +1891,11 @@ function labCompound(board: { w: number; h: number }, markers: Pt[], rnd: () => 
         const we = [P(m.x - S / 2, m.y), P(m.x + S / 2, m.y)]
         // 두 쪽이 안 되면 가장 트인 한 쪽만 (공식 고지대도 접근 지점 하나)
         const singles = [...ns, ...we].sort((p, q) => room(q) - room(p)).map((p) => [p])
-        const accs = [...(Math.min(...ns.map(room)) >= Math.min(...we.map(room)) ? [ns, we] : [we, ns]), ...singles]
+        // 이웃한 두 변 (대각선 대칭 판에서 스스로 대칭인 초소는 이 짝이어야 양쪽 진영에 같다)
+        const adj = [[ns[0], we[0]], [ns[0], we[1]], [ns[1], we[0]], [ns[1], we[1]]].sort((a, b) => Math.min(...b.map(room)) - Math.min(...a.map(room)))
+        // 스스로 대칭인 초소: 접근 지점도 대칭으로 제자리에 와야 한다 (아니면 계단이 한쪽 진영 쪽으로만 난다, 2026-12-22 유불리 측정)
+        const symAcc = (a: Pt[]) => !selfTwin || a.every((p) => a.some((q) => same2(twinPt(p), q)))
+        const accs = [...(Math.min(...ns.map(room)) >= Math.min(...we.map(room)) ? [ns, we] : [we, ns]), ...adj, ...singles].filter(symAcc)
         const acc = accs.find((a) => ok(poly, a) && (selfTwin || ok(tw, a.map(twinPt), [poly, ...stairsOf(poly, a)])))
         if (!acc) continue
         const pc: Piece = { kind: 'building', size: 3, top: true, poly, access: acc }
@@ -2221,12 +2225,11 @@ const same2 = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05
  * 판을 위·아래 반으로 가르는 벽 (정유 기지). 판 가운데 마커(5번) 자리를 비우고, 양쪽에 대칭으로 샛길 하나씩 더 뚫는다.
  * 일직선이거나 └┐처럼 한 번 꺾여 내려앉는다. 점대칭이고, 긴 벽은 7″ 안팎 조각으로 나눈다 (FAQ: 긴 벽은 여러 지형)
  */
-function dividerWall(board: { w: number; h: number }, markers: Pt[], rnd: () => number): Pt[][] {
+function dividerWall(board: { w: number; h: number }, markers: Pt[], rnd: () => number, twinPt: (p: Pt) => Pt): Pt[][] {
   const { w, h } = board
   const T = 1
-  const mid = { x: w / 2, y: h / 2 }
-  const near = [...markers].sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y))[0]
-  const c = near && Math.hypot(near.x - mid.x, near.y - mid.y) < 4 ? near : mid
+  // 가운데는 판 한가운데: 가운데에서 비낀 마커를 중심으로 돌리면 양쪽 지형이 달라진다 (2026-12-22 유불리 측정에서 빨강 유리)
+  const c = { x: w / 2, y: h / 2 }
   // 통로: 마커 중심에서 벽 끝까지 3.5″ (폭 7″)
   const g = 3.5
   const cut = (a: number, b: number) => {
@@ -2243,7 +2246,7 @@ function dividerWall(board: { w: number; h: number }, markers: Pt[], rnd: () => 
     const hx = lo + rnd() * (hi - lo)
     return [...hseg(xa, hx - 3, y), ...hseg(hx + 3, xb, y)]
   }
-  const twin = (poly: Pt[]) => poly.map((p) => ({ x: 2 * c.x - p.x, y: 2 * c.y - p.y }))
+  const twin = (poly: Pt[]) => poly.map(twinPt)
   const clear = (ps: Pt[][]) => ps.every((poly) => markers.every((m) => m === c || polyDist(m, poly) > 3))
   for (let k = 0; k < 12 && rnd() < 0.65; k++) {
     // └┐ (바깥쪽 가로 벽에 샛길): 왼쪽 벽이 s만큼 내려가(또는 올라가) 있다가 x1에서 꺾여 가운데 높이로
@@ -2342,7 +2345,8 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   const centerTry = !(w * h < 800) && theme.templates.some((t) => t.center) && rnd() < (theme.centerHigh ?? 0) && (!allowed?.length || allowed.includes('rot'))
   // 뒤집지 않는 실제 고지대 조각(chiral)이 있는 테마는 되도록 점대칭 판으로 (선대칭이면 짝이 뒤집힌다)
   const chiralTheme = theme.templates.some((t) => t.chiral) && (!allowed?.length || allowed.includes('rot'))
-  const sym: TerrainSym = centerTry || chiralTheme
+  // 가운데 벽 테마(정유 기지)도 점대칭: 벽과 나머지 지형이 같은 대칭이어야 양쪽이 같다
+  const sym: TerrainSym = centerTry || chiralTheme || (theme.divide && (!allowed?.length || allowed.includes('rot')))
     ? 'rot'
     : allowed?.length
     ? theme.roads && allowed.includes('rot')
@@ -2355,7 +2359,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05
   if (theme.lab) return { terrain: labCompound(board, markers, rnd, twinPt, zones), roads: [] }
   const all: Terrain[] = []
-  if (theme.divide) dividerWall(board, markers, rnd).forEach((poly, i) => all.push({ id: `dw${i}`, kind: 'wall', size: 2, poly }))
+  if (theme.divide) dividerWall(board, markers, rnd, twinPt).forEach((poly, i) => all.push({ id: `dw${i}`, kind: 'wall', size: 2, poly }))
   const GAP = 3
   const small = w * h < 800
   // 진입 경계 앞은 비운다. 작은 연습 판은 가운데 띠가 좁아 4″만
