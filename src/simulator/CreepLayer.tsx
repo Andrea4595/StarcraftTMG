@@ -1,24 +1,20 @@
 import { useEffect, useId, useState } from 'react'
 import { creepCircles, type Game } from '../engine'
 
-/** 가장자리가 일렁이는 폭 (인치, ±). 규칙 범위는 그대로이고 그림만 살짝 흔들린다 */
-const WOBBLE = 0.12
-/** 테두리 선 없이 안쪽으로 갈수록 짙어지는 띠: [안쪽으로 줄인 거리, 그 층의 불투명도] */
-const FADE: [number, number][] = [
-  [0, 0.35],
-  [0.2, 0.35],
-  [0.4, 0.45],
-  [0.6, 1],
-]
-const STEPS = 72
+/** 가장자리 울퉁불퉁함 (인치, ±). 규칙 범위는 그대로이고 그림만 살짝 들쭉날쭉하고 천천히 일렁인다 */
+const WOBBLE = 0.2
+const STEPS = 96
 
-/** 원 하나를 가장자리가 조금 일렁이는 다각형으로 */
-function wobblyPath(c: { x: number; y: number; r: number }, i: number, inset: number, t: number): string {
+/** 원 하나를 가장자리가 울퉁불퉁하고 조금 일렁이는 다각형으로 (선명한 경계, 흐림 없음) */
+function wobblyPath(c: { x: number; y: number; r: number }, i: number, t: number): string {
   const ph = i * 1.7
+  // 둘레 길이에 맞춰 혹 개수를 정해 원 크기와 상관없이 혹 크기가 비슷하게
+  const n = Math.max(6, Math.round((2 * Math.PI * c.r) / 2.2))
   let d = ''
   for (let k = 0; k < STEPS; k++) {
     const a = (k / STEPS) * Math.PI * 2
-    const r = Math.max(0, c.r - inset + WOBBLE * (0.6 * Math.sin(5 * a + ph + t) + 0.4 * Math.sin(9 * a - ph - 1.3 * t)))
+    const v = 0.5 * Math.sin(n * a + ph + t) + 0.3 * Math.sin(Math.round(n * 1.7 + 1) * a - ph * 1.3 - 0.8 * t) + 0.2 * Math.sin(Math.round(n * 0.45 + 1) * a + ph * 0.7 + 0.5 * t)
+    const r = Math.max(0, c.r + WOBBLE * v)
     d += `${k ? 'L' : 'M'}${(c.x + r * Math.cos(a)).toFixed(3)} ${(c.y + r * Math.sin(a)).toFixed(3)}`
   }
   return d + 'Z'
@@ -38,7 +34,7 @@ function useWobbleClock(on: boolean): number {
 
 /**
  * 점막: 모든 점막 근원(점막 종양, 점막 생성원 모형)의 6″ 범위를 하나로 합친 도형에 점막 무늬를 입힌다.
- * 테두리 선 없이 가장자리는 안쪽으로 갈수록 짙어지고, 아주 살짝 일렁인다 (사용자 2026-12-22).
+ * 테두리 선·흐림 없이 가장자리를 울퉁불퉁한 경계로 자르고, 아주 살짝 일렁인다 (사용자 2026-12-22).
  * part='ground'는 지형 그림 밑(땅)에, part='high'는 지형 그림 위에서 고지대 지붕 안에만 그린다.
  * 범위는 규칙(creepCircles)과 같다.
  */
@@ -61,14 +57,9 @@ export function CreepLayer({ game, part }: { game: Game; part: 'ground' | 'high'
             ))}
           </clipPath>
         )}
-        {/* 층마다 원들을 한 덩어리(흰색)로 그린 뒤 층 전체에 불투명도를 줘서 겹친 자리에 이음매가 없게 */}
-        <mask id={`${id}-m`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={w + 20} height={h + 20}>
-          {FADE.map(([inset, op]) => (
-            <g key={inset} opacity={op}>
-              <path d={cs.map((c, i) => wobblyPath(c, i, inset, t)).join('')} fill="white" fillRule="nonzero" />
-            </g>
-          ))}
-        </mask>
+        <clipPath id={`${id}-c`}>
+          <path d={cs.map((c, i) => wobblyPath(c, i, t)).join('')} fillRule="nonzero" />
+        </clipPath>
         {/* 큰 무늬: 혈관처럼 갈라지는 줄기와 혹 */}
         <pattern id={`${id}-p1`} patternUnits="userSpaceOnUse" width={7} height={7} patternTransform="rotate(13)">
           <rect width={7} height={7} className="sim-creep-base" />
@@ -97,7 +88,7 @@ export function CreepLayer({ game, part }: { game: Game; part: 'ground' | 'high'
           <path className="sim-creep-vein sim-creep-vein-thin" d="M1.2 1.0 C1.6 1.4 1.8 1.6 2.1 2.0 M2.7 2.7 C2.9 3.0 3.2 3.1 3.4 3.4" />
         </pattern>
       </defs>
-      <g mask={`url(#${id}-m)`}>
+      <g clipPath={`url(#${id}-c)`}>
         <rect x={0} y={0} width={w} height={h} fill={`url(#${id}-p1)`} />
         <rect x={0} y={0} width={w} height={h} fill={`url(#${id}-p2)`} />
       </g>
