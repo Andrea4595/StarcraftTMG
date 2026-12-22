@@ -2247,7 +2247,8 @@ function dividerWall(board: { w: number; h: number }, markers: Pt[], rnd: () => 
   const clear = (ps: Pt[][]) => ps.every((poly) => markers.every((m) => m === c || polyDist(m, poly) > 3))
   for (let k = 0; k < 12 && rnd() < 0.65; k++) {
     // └┐ (바깥쪽 가로 벽에 샛길): 왼쪽 벽이 s만큼 내려가(또는 올라가) 있다가 x1에서 꺾여 가운데 높이로
-    const s = (rnd() < 0.5 ? 1 : -1) * (2.5 + rnd() * 2.5)
+    // 두 가로 벽 사이도 통로 3″ 이상 (벽 두께 1″ → 간격 4″ 이상)
+    const s = (rnd() < 0.5 ? 1 : -1) * (4 + rnd() * 1.5)
     const x1 = c.x - g - (5 + rnd() * 7)
     if (x1 < 4) continue
     const outer = hHole(0, x1 + T / 2, c.y + s)
@@ -2371,7 +2372,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     poly.every((p) => p.x >= (hugSide ? -1e-6 : GAP) && p.x <= w - (hugSide ? -1e-6 : GAP) && p.y >= EDGE && p.y <= h - EDGE) &&
     markers.every((m) => skip.some((s) => same(s, m)) || polyDist(m, poly) > 3) &&
     !onRoad(poly) &&
-    against.every((t) => [t.poly, ...(t.ramps ?? [])].every((tp) => tp.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, tp) > GAP)))
+    against.every((t) => [t.poly, ...(t.ramps ?? [])].every((tp) => tp.every((p) => polyDist(p, poly) > GAP) && poly.every((p) => polyDist(p, tp) > GAP) && polyGap(poly, tp) >= GAP))
   // 정규전(54×36) 대비 넓이 비율로 쌍(대칭 두 개) 수를 정한다
   const k = (w * h) / 1944
   const pairs = ([a, b]: [number, number], min: number) => Math.max(min, Math.round((a + rnd() * (b - a)) * k))
@@ -2428,6 +2429,19 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
         if (!fits(twin, skip.map(twinPt)) || !twinRamps.every((r) => fits(r, skip.map(twinPt)))) { ok = false; break }
         all.push({ ...pc, id: `t${n}b${all.length - before}`, poly: twin, ...(pc.access ? { access: pc.access.map(twinPt) } : {}), ...(pc.ramps ? { ramps: twinRamps } : {}) })
       }
+    // 고지대 계단 자리 (그림과 같은 자리, 경사로 조각은 빼고)도 다른 지형과 통로 3″ (사용자 2026-12-21). 숨은 조각으로 넣어 두고 끝에서 뺀다
+    if (ok) {
+      const mine = all.slice(before)
+      for (const t of mine.filter((t) => t.access?.length && !t.ramps)) {
+        for (const st of stairPolys(t)) {
+          // 계단은 도로 위로 내려와도 된다. 판 안, 마커 위는 피하고, 다른 지형과는 3″
+          const clear = st.every((p) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h) && markers.every((m) => polyDist(m, st) > 1) && all.every((o) => o === t || [o.poly, ...(o.ramps ?? [])].every((tp) => polyGap(st, tp) >= GAP))
+          if (!clear) { ok = false; break }
+          all.push({ id: `stair${n}s${all.length}`, kind: 'wall', size: 2, poly: st })
+        }
+        if (!ok) break
+      }
+    }
     if (!ok) {
       all.length = before
       return false
@@ -2530,7 +2544,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
   }
   // 지형이 너무 적은 판 채우기 (사용자 2026-12-21 "왜 벽이 하나도 없어?"): 크기 2 이상 지형이 정규전 8개(넓이 비례, 최소 6) 미만이면
   // 엄폐 틀(block·low)을 더 놓는다. 도로 판은 도로가 자리를 많이 먹어 자주 모자랐다
-  const solid = () => solidCount(all)
+  const solid = () => solidCount(all.filter((t) => !t.id.startsWith('stair')))
   const target = Math.max(6, Math.round(8 * k))
   // 작은 틀부터 (큰 건물은 남은 틈에 안 들어간다)
   const area = (tp: Template) => tp.make(() => 0.5).reduce((acc, pc) => acc + polyArea(pc.poly), 0)
@@ -2546,7 +2560,7 @@ function layTerrain(board: { w: number; h: number }, markers: Pt[], seed: number
     }
   }
   if (theme.screen) placeScreens(all, theme.screen.look, pairs(theme.screen.pairs, 1), { w, h, EDGE, markers, rnd, twinPt, roads })
-  return { terrain: all, roads }
+  return { terrain: all.filter((t) => !t.id.startsWith('stair')), roads }
 }
 
 /**
