@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     items: [
+      { ko: '연구 시설 지형 테마를 임시로 뺐어요 (이미 한 판·다시 보기는 그대로 열려요)', en: 'The Research Facility terrain theme is temporarily removed (past games and replays still open)' },
       { ko: '점막 확산: 종양을 놓을 수 있는 곳(아군 진입 경계·종양·오메가 벌레에서 6″ 안)이 밝게 보이고, 범위 밖을 누르면 그 끝으로 붙어요', en: 'Creep Spread: legal tumor spots (within 6″ of your Entry Edge, Creep Tumors or Omega Worm) light up, and tapping outside snaps to the edge' },
       { ko: '오메가 벌레 베이스 옆에도 점막 종양을 놓을 수 있어요 (FAQ: 아군 진입 경계)', en: 'Creep Tumors can now be set next to an Omega Worm base (FAQ: it counts as your Entry Edge)' },
       { ko: '점막이 모든 점막 근원의 범위를 합친 한 덩어리로, 지도가 비쳐 보이는 자연스러운 지면처럼 보여요', en: 'Creep now shows as one merged, natural-looking ground area over every creep source’s range, with the map still visible' },

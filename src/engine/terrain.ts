@@ -1147,6 +1147,8 @@ export interface TerrainTheme {
   diagHigh?: boolean
   /** 크기 3 거대 바위: 가운데 하나 또는 대칭 한 쌍 (아이어, 사용자 2026-12-20) */
   hugeRocks?: boolean
+  /** 시작 화면 목록과 무작위 고르기에서 뺀다 (코드·저장된 판은 그대로). 되살리려면 이 줄만 지운다 */
+  hidden?: boolean
 }
 
 export const TERRAIN_THEMES: TerrainTheme[] = [
@@ -1218,8 +1220,12 @@ export const TERRAIN_THEMES: TerrainTheme[] = [
     screen: null,
     lab: true,
     markerHigh: 0,
+    // 너무 실험적이라 임시로 뺀다 (사용자 2026-12-22). 저장된 판·다시 보기·방은 계속 열린다
+    hidden: true,
   },
 ]
+/** 시작 화면에서 고를 수 있는 테마 (무작위도 이 중에서) */
+export const PICKABLE_THEMES = TERRAIN_THEMES.filter((t) => !t.hidden)
 /** 예전 이름 marSara(마 사라 폐허)는 코프룰루 폐허 */
 export const themeOf = (id?: string): TerrainTheme => TERRAIN_THEMES.find((t) => t.id === (id === 'marSara' ? 'koprulu' : id)) ?? TERRAIN_THEMES[0]
 
