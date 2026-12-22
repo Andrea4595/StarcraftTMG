@@ -2032,8 +2032,7 @@
 }
 /* 점막: 합친 범위 하나에 무늬 (CreepLayer). 채도를 낮춰 지도가 비쳐 보이게 */
 .sim-creep-base {
-  fill: #6a4572;
-  fill-opacity: 0.62;
+  fill: #4f3357;
 }
 .sim-creep-vein {
   fill: none;
