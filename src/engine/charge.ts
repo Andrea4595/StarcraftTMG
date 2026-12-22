@@ -6,6 +6,7 @@
  * 대상을 여러 개 선언하면 (8.7.7 1단계) 대표 모형은 그 모두의 교전 범위(1″) 안에 끝나야 한다.
  */
 import { timed } from './aiTiming'
+import { boardCache, boardKey, unitKey } from './boardKey'
 import { alive, CONTACT, ENGAGE, isFlying } from './geometry'
 import { baseDist, boundR, extent, isRound, maxTravel, type Base } from './shape'
 import type { Game, Model, Unit } from './types'
@@ -32,6 +33,8 @@ export type ChargeTarget = Unit | Unit[]
 export const chargeTargets = (t: ChargeTarget): Unit[] => (Array.isArray(t) ? t : [t])
 
 const cache = new WeakMap<Game, Map<string, ChargePose[]>>()
+// 경로(route)가 격자 배열을 붙잡고 있어 많이 담지 않는다
+const posesByBoard = boardCache<ChargePose[]>(200)
 
 /** 대표 모형이 지나갈 수 없는 모형들: 적 모형, 다른 유닛의 아군 모형 (지상·공중은 서로 무시) */
 function blockers(game: Game, unit: Unit) {
@@ -49,6 +52,13 @@ export function chargePoses(game: Game, unit: Unit, target: ChargeTarget, maxDis
   if (!byGame) cache.set(game, (byGame = new Map()))
   const hit = byGame.get(key)
   if (hit) return hit
+  // 판 객체가 달라도 배치가 같으면 (한 수 앞 보기의 판 복사본) 같은 답
+  const full = `${key}#${unitKey(unit)}#${boardKey(game)}`
+  const same = posesByBoard.get(game, full)
+  if (same) {
+    byGame.set(key, same)
+    return same
+  }
   // 대표 모형은 플레이어가 고른다 (1.x Leading Model): 가장 짧게 닿는 모형으로.
   // 직선 거리 - 교전 범위는 실제 길이의 하한이라, 이미 찾은 것보다 하한이 길면 더 볼 필요가 없다
   // 여러 대상이면 가장 먼 대상까지의 거리가 하한이다
@@ -66,6 +76,7 @@ export function chargePoses(game: Game, unit: Unit, target: ChargeTarget, maxDis
     }
   }
   byGame.set(key, best)
+  posesByBoard.set(game, full, best)
   return best
 }
 
@@ -175,6 +186,20 @@ function posesFrom(game: Game, unit: Unit, targets: Unit[], maxDist: number, sta
     [2, 1, Math.hypot(2, 1)], [1, 2, Math.hypot(2, 1)], [-2, 1, Math.hypot(2, 1)], [-1, 2, Math.hypot(2, 1)],
     [2, -1, Math.hypot(2, 1)], [1, -2, Math.hypot(2, 1)], [-2, -1, Math.hypot(2, 1)], [-1, -2, Math.hypot(2, 1)],
   ]
+  // 가지치기 (자리는 그대로): 교전 범위 근처 칸(아래 2의 targetGap ≤ near)만 자리가 된다. 남은 길은 직선 거리보다 짧을 수 없으니
+  // 여기까지 온 길 + (대상까지 감싸는 원 사이 거리 − near)가 돌격 거리를 넘는 칸은 어떤 자리로도 이어지지 않는다
+  const near = ENGAGE + Math.max(base.a, base.b) + STEP
+  const tModels = targets.map((t) => ({ ms: t.models, r: R0 + boundR(t.base) }))
+  const lowerGap = (x: number, y: number) => {
+    let worst = -Infinity
+    for (const t of tModels) {
+      let g = Infinity
+      for (const n of t.ms) g = Math.min(g, Math.hypot(x - n.x, y - n.y) - t.r)
+      worst = Math.max(worst, g)
+    }
+    return worst
+  }
+  const hopeless = (nd: number, i: number, j: number) => nd + lowerGap(start.x + i * STEP, start.y + j * STEP) - near > maxDist + 0.05
   const reached: [number, number][] = []
   while (heap.length) {
     const [d, i, j] = pop()
@@ -186,6 +211,7 @@ function posesFrom(game: Game, unit: Unit, targets: Unit[], maxDist: number, sta
       if (Math.abs(ni) > R || Math.abs(nj) > R) continue
       const nd = d + c * STEP
       if (nd > maxDist + EPS || nd >= dist[idx(ni, nj)]) continue
+      if (hopeless(nd, ni, nj)) continue
       if (!isFree(ni, nj)) continue
       // 대각선 이동은 지나는 두 칸도 비어 있어야 한다 (모서리 뚫기 방지)
       if (Math.abs(di) + Math.abs(dj) > 1 && (!isFree(i + Math.sign(di), j) || !isFree(i, j + Math.sign(dj)))) continue

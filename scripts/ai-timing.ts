@@ -17,7 +17,8 @@ import { RACE_DATA } from '../src/simulator/races'
 import { randomRoster } from '../src/autobattle/rosterGen'
 import { pick, seededRng } from '../src/autobattle/rng'
 import { runBattle, type Matchup } from '../src/autobattle/runner'
-import type { AiPlan, AiTiming, Game } from '../src/engine'
+import { planToWire, type AiPlan, type AiTiming, type Game } from '../src/engine'
+import { createHash } from 'node:crypto'
 
 const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`)
@@ -52,6 +53,8 @@ interface Row {
   units: number
   options: number
   plan: string
+  /** 고른 수 전체(자리 포함)의 지문: 빠르게 고친 전후로 같은 수를 골랐는지 견준다 */
+  sig?: string
   timing: AiTiming
 }
 
@@ -100,7 +103,7 @@ else if (!process.argv.includes('--report')) {
       onDecision: (g, side, plan, options, timing) => {
         if (!timing) return
         const units = g.units.filter((u) => u.side === side && !u.activated && u.models.length > 0).length
-        rows.push({ game: id, round: g.round, phase: g.phase, side, units, options: options.length, plan: planText(g, plan), timing })
+        rows.push({ game: id, round: g.round, phase: g.phase, side, units, options: options.length, plan: planText(g, plan), sig: createHash('sha1').update(JSON.stringify(planToWire(plan))).digest('hex').slice(0, 10), timing })
       },
     })
     writeFileSync(join(out, `timing-${id}.json`), JSON.stringify(rows))
