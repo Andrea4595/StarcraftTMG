@@ -206,8 +206,8 @@ export function fireWallSpot(g: Game, u: Unit, within: number): { tk: Token; sco
           const f = blockedFrac(l, [tk], offs, 0)
           if (f) s -= f * (fireWallHurt(l.unit) + 0.3 * l.value)
         }
-        // 우리 모형 바로 옆이면 조금만 움직여도 밟는다. 다만 우리 AI는 화염 벽을 돌아가고, 지킬 아군 바로 앞이 막는 자리이니 조금만 깎는다
-        for (const o of mine) if (unitTokenDist(o, tk) < 1.2) s -= (o.uid === u.uid ? 0.1 : 0.2) * fireWallHurt(o)
+        // 우리 모형 바로 옆이면 조금만 움직여도 밟는다. 화염방사병 자신은 놓은 뒤 비켜 가니 조금만 깎는다
+        for (const o of mine) if (unitTokenDist(o, tk) < 1.2) s -= (o.uid === u.uid ? 0.1 : 0.5) * fireWallHurt(o)
         // 상대가 밟을 만한 길이 있어야 쓴다
         if (s >= 1 && (!best || s > best.score)) best = { tk, score: s }
       }

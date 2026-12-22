@@ -829,8 +829,8 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
     // 행동 전 선택지로만 두면 이동과 겨루다 거의 안 쓴다 (24판 중 5판)
     if (raw.ability.id === 'Incinerator Gauntlets' && raw.weight > 0) {
       const spot = timed('화염 벽 자리', () => fireWallSpot(game, unit, 4))
-      // 자원이 넉넉하면 막을 길이 있기만 해도 (점수 1), 빠듯하면 확실할 때만 (다른 능력·카드에 쓸 자원)
-      const bar = cardPressure(game, unit.side) >= 0.3 ? 1 : 1.4
+      // 자원이 남을 때만 (밤까마귀·노바 능력에 쓸 자원을 뺏으면 손해였다: 24판 두 벌 −1.8 VP)
+      const bar = cardPressure(game, unit.side) >= 0.3 ? 1.2 : Infinity
       const gain = spot && spot.score >= bar ? 0.3 * spot.score : 0
       if (gain > 0 && (!best || gain > best.gain)) best = { o: raw, gain }
       continue

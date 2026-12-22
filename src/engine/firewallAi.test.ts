@@ -29,12 +29,12 @@ const gauntlets = { ability: firebat.upgrades.find((u) => u.ability.id === 'Inci
 describe('AI 화염 벽', () => {
   it('예비대 광전사가 나와 돌격할 길 앞에, 전개한 뒤 깐다', () => {
     let g = setup([{ side: 'A', card: firebat, models: 1, upgrades: [gauntlets] }, { side: 'A', card: marine, models: 3 }, { side: 'B', card: zealot, models: 2 }])
-    g = put(put(g, 'A-Firebat', 15, 12), 'A-Marine', 15, 10)
+    g = put(put(g, 'A-Firebat', 15, 11), 'A-Marine', 15, 16)
     const o = aiAfterAction(g, 'A-Firebat')
     expect(o?.ability.id).toBe('Incinerator Gauntlets')
     // 광전사가 들어올 위쪽 (y=0 진입 경계와 해병 사이)
     const tk = fireWallSpot(g, getUnit(g, 'A-Firebat'), 4)!.tk
-    expect(tk.y).toBeLessThan(10)
+    expect(tk.y).toBeLessThan(11)
   })
   it('돌격해 올 근접형이 없으면 아낀다', () => {
     let g = setup([{ side: 'A', card: firebat, models: 1, upgrades: [gauntlets] }, { side: 'A', card: marine, models: 3 }, { side: 'B', card: stalker, models: 1 }])
