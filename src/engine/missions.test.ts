@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
 import { MISSION_CARDS } from '../data/scenario'
-import { afterMissionScore, currentSupply, placeDroppedRelic, relicDropProblem, relicPickups, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, quarterTally, relicUpkeep, type Game, type GameConfig } from '.'
+import { afterMissionScore, currentSupply, placeDroppedRelic, relicDropProblem, snapRelicDrop, relicPickups, getUnit, markerLive, missionActions, missionRoundStart, missionScore, newGame, quarterTally, relicUpkeep, type Game, type GameConfig } from '.'
 
 const markers = [[1, 18, 6], [2, 36, 6], [3, 36, 30], [4, 18, 30], [5, 27, 18]].map(([n, x, y]) => ({ n, x, y }))
 function make(id: string): Game {
@@ -126,6 +126,12 @@ describe('임무 규칙', () => {
     expect(d).toMatchObject({ n: 1, by: 'B' })
     expect(relicDropProblem(g, d, { x: 10, y: 25 })).not.toBeNull()
     expect(relicDropProblem(g, d, { x: 11, y: 21 })).toBeNull()
+    // 2″ 밖을 가리키면 유닛 쪽 2″ 끝으로 당겨진다
+    expect(snapRelicDrop(g, d, { x: 11, y: 21 })).toEqual({ x: 11, y: 21 })
+    const snap = snapRelicDrop(g, d, { x: 10, y: 30 })!
+    expect(relicDropProblem(g, d, snap)).toBeNull()
+    expect(snap.x).toBeCloseTo(d.near.x)
+    expect(snap.y).toBeGreaterThan(d.near.y)
     g = placeDroppedRelic(g, 1, { x: 11, y: 21 })
     expect(g.config.markers.find((m) => m.n === 1)).toMatchObject({ x: 11, y: 21 })
     expect(g.mission?.dropped).toBeUndefined()

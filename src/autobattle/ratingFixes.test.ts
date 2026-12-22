@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import '../engine'
-import { activeOptions, aiActivation, aiOptions, getUnit, markersInReach, seeded, setDecisionRng, setEngineRng, type AiPlan } from '../engine'
+import { activeOptions, aiActivation, aiOptions, applyActive, getUnit, markersInReach, newGame, seeded, setDecisionRng, setEngineRng, type AiPlan } from '../engine'
 import { CONTROL_RANGE, MARKER_BASE } from '../engine/game'
 import { baseDist } from '../engine/geometry'
 import { hydrateSnapshot, type RatingPuzzleFile } from './ratingPuzzles'
+import { adept } from '../data/protoss/units/adept'
 
 // 사용자 테스트 판 2026-12-22 (다시보기 d65vk57264yy) AI 👎 평가를 그 판 그대로 다시 둬 본다
 const files = import.meta.glob('../../scripts/bench/rating-puzzles/*.json', { eager: true, import: 'default' }) as Record<string, RatingPuzzleFile>
@@ -55,5 +56,35 @@ describe('평가 2026-12-22', () => {
     expect(markersInReach(g, nova, [{ ...nova.models[0], x: 23.5, y: 12.5 }])).toEqual([5])
     // 공중 유닛은 점령하지 못한다
     expect(markersInReach(g, getUnit(g, 'B-Raven'), [{ ...getUnit(g, 'B-Raven').models[0], x: 27, y: 12 }])).toEqual([])
+  })
+
+})
+
+describe('평가 2026-12-22 낮 (다시보기 mnt3dk43ua6z)', () => {
+  it("사도 업그레이드 '공명 파열포'·'인도'는 파동 글레이브에 붙는 능력이라 무기를 지우지 않는다", () => {
+    const g0 = hydrateSnapshot(rated('nbcQoZ8pvdWSUEoNelS6').game)
+    const ups = adept.upgrades.filter((u) => ['Resonating Glaives', 'Guidance', 'Glaive Strike'].includes(u.ability.id))
+    const g = newGame(g0.config, [{ side: 'A', card: adept, models: 4, upgrades: ups }])
+    const ids = g.units[0].card.abilities.map((a) => a.id)
+    expect(ids).toEqual(expect.arrayContaining(['Glaive Cannon', 'Resonating Glaives', 'Guidance', 'Glaive Strike']))
+    // 무기 업그레이드(글레이브 일격)는 원래 근접 무기를 바꿔 낀다
+    expect(ids).not.toContain('Strike')
+  })
+
+  it('공명 파열포를 쓰면 이어서 쏜다', async () => {
+    const f = rated('nbcQoZ8pvdWSUEoNelS6')
+    const g = hydrateSnapshot(f.game)
+    const o = activeOptions(g, 'A-Adept-2').find((x) => x.ability.id === 'Resonating Glaives')!
+    const plans: AiPlan[] = []
+    await aiActivation({ onDecision: (_g, _s, p) => void plans.push(p) }, g, f.side, { kind: 'ability', option: o })
+    expect(plans.some((p) => p.kind === 'shoot' && p.unit === 'A-Adept-2')).toBe(true)
+  }, 60_000)
+
+  it('신속한 타격(첫 근접 무기 정밀 2)을 이미 건 유닛에는 또 걸지 않는다 (강화는 가장 높은 것만, 첫 무기는 한 번)', () => {
+    const g = hydrateSnapshot(rated('w1ZwREZDPNarjfhzeFgh').game)
+    const qs = (x: typeof g) => activeOptions(x, 'A-Adept-2').filter((o) => o.ability.id === 'Quick Strikes')
+    expect(qs(g)[0].weight).toBeGreaterThan(0)
+    const g1 = applyActive(g, qs(g)[0])
+    expect(qs(g1).every((o) => o.weight === 0)).toBe(true)
   })
 })

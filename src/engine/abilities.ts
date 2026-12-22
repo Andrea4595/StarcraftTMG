@@ -4,6 +4,7 @@
  * - 지속 능력: 무기·방어·회피·대상 지정·인구수에 끼어든다
  * - 활성 능력: 활성화 중인 유닛이 행동 직전에 쓴다 (10.2). 이름별 라운드당 한 번 (REPEATABLE 제외)
  */
+import { timed } from './aiTiming'
 import { josa } from '../korean'
 import { reportDamage, withDamageSource } from './damageLog'
 import type { Keyword, Rule, RuleAbility, UnitCard, WeaponProfile } from '../types'
@@ -23,7 +24,7 @@ import { engineRng } from './rng'
 import { fireWallSpot, longPickProblem, longToken } from './barrierAi'
 import { turretSpot } from './turretAi'
 import { aiParam } from './aiParams'
-import { LONG_TOKEN, longCorners, longDist, segTokenDist, tokenCircles } from './tokenShape'
+import { LONG_TOKEN, longOutline, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
@@ -625,6 +626,9 @@ const seekerGain = (g: Game, e: Unit, debuff: (g: Game) => Game): number => {
 }
 /** 적이 공격 거리 안에 있을 것 같은지 (가중치용) */
 export const threatNear = (g: Game, u: Unit, d: number) => enemies(g, u).some((e) => within(u, e, d))
+/** 4″ 안에 아군을 자원으로 쓰는 영웅 (알라라크: 'Target another Friendly … Unit'): 수호 방패 등 지켜 줄 가치가 크다 */
+export const guardsHero = (g: Game, u: Unit) =>
+  g.units.some((h) => h.side === u.side && h.uid !== u.uid && h.onField && h.models.length > 0 && within(u, h, 4) && h.card.abilities.some((a) => a.kind === 'rule' && /[Tt]arget another Friendly/.test(a.rule.en)))
 
 export type ActiveHandler = (g: Game, u: Unit, a: RuleAbility) => Omit<ActiveOption, 'id' | 'unit' | 'ability' | 'cost'>[]
 
@@ -994,7 +998,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
     if (pointless(game, u, a.id, after, a.rule.en)) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     const seen = new Map<string, number>()
-    for (const o of h(game, u, a)) {
+    for (const o of timed(`능력: ${a.id}`, () => h(game, u, a))) {
       const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
       // 사이오닉 연결: 비용 -1 (라운드에 한 번)
       const linked = link && printed > 0
@@ -1236,20 +1240,20 @@ export function resolveDelayed(game: Game, at: 'assaultEnd' | 'roundEnd'): Game 
 
 export const TOKEN_R = 0.6
 
-/** 화염 벽 토큰 실측 40×100mm (인치): 짧은 변 w, 긴 변 l */
+/** 화염 벽 토큰 실측 40×100mm 타원 (인치): 짧은 지름 w, 긴 지름 l */
 export const FIRE_WALL = LONG_TOKEN
 
-/** 화염 벽 토큰의 네 꼭짓점 (긴 축이 rot 방향) */
-export const fireWallCorners = longCorners
+/** 화염 벽 토큰 테두리 위의 점들 (긴 축이 rot 방향) */
+export const fireWallOutline = longOutline
 
 /** 모형 베이스 가장자리에서 화염 벽 토큰까지 거리 (겹치면 0 이하). 토큰 둘레를 촘촘히 재서 근사 */
 export function fireWallDist(m: Model, base: Base, t: { x: number; y: number; rot?: number }): number {
   if (longDist(t, m) <= 0) return -1
-  const c = fireWallCorners(t)
+  const c = fireWallOutline(t, 48)
   let d = Infinity
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < c.length; i++) {
     const p = c[i]
-    const q = c[(i + 1) % 4]
+    const q = c[(i + 1) % c.length]
     const n = Math.max(2, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.1))
     for (let k = 0; k <= n; k++) d = Math.min(d, sdPoint(p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n, m, base))
   }

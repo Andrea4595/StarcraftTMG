@@ -23,8 +23,10 @@ export const bringReady = (b: DraftBring) => b.m.length === 2 && b.b.length === 
 /** 굴림 대결 (2D6): 방 시드로 두 기기가 같게 굴린다 (게임 주사위와는 따로) */
 export const draftRoll = (seed: number) => rollOff(seeded((seed ^ 0x2d9a1c47) >>> 0))
 
+/** 'bring' = 준비 화면 (로스터·규모·가져갈 카드, 둘 다 준비 완료하면 넘어간다). 드래프트를 안 하면 바로 'done' */
 export function draftStage(d: RoomDraft): NetDraftStage {
   if (!d.A || !d.B) return 'bring'
+  if (!d.on) return 'done'
   if (!d.control) return 'control'
   if (!isRowDone(rowOf(d, 'mission'))) return 'mission'
   if (!isRowDone(rowOf(d, 'battlefield'))) return 'battlefield'
@@ -43,6 +45,6 @@ export function actorOf(d: RoomDraft, kind: 'mission' | 'battlefield'): Side | n
 
 /** 드래프트가 끝났으면 정해진 임무·전장 id */
 export function draftResult(d: RoomDraft): { missionId: string; battlefieldId: string } | null {
-  if (draftStage(d) !== 'done') return null
+  if (!d.on || draftStage(d) !== 'done') return null
   return { missionId: idOfKey(d.mission!.picked!), battlefieldId: idOfKey(d.battlefield!.picked!) }
 }

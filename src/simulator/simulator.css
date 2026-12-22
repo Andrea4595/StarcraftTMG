@@ -381,6 +381,10 @@
 .sim-hover.is-ok .sim-hover-long { fill: rgba(63, 182, 139, 0.25); stroke: #3fb68b; }
 .sim-hover.is-bad .sim-hover-long { fill: rgba(229, 72, 77, 0.2); stroke: #e5484d; }
 .sim-hover.is-bad .sim-hover-path { stroke: #e5484d; }
+.sim-hover-marker { opacity: 0.6; }
+.sim-hover-marker-zone { fill: none; stroke-width: 0.08; stroke-dasharray: 0.3 0.2; }
+.sim-hover.is-ok .sim-hover-marker-zone { stroke: #3fb68b; fill: rgba(63, 182, 139, 0.12); }
+.sim-hover.is-bad .sim-hover-marker-zone { stroke: #e5484d; fill: rgba(229, 72, 77, 0.1); }
 .sim-hover-label {
   font-size: 0.7px;
   font-weight: 800;
@@ -2002,12 +2006,12 @@
   stroke-width: 0.2;
 }
 .sim-token circle,
-.sim-token-fireWall polygon {
+.sim-token-fireWall .sim-token-long {
   fill: #f9731655;
   stroke: #f97316;
   stroke-width: 0.08;
 }
-.sim-token-forceField polygon {
+.sim-token-forceField .sim-token-long {
   fill: #38bdf855;
   stroke: #38bdf8;
   stroke-width: 0.08;
@@ -5490,7 +5494,7 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-tip-ghost { animation: sim-tip-ghost-pulse 1.6s ease-in-out infinite; }
 .sim-tip-ghost-token { opacity: 0.6; }
 .sim-tip-ghost-token circle,
-.sim-tip-ghost-token polygon { stroke: #3fb68b; stroke-width: 0.12; stroke-dasharray: 0.3 0.2; }
+.sim-tip-ghost-token .sim-token-long { stroke: #3fb68b; stroke-width: 0.12; stroke-dasharray: 0.3 0.2; }
 .sim-tip-ghost-label { fill: #3fb68b; }
 @keyframes sim-tip-ghost-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .sim-tip-ghost { animation: none; } }
@@ -6500,3 +6504,62 @@ button.sim-settings-item.sim-settings-link:hover {
   background: #ef4444;
   color: #fff;
 }
+.sim-prep-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.sim-prep-who {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text);
+}
+.sim-prep-opp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+.sim-prep-ready {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.sim-prep-ready.is-on {
+  border-color: var(--sim-ok);
+  color: var(--sim-ok);
+  font-weight: 700;
+}
+.sim-prep-box .sim-roster-row,
+.sim-prep-box .sim-net-link {
+  margin: 0;
+}
+/* 상대 로스터 보기: 간소화 로스터(내보내기 이미지 폭 420px)를 창 폭에 맞춘다 */
+.sim-opp-roster .roster-export-sheet-narrow {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+}
+/* 친구와 대전: 같은 상대와 다음 게임 */
+.sim-next-game {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+/* 준비 화면 아래쪽이 채팅 버튼에 가리지 않게 */
+.sim-net-draft {
+  padding-bottom: 80px;
+}
+
+/* 십자(X자) 베이스를 덮는 원 사진: 마우스를 올리면(터치는 누르는 동안) 숨겨 X자 베이스만 보이게 */
+.sim-cross-art { transition: opacity 0.15s ease; }
+.sim-cross-art.is-peek { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .sim-cross-art { transition: none; } }

@@ -142,6 +142,8 @@ import {
   type Side,
   type Unit,
   relicDropProblem,
+  snapRelicDrop,
+  MARKER_R,
   relicPickups,
   type RelicPicks,
 
@@ -194,7 +196,7 @@ import { noteRoute } from './knownRoutes'
 import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
-import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
+import { Lockstep, createNextRoom, createRoom, ensureUid, joinRoom, mySide, readRoom as readRoomOnce, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { NetChat } from './NetChat'
 import { ReplayView } from './ReplayView'
@@ -374,6 +376,9 @@ export function SimulatorApp() {
   const [aimBadRaw, setAimBad] = useState<{ uid: string; mid: number; key: string } | null>(null)
   /** 화염 템플릿 놓기 (8.7.6 1단계): 대상 유닛, 놓은 템플릿(어느 모형이 어느 대상 모형 쪽으로), 지금 놓는 모형 */
   const [flamePlanRaw, setFlamePlan] = useState<{ key: string; target: string; picks: FlamePick[]; active: number | null } | null>(null)
+  /** 화염 템플릿 놓는 중 누른, 템플릿을 놓을 수 없는 내 모형 (안내만) */
+  const [flameBad, setFlameBad] = useState<number | null>(null)
+  useEffect(() => setFlameBad(null), [flamePlanRaw])
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
@@ -788,7 +793,7 @@ export function SimulatorApp() {
       recorder.current?.attack(gameRef.current ?? game!, roll)
       actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
     },
-    onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
+    onDecision: (g0, side, plan, options, timing) => recorder.current?.decision(g0, side, plan, options, timing),
     // 자동 상대의 무거운 판단은 Web Worker에서: 생각하는 동안에도 화면·애니메이션이 멈추지 않는다
     think: (g0, side, focus) => thinkInWorker(g0, side, focus, (step) => setThinkSteps((prev) => (step.t === 'plan' ? [step] : [...prev, step]))),
     placeCharge: async (side, q) => {
@@ -1158,9 +1163,9 @@ export function SimulatorApp() {
           (room) => {
             if (!room) return setNetView({ kind: 'error', code: 'notFound' })
             const me = mySide(room, uid)
-            if (me && room.status === 'draft' && room.rosterB) return setNetView({ kind: 'draft', id: roomId, room, me })
+            if (me && room.status === 'draft' && room.rosterB) return setNetView({ kind: 'draft', id: roomId, room, me, uid })
             if (me && room.status !== 'waiting' && room.rosterB) return void startNetGame(roomId, room, me, uid)
-            if (me === 'A') return setNetView({ kind: 'host', id: roomId, room })
+            if (me === 'A') return setNetView({ kind: 'host', id: roomId, room, uid })
             if (!room.players.B) return setNetView((v) => (v?.kind === 'join' ? { ...v, room } : { kind: 'join', id: roomId, room }))
             setNetView({ kind: 'error', code: 'full' })
           },
@@ -1207,6 +1212,42 @@ export function SimulatorApp() {
     setScenarioIntro(true)
     setGame(g0)
   }
+
+  /* ───────── 친구와 대전: 한 판이 끝나면 같은 상대와 다음 게임 준비 ───────── */
+  const [nextBusy, setNextBusy] = useState(false)
+  const netOver = !!netRoom && game?.phase === 'gameOver'
+  useEffect(() => {
+    if (!netOver || !netRoom) return
+    const { id, uid, me } = netRoom
+    let moved = false
+    const unsub = watchRoom(id, (room) => {
+      if (!room?.next || moved) return
+      moved = true
+      const next = room.next
+      const mine = me === 'A' ? room.rosterA : room.rosterB
+      // 상대가 만든 방이면 지난 판 로스터로 바로 앉는다 (준비 화면에서 바꿀 수 있다)
+      void (async () => {
+        try {
+          const nr = await readRoomOnce(next)
+          if (nr && nr.players.A !== uid && !nr.players.B && mine) await joinRoom(next, unpackRoster(mine))
+        } catch (e) {
+          console.warn('next room join failed', e)
+        }
+        lockRef.current?.stop()
+        lockRef.current = null
+        netStarted.current = null
+        setNetRoom(null)
+        setNetWait(false)
+        setGame(null)
+        clearSelection()
+        setNextBusy(false)
+        history.replaceState(null, '', `${location.pathname}?room=${next}`)
+        setNetView({ kind: 'loading' })
+      })()
+    })
+    return () => unsub()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [netOver, netRoom?.id])
 
   /** 친구와 대전: 지금 설정(직접 두는 쪽 로스터·판·임무·지형)으로 방을 만들고 링크 화면으로. 방에서는 청색으로 앉는다 */
   async function invite() {
@@ -1885,8 +1926,19 @@ export function SimulatorApp() {
     if (acting && !mode && uid !== acting) return setDetailUid(uid)
     const u = getUnit(g, uid)
     // 화염 템플릿 놓는 중: 자기 모형을 누르면 그 모형의 템플릿을 놓는다 (놓을 수 있는 모형만)
+    // 아직 템플릿이 없는 모형을 누르면 바로 그 모형이 가장 많이 덮는 쪽으로 쏜다 (한도가 찼으면 주황 고리 모형 대신)
     if (flamePlan && sel && uid === sel.uid) {
-      if (mid !== undefined && flamers.some((m) => m.id === mid)) setFlamePlan({ ...flamePlan, active: mid })
+      if (mid === undefined) return
+      if (!flamers.some((m) => m.id === mid)) {
+        if (sel.models.some((m) => m.id === mid)) setFlameBad(mid)
+        return
+      }
+      if (flamePlan.picks.some((p) => p.from === mid) || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee')) return setFlamePlan({ ...flamePlan, active: mid })
+      const own = autoFlames(g, sel, getUnit(g, flamePlan.target), mode.weapon, flameKind, undefined, sel.models.filter((m) => m.id === mid), true)[0]
+      if (!own) return setFlamePlan({ ...flamePlan, active: mid })
+      const k = flamerLimit(sel, flameKind)
+      const drop = flamePlan.picks.length < k ? -1 : Math.max(0, flamePlan.picks.findIndex((p) => p.from === flamePlan.active))
+      setFlamePlan({ ...flamePlan, picks: [...flamePlan.picks.filter((_, i) => i !== drop), own], active: mid })
       return
     }
     // 배치(PLACE)·소환 자리 고르기: 모형 위를 눌러도 그 자리를 고른 것으로 본다 (선택이 풀리지 않게)
@@ -2156,6 +2208,15 @@ export function SimulatorApp() {
   })()
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
+    // 유물 사냥: 떨어진 마커가 놓일 자리 (2″ 밖을 가리키면 2″ 끝으로 당겨서)
+    if (hoverAt && relicDrop && !pending && !running) {
+      const at = snapRelicDrop(g, relicDrop, hoverAt)
+      const bad = at ? null : relicDropProblem(g, relicDrop, hoverAt)
+      const p = at ?? hoverAt
+      const shell = g.units[0]
+      const ghost: Unit = { ...shell, uid: `relic-ghost-${relicDrop.n}`, r: MARKER_R, models: [] }
+      return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: 0 }, ok: !!at, marker: relicDrop.n, label: at ? undefined : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
+    }
     // 소환·설치·표지: 놓일 자리에 그 베이스 크기로
     if (hoverAt && sel && mode?.kind === 'summon' && !pending) {
       const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
@@ -2166,7 +2227,7 @@ export function SimulatorApp() {
       const at = snapPick(pickG, sel.side, mode.pick, want)
       const bad = at ? null : pickProblem(pickG, sel.side, mode.pick, want)
       const p = at ?? hoverAt
-      // 긴 토큰(화염 벽·역장 방벽): 고른 방향의 직사각형으로
+      // 긴 토큰(화염 벽·역장 방벽): 고른 방향의 타원으로
       if (mode.pick.long)
         return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: 0 }, ok: !!at, long: { rot: longRot ?? 0 }, label: at ? `${localize(mode.pick.token?.name ?? { ko: '', en: '' })} ${wallDeg(longRot ?? 0)}°` : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
       // 템플릿(역병): 놓일 자리는 템플릿 모양으로 보여 주고(pickTemplate), 고스트는 놓을 수 없을 때만
@@ -2315,10 +2376,13 @@ export function SimulatorApp() {
     // 활성화 단계에서는 내 차례에만 판에 놓는다 (상대 차례에 남아 있던 이동·배치 모드로 움직이지 않게)
     if (ACTIVE_PHASES.includes(g.phase) && !myTurn && !relicDrop) return
     if (relicDrop && !pending) {
-      const bad = relicDropProblem(g, relicDrop, { x, y })
-      if (bad) return setPreview({ models: [], ok: false, reason: localize(bad) })
+      // 2″ 밖을 눌러도 고스트처럼 2″ 끝으로 당겨 놓는다
+      const at = snapRelicDrop(g, relicDrop, { x, y })
+      const bad = at ? null : relicDropProblem(g, relicDrop, { x, y })
+      if (!at) return setPreview({ models: [], ok: false, reason: bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") })
       setPreview(null)
-      return void exec(g, { t: 'relicDrop', side: relicDrop.by, n: relicDrop.n, at: { x, y } }).then(commit)
+      setHoverAt(null)
+      return void exec(g, { t: 'relicDrop', side: relicDrop.by, n: relicDrop.n, at }).then(commit)
     }
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'summon' && !pending) {
@@ -2776,6 +2840,7 @@ export function SimulatorApp() {
     return { target: aim.uid, template: r.template ?? null }
   })()
   /** 화염 템플릿 놓는 중 (같은 유닛·같은 무기를 고른 동안만) */
+  const FLAME_SKEW_STEP = 0.25
   const flamePlan = templateKind === 'FT' && flamePlanRaw?.key === aimKey && targetable.includes(flamePlanRaw.target) ? flamePlanRaw : null
   const flameKind: 'ranged' | 'melee' = mode?.kind === 'melee' ? 'melee' : 'ranged'
   const flamers = flamePlan && sel && mode && (mode.kind === 'shoot' || mode.kind === 'melee') ? flamerModels(g, sel, getUnit(g, flamePlan.target), mode.weapon, flameKind) : []
@@ -2802,9 +2867,10 @@ export function SimulatorApp() {
       const what = n
         ? { ko: `화염 템플릿 ${n}/${k}개가 대상 모형 ${flamePreview.covered}기를 덮어요${flamePreview.spill ? ` · 다른 유닛 ${flamePreview.spill}기는 전이(점선 고리)` : ''}. 공격 주사위 ${flamePreview.dice}개 (템플릿 없이 ${flamePreview.plainDice}개).`, en: `${n}/${k} Flamer Template(s) cover ${flamePreview.covered} target models${flamePreview.spill ? ` · ${flamePreview.spill} other models take Spillover` : ''}. ${flamePreview.dice} attack dice (${flamePreview.plainDice} without).` }
         : { ko: `템플릿을 놓지 않았어요 (최대 ${k}개). 공격 주사위 ${flamePreview.plainDice}개.`, en: `No template placed (up to ${k}). ${flamePreview.plainDice} attack dice.` }
+      const bad = flameBad !== null ? { ko: '방금 누른 모형은 사거리·시야 안에 대상 모형이 없어 템플릿을 못 놓아요. ', en: 'The model you tapped has no target model in range and sight. ' } : { ko: '', en: '' }
       return {
-        ko: `${what.ko} 주황 점선 고리 모형의 템플릿 목표점으로 삼을 대상 모형을 누르세요. 다른 아군 모형을 누르면 그 모형의 템플릿을 놓아요.`,
-        en: `${what.en} Tap a target model as the aim point for the template of the model with the orange dashed ring. Tap another of your models to place its template instead.`,
+        ko: `${bad.ko}${what.ko} 쏠 내 모형을 누르면 그 모형이 쏘고, 대상 모형을 누르면 주황 점선 고리 모형이 그 모형을 향해요. 템플릿은 늘 대상 모형 중심을 향하고, '방향 조금 틀기'로 좁은 끝을 베이스 가장자리 따라 옮길 수 있어요.`,
+        en: `${bad.en}${what.en} Tap one of your models to fire from it; tap a target model to aim the ringed model's template at it. Templates always point at a target model's centre; 'Turn a little' slides the narrow end along the base edge.`,
       }
     }
     // 손가락이 주 입력이면 터치 안내, 아니면 마우스 안내
@@ -3281,6 +3347,24 @@ export function SimulatorApp() {
           disabled={gating}
           onClick={() => attackWith([])}
         />,
+        // 방향 틀기: 좁은 끝을 베이스 가장자리 따라 옮겨 축을 조금 돌린다 (축은 늘 목표점을 지난다, 8.7.6 1단계)
+        ...(actPick
+          ? ([-1, 1] as const).map((sgn) => {
+              const skew = Math.max(-1, Math.min(1, Math.round(((actPick.skew ?? 0) + sgn * FLAME_SKEW_STEP) * 100) / 100))
+              const same = skew === (actPick.skew ?? 0)
+              const picks = flamePlan.picks.map((p) => (p === actPick ? { from: p.from, aim: p.aim, ...(skew ? { skew } : {}) } : p))
+              const dice = same ? goDice : rollAttack(g, sel.uid, tgt.uid, weapon, kind, () => 0, { flames: picks }).hitDice.length
+              return (
+                <Choice
+                  key={`flame-turn${sgn}`}
+                  label={sgn < 0 ? t('↺ 방향 조금 틀기', '↺ Turn a little') : t('방향 조금 틀기 ↻', 'Turn a little ↻')}
+                  sub={same ? t('더는 못 틀어요 (베이스 끝까지 옮김)', 'Already at the base edge limit') : t(`목표점은 그대로 · 공격 주사위 ${dice}개`, `Same aim point · ${dice} attack dice`)}
+                  disabled={gating || same}
+                  onClick={() => setFlamePlan({ ...flamePlan, picks })}
+                />
+              )
+            })
+          : []),
         ...(actPick
           ? [
               <Choice
@@ -3883,8 +3967,8 @@ export function SimulatorApp() {
           hint={
             <>
               {t(
-                '상대 유닛이 마커를 떨어뜨렸어요. 그 유닛(또는 마지막으로 제거된 모형)에서 2″ 안, 원 안을 누르면 그 자리에 놓여요. 지금은 자동으로 고른 자리에 있어요.',
-                'The enemy unit dropped the marker. Tap inside the ring, within 2″ of that unit (or the last model removed). For now it sits on an auto-picked spot.',
+                '상대 유닛이 마커를 떨어뜨렸어요. 그 유닛(또는 마지막으로 제거된 모형)에서 2″ 안, 원 안에 놓아요. 반투명 마커가 놓일 자리예요 (원 밖은 원 끝으로 당겨져요). 지금은 자동으로 고른 자리에 있어요.',
+                'The enemy unit dropped the marker. Place it inside the ring, within 2″ of that unit (or the last model removed). The faded marker shows where it goes (outside pulls to the ring edge). For now it sits on an auto-picked spot.',
               )}
               {preview?.reason && !preview.ok && <span className="sim-bad"> {preview.reason}</span>}
             </>
@@ -4394,8 +4478,27 @@ export function SimulatorApp() {
             <RuleRefButton num="1">{t('룰북 읽기', 'Read the rulebook')}</RuleRefButton>
           </p>
         )}
-        <button type="button" className="btn sim-primary" onClick={() => { if (lockRef.current) leaveRoom(); setTutPractice(false); setGame(null); clearSelection() }}>
-          {t('새 게임', 'New game')}
+        {netRoom && (
+          <div className="sim-next-game">
+            <button
+              type="button"
+              className="btn sim-primary"
+              disabled={nextBusy}
+              onClick={() => {
+                setNextBusy(true)
+                void createNextRoom(netRoom.id).catch((e) => {
+                  console.warn('next room failed', e)
+                  setNextBusy(false)
+                })
+              }}
+            >
+              {nextBusy ? t('준비 화면을 여는 중…', 'Opening setup…') : t('같은 상대와 다음 게임', 'Next game, same opponent')}
+            </button>
+            <p className="sim-help">{t('둘 다 준비 화면으로 넘어가요. 로스터·규모·카드를 다시 정할 수 있어요.', 'You both move to the setup screen to pick rosters, scale and cards again.')}</p>
+          </div>
+        )}
+        <button type="button" className={`btn ${netRoom ? '' : 'sim-primary'}`} onClick={() => { if (lockRef.current) leaveRoom(); setTutPractice(false); setGame(null); clearSelection() }}>
+          {netRoom ? t('대전 끝내기', 'Leave match') : t('새 게임', 'New game')}
         </button>
       </div>
     )
@@ -4727,7 +4830,7 @@ export function SimulatorApp() {
             targetable={pending ? [] : shownTargets.length ? shownTargets : targetable}
             showControl
             onTapBoard={onTapBoard}
-            onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
+            onHoverBoard={(relicDrop && !running) || placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={blast && hoverGhost ? { ...hoverGhost, label: blast.label } : hoverGhost}
             blast={blast}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
@@ -4748,7 +4851,7 @@ export function SimulatorApp() {
             hazards={hazards}
             hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
-            confirmTaps={!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
+            confirmTaps={(!!relicDrop && !running && !pending) || (!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn'))}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             entering={(u, m) => {
               const d = deployedVia.current.get(u.uid)

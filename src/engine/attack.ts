@@ -366,10 +366,13 @@ function validFlames(game: Game, attacker: Unit, target: Unit, weapon: WeaponPro
   for (const f of flames) {
     if (out.length >= k || out.some((o) => o.from === f.from)) continue
     const m = attackers.find((x) => x.id === f.from)
-    if (m && flamerAims(game, attacker, m, target, weapon, kind).includes(f.aim)) out.push({ from: f.from, aim: f.aim })
+    if (m && flamerAims(game, attacker, m, target, weapon, kind).includes(f.aim)) out.push({ from: f.from, aim: f.aim, ...(f.skew ? { skew: Math.max(-1, Math.min(1, f.skew)) } : {}) })
   }
   return out
 }
+
+/** 자동 배치가 시험해 보는 방향 틀기 (FlamePick.skew) */
+const FLAME_SKEWS = [-0.5, 0.5, -1, 1]
 
 /**
  * 자동 배치 (AI·자리를 고르지 않았을 때): 덮는 대상 모형 수가 타수보다 많은 모형만 템플릿을 쓴다.
@@ -387,6 +390,12 @@ export function autoFlames(game: Game, attacker: Unit, target: Unit, weapon: Wea
       const n = placeFlamer(game, attacker, m, target, groundOnly, id).cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
       if (!best || n > best.n) best = { f: { from: m.id, aim: id }, n }
     }
+    // 가장 많이 덮는 목표점에서 좁은 끝을 가장자리 따라 옮겨 보며 더 덮는 방향이 있으면 그쪽으로 (같으면 똑바로)
+    if (best)
+      for (const skew of FLAME_SKEWS) {
+        const n: number = placeFlamer(game, attacker, m, target, groundOnly, best.f.aim, skew).cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
+        if (n > best.n) best = { f: { from: m.id, aim: best.f.aim, skew }, n }
+      }
     if (best && best.n > (any ? 0 : perModel)) picks.push(best)
   }
   return picks.sort((a, b) => b.n - a.n).slice(0, k).map((p) => p.f)
@@ -466,7 +475,7 @@ export function rollAttack(
     let covered = 0
     for (const f of plan) {
       const m = attacker.models.find((x) => x.id === f.from)!
-      const pl = placeFlamer(game, attacker, m, target, groundOnly, f.aim)
+      const pl = placeFlamer(game, attacker, m, target, groundOnly, f.aim, f.skew)
       shapes.push(pl.shape)
       covered += pl.cover.find((c) => c.unit.uid === target.uid)?.n ?? 0
       for (const c of pl.cover) if (c.unit.uid !== target.uid) spill.set(c.unit.uid, (spill.get(c.unit.uid) ?? 0) + c.n)

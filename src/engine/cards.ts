@@ -25,6 +25,19 @@ export const sideHas = (g: Game, side: Side, abilityId: string) => (g.cards?.[si
 function firstWeapon(name: { ko: string; en: string }, weapons: 'all' | 'melee' | 'ranged', keywords: Keyword[]) {
   return (g: Game, uid: string) => addBoost(g, uid, { name, weapons, keywords, once: true })
 }
+/**
+ * 첫 무기 강화가 이미 걸려 있어 새로 걸어도 소용없는지: 아직 쓰지 않은 '첫 무기' 강화가 같은(또는 겹치는) 무기 종류에 이 키워드들을 같거나 더 높게 이미 준다.
+ * 강화 키워드는 가장 높은 것만 적용되고 (FAQ), '첫 무기'는 한 번만이라 두 장을 걸어도 공격이 두 번이 되지 않는다 (사용자 AI 평가 2026-12-22: 신속한 타격 두 장)
+ */
+export function firstRedundant(u: Unit, kind: 'melee' | 'ranged' | 'all', keywords: Keyword[]): boolean {
+  const num = (k?: Keyword) => Number(/\d+/.exec(k?.suffix ?? '')?.[0] ?? 0)
+  return (u.boosts ?? []).some(
+    (b) =>
+      b.once &&
+      (b.weapons === kind || b.weapons === 'all') &&
+      keywords.every((k) => [...(b.keywords ?? []), ...(b.keyword ? [b.keyword] : [])].some((x) => x.name === k.name && num(x) >= num(k))),
+  )
+}
 const hasWeapon = (u: Unit, kind: 'melee' | 'ranged') => u.card.abilities.some((a) => a.kind === 'weapon' && (kind === 'melee' ? a.stat.rng === 'E' : a.stat.rng !== 'E'))
 
 /** 감염된 적에 대한 저그 카드 (돌림병, 퍼져가는 감염, 역겨운 손길): 그 적의 상대(카드 주인)가 카드를 가졌는지 */
@@ -46,7 +59,7 @@ function weaponCard(cond: (u: Unit) => boolean, kind: 'melee' | 'ranged' | 'all'
   return (g, u, a) => {
     if (!cond(u) || (kind !== 'all' && !hasWeapon(u, kind))) return []
     const foe = enemies(g, u).some((e) => unitDist(u, e) <= 30)
-    return foe ? [{ summary: { ko, en }, weight: w, apply: (g0: Game) => firstWeapon(a.name, kind, keywords)(g0, u.uid) }] : []
+    return foe ? [{ summary: { ko, en }, weight: firstRedundant(u, kind, keywords) ? 0 : w, apply: (g0: Game) => firstWeapon(a.name, kind, keywords)(g0, u.uid) }] : []
   }
 }
 
@@ -495,7 +508,7 @@ function goMove(cond: (u: Unit) => boolean): ActiveHandler {
   }
 }
 function meleeCard(x: number): ActiveHandler {
-  return (g, u) => (isEngaged(g, u) && hasWeapon(u, 'melee') ? [{ summary: { ko: `첫 근접 무기 정밀(${x})`, en: `First Close Combat Weapon: PRECISION (${x})` }, weight: 0.8, apply: (g0: Game) => firstWeapon({ ko: '근접 강화', en: 'Melee card' }, 'melee', [kw('PRECISION', x)])(g0, u.uid) }] : [])
+  return (g, u) => (isEngaged(g, u) && hasWeapon(u, 'melee') ? [{ summary: { ko: `첫 근접 무기 정밀(${x})`, en: `First Close Combat Weapon: PRECISION (${x})` }, weight: firstRedundant(u, 'melee', [kw('PRECISION', x)]) ? 0 : 0.8, apply: (g0: Game) => firstWeapon({ ko: '근접 강화', en: 'Melee card' }, 'melee', [kw('PRECISION', x)])(g0, u.uid) }] : [])
 }
 
 function readyCards(g: Game, side: Side, n: number, except: string): Game {

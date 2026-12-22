@@ -22,6 +22,7 @@ import {
   updateUnit,
 } from './game'
 import { aiParam } from './aiParams'
+import { measureThink, timed, timedAsync, type AiTiming } from './aiTiming'
 import { learnedEval } from './evalFeatures'
 import { EVAL_WEIGHTS } from './evalWeights'
 import { EVAL_DIFF_WEIGHTS } from './evalDiffWeights'
@@ -71,7 +72,8 @@ export interface FlowHooks {
   /** 자동 상대가 능력(배치 등)을 쓴 뒤 다음 행동 전에 잠깐 쉰다: 판에서 따로 보이게 */
   beat?: () => Promise<void>
   onAttack?: (e: AttackEvent, roll: AttackRoll) => void
-  onDecision?: (game: Game, side: Side, plan: AiPlan, options: AiOption[]) => void
+  /** timing: 그 판단에 걸린 시간 (aiTiming.ts, 진짜 판의 판단만) */
+  onDecision?: (game: Game, side: Side, plan: AiPlan, options: AiOption[], timing?: AiTiming) => void
   /** 반응형 능력을 쓴 뒤 (자동 대전: 반응으로 막은 피해를 쓴 유닛 몫으로) */
   onReaction?: (game: Game, used: ReactionOption, trig: Trigger) => void
   /** 반응형 능력·카드 능력을 쓴 순간 (화면: 상대가 쓴 것이면 판에서 따로 비추고 알린다). 효과를 적용한 판과 함께 */
@@ -107,6 +109,8 @@ export interface AiThought {
   sampled: AiPlan
   picked: AiPlan
   options: AiOption[]
+  /** 판단에 걸린 시간 (진짜 판의 판단만: aiTiming.ts) */
+  timing?: AiTiming
 }
 
 /** 사상자 고르기 질문: 공격을 적용하기 직전의 판과 굴림 */
@@ -900,7 +904,10 @@ const report = (s: AiThinkStep) => {
  * 이 트리거에 '안 씀'과 가중치 상위 반응을 하나씩 강제해 본 뒤 판세를 견준다 (표본마다 같은 주사위).
  * 다시 돌린 명령의 앞부분 주사위는 진짜와 다르다: 그 반응을 이 명령에서 썼을 때의 평균 값을 본다
  */
-export async function aiReactionLook(g: Game, side: Side, trig: Trigger, options: ReactionOption[]): Promise<ReactionOption | null> {
+export function aiReactionLook(g: Game, side: Side, trig: Trigger, options: ReactionOption[]): Promise<ReactionOption | null> {
+  return timedAsync(`반응 고르기 (${trig.kind})`, () => reactionLook(g, side, trig, options))
+}
+async function reactionLook(g: Game, side: Side, trig: Trigger, options: ReactionOption[]): Promise<ReactionOption | null> {
   const pressure = cardPressure(g, side)
   const base = () => aiReaction(options, decisionRng, pressure)
   const k = Math.round(aiParam(side, 'lookReact'))
@@ -987,9 +994,12 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   const sample = async (o: AiOption, i: number): Promise<number> => {
     setEngineRng(seeded(base + i))
     setDecisionRng(seeded(base + 1000 + i))
-    let x = await aiActivation({}, g, side, o.plan)
+    let x = await timedAsync('내 수 돌려 보기', () => aiActivation({}, g, side, o.plan))
     if (depth <= 1) {
-      if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) x = await aiActivation({}, x, x.turn)
+      if (x.phase === g.phase && x.turn !== side && !x.passed.includes(x.turn)) {
+        const y = x
+        x = await timedAsync('상대 대응 돌려 보기', () => aiActivation({}, y, y.turn))
+      }
     } else
       // 더 멀리 보기: 이번 단계 안에서 양쪽 활성화를 depth번까지 이어 돌린다 (패스한 쪽은 차례만 넘긴다)
       for (let k = 0; k < depth && x.phase === g.phase; ) {
@@ -999,7 +1009,8 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
           k++
         }
       }
-    return boardEval(x, side)
+    const end = x
+    return timed('판세 재기', () => boardEval(end, side))
   }
   const now = thinkListener ? boardEval(g, side) : 0
   try {
@@ -1027,7 +1038,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
       thinkListener?.({ t: 'close', a: scored[0].o.plan, b: scored[1].o.plan })
       for (const s of scored.slice(0, 2)) {
-        for (let i = LOOK_SAMPLES; i < LOOK_SAMPLES + LOOK_EXTRA; i++) s.sum += await sample(s.o, i)
+        for (let i = LOOK_SAMPLES; i < LOOK_SAMPLES + LOOK_EXTRA; i++) s.sum += await timedAsync('박빙 더 굴리기', () => sample(s.o, i))
         s.n += LOOK_EXTRA
       }
       if (score(scored[1]) > score(scored[0])) return scored[1].o.plan
@@ -1049,14 +1060,18 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
  * 화면은 이것을 Web Worker에서 돌린다 (FlowHooks.think)
  */
 export async function aiThink(g: Game, side: Side, focus?: string): Promise<AiThought> {
-  const trace: { options: AiOption[] } = { options: [] }
-  if (thinkListener && !simulating) report({ t: 'plan', units: g.units.filter((u) => u.side === side && alive(u) && (focus ? u.uid === focus : !u.activated)).length })
-  const sampled = aiPlan(g, side, decisionRng, focus, trace)
-  if (thinkListener && !simulating)
-    report({ t: 'options', count: trace.options.length, top: [...trace.options].sort((a, b) => b.weight - a.weight).slice(0, 3).map((o) => o.plan) })
-  const picked = focus ? sampled : await lookAhead(g, side, trace.options, sampled)
-  report({ t: 'done', plan: picked })
-  return { sampled, picked, options: trace.options }
+  // 진짜 판의 판단만 시간을 잰다 (한 수 앞 보기 안의 판단은 바깥 기록의 구간으로 들어간다)
+  const { value, timing } = await measureThink(async () => {
+    const trace: { options: AiOption[] } = { options: [] }
+    if (thinkListener && !simulating) report({ t: 'plan', units: g.units.filter((u) => u.side === side && alive(u) && (focus ? u.uid === focus : !u.activated)).length })
+    const sampled = timed('후보 만들기', () => aiPlan(g, side, decisionRng, focus, trace))
+    if (thinkListener && !simulating)
+      report({ t: 'options', count: trace.options.length, top: [...trace.options].sort((a, b) => b.weight - a.weight).slice(0, 3).map((o) => o.plan) })
+    const picked = focus ? sampled : await timedAsync('한 수 앞 보기', () => lookAhead(g, side, trace.options, sampled))
+    report({ t: 'done', plan: picked })
+    return { sampled, picked, options: trace.options }
+  })
+  return timing ? { ...value, timing } : value
 }
 
 /** 공격한 뒤 남은 무기(보조 무기)로 이어서 공격 */
@@ -1066,7 +1081,7 @@ async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first:
   for (let i = 0; i < 6; i++) {
     const me = g.units.find((u) => u.uid === uid)
     if (!me || !me.onField || !alive(me)) break
-    const plan = aiFollowUpAttack(g, uid, used, decisionRng)
+    const plan = timed('보조 무기 고르기', () => aiFollowUpAttack(g, uid, used, decisionRng))
     if (!plan || (plan.kind !== 'shoot' && plan.kind !== 'melee')) break
     used.push(plan.weapon.id)
     g = await applyCommand(h, g, { t: 'attack', side, unit: uid, target: plan.target, weapon: plan.weapon.id, kind: plan.kind === 'shoot' ? 'ranged' : 'melee', ...(plan.kind === 'melee' && plan.models ? { models: plan.models } : {}) })
@@ -1081,16 +1096,16 @@ async function followUps(h: FlowHooks, g0: Game, side: Side, uid: string, first:
 export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?: AiPlan): Promise<Game> {
   let g = game
   let focus: string | undefined
-  const exec = (x: Game, c: Cmd) => applyCommand(h, x, c)
+  const exec = (x: Game, c: Cmd) => timedAsync(`명령 실행 (${c.t})`, () => applyCommand(h, x, c))
   for (let guard = 0; guard < 12; guard++) {
     // first: 이미 정한 첫 수 ('추천대로 두기'). 그 뒤(능력 다음 행동·보조 무기·치고 빠지기)는 AI 판단 그대로
     const forced = guard === 0 && first ? first : null
     const th: AiThought = forced ? { sampled: forced, picked: forced, options: [] } : ((await h.think?.(g, side, focus)) ?? (await aiThink(g, side, focus)))
     const plan = forced ?? h.override?.(g, side, th.picked, th.options) ?? th.picked
-    h.onDecision?.(g, side, plan, th.options)
+    h.onDecision?.(g, side, plan, th.options, th.timing)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
     const done = async (x: Game, uid: string) => {
-      const o = x.phase === 'assault' || x.phase === 'movement' ? aiAfterAction(x, uid) : null
+      const o = x.phase === 'assault' || x.phase === 'movement' ? timed('행동 뒤 빠지기', () => aiAfterAction(x, uid)) : null
       if (o) {
         h.onDecision?.(x, side, { kind: 'ability', option: o }, [{ plan: { kind: 'ability', option: o }, weight: 1 }])
         x = await exec(x, abilityCmd(side, o))

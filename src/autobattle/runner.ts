@@ -233,8 +233,8 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
           const tgt = g.units.find((x) => x.uid === roll.target)
           if (saved > 0 && tgt && tgt.side === used.side) credits.push({ round: g.round, uid: credit(used.unit), kind: 'protect', minerals: Math.min(saved, Math.max(roll.totalDamage, saved)) * perHp(g, tgt.uid) })
         },
-        onDecision: (g, side, plan, options) => {
-          opts.onDecision?.(g, side, plan, options)
+        onDecision: (g, side, plan, options, timing) => {
+          opts.onDecision?.(g, side, plan, options, timing)
           // 살펴보는 유닛의 후보와 가중치 (이상한 케이스 분석)
           if (opts.focus && opts.log) {
             const mine = options.filter((o) => {

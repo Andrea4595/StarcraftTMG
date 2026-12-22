@@ -358,6 +358,18 @@ export function relicDropProblem(g: Game, d: NonNullable<MissionState['dropped']
   return null
 }
 
+/** 떨어뜨린 마커를 놓을 자리: 그대로 놓을 수 있으면 그 자리, 2″ 밖이면 유닛 쪽 2″ 끝으로 당긴 자리. 그래도 안 되면 null */
+export function snapRelicDrop(g: Game, d: NonNullable<MissionState['dropped']>[number], p: { x: number; y: number }): { x: number; y: number } | null {
+  if (!relicDropProblem(g, d, p)) return p
+  const dx = p.x - d.near.x
+  const dy = p.y - d.near.y
+  const len = Math.hypot(dx, dy)
+  const reach = d.r + 2 - 0.01
+  if (len <= reach || len < 1e-6) return null
+  const q = { x: d.near.x + (dx / len) * reach, y: d.near.y + (dy / len) * reach }
+  return relicDropProblem(g, d, q) ? null : q
+}
+
 /** 떨어뜨린 마커 옮기기 (at이 없으면 자동 자리 그대로 확정) */
 export function placeDroppedRelic(g: Game, n: number, at?: { x: number; y: number }): Game {
   const dropped = (g.mission?.dropped ?? []).filter((d) => d.n !== n)

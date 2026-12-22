@@ -35,7 +35,7 @@ export function stepToWire(s: AiThinkStep): AiThinkStep {
       return s
   }
 }
-export const thoughtToWire = (t: AiThought): AiThought => ({ sampled: planToWire(t.sampled), picked: planToWire(t.picked), options: optionsToWire(t.options) })
+export const thoughtToWire = (t: AiThought): AiThought => ({ sampled: planToWire(t.sampled), picked: planToWire(t.picked), options: optionsToWire(t.options), ...(t.timing ? { timing: t.timing } : {}) })
 
 /** 받은 판단을 이 판의 선택지로 되돌린다. 능력을 이 판에서 못 찾으면 던진다 */
 export function planFromWire(g: Game, p: AiPlan, cache = new Map<string, ActiveOption>()): AiPlan {
@@ -62,5 +62,5 @@ export function thoughtFromWire(g: Game, t: AiThought): AiThought {
       /* 빠짐 */
     }
   }
-  return { sampled: planFromWire(g, t.sampled, cache), picked: planFromWire(g, t.picked, cache), options }
+  return { sampled: planFromWire(g, t.sampled, cache), picked: planFromWire(g, t.picked, cache), options, ...(t.timing ? { timing: t.timing } : {}) }
 }

@@ -54,6 +54,8 @@ export interface RoomDoc {
   rosterB: string | null
   seed: number
   build: string
+  /** 한 판이 끝난 뒤 '다음 게임 준비'로 만든 방 (두 기기가 함께 옮겨 간다) */
+  next?: string
 }
 
 // 개발 중 시험용: 익명 로그인 없이 두 브라우저를 다른 사람으로 (서비스 계정이 만든 토큰)
@@ -118,8 +120,41 @@ export async function joinRoom(id: string, roster: Roster): Promise<boolean> {
     const r = s.data() as RoomDoc
     if (r.players.B && r.players.B !== uid) return false
     if (r.players.A === uid) return false
-    tx.update(roomRef(id), { players: { A: r.players.A, B: uid }, rosterB: packRoster(roster), status: r.draft?.on ? 'draft' : 'playing', updatedAt: serverTimestamp() })
+    tx.update(roomRef(id), { players: { A: r.players.A, B: uid }, rosterB: packRoster(roster), status: 'draft', updatedAt: serverTimestamp() })
     return true
+  })
+}
+
+/**
+ * 같은 상대와 다음 게임: 지난 방의 판 설정·드래프트 여부를 이어 새 방을 만들고 지난 방에 next로 적는다.
+ * 먼저 누른 사람이 새 방의 방장(청색)이다. 둘이 거의 같이 눌러도 지난 방의 next 하나로 모인다.
+ */
+export async function createNextRoom(oldId: string): Promise<string> {
+  const uid = await ensureUid()
+  const id = newRoomId()
+  return runTransaction(db, async (tx) => {
+    const s = await tx.get(roomRef(oldId))
+    if (!s.exists()) throw new Error('room gone')
+    const old = s.data() as RoomDoc
+    if (old.next) return old.next
+    const me = mySide(old, uid)
+    if (!me) throw new Error('not a player')
+    const mine = me === 'A' ? old.rosterA : old.rosterB
+    if (!mine) throw new Error('no roster')
+    const room: RoomDoc = {
+      v: 1,
+      players: { A: uid, B: null },
+      status: 'waiting',
+      setup: old.setup,
+      rosterA: mine,
+      rosterB: null,
+      draft: { on: old.draft?.on ?? false },
+      seed: Math.floor(Math.random() * 2 ** 31),
+      build: import.meta.env.MODE,
+    }
+    tx.set(roomRef(id), { ...room, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    tx.update(roomRef(oldId), { next: id, updatedAt: serverTimestamp() })
+    return id
   })
 }
 
@@ -132,10 +167,20 @@ export async function setRoomStatus(id: string, status: RoomDoc['status']) {
 
 /* ───────── 임무·전장 드래프트 ───────── */
 
-/** 방장 대기 중: 드래프트로 정할지 켜고 끈다 */
-export const setDraftOn = (id: string, on: boolean) => updateDoc(roomRef(id), { 'draft.on': on, updatedAt: serverTimestamp() })
+/** 둘 다 '준비 완료'를 풀어야 하는 변경 (규모·드래프트 켜기는 상대가 고른 카드·판단을 바꾼다) */
+const unready = { 'draft.A': deleteField(), 'draft.B': deleteField() }
 
-/** 가져올 카드를 정한다 (null이면 다시 고르기) */
+/** 방장: 드래프트로 정할지 켜고 끈다 */
+export const setDraftOn = (id: string, on: boolean) => updateDoc(roomRef(id), { 'draft.on': on, ...unready, updatedAt: serverTimestamp() })
+
+/** 방장: 전장 규모 (국지전·정규전) */
+export const setRoomScale = (id: string, scale: NetSetup['scale']) => updateDoc(roomRef(id), { 'setup.scale': scale, ...unready, updatedAt: serverTimestamp() })
+
+/** 준비 화면에서 내 로스터 바꾸기 (준비 완료 전에만) */
+export const setRoomRoster = (id: string, side: Side, roster: Roster) =>
+  updateDoc(roomRef(id), { [side === 'A' ? 'rosterA' : 'rosterB']: packRoster(roster), [`draft.${side}`]: deleteField(), updatedAt: serverTimestamp() })
+
+/** 준비 완료: 가져갈 카드를 정한다 (드래프트를 안 하면 빈 목록). null이면 준비 취소 */
 export const setDraftBring = (id: string, side: Side, bring: DraftBring | null) =>
   updateDoc(roomRef(id), { [`draft.${side}`]: bring ?? deleteField(), updatedAt: serverTimestamp() })
 
