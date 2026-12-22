@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { creepCircles, type Game } from '../engine'
+import { creepCircles, type Game, type Pt } from '../engine'
 
 /** 가장자리 울퉁불퉁함 (인치, ±). 규칙 범위는 그대로이고 그림만 살짝 들쭉날쭉하고 천천히 일렁인다 */
 const WOBBLE = 0.2
@@ -20,6 +20,32 @@ function wobblyPath(c: { x: number; y: number; r: number }, i: number, t: number
   return d + 'Z'
 }
 
+/** 고지대 지붕 가장자리에서 점막이 물러나는 평균 거리 (인치). 지붕 테두리가 보이게 */
+const ROOF_INSET = 0.45
+
+/** 지붕 테두리를 따라 가며 바깥·안쪽으로 조금씩 들쭉날쭉한 닫힌 선 (이 선을 굵게 지워 점막 가장자리를 울퉁불퉁하게) */
+function lumpyRing(poly: Pt[], seed: number): string {
+  let s = 0
+  let d = ''
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]
+    const b = poly[(i + 1) % poly.length]
+    const len = Math.hypot(b.x - a.x, b.y - a.y)
+    if (len < 1e-6) continue
+    const nx = -(b.y - a.y) / len
+    const ny = (b.x - a.x) / len
+    const n = Math.max(1, Math.ceil(len / 0.2))
+    for (let k = 0; k < n; k++) {
+      const f = k / n
+      const u = s + f * len
+      const v = WOBBLE * (0.6 * Math.sin((u / 2.2) * Math.PI * 2 + seed) + 0.4 * Math.sin((u / 1.3) * Math.PI * 2 - seed * 1.7))
+      d += `${d ? 'L' : 'M'}${(a.x + (b.x - a.x) * f + nx * v).toFixed(3)} ${(a.y + (b.y - a.y) * f + ny * v).toFixed(3)}`
+    }
+    s += len
+  }
+  return d + 'Z'
+}
+
 /** 일렁임 시계 (0.1초마다, 움직임 줄이기 설정이면 멈춤) */
 function useWobbleClock(on: boolean): number {
   const [t, setT] = useState(0)
@@ -35,7 +61,7 @@ function useWobbleClock(on: boolean): number {
 /**
  * 점막: 모든 점막 근원(점막 종양, 점막 생성원 모형)의 6″ 범위를 하나로 합친 도형에 점막 무늬를 입힌다.
  * 테두리 선·흐림 없이 가장자리를 울퉁불퉁한 경계로 자르고, 아주 살짝 일렁인다 (사용자 2026-12-22).
- * part='ground'는 지형 그림 밑(땅)에, part='high'는 지형 그림 위에서 고지대 지붕 안에만 그린다.
+ * part='ground'는 지형 그림 밑(땅)에, part='high'는 지형 그림 위에서 고지대 지붕 안에만, 지붕 테두리에서 울퉁불퉁하게 물러나게 그린다.
  * 범위는 규칙(creepCircles)과 같다.
  */
 export function CreepLayer({ game, part }: { game: Game; part: 'ground' | 'high' }) {
@@ -48,14 +74,17 @@ export function CreepLayer({ game, part }: { game: Game; part: 'ground' | 'high'
   if (!show) return null
   const { w, h } = game.config.board
   return (
-    <g className="sim-creep" pointerEvents="none" clipPath={part === 'high' ? `url(#${id}-hc)` : undefined}>
+    <g className="sim-creep" pointerEvents="none" mask={part === 'high' ? `url(#${id}-hm)` : undefined}>
       <defs>
         {part === 'high' && (
-          <clipPath id={`${id}-hc`}>
-            {high.map((tr) => (
-              <polygon key={tr.id} points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+          <mask id={`${id}-hm`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={w + 20} height={h + 20}>
+            {high.map((tr, i) => (
+              <g key={tr.id}>
+                <polygon points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} fill="white" />
+                <path d={lumpyRing(tr.poly, i * 2.3)} fill="none" stroke="black" strokeWidth={ROOF_INSET * 2} strokeLinejoin="round" />
+              </g>
             ))}
-          </clipPath>
+          </mask>
         )}
         <clipPath id={`${id}-c`}>
           <path d={cs.map((c, i) => wobblyPath(c, i, t)).join('')} fillRule="nonzero" />
