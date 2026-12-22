@@ -6733,3 +6733,98 @@ body.sim-has-chat {
     justify-content: flex-end;
   }
 }
+
+/* 전장 거리 재기 (규칙서 4.1): 판 오른쪽 위 버튼, 잰 줄·거리 글씨 */
+.sim-board.is-measuring {
+  cursor: crosshair;
+}
+.sim-ruler-bar {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: calc(100% - 12px);
+  pointer-events: none;
+}
+.sim-ruler-btn {
+  pointer-events: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(15, 17, 21, 0.85);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sim-ruler-bar.is-on .sim-ruler-btn {
+  border-color: #facc15;
+  color: #facc15;
+}
+.sim-ruler-hint {
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(15, 17, 21, 0.85);
+  color: #fef9c3;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.sim-ruler-line {
+  stroke: #facc15;
+  stroke-width: 0.09;
+  stroke-linecap: round;
+}
+.sim-ruler-line.is-unit {
+  stroke: #e2e8f0;
+  stroke-width: 0.06;
+  stroke-dasharray: 0.25 0.18;
+}
+.sim-ruler-ring {
+  fill: rgba(250, 204, 21, 0.06);
+  stroke: #facc15;
+  stroke-width: 0.05;
+  stroke-dasharray: 0.3 0.2;
+  opacity: 0.8;
+}
+.sim-ruler-end {
+  fill: none;
+  stroke: #facc15;
+  stroke-width: 0.1;
+}
+.sim-ruler-dot {
+  fill: #facc15;
+  stroke: #111827;
+  stroke-width: 0.04;
+}
+.sim-ruler-tag rect {
+  fill: #facc15;
+  stroke: #111827;
+  stroke-width: 0.04;
+}
+.sim-ruler-tag text {
+  fill: #111827;
+  font-weight: 700;
+}
+.sim-ruler-tag.is-unit rect {
+  fill: #e2e8f0;
+}
+@media (max-width: 600px) {
+  .sim-ruler-hint {
+    font-size: 11.5px;
+    padding: 5px 8px;
+  }
+  .sim-ruler-btn {
+    font-size: 12px;
+    padding: 4px 8px;
+    min-height: 30px;
+  }
+}
