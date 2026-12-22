@@ -5,7 +5,7 @@
  */
 import { decisionRng } from './rng'
 import { creepAt, creepGain, isBurrowed, isInfested, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
-import { isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
+import { carriesRelic, isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
 import { parseTarget } from '../roster/combatCalc'
@@ -31,6 +31,7 @@ import {
   translate,
   unitDist,
   wholeInZone,
+  autoPlaceRest,
   zonesOf,
   freshMeleeIds,
 } from './geometry'
@@ -42,7 +43,7 @@ import { timed } from './aiTiming'
 import { boardCache, boardKey, unitKey } from './boardKey'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
-import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
+import { alongRoute, edgeDist, modelBlockers, pathClear, pointInPoly, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
@@ -211,7 +212,10 @@ export const liveDrones = (game: Game): Unit[] =>
  */
 function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile, kind: 'ranged' | 'melee', n?: number): number {
   const dmg = expectedDamage(game, attacker, target, w, kind, n)
-  const raw = damageValue(target, dmg) * (spentTimed(target) ? 0.1 : 1)
+  // 영웅 (진영 카드의 조커, 팀 운영의 핵심): 드러나 있을 때 잡을 가치를 더 친다. 혼자 떨어져 있으면 (예비대 복귀·아군 합류 전) 더.
+  // 사용자 답 2026-12-22 (아르타니스를 노바 헤드샷으로 먼저 잡은 이유)
+  const hero = target.card.type === 'Hero' ? (game.units.some((f) => f.side === target.side && f !== target && f.onField && alive(f) && unitDist(f, target) <= 4) ? 1.3 : 1.6) : 1
+  const raw = damageValue(target, dmg) * (spentTimed(target) ? 0.1 : 1) * hero
   let v = raw
   // 터지기 전의 파괴 드론을 부수면 그 폭발(우리 유닛 3″ 안)을 막는다
   if (hasAbility(target, 'Have a Nice Day') && liveDrones(game).includes(target)) {
@@ -286,6 +290,8 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const held = game.markerControl[mk.n]
     s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1) * planScale(game, unit, mk.n)
   }
+  // 유물 사냥: 이미 유물을 든 유닛은 다른 마커를 못 집으니 마커 점수는 조금만 (점령을 돕는 정도)
+  if (game.config.mission.id === 'relic-hunt' && carriesRelic(game, unit.uid)) s *= 0.3
   return s + relicScore(game, unit, models)
 }
 
@@ -475,10 +481,12 @@ function relicScore(game: Game, unit: Unit, models: Model[]): number {
   if (!carried) return 0
   const carries = Object.values(carried).some((c) => c.uid === unit.uid)
   if (carries) {
-    if (models.every((m) => wholeInZone(game, unit.side, m, unit.base))) return 8
+    // 득점 라운드(마지막)와 그 앞 라운드에는 영향권 안이 곧 큰 승점 (사용자 답 2026-12-22: 5라운드에 유물을 든 채 내 영역 안으로)
+    const late = game.round >= game.config.mission.side.length - 1 ? 1.6 : 1
+    if (models.every((m) => wholeInZone(game, unit.side, m, unit.base))) return 8 * late
     const zones = zonesOf(game, unit.side).map((z) => z.map(([x, y]) => ({ x, y })))
     const d = Math.min(...models.map((m) => Math.min(...zones.map((z) => polyDist(m, z)))))
-    return Math.max(0, 6 - 0.4 * d)
+    return Math.max(0, 6 - 0.4 * d) * late
   }
   let s = 0
   for (const c of Object.values(carried)) {
@@ -495,12 +503,26 @@ function relicDestinations(game: Game, unit: Unit): { x: number; y: number }[] {
   const carried = game.config.mission.id === 'relic-hunt' ? game.mission?.carried : undefined
   if (!carried) return []
   if (Object.values(carried).some((c) => c.uid === unit.uid)) {
+    // 영향권 안에서 가장 가까운 자리 (꼭짓점 평균은 ㄱ자 영향권 밖에 떨어질 수 있다: 너무나도 가까운 다리 2026-12-22)
     const lead = unit.models[0]
-    return zonesOf(game, unit.side).map((z) => {
-      const c = z.reduce((a, [x, y]) => ({ x: a.x + x / z.length, y: a.y + y / z.length }), { x: 0, y: 0 })
-      const d = Math.hypot(c.x - lead.x, c.y - lead.y)
-      return d < 0.01 ? c : { x: lead.x + ((c.x - lead.x) / d) * Math.max(0, d - 1), y: lead.y + ((c.y - lead.y) / d) * Math.max(0, d - 1) }
-    })
+    const { w, h } = game.config.board
+    const out: { x: number; y: number }[] = []
+    // 다른 모형도 함께 들어오게 경계에서 조금 안쪽 (가장자리 영향권 띠는 폭이 6″뿐이다)
+    for (const z of zonesOf(game, unit.side)) {
+      const poly = z.map(([x, y]) => ({ x, y }))
+      for (const margin of [2, 2.5]) {
+        let best: { x: number; y: number } | null = null
+        let bd = Infinity
+        for (let x = 0.5; x < w; x += 1)
+          for (let y = 0.5; y < h; y += 1) {
+            if (!pointInPoly({ x, y }, poly) || edgeDist({ x, y }, poly) < margin || !wholeInZone(game, unit.side, { ...lead, x, y }, unit.base)) continue
+            const d = Math.hypot(x - lead.x, y - lead.y)
+            if (d < bd) { bd = d; best = { x, y } }
+          }
+        if (best) out.push(best)
+      }
+    }
+    return out
   }
   return Object.values(carried)
     .map((c) => game.units.find((v) => v.uid === c.uid))
@@ -1036,6 +1058,23 @@ function towardsImpl(game: Game, unit: Unit, target: { x: number; y: number }, m
   return null
 }
 
+/**
+ * 대표 모형을 dest 쪽으로 (최대 max″) 옮기고 나머지는 그 둘레에 다시 짠다. 모형마다 max″ 안에서만.
+ * 넓게 퍼진 분대가 좁은 영향권 띠(판 가장자리) 안으로 들어갈 때: 대형을 통째로 옮기면 판 밖으로 나간다
+ */
+function reformAt(game: Game, unit: Unit, dest: { x: number; y: number }, max: number): Model[] | null {
+  const lead = unit.models[0]
+  const d = Math.hypot(dest.x - lead.x, dest.y - lead.y)
+  const s = Math.min(max, d)
+  const p = d < 0.01 ? dest : { x: lead.x + ((dest.x - lead.x) / d) * s, y: lead.y + ((dest.y - lead.y) / d) * s }
+  const placed = autoPlaceRest(game, unit, [{ ...lead, x: p.x, y: p.y }], dest)
+  if (placed.length !== unit.models.length) return null
+  const from = new Map(unit.models.map((m) => [m.id, m]))
+  if (placed.some((m) => { const o = from.get(m.id); return !o || Math.hypot(m.x - o.x, m.y - o.y) > max + 1e-6 })) return null
+  if (!canTravel(game, unit, lead, placed[0], max, { n: 3 })) return null
+  return checkPlacement(game, unit, placed).ok ? placed : null
+}
+
 /** 가 볼 만한 목적지: 각 마커, 가장 가까운 적, (원거리 유닛이면) 사거리 끝 */
 function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = contestsMarkers(unit) ? [...liveMarkers(game).map((m) => ({ x: m.x, y: m.y })), ...relicDestinations(game, unit)] : []
@@ -1098,10 +1137,13 @@ function progress(before: Model[], after: Model[], dest: { x: number; y: number 
 function moveOptions(game: Game, unit: Unit, kind: 'move'): AiOption[] {
   const now = positionScore(game, unit, unit.models)
   const out: AiOption[] = []
+  const relic = new Set(relicDestinations(game, unit).map((p) => `${p.x},${p.y}`))
   for (const dest of destinations(game, unit)) {
-    // 대형을 통째로 옮기기와 앞으로 뻗기 중 자리 점수가 나은 쪽
+    // 대형을 통째로 옮기기와 앞으로 뻗기 중 자리 점수가 나은 쪽 (유물을 들고 영향권으로 갈 때는 그 자리에서 다시 짜기도)
     let best: { models: Model[]; gain: number } | null = null
-    for (const raw of [towards(game, unit, dest, speedOf(unit, game)), advanceTowards(game, unit, dest, speedOf(unit, game))]) {
+    const tries = [towards(game, unit, dest, speedOf(unit, game)), advanceTowards(game, unit, dest, speedOf(unit, game))]
+    if (relic.has(`${dest.x},${dest.y}`)) tries.push(reformAt(game, unit, dest, speedOf(unit, game)))
+    for (const raw of tries) {
       if (!raw) continue
       const models = carriersForward(game, unit, raw)
       // 앞으로 나간 만큼 조금 더 쳐준다 (다음 이동·돌격이 앞에서 시작)
