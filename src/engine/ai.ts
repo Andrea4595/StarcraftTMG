@@ -39,6 +39,7 @@ import { comboPosScore, setupGain, waitScale } from './combos'
 import { planParam } from './gamePlan'
 import { cardPressure, resourcesReady } from './reactions'
 import { timed } from './aiTiming'
+import { boardCache, boardKey, unitKey } from './boardKey'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
@@ -980,7 +981,18 @@ function canTravel(game: Game, unit: Unit, from: Model, to: Model, max: number, 
 }
 
 function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
-  return timed('이동 길', () => advanceTowardsImpl(game, unit, target, max))
+  return timed('이동 길', () => sameBoardMove('a', game, unit, target, max, advanceTowardsImpl))
+}
+
+/** 이동 자리 캐시: 판 복사본이 달라도 배치가 같으면 같은 자리 (한 수 앞 보기가 같은 배치를 표본마다 다시 계산한다) */
+const movesByBoard = boardCache<Model[] | null>(3000)
+function sameBoardMove(kind: string, game: Game, unit: Unit, target: { x: number; y: number }, max: number, fn: (game: Game, unit: Unit, target: { x: number; y: number }, max: number) => Model[] | null): Model[] | null {
+  const key = `${kind}#${target.x},${target.y}#${max}#${unitKey(unit)}#${boardKey(game)}`
+  const hit = movesByBoard.get(game, key)
+  if (hit !== undefined) return hit
+  const v = fn(game, unit, target, max)
+  movesByBoard.set(game, key, v)
+  return v
 }
 function advanceTowardsImpl(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   if (unit.models.length < 2) return null
@@ -1003,7 +1015,7 @@ function advanceTowardsImpl(game: Game, unit: Unit, target: { x: number; y: numb
 }
 
 function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
-  return timed('이동 길', () => towardsImpl(game, unit, target, max))
+  return timed('이동 길', () => sameBoardMove('t', game, unit, target, max, towardsImpl))
 }
 
 function towardsImpl(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
