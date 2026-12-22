@@ -20,7 +20,8 @@ export const AI_RATING_TAG = '[AI 평가'
 export function gameSnapshot(g: Game) {
   return {
     ...g,
-    units: g.units.map(({ card, ...u }) => ({ ...u, card: card.id })),
+    // abilities: 업그레이드를 반영한 능력 id 목록 (카드 id만으로는 업그레이드가 빠져서 평가 퍼즐이 다른 판이 된다, 2026-12-22)
+    units: g.units.map(({ card, ...u }) => ({ ...u, card: card.id, abilities: card.abilities.map((a) => a.id) })),
     cards: g.cards && Object.fromEntries(Object.entries(g.cards).map(([sd, cs]) => [sd, cs.map((c) => ({ key: c.key, card: c.card.id, ready: c.ready }))])),
     log: g.log.slice(-80),
   }

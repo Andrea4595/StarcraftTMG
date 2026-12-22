@@ -77,7 +77,9 @@ function withUpgrades(
     } else if (u.perModel) {
       abilities.push(u.ability)
       weaponModels[u.ability.id] = u.count ?? 1
-    } else if (u.forId && abilities.some((a) => a.id === u.forId)) {
+    } else if (u.forId && u.ability.kind === 'weapon' && abilities.some((a) => a.id === u.forId)) {
+      // 무기 업그레이드만 원래 무기를 바꿔 낀다. 능력 업그레이드의 FOR는 '그 무기에 붙는다'는 뜻이라 덧붙인다
+      // (사도 공명 파열포·인도가 파동 글레이브를 지워 사도가 쏠 무기가 없던 버그, 사용자 AI 평가 2026-12-22)
       abilities = abilities.map((a) => (a.id === u.forId ? u.ability : a))
     } else abilities.push(u.ability)
   }
