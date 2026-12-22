@@ -16,7 +16,11 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
       { ko: '화염 템플릿: 쏘는 모형 바꾸기와 방향 조금 틀기', en: 'Flamer templates: switch the firing model and nudge the direction' },
       { ko: 'AI 사도가 공명 파열포·유도 장치 업그레이드를 달면 파동 글레이브를 못 쓰던 문제를 고쳤어요', en: 'Fixed AI Adepts being unable to use their Glaive Cannon after taking certain upgrades' },
       { ko: 'AI가 신속한 타격 같은 첫 무기 강화를 한 유닛에 두 번 쓰지 않아요', en: "The AI no longer uses a first-weapon boost like Rapid Strike twice on one unit" },
-      { ko: 'AI 알라라크가 호위와 함께 움직이고, AI 판단이 더 빨라짐', en: 'AI Alarak moves with its escort, and AI decisions are faster' },
+      { ko: 'AI 알라라크가 호위와 함께 움직임', en: 'AI Alarak moves with its escort' },
+      { ko: 'AI가 생각하는 시간이 약 2배 빨라졌어요', en: 'The AI now thinks about twice as fast' },
+      { ko: 'AI가 전장에 드러난 영웅을 먼저 노리고, 노바 헤드샷은 영웅에게 아껴 써요', en: "The AI goes after heroes on the battlefield first and saves Nova's Head Shot for heroes" },
+      { ko: '유물 사냥에서 AI가 유물을 든 유닛을 자기 영향권 안으로 데려가요', en: 'In Relic Hunt, the AI brings its relic carrier back into its own zone' },
+      { ko: "끝까지 둔 판이 '플레이 기록'에 쌓여 언제든 다시 볼 수 있고, 재생용 파일로 내려받아 다시 불러올 수 있어요", en: "Finished games are kept in 'Play history' to rewatch anytime, and can be downloaded as a replay file and loaded again" },
     ],
   },
   {
