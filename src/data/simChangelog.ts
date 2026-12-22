@@ -9,7 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     items: [
-      { ko: '점막이 모든 점막 근원의 범위를 합친 한 덩어리로, 점막 무늬와 함께 보여요', en: 'Creep now shows as one merged, textured area covering every creep source’s range' },
+      { ko: '점막이 모든 점막 근원의 범위를 합친 한 덩어리로, 지도가 비쳐 보이는 자연스러운 지면처럼 보여요', en: 'Creep now shows as one merged, natural-looking ground area over every creep source’s range, with the map still visible' },
       { ko: '로스터를 안 골랐을 때 시작 버튼에 이유를 보여 주고, 로스터가 없으면 🎲 무작위를 안내', en: "The start button says why it can't start yet, and with no rosters you're pointed to 🎲 Random" },
       { ko: '유물 사냥: 수정탑 같은 구조물은 유물을 들 수 없어요', en: 'Relic Hunt: structures such as Pylons cannot carry relics' },
       { ko: '다시 보기 링크가 앱이 업데이트된 뒤에도 끝까지 재생돼요', en: 'Replay links keep playing to the end even after the app updates' },
