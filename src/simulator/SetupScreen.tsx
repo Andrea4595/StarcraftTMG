@@ -437,7 +437,7 @@ export function SetupScreen({
           </p>
         ) : (
           <p className="sim-setup-empty">
-            {saved.length ? t('로스터를 불러오세요', 'Load a roster') : t('저장된 로스터가 없어요. 로스터를 만들거나 공유 링크를 붙여 넣으세요', 'No saved rosters. Build one or paste a share link')}
+            {saved.length ? t('로스터를 불러오세요', 'Load a roster') : t("저장된 로스터가 없어요. '로스터 고르기'의 🎲 무작위로 바로 해 보거나, 로스터를 만들거나 공유 링크를 붙여 넣으세요", "No saved rosters. Try '🎲 Random' under 'Pick roster', build one, or paste a share link")}
           </p>
         )}
       </section>
@@ -609,7 +609,7 @@ export function SetupScreen({
       )}
       {detail && <ScenarioDetailModal detail={detail} scale={value.scale} onClose={() => setDetail(null)} />}
       <button type="button" className="btn sim-primary sim-start" disabled={!canStart} onClick={() => onStart()}>
-        {t('게임 시작', 'Start game')}
+        {canStart ? t('게임 시작', 'Start game') : t('양쪽 로스터를 고르면 시작할 수 있어요', 'Pick both rosters to start')}
       </button>
       {onInvite && (
         <button

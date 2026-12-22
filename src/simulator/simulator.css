@@ -726,6 +726,15 @@
   font-size: 15px !important;
 }
 
+/* 아직 못 누르는 시작 버튼: 흐리게 비치면 폰에서 아래 글자가 겹쳐 보여서, 불투명한 회색 칸으로 */
+.sim-app .btn.sim-primary.sim-start:disabled {
+  opacity: 1;
+  background: var(--code-bg, #2a2b33);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* 롤오프·돌격 */
 .sim-center {
   max-width: 520px;
