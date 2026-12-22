@@ -20,6 +20,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-22',
+    items: [
+      { ko: '헤더에 설정 버튼 추가: 화면 테마(밝게·어둡게·기기 설정)와 언어(Ko·En)를 여기서 골라요', en: 'New Settings button in the header: pick the theme (Light, Dark, System) and language (Ko, En) there' },
+    ],
+  },
+  {
     date: '2026-12-20',
     items: [
       { ko: '베이스 크기 바로잡음: 감염된 해병·감염된 부대원 40mm, 갑충탄 50mm', en: 'Base sizes corrected: Infested Marine / Infested Trooper 40mm, Scarabs 50mm' },
