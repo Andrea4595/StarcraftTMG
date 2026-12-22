@@ -1,38 +1,74 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { creepCircles, type Game } from '../engine'
+
+/** 가장자리가 일렁이는 폭 (인치, ±). 규칙 범위는 그대로이고 그림만 살짝 흔들린다 */
+const WOBBLE = 0.12
+/** 테두리 선 없이 안쪽으로 갈수록 짙어지는 띠: [안쪽으로 줄인 거리, 그 층의 불투명도] */
+const FADE: [number, number][] = [
+  [0, 0.35],
+  [0.2, 0.35],
+  [0.4, 0.45],
+  [0.6, 1],
+]
+const STEPS = 72
+
+/** 원 하나를 가장자리가 조금 일렁이는 다각형으로 */
+function wobblyPath(c: { x: number; y: number; r: number }, i: number, inset: number, t: number): string {
+  const ph = i * 1.7
+  let d = ''
+  for (let k = 0; k < STEPS; k++) {
+    const a = (k / STEPS) * Math.PI * 2
+    const r = Math.max(0, c.r - inset + WOBBLE * (0.6 * Math.sin(5 * a + ph + t) + 0.4 * Math.sin(9 * a - ph - 1.3 * t)))
+    d += `${k ? 'L' : 'M'}${(c.x + r * Math.cos(a)).toFixed(3)} ${(c.y + r * Math.sin(a)).toFixed(3)}`
+  }
+  return d + 'Z'
+}
+
+/** 일렁임 시계 (0.1초마다, 움직임 줄이기 설정이면 멈춤) */
+function useWobbleClock(on: boolean): number {
+  const [t, setT] = useState(0)
+  useEffect(() => {
+    if (!on || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const t0 = performance.now()
+    const h = window.setInterval(() => setT(((performance.now() - t0) / 1000) * 1.4), 100)
+    return () => window.clearInterval(h)
+  }, [on])
+  return t
+}
 
 /**
  * 점막: 모든 점막 근원(점막 종양, 점막 생성원 모형)의 6″ 범위를 하나로 합친 도형에 점막 무늬를 입힌다.
- * 합친 모양은 원들의 clipPath로 만들고, 가장자리는 "다른 원 안쪽이 아닌 곳"만 남긴 띠로 그려
- * 원끼리 겹친 자리에는 선이 생기지 않는다. 범위는 규칙(creepCircles)과 똑같다.
+ * 테두리 선 없이 가장자리는 안쪽으로 갈수록 짙어지고, 아주 살짝 일렁인다 (사용자 2026-12-22).
+ * part='ground'는 지형 그림 밑(땅)에, part='high'는 지형 그림 위에서 고지대 지붕 안에만 그린다.
+ * 범위는 규칙(creepCircles)과 같다.
  */
-export function CreepLayer({ game }: { game: Game }) {
+export function CreepLayer({ game, part }: { game: Game; part: 'ground' | 'high' }) {
   const raw = useId().replace(/:/g, '')
   const id = `sim-creep-${raw}`
   const cs = creepCircles(game)
-  if (!cs.length) return null
+  const high = part === 'high' ? (game.config.terrain ?? []).filter((tr) => tr.top) : []
+  const show = cs.length > 0 && (part === 'ground' || high.length > 0)
+  const t = useWobbleClock(show)
+  if (!show) return null
   const { w, h } = game.config.board
-  const circles = (shrink = 0, fill?: string) => cs.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={Math.max(0, c.r - shrink)} fill={fill} />)
-  // 가장자리 띠: 두께 bw, 합친 도형 안쪽에서 경계를 따라간다
-  const band = (bw: number, cls: string) => (
-    <g mask={`url(#${id}-m${String(bw).replace('.', '')})`} clipPath={`url(#${id}-c)`}>
-      {cs.map((c, i) => (
-        <circle key={i} className={cls} cx={c.x} cy={c.y} r={c.r} strokeWidth={bw * 2} />
-      ))}
-    </g>
-  )
-  const bandMask = (bw: number) => (
-    <mask id={`${id}-m${String(bw).replace('.', '')}`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={w + 20} height={h + 20}>
-      <rect x={-10} y={-10} width={w + 20} height={h + 20} fill="white" />
-      {circles(bw, 'black')}
-    </mask>
-  )
   return (
-    <g className="sim-creep" pointerEvents="none">
+    <g className="sim-creep" pointerEvents="none" clipPath={part === 'high' ? `url(#${id}-hc)` : undefined}>
       <defs>
-        <clipPath id={`${id}-c`}>{circles()}</clipPath>
-        {bandMask(0.18)}
-        {bandMask(0.7)}
+        {part === 'high' && (
+          <clipPath id={`${id}-hc`}>
+            {high.map((tr) => (
+              <polygon key={tr.id} points={tr.poly.map((p) => `${p.x},${p.y}`).join(' ')} />
+            ))}
+          </clipPath>
+        )}
+        {/* 층마다 원들을 한 덩어리(흰색)로 그린 뒤 층 전체에 불투명도를 줘서 겹친 자리에 이음매가 없게 */}
+        <mask id={`${id}-m`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={w + 20} height={h + 20}>
+          {FADE.map(([inset, op]) => (
+            <g key={inset} opacity={op}>
+              <path d={cs.map((c, i) => wobblyPath(c, i, inset, t)).join('')} fill="white" fillRule="nonzero" />
+            </g>
+          ))}
+        </mask>
         {/* 큰 무늬: 혈관처럼 갈라지는 줄기와 혹 */}
         <pattern id={`${id}-p1`} patternUnits="userSpaceOnUse" width={7} height={7} patternTransform="rotate(13)">
           <rect width={7} height={7} className="sim-creep-base" />
@@ -61,12 +97,10 @@ export function CreepLayer({ game }: { game: Game }) {
           <path className="sim-creep-vein sim-creep-vein-thin" d="M1.2 1.0 C1.6 1.4 1.8 1.6 2.1 2.0 M2.7 2.7 C2.9 3.0 3.2 3.1 3.4 3.4" />
         </pattern>
       </defs>
-      <g clipPath={`url(#${id}-c)`}>
+      <g mask={`url(#${id}-m)`}>
         <rect x={0} y={0} width={w} height={h} fill={`url(#${id}-p1)`} />
         <rect x={0} y={0} width={w} height={h} fill={`url(#${id}-p2)`} />
       </g>
-      {band(0.7, 'sim-creep-glow')}
-      {band(0.18, 'sim-creep-rim')}
     </g>
   )
 }
