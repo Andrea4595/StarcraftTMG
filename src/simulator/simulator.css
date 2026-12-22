@@ -6623,6 +6623,10 @@ body.sim-has-chat {
   font-size: 13px;
   cursor: pointer;
 }
+/* 다시 보기: 위 오른쪽 라운드 표시 밑으로 내린다 */
+.sim-replay-board .sim-ruler-bar {
+  top: 38px;
+}
 .sim-ruler-bar.is-on .sim-ruler-btn {
   border-color: #facc15;
   color: #facc15;
