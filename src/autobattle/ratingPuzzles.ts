@@ -33,10 +33,13 @@ for (const r of RACE_DATA) {
 
 /** 스냅샷의 카드 id를 카드 데이터로 되돌린다 */
 export function hydrateSnapshot(snap: Record<string, unknown>): Game {
-  const s = snap as { units: { card: string }[]; cards?: Record<string, { key: string; card: string; ready: boolean }[]> }
-  const units = s.units.map((u) => {
-    const card = UNITS.get(u.card)
-    if (!card) throw new Error(`unknown unit card ${u.card}`)
+  const s = snap as { units: { card: string; abilities?: string[] }[]; cards?: Record<string, { key: string; card: string; ready: boolean }[]> }
+  const units = s.units.map(({ abilities, ...u }) => {
+    const base = UNITS.get(u.card)
+    if (!base) throw new Error(`unknown unit card ${u.card}`)
+    // 업그레이드를 반영한 능력 목록이 있으면 그대로 (기본 능력 또는 업그레이드 능력에서 찾는다)
+    const pool = [...base.abilities, ...base.upgrades.map((x) => x.ability)]
+    const card = abilities ? { ...base, abilities: abilities.map((id) => pool.find((a) => a.id === id)).filter((a): a is (typeof pool)[number] => !!a) } : base
     return { ...u, card }
   })
   const cards = s.cards
