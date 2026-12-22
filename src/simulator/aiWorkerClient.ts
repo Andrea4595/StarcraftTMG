@@ -1,17 +1,23 @@
 /**
  * 자동 상대 판단을 Web Worker에 맡긴다 (aiWorker.ts). 계산하는 동안에도 화면·애니메이션이 멈추지 않는다.
- * 워커를 못 쓰거나 실패하면 null: 부르는 쪽이 예전처럼 화면에서 바로 계산한다.
+ * 오래 걸려도 화면에서 다시 계산하지 않는다 (그러면 창이 멈춘다): 한 수 앞 보기에 시간 한도를 두고,
+ * 그래도 답이 없으면 새 워커에서 한 수 앞 보기 없이 빠르게 다시 고른다.
+ * 워커를 아예 못 쓰면 null: 부르는 쪽이 화면에서 가볍게 계산한다.
  */
 import { decisionRng, thoughtFromWire, planFromWire, type AiOption, type AiThinkStep, type AiThought, type Game, type Side } from '../engine'
 
-type Req = { kind: 'think'; game: Game; side: Side; focus?: string; seed: number } | { kind: 'options'; game: Game; side: Side }
+type Req = { kind: 'think'; game: Game; side: Side; focus?: string; seed: number; budgetMs?: number } | { kind: 'options'; game: Game; side: Side }
 export type AiWorkerReq = Req & { id: number }
 export type AiWorkerRes = { id: number; ok: true; thought?: AiThought; options?: AiOption[] } | { id: number; ok: false; error: string }
 /** 워커가 보내는 것: 답, 또는 생각하는 중간 단계 */
 export type AiWorkerMsg = AiWorkerRes | { id: number; step: AiThinkStep }
 
-/** 이보다 오래 답이 없으면 워커를 버리고 화면에서 계산한다 */
-const TIMEOUT_MS = 20000
+/** 한 수 앞 보기에 쓸 시간. 넘기면 가중치 낮은 후보와 박빙 더 굴리기를 건너뛴다 */
+export const LOOK_BUDGET_MS = 12000
+/** 이보다 오래 답이 없으면 워커를 버린다 (한 후보 돌려 보기가 아주 길 때). 그다음은 한 수 앞 보기 없이 다시 */
+const TIMEOUT_MS = 40000
+/** 한 수 앞 보기 없이 고를 때의 제한 시간 */
+const QUICK_TIMEOUT_MS = 20000
 
 let worker: Worker | null | undefined
 let seq = 0
@@ -52,7 +58,7 @@ function getWorker(): Worker | null {
   return worker
 }
 
-function ask(req: Req, onStep?: (s: AiThinkStep) => void): Promise<AiWorkerRes | null> {
+function ask(req: Req, onStep?: (s: AiThinkStep) => void, timeoutMs = TIMEOUT_MS): Promise<AiWorkerRes | null> {
   const w = getWorker()
   if (!w) return Promise.resolve(null)
   const id = ++seq
@@ -65,7 +71,7 @@ function ask(req: Req, onStep?: (s: AiThinkStep) => void): Promise<AiWorkerRes |
       w.terminate()
       if (worker === w) worker = undefined
       failAll()
-    }, TIMEOUT_MS)
+    }, timeoutMs)
     waiting.set(id, (r) => {
       clearTimeout(timer)
       resolve(r)
@@ -87,7 +93,9 @@ export async function thinkInWorker(game: Game, side: Side, focus?: string, onSt
   // 워커의 가중치 추첨 시드도 화면의 판단용 무작위에서 뽑는다 (시드를 정해 둔 판이면 그대로 재현)
   const seed = Math.floor(decisionRng() * 4294967296)
   const t0 = performance.now()
-  const r = await ask({ kind: 'think', game, side, focus, seed }, onStep)
+  let r = await ask({ kind: 'think', game, side, focus, seed, budgetMs: LOOK_BUDGET_MS }, onStep)
+  // 시간 안에 못 끝냈거나 워커가 죽었다: 새 워커에서 한 수 앞 보기 없이 (화면은 계속 움직인다)
+  if (!r || !r.ok) r = await ask({ kind: 'think', game, side, focus, seed, budgetMs: 0 }, onStep, QUICK_TIMEOUT_MS)
   if (!r || !r.ok || !r.thought) {
     if (r && !r.ok) console.warn('ai worker error', r.error)
     return null
