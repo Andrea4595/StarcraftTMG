@@ -8,8 +8,8 @@
  *   첫 무기 강화는 그 유닛이 쏠 수 있는 가장 좋은 공격이 늘어나는 만큼을 더한다.
  *   공세 단계 능력을 이동 단계에서 잴 때는 지금 쏠 각이 나온(사거리 안 적이 있는) 원거리형, 공성 모드, 움직이지 못하는 유닛이
  *   정지 상태를 지킨다고 본다 (예: 군수 공장의 '납작하게 만들어 주마!'는 정지 상태로 사격각을 재는 공성전차 몫)
- * - 할인 카드 (사관학교 고급 훈련 과정, 선조의 지혜): CP를 쓰는 능력이 있는 지원 유닛이 이번 라운드에 할인을 받을 때까지
- *   준비 상태로 둔다. 할인을 받은 뒤에는 아무나 비용으로 내도 된다
+ * - 할인 카드 (사관학교 고급 훈련 과정, 선조의 지혜): 전장의 지원 유닛이 이번 라운드에 CP 능력을 쓸 생각이면 할인을 받을 때까지
+ *   준비 상태로 둔다. 할인을 받은 뒤, 또는 전개한 지원 유닛이 없거나 쓸 CP 능력이 없으면 아무나 비용으로 내도 된다
  * - 주인이 아닌 유닛이 그 카드의 능력을 쓰는 가중치는 낮추고, 비용을 낼 때도 맡겨 둔 카드는 마지막에 낸다.
  *   주인이 죽거나, 이미 그 단계 활성화를 마쳤거나, 조건(정지 상태 등)을 잃으면 다시 나눈다
  *
@@ -22,7 +22,7 @@ import { weaponsFor } from './game'
 import { alive, immobile, isEngaged, speedOf, unitDist } from './geometry'
 import { chooseCards, type ReactionOption } from './reactions'
 import { seeded, setEngineRng } from './rng'
-import type { ActiveOption } from './abilities'
+import { activeOptions, type ActiveOption } from './abilities'
 import type { CardState, Game, Side, Unit } from './types'
 
 type Phase = 'movement' | 'assault' | 'combat'
@@ -51,6 +51,20 @@ export interface CardClaim {
 
 const hasStatus = (u: Unit, s: string) => (u.statuses ?? []).includes(s)
 const supportCp = (u: Unit) => u.card.type === 'Support' && u.card.abilities.some((a) => a.kind === 'rule' && a.type === 'Active' && typeof a.cost === 'number' && a.cost > 0)
+
+/**
+ * 이 지원 유닛이 그 단계에 CP를 쓰는 능력을 쓸 생각이 있는지: 비용이 적힌 자기 능력 후보가 쓸 만한 가중치로 나온다.
+ * 지원 유닛이 있어도 쓸 일이 없으면(치유할 아군이 없는 의무관 등) 할인 카드를 아무나 낸다 (사용자 2026-12-22)
+ */
+function plansCp(g: Game, u: Unit, p: Phase): boolean {
+  const { g: g1, u: u1 } = projected(g, u, p)
+  try {
+    return activeOptions(g1, u1.uid).some((o) => !o.card && typeof o.ability.cost === 'number' && o.ability.cost > 0 && o.weight >= CP_USE_MIN)
+  } catch {
+    return false
+  }
+}
+const CP_USE_MIN = 0.3
 
 /** 이번 라운드에 아직 남은 단계 (지금 단계 포함) */
 function phasesLeft(g: Game): Phase[] {
@@ -151,7 +165,7 @@ export function cardPlan(g: Game, side: Side): CardClaim[] {
     // 할인 카드: 이번 라운드에 아직 할인을 받지 않았고, CP 능력이 있는 지원 유닛이 아직 활성화할 수 있으면 남겨 둔다
     const disc = c.card.cardAbilities.find((a) => DISCOUNTS.includes(a.id))
     if (disc && !(g.onceUsed ?? []).includes(`${side}:${disc.id}:${g.round}`)) {
-      const users = own.filter((u) => supportCp(u) && left.some((p) => stillActs(g, u, p)))
+      const users = own.filter((u) => supportCp(u) && left.some((p) => stillActs(g, u, p) && plansCp(g, u, p)))
       if (users.length) {
         out.push({ card: c.key, cardName: c.card.name, ability: disc.id, abilityName: disc.name, units: users.map((u) => u.uid), phase: left[0], value: DISCOUNT_VALUE, discount: true })
         continue
