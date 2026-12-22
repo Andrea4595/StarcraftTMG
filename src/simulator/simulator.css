@@ -6530,3 +6530,8 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-net-draft {
   padding-bottom: 80px;
 }
+
+/* 십자(X자) 베이스를 덮는 원 사진: 마우스를 올리면(터치는 누르는 동안) 숨겨 X자 베이스만 보이게 */
+.sim-cross-art { transition: opacity 0.15s ease; }
+.sim-cross-art.is-peek { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .sim-cross-art { transition: none; } }

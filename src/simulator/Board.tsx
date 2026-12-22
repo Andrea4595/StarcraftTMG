@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL, LONG_BASE, extent } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
-import { useBaseArt } from './baseArt'
+import { crossCoverR, useBaseArt } from './baseArt'
 import { moveRoute } from './knownRoutes'
 import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
 import type { RecentAction } from './recent'
@@ -239,9 +239,10 @@ export function BaseShape({ m, base, pad = 0, ...rest }: { m: Model; base: Base;
   return <ellipse cx={m.x} cy={m.y} rx={base.a + pad} ry={base.b + pad} transform={isRound(base) ? undefined : `rotate(${deg} ${m.x} ${m.y})`} {...rest} />
 }
 
-function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean }) {
+function ModelGlyph({ unit, m, ghost, ok, dim, lead, peek }: { unit: Unit; m: Model; ghost?: boolean; ok?: boolean; dim?: boolean; lead?: boolean; peek?: boolean }) {
   // 몸통 그림은 짧은 쪽 반지름에 맞춘다 (원형은 a = b, 십자는 막대 너비)
   const art = useBaseArt(unit)
+  const cross = isCross(unit.base)
   const r = isCross(unit.base) ? 0.7 : unit.base.b
   const color = `var(--sim-${unit.side})`
   const f = m.rot ?? facingOf(unit.side)
@@ -304,7 +305,18 @@ function ModelGlyph({ unit, m, ghost, ok, dim, lead }: { unit: Unit; m: Model; g
     <g opacity={dim ? 0.35 : 1} pointerEvents={ghost ? 'none' : undefined}>
       {ghost && <BaseShape m={m} base={unit.base} pad={0.16} fill="none" stroke="var(--sim-ok)" strokeWidth={lead ? 0.14 : 0.07} />}
       <BaseShape m={m} base={unit.base} fill="var(--sim-base)" stroke={spec.length ? 'var(--sim-specialist)' : color} strokeWidth={spec.length ? 0.16 : 0.09} />
-      {art ? (
+      {art && cross ? (
+        // 십자(X자) 베이스: 놓는 자리를 고르는 유령은 X자 그대로, 판 위 모형은 X자를 덮는 원 사진 (마우스를 올리면 숨김)
+        ghost ? (
+          body
+        ) : (
+          <g className={`sim-cross-art ${peek ? 'is-peek' : ''}`} pointerEvents="none">
+            <circle cx={m.x} cy={m.y} r={crossCoverR(unit.base)} fill="var(--sim-base)" />
+            {art(m)}
+            <circle cx={m.x} cy={m.y} r={crossCoverR(unit.base)} fill="none" stroke={spec.length ? 'var(--sim-specialist)' : color} strokeWidth={spec.length ? 0.16 : 0.12} />
+          </g>
+        )
+      ) : art ? (
         <>
           {art(m)}
           {/* 사진 위에 진영 색 테두리를 다시 그어 누구 모형인지 보이게 */}
@@ -761,6 +773,20 @@ export function Board({
   }, [full.w, full.h, full.x, full.y])
   // 터치로 누른 것인지 (두 번 탭 확정·넓은 판정은 터치에만)
   const touchRef = useRef(false)
+  /** 마우스가 올라간(터치는 누르고 있는) 십자 베이스 모형 'uid:id': 그 모형은 원 사진을 숨겨 X자만 보인다 */
+  const [peek, setPeek] = useState<string | null>(null)
+  const peekAt = (e: React.PointerEvent) => {
+    const p = toBoard(e)
+    let hit: string | null = null
+    if (p)
+      for (const u of game.units) {
+        if (!u.onField || !alive(u) || !isCross(u.base)) continue
+        const R = crossCoverR(u.base)
+        const m = u.models.find((m) => Math.hypot(m.x - p.x, m.y - p.y) <= R)
+        if (m) hit = `${u.uid}:${m.id}`
+      }
+    if (hit !== peek) setPeek(hit)
+  }
   const firstTap = useRef<{ x: number; y: number } | null>(null)
   const [tapMark, setTapMark] = useState<{ x: number; y: number } | null>(null)
   /** 떠 있는 유닛 안내 (화면 좌표) */
@@ -900,6 +926,7 @@ export function Board({
       onPointerDown={(e) => {
         touchRef.current = e.pointerType === 'touch'
         skipClick.current = false
+        if (e.pointerType === 'touch') peekAt(e)
         // 두 번째 손가락이면 (확대) 돌리기를 그만둔다
         if (drag.current) return endDrag()
         if (!rotateDrag || !e.isPrimary || e.button !== 0) return
@@ -907,6 +934,7 @@ export function Board({
         if (p) drag.current = { id: e.pointerId, at: p, sx: e.clientX, sy: e.clientY, on: false }
       }}
       onPointerUp={(e) => {
+        if (e.pointerType === 'touch' && peek) setPeek(null)
         const d = drag.current
         if (!d || d.id !== e.pointerId) return
         endDrag()
@@ -916,7 +944,10 @@ export function Board({
         setTapMark(null)
         rotateDrag.onDrop(d.at)
       }}
-      onPointerCancel={endDrag}
+      onPointerCancel={() => {
+        endDrag()
+        setPeek(null)
+      }}
       onClick={(e) => {
         if (skipClick.current) {
           skipClick.current = false
@@ -946,6 +977,7 @@ export function Board({
       }}
       // 손가락으로 끄는 것은 가리키기가 아니다 (터치는 두 번 탭으로 미리 보고 확정)
       onPointerMove={(e) => {
+        peekAt(e)
         const d = drag.current
         if (d && d.id === e.pointerId && rotateDrag) {
           // 조금(10px) 움직여야 끌기로 본다 (그냥 누르기와 구분)
@@ -969,6 +1001,7 @@ export function Board({
         if (onHoverBoard && e.pointerType !== 'touch' && !(touchRef.current && confirmTaps)) onHoverBoard(toBoard(e))
       }}
       onPointerLeave={(e) => {
+        if (peek) setPeek(null)
         if (e.pointerType === 'touch') return
         setTipAt(null)
         onHoverBoard?.(null)
@@ -1289,7 +1322,7 @@ export function Board({
               >
                 {/* 고스트로 옮겨 보는 모형은 손에 들고 있는 셈이라 원래 자리에서 사라진다 */}
                 <g opacity={moved(m) ? 0 : undefined}>
-                  <ModelGlyph unit={u} m={m} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
+                  <ModelGlyph unit={u} m={m} peek={peek === `${u.uid}:${m.id}`} dim={idle?.[u.uid]?.includes(m.id) ? true : targeting ? (!canTarget && !isSel) || !!unseen?.[u.uid]?.includes(m.id) : (dimActivated && u.activated) || (loose?.uid === u.uid && loose.ids.includes(m.id))} />
                 </g>
               </Moving>
             ))}
