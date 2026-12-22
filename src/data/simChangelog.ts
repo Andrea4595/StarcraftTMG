@@ -10,6 +10,10 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-22',
     items: [
       { ko: '친구와 대전: 준비 화면에서 로스터 바꾸기·상대 로스터 보기·채팅, 같은 상대와 다음 게임', en: 'Play a friend: a lobby to change rosters, view the opponent’s roster and chat, plus a rematch with the same opponent' },
+      { ko: '친구와 대전에서 각자 자기 쪽이 아래로 보이고, 득점 화면에서 +/−로 고친 승점이 반영돼요', en: 'In friend games each player sees their own side at the bottom, and VP fixed with +/− on the scoring screen now counts' },
+      { ko: '폰에서는 채팅이 화면 맨 아래 한 줄로 나오고, 고른 임무·전장 카드가 로스터에 저장돼요', en: 'On phones chat sits in one line at the bottom, and the mission and deployment cards you pick are saved with the roster' },
+      { ko: '두 플레이어의 예비대와 전술 카드가 전장 위아래에 보이고, 유닛에 마우스를 올리면 모든 사거리와 범위가 나와요', en: "Both players' reserves and tactical cards show above and below the battlefield, and hovering a unit shows all its ranges" },
+      { ko: 'AI가 라운드마다 전술 카드를 누가 쓸지 미리 정해 둬요', en: 'The AI plans each round which unit will use which tactical card' },
       { ko: '화염 벽·역장 방벽을 40×100mm 타원으로', en: 'Fire Wall and Force Field tokens are now 40×100mm ovals' },
       { ko: 'X자 베이스 공중 유닛에도 원형 사진', en: 'Air units on X-shaped bases also show a round photo' },
       { ko: '유물 사냥: 떨어진 마커를 놓을 때 고스트 미리 보기', en: 'Relic Hunt: ghost preview when placing a dropped marker' },
