@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import '../engine'
 import { activeOptions, aiActivation, aiOptions, applyActive, getUnit, markersInReach, newGame, seeded, setDecisionRng, setEngineRng, type AiPlan } from '../engine'
 import { CONTROL_RANGE, MARKER_BASE } from '../engine/game'
-import { baseDist } from '../engine/geometry'
+import { baseDist, wholeInZone } from '../engine/geometry'
 import { hydrateSnapshot, type RatingPuzzleFile } from './ratingPuzzles'
 import { adept } from '../data/protoss/units/adept'
 
@@ -87,4 +87,30 @@ describe('평가 2026-12-22 낮 (다시보기 mnt3dk43ua6z)', () => {
     const g1 = applyActive(g, qs(g)[0])
     expect(qs(g1).every((o) => o.weight === 0)).toBe(true)
   })
+})
+
+// 사용자 답 2026-12-22 (다시보기 mnt3dk43ua6z에서 AI와 다르게 둔 수의 이유)
+const scene = (n: string) => answerScenes[Object.keys(answerScenes).find((k) => k.endsWith(`${n}.json`))!]
+const answerScenes = import.meta.glob('./answerScenes/*.json', { eager: true, import: 'default' }) as Record<string, { side: 'A' | 'B'; game: RatingPuzzleFile['game'] }>
+
+describe('사용자 답 2026-12-22', () => {
+  it('유물을 든 아르타니스(영웅)가 드러나 있으면 노바는 헤드샷으로 먼저 잡는다', () => {
+    setDecisionRng(seeded(3))
+    const g = hydrateSnapshot(scene('headshot-artanis').game)
+    const top = aiOptions(g, 'B').sort((a, b) => b.weight - a.weight)[0].plan
+    expect(top.kind === 'ability' && top.option.unit === 'B-Nova Stealth Mode' && top.option.ability.id === 'Head Shot').toBe(true)
+    // 헤드샷 뒤 사격 대상도 아르타니스
+    const shots = aiOptions(g, 'B', 'B-Nova Stealth Mode').filter((o) => o.plan.kind === 'shoot').sort((a, b) => b.weight - a.weight)
+    expect(shots[0].plan.kind === 'shoot' && shots[0].plan.target).toBe('A-Artanis')
+  }, 60_000)
+
+  it('유물을 든 해병은 4라운드에 ㄱ자 영향권(판 가장자리 띠) 안으로 다시 짜서 들어간다', () => {
+    setDecisionRng(seeded(3))
+    const g = hydrateSnapshot(scene('relic-run-zone').game)
+    const u = getUnit(g, 'B-Marine-2')
+    const top = aiOptions(g, 'B', u.uid).sort((a, b) => b.weight - a.weight)[0].plan
+    expect(top.kind).toBe('move')
+    if (top.kind !== 'move') return
+    expect(top.models.every((m) => wholeInZone(g, 'B', m, u.base))).toBe(true)
+  }, 60_000)
 })

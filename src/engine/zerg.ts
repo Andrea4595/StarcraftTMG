@@ -12,7 +12,7 @@ import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTier
 import { carriesRelic, markerLive } from './missions'
 import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
-import { damageLogged, hitsLogged, maxRange } from './attack'
+import { damageLogged, hitsLogged, maxRange, rangedTargetProblem } from './attack'
 import { coverage } from './template'
 import { canWait, stuckFactor } from './hazardAim'
 import { aiParam } from './aiParams'
@@ -987,11 +987,15 @@ export const DECLARE_REACTIONS: Record<string, ActiveHandler> = {
     if (g.phase !== 'assault' || u.gameUsed?.includes(a.id) || !hasStatus(u, 'STATIONARY') || isEngaged(g, u)) return []
     const rifle = u.card.abilities.find((w): w is WeaponProfile => w.kind === 'weapon' && w.id === 'C-20A Canister Rifle')
     if (!rifle) return []
-    const reach = enemies(g, u).some((e) => within(u, e, 18))
+    // 게임당 1회라 아껴 두되, 영웅(팀 운영의 핵심, 서지가 잘 안 통하는 무장갑 단일 모형)을 쏠 수 있으면 지금이 쓸 때다.
+    // 사용자 답 2026-12-22: '헤드샷은 요주의 인물, 특히 서지가 통하지 않는 영웅에게 강력. 예비대로 돌아가거나 아군과 붙기 전에 처단'
+    const shots = enemies(g, u).filter((e) => within(u, e, 18) && !rangedTargetProblem(g, u, e, rifle))
+    const hero = shots.some((e) => e.card.type === 'Hero')
+    const big = shots.some((e) => e.models.length === 1 && e.card.stat.hp >= 6)
     return [
       {
         summary: { ko: '이번 C-20A 산탄 소총 사격: 피해 3, 점사(1) (게임당 1회)', en: 'This C-20A Canister Rifle attack: Damage 3, CONCENTRATED FIRE (1) (once per game)' },
-        weight: reach ? 1.2 : 0.05,
+        weight: hero ? 6 : big ? 1.5 : shots.length ? 0.4 : 0.05,
         apply: (g0: Game) =>
           updateUnit(addBoost(g0, u.uid, { name: a.name, weapons: [rifle.id], dmg: 3, keyword: { name: 'CONCENTRATED FIRE', suffix: '(1)' }, once: true }), u.uid, { gameUsed: [...(getUnit(g0, u.uid).gameUsed ?? []), a.id] }),
       },

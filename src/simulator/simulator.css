@@ -6563,3 +6563,148 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-cross-art { transition: opacity 0.15s ease; }
 .sim-cross-art.is-peek { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .sim-cross-art { transition: none; } }
+
+/* 플레이 기록 보관함 (사용자 2026-12-22): 시작 화면 단추 줄 + 지난 판 목록 창 */
+.sim-history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  max-width: 736px;
+  margin: 12px auto 0;
+}
+.sim-history-row .btn,
+.sim-history-tools .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sim-history-row-hint {
+  font-size: 13px;
+  color: var(--text);
+}
+.modal-panel.sim-history-modal {
+  max-width: 640px;
+}
+.sim-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sim-history .sim-help {
+  margin: 0;
+}
+.sim-history-empty {
+  margin: 12px 0;
+  text-align: center;
+  color: var(--text);
+}
+.sim-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sim-history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.sim-history-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sim-history-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-h);
+  min-width: 0;
+}
+.sim-history-vs {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sim-history-a {
+  color: var(--sim-A, inherit);
+}
+.sim-history-b {
+  color: var(--sim-B, inherit);
+}
+.sim-history-res {
+  flex: none;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background: #7a7a85;
+}
+.sim-history-res.is-win {
+  background: #2f8f4e;
+}
+.sim-history-res.is-loss {
+  background: #c0453a;
+}
+.sim-history-sub,
+.sim-history-when {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sim-history-when {
+  font-size: 12px;
+}
+.sim-history-acts {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.sim-history-acts .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+.sim-history-del.is-armed {
+  color: #fff;
+  background: #c0453a;
+  border-color: #c0453a;
+}
+.sim-replay-actions .sim-history-saved {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .sim-history-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sim-history-acts {
+    justify-content: flex-end;
+  }
+}
