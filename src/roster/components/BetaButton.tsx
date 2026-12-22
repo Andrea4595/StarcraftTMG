@@ -23,8 +23,8 @@ const BETA_FEATURES: BetaFeature[] = [
     id: 'simulator',
     title: { ko: '규칙 엔진 시뮬레이터', en: 'Rules engine simulator' },
     desc: {
-      ko: "내 로스터로 AI와 실제 규칙대로 한 판 두거나, 링크를 보내 친구와 대전해요. 처음이면 위쪽 {tutorial}부터 해 보세요.",
-      en: "Play a full game by the rules against the AI with your roster, or send a link to play a friend. New? Start with {tutorial} at the top.",
+      ko: "내 로스터로 AI와 실제 규칙대로 한 판 둬요. 링크를 보내 사람끼리 두는 멀티 대전도 있지만, 시뮬레이터 안에서도 아직 실험 중인 기능이에요. 처음이면 위쪽 {tutorial}부터 해 보세요.",
+      en: "Play a full game by the rules against the AI with your roster. Multiplayer by link is there too, but it is still experimental even within the simulator. New? Start with {tutorial} at the top.",
     },
     href: `${import.meta.env.BASE_URL}engine/`,
   },
