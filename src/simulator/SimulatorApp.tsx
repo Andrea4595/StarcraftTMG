@@ -193,7 +193,7 @@ import { noteRoute } from './knownRoutes'
 import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
-import { Lockstep, createRoom, ensureUid, joinRoom, mySide, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
+import { Lockstep, createNextRoom, createRoom, ensureUid, joinRoom, mySide, readRoom as readRoomOnce, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { NetChat } from './NetChat'
 import { ReplayView } from './ReplayView'
@@ -1157,9 +1157,9 @@ export function SimulatorApp() {
           (room) => {
             if (!room) return setNetView({ kind: 'error', code: 'notFound' })
             const me = mySide(room, uid)
-            if (me && room.status === 'draft' && room.rosterB) return setNetView({ kind: 'draft', id: roomId, room, me })
+            if (me && room.status === 'draft' && room.rosterB) return setNetView({ kind: 'draft', id: roomId, room, me, uid })
             if (me && room.status !== 'waiting' && room.rosterB) return void startNetGame(roomId, room, me, uid)
-            if (me === 'A') return setNetView({ kind: 'host', id: roomId, room })
+            if (me === 'A') return setNetView({ kind: 'host', id: roomId, room, uid })
             if (!room.players.B) return setNetView((v) => (v?.kind === 'join' ? { ...v, room } : { kind: 'join', id: roomId, room }))
             setNetView({ kind: 'error', code: 'full' })
           },
@@ -1206,6 +1206,42 @@ export function SimulatorApp() {
     setScenarioIntro(true)
     setGame(g0)
   }
+
+  /* ───────── 친구와 대전: 한 판이 끝나면 같은 상대와 다음 게임 준비 ───────── */
+  const [nextBusy, setNextBusy] = useState(false)
+  const netOver = !!netRoom && game?.phase === 'gameOver'
+  useEffect(() => {
+    if (!netOver || !netRoom) return
+    const { id, uid, me } = netRoom
+    let moved = false
+    const unsub = watchRoom(id, (room) => {
+      if (!room?.next || moved) return
+      moved = true
+      const next = room.next
+      const mine = me === 'A' ? room.rosterA : room.rosterB
+      // 상대가 만든 방이면 지난 판 로스터로 바로 앉는다 (준비 화면에서 바꿀 수 있다)
+      void (async () => {
+        try {
+          const nr = await readRoomOnce(next)
+          if (nr && nr.players.A !== uid && !nr.players.B && mine) await joinRoom(next, unpackRoster(mine))
+        } catch (e) {
+          console.warn('next room join failed', e)
+        }
+        lockRef.current?.stop()
+        lockRef.current = null
+        netStarted.current = null
+        setNetRoom(null)
+        setNetWait(false)
+        setGame(null)
+        clearSelection()
+        setNextBusy(false)
+        history.replaceState(null, '', `${location.pathname}?room=${next}`)
+        setNetView({ kind: 'loading' })
+      })()
+    })
+    return () => unsub()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [netOver, netRoom?.id])
 
   /** 친구와 대전: 지금 설정(직접 두는 쪽 로스터·판·임무·지형)으로 방을 만들고 링크 화면으로. 방에서는 청색으로 앉는다 */
   async function invite() {
@@ -4392,8 +4428,27 @@ export function SimulatorApp() {
             <RuleRefButton num="1">{t('룰북 읽기', 'Read the rulebook')}</RuleRefButton>
           </p>
         )}
-        <button type="button" className="btn sim-primary" onClick={() => { if (lockRef.current) leaveRoom(); setTutPractice(false); setGame(null); clearSelection() }}>
-          {t('새 게임', 'New game')}
+        {netRoom && (
+          <div className="sim-next-game">
+            <button
+              type="button"
+              className="btn sim-primary"
+              disabled={nextBusy}
+              onClick={() => {
+                setNextBusy(true)
+                void createNextRoom(netRoom.id).catch((e) => {
+                  console.warn('next room failed', e)
+                  setNextBusy(false)
+                })
+              }}
+            >
+              {nextBusy ? t('준비 화면을 여는 중…', 'Opening setup…') : t('같은 상대와 다음 게임', 'Next game, same opponent')}
+            </button>
+            <p className="sim-help">{t('둘 다 준비 화면으로 넘어가요. 로스터·규모·카드를 다시 정할 수 있어요.', 'You both move to the setup screen to pick rosters, scale and cards again.')}</p>
+          </div>
+        )}
+        <button type="button" className={`btn ${netRoom ? '' : 'sim-primary'}`} onClick={() => { if (lockRef.current) leaveRoom(); setTutPractice(false); setGame(null); clearSelection() }}>
+          {netRoom ? t('대전 끝내기', 'Leave match') : t('새 게임', 'New game')}
         </button>
       </div>
     )

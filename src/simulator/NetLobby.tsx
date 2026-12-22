@@ -16,9 +16,9 @@ import { NetDraft } from './NetDraft'
 export type NetView =
   | { kind: 'loading' }
   | { kind: 'error'; code: 'notFound' | 'full' | 'auth' | 'other' }
-  | { kind: 'host'; id: string; room: RoomDoc }
+  | { kind: 'host'; id: string; room: RoomDoc; uid: string }
   | { kind: 'join'; id: string; room: RoomDoc }
-  | { kind: 'draft'; id: string; room: RoomDoc; me: Side }
+  | { kind: 'draft'; id: string; room: RoomDoc; me: Side; uid: string }
 
 /** 방 설정 → 미리 보기용 SetupState (로스터는 종족만) */
 function previewSetup(room: RoomDoc, guest?: Roster | null): SetupState {
@@ -97,7 +97,7 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
       </div>
     )
 
-  if (view.kind === 'draft') return <NetDraft id={view.id} room={view.room} me={view.me} onLeave={onLeave} />
+  if (view.kind === 'draft') return <NetDraft id={view.id} room={view.room} me={view.me} uid={view.uid} onLeave={onLeave} />
 
   if (view.kind === 'host') {
     const url = roomUrl(view.id)
@@ -115,6 +115,7 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
         id={view.id}
         room={view.room}
         me="A"
+        uid={view.uid}
         onLeave={onLeave}
         top={
           <>
