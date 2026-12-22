@@ -3,6 +3,7 @@
  * 파괴 공작(하늘에서 내리는 불), 유물 운반(유물 사냥).
  */
 import { engineRng } from './rng'
+import { isStructure } from './abilities'
 import type { Rule } from '../types'
 import { CONTROL_RANGE, addLog, currentSupply, getUnit, other, resolveMarkers } from './game'
 import { alive, isEngaged, engagedWith, wholeInZone } from './geometry'
@@ -260,7 +261,7 @@ export type RelicPicks = Record<number, string | null>
 
 /**
  * 유물 사냥: 지금 집어 들 수 있는 마커와 그 3″ 안 유닛 (2라운드부터, 점령한 중립·상대 색 마커, 아직 아무도 안 든 것).
- * 유닛은 인구수 큰 순서 (자동으로 고를 때 맨 앞). 이미 다른 마커를 든 유닛은 뺀다
+ * 유닛은 인구수 큰 순서 (자동으로 고를 때 맨 앞). 이미 다른 마커를 든 유닛과 구조물(사용자 결정 2026-12-22)은 뺀다
  */
 export function relicPickups(g: Game): { n: number; side: Side; units: Unit[] }[] {
   if (idOf(g) !== 'relic-hunt' || g.round < 2) return []
@@ -271,7 +272,7 @@ export function relicPickups(g: Game): { n: number; side: Side; units: Unit[] }[
     const ctrl = g.markerControl[m.n]
     if (!ctrl || carried[m.n] || kindFor(m.n, ctrl) === 'own') continue
     const units = g.units
-      .filter((v) => v.side === ctrl && v.onField && alive(v) && !busy.has(v.uid) && near(v, m))
+      .filter((v) => v.side === ctrl && v.onField && alive(v) && !busy.has(v.uid) && !isStructure(v) && near(v, m))
       .sort((a, b) => currentSupply(b) - currentSupply(a))
     if (units.length) out.push({ n: m.n, side: ctrl, units })
   }
