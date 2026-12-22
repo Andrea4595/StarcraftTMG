@@ -619,7 +619,7 @@ export function SetupScreen({
           title={value.rosters?.[inviteSide(value)] ? t('내 로스터로 방을 만들고 친구에게 링크를 보내요', 'Make a room with my roster and send a link') : t('내 로스터를 먼저 고르세요', 'Pick my roster first')}
           onClick={onInvite}
         >
-          {t('친구와 대전 (내 로스터로, 링크 보내기)', 'Play a friend (with my roster, send a link)')}
+          {t('멀티 대전 (내 로스터로, 링크 보내기)', 'Multiplayer (with my roster, send a link)')} <span className="sim-exp-tag">{t('실험', 'Experimental')}</span>
         </button>
       )}
     </div>

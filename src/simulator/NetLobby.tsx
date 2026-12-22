@@ -12,6 +12,7 @@ import type { Side } from '../engine'
 import { roomUrl, unpackRoster, type RoomDoc } from './net'
 import { NetRosterChooser, useSavedRosters } from './NetRosterChooser'
 import { NetDraft } from './NetDraft'
+import { NetExperimentalNote } from './NetExperimentalNote'
 
 export type NetView =
   | { kind: 'loading' }
@@ -74,7 +75,7 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
   if (view.kind === 'error')
     return (
       <div className="sim-net">
-        <h2>{t('친구와 대전', 'Play a friend')}</h2>
+        <h2>{t('멀티 대전', 'Multiplayer')}</h2>
         <p>
           {view.code === 'notFound'
             ? t('방을 찾지 못했어요. 링크를 다시 확인해 주세요.', 'Room not found. Check the link.')
@@ -150,6 +151,7 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
   return (
     <div className="sim-net">
       <h2>{t('대전 신청이 왔어요', "You're invited to a match")}</h2>
+      <NetExperimentalNote />
       <RoomCard room={view.room} guest={picked} />
       <p>{t('적색(위)으로 들어가요. 내 로스터를 고르세요. 들어간 뒤에도 바꿀 수 있어요.', "You'll play Red (top). Pick your roster. You can still change it after joining.")}</p>
       <NetRosterChooser side="B" picked={picked} onPick={setPicked} />
@@ -164,3 +166,4 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
     </div>
   )
 }
+
