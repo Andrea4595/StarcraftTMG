@@ -20,7 +20,7 @@ import { overlord } from '../data/zerg/tactical/overlord'
 import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
 import { MISSION_CARDS } from '../data/scenario'
 import { activeOptions, formation, getUnit, newGame, placeUnit, type Game, type GameConfig, type UnitSetup } from '.'
-import { pickProblem, snapPick, TOKEN_R } from './abilities'
+import { pickProblem, snapPick, TOKEN_R, zoneNearest } from './abilities'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -51,6 +51,26 @@ describe('토큰 자리 직접 고르기', () => {
     // 적 종양은 기준이 안 된다
     g = { ...g, tokens: [{ kind: 'creepTumor', side: 'B', x: 10, y: 24 }] }
     expect(pickProblem(g, 'A', pk, { x: 10, y: 17.5 })).not.toBeNull()
+  })
+
+  it('점막 확산: 영역은 검사와 같은 잣대, 멀리 가리키면 영역 끝으로 당긴다', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [hatchery, overlord] })
+    g = put(put(g, 'A-Roach', 15, 15), 'B-Marine', 2, 2)
+    g = { ...g, tokens: [{ kind: 'creepTumor', side: 'A', x: 25, y: 22 }] }
+    const pk = pickOf(g, 'A-Roach', 'Creep Spread')!
+    const zone = pk.zone!(g)
+    expect(zone.length).toBeGreaterThan(1)
+    // 영역 안 점은 검사도 통과, 밖은 거절
+    for (const p of [{ x: 25, y: 22 - 6 - 2 * TOKEN_R + 0.05 }, { x: 5, y: 30 - 6 - TOKEN_R + 0.05 }]) expect(zoneNearest(zone, p)).toEqual(p)
+    // 종양 위쪽 멀리 → 종양 6″ 끝으로
+    const s1 = snapPick(g, 'A', pk, { x: 25, y: 5 })!
+    expect(pickProblem(g, 'A', pk, s1)).toBeNull()
+    expect(s1.x).toBeCloseTo(25, 1)
+    expect(s1.y).toBeGreaterThan(22 - 6 - 2 * TOKEN_R - 0.1)
+    // 경계 쪽 멀리 (종양에서 먼 곳) → 진입 경계 6″ 끝으로
+    const s2 = snapPick(g, 'A', pk, { x: 2, y: 8 })!
+    expect(pickProblem(g, 'A', pk, s2)).toBeNull()
+    expect(s2.x).toBeCloseTo(2, 1)
   })
 
   it('깊은 땅굴: 토큰이 12″ 안에 통째로', () => {

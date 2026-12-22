@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { josa } from '../korean'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
 import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type SummonPick } from './abilities'
+import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
 import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import { damageValue, droneHitValue, pAtLeast } from './ai'
@@ -188,6 +188,13 @@ const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
   }
   return null
 }
+/** 점막 종양 중심이 들어갈 수 있는 곳 (creepSpreadProblem과 같은 잣대): 진입 경계 6″+토큰, 아군 점막 종양 6″+토큰 둘 */
+export function creepSpreadZone(g: Game, side: Side): PickZone {
+  return [
+    ...entryEdges(g, side).map((s) => ({ a: s.a, b: s.b, r: 6 + TOKEN_R })),
+    ...(g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === side).map((t) => ({ a: { x: t.x, y: t.y }, b: { x: t.x, y: t.y }, r: 6 + 2 * TOKEN_R })),
+  ]
+}
 /** 점막 종양 자리 조건: 아군 진입 경계나 아군 점막 종양에서 6″ 안 (시야 필요 없음) */
 export function creepSpreadProblem(g: Game, side: Side, p: { x: number; y: number }) {
   const ok =
@@ -211,6 +218,7 @@ const creepSpread: ActiveHandler = (g, u) => {
             token: { r: TOKEN_R, name: { ko: '점막 종양', en: 'Creep Tumor' } },
             awayFrom: -1,
             check: (g0: Game, q: { x: number; y: number }) => creepSpreadProblem(g0, u.side, q),
+            zone: (g0: Game) => creepSpreadZone(g0, u.side),
             hint: { ko: '아군 진입 경계나 점막 종양에서 6″ 안', en: 'within 6″ of your Entry Edge or a Creep Tumor' },
             apply: put,
           },
