@@ -130,7 +130,7 @@ export function invariantChecker(): (g: Game) => Violation[] {
       const used = u.gameUsed ?? []
       const dup = used.find((id, i) => used.indexOf(id) !== i)
       // Microfactory: Scarab은 매번 다시 쓸 수 있다
-      if (dup && !(/Scarab$/.test(dup) && hasAbility(u, 'Microfactory'))) flag('oncePerGame', u, dup)
+      if (dup && !(dup === 'Scarab' && hasAbility(u, 'Microfactory'))) flag('oncePerGame', u, dup)
     }
     const once = g.onceUsed ?? []
     const dupOnce = once.find((id, i) => once.indexOf(id) !== i)

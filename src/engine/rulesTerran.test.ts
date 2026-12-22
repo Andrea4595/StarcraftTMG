@@ -818,8 +818,8 @@ describe('테란 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(pickProblem(g, 'A', pk, at)).toBeNull()
     const g1 = pk.apply(g, at)
     const d = g1.units.find((u) => u.card.id === 'Holo Decoy')!
-    // 이동 행동 한 번: 그 유닛의 속도만큼 (단일 모형 7 + 3)
-    expect(d.freeMove).toBe(10)
+    // 이동 행동 한 번: 그 유닛의 속도만큼 (늘 한 기인 유닛이라 카드 수치 7 그대로, 커뮤니티 제보 2026-12-22)
+    expect(d.freeMove).toBe(7)
   })
 
   it('홀로그램 분신: 마커를 점령하지 못하니 AI·추천 이동이 마커로 가지 않고 적 4″ 안을 노린다', () => {

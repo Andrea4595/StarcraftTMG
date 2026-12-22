@@ -261,7 +261,8 @@ export function shadeSpot(g: Game, u: Unit, range: number): { x: number; y: numb
 function scarabActive(cardId: string): ActiveHandler {
   return (g, u, a) => {
     if (!cardById(cardId)) return []
-    if (u.gameUsed?.includes(a.id) && !hasFlag(u, 'Microfactory')) return []
+    // 초소형 공장은 '갑충탄' 특수 능력만 다시 쓰게 한다 (태양석·위상 갑충탄은 따로인 게임당 1회 능력, 커뮤니티 제보 2026-12-22)
+    if (u.gameUsed?.includes(a.id) && !(a.id === 'Scarab' && hasFlag(u, 'Microfactory'))) return []
     // 제한된 인공지능: 소환한 유닛이 남아 있으면 또 소환할 수 없다
     if (hasAbility(u, 'Limited Artificial Intelligence') && g.units.some((x) => x.onField && alive(x) && x.flags?.includes(`parent:${u.uid}`))) return []
     // 쓸 수 있는 때는 늘 내놓는다 (가까운 적이 없으면 자동 상대만 거의 고르지 않는다)
@@ -280,7 +281,7 @@ function scarabActive(cardId: string): ActiveHandler {
           const sc = g1.units.find((x) => !before.has(x.uid))
           if (!sc) return g0
           if (foe) g1 = lungeMove(g1, sc.uid, foe.uid)
-          return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') })
+          return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: a.id === 'Scarab' ? getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') : getUnit(g1, u.uid).flags })
         },
         pick: {
           does: { ko: `${name.ko} 소환 후 바로 이동`, en: `SUMMON (${cardId}), then it may Move` },
@@ -294,7 +295,7 @@ function scarabActive(cardId: string): ActiveHandler {
             if (!sc) return g0
             // 사람이 둔다: 이어지는 이동도 사람이 판에서 고른다 (자리는 다음 'move' free 명령, 속도만큼)
             g1 = updateUnit(g1, sc.uid, { freeMove: speedOf(sc, g1) })
-            return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') })
+            return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: a.id === 'Scarab' ? getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') : getUnit(g1, u.uid).flags })
           },
         },
       },
@@ -501,7 +502,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       ? [{ summary: { ko: '돌격 거리 2D6 중 높은 값', en: 'Charge Distance: roll 2D6, use the higher' }, weight: 1.3, apply: (g0: Game) => addFlag(g0, u.uid, 'Charge') }]
       : [],
   Microfactory: (_g, u) =>
-    (u.gameUsed ?? []).some((x) => /Scarab$/.test(x)) && !hasFlag(u, 'Microfactory')
+    (u.gameUsed ?? []).includes('Scarab') && !hasFlag(u, 'Microfactory')
       ? [{ summary: { ko: '이번 라운드 갑충탄을 다시 쓸 수 있음', en: 'Scarab may be used again this Round' }, weight: 1, apply: (g0: Game) => addFlag(g0, u.uid, 'Microfactory') }]
       : [],
   Scarab: scarabActive('Scarab'),

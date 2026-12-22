@@ -40,12 +40,15 @@ export const isFlying = (u: Unit) => hasTag(u, 'Flying')
 /**
  * 속도 (5.1): 분할된 수치(예: 4″/7″)는 모형이 한 기만 남았거나 처음부터 단일 모형이면 두 번째 수치를 쓴다.
  * 카드 데이터는 spd.move와 대형 거리 spd.cohesion을 갖고, 두 번째 수치는 move + cohesion으로 적혀 있다 (분대 능력이면 4/8).
+ * 늘 한 기인 유닛은 카드에 수치가 하나(move)뿐이라 두 번째 수치가 없다 (테란 카드 짐 레이너·골리앗 7, 불곰 4/7)
  */
 export const speedOf = (u: Unit, game?: Game) => {
   const s = u.card.stat.spd
   if (!s) return 0
   if (u.freeMove !== undefined) return u.freeMove
-  const base = u.models.length === 1 ? s.move + s.cohesion : s.move
+  // 처음부터 늘 한 기인 유닛(영웅·공성 전차 등)은 카드에 속도가 하나뿐이다 (짐 레이너 7″). 분할 수치는 여러 기가 될 수 있는 유닛만 (커뮤니티 제보 2026-12-22)
+  const split = u.card.squad?.some((q) => q.modelMax > 1) ?? false
+  const base = split && u.models.length === 1 ? s.move + s.cohesion : s.move
   return Math.max(0, base + modOf(u, 'spd') + (game ? creepSpeedBonus(game, u) + cardSpeedBonus(game, u) - voidPrisonSlow(game, u) : 0))
 }
 /** 강화·약화 합계. 값 특성(속도)은 강화 +, 약화 -. 목표 수치(명중·방어)는 호출하는 쪽에서 부호를 바꾼다 */
