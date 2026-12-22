@@ -195,7 +195,7 @@ import { noteRoute } from './knownRoutes'
 import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
-import { Lockstep, createNextRoom, createRoom, ensureUid, joinRoom, mySide, readRoom as readRoomOnce, roomFromUrl, unpackRoster, watchRoom, type RoomDoc } from './net'
+import { Lockstep, createNextRoom, createRoom, ensureUid, joinRoom, mySide, readRoom as readRoomOnce, roomFromUrl, rosterWithBring, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { NetChat } from './NetChat'
 import { ReplayView } from './ReplayView'
@@ -1298,7 +1298,7 @@ export function SimulatorApp() {
       void (async () => {
         try {
           const nr = await readRoomOnce(next)
-          if (nr && nr.players.A !== uid && !nr.players.B && mine) await joinRoom(next, unpackRoster(mine))
+          if (nr && nr.players.A !== uid && !nr.players.B && mine) await joinRoom(next, rosterWithBring(unpackRoster(mine), room.draft?.[me]))
         } catch (e) {
           console.warn('next room join failed', e)
         }

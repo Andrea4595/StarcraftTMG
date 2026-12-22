@@ -4299,11 +4299,56 @@ body.sim-has-chat {
   justify-content: center;
   padding: 6px 10px;
 }
-/* 채팅 단추와 겹치지 않게 '상대가 고르는 중' 띠를 왼쪽으로 */
-@media (max-width: 560px) {
+/* 폰 (NetChat bar, 600px 이하): 화면 맨 아래 가로 한 줄 전체가 채팅 줄 (말풍선 단추 + 입력 칸 + 보내기). 지난 말·새 말 알림은 그 위로 */
+.sim-chat.is-bar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  align-items: stretch;
+  gap: 0;
+}
+.sim-chat.is-bar .sim-chat-panel {
+  width: auto;
+  height: min(320px, 45vh);
+  margin: 0 8px;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.sim-chat.is-bar .sim-chat-quick {
+  padding-bottom: 8px;
+}
+.sim-chat.is-bar .sim-chat-bubble {
+  max-width: none;
+  margin: 0 8px 6px;
+  border-radius: 12px;
+}
+.sim-chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.25);
+}
+.sim-chat-bar .sim-chat-fab {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  box-shadow: none;
+  opacity: 1;
+}
+.sim-chat-bar .sim-chat-form {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+/* 채팅 줄 위로 '상대가 고르는 중' 띠를 올린다 */
+@media (max-width: 600px) {
   .sim-net-banner {
     left: 12px;
-    right: 68px;
+    right: 12px;
+    bottom: calc(64px + env(safe-area-inset-bottom));
     transform: none;
     justify-content: center;
   }

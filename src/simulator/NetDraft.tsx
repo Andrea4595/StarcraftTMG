@@ -24,6 +24,7 @@ import { BattlefieldMap, ScenarioGlance } from '../roster/components/ScenarioVie
 import { type DraftRow, type Owner } from '../roster/scenarioDraft'
 import '../roster/scenario.css'
 import { finishDraft, setDraftBring, setDraftControl, setDraftOn, setDraftRow, setRoomRoster, setRoomScale, unpackRoster, type DraftBring, type RoomDoc } from './net'
+import { saveRosterScenario } from './rosterImport'
 import { actorOf, bringReady, controlOf, defaultBring, draftResult, draftRoll, draftStage, rowOf, type NetDraftStage } from './netDraft'
 
 /** ScenarioDraftRowStep의 me/op = 청색(A)/적색(B) */
@@ -345,7 +346,11 @@ function PrepStep({
             {t('준비 취소', 'Cancel ready')}
           </button>
         ) : (
-          <button type="button" className="btn sim-primary" disabled={!canReady || busy} onClick={() => void write(() => setDraftBring(id, me, d.on ? bring : { m: [], b: [] }))}>
+          <button type="button" className="btn sim-primary" disabled={!canReady || busy} onClick={() => {
+              // 고른 카드는 이 기기의 같은 로스터에도 적어 둔다 (다음에 꺼내면 자동으로 체크)
+              if (d.on) saveRosterScenario(mine.id, bring.m, bring.b)
+              void write(() => setDraftBring(id, me, d.on ? bring : { m: [], b: [] }))
+            }}>
             {t('준비 완료', 'Ready')}
           </button>
         )}

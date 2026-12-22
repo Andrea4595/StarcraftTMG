@@ -79,6 +79,12 @@ export function packRoster(r: Roster): string {
 }
 export const unpackRoster = (s: string): Roster => JSON.parse(s) as Roster
 
+/** 지난 판에 가져간 임무·전장 카드를 로스터에 넣는다 (다음 게임 준비 화면에서 그 카드가 체크돼 있게) */
+export function rosterWithBring(r: Roster, bring?: DraftBring | null): Roster {
+  if (!bring || (!bring.m.length && !bring.b.length)) return r
+  return { ...r, missionCardIds: bring.m, battlefieldCardIds: bring.b }
+}
+
 const ROOM_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'
 const newRoomId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => ROOM_CHARS[b % ROOM_CHARS.length]).join('')
 
@@ -146,7 +152,7 @@ export async function createNextRoom(oldId: string): Promise<string> {
       players: { A: uid, B: null },
       status: 'waiting',
       setup: old.setup,
-      rosterA: mine,
+      rosterA: packRoster(rosterWithBring(unpackRoster(mine), old.draft?.[me])),
       rosterB: null,
       draft: { on: old.draft?.on ?? false },
       seed: Math.floor(Math.random() * 2 ** 31),
