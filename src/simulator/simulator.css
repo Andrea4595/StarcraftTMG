@@ -2584,42 +2584,10 @@ button.sim-status.is-link:hover {
   font-size: 13px;
 }
 
-/* 로스터 보기 (로스터 앱 게임 모드 화면) */
+/* 임무·전장 카드 버튼 */
 .sim-cardbar-side.sim-roster-btn {
   font-weight: 700;
   color: var(--text-h);
-}
-.modal-panel.sim-roster-modal {
-  max-width: 1280px;
-}
-.sim-roster-tabs {
-  display: flex;
-  gap: 6px;
-}
-.sim-roster-panes {
-  display: grid;
-  gap: 16px;
-}
-.sim-roster-panes.is-wide {
-  grid-template-columns: 1fr 1fr;
-}
-.sim-roster-col {
-  min-width: 0;
-}
-.sim-roster-col-head {
-  font-weight: 800;
-  font-size: 14px;
-  margin-bottom: 6px;
-}
-.sim-roster-col-head span {
-  font-weight: 400;
-  font-size: 11px;
-  color: var(--text);
-}
-.sim-roster-pane .game-ref-units,
-.sim-roster-pane .game-ref-cards-area {
-  overflow: visible;
-  max-height: none;
 }
 
 /* 게임 종료 확인: 상대 병력 전멸 +10 */
@@ -3166,98 +3134,9 @@ button.sim-status.is-link:hover {
   .sim-decision.sim-flash { animation: none; }
 }
 
-/* 넓은 화면 (≥1400px): 왼쪽 적색(B) 로스터 | 지도 + 아래 결정·기록 | 오른쪽 청색(A) 로스터 */
+/* 지도 칸: 지도 위아래로 두 플레이어의 예비대·카드 줄 (사용자 2026-12-22) */
 .sim-mid {
   display: contents;
-}
-@media (min-width: 1400px) {
-  .sim-layout.has-rosters {
-    display: grid;
-    grid-template-columns: minmax(280px, min(400px, 23vw)) minmax(0, 1fr) minmax(280px, min(400px, 23vw));
-    align-items: start;
-    gap: 16px;
-  }
-  .sim-layout.has-rosters .sim-mid {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
-  }
-  .sim-layout.has-rosters .sim-board-wrap {
-    position: relative;
-    top: auto;
-    flex: none;
-    align-self: stretch;
-  }
-  .sim-layout.has-rosters .sim-board {
-    /* 결정 창 윗부분이 지도 아래에 보이도록 */
-    max-height: calc(100vh - 320px);
-    min-height: 360px;
-  }
-  .sim-layout.has-rosters .sim-panel {
-    position: static;
-    flex: none;
-    max-width: none;
-    max-height: none;
-    overflow: visible;
-    width: 100%;
-    align-self: stretch;
-  }
-  .sim-roster-side {
-    position: sticky;
-    top: 72px;
-    max-height: calc(100vh - 82px);
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .sim-roster-side-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  /* 이 쪽 차례 안내: 스크롤과 상관없이 열 아래쪽에 고정 */
-  .sim-roster-side-foot {
-    flex: none;
-    margin-top: 8px;
-    border: 1px solid var(--border);
-    border-top: 3px solid var(--side-color);
-    border-radius: 10px;
-    padding: 10px 12px;
-    background: var(--bg);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 12px;
-    animation: sim-flash 0.9s ease-out 1;
-  }
-  .sim-roster-side-foot h3 {
-    margin: 0;
-    font-size: 15px;
-    color: var(--text-h);
-  }
-  .sim-roster-side-foot h3 span {
-    color: var(--side-color);
-    font-size: 13px;
-    margin-right: 6px;
-  }
-  .sim-roster-side-foot .sim-row {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-  .sim-roster-side .game-ref-grid-btn.sim-pickable {
-    border-color: var(--side-color);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--side-color) 45%, transparent);
-    cursor: pointer;
-  }
-  .sim-roster-side.has-footer .game-ref-grid-btn:not(.sim-pickable) {
-    opacity: 0.55;
-  }
-  .sim-roster-side .game-ref-page {
-    padding: 0;
-  }
 }
 
 /* 상단 한 줄 (사용자 2026-12-18): 제목 · 임무/전장 · 가운데 라운드·단계·승점·보급품 한도 · AI 속도 · 언어 */
@@ -3394,48 +3273,6 @@ button.sim-status.is-link:hover {
   }
 }
 
-/* 지도 옆 로스터 열: 유닛 칸은 접어 두고 (이름 + 오른쪽 인구수), 마우스를 올린 칸만 능력치까지 펼친다 (사용자 2026-12-18).
-   펼쳐도 인구수는 이름 오른쪽 */
-@media (min-width: 1400px) {
-  .sim-roster-side .game-ref-units .game-ref-grid {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
-  .sim-roster-side .game-ref-units .game-ref-grid-btn.game-ref-spawn-bubble {
-    min-height: 0;
-    padding: 6px 12px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 8px;
-    row-gap: 6px;
-    font-size: 14px;
-    /* 접힌 칸 높이의 절반: 접히면 알약, 펼쳐도 모서리 곡률이 같다 */
-    border-radius: 16px;
-  }
-  .sim-roster-side .game-ref-units .game-ref-grid-btn .game-ref-grid-btn-name {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 0;
-  }
-  .sim-roster-side .game-ref-units .game-ref-grid-btn > :first-child:not(.game-ref-grid-btn-name):not(.game-ref-grid-btn-stats) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .sim-roster-side .game-ref-units .game-ref-grid-btn .game-ref-grid-btn-stats {
-    display: none;
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .sim-roster-side .game-ref-units .game-ref-grid-btn:hover,
-  .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible {
-    padding: 10px 12px;
-  }
-  .sim-roster-side .game-ref-units .game-ref-grid-btn:hover .game-ref-grid-btn-stats,
-  .sim-roster-side .game-ref-units .game-ref-grid-btn:focus-visible .game-ref-grid-btn-stats {
-    display: grid;
-  }
-}
 .sim-board {
   overflow: hidden;
 }
@@ -6732,4 +6569,251 @@ body.sim-has-chat {
   .sim-history-acts {
     justify-content: flex-end;
   }
+}
+
+/* ───── 지도 위아래 줄: 두 플레이어의 예비대·전술 카드 (사용자 2026-12-22, 로스터 버튼 대신) ───── */
+.sim-board-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .sim-board-col .sim-board {
+    /* 위아래 줄(각 40px 남짓)을 뺀 높이 */
+    max-height: calc(100vh - 186px);
+  }
+}
+.sim-tray {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--side-color);
+  border-radius: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.sim-tray-who,
+.sim-tray-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.sim-tray-who b {
+  font-size: 13px;
+}
+.sim-tray-label {
+  font-size: 11px;
+  color: var(--text);
+  margin-right: 2px;
+}
+.sim-tray-res {
+  color: #f0b429;
+  font-weight: 800;
+}
+.sim-tray-empty {
+  font-size: 11px;
+  color: var(--text);
+  opacity: 0.7;
+}
+.sim-tray-unit {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-h);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.sim-tray-unit small {
+  font-weight: 400;
+  color: var(--text);
+}
+.sim-tray-unit:hover {
+  border-color: var(--side-color);
+}
+.sim-tray-unit.is-pickable {
+  border-color: var(--side-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--side-color) 40%, transparent);
+}
+.sim-tray-unit.is-on {
+  background: color-mix(in srgb, var(--side-color) 22%, transparent);
+  border-color: var(--side-color);
+}
+/* 카드 한 장: 앞면(준비)은 카드처럼, 뒷면(소모)은 줄무늬 뒷면에 이름만 흐리게 */
+.sim-tray-card {
+  font: inherit;
+  flex: none;
+  width: 84px;
+  height: 36px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.sim-tray-card.is-front {
+  border: 1px solid rgba(240, 180, 41, 0.6);
+  background: linear-gradient(160deg, rgba(240, 180, 41, 0.16), rgba(240, 180, 41, 0.04));
+  color: var(--text-h);
+}
+.sim-tray-card.is-back {
+  border: 1px solid color-mix(in srgb, var(--side-color) 50%, var(--border));
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--side-color) 26%, transparent) 0 5px, color-mix(in srgb, var(--side-color) 10%, transparent) 5px 10px);
+  color: var(--text);
+}
+.sim-tray-card.is-back .sim-tray-card-name {
+  opacity: 0.75;
+}
+.sim-tray-card.is-open,
+.sim-tray-card:hover {
+  outline: 2px solid color-mix(in srgb, var(--side-color) 60%, transparent);
+}
+.sim-tray-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  height: 12px;
+}
+.sim-tray-card-res {
+  display: inline-flex;
+  gap: 2px;
+}
+.sim-tray-card-phases {
+  display: inline-flex;
+  gap: 1px;
+  transform: scale(0.8);
+  transform-origin: right center;
+}
+.sim-tray-card-name {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sim-tray-pop {
+  position: fixed;
+  z-index: 90;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+}
+.sim-tray-pop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--text-h);
+}
+.sim-tray-pop-head span {
+  font-size: 12px;
+}
+.sim-tray-pop-used {
+  color: var(--text);
+}
+
+/* 정보를 보는 유닛 (고른 유닛과 따로, 사용자 2026-12-22): 결정 창 아래 칸, 좁은 화면은 아래에서 올라오는 낮은 창 */
+.sim-inspect {
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.sim-inspect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.sim-inspect-close {
+  padding: 2px 8px;
+  min-height: 0;
+}
+.sim-inspect.is-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  margin: 0;
+  max-height: 42vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  border: none;
+  border-top: 2px solid var(--border);
+  border-radius: 14px 14px 0 0;
+  background: var(--bg);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+  animation: sim-sheet-up 0.18s ease-out;
+}
+@keyframes sim-sheet-up {
+  from { transform: translateY(30%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-inspect.is-sheet { animation: none; }
+}
+.sim-unit-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sim-unit-more {
+  flex: none;
+  margin-left: 8px;
+  padding: 2px 10px;
+  min-height: 0;
+  font-size: 12px;
+}
+/* 판: 정보를 보는 유닛 점선 테두리, 마우스를 올린 유닛의 모든 사거리 (그 쪽 색) */
+.sim-inspect-ring {
+  fill: none;
+  stroke: var(--text-h, #e5e7eb);
+  stroke-width: 0.1;
+  stroke-dasharray: 0.3 0.2;
+}
+.sim-urange-ring {
+  fill: none;
+  stroke: var(--ring);
+  stroke-width: 0.13;
+  stroke-dasharray: 0.45 0.25;
+}
+.sim-urange-label {
+  font-size: 0.62px;
+  font-weight: 800;
+  fill: var(--ring);
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.65);
+  stroke-width: 0.12;
+}
+/* 판 위 떠 있는 것(전체 보기·일시정지·능력 알림)의 기준: 위아래 줄을 빼고 판만 */
+.sim-board-box {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
 }
