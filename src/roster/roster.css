@@ -2733,3 +2733,19 @@ button.roster-slot-pill:hover {
     font-size: 24px;
   }
 }
+
+/* 헤더 화면 테마 버튼(ThemeButton)과 고르는 창 */
+.theme-modal {
+  display: grid;
+  gap: 10px;
+}
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-modal-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}

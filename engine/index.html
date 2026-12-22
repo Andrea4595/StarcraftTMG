@@ -7,6 +7,13 @@
     <meta name="theme-color" content="#4e95d9" />
     <meta name="robots" content="noindex" />
     <title>StarcraftTMG 규칙 엔진 시뮬레이터 (비공식)</title>
+    <script>
+      // 화면 테마(src/theme.ts): 첫 그림 전에 고른 테마를 붙여 깜빡임을 막는다
+      try {
+        var tmgTheme = localStorage.getItem('tmg-theme')
+        if (tmgTheme === 'dark' || tmgTheme === 'light') document.documentElement.classList.add('is-' + tmgTheme)
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

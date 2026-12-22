@@ -108,6 +108,14 @@
   }
 }
 
+/* 화면 테마를 직접 고른 경우(src/theme.ts) 스크롤바·입력칸도 그 테마로 */
+html.is-dark {
+  color-scheme: dark;
+}
+html.is-light {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --text: #9ca3af;
