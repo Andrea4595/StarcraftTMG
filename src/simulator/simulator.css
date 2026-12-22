@@ -6971,3 +6971,14 @@ body.sim-has-chat {
   justify-content: center;
   min-width: 0;
 }
+
+/* 놓을 수 있는 영역 (점막 확산: 진입 경계·점막 종양 6″ 안). 점막(보라) 위에서도 보이게 밝은 초록 */
+.sim-pick-zone-fill {
+  fill: var(--sim-ok);
+  stroke: var(--sim-ok);
+  opacity: 0.22;
+}
+.sim-pick-zone-ring {
+  fill: var(--sim-ok);
+  opacity: 0.95;
+}

@@ -399,6 +399,11 @@ export interface SummonPick {
   template?: boolean
   /** 고르는 점은 기준일 뿐 (염동력 밀치기의 방벽 가운데): 겹침은 check가 본다 */
   free?: boolean
+  /**
+   * check가 허락하는 자리를 그림으로 (놓을 것의 중심이 들어갈 곳): 선분(점이면 a=b)마다 r″ 안을 합친 영역.
+   * 판에 밝게 보이고, 밖을 가리키면 그 끝으로 당긴다 (점막 확산: 진입 경계·점막 종양 6″ 안)
+   */
+  zone?: (g: Game) => PickZone
   /** 그 밖의 자리 조건 (진입 경계·점막 종양 6″ 안 등). 맞지 않으면 이유 */
   check?: (g: Game, p: { x: number; y: number }) => Rule | null
   /** 안내문에 덧붙일 조건 설명 */
@@ -415,6 +420,28 @@ export interface SummonPick {
   more?: (g: Game) => SummonPick | null
   /** 여러 개 중 몇 번째인지 (안내용) */
   step?: { i: number; n: number }
+}
+
+/** 자리 영역: 선분(점이면 a=b)에서 r″ 안을 합친 곳 */
+export type PickZone = { a: { x: number; y: number }; b: { x: number; y: number }; r: number }[]
+
+/** 영역 안 가장 가까운 점 (안이면 그대로) */
+export function zoneNearest(zone: PickZone, p: { x: number; y: number }): { x: number; y: number } | null {
+  let best: { d: number; q: { x: number; y: number } } | null = null
+  for (const c of zone) {
+    const dx = c.b.x - c.a.x
+    const dy = c.b.y - c.a.y
+    const L = dx * dx + dy * dy
+    const t = L ? Math.max(0, Math.min(1, ((p.x - c.a.x) * dx + (p.y - c.a.y) * dy) / L)) : 0
+    const o = { x: c.a.x + dx * t, y: c.a.y + dy * t }
+    const d = Math.hypot(p.x - o.x, p.y - o.y)
+    if (d <= c.r) return p
+    const k = (c.r - 0.02) / d
+    const q = { x: o.x + (p.x - o.x) * k, y: o.y + (p.y - o.y) * k }
+    const moved = d - c.r
+    if (!best || moved < best.d) best = { d: moved, q }
+  }
+  return best?.q ?? null
 }
 
 /** 유닛의 모형 하나라도 그 자리(반지름 r의 토큰)를 볼 수 있는지 (7.1) */
@@ -504,6 +531,11 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: PickPt): PickPt
       }
     }
     if (best) c = best.q
+  }
+  // 영역(점막 확산 등) 밖이면 영역 끝으로 당긴다
+  if (pk.zone) {
+    const q = zoneNearest(pk.zone(g), c)
+    if (q) c = { ...q, ...(p.rot !== undefined ? { rot: p.rot } : {}) }
   }
   const { w, h } = g.config.board
   c = { x: Math.min(w - b.a - 0.01, Math.max(b.a + 0.01, c.x)), y: Math.min(h - b.b - 0.01, Math.max(b.b + 0.01, c.y)), ...(p.rot !== undefined ? { rot: p.rot } : {}) }
