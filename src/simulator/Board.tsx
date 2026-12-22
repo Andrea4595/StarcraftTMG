@@ -7,6 +7,9 @@ import { crossCoverR, useBaseArt } from './baseArt'
 import { moveRoute } from './knownRoutes'
 import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
 import type { RecentAction } from './recent'
+import { RulerBar, RulerLayer } from './BoardRuler'
+import { pickEnd, sameEnd, type RulerEnd } from './boardRuler'
+import { anyModalOpen } from '../components/Modal'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
 const PAD = 0.5
@@ -899,6 +902,45 @@ export function Board({
     return { x: p.x, y: p.y }
   }
 
+  /** 거리 재기 (규칙서 4.1): 켜 두면 판을 누르는 것은 게임에 가지 않고 잴 끝을 고른다 */
+  const [ruler, setRuler] = useState(false)
+  const [rulerA, setRulerA] = useState<RulerEnd | null>(null)
+  const [rulerB, setRulerB] = useState<RulerEnd | null>(null)
+  /** 마우스: 첫 끝을 고른 뒤 가리키는 곳 */
+  const [rulerHover, setRulerHover] = useState<RulerEnd | null>(null)
+  const toggleRuler = () => {
+    setRuler((on) => !on)
+    setRulerA(null)
+    setRulerB(null)
+    setRulerHover(null)
+    setTipAt(null)
+    onHoverBoard?.(null)
+  }
+  useEffect(() => {
+    if (!ruler) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !anyModalOpen()) setRuler(false)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [ruler])
+  const rulerTol = () => pxToIn(touchRef.current ? 14 : 3)
+  const rulerTap = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    const p = toBoard(e)
+    if (!p) return
+    const end = pickEnd(game, p, rulerTol())
+    if (rulerA && !rulerB) {
+      // 같은 것을 다시 누르면 첫 끝을 지운다
+      if (sameEnd(end, rulerA)) setRulerA(null)
+      else setRulerB(end)
+    } else {
+      setRulerA(end)
+      setRulerB(null)
+    }
+    setRulerHover(null)
+  }
+
   /** 누른 채 끌어 돌리기: 누른 곳(판 인치)·화면 px, 끄는 중이면 지금 끝 */
   const drag = useRef<{ id: number; at: Pt; sx: number; sy: number; on: boolean } | null>(null)
   const [dragLine, setDragLine] = useState<{ a: Pt; b: Pt } | null>(null)
@@ -975,8 +1017,25 @@ export function Board({
     <>
     <svg
       ref={svgRef}
-      className={`sim-board ${flip ? 'is-flipped' : ''} ${templates?.length && targetable.length ? 'is-aiming' : ''} ${rotateDrag ? 'is-turnable' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
+      className={`sim-board ${flip ? 'is-flipped' : ''} ${ruler ? 'is-measuring' : ''} ${templates?.length && targetable.length ? 'is-aiming' : ''} ${rotateDrag ? 'is-turnable' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+      onPointerDownCapture={(e) => {
+        if (!ruler) return
+        touchRef.current = e.pointerType === 'touch'
+        skipClick.current = false
+        e.stopPropagation()
+      }}
+      onClickCapture={(e) => {
+        if (ruler) rulerTap(e)
+      }}
+      onPointerMoveCapture={(e) => {
+        if (!ruler) return
+        e.stopPropagation()
+        if (e.pointerType === 'touch' || !rulerA || rulerB) return
+        const p = toBoard(e)
+        const end = p ? pickEnd(game, p, rulerTol()) : null
+        if (!end || !rulerHover || !sameEnd(end, rulerHover)) setRulerHover(end)
+      }}
       onPointerDown={(e) => {
         touchRef.current = e.pointerType === 'touch'
         skipClick.current = false
@@ -1055,6 +1114,7 @@ export function Board({
         if (onHoverBoard && e.pointerType !== 'touch' && !(touchRef.current && confirmTaps)) onHoverBoard(toBoard(e))
       }}
       onPointerLeave={(e) => {
+        if (rulerHover) setRulerHover(null)
         if (peek) setPeek(null)
         if (e.pointerType === 'touch') return
         setTipAt(null)
@@ -1667,6 +1727,7 @@ export function Board({
             </g>
           )
         })()}
+      {ruler && <RulerLayer game={game} a={rulerA} b={rulerB ?? rulerHover} flip={flip} fs={pxToIn(13)} view={view} />}
     </svg>
     {tipAt && unitTips?.[tipAt.uid] &&
       createPortal(
@@ -1684,6 +1745,7 @@ export function Board({
         {t('전체 보기', 'Fit')} ×{(full.w / target.w).toFixed(1)}
       </button>
     )}
+    <RulerBar game={game} on={ruler} a={rulerA} b={rulerB ?? rulerHover} onToggle={toggleRuler} />
     </>
   )
 }
