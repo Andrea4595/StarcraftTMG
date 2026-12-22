@@ -37,7 +37,7 @@ import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
 import { barracksProxy } from '../data/terran/tactical/barracksProxy'
 import { rosterExclusionViolations } from '../roster/rosterCalc'
 import { terran } from '../data/terran'
-import { flamerAims, flamerLimit, flamerModels, afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards, surpriseChoices } from '.'
+import { flamerAims, flamerLimit, flamerModels, flamerSpot, afterDeploy, checkDeploy, deployRoutes, impactOf, operationalEfficiency, flankCards, surpriseChoices } from '.'
 import { checkPileInLead, pileInMovable } from './geometry'
 import type { UnitCard, WeaponProfile } from '../types'
 import {
@@ -174,6 +174,37 @@ describe('테란 해병·불곰·의무관', () => {
     const none = rollAttack(g, 'A-Firebat', 'B-Zergling', w, 'ranged', seeded(1), { flames: [] })
     expect(none.template).toBeUndefined()
     expect(none.models).toBe(fms.length)
+  })
+
+  it('8.7.6 화염 템플릿 방향 틀기: 좁은 끝은 베이스 가장자리, 축은 늘 목표점을 지나고, 끝까지 틀면 베이스에 접한다', () => {
+    const c = { x: 10, y: 10 }
+    const at = { x: 10, y: 6 }
+    const r = 0.6
+    for (const skew of [0, 0.5, -0.5, 1, -1]) {
+      const sp = flamerSpot(c, r, at, skew)
+      expect(Math.hypot(sp.x - c.x, sp.y - c.y)).toBeCloseTo(r, 5)
+      // 축이 목표점을 지난다: 좁은 끝 → 목표점 방향 = dir
+      expect(Math.atan2(at.y - sp.y, at.x - sp.x)).toBeCloseTo(sp.dir, 5)
+      // 축은 베이스 밖으로 나간다
+      expect((sp.x - c.x) * Math.cos(sp.dir) + (sp.y - c.y) * Math.sin(sp.dir)).toBeGreaterThanOrEqual(-1e-6)
+    }
+    expect(flamerSpot(c, r, at, 0).dir).toBeCloseTo(-Math.PI / 2, 5)
+    expect(flamerSpot(c, r, at, 1).dir - flamerSpot(c, r, at, 0).dir).toBeCloseTo(Math.asin(r / 4) * 0.999, 4)
+    expect(flamerSpot(c, r, at, 3).dir).toBeCloseTo(flamerSpot(c, r, at, 1).dir, 6)
+    let g = setup([
+      { side: 'A', card: firebat, models: 2 },
+      { side: 'B', card: zergling, models: 10 },
+    ])
+    g = put(put(g, 'B-Zergling', 15, 12), 'A-Firebat', 15, 18)
+    const fb = getUnit(g, 'A-Firebat')
+    const zl = getUnit(g, 'B-Zergling')
+    const w = weapon(firebat, 'Perdition Flamethrower')
+    const m = flamerModels(g, fb, zl, w, 'ranged')[0]
+    const aim = flamerAims(g, fb, m, zl, w, 'ranged')[0]
+    const straight = rollAttack(g, 'A-Firebat', 'B-Zergling', w, 'ranged', seeded(1), { flames: [{ from: m.id, aim }] })
+    const turned = rollAttack(g, 'A-Firebat', 'B-Zergling', w, 'ranged', seeded(1), { flames: [{ from: m.id, aim, skew: 1 }] })
+    expect(turned.template?.flames).toEqual([{ from: m.id, aim, skew: 1 }])
+    expect(turned.template!.shapes[0].dir).not.toBeCloseTo(straight.template!.shapes[0].dir!, 3)
   })
 
   it('의료 팩: 4″ 안 다른 생체 아군, 치유 = 4″ 안 의무관 수 (+1 안정화 의료 팩)', () => {

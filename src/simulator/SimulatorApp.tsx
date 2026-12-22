@@ -375,6 +375,9 @@ export function SimulatorApp() {
   const [aimBadRaw, setAimBad] = useState<{ uid: string; mid: number; key: string } | null>(null)
   /** 화염 템플릿 놓기 (8.7.6 1단계): 대상 유닛, 놓은 템플릿(어느 모형이 어느 대상 모형 쪽으로), 지금 놓는 모형 */
   const [flamePlanRaw, setFlamePlan] = useState<{ key: string; target: string; picks: FlamePick[]; active: number | null } | null>(null)
+  /** 화염 템플릿 놓는 중 누른, 템플릿을 놓을 수 없는 내 모형 (안내만) */
+  const [flameBad, setFlameBad] = useState<number | null>(null)
+  useEffect(() => setFlameBad(null), [flamePlanRaw])
   /** 카드 자원 줄에서 펼친 쪽 (그 쪽 전술 카드 목록) */
   const [rosterOpen, setRosterOpen] = useState(false)
   /** 게임 중 임무·전장 카드 보기 */
@@ -1921,8 +1924,19 @@ export function SimulatorApp() {
     if (acting && !mode && uid !== acting) return setDetailUid(uid)
     const u = getUnit(g, uid)
     // 화염 템플릿 놓는 중: 자기 모형을 누르면 그 모형의 템플릿을 놓는다 (놓을 수 있는 모형만)
+    // 아직 템플릿이 없는 모형을 누르면 바로 그 모형이 가장 많이 덮는 쪽으로 쏜다 (한도가 찼으면 주황 고리 모형 대신)
     if (flamePlan && sel && uid === sel.uid) {
-      if (mid !== undefined && flamers.some((m) => m.id === mid)) setFlamePlan({ ...flamePlan, active: mid })
+      if (mid === undefined) return
+      if (!flamers.some((m) => m.id === mid)) {
+        if (sel.models.some((m) => m.id === mid)) setFlameBad(mid)
+        return
+      }
+      if (flamePlan.picks.some((p) => p.from === mid) || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee')) return setFlamePlan({ ...flamePlan, active: mid })
+      const own = autoFlames(g, sel, getUnit(g, flamePlan.target), mode.weapon, flameKind, undefined, sel.models.filter((m) => m.id === mid), true)[0]
+      if (!own) return setFlamePlan({ ...flamePlan, active: mid })
+      const k = flamerLimit(sel, flameKind)
+      const drop = flamePlan.picks.length < k ? -1 : Math.max(0, flamePlan.picks.findIndex((p) => p.from === flamePlan.active))
+      setFlamePlan({ ...flamePlan, picks: [...flamePlan.picks.filter((_, i) => i !== drop), own], active: mid })
       return
     }
     // 배치(PLACE)·소환 자리 고르기: 모형 위를 눌러도 그 자리를 고른 것으로 본다 (선택이 풀리지 않게)
@@ -2824,6 +2838,7 @@ export function SimulatorApp() {
     return { target: aim.uid, template: r.template ?? null }
   })()
   /** 화염 템플릿 놓는 중 (같은 유닛·같은 무기를 고른 동안만) */
+  const FLAME_SKEW_STEP = 0.25
   const flamePlan = templateKind === 'FT' && flamePlanRaw?.key === aimKey && targetable.includes(flamePlanRaw.target) ? flamePlanRaw : null
   const flameKind: 'ranged' | 'melee' = mode?.kind === 'melee' ? 'melee' : 'ranged'
   const flamers = flamePlan && sel && mode && (mode.kind === 'shoot' || mode.kind === 'melee') ? flamerModels(g, sel, getUnit(g, flamePlan.target), mode.weapon, flameKind) : []
@@ -2850,9 +2865,10 @@ export function SimulatorApp() {
       const what = n
         ? { ko: `화염 템플릿 ${n}/${k}개가 대상 모형 ${flamePreview.covered}기를 덮어요${flamePreview.spill ? ` · 다른 유닛 ${flamePreview.spill}기는 전이(점선 고리)` : ''}. 공격 주사위 ${flamePreview.dice}개 (템플릿 없이 ${flamePreview.plainDice}개).`, en: `${n}/${k} Flamer Template(s) cover ${flamePreview.covered} target models${flamePreview.spill ? ` · ${flamePreview.spill} other models take Spillover` : ''}. ${flamePreview.dice} attack dice (${flamePreview.plainDice} without).` }
         : { ko: `템플릿을 놓지 않았어요 (최대 ${k}개). 공격 주사위 ${flamePreview.plainDice}개.`, en: `No template placed (up to ${k}). ${flamePreview.plainDice} attack dice.` }
+      const bad = flameBad !== null ? { ko: '방금 누른 모형은 사거리·시야 안에 대상 모형이 없어 템플릿을 못 놓아요. ', en: 'The model you tapped has no target model in range and sight. ' } : { ko: '', en: '' }
       return {
-        ko: `${what.ko} 주황 점선 고리 모형의 템플릿 목표점으로 삼을 대상 모형을 누르세요. 다른 아군 모형을 누르면 그 모형의 템플릿을 놓아요.`,
-        en: `${what.en} Tap a target model as the aim point for the template of the model with the orange dashed ring. Tap another of your models to place its template instead.`,
+        ko: `${bad.ko}${what.ko} 쏠 내 모형을 누르면 그 모형이 쏘고, 대상 모형을 누르면 주황 점선 고리 모형이 그 모형을 향해요. 템플릿은 늘 대상 모형 중심을 향하고, '방향 조금 틀기'로 좁은 끝을 베이스 가장자리 따라 옮길 수 있어요.`,
+        en: `${bad.en}${what.en} Tap one of your models to fire from it; tap a target model to aim the ringed model's template at it. Templates always point at a target model's centre; 'Turn a little' slides the narrow end along the base edge.`,
       }
     }
     // 손가락이 주 입력이면 터치 안내, 아니면 마우스 안내
@@ -3329,6 +3345,24 @@ export function SimulatorApp() {
           disabled={gating}
           onClick={() => attackWith([])}
         />,
+        // 방향 틀기: 좁은 끝을 베이스 가장자리 따라 옮겨 축을 조금 돌린다 (축은 늘 목표점을 지난다, 8.7.6 1단계)
+        ...(actPick
+          ? ([-1, 1] as const).map((sgn) => {
+              const skew = Math.max(-1, Math.min(1, Math.round(((actPick.skew ?? 0) + sgn * FLAME_SKEW_STEP) * 100) / 100))
+              const same = skew === (actPick.skew ?? 0)
+              const picks = flamePlan.picks.map((p) => (p === actPick ? { from: p.from, aim: p.aim, ...(skew ? { skew } : {}) } : p))
+              const dice = same ? goDice : rollAttack(g, sel.uid, tgt.uid, weapon, kind, () => 0, { flames: picks }).hitDice.length
+              return (
+                <Choice
+                  key={`flame-turn${sgn}`}
+                  label={sgn < 0 ? t('↺ 방향 조금 틀기', '↺ Turn a little') : t('방향 조금 틀기 ↻', 'Turn a little ↻')}
+                  sub={same ? t('더는 못 틀어요 (베이스 끝까지 옮김)', 'Already at the base edge limit') : t(`목표점은 그대로 · 공격 주사위 ${dice}개`, `Same aim point · ${dice} attack dice`)}
+                  disabled={gating || same}
+                  onClick={() => setFlamePlan({ ...flamePlan, picks })}
+                />
+              )
+            })
+          : []),
         ...(actPick
           ? [
               <Choice
