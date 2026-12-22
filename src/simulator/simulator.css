@@ -3925,9 +3925,29 @@ button.sim-settings-item.sim-settings-link:hover {
   pointer-events: none;
 }
 
-/* 친구와 대전 버튼: 게임 시작 아래 */
+/* 멀티 대전 버튼: 게임 시작 아래 */
 .sim-invite {
   padding: 10px !important;
+}
+/* 멀티 대전은 더 실험적인 기능: 버튼 옆 작은 표, 시작 화면 안내 한 줄 */
+.sim-exp-tag {
+  font-size: 11px;
+  border: 1px solid #f59e0b;
+  color: #b45309;
+  border-radius: 999px;
+  padding: 0 6px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.sim-net p.sim-exp-note {
+  font-size: 13px;
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+@media (prefers-color-scheme: dark) {
+  .sim-exp-tag { color: #fbbf24; }
 }
 
 /* 뒤집힌 판 (친구와 대전 적색 쪽): 판 층만 180° 돌리고 글씨는 제자리에서 다시 세운다 */

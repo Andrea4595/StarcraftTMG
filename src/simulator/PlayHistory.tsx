@@ -155,7 +155,7 @@ export function PlayHistoryModal({ onClose, onChanged }: { onClose: () => void; 
                       <span className="sim-history-sub">
                         {t(m.mission.ko, m.mission.en)} · {m.over ? t(`${m.round}라운드 끝`, `ended R${m.round}`) : t(`${m.round}라운드까지`, `to R${m.round}`)}
                         {' · '}
-                        {m.kind === 'net' ? t('친구와 대전', 'vs friend') : m.kind === 'ai' ? t('AI와', 'vs AI') : m.kind === 'watch' ? t('AI 대전 구경', 'AI vs AI') : t('한 기기 둘이', 'same device')}
+                        {m.kind === 'net' ? t('멀티 대전', 'multiplayer') : m.kind === 'ai' ? t('AI와', 'vs AI') : m.kind === 'watch' ? t('AI 대전 구경', 'AI vs AI') : t('한 기기 둘이', 'same device')}
                         {m.imported && ` · ${t('불러온 파일', 'loaded file')}`}
                       </span>
                       <span className="sim-history-when">
