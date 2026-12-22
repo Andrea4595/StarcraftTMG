@@ -10,6 +10,7 @@ import { db } from '../firebase'
 import type { ChoiceEntry } from '../engine'
 import { ensureUid } from './net'
 import type { PackedReplay } from './replayPack'
+import { gunzipText, gzipText } from './textZip'
 import { saveBase, type SavedGame } from './savedGame'
 import type { SetupState } from './SetupScreen'
 
@@ -17,6 +18,11 @@ export type SharedReplay = Pick<SavedGame, 'seed' | 'entries' | 'setup' | 'roste
   v: 1
   /** 굳힌 다시 보기 (2026-12-22부터, 들어가면): 앱이 바뀌어도 이걸로 끝까지 재생한다 */
   p?: PackedReplay
+  /**
+   * 굳힌 다시 보기를 gzip으로 눌러 base64로 (내용은 그대로). 굳힌 판은 30~40만 자라 규칙 한도(300k)를 넘기 쉬운데
+   * 눌러 담으면 1/5쯤이 된다. 올릴 때는 이쪽만 쓰고, 읽을 때 풀어 p로 돌려준다
+   */
+  pz?: string
 }
 
 /** Firestore 규칙의 d 길이 한도(300k) 안에 들어가게 */
@@ -43,7 +49,7 @@ export function sharedFrom(s: SetupState, seed: number | undefined, entries: Cho
 
 /** 굳힌 다시 보기는 한도 안에 들 때만 함께 올린다 (넘치면 선택 기록만) */
 export async function uploadReplay(r: SharedReplay, packed?: PackedReplay): Promise<string> {
-  let d = JSON.stringify(packed ? { ...r, p: packed } : r)
+  let d = JSON.stringify(packed ? { ...r, pz: await gzipText(JSON.stringify(packed)) } : r)
   if (d.length > MAX_JSON && packed) d = JSON.stringify(r)
   if (d.length > MAX_JSON) throw new Error('too-large')
   const by = await ensureUid()
@@ -56,5 +62,15 @@ export async function loadReplay(id: string): Promise<SharedReplay | null> {
   const snap = await getDoc(doc(db, 'simReplays', id))
   if (!snap.exists()) return null
   const r = JSON.parse(String(snap.data().d)) as SharedReplay
-  return r?.v === 1 && Array.isArray(r.entries) ? r : null
+  if (!(r?.v === 1 && Array.isArray(r.entries))) return null
+  if (r.pz && !r.p) {
+    try {
+      r.p = JSON.parse(await gunzipText(r.pz)) as PackedReplay
+    } catch (e) {
+      // 풀지 못하면 선택 기록을 다시 돌린다
+      console.warn('packed replay unzip failed', e)
+    }
+    delete r.pz
+  }
+  return r
 }
