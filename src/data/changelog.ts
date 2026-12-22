@@ -20,9 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-22',
+    items: [
+      { ko: '헤더에 설정 버튼 추가: 화면 테마(밝게·어둡게·기기 설정)와 언어(Ko·En)를 여기서 골라요', en: 'New Settings button in the header: pick the theme (Light, Dark, System) and language (Ko, En) there' },
+    ],
+  },
+  {
     date: '2026-12-20',
     items: [
       { ko: '베이스 크기 바로잡음: 감염된 해병·감염된 부대원 40mm, 갑충탄 50mm', en: 'Base sizes corrected: Infested Marine / Infested Trooper 40mm, Scarabs 50mm' },
+      { ko: '위쪽에 베타 기능(🧪) 버튼: 만들고 있는 기능을 먼저 써 볼 수 있음 (첫 기능: 내 로스터로 AI와 규칙대로 한 판)', en: 'New Beta features (🧪) button at the top: try features still being built (first up: a full game by the rules against the AI with your roster)' },
     ],
   },
   {

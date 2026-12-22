@@ -2733,3 +2733,28 @@ button.roster-slot-pill:hover {
     font-size: 24px;
   }
 }
+
+/* 헤더 설정 버튼(SettingsButton)의 창: 화면 테마, 언어 */
+.settings-modal {
+  display: grid;
+  gap: 18px;
+}
+.settings-section {
+  display: grid;
+  gap: 8px;
+}
+.settings-heading {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-h);
+}
+.settings-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.settings-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}

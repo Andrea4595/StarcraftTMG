@@ -1,0 +1,75 @@
+/* 베타 기능 버튼과 창 (버튼 모양·점은 changelog.css의 .changelog-btn을 함께 쓴다) */
+.beta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.beta-intro {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.beta-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.beta-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.beta-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.beta-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.beta-item-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.btn.beta-open {
+  flex: none;
+  text-decoration: none;
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  font-weight: 600;
+}
+
+/* 설명 글 안에서 시뮬레이터의 '튜토리얼' 버튼을 가리키는 작은 버튼 모양 */
+.beta-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-weight: 600;
+  color: var(--text-h);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
