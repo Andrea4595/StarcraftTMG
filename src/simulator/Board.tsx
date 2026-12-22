@@ -75,6 +75,8 @@ export interface HoverGhost {
   label?: string
   /** 모형 대신 긴 토큰(화염 벽·역장 방벽) 모양: m 자리, rot 방향 */
   long?: { rot: number }
+  /** 모형 대신 마커 모양 (유물 사냥에서 떨어진 마커 놓기): 마커 번호 */
+  marker?: number
 }
 
 /** 긴 토큰이 가운데에서 위로 뻗는 거리 (방향에 따라) */
@@ -1563,13 +1565,21 @@ export function Board({
       {hover && (
         <g className={`sim-hover ${hover.ok ? 'is-ok' : 'is-bad'}`} pointerEvents="none">
           {hover.path && hover.path.length > 1 && <polyline className="sim-hover-path" points={hover.path.map((p) => `${p.x},${p.y}`).join(' ')} />}
-          {hover.long ? (
+          {hover.marker !== undefined ? (
+            <>
+              <circle className="sim-hover-marker-zone" cx={hover.m.x} cy={hover.m.y} r={MARKER_R + CONTROL_RANGE} />
+              <circle className={`sim-marker sim-marker-${markerColor(hover.marker)} sim-hover-marker`} cx={hover.m.x} cy={hover.m.y} r={MARKER_R} strokeWidth={0.1} />
+              <text className={`sim-marker-label sim-marker-label-${markerColor(hover.marker)}`} x={hover.m.x} y={hover.m.y + 0.2} textAnchor="middle">
+                {hover.marker}
+              </text>
+            </>
+          ) : hover.long ? (
             <LongToken className="sim-hover-long" t={{ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }} />
           ) : (
             <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
           )}
           {hover.label && (
-            <text className="sim-hover-label" x={hover.m.x} y={hover.m.y - (hover.long ? longReach(hover.long.rot) : hover.unit.r) - 0.35} textAnchor="middle">
+            <text className="sim-hover-label" x={hover.m.x} y={hover.m.y - (hover.marker !== undefined ? MARKER_R + CONTROL_RANGE : hover.long ? longReach(hover.long.rot) : hover.unit.r) - 0.35} textAnchor="middle">
               {hover.label}
             </text>
           )}

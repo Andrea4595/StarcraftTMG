@@ -141,6 +141,8 @@ import {
   type Side,
   type Unit,
   relicDropProblem,
+  snapRelicDrop,
+  MARKER_R,
   relicPickups,
   type RelicPicks,
 
@@ -2190,6 +2192,15 @@ export function SimulatorApp() {
   })()
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
+    // 유물 사냥: 떨어진 마커가 놓일 자리 (2″ 밖을 가리키면 2″ 끝으로 당겨서)
+    if (hoverAt && relicDrop && !pending && !running) {
+      const at = snapRelicDrop(g, relicDrop, hoverAt)
+      const bad = at ? null : relicDropProblem(g, relicDrop, hoverAt)
+      const p = at ?? hoverAt
+      const shell = g.units[0]
+      const ghost: Unit = { ...shell, uid: `relic-ghost-${relicDrop.n}`, r: MARKER_R, models: [] }
+      return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: 0 }, ok: !!at, marker: relicDrop.n, label: at ? undefined : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
+    }
     // 소환·설치·표지: 놓일 자리에 그 베이스 크기로
     if (hoverAt && sel && mode?.kind === 'summon' && !pending) {
       const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
@@ -2349,10 +2360,13 @@ export function SimulatorApp() {
     // 활성화 단계에서는 내 차례에만 판에 놓는다 (상대 차례에 남아 있던 이동·배치 모드로 움직이지 않게)
     if (ACTIVE_PHASES.includes(g.phase) && !myTurn && !relicDrop) return
     if (relicDrop && !pending) {
-      const bad = relicDropProblem(g, relicDrop, { x, y })
-      if (bad) return setPreview({ models: [], ok: false, reason: localize(bad) })
+      // 2″ 밖을 눌러도 고스트처럼 2″ 끝으로 당겨 놓는다
+      const at = snapRelicDrop(g, relicDrop, { x, y })
+      const bad = at ? null : relicDropProblem(g, relicDrop, { x, y })
+      if (!at) return setPreview({ models: [], ok: false, reason: bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") })
       setPreview(null)
-      return void exec(g, { t: 'relicDrop', side: relicDrop.by, n: relicDrop.n, at: { x, y } }).then(commit)
+      setHoverAt(null)
+      return void exec(g, { t: 'relicDrop', side: relicDrop.by, n: relicDrop.n, at }).then(commit)
     }
     if (sel && mode?.kind === 'pilein' && !needLead && !pending) return pileInTap(x, y)
     if (sel && mode?.kind === 'summon' && !pending) {
@@ -3917,8 +3931,8 @@ export function SimulatorApp() {
           hint={
             <>
               {t(
-                '상대 유닛이 마커를 떨어뜨렸어요. 그 유닛(또는 마지막으로 제거된 모형)에서 2″ 안, 원 안을 누르면 그 자리에 놓여요. 지금은 자동으로 고른 자리에 있어요.',
-                'The enemy unit dropped the marker. Tap inside the ring, within 2″ of that unit (or the last model removed). For now it sits on an auto-picked spot.',
+                '상대 유닛이 마커를 떨어뜨렸어요. 그 유닛(또는 마지막으로 제거된 모형)에서 2″ 안, 원 안에 놓아요. 반투명 마커가 놓일 자리예요 (원 밖은 원 끝으로 당겨져요). 지금은 자동으로 고른 자리에 있어요.',
+                'The enemy unit dropped the marker. Place it inside the ring, within 2″ of that unit (or the last model removed). The faded marker shows where it goes (outside pulls to the ring edge). For now it sits on an auto-picked spot.',
               )}
               {preview?.reason && !preview.ok && <span className="sim-bad"> {preview.reason}</span>}
             </>
@@ -4780,7 +4794,7 @@ export function SimulatorApp() {
             targetable={pending ? [] : shownTargets.length ? shownTargets : targetable}
             showControl
             onTapBoard={onTapBoard}
-            onHoverBoard={placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
+            onHoverBoard={(relicDrop && !running) || placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={blast && hoverGhost ? { ...hoverGhost, label: blast.label } : hoverGhost}
             blast={blast}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
@@ -4801,7 +4815,7 @@ export function SimulatorApp() {
             hazards={hazards}
             hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
-            confirmTaps={!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn')}
+            confirmTaps={(!!relicDrop && !running && !pending) || (!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn'))}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             entering={(u, m) => {
               const d = deployedVia.current.get(u.uid)
