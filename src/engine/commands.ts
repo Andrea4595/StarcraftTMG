@@ -51,7 +51,8 @@ export type Cmd =
   | { t: 'rollOff' }
   | { t: 'roundStart' }
   | { t: 'control' }
-  | { t: 'score'; picks?: RelicPicks }
+  /** gained: 득점 화면에서 사람이 고친 이번 라운드 승점 (없으면 계산한 값) */
+  | { t: 'score'; picks?: RelicPicks; gained?: Record<Side, number> }
   | { t: 'nextRound' }
   /* 굴림 대결에서 이긴 쪽: 누가 먼저 활성화할지 (3.2) */
   | { t: 'first'; side: Side; goFirst: Side }
@@ -230,7 +231,8 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       return applyMarkerControl(g, resolveMarkers(g))
     case 'score': {
       const s = roundScore(g)
-      return addLog(scoreRound(g, s.total, s.lines, cmd.picks), null, `${g.round}라운드 승점 +${s.total.A} : +${s.total.B}`, `Round ${g.round} VPs +${s.total.A} : +${s.total.B}`)
+      const gained = cmd.gained ?? s.total
+      return addLog(scoreRound(g, gained, s.lines, cmd.picks), null, `${g.round}라운드 승점 +${gained.A} : +${gained.B}`, `Round ${g.round} VPs +${gained.A} : +${gained.B}`)
     }
     case 'nextRound': {
       if (g.phase === 'gameOver') return g

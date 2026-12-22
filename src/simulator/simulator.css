@@ -4101,6 +4101,10 @@ button.sim-settings-item.sim-settings-link:hover {
 }
 
 /* ───────── 게임 채팅 (친구와 대전) ───────── */
+/* 채팅 버튼(44px + 아래 12px) 높이만큼 페이지 끝을 비워, 끝까지 내리면 맨 아래 버튼이 가려지지 않게 */
+body.sim-has-chat {
+  padding-bottom: 64px;
+}
 .sim-chat {
   position: fixed;
   right: 12px;

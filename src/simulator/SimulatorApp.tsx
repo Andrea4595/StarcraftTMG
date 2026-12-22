@@ -208,6 +208,7 @@ import { PlayHistoryModal, downloadPlayFile } from './PlayHistory'
 import { importRoster } from './rosterImport'
 import { useAuth } from '../AuthContext'
 import { useMediaQuery } from '../roster/useMediaQuery'
+import { boardFlipFor } from './boardFlip'
 import { RosterSideColumn, RosterViewModal, SimUnitCard } from './RosterView'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
@@ -632,6 +633,8 @@ export function SimulatorApp() {
   /** 굴림 대결·득점·다음 라운드처럼 고를 것 없는 진행은 한쪽(방을 만든 사람)만 실행해 기록한다. 따라갈 기록이 남았으면 기다린다 */
   const canSys = () => !lockRef.current || (lockRef.current.me === 'A' && !lockRef.current.next)
   const spectate = setup.ai.A && setup.ai.B
+  // 친구와 대전에서는 판을 돌려 자기 진입 경계가 아래에 오게 본다 (전개 카드에 따라 청색이 위일 수도 있다)
+  const flipBoard = !!netRoom && boardFlipFor(game?.config, netRoom.me)
   /* ───────── AI 대전 일시정지 (사용자 2026-12-18): AI가 새 행동을 시작하지 않고, 하던 행동은 다음 걸음에서 멈추며, 주사위 창도 저절로 넘어가지 않는다 ───────── */
   const [paused, setPaused] = useState(false)
   /** 자동 상대가 지금 따져 보는 단계 ('자동으로 고르는 중…' 자리에 혼잣말로 보인다) */
@@ -3899,7 +3902,7 @@ export function SimulatorApp() {
       <QuarterGrid
         quarters={quarterTally(g, control)}
         sideName={sideName}
-        flip={netRoom?.me === 'B'}
+        flip={flipBoard}
         straddle={g.units.filter((u) => u.onField && alive(u) && quarterOf(g.config.board, u.models, u.r) < 0).map((u) => localize(u.card.name))}
       />
     ) : null
@@ -4419,15 +4422,17 @@ export function SimulatorApp() {
                 <RuleRefButton num="8.9.3">8.9.3</RuleRefButton>
               </p>
             )}
-            <div className="sim-vp-steppers">
+            {canSys() && <div className="sim-vp-steppers">
               {(['A', 'B'] as Side[]).map((s) => (
                 <div key={s} className="sim-stepper">
                   {side(s)}
                   <Stepper value={vpGain[s]} display={`+${shownGain(s)}`} onChange={(v) => setVpGain({ ...vpGain, [s]: v })} label={t('승점', 'VPs')} />
                 </div>
               ))}
-            </div>
-            <p className="sim-help">{t('다른 효과로 승점이 바뀌면 여기서 고치세요.', 'Adjust here if other effects change the VPs.')}</p>
+            </div>}
+            <p className="sim-help">
+              {canSys() ? t('다른 효과로 승점이 바뀌면 여기서 고치세요.', 'Adjust here if other effects change the VPs.') : t(`승점 고치기와 반영은 상대(${sideName('A')})가 해요.`, `${sideName('A')} adjusts and applies VPs.`)}
+            </p>
             {relicPickups(g)
               .filter((pk) => !isAi(pk.side) && canSys())
               .map((pk) => {
@@ -4475,10 +4480,13 @@ export function SimulatorApp() {
                 className="btn sim-primary"
                 onClick={() => {
                   const picks = relicPicks
+                  // +/−로 고친 승점은 명령에 담아야 반영된다 (안 고쳤으면 빼서 예전 기록과 같게)
+                  const calc = roundScore(g).total
+                  const gained = vpGain.A !== calc.A || vpGain.B !== calc.B ? { A: vpGain.A, B: vpGain.B } : undefined
                   setVpGain(null)
                   setVpStep(2)
                   setRelicPicks({})
-                  void exec(g, { t: 'score', picks }).then(closeRound)
+                  void exec(g, { t: 'score', picks, ...(gained ? { gained } : {}) }).then(closeRound)
                 }}
               >
                 {lesson?.holdAfterScore ? t('승점 반영', 'Apply VPs') : t('승점 반영 → 정리 및 갱신 → 다음 라운드', 'Apply → Cleanup → next round')}
@@ -4814,8 +4822,6 @@ export function SimulatorApp() {
     )
   }
 
-  // 친구와 대전에서 적색(링크로 들어온 사람)은 판을 뒤집어 자기 진입 경계가 아래에 오게 본다
-  const flipBoard = netRoom?.me === 'B'
   const topSide: Side = flipBoard ? 'A' : 'B'
   const bottomSide: Side = flipBoard ? 'B' : 'A'
 
