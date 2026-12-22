@@ -9,13 +9,18 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import type { ChoiceEntry } from '../engine'
 import { ensureUid } from './net'
+import type { PackedReplay } from './replayPack'
 import { saveBase, type SavedGame } from './savedGame'
 import type { SetupState } from './SetupScreen'
 
-export type SharedReplay = Pick<SavedGame, 'seed' | 'entries' | 'setup' | 'rosters' | 'order'> & { v: 1 }
+export type SharedReplay = Pick<SavedGame, 'seed' | 'entries' | 'setup' | 'rosters' | 'order'> & {
+  v: 1
+  /** 굳힌 다시 보기 (2026-12-22부터, 들어가면): 앱이 바뀌어도 이걸로 끝까지 재생한다 */
+  p?: PackedReplay
+}
 
-/** Firestore 한 문서(1MB) 안에 들어가게 */
-const MAX_JSON = 900_000
+/** Firestore 규칙의 d 길이 한도(300k) 안에 들어가게 */
+const MAX_JSON = 290_000
 
 const ID_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => ID_CHARS[b % ID_CHARS.length]).join('')
@@ -36,8 +41,10 @@ export function sharedFrom(s: SetupState, seed: number | undefined, entries: Cho
   }
 }
 
-export async function uploadReplay(r: SharedReplay): Promise<string> {
-  const d = JSON.stringify(r)
+/** 굳힌 다시 보기는 한도 안에 들 때만 함께 올린다 (넘치면 선택 기록만) */
+export async function uploadReplay(r: SharedReplay, packed?: PackedReplay): Promise<string> {
+  let d = JSON.stringify(packed ? { ...r, p: packed } : r)
+  if (d.length > MAX_JSON && packed) d = JSON.stringify(r)
   if (d.length > MAX_JSON) throw new Error('too-large')
   const by = await ensureUid()
   const id = newId()

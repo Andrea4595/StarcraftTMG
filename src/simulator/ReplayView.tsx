@@ -6,7 +6,7 @@
  * 재생 속도는 0.5×·1×·2×·4× 중에서 고르고, 다음에 열 때도 그대로 쓴다.
  * 키보드: ← → 한 단계, 스페이스 재생/멈춤, Home·End 처음·끝, + − 속도.
  */
-import { ChevronLeft, ChevronRight, Dices, Download, Flag, Link2, Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, Trophy, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Dices, Download, FileDown, Flag, Link2, Maximize2, Minimize2, Pause, Play, SkipBack, SkipForward, Trophy, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Modal } from '../components/Modal'
 import { PhaseBadge } from '../components/card/PhaseBadge'
@@ -48,6 +48,7 @@ export function ReplayView({
   flip,
   style,
   onDownload,
+  onDownloadFile,
   onShare,
   full,
   autoPlay,
@@ -61,6 +62,8 @@ export function ReplayView({
   /** 진영 색 (--sim-A·--sim-B) */
   style?: CSSProperties
   onDownload: () => void
+  /** 재생용 파일(.json) 내려받기: 앱이 바뀌어도 그대로 재생되는 기록 (플레이 기록 보관함). 없으면 단추를 숨긴다 */
+  onDownloadFile?: () => void
   /** 다시 보기 링크 만들기 (기록을 올리고 주소를 돌려준다). 없으면 공유 단추를 숨긴다 */
   onShare?: () => Promise<string>
   /** 받은 링크로 연 다시 보기 (단추 글자를 짧게) */
@@ -207,6 +210,11 @@ export function ReplayView({
           {onShare && (
             <button type="button" className="btn sim-replay-dl" onClick={() => void doShare()} disabled={!replay || share?.kind === 'busy'}>
               <Link2 size={16} aria-hidden /> <span className="sim-replay-btn-text">{t('링크 공유', 'Share link')}</span>
+            </button>
+          )}
+          {onDownloadFile && (
+            <button type="button" className="btn sim-replay-dl" onClick={onDownloadFile} disabled={!replay} aria-label={t('재생용 파일 내려받기', 'Download replay file')} title={t('다시 불러와 재생할 수 있는 파일', 'A file you can load and replay later')}>
+              <FileDown size={16} aria-hidden /> <span className="sim-replay-btn-text">{t('재생용 파일', 'Replay file')}</span>
             </button>
           )}
           <button type="button" className="btn sim-replay-dl" onClick={onDownload} disabled={!replay} aria-label={t('텍스트로 내려받기', 'Download text')}>
