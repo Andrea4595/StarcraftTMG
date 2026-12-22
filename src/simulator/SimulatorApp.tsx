@@ -2200,7 +2200,7 @@ export function SimulatorApp() {
       const at = snapPick(pickG, sel.side, mode.pick, want)
       const bad = at ? null : pickProblem(pickG, sel.side, mode.pick, want)
       const p = at ?? hoverAt
-      // 긴 토큰(화염 벽·역장 방벽): 고른 방향의 직사각형으로
+      // 긴 토큰(화염 벽·역장 방벽): 고른 방향의 타원으로
       if (mode.pick.long)
         return { unit: ghost, m: { id: -1, x: p.x, y: p.y, rot: 0 }, ok: !!at, long: { rot: longRot ?? 0 }, label: at ? `${localize(mode.pick.token?.name ?? { ko: '', en: '' })} ${wallDeg(longRot ?? 0)}°` : bad ? localize(bad) : t('놓을 수 없어요', "Can't set here") }
       // 템플릿(역병): 놓일 자리는 템플릿 모양으로 보여 주고(pickTemplate), 고스트는 놓을 수 없을 때만

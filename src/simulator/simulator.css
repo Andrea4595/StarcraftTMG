@@ -2002,12 +2002,12 @@
   stroke-width: 0.2;
 }
 .sim-token circle,
-.sim-token-fireWall polygon {
+.sim-token-fireWall .sim-token-long {
   fill: #f9731655;
   stroke: #f97316;
   stroke-width: 0.08;
 }
-.sim-token-forceField polygon {
+.sim-token-forceField .sim-token-long {
   fill: #38bdf855;
   stroke: #38bdf8;
   stroke-width: 0.08;
@@ -5466,7 +5466,7 @@ button.sim-settings-item.sim-settings-link:hover {
 .sim-tip-ghost { animation: sim-tip-ghost-pulse 1.6s ease-in-out infinite; }
 .sim-tip-ghost-token { opacity: 0.6; }
 .sim-tip-ghost-token circle,
-.sim-tip-ghost-token polygon { stroke: #3fb68b; stroke-width: 0.12; stroke-dasharray: 0.3 0.2; }
+.sim-tip-ghost-token .sim-token-long { stroke: #3fb68b; stroke-width: 0.12; stroke-dasharray: 0.3 0.2; }
 .sim-tip-ghost-label { fill: #3fb68b; }
 @keyframes sim-tip-ghost-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .sim-tip-ghost { animation: none; } }
