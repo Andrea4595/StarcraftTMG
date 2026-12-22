@@ -177,7 +177,7 @@ for (const [k, x] of [...byPath].sort((a, b) => b[1].ms - a[1].ms).slice(0, 30))
 L.push('')
 L.push('## 가장 오래 걸린 판단 15개', '')
 for (const r of [...rows].sort((a, b) => b.timing.ms - a.timing.ms).slice(0, 15)) {
-  L.push(`- **${s(r.timing.ms)}** ${r.game} R${r.round} ${r.phase} ${r.side} (남은 유닛 ${r.units}, 후보 ${r.options}) → ${r.plan}`)
+  L.push(`- **${s(r.timing.ms)}** ${r.game} R${r.round} ${r.phase} ${r.side} (남은 유닛 ${r.units}, 후보 ${r.options}) → ${typeof r.plan === 'string' ? r.plan : String((r.plan as { kind?: string }).kind)}`)
   const self = [...selfTimes(r.timing)].sort((a, b) => b[1] - a[1]).slice(0, 4)
   L.push(`  - ${self.map(([p, ms]) => `${p} ${s(ms)}`).join(' · ')}`)
 }
