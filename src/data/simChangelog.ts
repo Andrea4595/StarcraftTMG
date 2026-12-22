@@ -10,6 +10,8 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-22',
     items: [
       { ko: '로스터를 안 골랐을 때 시작 버튼에 이유를 보여 주고, 로스터가 없으면 🎲 무작위를 안내', en: "The start button says why it can't start yet, and with no rosters you're pointed to 🎲 Random" },
+      { ko: '유물 사냥: 수정탑 같은 구조물은 유물을 들 수 없어요', en: 'Relic Hunt: structures such as Pylons cannot carry relics' },
+      { ko: '다시 보기 링크가 앱이 업데이트된 뒤에도 끝까지 재생돼요', en: 'Replay links keep playing to the end even after the app updates' },
       { ko: '멀티 대전(실험 중): 준비 화면에서 로스터 바꾸기·상대 로스터 보기·채팅, 같은 상대와 다음 게임', en: 'Multiplayer (experimental): a lobby to change rosters, view the opponent’s roster and chat, plus a rematch with the same opponent' },
       { ko: '멀티 대전에서 각자 자기 쪽이 아래로 보이고, 득점 화면에서 +/−로 고친 승점이 반영돼요', en: 'In multiplayer games each player sees their own side at the bottom, and VP fixed with +/− on the scoring screen now counts' },
       { ko: '폰에서는 채팅이 화면 맨 아래 한 줄로 나오고, 고른 임무·전장 카드가 로스터에 저장돼요', en: 'On phones chat sits in one line at the bottom, and the mission and deployment cards you pick are saved with the roster' },
