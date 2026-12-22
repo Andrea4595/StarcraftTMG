@@ -381,6 +381,10 @@
 .sim-hover.is-ok .sim-hover-long { fill: rgba(63, 182, 139, 0.25); stroke: #3fb68b; }
 .sim-hover.is-bad .sim-hover-long { fill: rgba(229, 72, 77, 0.2); stroke: #e5484d; }
 .sim-hover.is-bad .sim-hover-path { stroke: #e5484d; }
+.sim-hover-marker { opacity: 0.6; }
+.sim-hover-marker-zone { fill: none; stroke-width: 0.08; stroke-dasharray: 0.3 0.2; }
+.sim-hover.is-ok .sim-hover-marker-zone { stroke: #3fb68b; fill: rgba(63, 182, 139, 0.12); }
+.sim-hover.is-bad .sim-hover-marker-zone { stroke: #e5484d; fill: rgba(229, 72, 77, 0.1); }
 .sim-hover-label {
   font-size: 0.7px;
   font-weight: 800;
