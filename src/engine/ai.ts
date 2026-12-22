@@ -38,6 +38,7 @@ import { roleOf } from './roles'
 import { comboPosScore, setupGain, waitScale } from './combos'
 import { planParam } from './gamePlan'
 import { cardPressure, resourcesReady } from './reactions'
+import { timed } from './aiTiming'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, modelBlockers, pathClear, polyDist, routeLength } from './terrain'
@@ -762,6 +763,9 @@ export function onceLeap(game: Game, unit: Unit, range: number): { at: { x: numb
  * 치고 빠지기(사용자 2026-12-17: 돌격 모드 노바는 쏜 뒤 벽 뒤로 숨는다)와 배치 능력의 안전 가치에 쓴다.
  */
 export function exposure(game: Game, unit: Unit, models: Model[], still = false, share = false): number {
+  return timed('노출 계산', () => exposureImpl(game, unit, models, still, share))
+}
+function exposureImpl(game: Game, unit: Unit, models: Model[], still = false, share = false): number {
   const moved: Unit = { ...unit, models, onField: true }
   const g: Game = { ...game, units: game.units.map((u) => (u.uid === unit.uid ? moved : u)) }
   let dmg = 0
@@ -796,7 +800,7 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
   const unit = game.units.find((u) => u.uid === uid)
   if (!unit || !unit.onField || !alive(unit)) return null
   let best: { o: ActiveOption; gain: number } | null = null
-  for (const raw of activeOptions(game, uid, true)) {
+  for (const raw of timed('능력 후보', () => activeOptions(game, uid, true))) {
     if (!raw.place || raw.place.toward || raw.place.unit !== uid || raw.weight <= 0) continue
     // 아군에게 피해를 주고 쓰는 능력(알라라크 군주의 분노: 동료 피해 2)은 그만한 값이 있을 때만 (사용자 2026-12-22: 동료는 알라라크의 제물·방패)
     const ally = raw.target ? game.units.find((x) => x.uid === raw.target && x.side === unit.side) : undefined
@@ -812,9 +816,9 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
     for (let i = 0; i < 16; i++) {
       const a = (i / 8) * Math.PI
       const d = i % 2 ? raw.place.range : raw.place.range / 2
-      const models = placeTo(game, uid, lead.x + Math.cos(a) * d, lead.y + Math.sin(a) * d, raw.place.range)
+      const models = timed('빠질 자리', () => placeTo(game, uid, lead.x + Math.cos(a) * d, lead.y + Math.sin(a) * d, raw.place!.range))
       if (!models) continue
-      const gain = now - exposure(game, unit, models, still, true) + 0.3 * (positionScore(game, unit, models) - here) - (bar - 0.3)
+      const gain = now - timed('빠질 자리 노출', () => exposure(game, unit, models, still, true)) + 0.3 * timed('빠질 자리 점수', () => positionScore(game, unit, models) - here) - (bar - 0.3)
       if (!best || gain > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain }
     }
   }
@@ -902,6 +906,9 @@ export function pinMarker(game: Game, unit: Unit): MissionMarker | undefined {
 }
 
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
+  return timed('자리 점수', () => positionScoreImpl(game, unit, models))
+}
+function positionScoreImpl(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
   let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
@@ -973,6 +980,9 @@ function canTravel(game: Game, unit: Unit, from: Model, to: Model, max: number, 
 }
 
 function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
+  return timed('이동 길', () => advanceTowardsImpl(game, unit, target, max))
+}
+function advanceTowardsImpl(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   if (unit.models.length < 2) return null
   const proj = (m: Model) => -Math.hypot(target.x - m.x, target.y - m.y)
   const front = [...unit.models].sort((a, b) => proj(b) - proj(a))[0]
@@ -993,6 +1003,10 @@ function advanceTowards(game: Game, unit: Unit, target: { x: number; y: number }
 }
 
 function towards(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
+  return timed('이동 길', () => towardsImpl(game, unit, target, max))
+}
+
+function towardsImpl(game: Game, unit: Unit, target: { x: number; y: number }, max: number): Model[] | null {
   const lead = unit.models[0]
   if (Math.hypot(target.x - lead.x, target.y - lead.y) < 0.01) return null
   const route = fireWallRoute(game, unit, lead, target)
@@ -1361,42 +1375,44 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       out.push(...(dep.length ? dep : [{ plan: { kind: 'hold' as const, unit: unit.uid }, weight: 0.05 }]))
       continue
     }
-    for (const raw of activeOptions(game, unit.uid)) {
+    for (const raw of timed('능력 후보', () => activeOptions(game, unit.uid))) {
       if (raw.weight <= 0 || useless(raw)) continue
       // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
       let o = raw
       // 게임당 1회 행동 대신 하는 배치: 결정적인 순간에만, 쓸 때는 다른 선택보다 먼저
       if (raw.place && !raw.place.toward && raw.place.unit === unit.uid && raw.ends && /Once per Game/i.test(raw.ability.rule.en)) {
-        const leap = onceLeap(game, unit, raw.place.range)
+        const leap = timed('1회 배치 자리', () => onceLeap(game, unit, raw.place!.range))
         if (!leap || leap.margin <= leap.bar) continue
         out.push({ plan: { kind: 'ability', option: { ...raw, weight: leap.margin, place: { ...raw.place, at: leap.at } } }, weight: 4 + 3 * (leap.margin - leap.bar) })
         continue
       }
       if (raw.place && !raw.place.toward && raw.place.unit === unit.uid) {
-        const best = bestPlace(game, unit, raw.place.range)
+        const best = timed('배치 자리', () => bestPlace(game, unit, raw.place!.range))
         if (!best || best.gain < 0.3) continue
         o = { ...raw, weight: Math.min(4, best.gain) / 2, place: { ...raw.place, at: best.at } }
       }
       const w = o.weight * 0.6 * (o.cost > 0 || o.card || o.id.endsWith(':consume') ? spend : 1)
       // 콤보: 다른 아군이 이어서 거둘 이득을 더한다 (약화를 건 적을 아군이 쏘는 등)
-      const gain = comboK > 0 && units.length > 1 ? setupGain(game, o) : null
+      const gain = comboK > 0 && units.length > 1 ? timed('콤보 이득', () => setupGain(game, o)) : null
       if (gain?.total) {
         for (const [uid, d] of gain.per) if (uid !== unit.uid) boostFor.set(uid, Math.max(boostFor.get(uid) ?? 0, d))
         out.push({ plan: { kind: 'ability', option: o }, weight: w + comboK * gain.total, combo: comboK * gain.total })
       } else out.push({ plan: { kind: 'ability', option: o }, weight: w })
     }
     if (game.phase === 'movement') {
-      if (!unit.onField) out.push(...deployOptions(game, unit))
-      else if (!isEngaged(game, unit) && !siege) out.push(...moveOptions(game, unit, 'move'))
+      if (!unit.onField) out.push(...timed('전개 후보', () => deployOptions(game, unit)))
+      else if (!isEngaged(game, unit) && !siege) out.push(...timed('이동 후보', () => moveOptions(game, unit, 'move')))
       else if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
     } else if (game.phase === 'assault') {
       const shots: AiOption[] = []
-      for (const weapon of burrowed ? [] : weaponsFor(unit, 'Assault'))
-        for (const e of enemies) {
-          if (rangedTargetProblem(game, unit, e, weapon)) continue
-          const v = attackWeight(game, unit, e, weapon, 'ranged')
-          if (v > 0) shots.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
-        }
+      timed('사격 후보', () => {
+        for (const weapon of burrowed ? [] : weaponsFor(unit, 'Assault'))
+          for (const e of enemies) {
+            if (timed('사격 가능 확인', () => rangedTargetProblem(game, unit, e, weapon))) continue
+            const v = timed('사격 가치', () => attackWeight(game, unit, e, weapon, 'ranged'))
+            if (v > 0) shots.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
+          }
+      })
       out.push(...surgeFirst(shots, game))
       const melee = weaponsFor(unit, 'Combat')[0]
       // 원거리가 더 강한 유닛은 사격할 대상이 있으면 거의 돌격하지 않는다
@@ -1409,9 +1425,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         /** 적마다 혼자 돌격할 때의 가치 (다중 대상 돌격 가치에 쓴다) */
         const single = new Map<string, number>()
         for (const e of enemies) {
-          if (chargeProblem(game, unit, e)) continue
+          if (timed('돌격 가능 확인', () => chargeProblem(game, unit, e))) continue
           // 닿을 확률: 실제 굴림과 같은 계산 (가장 짧게 닿는 모형이 대표, 우회로 길이, 도약 +2, 돌진·대사촉진 2D6 중 높은 값)
-          const p = chargeOdds(game, unit, e).p
+          const p = timed('돌격 확률', () => chargeOdds(game, unit, e).p)
           // 붙은 뒤 근접 공격으로 기대되는 피해 (교전했다고 보고)
           const dmg = expectedMeleeIfEngaged(unit, e, melee, game)
           // 동료가 필요한 유닛은 동료 곁의 적에게만 돌격한다 (혼자 뛰어들면 능력을 못 쓴다)
@@ -1422,20 +1438,20 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const screen = ek > 0 && !engagedWith(game, e).some((f) => isPartner(unit, f, pn!.tag)) && game.units.some((f) => isPartner(unit, f, pn!.tag) && !f.activated && !isEngaged(game, f) && unitDist(f, e) <= 12)
           // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
-          const v = (p * damageValue(e, dmg) + chargeMarkerGain(game, unit, e, p)) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) * (screen ? Math.max(0.2, 1 - 0.6 * ek) : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
+          const v = (p * damageValue(e, dmg) + timed('돌격 마커 이득', () => chargeMarkerGain(game, unit, e, p))) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) * (screen ? Math.max(0.2, 1 - 0.6 * ek) : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') })
         }
-        out.push(...multiChargeOptions(game, unit, single))
+        out.push(...timed('다중 돌격 후보', () => multiChargeOptions(game, unit, single)))
       }
-      if (!isEngaged(game, unit) && !siege) out.push(...runFlip(game, unit, moveOptions(game, unit, 'move')))
-      for (const a of missionActions(game, unit)) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
+      if (!isEngaged(game, unit) && !siege) out.push(...timed('질주 마커 판단', () => runFlip(game, unit, timed('질주 후보', () => moveOptions(game, unit, 'move')))))
+      for (const a of timed('임무 행동 후보', () => missionActions(game, unit))) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
       chargeCommit(out, start, unit)
-      rangedCommit(out, start, unit, game)
+      timed('사격 집중 판단', () => rangedCommit(out, start, unit, game))
       // 감염체 폭발(스투코프): 감염을 퍼뜨릴 아군이 그 일을 다 끝낸 뒤 활성화해 한 번에 터뜨린다 (사용자 2026-12-18, 2026-12-20 다듬음)
-      if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && infestPending(game, unit)) for (const o of out.slice(start)) o.weight *= 0.1
+      if (!focus && hasAbility(unit, 'Bio-Kill Switch') && !isEngaged(game, unit) && timed('감염 대기 판단', () => infestPending(game, unit))) for (const o of out.slice(start)) o.weight *= 0.1
     } else if (game.phase === 'combat') {
       const foes = engagedWith(game, unit)
       const weapons = burrowed ? [] : weaponsFor(unit, 'Combat')
@@ -1452,7 +1468,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
     if (!focus && units.length > 1) {
-      const t = tempoScale(game, unit)
+      const t = timed('활성화 순서', () => tempoScale(game, unit))
       if (t !== 1) for (const o of out.slice(start)) o.weight *= t
     }
     spans[spans.length - 1].end = out.length

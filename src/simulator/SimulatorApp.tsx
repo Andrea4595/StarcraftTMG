@@ -792,7 +792,7 @@ export function SimulatorApp() {
       recorder.current?.attack(gameRef.current ?? game!, roll)
       actStart.current?.attacks.push({ attacker: e.attacker, target: e.target, damage: e.damage, removed: e.removed, kind: e.kind })
     },
-    onDecision: (g0, side, plan, options) => recorder.current?.decision(g0, side, plan, options),
+    onDecision: (g0, side, plan, options, timing) => recorder.current?.decision(g0, side, plan, options, timing),
     // 자동 상대의 무거운 판단은 Web Worker에서: 생각하는 동안에도 화면·애니메이션이 멈추지 않는다
     think: (g0, side, focus) => thinkInWorker(g0, side, focus, (step) => setThinkSteps((prev) => (step.t === 'plan' ? [step] : [...prev, step]))),
     placeCharge: async (side, q) => {

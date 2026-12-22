@@ -5,6 +5,7 @@
  * 타원형 베이스는 끝에서 몸을 돌릴 수 있고, 돌리면서 베이스 끝이 움직인 거리도 거리에 넣는다.
  * 대상을 여러 개 선언하면 (8.7.7 1단계) 대표 모형은 그 모두의 교전 범위(1″) 안에 끝나야 한다.
  */
+import { timed } from './aiTiming'
 import { alive, CONTACT, ENGAGE, isFlying } from './geometry'
 import { baseDist, boundR, extent, isRound, maxTravel, type Base } from './shape'
 import type { Game, Model, Unit } from './types'
@@ -57,7 +58,7 @@ export function chargePoses(game: Game, unit: Unit, target: ChargeTarget, maxDis
   let bestCost = Infinity
   for (const { m, lb } of order) {
     if (lb > maxDist + EPS || lb >= bestCost - EPS) break
-    const poses = posesFrom(game, unit, targets, maxDist, m)
+    const poses = timed('돌격 길 찾기', () => posesFrom(game, unit, targets, maxDist, m))
     const cost = poses.length ? Math.min(...poses.map((p) => p.cost)) : Infinity
     if (cost < bestCost - EPS) {
       bestCost = cost

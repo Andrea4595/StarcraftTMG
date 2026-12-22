@@ -86,13 +86,16 @@ function ask(req: Req, onStep?: (s: AiThinkStep) => void): Promise<AiWorkerRes |
 export async function thinkInWorker(game: Game, side: Side, focus?: string, onStep?: (s: AiThinkStep) => void): Promise<AiThought | null> {
   // 워커의 가중치 추첨 시드도 화면의 판단용 무작위에서 뽑는다 (시드를 정해 둔 판이면 그대로 재현)
   const seed = Math.floor(decisionRng() * 4294967296)
+  const t0 = performance.now()
   const r = await ask({ kind: 'think', game, side, focus, seed }, onStep)
   if (!r || !r.ok || !r.thought) {
     if (r && !r.ok) console.warn('ai worker error', r.error)
     return null
   }
   try {
-    return thoughtFromWire(game, r.thought)
+    const th = thoughtFromWire(game, r.thought)
+    // 왕복 시간 (판 복사·전달 포함): 워커 안에서 잰 판단 시간과 견주면 전달에 든 몫이 보인다
+    return th.timing ? { ...th, timing: { ...th.timing, wallMs: performance.now() - t0 } } : th
   } catch (e) {
     console.warn('ai worker plan mismatch', e)
     return null
