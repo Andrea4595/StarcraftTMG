@@ -15,6 +15,7 @@ import { tassadar } from '../data/protoss/units/tassadar'
 import { zealot } from '../data/protoss/units/zealot'
 import { firebat } from '../data/terran/units/firebat'
 import { hatchery } from '../data/zerg/tactical/hatchery'
+import { omegaWorm } from '../data/zerg/units/omegaWorm'
 import { lair } from '../data/zerg/tactical/lair'
 import { overlord } from '../data/zerg/tactical/overlord'
 import { orbitalCommand } from '../data/terran/tactical/orbitalCommand'
@@ -71,6 +72,29 @@ describe('토큰 자리 직접 고르기', () => {
     const s2 = snapPick(g, 'A', pk, { x: 2, y: 8 })!
     expect(pickProblem(g, 'A', pk, s2)).toBeNull()
     expect(s2.x).toBeCloseTo(2, 1)
+  })
+
+  it('점막 확산: 오메가 벌레 베이스도 아군 진입 경계 (FAQ deployment-3) — 규칙·영역·스냅·AI 모두', () => {
+    let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'A', card: omegaWorm, models: 1 }, { side: 'B', card: marine, models: 1 }], { A: [hatchery, overlord] })
+    g = put(put(put(g, 'A-Roach', 15, 15), 'A-Omega Worm', 15, 8), 'B-Marine', 2, 2)
+    const pk = pickOf(g, 'A-Roach', 'Creep Spread')!
+    const worm = getUnit(g, 'A-Omega Worm')
+    const R = worm.base.a
+    // 베이스 가장자리에서 6″ 안은 되고, 밖은 안 된다
+    expect(pickProblem(g, 'A', pk, { x: 15 + R + 6 + TOKEN_R - 0.05, y: 8 })).toBeNull()
+    expect(pickProblem(g, 'A', pk, { x: 15 + R + 6 + TOKEN_R + 0.2, y: 8 })).not.toBeNull()
+    // 영역에 들고, 밖을 가리키면 벌레 쪽 영역 끝으로 당긴다
+    expect(zoneNearest(pk.zone!(g), { x: 15 + R + 3, y: 8 })).toEqual({ x: 15 + R + 3, y: 8 })
+    const s = snapPick(g, 'A', pk, { x: 29, y: 8 })!
+    expect(pickProblem(g, 'A', pk, s)).toBeNull()
+    expect(s.y).toBeCloseTo(8, 1)
+    // AI: 마커(28,2)에 더 가까운 벌레 옆에 놓는다
+    const opt = activeOptions(g, 'A-Roach').find((o) => o.ability.id === 'Creep Spread')!
+    const t = opt.apply(g).tokens!.find((x) => x.kind === 'creepTumor')!
+    expect(Math.hypot(t.x - 15, t.y - 8) - R - TOKEN_R).toBeLessThanOrEqual(6 + 1e-6)
+    // 적 오메가 벌레는 기준이 안 된다
+    const g2 = { ...g, units: g.units.map((u) => (u.uid === 'A-Omega Worm' ? { ...u, side: 'B' as const } : u)) }
+    expect(pickProblem(g2, 'A', pk, { x: 15 + R + 3, y: 8 })).not.toBeNull()
   })
 
   it('깊은 땅굴: 토큰이 12″ 안에 통째로', () => {

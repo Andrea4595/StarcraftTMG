@@ -173,35 +173,52 @@ function dropPoint(): ActiveHandler {
   }
 }
 
+/** 아군 진입 경계로 치는 베이스 (FAQ deployment-3: 오메가 벌레·수정탑의 베이스는 놓은 플레이어의 아군 진입 경계) */
+export const entryBases = (g: Game, side: Side): Unit[] => g.units.filter((x) => x.side === side && x.onField && alive(x) && x.models.length && (x.card.id === 'Omega Worm' || x.card.id === 'Pylon'))
+
 const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
   const tumors = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === u.side)
   const mk = g.config.markers[0] ?? { x: g.config.board.w / 2, y: g.config.board.h / 2 }
   // 진입 경계 위에서 마커에 가장 가까운 점 (배치 방식마다 경계가 다르다)
   const edges = entryEdges(g, u.side).map((s) => nearestOnSeg(mk, s))
-  const from = [...tumors, ...edges.sort((p, q) => Math.hypot(p.x - mk.x, p.y - mk.y) - Math.hypot(q.x - mk.x, q.y - mk.y))]
+  // 오메가 벌레 베이스도 진입 경계: 베이스 가장자리에서 마커 쪽 점
+  const bases = entryBases(g, u.side).map((b) => {
+    const m = b.models[0]
+    const d = Math.hypot(mk.x - m.x, mk.y - m.y) || 1
+    const r = Math.max(b.base.a, b.base.b)
+    return { x: m.x + ((mk.x - m.x) / d) * r, y: m.y + ((mk.y - m.y) / d) * r, base: true }
+  })
+  const near = (p: { x: number; y: number }) => Math.hypot(p.x - mk.x, p.y - mk.y)
+  const from = [...tumors, ...[...edges, ...bases].sort((p, q) => near(p) - near(q))]
   for (const f of from) {
     const d = Math.hypot(mk.x - f.x, mk.y - f.y) || 1
     const k = Math.min(6, d)
     const want = { x: f.x + ((mk.x - f.x) / d) * k, y: f.y + ((mk.y - f.y) / d) * k }
-    const p = spotNear(g, want, (q) => Math.hypot(q.x - f.x, q.y - f.y) <= 6 + 1e-6, 3)
+    const ok = 'base' in f ? (q: { x: number; y: number }) => !creepSpreadProblem(g, u.side, q) : (q: { x: number; y: number }) => Math.hypot(q.x - f.x, q.y - f.y) <= 6 + 1e-6
+    const p = spotNear(g, want, ok, 3)
     if (p) return p
   }
   return null
 }
-/** 점막 종양 중심이 들어갈 수 있는 곳 (creepSpreadProblem과 같은 잣대): 진입 경계 6″+토큰, 아군 점막 종양 6″+토큰 둘 */
+/** 점막 종양 중심이 들어갈 수 있는 곳 (creepSpreadProblem과 같은 잣대): 진입 경계·오메가 벌레 베이스 6″+토큰, 아군 점막 종양 6″+토큰 둘 */
 export function creepSpreadZone(g: Game, side: Side): PickZone {
   return [
     ...entryEdges(g, side).map((s) => ({ a: s.a, b: s.b, r: 6 + TOKEN_R })),
     ...(g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === side).map((t) => ({ a: { x: t.x, y: t.y }, b: { x: t.x, y: t.y }, r: 6 + 2 * TOKEN_R })),
+    // 오메가 벌레 (둥근 베이스): 베이스 가장자리에서 6″ + 토큰
+    ...entryBases(g, side).map((b) => ({ a: { x: b.models[0].x, y: b.models[0].y }, b: { x: b.models[0].x, y: b.models[0].y }, r: Math.min(b.base.a, b.base.b) + 6 + TOKEN_R })),
   ]
 }
-/** 점막 종양 자리 조건: 아군 진입 경계나 아군 점막 종양에서 6″ 안 (시야 필요 없음) */
+/** 점막 종양 자리 조건: 아군 진입 경계(오메가 벌레 베이스 포함)나 아군 점막 종양에서 6″ 안 (시야 필요 없음) */
 export function creepSpreadProblem(g: Game, side: Side, p: { x: number; y: number }) {
   const ok =
     entryEdges(g, side).some((s) => {
       const q = nearestOnSeg(p, s)
       return Math.hypot(q.x - p.x, q.y - p.y) - TOKEN_R <= 6 + 1e-6
-    }) || (g.tokens ?? []).some((t) => t.kind === 'creepTumor' && t.side === side && Math.hypot(t.x - p.x, t.y - p.y) - 2 * TOKEN_R <= 6 + 1e-6)
+    }) ||
+    (g.tokens ?? []).some((t) => t.kind === 'creepTumor' && t.side === side && Math.hypot(t.x - p.x, t.y - p.y) - 2 * TOKEN_R <= 6 + 1e-6) ||
+    // 오메가 벌레 베이스는 아군 진입 경계 (FAQ deployment-3)
+    entryBases(g, side).some((b) => b.models.some((m) => baseDist(m, b.base, { x: p.x, y: p.y, rot: 0 }, { a: TOKEN_R, b: TOKEN_R }) <= 6 + 1e-6))
   return ok ? null : { ko: '아군 진입 경계나 점막 종양에서 6″ 안이어야 해요.', en: 'Must be within 6″ of your Entry Edge or a friendly Creep Tumor.' }
 }
 const creepSpread: ActiveHandler = (g, u) => {
