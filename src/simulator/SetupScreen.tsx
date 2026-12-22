@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Monitor } from 'lucide-react'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, SCALE_LABEL, scaleForMineralCap, type EngagementScale } from '../data/scenario'
-import { markerColor, MARKER_R, terrainLayout, themeOf, TERRAIN_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
+import { markerColor, MARKER_R, terrainLayout, themeOf, TERRAIN_THEMES, PICKABLE_THEMES, type TerrainThemeId, type GameConfig, type Side, type UnitSetup } from '../engine'
 import { TerrainArt, TerrainGround, useTerrainArtId } from './TerrainArt'
 import { useLocalize, useT } from '../LangContext'
 import type { Roster } from '../types'
@@ -157,7 +157,7 @@ export function resolveRandom(s: SetupState, rand: () => number = Math.random): 
     picks.mission = m.name
   }
   if (isRandomTheme(s)) {
-    const th = one(TERRAIN_THEMES)
+    const th = one(PICKABLE_THEMES)
     out = { ...out, terrainTheme: th.id }
     picks.theme = th.name
   }
@@ -531,7 +531,8 @@ export function SetupScreen({
               {t('지형 테마', 'Terrain theme')}
               <select value={randomTheme ? RANDOM : themeOf(value.terrainTheme!).id} onChange={(e) => onChange({ ...value, terrainTheme: e.target.value as SetupState['terrainTheme'], terrainSeed: newTerrainSeed() })}>
                 <option value={RANDOM}>{randomLabel}</option>
-                {TERRAIN_THEMES.map((th) => (
+                {/* 숨긴 테마는 지금 골라져 있을 때만 (예전에 저장된 설정) */}
+                {TERRAIN_THEMES.filter((th) => !th.hidden || (!randomTheme && themeOf(value.terrainTheme!).id === th.id)).map((th) => (
                   <option key={th.id} value={th.id}>
                     {localize(th.name)}
                   </option>

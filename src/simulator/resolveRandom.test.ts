@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MISSION_CARDS } from '../data/scenario'
-import { TERRAIN_THEMES } from '../engine'
+import { PICKABLE_THEMES, TERRAIN_THEMES, themeOf } from '../engine'
 import { RANDOM, buildConfig, deploymentPresets, inviteSide, pickRandomRoster, randomRosterPool, resolveRandom, withRandomRoster, withRoster, type SetupState } from './SetupScreen'
 import { RACE_DATA } from './races'
 import { importRoster } from './rosterImport'
@@ -32,6 +32,15 @@ describe('시작 화면 무작위', () => {
     expect(picks).toEqual({ deployment: dep.name, mission: MISSION_CARDS[0].name, theme: TERRAIN_THEMES[0].name })
     // 정해진 값만 남으니 판을 만들 수 있다 (기록에도 정해진 값이 들어간다)
     expect(buildConfig(setup, (id) => id).mission?.id).toBe(MISSION_CARDS[0].id)
+  })
+
+  it('숨긴 테마(연구 시설)는 무작위로 나오지 않지만, 예전 판은 그대로 열린다', () => {
+    expect(PICKABLE_THEMES.some((t) => t.id === 'lab')).toBe(false)
+    for (let i = 0; i < 40; i++) expect(resolveRandom(base, () => (i + 0.5) / 40).setup.terrainTheme).not.toBe('lab')
+    expect(themeOf('lab').id).toBe('lab')
+    const cfg = buildConfig({ ...base, presetId: deploymentPresets('skirmish')[0].id, missionId: MISSION_CARDS[0].id, terrainTheme: 'lab' }, (id) => id)
+    expect(cfg.terrainTheme).toBe('lab')
+    expect(cfg.terrain?.length ?? 0).toBeGreaterThan(0)
   })
 
   it('직접 고른 칸은 그대로 두고 알리지 않는다', () => {
