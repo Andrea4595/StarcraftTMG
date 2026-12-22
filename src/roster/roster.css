@@ -2734,17 +2734,26 @@ button.roster-slot-pill:hover {
   }
 }
 
-/* 헤더 화면 테마 버튼(ThemeButton)과 고르는 창 */
-.theme-modal {
+/* 헤더 설정 버튼(SettingsButton)의 창: 화면 테마, 언어 */
+.settings-modal {
   display: grid;
-  gap: 10px;
+  gap: 18px;
 }
-.theme-option {
+.settings-section {
+  display: grid;
+  gap: 8px;
+}
+.settings-heading {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-h);
+}
+.settings-option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.theme-modal-note {
+.settings-note {
   margin: 0;
   font-size: 13px;
   color: var(--text);

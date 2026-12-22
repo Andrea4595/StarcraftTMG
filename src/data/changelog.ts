@@ -22,7 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     items: [
-      { ko: '화면 테마 고르기: 헤더의 해·달 버튼에서 밝게·어둡게·기기 설정 중에 고를 수 있어요', en: 'Pick a theme: use the sun/moon button in the header to choose Light, Dark or System' },
+      { ko: '헤더에 설정 버튼 추가: 화면 테마(밝게·어둡게·기기 설정)와 언어(Ko·En)를 여기서 골라요', en: 'New Settings button in the header: pick the theme (Light, Dark, System) and language (Ko, En) there' },
     ],
   },
   {
