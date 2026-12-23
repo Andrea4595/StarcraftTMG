@@ -9,7 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
-      { ko: '사격·근접 대상을 고를 때 마우스를 올리거나 (터치는 한 번) 누르면 판 바로 아래 띠에 예상 피해와 남은 체력이 보이고, 두 번째 누르면 확정해요 (못 노리는 이유도 같은 띠에). 피해·회피·방어가 달라지는 대상은 아래 꼬리표와 이유도 나와요 (예: 잠복한 궤멸충은 여진탄 피해 1)', en: 'When picking a shooting or melee target, hover (or tap once) to see expected damage and HP left in a strip right below the board (also why a target can’t be picked); tap again to confirm. Targets whose Damage, Evade or Armour changes get a tag and the reason (e.g. a Burrowed Ravager takes Aftershock Damage 1)' },
+      { ko: '사격·근접 대상을 고를 때 마우스를 올리거나 (터치는 한 번) 누르면 판 바로 아래 띠에 예상 피해와 남은 체력이 보이고, 두 번째 누르면 확정해요 (못 노리는 이유도 같은 띠에). 가리킨 대상의 피해·회피·방어가 달라지면 그 대상 아래 꼬리표와 이유도 나와요 (예: 잠복한 궤멸충은 여진탄 피해 1)', en: 'When picking a shooting or melee target, hover (or tap once) to see expected damage and HP left in a strip right below the board (also why a target can’t be picked); tap again to confirm. Targets whose Damage, Evade or Armour changes get a tag and the reason (e.g. a Burrowed Ravager takes Aftershock Damage 1)' },
       { ko: '역병 템플릿을 놓는 동안 덮이는 유닛마다 예상 비살상 피해가 작게 보여요', en: 'While placing the Plague template, each covered unit shows its expected non-lethal damage' },
       { ko: '주사위 창의 여진탄 설명이 잠복 중이면 \'잠복 중이라 크기 3→0, 피해 1\'처럼 나와요', en: "The dice window's Aftershock Rounds note now reads like 'BURROWED, Size 3→0, Damage 1'" },
       { ko: '송장벌레의 감염 애바퀴로 소환한 애바퀴가 카드대로 모형 3기로 나와요 (1기만 나오던 문제)', en: "Roachlings summoned by the Corpser's Roachling Infestation now arrive as all 3 models, as on the card (was only 1)" },

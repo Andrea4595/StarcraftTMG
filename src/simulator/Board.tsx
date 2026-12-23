@@ -1764,7 +1764,8 @@ export function Board({
           const fs = pxToIn(11.5)
           return (
             <g className="sim-info-tags" pointerEvents="none">
-              {infoTips.map((tg) => {
+              {/* 대상 고르기 중에는 가리킨(누른) 대상 하나에만 (사용자 2026-12-24: 모든 대상에 붙으면 지저분) */}
+              {infoTips.filter((tg) => !infoTipUids || tg.uid === tipAt?.uid).map((tg) => {
                 const u = game.units.find((x) => x.uid === tg.uid)
                 if (!u || !u.models.length) return null
                 const pts = u.models.map(sp)
