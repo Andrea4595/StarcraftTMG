@@ -146,6 +146,9 @@ import {
   type Unit,
   relicDropProblem,
   snapRelicDrop,
+  displacedPick,
+  displaceSpot,
+  TOKEN_R,
   MARKER_R,
   relicPickups,
   type RelicPicks,
@@ -621,6 +624,16 @@ export function SimulatorApp() {
     gameRef.current = g
     setGame(g)
   }
+  /** 위치 변환: 이 기기의 사람이 자리를 정할 토큰 (대표 모형 쪽 플레이어가 정한다). 정하는 동안 활성화 마무리는 displaceCont에 미뤄 둔다 */
+  const localDisplace = (x: Game) => {
+    for (const d of x.displaced ?? []) {
+      if (!isLocal(d.by)) continue
+      const p = displacedPick(x, d)
+      if (p) return { d, ...p }
+    }
+    return null
+  }
+  const displaceCont = useRef<((g: Game) => void) | null>(null)
 
   const raceName = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, id[0].toUpperCase() + id.slice(1))
   // 같은 종족끼리면 이름만으로는 구분이 안 되니 색을 붙인다 (B 적색, A 청색)
@@ -1368,6 +1381,8 @@ export function SimulatorApp() {
     if (!game || lessonWait || running || pending || gating || prompt || roundRoll || needsRoundStart(game) || !ACTIVE_PHASES.includes(game.phase) || !setup.ai[game.turn] || game.passed.includes(game.turn)) return
     // 사람이 떨어진 유물 마커를 놓는 동안은 기다린다
     if (game.mission?.dropped?.some((d) => !setup.ai[d.by])) return
+    // 사람이 위치 변환 토큰 자리를 정하는 동안도
+    if (game.displaced?.some((d) => !setup.ai[d.by] && displacedPick(game, d))) return
     const aiSide = game.turn
     let gone = false
     const timer = window.setTimeout(async () => {
@@ -1696,6 +1711,20 @@ export function SimulatorApp() {
   const g = game
   /** 유물 사냥: 사람이 놓을 차례인, 떨어진 마커 */
   const relicDrop = g.mission?.dropped?.find((d) => isLocal(d.by)) ?? null
+  /** 위치 변환: 사람이 자리를 정할, 밟고 선 토큰 */
+  const displacing = !running ? localDisplace(g) : null
+  const displaceName = (k: string) => ({ darkSwarm: t('어둠의 떼', 'Dark Swarm'), bileBomb: t('담즙 폭탄', 'Bile Bomb'), ravagerBurrow: t('궤멸충 잠복', 'Ravager Burrow'), creepTumor: t('점막 종양', 'Creep Tumor') })[k] ?? t('토큰', 'token')
+  const sendDisplace = (at?: { x: number; y: number }) => {
+    if (!displacing) return
+    setPreview(null)
+    setHoverAt(null)
+    void exec(g, { t: 'displace', side: displacing.d.by, i: displacing.d.i, ...(at ? { at } : {}) }).then((x) => {
+      const c = displaceCont.current
+      displaceCont.current = null
+      if (c) c(x)
+      else commit(x)
+    })
+  }
   // 고른 유닛이 판에서 아예 사라질 수 있다 (시한부 생명 자동 포탑은 라운드 끝에 빠진다): 없으면 고르지 않은 것으로
   const rawSel = selected ? (g.units.find((u) => u.uid === selected) ?? null) : null
   /** 이동·질주·이탈은 대표 모형을 먼저 고른다 (8.5.3) */
@@ -1878,6 +1907,12 @@ export function SimulatorApp() {
 
   /* ───────── 행동 처리 ───────── */
   const finish = (next0: Game, uid: string, skipAfter = false) => {
+    // 위치 변환 토큰 자리를 먼저 고르게 한다 (고른 뒤 이어서 마무리)
+    if (localDisplace(next0)) {
+      commit(next0)
+      displaceCont.current = (x) => finish(x, uid, skipAfter)
+      return
+    }
     setPileDone(null)
     setAfterAct(null)
     // 번개 질주: 활성화를 끝내지 않고 다른 적에게 두 번째 돌격 (돌격 명령이 'dashing'으로 바꿔 둔다)
@@ -2313,6 +2348,12 @@ export function SimulatorApp() {
   })()
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
+    // 위치 변환: 가리킨 쪽 대표 모형 접촉 자리에 토큰
+    if (hoverAt && displacing && !pending) {
+      const p = displaceSpot(g, displacing.unit, g.tokens ?? [], displacing.d.i, hoverAt)
+      const ghost: Unit = { ...displacing.unit, uid: `displace-ghost-${displacing.d.i}`, base: { a: TOKEN_R, b: TOKEN_R }, r: TOKEN_R, models: [] }
+      return { unit: ghost, m: { id: -1, x: (p ?? hoverAt).x, y: (p ?? hoverAt).y, rot: 0 }, ok: !!p, token: { kind: displacing.d.kind, side: displacing.token.side }, label: p ? displaceName(displacing.d.kind) : t('놓을 수 없어요', "Can't set here") }
+    }
     // 유물 사냥: 떨어진 마커가 놓일 자리 (2″ 밖을 가리키면 2″ 끝으로 당겨서)
     if (hoverAt && relicDrop && !pending && !running) {
       const at = snapRelicDrop(g, relicDrop, hoverAt)
@@ -2479,7 +2520,12 @@ export function SimulatorApp() {
     if (chargeFix) return fixChargeTap(x, y)
     if (running && !pending) return
     // 활성화 단계에서는 내 차례에만 판에 놓는다 (상대 차례에 남아 있던 이동·배치 모드로 움직이지 않게)
-    if (ACTIVE_PHASES.includes(g.phase) && !myTurn && !relicDrop) return
+    if (ACTIVE_PHASES.includes(g.phase) && !myTurn && !relicDrop && !displacing) return
+    if (displacing && !pending) {
+      // 어디를 눌러도 그쪽 방향의 가장 가까운 접촉 자리로 당겨 놓는다
+      if (!displaceSpot(g, displacing.unit, g.tokens ?? [], displacing.d.i, { x, y })) return setPreview({ models: [], ok: false, reason: t('놓을 수 없어요', "Can't set here") })
+      return sendDisplace({ x, y })
+    }
     if (relicDrop && !pending) {
       // 2″ 밖을 눌러도 고스트처럼 2″ 끝으로 당겨 놓는다
       const at = snapRelicDrop(g, relicDrop, { x, y })
@@ -2700,7 +2746,14 @@ export function SimulatorApp() {
         setSelected(null)
       }
       quietDeploy.current = uid
-      void exec(g, { t: 'deploy', side, unit: uid, models, route }).then((next) => (drop ? closeRound(next) : finish(next, uid)))
+      void exec(g, { t: 'deploy', side, unit: uid, models, route }).then((next) => {
+        if (drop && localDisplace(next)) {
+          commit(next)
+          displaceCont.current = closeRound
+          return
+        }
+        return drop ? closeRound(next) : finish(next, uid)
+      })
       return
     }
     // 카드 효과의 짧은 이동: 행동이 아니므로 활성화를 이어 간다
@@ -3034,6 +3087,8 @@ export function SimulatorApp() {
       : chargeSpots.length
         ? { kind: 'spots', pts: chargeSpots, r: 0.13 }
         : null
+    : displacing
+    ? { kind: 'cohesion', lead: displacing.unit.models[0], base: displacing.unit.base, dist: TOKEN_R * 2, label: t('베이스 접촉', 'Base contact') }
     : relicDrop
     ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
     : sel && placeKind && preview?.models.length && sel.models.length > 1
@@ -3085,6 +3140,7 @@ export function SimulatorApp() {
    */
   const pickFocus: BoardFocus | null = (() => {
     if (pending || running) return null
+    if (displacing) return { key: `pick:displace:${displacing.d.i}`, pts: aroundPts([displacing.unit.models[0]], Math.max(displacing.unit.base.a, displacing.unit.base.b) + TOKEN_R * 2 + 1) }
     if (relicDrop) return { key: `pick:relic:${relicDrop.n}`, pts: aroundPts([relicDrop.near], relicDrop.r + 2) }
     if (!myTurn || !sel || !mode || chargeFix) return null
     const own = unitPts(g, [sel.uid])
@@ -3135,7 +3191,7 @@ export function SimulatorApp() {
         .sort((a, b) => a.range - b.range)
         .map((x) => ({ unit: { ...u, models: x.models }, range: x.range, label: x.label }))
   }
-  const quietBoard = !!pending || !!mode || !!placeKind || !!targetPick || !!casualty || !!chargeFix || !!relicDrop || !!flamePlan
+  const quietBoard = !!pending || !!mode || !!placeKind || !!targetPick || !!casualty || !!chargeFix || !!relicDrop || !!displacing || !!flamePlan
   const rangeUid = quietBoard ? null : (hoverUnit ?? (noHover ? detailUid : null))
   const rangeUnit = rangeUid ? g.units.find((u) => u.uid === rangeUid && u.onField && alive(u)) : undefined
   const unitRanges = rangeUnit ? rangesFor(rangeUnit) : null
@@ -4100,6 +4156,28 @@ export function SimulatorApp() {
     )
   } else if (pending?.kind === 'charge') {
     panel = <ChargeView key={pending.id} game={g} roll={pending.roll} still={pending.asked} busy={gating || !!prompt} autoMs={autoDiceMs} onDone={() => { setPending(null); pending.done() }} />
+  } else if (displacing && !pending) {
+    panel = (
+      <div className="sim-panel-body">
+        <DecisionCard
+          side={displacing.d.by}
+          focus
+          who={sideName(displacing.d.by)}
+          title={t(`${displaceName(displacing.d.kind)} 자리를 정하세요`, `Set the ${displaceName(displacing.d.kind)}`)}
+          hint={
+            <>
+              {t(
+                `${josa(displacing.unit.card.name.ko, "이/가")} 위치 변환 토큰 위에서 멈췄어요. 대표 모형과 베이스가 닿는 자리 아무 데나 눌러 옮겨요 (누른 쪽 방향의 가장 가까운 빈자리로 당겨져요). 지금은 자동으로 고른 자리에 있어요.`,
+                `${displacing.unit.card.name.en} ended on a DISPLACEMENT token. Tap anywhere around the Leading Model to set it in base contact there (it snaps to the nearest free spot that way). For now it sits on an auto-picked spot.`,
+              )}
+              {preview?.reason && !preview.ok && <span className="sim-bad"> {preview.reason}</span>}
+            </>
+          }
+        >
+          <Choice label={t('이 자리에 둔다', 'Keep it here')} sub={t('자동으로 고른 자리 그대로', 'Keep the auto-picked spot')} onClick={() => sendDisplace()} />
+        </DecisionCard>
+      </div>
+    )
   } else if (relicDrop && !running) {
     panel = (
       <div className="sim-panel-body">
@@ -4965,7 +5043,7 @@ export function SimulatorApp() {
             targetable={pending ? [] : shownTargets.length ? shownTargets : targetable}
             showControl
             onTapBoard={onTapBoard}
-            onHoverBoard={(relicDrop && !running) || placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
+            onHoverBoard={(relicDrop && !running) || displacing || placeKind || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn' ? (p) => setHoverAt(p) : templateKind ? aimFromPoint : undefined}
             hover={blast && hoverGhost ? { ...hoverGhost, label: blast.label } : hoverGhost}
             blast={blast}
             // 대표 모형을 옮겨 놓은 뒤에는 원래 자리에 흰 테두리를 남기지 않는다. 돌격 자리 조정 중에는 고른 모형에 테두리
@@ -4989,7 +5067,7 @@ export function SimulatorApp() {
             hazards={hazards}
             hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
-            confirmTaps={(!!relicDrop && !running && !pending) || (!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn'))}
+            confirmTaps={(!!(relicDrop || displacing) && !running && !pending) || (!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn'))}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             entering={(u, m) => {
               const d = deployedVia.current.get(u.uid)

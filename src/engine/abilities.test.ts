@@ -234,4 +234,27 @@ describe('위치 변환 (DISPLACEMENT)', () => {
     expect(d).toBeGreaterThanOrEqual(-1e-3)
     expect(d).toBeLessThan(0.1)
   })
+  it('대표 모형 쪽 플레이어가 자리를 정한다: displaced에 적고, displace 명령으로 고른 쪽에 접촉해 놓는다', async () => {
+    const { applyCommand, baseDist, newGame, placeUnit, TOKEN_R } = await import('.')
+    const { MISSION_CARDS } = await import('../data/scenario')
+    const { marine } = await import('../data/terran/units/marine')
+    const fl = MISSION_CARDS.find((m) => m.id === 'frontlines')!
+    let g = newGame({ board: { w: 36, h: 36 }, markers: [], mission: { id: 'frontlines', name: fl.name, side: fl.sides.standard }, players: { A: { name: 'T', race: 'Terran' }, B: { name: 'Z', race: 'Zerg' } } }, [{ side: 'A', card: marine, models: 1 }])
+    g = { ...g, tokens: [{ kind: 'darkSwarm', side: 'B', x: 10, y: 10 }] }
+    g = placeUnit(g, 'A-Marine', [{ id: 0, x: 10.2, y: 10 }])
+    expect(g.displaced).toEqual([{ i: 0, kind: 'darkSwarm', by: 'A', unit: 'A-Marine' }])
+    const x = await applyCommand({}, g, { t: 'displace', side: 'A', i: 0, at: { x: 10.2, y: 20 } })
+    const t = x.tokens![0]
+    const m = x.units[0].models[0]
+    expect(x.displaced).toBeUndefined()
+    expect(t.y).toBeGreaterThan(m.y + 0.3)
+    expect(Math.abs(t.x - m.x)).toBeLessThan(0.1)
+    const d = baseDist(m, x.units[0].base, t, { a: TOKEN_R, b: TOKEN_R })
+    expect(d).toBeGreaterThanOrEqual(-1e-3)
+    expect(d).toBeLessThan(0.1)
+    // 다른 명령이 오면 기다림은 사라진다 (자동 자리 그대로)
+    const y = await applyCommand({}, g, { t: 'hold', side: 'A', unit: 'A-Marine' })
+    expect(y.displaced).toBeUndefined()
+  })
+
 })

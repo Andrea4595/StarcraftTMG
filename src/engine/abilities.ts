@@ -1318,43 +1318,79 @@ export function fireWallDist(m: Model, base: Base, t: { x: number; y: number; ro
 /**
  * 위치 변환 (DISPLACEMENT): 모형이 이동을 그 토큰과 겹친 채 끝내면, 토큰을 대표 모형과 베이스 접촉하게 옮긴다.
  * 접촉시킬 수 없으면 가능한 한 가까이. 토큰은 다른 베이스와 겹치지 않는 자리로.
+ * 자리는 대표 모형 쪽 플레이어가 정한다: 여기서는 자동 자리에 두고 Game.displaced에 적어 두면, 사람은 'displace' 명령으로 옮긴다 (사용자 2026-12-23)
  */
 export function displaceTokens(g: Game, uid: string): Game {
   const u = g.units.find((x) => x.uid === uid)
   if (!u || !u.onField || !u.models.length || !g.tokens?.length) return g
   const tb = { a: TOKEN_R, b: TOKEN_R }
-  const lead = u.models[0]
   let tokens = g.tokens
-  let changed = false
-  tokens = tokens.map((t) => {
+  const moved: number[] = []
+  tokens = tokens.map((t, i) => {
     if (!displaceable(g, t) || !u.models.some((m) => baseDist(m, u.base, t, tb) < -1e-3)) return t
-    const free = (p: { x: number; y: number }) =>
-      p.x >= TOKEN_R && p.y >= TOKEN_R && p.x <= g.config.board.w - TOKEN_R && p.y <= g.config.board.h - TOKEN_R &&
-      !g.units.some((o) => o.onField && o.models.some((m) => baseDist(m, o.base, p, tb) < -1e-3)) &&
-      !tokens.some((o) => o !== t && Math.hypot(o.x - p.x, o.y - p.y) < TOKEN_R * 2 - 1e-3)
-    // 원래 자리 쪽 방향부터 돌아가며, 대표 모형에서 조금씩 멀어진다
-    const a0 = Math.atan2(t.y - lead.y, t.x - lead.x)
-    const r0 = Math.max(u.base.a, u.base.b) + TOKEN_R
-    for (let dr = 0; dr <= 6; dr += 0.25)
-      for (let k = 0; k < 24; k++) {
-        const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12)
-        // 타원 베이스는 방향마다 반지름이 달라 접촉 거리까지 줄여 본다
-        let p = { x: lead.x + Math.cos(a) * (r0 + dr), y: lead.y + Math.sin(a) * (r0 + dr) }
-        if (dr === 0) {
-          for (let r = r0; r > TOKEN_R; r -= 0.05) {
-            const q = { x: lead.x + Math.cos(a) * r, y: lead.y + Math.sin(a) * r }
-            if (baseDist(lead, u.base, q, tb) < 0) break
-            p = q
-          }
-        }
-        if (free(p)) {
-          changed = true
-          return { ...t, x: p.x, y: p.y }
+    const p = displaceSpot(g, u, tokens, i, null)
+    if (!p) return t
+    moved.push(i)
+    return { ...t, x: p.x, y: p.y }
+  })
+  if (!moved.length) return g
+  const keep = (g.displaced ?? []).filter((d) => d.by !== u.side)
+  return { ...g, tokens, displaced: [...keep, ...moved.map((i) => ({ i, kind: tokens[i].kind, by: u.side, unit: uid }))] }
+}
+
+/**
+ * 위치 변환 토큰 i가 갈 자리: toward 쪽(없으면 원래 자리 쪽) 방향부터 돌아가며 대표 모형과 베이스 접촉하는 빈자리,
+ * 없으면 대표 모형에서 조금씩 멀어진다. 판 밖·다른 베이스·다른 토큰과 겹치는 자리는 안 된다
+ */
+export function displaceSpot(g: Game, u: Unit, tokens: Token[], i: number, toward: { x: number; y: number } | null): { x: number; y: number } | null {
+  const t = tokens[i]
+  const lead = u.models[0]
+  if (!t || !lead) return null
+  const tb = { a: TOKEN_R, b: TOKEN_R }
+  const free = (p: { x: number; y: number }) =>
+    p.x >= TOKEN_R && p.y >= TOKEN_R && p.x <= g.config.board.w - TOKEN_R && p.y <= g.config.board.h - TOKEN_R &&
+    !g.units.some((o) => o.onField && o.models.some((m) => baseDist(m, o.base, p, tb) < -1e-3)) &&
+    !tokens.some((o, j) => j !== i && Math.hypot(o.x - p.x, o.y - p.y) < TOKEN_R * 2 - 1e-3)
+  const aim = toward ?? t
+  const a0 = Math.atan2(aim.y - lead.y, aim.x - lead.x)
+  const r0 = Math.max(u.base.a, u.base.b) + TOKEN_R
+  // 고른 방향이 있으면 더 촘촘히 (5°), 자동은 15°
+  const step = toward ? Math.PI / 36 : Math.PI / 12
+  const n = Math.round((2 * Math.PI) / step)
+  for (let dr = 0; dr <= 6; dr += 0.25)
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step
+      // 타원 베이스는 방향마다 반지름이 달라 접촉 거리까지 줄여 본다
+      let p = { x: lead.x + Math.cos(a) * (r0 + dr), y: lead.y + Math.sin(a) * (r0 + dr) }
+      if (dr === 0) {
+        for (let r = r0; r > TOKEN_R; r -= 0.05) {
+          const q = { x: lead.x + Math.cos(a) * r, y: lead.y + Math.sin(a) * r }
+          if (baseDist(lead, u.base, q, tb) < 0) break
+          p = q
         }
       }
-    return t
-  })
-  return changed ? { ...g, tokens } : g
+      if (free(p)) return p
+    }
+  return null
+}
+
+/** 사람이 옮길 차례인 위치 변환 토큰 (Game.displaced 한 줄). 토큰이 그새 없어졌으면 null */
+export function displacedPick(g: Game, d: NonNullable<Game['displaced']>[number]): { token: Token; unit: Unit } | null {
+  const token = g.tokens?.[d.i]
+  const unit = g.units.find((x) => x.uid === d.unit && x.onField && x.models.length)
+  return token && token.kind === d.kind && unit ? { token, unit } : null
+}
+
+/** 위치 변환 토큰 i를 at 쪽 가장 가까운 접촉 자리로 옮기고 기다림에서 뺀다 (at이 없으면 자동 자리 그대로) */
+export function placeDisplaced(g: Game, i: number, at?: { x: number; y: number }): Game {
+  const d = (g.displaced ?? []).find((x) => x.i === i)
+  const rest = (g.displaced ?? []).filter((x) => x !== d)
+  const x0 = { ...g, displaced: rest.length ? rest : undefined }
+  const pick = d ? displacedPick(g, d) : null
+  if (!pick || !at || !g.tokens) return x0
+  const p = displaceSpot(g, pick.unit, g.tokens, i, at)
+  if (!p) return x0
+  return { ...x0, tokens: g.tokens.map((t, j) => (j === i ? { ...t, x: p.x, y: p.y } : t)) }
 }
 
 /**

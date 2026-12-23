@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
+      { ko: '위치 변환 토큰(어둠의 떼·담즙 폭탄 등) 위에서 이동을 끝내면, 토큰을 대표 모형 옆 어디에 둘지 직접 골라요', en: 'Ending a move on a DISPLACEMENT token (Dark Swarm, Bile Bomb…) now lets you pick where it goes around the Leading Model' },
       { ko: '보호막 가동 상태를 잃어도 첫 모형에 더한 보호막 체력은 남아요 (보호막을 잃은 제라툴이 피해 0에 제거되던 문제)', en: "Losing Shielded status no longer removes the first model's extra Shield HP (fixes Zeratul dying to a 0-damage attack)" },
       { ko: '감염된 미사일 포탑의 탐지 거리가 카드대로 8″예요 (6″로 잘못 재고 있었어요)', en: "The Infested Missile Turret's Detection now reaches 8″ as on its card (was 6″)" },
       { ko: '탈다림 수정탑 베이스도 아군 진입 경계로 치고, 놓은 라운드의 수정탑·오메가 벌레는 진입 경계가 아니에요', en: "Tal'darim Pylon bases also count as a friendly Entry Edge; a Pylon or Omega Worm set this Round does not" },
