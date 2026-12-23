@@ -195,6 +195,7 @@ import { Recorder, type AiDecision } from './gameRecord'
 /** '방금' 띠의 AI 행동 평가에 쓸 것: 행동 전 판, 이번 활성화의 AI 판단들, 보인 기록 줄 */
 type NoticeAi = { before: Game; side: Side; decisions: AiDecision[]; lines: LogEntry[] }
 import { clearSaved, loadSaved, restoreSetup, saveBase, storeSaved, type SavedGame } from './savedGame'
+import { openActivation, type OpenActivation } from './openActivation'
 import { Choice, DecisionCard, PassButton, useCostLabel } from './Decision'
 import { AiSpeedControl } from './recentAction'
 import { AutoFill, DiceOverlay, RoundRollOff } from './DiceOverlay'
@@ -1538,7 +1539,37 @@ export function SimulatorApp() {
     setResumeError(false)
     setSetup({ ...s, terrainSeed: newTerrainSeed() })
     commit(g)
+    // 화면 상태(설정·AI 여부)가 새 판으로 바뀐 다음에 되살린다
+    setResumeAct(openActivation(sv.entries))
   }
+
+  /**
+   * 활성화 한가운데서 저장된 판: 화면이 들고 있던 '행동 중' 상태를 되살린다.
+   * 전개·이동 뒤 새로고침하면 같은 유닛에 이동을 또 고를 수 있었다 (사용자 2026-12-23)
+   */
+  const [resumeAct, setResumeAct] = useState<OpenActivation | null>(null)
+  useEffect(() => {
+    const o = resumeAct
+    const g = game
+    if (!o || !g) return
+    setResumeAct(null)
+    const u = g.units.find((x) => x.uid === o.unit)
+    if (!u || u.activated || g.turn !== o.side || isAi(o.side) || !ACTIVE_PHASES.includes(g.phase)) return
+    if (!o.acted) {
+      // 행동 전에 능력만 썼다: 그 유닛의 활성화를 이어 간다
+      setActing(o.unit)
+      setSelected(o.unit)
+      return
+    }
+    if (o.acted === 'attack' && u.onField && alive(u) && remainingWeapons(g, u, o.weapons).length) {
+      setSidearm({ uid: o.unit, used: o.weapons })
+      setSelected(o.unit)
+      return
+    }
+    // 행동을 마쳤다: 행동 뒤 능력을 고르게 하거나 (없으면) 활성화를 끝낸다
+    finish(g, o.unit)
+    // 이어 한 직후 한 번
+  }, [resumeAct])
 
   if (!game && sharedView) {
     const ready = sharedView.kind === 'ready' ? sharedView : null
