@@ -9,7 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
-      { ko: '사격·근접 대상을 고를 때 마우스를 올리거나 (터치는 한 번) 누르면 예상 피해와 남은 체력이 보이고, 두 번째 누르면 확정해요. 피해·회피·방어가 달라지는 대상은 아래 꼬리표와 이유도 나와요 (예: 잠복한 궤멸충은 여진탄 피해 1)', en: 'When picking a shooting or melee target, hover (or tap once) to see expected damage and HP left; tap again to confirm. Targets whose Damage, Evade or Armour changes get a tag and the reason (e.g. a Burrowed Ravager takes Aftershock Damage 1)' },
+      { ko: '사격·근접 대상을 고를 때 마우스를 올리거나 (터치는 한 번) 누르면 판 바로 아래 띠에 예상 피해와 남은 체력이 보이고, 두 번째 누르면 확정해요 (못 노리는 이유도 같은 띠에). 피해·회피·방어가 달라지는 대상은 아래 꼬리표와 이유도 나와요 (예: 잠복한 궤멸충은 여진탄 피해 1)', en: 'When picking a shooting or melee target, hover (or tap once) to see expected damage and HP left in a strip right below the board (also why a target can’t be picked); tap again to confirm. Targets whose Damage, Evade or Armour changes get a tag and the reason (e.g. a Burrowed Ravager takes Aftershock Damage 1)' },
       { ko: '역병 템플릿을 놓는 동안 덮이는 유닛마다 예상 비살상 피해가 작게 보여요', en: 'While placing the Plague template, each covered unit shows its expected non-lethal damage' },
       { ko: '주사위 창의 여진탄 설명이 잠복 중이면 \'잠복 중이라 크기 3→0, 피해 1\'처럼 나와요', en: "The dice window's Aftershock Rounds note now reads like 'BURROWED, Size 3→0, Damage 1'" },
       { ko: '전개·이동처럼 행동을 한 뒤 새로고침해서 이어 하면, 같은 유닛에 행동을 또 고를 수 있던 문제를 고쳤어요 (행동 뒤 능력·활성화 끝내기부터 이어 가요)', en: 'Resuming after a refresh mid-activation (e.g. right after a deploy or move) no longer lets the unit take another action; you continue with after-action abilities or End activation' },

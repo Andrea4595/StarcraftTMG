@@ -572,6 +572,7 @@ export function Board({
   unitTips,
   infoTips,
   infoTipUids,
+  onTip,
   tipsFirstTap,
   onTapUnit,
   recent,
@@ -654,6 +655,8 @@ export function Board({
   infoTips?: { uid: string; text: string }[] | null
   /** 경고가 아닌 안내 줄(노란 테두리)인 unitTips (노릴 수 있는 대상의 예상 피해) */
   infoTipUids?: string[]
+  /** 주면 떠 있는 안내 대신 이 콜백으로 넘긴다 (판 아래 띠에 보여 판을 가리지 않게, 사용자 2026-12-23) */
+  onTip?: (tip: { uid: string; text: string; info: boolean; next: boolean } | null) => void
   /** 터치: 안내가 있는 유닛을 처음 누르면 안내만 띄우고, 띄운 채로 한 번 더 누르면 원래대로 (상세 정보) */
   tipsFirstTap?: boolean
   /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
@@ -863,6 +866,12 @@ export function Board({
   const [tipAt, setTipAt] = useState<{ uid: string; x: number; y: number } | null>(null)
   const tipKey = unitTips ? Object.keys(unitTips).join() : ''
   useEffect(() => setTipAt(null), [tipKey])
+  const tipText = tipAt && unitTips?.[tipAt.uid]
+  const tipInfo = !!tipAt && (!!infoTipUids?.includes(tipAt.uid) || !!infoTips?.some((x) => x.uid === tipAt.uid))
+  const tipNext = !!tipAt && !!tipsFirstTap && touchRef.current && targetable.includes(tipAt.uid)
+  useEffect(() => {
+    onTip?.(tipAt && tipText ? { uid: tipAt.uid, text: tipText, info: tipInfo, next: tipNext } : null)
+  }, [onTip, tipAt, tipText, tipInfo, tipNext])
   /** 판 좌표 p에 있는 안내 대상 유닛 (모형 베이스 안, 여유 tol인치) */
   const tipUnitAt = (p: { x: number; y: number }, tol: number): string | null => {
     if (!unitTips) return null
@@ -1780,7 +1789,7 @@ export function Board({
         })()}
       {ruler && <RulerLayer game={game} a={rulerA} b={rulerB ?? rulerHover} flip={flip} fs={pxToIn(13)} view={view} />}
     </svg>
-    {tipAt && unitTips?.[tipAt.uid] &&
+    {!onTip && tipAt && unitTips?.[tipAt.uid] &&
       createPortal(
         <div
           className={`sim-unit-tip ${tipAt.y < 90 ? 'is-below' : ''} ${infoTipUids?.includes(tipAt.uid) || infoTips?.some((x) => x.uid === tipAt.uid) ? 'is-info' : ''}`}

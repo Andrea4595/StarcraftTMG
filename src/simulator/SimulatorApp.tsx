@@ -349,6 +349,8 @@ export function SimulatorApp() {
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 상대 공격 직전: 공격자·방어자 비추기 */
   /** 상대의 공격·반응·카드 사용 순간: 판에서 그 유닛들만 비춘다 (line: 둘을 잇는 화살표) */
+  /** 판 아래 대상 안내 띠 (Board onTip) */
+  const [boardTip, setBoardTip] = useState<{ uid: string; text: string; info: boolean; next: boolean } | null>(null)
   const [spotlight, setSpotlight] = useState<{ tags: SpotTag[]; line?: { from: string; to: string; support?: boolean } } | null>(null)
   /** 상대가 반응·카드 능력을 쓴 순간의 알림 (판 위 작은 창, 소모된 카드) */
   const [useCallout, setUseCallout] = useState<{ key: number; use: UseShow; ok?: () => void } | null>(null)
@@ -2993,6 +2995,7 @@ export function SimulatorApp() {
     }
     return Object.keys(out).length ? out : null
   })()
+  const boardTipsOn = !!(previewInfo ?? targetTips ?? idleShotTips)
   /** 돌격 대상 고르는 중: 대상마다 필요 눈 (8.7.7). 판에는 돌격 거리를 늘리는 능력(케리건 도약 등)을 생각해 13+까지 */
   const chargeReach: Map<string, ChargeOdds> | null =
     sel && !pending && mode?.kind === 'charge'
@@ -5099,6 +5102,7 @@ export function SimulatorApp() {
             unitTips={previewInfo ? { ...targetTips, ...previewInfo.tips } : (targetTips ?? idleShotTips)}
             infoTips={previewInfo ? previewInfo.tags : pickPreview}
             infoTipUids={previewInfo ? Object.keys(previewInfo.tips) : undefined}
+            onTip={setBoardTip}
             tipsFirstTap={(!targetTips && !!idleShotTips) || (!!previewInfo && !templateKind)}
             game={fixGame}
             flip={flipBoard}
@@ -5151,6 +5155,20 @@ export function SimulatorApp() {
             }
           />
           </div>
+          {boardTipsOn && (
+            // 대상 안내 띠: 판 위에 띄우면 가려서 판 바로 아래에 (사용자 2026-12-23). 고르는 동안은 늘 자리를 잡아 화면이 흔들리지 않게
+            <div className={`sim-tip-strip ${boardTip ? (boardTip.info ? 'is-info' : 'is-bad') : ''}`} role="status" aria-live="polite">
+              {boardTip ? (
+                <>
+                  <b>{localize(getUnit(g, boardTip.uid).card.name)}</b>
+                  <span>{boardTip.text.split('\n').join(' · ')}</span>
+                  {boardTip.next && <em>{t('한 번 더 누르면 확정해요', 'Tap again to confirm')}</em>}
+                </>
+              ) : (
+                <span className="sim-tip-strip-hint">{previewInfo ? t('적을 가리키면(누르면) 예상 피해가 여기 보여요', 'Hover (or tap) an enemy to see expected damage here') : t('적을 가리키면(누르면) 못 노리는 이유가 여기 보여요', 'Hover (or tap) an enemy to see why it can’t be targeted')}</span>
+              )}
+            </div>
+          )}
           {tray(bottomSide)}
           </div>
         </div>
