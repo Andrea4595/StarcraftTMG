@@ -586,6 +586,8 @@ export interface ActiveOption {
   summary: Rule
   /** 비용이 바뀐 까닭 (사이오닉 연결, 우리의 마음은 하나, 흡수 등). 화면은 비용 칸에 따로 보인다 */
   costNote?: Rule
+  /** 코비드 반응로로 비용을 1 줄였다 (지표·기록용) */
+  corvidCut?: boolean
   /** 자동 상대 가중치 */
   weight: number
   apply: (g: Game) => Game
@@ -968,6 +970,13 @@ function optionIds(key: string, seen: Map<string, number>, summary: string): { i
 }
 
 const CORVID = { label: { ko: '코비드 반응로', en: 'Corvid Reactor' }, apply: (g: Game) => g }
+/** AI: 코비드 반응로로 CP 1을 아끼는 선택지에 더 주는 가중치 (흡수로 BM 1을 아낄 때와 비슷하게). 안 주면 자동 포탑부터 깔아 반응로를 버리곤 했다 */
+const CORVID_WEIGHT = 0.4
+/** 처음 쓰는 특수 능력이 코비드 반응로 조건(가장 가까운 적 대상)을 못 채우면 반응로가 그냥 사라진다는 안내 */
+const CORVID_LOST = (closest?: Rule): Rule =>
+  closest
+    ? { ko: `코비드 반응로 사라짐: 가장 가까운 적 ${josa(closest.ko, '을/를')} 노려야 비용 1 감소`, en: `Corvid Reactor lost: target the closest enemy, ${closest.en}, for cost −1` }
+    : { ko: '코비드 반응로 사라짐', en: 'Corvid Reactor lost' }
 const RAIDERS = { label: { ko: '레이너 특공대 출격', en: 'Raiders Roll!' }, apply: (g: Game) => g }
 
 /** 이 유닛이 지금 쓸 수 있는 활성 능력 (활성화 중, 행동하기 전) */
@@ -1044,7 +1053,9 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
   const fetid = infestedBy(game, u, 'Fetid Touch')
   const corvidOk = hasAbility(u, 'Corvid Reactor') && !u.gameUsed?.includes('Corvid Reactor')
   const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
-  const closest = corvidOk && foes.length ? foes.reduce((a, b) => (unitDist(u, b) < unitDist(u, a) ? b : a)).uid : undefined
+  const closestUnit = corvidOk && foes.length ? foes.reduce((a, b) => (unitDist(u, b) < unitDist(u, a) ? b : a)) : undefined
+  const closest = closestUnit?.uid
+  const closestName = closestUnit?.card.name
   for (const a of u.card.abilities) {
     if (a.kind !== 'rule') continue
     const h = a.type === 'Active' ? (ACTIVES[a.id] ?? ZERG_ACTIVES[a.id] ?? PROTOSS_ACTIVES[a.id]) : a.type === 'Reaction' ? DECLARE_REACTIONS[a.id] : undefined
@@ -1067,7 +1078,9 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       const corvid = !linked && printed > 0 && corvidOk && !!o.target && o.target === closest ? CORVID : null
       const disc = !linked && printed > 0 ? (raiders ? RAIDERS : (corvid ?? discount)) : null
       const cost = linked || disc ? printed - 1 : printed
-      const base = { ...o, ...optionIds(`${u.uid}:${a.id}:${o.target ?? ''}`, seen, o.summary.en), unit: u.uid, ability: a, cost }
+      // 코비드 반응로는 '처음' 쓰는 특수 능력에만: 가장 가까운 적이 아닌 대상(또는 대상 없는 능력)에 먼저 쓰면 감소 없이 사라진다
+      const corvidLost = corvidOk && !corvid ? CORVID_LOST(closestName) : undefined
+      const base = { ...o, ...optionIds(`${u.uid}:${a.id}:${o.target ?? ''}`, seen, o.summary.en), unit: u.uid, ability: a, cost, ...(corvidLost ? { costNote: joinNote(o.costNote, corvidLost) } : {}), ...(disc === CORVID ? { corvidCut: true, weight: o.weight + CORVID_WEIGHT } : {}) }
       const withLink = (x: ActiveOption): ActiveOption =>
         linked
           ? { ...x, costNote: joinNote(x.costNote, cutNote({ ko: '사이오닉 연결', en: 'Psionic Link' })), apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
@@ -1172,7 +1185,7 @@ function applyActive0(game: Game, o: ActiveOption): Game {
   const u = getUnit(g, o.unit)
   if (!o.card) g = o.ability.type === 'Reaction' ? updateUnit(g, o.unit, { reactionsUsed: [...(u.reactionsUsed ?? []), o.ability.id] }) : updateUnit(g, o.unit, { activesUsed: [...(u.activesUsed ?? []), o.ability.id] })
   // 코비드 반응로는 처음 쓰는 특수 능력에만
-  if (!o.card && hasAbility(u, 'Corvid Reactor') && !u.gameUsed?.includes('Corvid Reactor')) g = updateUnit(g, o.unit, { gameUsed: [...(getUnit(g, o.unit).gameUsed ?? []), 'Corvid Reactor'] })
+  if (!o.card && hasAbility(u, 'Corvid Reactor') && !u.gameUsed?.includes('Corvid Reactor')) g = updateUnit(g, o.unit, { gameUsed: [...(getUnit(g, o.unit).gameUsed ?? []), 'Corvid Reactor', ...(o.corvidCut ? ['Corvid Reactor:cut'] : [])] })
   g = o.apply(g)
   // '__melee'를 이 유닛의 근접 무기 id로 바꾼다
   g = {

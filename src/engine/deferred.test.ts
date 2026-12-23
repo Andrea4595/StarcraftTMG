@@ -29,6 +29,7 @@ import { MISSION_CARDS } from '../data/scenario'
 import type { UnitCard } from '../types'
 import {
   activeOptions,
+  applyActive,
   deployRoutes,
   effectiveWeapon,
   formation,
@@ -103,6 +104,16 @@ describe('테란 미뤄 둔 능력', () => {
     const seek = activeOptions(g, 'A-Raven').filter((x) => x.ability.id === 'Seeker Missile')
     expect(seek.find((x) => x.target === 'B-Zergling')!.cost).toBe(0)
     expect(seek.find((x) => x.target === 'B-Marine')!.cost).toBe(1)
+    // 가장 가까운 적이 아닌 대상에 먼저 쓰면 반응로가 사라진다는 안내
+    expect(seek.find((x) => x.target === 'B-Marine')!.costNote?.ko).toMatch(/코비드 반응로 사라짐: 가장 가까운 적 저글링을/)
+    // 실제로 쓰면 비용 0, 기록에 남고, 다음 능력은 정가
+    const g2 = applyActive(g, seek.find((x) => x.target === 'B-Zergling')!)
+    expect(g2.cards!.A[0].ready).toBe(true)
+    expect(getUnit(g2, 'A-Raven').gameUsed).toEqual(['Corvid Reactor', 'Corvid Reactor:cut'])
+    expect(g2.log.at(-1)!.ko).toMatch(/코비드 반응로로 비용 1 감소/)
+    const aam = activeOptions(g2, 'A-Raven').filter((x) => x.ability.id === 'Anti-Armour Missile')
+    expect(aam.length).toBeGreaterThan(0)
+    expect(aam.every((x) => x.cost === 1 && !x.costNote)).toBe(true)
   })
 
   it('점 방어 레이저: 4″ 안 아군이 사격 대상이면 주사위 2개 빼고 드론이 사라진다', () => {

@@ -324,8 +324,8 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       opts.maxSteps,
     )
     seen(end)
-    // 코비드 반응로: 처음 쓴 특수 능력 비용 -1
-    for (const u of end.units) if (u.gameUsed?.includes('Corvid Reactor')) credits.push({ round: end.round, uid: credit(u.uid), kind: 'corvid', minerals: 0, cp: 1 })
+    // 코비드 반응로: 처음 쓴 특수 능력이 가장 가까운 적을 노려 실제로 비용 -1을 받았을 때만
+    for (const u of end.units) if (u.gameUsed?.includes('Corvid Reactor:cut')) credits.push({ round: end.round, uid: credit(u.uid), kind: 'corvid', minerals: 0, cp: 1 })
     if (end.phase === 'gameOver') cardsAtEnd(end)
     const vp = end.vp
     // 공격·효과 기록으로 설명되지 않는 모형 손실 (규칙상 제거 등): 지표에 빠진 몫을 알 수 있게 남긴다
