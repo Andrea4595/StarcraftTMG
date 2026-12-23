@@ -52,6 +52,7 @@ import {
   currentSupply,
   disengagePenaltyApplies,
   effectiveWeapon,
+  targetPreview,
   formation,
   getUnit,
   isEngaged,
@@ -423,6 +424,16 @@ describe('테란 기계·영웅', () => {
     const sc = weapon(siegeTank, 'Shock Cannon')
     expect(effectiveWeapon(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), sc).weapon.stat.dmg).toBe(Math.max(1, zergling.stat.siz ?? 1))
     expect(effectiveWeapon(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Roach'), sc).weapon.stat.dmg).toBe(Math.max(1, roach.stat.siz ?? 1))
+    // 대상 고르기 전 꼬리표: 피해 값
+    expect(targetPreview(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Roach'), sc, 'ranged')?.tag.ko).toBe(`피해 ${roach.stat.siz}`)
+    // 잠복하면 크기 0 → 최소 피해 1, 이유를 쓴다 (사용자 2026-12-23)
+    g = status(g, 'B-Roach', 'BURROWED')
+    const eb = effectiveWeapon(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Roach'), sc)
+    expect(eb.weapon.stat.dmg).toBe(1)
+    expect(eb.notes.map((n) => n.ko).join()).toContain(`잠복 중이라 크기 ${roach.stat.siz}→0, 피해 1`)
+    const pv = targetPreview(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Roach'), sc, 'ranged')
+    expect(pv?.tag.ko).toBe('피해 1 · 회피')
+    expect(pv?.lines.map((n) => n.ko)).toContain('잠복: 모든 공격에 회피 굴림')
   })
 
   it('성형 폭발·지능형 포탄: 공성 모드 사격 선언 때, 게임당 1회', () => {

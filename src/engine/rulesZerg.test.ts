@@ -36,6 +36,7 @@ import { kerrigansSwarm } from '../data/zerg/tactical/kerrigansSwarm'
 import { stukovsForces } from '../data/zerg/tactical/stukovsForces'
 import { cocoon } from '../data/zerg/tactical/cocoon'
 import { defilerMound } from '../data/zerg/tactical/defilerMound'
+import { defiler } from '../data/zerg/units/defiler'
 import { hatchery } from '../data/zerg/tactical/hatchery'
 import { healingPathogen } from '../data/zerg/tactical/healingPathogen'
 import { hungeringInfestation } from '../data/zerg/tactical/hungeringInfestation'
@@ -774,5 +775,15 @@ describe('이름 키워드 (사용자 2026-12-19: 유닛 이름은 키워드처�
     g = applyActive(g, o[0])
     const w = effectiveWeapon(g, getUnit(g, uid), getUnit(g, 'B-Roach'), weapon(infestedGoliath, 'Autocannon')).weapon
     expect(w.stat.sDie).toBe('D3+1')
+  })
+  it('역병 템플릿 미리 보기: 덮인 유닛마다 예상 비살상 피해 (2 + 덮인 수) × 확률', () => {
+    let g = setup([{ side: 'A', card: defiler, models: 1, upgrades: [up(defiler, 'Plague')] }, { side: 'B', card: marine, models: 3 }])
+    g = { ...g, phase: 'assault' }
+    g = put(put(g, 'A-Defiler', 15, 20), 'B-Marine', 15, 14)
+    const o = opt(g, 'A-Defiler', 'Plague').find((x) => (x as { cost1?: number }).cost1 === 2) as unknown as { pick: { preview: (g: Game, p: { x: number; y: number }) => { uid: string; ko: string }[] } }
+    const m = getUnit(g, 'B-Marine').models[0]
+    const pv = o.pick.preview(g, { x: m.x, y: m.y })
+    expect(pv.map((x) => x.uid)).toContain('B-Marine')
+    expect(pv.find((x) => x.uid === 'B-Marine')!.ko).toMatch(/^비살상 약 \d/)
   })
 })

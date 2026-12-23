@@ -63,6 +63,9 @@ import {
   newGame,
   other,
   rangedTargetProblem,
+  targetPreview,
+  expectedDamage,
+  shieldHp,
   templateAimProblem,
   autoFlames,
   flamerAims,
@@ -347,6 +350,8 @@ export function SimulatorApp() {
   const [diceStep, setDiceStep] = useState<DiceStep | null>(null)
   /** 상대 공격 직전: 공격자·방어자 비추기 */
   /** 상대의 공격·반응·카드 사용 순간: 판에서 그 유닛들만 비춘다 (line: 둘을 잇는 화살표) */
+  /** 판 아래 대상 안내 띠 (Board onTip) */
+  const [boardTip, setBoardTip] = useState<{ uid: string; text: string; info: boolean; next: boolean } | null>(null)
   const [spotlight, setSpotlight] = useState<{ tags: SpotTag[]; line?: { from: string; to: string; support?: boolean } } | null>(null)
   /** 상대가 반응·카드 능력을 쓴 순간의 알림 (판 위 작은 창, 소모된 카드) */
   const [useCallout, setUseCallout] = useState<{ key: number; use: UseShow; ok?: () => void } | null>(null)
@@ -2383,6 +2388,12 @@ export function SimulatorApp() {
     const at = snapPick(pickG, sel.side, mode.pick, hoverAt)
     return at ? [{ kind: 'BT' as const, x: at.x, y: at.y }] : undefined
   })()
+  /** 템플릿을 놓는 중 (역병): 덮이는 유닛마다 예상 피해를 작게 */
+  const pickPreview = (() => {
+    if (!pickTemplate || mode?.kind !== 'summon' || !mode.pick.preview) return undefined
+    const out = mode.pick.preview(pickG, pickTemplate[0]).map((x) => ({ uid: x.uid, text: lang === 'en' ? x.en : x.ko }))
+    return out.length ? out : undefined
+  })()
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
     // 위치 변환: 가리킨 쪽 대표 모형 접촉 자리에 토큰
@@ -2943,6 +2954,29 @@ export function SimulatorApp() {
     return out
   })()
   /**
+   * 사격·근접 대상을 고르는 중: 노릴 수 있는 적 가운데 이 대상이라서 피해·회피·방어가 달라지는 적.
+   * 판에는 대상 아래 짧은 꼬리표, 마우스를 올리거나 (터치는 처음) 누르면 이유가 뜬다 (사용자 2026-12-23: 잠복한 궤멸충에 여진탄 피해 1)
+   */
+  const previewInfo: { tags: { uid: string; label?: string; text: string }[]; tips: Record<string, string> } | null = (() => {
+    if (!sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee') || pending || !myTurn) return null
+    const tags: { uid: string; label?: string; text: string }[] = []
+    const tips: Record<string, string> = {}
+    const kind = mode.kind === 'shoot' ? 'ranged' : 'melee'
+    for (const uid of targetable) {
+      const tg = getUnit(g, uid)
+      // 가리킨(터치는 처음 누른) 대상에만: 예상 피해와 남은 체력 한 줄 (사용자 2026-12-23 제안, 모든 대상에 늘 띄우면 지저분해서)
+      const exp = expectedDamage(g, sel, tg, mode.weapon, kind)
+      const hp = tg.models.length * tg.card.stat.hp - tg.damage + shieldHp(tg)
+      const num = (x: number) => x.toFixed(1)
+      const head = t(`예상 피해 ${num(exp)} · 남은 체력 ${hp}`, `Expected damage ${num(exp)} · HP left ${hp}`)
+      const p = targetPreview(g, sel, tg, mode.weapon, kind)
+      // 꼬리표: 예상 피해만 (사용자 2026-12-24: 한 발 피해·회피 여부는 뺀다. 이유는 판 아래 띠에)
+      tags.push({ uid, label: t('예상 피해', 'Exp. dmg'), text: num(exp) })
+      tips[uid] = [head, ...(p?.lines ?? []).map((r) => (lang === 'en' ? r.en : r.ko))].join('\n')
+    }
+    return targetable.length ? { tags, tips } : null
+  })()
+  /**
    * 공세 단계에 유닛을 고르기만 한 상태: 사거리 안인데 쏠 수 없는 적마다 무기별 이유.
    * 사격 버튼이 꺼져 대상 고르기에 들어갈 수 없을 때도 왜 못 쏘는지 적 위에서 본다 (사용자 2026-12-19)
    */
@@ -2963,6 +2997,7 @@ export function SimulatorApp() {
     }
     return Object.keys(out).length ? out : null
   })()
+  const boardTipsOn = !!(previewInfo ?? targetTips ?? idleShotTips)
   /** 돌격 대상 고르는 중: 대상마다 필요 눈 (8.7.7). 판에는 돌격 거리를 늘리는 능력(케리건 도약 등)을 생각해 13+까지 */
   const chargeReach: Map<string, ChargeOdds> | null =
     sel && !pending && mode?.kind === 'charge'
@@ -5094,8 +5129,11 @@ export function SimulatorApp() {
           {useCallout && <UseCallout key={useCallout.key} use={useCallout.use} sideName={sideName(useCallout.use.side)} onOk={useCallout.ok} />}
           {hitCallout && !useCallout && <HitCallout key={hitCallout.key} hit={hitCallout.hit} src={hitCallout.src} target={hitCallout.target} sideName={hitCallout.hit.side ? sideName(hitCallout.hit.side) : null} />}
           <Board
-            unitTips={targetTips ?? idleShotTips}
-            tipsFirstTap={!targetTips && !!idleShotTips}
+            unitTips={previewInfo ? { ...targetTips, ...previewInfo.tips } : (targetTips ?? idleShotTips)}
+            infoTips={previewInfo ? previewInfo.tags : pickPreview}
+            infoTipUids={previewInfo ? Object.keys(previewInfo.tips) : undefined}
+            onTip={setBoardTip}
+            tipsFirstTap={(!targetTips && !!idleShotTips) || (!!previewInfo && !templateKind)}
             game={fixGame}
             flip={flipBoard}
             focus={focus ?? pickFocus}
@@ -5147,6 +5185,20 @@ export function SimulatorApp() {
             }
           />
           </div>
+          {boardTipsOn && (
+            // 대상 안내 띠: 판 위에 띄우면 가려서 판 바로 아래에 (사용자 2026-12-23). 고르는 동안은 늘 자리를 잡아 화면이 흔들리지 않게
+            <div className={`sim-tip-strip ${boardTip ? (boardTip.info ? 'is-info' : 'is-bad') : ''}`} role="status" aria-live="polite">
+              {boardTip ? (
+                <>
+                  <b>{localize(getUnit(g, boardTip.uid).card.name)}</b>
+                  <span>{boardTip.text.split('\n').join(' · ')}</span>
+                  {boardTip.next && <em>{t('한 번 더 누르면 확정해요', 'Tap again to confirm')}</em>}
+                </>
+              ) : (
+                <span className="sim-tip-strip-hint">{previewInfo ? t('적을 가리키면(누르면) 예상 피해가 여기 보여요', 'Hover (or tap) an enemy to see expected damage here') : t('적을 가리키면(누르면) 못 노리는 이유가 여기 보여요', 'Hover (or tap) an enemy to see why it can’t be targeted')}</span>
+              )}
+            </div>
+          )}
           {tray(bottomSide)}
           </div>
         </div>

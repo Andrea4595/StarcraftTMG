@@ -181,6 +181,71 @@ export function chargeRuleProblem(game: Game, unit: Unit, target: Unit): { ko: s
   return null
 }
 
+/** 대상 미리 보기 한 줄을 짧게: '…회피 굴림을 해요.' → '…회피 굴림', 괄호 설명·뒤 문장은 뺀다 (사용자 2026-12-23: 컴팩트하게) */
+const short = (r: Rule): Rule => ({
+  ko: r.ko.replace(/\s*\([^)]*\)/g, '').split(/(?<=[.요])\s/)[0].replace(/을 해요\.?$|를 해요\.?$/, '').replace(/[.]$/, ''),
+  en: r.en.replace(/\s*\([^)]*\)/g, '').split(/(?<=\.)\s/)[0].replace(/\.$/, ''),
+})
+
+/**
+ * 대상을 확정하기 전에 보여 줄, 이 대상이라서 달라지는 것 (피해·회피·방어). 없으면 null.
+ * tag는 판의 대상 아래 짧은 꼬리표, lines는 마우스를 올리거나 처음 눌렀을 때 뜨는 이유.
+ * 사용자 2026-12-23: 잠복한 궤멸충에 여진탄 피해가 1로 들어가 버그로 알았다 → 쏘기 전에 이유를 보여 준다
+ */
+export function targetPreview(game: Game, att: Unit, tgt: Unit, w: WeaponProfile, kind: 'ranged' | 'melee'): { tag: Rule; lines: Rule[] } | null {
+  const eff = effectiveWeapon(game, att, tgt, w)
+  const base = new Set(effectiveWeapon(game, att, null, w).notes.map((n) => n.ko))
+  const lines: Rule[] = eff.notes.filter((n) => !base.has(n.ko))
+  const tagKo: string[] = []
+  const tagEn: string[] = []
+  const dmg = pierceDamage(eff.weapon, tgt) ?? eff.weapon.stat.dmg
+  const baseDmg = effectiveWeapon(game, att, null, w).weapon.stat.dmg
+  // 피해가 바뀌었거나 대상에 따라 피해가 정해지는 능력(여진탄)이면 피해 값, 다른 능력은 이름만
+  const dmgNote = (n: Rule) => /피해/.test(n.ko)
+  if (dmg !== baseDmg || lines.some(dmgNote)) {
+    tagKo.push(`피해 ${dmg}`)
+    tagEn.push(`Dmg ${dmg}`)
+  }
+  // 사거리만 바꾸는 능력(협동 공격 등)은 이미 노릴 수 있으니 꼬리표에서 뺀다 (이유 줄에는 남김)
+  for (const n of lines.filter((x) => !dmgNote(x) && !/사거리/.test(x.ko))) {
+    tagKo.push(n.ko.split(/[:：]/)[0].trim())
+    tagEn.push(n.en.split(/[:：]/)[0].trim())
+  }
+  const arm = armourBonus(game, tgt)
+  // 방어 약화는 음수, 강화는 양수 (finish: 목표 수치 = 기본 - mod - 보너스)
+  const mod = modOf(tgt, 'arm')
+  if (arm.x || mod) {
+    const x = arm.x + mod
+    if (x) {
+      tagKo.push(`방어 ${x > 0 ? '+' : ''}${x}`)
+      tagEn.push(`Armour ${x > 0 ? '+' : ''}${x}`)
+    }
+    lines.push(...arm.why)
+    if (mod < 0) lines.push({ ko: `방어 약화: 방어 ${-mod} 낮음`, en: `Armour weakened: -${-mod}` })
+    if (mod > 0) lines.push({ ko: `방어 강화: 방어 +${mod}`, en: `Armour boosted: +${mod}` })
+  }
+  const tough = passiveTough(game, tgt)
+  if (tough.x) {
+    tagKo.push(`강인함 ${tough.x}`)
+    tagEn.push(`TOUGH ${tough.x}`)
+    lines.push(...tough.why)
+  }
+  if (kind === 'ranged' && guardianShield(game, tgt)) {
+    tagKo.push('주사위 -1')
+    tagEn.push('-1 die')
+    lines.push({ ko: '수호 방패: 원거리 공격 주사위 -1', en: 'Guardian Shield: -1 Ranged Attack die' })
+  }
+  const passive = passiveEvade(game, att, tgt, kind)
+  const engaged = kind === 'ranged' && isEngaged(game, tgt)
+  if ((passive || engaged) && (parseTarget(tgt.card.stat.eva) ?? 7) < 7) {
+    tagKo.push('회피')
+    tagEn.push('Evade')
+    lines.push(passive ? short(passive) : { ko: '교전 중: 원거리 공격에 회피 굴림', en: 'Engaged: Evades Ranged Attacks' })
+  }
+  if (!tagKo.length) return null
+  return { tag: { ko: tagKo.join(' · '), en: tagEn.join(' · ') }, lines: lines.map(short) }
+}
+
 function rollSurge(sDie: string, rng: Rng): { die: string; value: number } | null {
   const m = /^D(\d)(?:\+(\d))?$/.exec(sDie.trim())
   if (!m) return null

@@ -4902,6 +4902,51 @@ body.sim-has-chat {
 .sim-unit-tip.is-below {
   transform: translate(-50%, 18px);
 }
+.sim-unit-tip {
+  white-space: pre-line;
+}
+.sim-unit-tip.is-info {
+  border-color: #fbbf24;
+}
+.sim-unit-tip-next {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #fde68a;
+}
+.sim-info-tag rect {
+  stroke: #fbbf24;
+  fill-opacity: 0.6;
+}
+.sim-spot-tag .sim-info-tag-label {
+  fill: #9ca3af;
+  font-weight: 500;
+}
+/* 대상 안내 띠: 판 바로 아래 한 줄 (판을 가리지 않게) */
+.sim-tip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-height: 34px;
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.sim-tip-strip.is-info { border-color: #fbbf24; }
+.sim-tip-strip.is-bad { border-color: var(--sim-bad, #f87171); }
+.sim-tip-strip em {
+  font-style: normal;
+  color: #b45309;
+}
+@media (prefers-color-scheme: dark) {
+  .sim-tip-strip em { color: #fde68a; }
+}
+.sim-tip-strip-hint { color: var(--text-dim); }
 
 /* 튜토리얼: 마커 3″ 안 양쪽 인구수 합 */
 .sim-marker-tally {
