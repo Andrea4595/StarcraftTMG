@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
+      { ko: '폰·태블릿·비전 프로처럼 손가락이나 시선으로 누르는 기기에서 유닛·전술 카드 선택의 + / − 버튼과 닫기 버튼을 크게 했어요', en: 'On touch and gaze devices (phones, tablets, Vision Pro) the + / − buttons in unit and tactical card pickers and the close buttons are bigger' },
       { ko: '자가라 무리어미의 크기별 선택지를 한 줄씩 목록으로 보여 줘요', en: "Zagara's Broodmother now lists its per-Size choices one per line" },
     ],
   },
