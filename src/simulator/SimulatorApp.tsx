@@ -2956,9 +2956,9 @@ export function SimulatorApp() {
    * 사격·근접 대상을 고르는 중: 노릴 수 있는 적 가운데 이 대상이라서 피해·회피·방어가 달라지는 적.
    * 판에는 대상 아래 짧은 꼬리표, 마우스를 올리거나 (터치는 처음) 누르면 이유가 뜬다 (사용자 2026-12-23: 잠복한 궤멸충에 여진탄 피해 1)
    */
-  const previewInfo: { tags: { uid: string; text: string }[]; tips: Record<string, string> } | null = (() => {
+  const previewInfo: { tags: { uid: string; label?: string; text: string }[]; tips: Record<string, string> } | null = (() => {
     if (!sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee') || pending || !myTurn) return null
-    const tags: { uid: string; text: string }[] = []
+    const tags: { uid: string; label?: string; text: string }[] = []
     const tips: Record<string, string> = {}
     const kind = mode.kind === 'shoot' ? 'ranged' : 'melee'
     for (const uid of targetable) {
@@ -2970,7 +2970,7 @@ export function SimulatorApp() {
       const head = t(`예상 피해 ${num(exp)} · 남은 체력 ${hp}`, `Expected damage ${num(exp)} · HP left ${hp}`)
       const p = targetPreview(g, sel, tg, mode.weapon, kind)
       // 꼬리표: 예상 피해만 (사용자 2026-12-24: 한 발 피해·회피 여부는 뺀다. 이유는 판 아래 띠에)
-      tags.push({ uid, text: t(`예상 피해 ${num(exp)}`, `Exp. dmg ${num(exp)}`) })
+      tags.push({ uid, label: t('예상 피해', 'Exp. dmg'), text: num(exp) })
       tips[uid] = [head, ...(p?.lines ?? []).map((r) => (lang === 'en' ? r.en : r.ko))].join('\n')
     }
     return targetable.length ? { tags, tips } : null

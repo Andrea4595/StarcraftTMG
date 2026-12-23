@@ -652,7 +652,7 @@ export function Board({
   /** 유닛 uid → 짧은 안내 (사격·돌격 대상이 못 되는 이유). 마우스를 올리거나 누르면 그 자리에 뜬다 */
   unitTips?: Record<string, string> | null
   /** 노릴 수 있는 대상 아래 꼬리표 (이 대상이라 피해·회피·방어가 달라짐). 이 유닛들의 unitTips는 경고가 아닌 안내 */
-  infoTips?: { uid: string; text: string }[] | null
+  infoTips?: { uid: string; /** 앞에 작은 회색 글씨 */ label?: string; text: string }[] | null
   /** 경고가 아닌 안내 줄(노란 테두리)인 unitTips (노릴 수 있는 대상의 예상 피해) */
   infoTipUids?: string[]
   /** 주면 떠 있는 안내 대신 이 콜백으로 넘긴다 (판 아래 띠에 보여 판을 가리지 않게, 사용자 2026-12-23) */
@@ -1761,7 +1761,8 @@ export function Board({
       {infoTips && !spotlight &&
         (() => {
           const sp = (m: Pt) => (flip ? { x: w - m.x, y: h - m.y } : { x: m.x, y: m.y })
-          const fs = pxToIn(10.5)
+          const fs = pxToIn(11.5)
+          const ls = fs * 0.82
           return (
             <g className="sim-info-tags" pointerEvents="none">
               {/* 대상 고르기 중에는 가리킨(누른) 대상 하나에만 (사용자 2026-12-24: 모든 대상에 붙으면 지저분) */}
@@ -1772,7 +1773,7 @@ export function Board({
                 // 이름표(보통 위)를 가리지 않게 아래에 단다
                 const low = pts.reduce((p, q) => (q.y > p.y ? q : p))
                 const cx = pts.reduce((n, q) => n + q.x, 0) / pts.length
-                const wd = labelWidth(tg.text) * (fs / 0.8) + fs
+                const wd = labelWidth(tg.text) * (fs / 0.8) + (tg.label ? labelWidth(tg.label) * (ls / 0.8) + ls * 0.4 : 0) + fs
                 const ht = fs * 1.5
                 const x = Math.min(Math.max(cx, view.x + wd / 2 + fs * 0.3), view.x + view.w - wd / 2 - fs * 0.3)
                 const y = Math.min(low.y + u.r + fs * 0.4, view.y + view.h - ht - fs * 0.3)
@@ -1780,6 +1781,7 @@ export function Board({
                   <g key={u.uid} className="sim-spot-tag sim-info-tag">
                     <rect x={x - wd / 2} y={y} width={wd} height={ht} rx={ht / 2} />
                     <text x={x} y={y + ht / 2 + fs * 0.36} fontSize={fs} textAnchor="middle">
+                      {tg.label && <tspan className="sim-info-tag-label" fontSize={ls}>{tg.label} </tspan>}
                       {tg.text}
                     </text>
                   </g>
