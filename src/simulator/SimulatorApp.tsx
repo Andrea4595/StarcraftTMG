@@ -3367,7 +3367,9 @@ export function SimulatorApp() {
       })
     }
     const groupChoice = (key: string, gr: ActiveOption[]) => {
-      const o = gr[0]
+      // 대상마다 비용이 다르면 (코비드 반응로: 가장 가까운 적만 -1) 가장 싼 대상의 비용·안내를 보이고, 대상 목록에 대상별 비용을 적는다
+      const o = gr.reduce((a, b) => (b.cost < a.cost ? b : a))
+      const mixedCost = gr.some((x) => x.cost !== o.cost)
       const open = targetPick?.key === key
       return (
         <Choice
@@ -3414,6 +3416,7 @@ export function SimulatorApp() {
                     onClick={() => fireOption(x)}
                   >
                     <b>{localize(u.card.name)}</b> {t(`${u.models.length}기`, `×${u.models.length}`)} · {Math.round(unitDist(sel, u))}″
+                    {mixedCost && <> · {x.cost} {resAbbr(sel.side)}{x.cost < Math.max(...gr.map((y) => y.cost)) && <> ({t('비용 1 감소', 'cost −1')})</>}</>}
                   </button>
                 )
               })}
