@@ -63,6 +63,8 @@ import {
   other,
   rangedTargetProblem,
   targetPreview,
+  expectedDamage,
+  shieldHp,
   templateAimProblem,
   autoFlames,
   flamerAims,
@@ -2352,6 +2354,12 @@ export function SimulatorApp() {
     const at = snapPick(pickG, sel.side, mode.pick, hoverAt)
     return at ? [{ kind: 'BT' as const, x: at.x, y: at.y }] : undefined
   })()
+  /** 템플릿을 놓는 중 (역병): 덮이는 유닛마다 예상 피해를 작게 */
+  const pickPreview = (() => {
+    if (!pickTemplate || mode?.kind !== 'summon' || !mode.pick.preview) return undefined
+    const out = mode.pick.preview(pickG, pickTemplate[0]).map((x) => ({ uid: x.uid, text: lang === 'en' ? x.en : x.ko }))
+    return out.length ? out : undefined
+  })()
   /* 마우스 고스트: 누르면 놓일 자리, 대표 모형이면 지나갈 길과 거리 */
   const hoverGhost = (() => {
     // 위치 변환: 가리킨 쪽 대표 모형 접촉 자리에 토큰
@@ -2919,13 +2927,19 @@ export function SimulatorApp() {
     if (!sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee') || pending || !myTurn) return null
     const tags: { uid: string; text: string }[] = []
     const tips: Record<string, string> = {}
+    const kind = mode.kind === 'shoot' ? 'ranged' : 'melee'
     for (const uid of targetable) {
-      const p = targetPreview(g, sel, getUnit(g, uid), mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee')
-      if (!p) continue
-      tags.push({ uid, text: lang === 'en' ? p.tag.en : p.tag.ko })
-      tips[uid] = p.lines.map((r) => (lang === 'en' ? r.en : r.ko)).join('\n')
+      const tg = getUnit(g, uid)
+      // 가리킨(터치는 처음 누른) 대상에만: 예상 피해와 남은 체력 한 줄 (사용자 2026-12-23 제안, 모든 대상에 늘 띄우면 지저분해서)
+      const exp = expectedDamage(g, sel, tg, mode.weapon, kind)
+      const hp = tg.models.length * tg.card.stat.hp - tg.damage + shieldHp(tg)
+      const num = (x: number) => (x >= 10 ? String(Math.round(x)) : String(Math.round(x * 10) / 10))
+      const head = t(`예상 피해 약 ${num(exp)} · 남은 체력 ${hp}`, `Expected damage ~${num(exp)} · HP left ${hp}`)
+      const p = targetPreview(g, sel, tg, mode.weapon, kind)
+      if (p) tags.push({ uid, text: lang === 'en' ? p.tag.en : p.tag.ko })
+      tips[uid] = [head, ...(p?.lines ?? []).map((r) => (lang === 'en' ? r.en : r.ko))].join('\n')
     }
-    return tags.length ? { tags, tips } : null
+    return targetable.length ? { tags, tips } : null
   })()
   /**
    * 공세 단계에 유닛을 고르기만 한 상태: 사거리 안인데 쏠 수 없는 적마다 무기별 이유.
@@ -5052,8 +5066,9 @@ export function SimulatorApp() {
           {hitCallout && !useCallout && <HitCallout key={hitCallout.key} hit={hitCallout.hit} src={hitCallout.src} target={hitCallout.target} sideName={hitCallout.hit.side ? sideName(hitCallout.hit.side) : null} />}
           <Board
             unitTips={previewInfo ? { ...targetTips, ...previewInfo.tips } : (targetTips ?? idleShotTips)}
-            infoTips={previewInfo?.tags}
-            tipsFirstTap={(!targetTips && !!idleShotTips) || (!!previewInfo && templateKind !== 'BT')}
+            infoTips={previewInfo ? previewInfo.tags : pickPreview}
+            infoTipUids={previewInfo ? Object.keys(previewInfo.tips) : undefined}
+            tipsFirstTap={(!targetTips && !!idleShotTips) || (!!previewInfo && !templateKind)}
             game={fixGame}
             flip={flipBoard}
             focus={focus ?? pickFocus}

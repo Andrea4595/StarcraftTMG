@@ -169,8 +169,8 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     const size = sizeOf(tgt)
     stat.dmg = Math.max(1, size)
     // 잠복하면 크기 0이라 최소값 1이 된다: 카드의 크기와 달라 버그로 보이기 쉬우니 이유를 쓴다 (사용자 2026-12-23)
-    if (hasStatus(tgt, 'BURROWED')) note(`여진탄: 잠복 중이라 크기 0, 최소 피해 1 (평소 크기 ${tgt.card.stat.siz ?? 1})`, `Aftershock Rounds: BURROWED, so Size 0 → minimum Damage 1 (normally Size ${tgt.card.stat.siz ?? 1})`)
-    else if (size < 1) note(`여진탄: 대상 크기 ${size}, 최소 피해 1`, `Aftershock Rounds: target Size ${size} → minimum Damage 1`)
+    if (hasStatus(tgt, 'BURROWED')) note(`여진탄: 잠복 중이라 크기 ${tgt.card.stat.siz ?? 1}→0, 피해 1`, `Aftershock Rounds: BURROWED, Size ${tgt.card.stat.siz ?? 1}→0, Damage 1`)
+    else if (size < 1) note(`여진탄: 크기 ${size}, 피해 1`, `Aftershock Rounds: Size ${size}, Damage 1`)
     else note(`여진탄: 피해 = 대상 크기 ${stat.dmg}`, `Aftershock Rounds: Damage = target Size ${stat.dmg}`)
   }
   // 폭발 유산탄: 이 밤까마귀가 놓은 자동 포탑의 가우스 포
@@ -421,6 +421,8 @@ export interface SummonPick {
    * 판에 밝게 보이고, 밖을 가리키면 그 끝으로 당긴다 (점막 확산: 진입 경계·점막 종양 6″ 안)
    */
   zone?: (g: Game) => PickZone
+  /** 템플릿을 이 자리에 놓으면 덮이는 유닛마다 짧은 예상 (판에 꼬리표로) */
+  preview?: (g: Game, p: { x: number; y: number }) => { uid: string; ko: string; en: string }[]
   /** 그 밖의 자리 조건 (진입 경계·점막 종양 6″ 안 등). 맞지 않으면 이유 */
   check?: (g: Game, p: { x: number; y: number }) => Rule | null
   /** 안내문에 덧붙일 조건 설명 */

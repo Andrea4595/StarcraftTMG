@@ -430,10 +430,10 @@ describe('테란 기계·영웅', () => {
     g = status(g, 'B-Roach', 'BURROWED')
     const eb = effectiveWeapon(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Roach'), sc)
     expect(eb.weapon.stat.dmg).toBe(1)
-    expect(eb.notes.map((n) => n.ko).join()).toContain('잠복 중이라 크기 0, 최소 피해 1')
+    expect(eb.notes.map((n) => n.ko).join()).toContain(`잠복 중이라 크기 ${roach.stat.siz}→0, 피해 1`)
     const pv = targetPreview(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Roach'), sc, 'ranged')
     expect(pv?.tag.ko).toBe('피해 1 · 회피')
-    expect(pv?.lines.map((n) => n.ko).join('\n')).toContain('잠복 중이라 크기 0')
+    expect(pv?.lines.map((n) => n.ko)).toContain('잠복: 모든 공격에 회피 굴림')
   })
 
   it('성형 폭발·지능형 포탄: 공성 모드 사격 선언 때, 게임당 1회', () => {

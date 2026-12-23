@@ -571,6 +571,7 @@ export function Board({
   hover,
   unitTips,
   infoTips,
+  infoTipUids,
   tipsFirstTap,
   onTapUnit,
   recent,
@@ -651,6 +652,8 @@ export function Board({
   unitTips?: Record<string, string> | null
   /** 노릴 수 있는 대상 아래 꼬리표 (이 대상이라 피해·회피·방어가 달라짐). 이 유닛들의 unitTips는 경고가 아닌 안내 */
   infoTips?: { uid: string; text: string }[] | null
+  /** 경고가 아닌 안내 줄(노란 테두리)인 unitTips (노릴 수 있는 대상의 예상 피해) */
+  infoTipUids?: string[]
   /** 터치: 안내가 있는 유닛을 처음 누르면 안내만 띄우고, 띄운 채로 한 번 더 누르면 원래대로 (상세 정보) */
   tipsFirstTap?: boolean
   /** 이동 때 고른 대표 모형 (원래 자리에 표시) */
@@ -1780,7 +1783,7 @@ export function Board({
     {tipAt && unitTips?.[tipAt.uid] &&
       createPortal(
         <div
-          className={`sim-unit-tip ${tipAt.y < 90 ? 'is-below' : ''} ${infoTips?.some((x) => x.uid === tipAt.uid) ? 'is-info' : ''}`}
+          className={`sim-unit-tip ${tipAt.y < 90 ? 'is-below' : ''} ${infoTipUids?.includes(tipAt.uid) || infoTips?.some((x) => x.uid === tipAt.uid) ? 'is-info' : ''}`}
           role="tooltip"
           style={{ left: Math.min(Math.max(tipAt.x, 130), window.innerWidth - 130), top: tipAt.y }}
         >

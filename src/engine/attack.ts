@@ -181,6 +181,12 @@ export function chargeRuleProblem(game: Game, unit: Unit, target: Unit): { ko: s
   return null
 }
 
+/** 대상 미리 보기 한 줄을 짧게: '…회피 굴림을 해요.' → '…회피 굴림', 괄호 설명·뒤 문장은 뺀다 (사용자 2026-12-23: 컴팩트하게) */
+const short = (r: Rule): Rule => ({
+  ko: r.ko.replace(/\s*\([^)]*\)/g, '').split(/(?<=[.요])\s/)[0].replace(/을 해요\.?$|를 해요\.?$/, '').replace(/[.]$/, ''),
+  en: r.en.replace(/\s*\([^)]*\)/g, '').split(/(?<=\.)\s/)[0].replace(/\.$/, ''),
+})
+
 /**
  * 대상을 확정하기 전에 보여 줄, 이 대상이라서 달라지는 것 (피해·회피·방어). 없으면 null.
  * tag는 판의 대상 아래 짧은 꼬리표, lines는 마우스를 올리거나 처음 눌렀을 때 뜨는 이유.
@@ -215,8 +221,8 @@ export function targetPreview(game: Game, att: Unit, tgt: Unit, w: WeaponProfile
       tagEn.push(`Armour ${x > 0 ? '+' : ''}${x}`)
     }
     lines.push(...arm.why)
-    if (mod < 0) lines.push({ ko: `방어 약화(${-mod}): 방어 굴림 목표가 ${-mod} 올라가요.`, en: `Armour weakened (${-mod}): the Armour Roll needs ${-mod} more.` })
-    if (mod > 0) lines.push({ ko: `방어 강화(${mod}): 방어 굴림 목표가 ${mod} 내려가요.`, en: `Armour boosted (${mod}): the Armour Roll needs ${mod} less.` })
+    if (mod < 0) lines.push({ ko: `방어 약화: 방어 ${-mod} 낮음`, en: `Armour weakened: -${-mod}` })
+    if (mod > 0) lines.push({ ko: `방어 강화: 방어 +${mod}`, en: `Armour boosted: +${mod}` })
   }
   const tough = passiveTough(game, tgt)
   if (tough.x) {
@@ -227,17 +233,17 @@ export function targetPreview(game: Game, att: Unit, tgt: Unit, w: WeaponProfile
   if (kind === 'ranged' && guardianShield(game, tgt)) {
     tagKo.push('주사위 -1')
     tagEn.push('-1 die')
-    lines.push({ ko: '수호 방패: 4″ 안의 감시자 때문에 원거리 공격 주사위가 1개 적어요.', en: 'Guardian Shield: a Sentry within 4″ removes 1 Ranged Attack die.' })
+    lines.push({ ko: '수호 방패: 원거리 공격 주사위 -1', en: 'Guardian Shield: -1 Ranged Attack die' })
   }
   const passive = passiveEvade(game, att, tgt, kind)
   const engaged = kind === 'ranged' && isEngaged(game, tgt)
   if ((passive || engaged) && (parseTarget(tgt.card.stat.eva) ?? 7) < 7) {
     tagKo.push('회피')
     tagEn.push('Evade')
-    lines.push(passive ?? { ko: '교전 중인 대상이라 원거리 공격에 회피 굴림을 해요 (8.7.4 4단계).', en: 'Target is Engaged, so it may Evade Ranged Attacks (8.7.4 step 4).' })
+    lines.push(passive ? short(passive) : { ko: '교전 중: 원거리 공격에 회피 굴림', en: 'Engaged: Evades Ranged Attacks' })
   }
   if (!tagKo.length) return null
-  return { tag: { ko: tagKo.join(' · '), en: tagEn.join(' · ') }, lines }
+  return { tag: { ko: tagKo.join(' · '), en: tagEn.join(' · ') }, lines: lines.map(short) }
 }
 
 function rollSurge(sDie: string, rng: Rng): { die: string; value: number } | null {

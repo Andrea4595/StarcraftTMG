@@ -681,6 +681,13 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       check: (g0, p) => (seesPoint(g0, getUnit(g0, u.uid), p, 0.05) ? null : { ko: '템플릿 중심에 시야가 닿지 않아요 (7.1).', en: 'No Line of Sight to the template centre (7.1).' }),
       hint: { ko: `중심이 시야 안, ${6 - x}+마다 비살상 피해 1`, en: `centre in Line of Sight, NON-LETHAL 1 per ${6 - x}+` },
       apply: (g0, p) => run({ kind: 'BT', x: p.x, y: p.y }, 6 - x)(g0),
+      // 덮인 유닛마다 주사위 2 + 덮인 모형 수, (6 − x)+마다 비살상 피해 1 (사용자 2026-12-23: 템플릿을 놓는 동안 숫자만 작게)
+      preview: (g0, p) =>
+        coverage(g0, { kind: 'BT', x: p.x, y: p.y }, false).map((c) => {
+          const e = (2 + c.n) * ((x + 1) / 6)
+          const v = Math.round(e * 10) / 10
+          return { uid: c.unit.uid, ko: `비살상 약 ${v}`, en: `Non-lethal ~${v}` }
+        }),
     })
     for (const e of enemies(g, u)) {
       // 템플릿이 통째로 10″ 안: 중심이 10 − 2.5″ 안
