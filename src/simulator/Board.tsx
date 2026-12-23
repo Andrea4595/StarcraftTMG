@@ -85,6 +85,8 @@ export interface HoverGhost {
   long?: { rot: number }
   /** 모형 대신 마커 모양 (유물 사냥에서 떨어진 마커 놓기): 마커 번호 */
   marker?: number
+  /** 모형 대신 둥근 토큰 모양 (위치 변환으로 옮길 토큰) */
+  token?: { kind: string; side: Side }
 }
 
 /** 긴 토큰이 가운데에서 위로 뻗는 거리 (방향에 따라) */
@@ -1666,6 +1668,13 @@ export function Board({
             </>
           ) : hover.long ? (
             <LongToken className="sim-hover-long" t={{ x: hover.m.x, y: hover.m.y, rot: hover.long.rot }} />
+          ) : hover.token ? (
+            <g className={`sim-token sim-token-${hover.token.side} sim-token-${hover.token.kind} sim-tip-ghost-token`}>
+              <circle cx={hover.m.x} cy={hover.m.y} r={hover.unit.r} />
+              <text x={hover.m.x} y={hover.m.y + 0.25} textAnchor="middle">
+                {TOKEN_ICON[hover.token.kind]}
+              </text>
+            </g>
           ) : (
             <ModelGlyph unit={hover.unit} m={hover.m} ghost ok={hover.ok} />
           )}

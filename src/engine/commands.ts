@@ -8,7 +8,7 @@
  */
 import type { WeaponProfile } from '../types'
 import { aiFreeMove } from './ai'
-import { activeOptions, placeTo, triggerTokens, hasFlag, type ActiveOption, type SummonPick } from './abilities'
+import { activeOptions, placeTo, triggerTokens, hasFlag, placeDisplaced, type ActiveOption, type SummonPick } from './abilities'
 import { chargeProblem } from './attack'
 import {
   addLog,
@@ -80,6 +80,8 @@ export type Cmd =
   | { t: 'dropSkip'; side: Side; x: number; y: number }
   /** 까꿍!: 이 분신 옆에 노바를 놓지 않는다 (라운드 종료) */
   | { t: 'surpriseSkip'; side: Side; decoy: string }
+  /** 위치 변환: 옮겨 둔 토큰 i를 at 쪽 접촉 자리로 (at이 없으면 자동 자리 그대로) */
+  | { t: 'displace'; side: Side; i: number; at?: XY }
 
 /** 반응형 능력 답 (10.4): 고른 선택지 id, 쓰지 않으면 null */
 export interface ReactAnswer {
@@ -203,6 +205,8 @@ export async function applyCommand(h: FlowHooks, g: Game, cmd0: Cmd): Promise<Ga
 async function applyCommandIn(h: FlowHooks, g: Game, cmd0: Cmd): Promise<Game> {
   const cmd = pinPay(g, cmd0)
   h.onChoice?.({ c: cmd })
+  // 위치 변환 자리 고르기는 바로 다음 명령까지만 기다린다 (자동 상대는 자동 자리 그대로)
+  if (g.displaced && cmd.t !== 'displace') g = { ...g, displaced: undefined }
   // 명령 안에서 능력·카드·토큰이 낸 명중 X(Y)·피해는 쌓았다가 반응을 물으며 굴린다 (단계 종료 시 담즙·폭풍·추적 미사일 등은 명령 끝에)
   const ran = await drainHits(h, await run(h, { ...g, deferHits: true }, cmd))
   const next = { ...ran }
@@ -389,6 +393,8 @@ async function run(h: FlowHooks, g: Game, cmd: Cmd): Promise<Game> {
       return placeDroppedRelic(g, cmd.n, cmd.at)
     case 'dropSkip':
       return clearDropPoint(g, cmd)
+    case 'displace':
+      return placeDisplaced(g, cmd.i, cmd.at)
     case 'surpriseSkip':
       return addLog(updateUnit(g, cmd.decoy, { flags: [...(getUnit(g, cmd.decoy).flags ?? []), 'surpriseDone'] }), cmd.side, '까꿍!: 노바를 놓지 않음', 'Surprise!: no Nova set')
   }
