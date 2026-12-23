@@ -92,6 +92,7 @@ import {
   type UnitSetup,
 } from '.'
 import { impactBonus } from './zerg'
+import { weaponsFor } from './game'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -406,6 +407,16 @@ describe('저그 영웅', () => {
     const o2 = opt({ ...g2, units: g2.units.map((u) => ({ ...u, activesUsed: undefined })) }, 'A-Zagara', 'Broodmother')
     expect(o2).toHaveLength(2)
     expect(o2.some((x) => /TOUGH/.test(x.summary.en))).toBe(false)
+  })
+
+  it('자가라: 전투 단계에 근접 무기 발톱(E, 4타 3+, 피해 1)으로 싸운다', () => {
+    let g = setup([{ side: 'A', card: zagara, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = { ...touch(put(g, 'B-Marine', 15, 12), 'B-Marine', 'A-Zagara'), phase: 'combat' }
+    const w = weaponsFor(getUnit(g, 'A-Zagara'), 'Combat')
+    expect(w.map((x) => x.id)).toEqual(['Talons'])
+    const roll = rollAttack(g, 'A-Zagara', 'B-Marine', w[0], 'melee', seeded(1))
+    expect(roll.hitDice).toHaveLength(4)
+    expect(roll.hitTarget).toBe(3)
   })
 })
 

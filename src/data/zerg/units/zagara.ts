@@ -140,6 +140,22 @@ export const zagara: UnitCard = {
         ko: '이 유닛이 돌격에 성공한 직후, 충격(6) 3+ 효과를 수행합니다.',
       },
     },
+    {
+      kind: 'weapon',
+      id: 'Talons',
+      name: { en: 'Talons', ko: '발톱' },
+      phase: 'Combat',
+      stat: {
+        rng: 'E',
+        tgt: 'Ground',
+        roa: 4,
+        hit: '3+',
+        surge: [],
+        sDie: '-',
+        dmg: 1,
+        keyword: [],
+      },
+    },
   ],
   upgrades: [],
 }
