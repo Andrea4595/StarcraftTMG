@@ -585,6 +585,7 @@ export function Board({
   blast,
   hazardWarn,
   rotateDrag,
+  dragMove,
   confirmTaps,
   snapTaps,
   flip,
@@ -612,6 +613,12 @@ export function Board({
    * 손을 떼도 놓지 않는다: 먼저 돌리고, 그다음 누르는 자리에 그 방향으로 놓는다 (커뮤니티 제보 2026-12-24). 끄는 동안 onTurn(방향, 라디안)
    */
   rotateDrag?: { onTurn: (rot: number) => void } | null
+  /**
+   * 모형을 눌러 끌어 옮기기 (커뮤니티 요청 2026-12-24). grab: 누른 자리(여유 tol인치)에 끌 수 있는 모형이 있으면 그 열쇠.
+   * 조금(8px) 움직이면 start, 끄는 동안 move, 손을 떼면 drop (그 자리에 바로 놓는다), 두 번째 손가락·취소는 cancel.
+   * 모형 위에서 시작한 끌기만 이것이고, 빈 자리에서 끌면 전처럼 돌리기(rotateDrag)·판 옮기기
+   */
+  dragMove?: { grab: (p: Pt, tol: number) => number | null; start: (key: number) => void; move: (p: Pt) => void; drop: (p: Pt) => void; cancel: () => void } | null
   /** 적 사거리 (이동 중 위협 범위) */
   threats?: BoardThreat[] | null
   /** 마우스를 올린(터치는 정보를 연) 유닛의 모든 사거리·범위: 그 쪽 색 테두리와 이름 (사용자 2026-12-22) */
@@ -781,6 +788,8 @@ export function Board({
   }
   const focusRef = useRef(focusOn)
   focusRef.current = focusOn
+  /** 모형을 끌어 옮기는 중 (pointerdown이 touchstart보다 먼저 와서, 판 옮기기는 이것을 보고 비킨다) */
+  const moveDrag = useRef<{ id: number; key: number; sx: number; sy: number; on: boolean } | null>(null)
   // 한 손가락 끌기는 돌리기에 쓴다 (판 옮기기는 두 손가락으로)
   const rotateDragRef = useRef(rotateDrag)
   rotateDragRef.current = rotateDrag
@@ -802,11 +811,16 @@ export function Board({
         const { fx, fy } = frac((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)
         pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: full.w / v.w, bx: v.x + fx * v.w, by: v.y + fy * v.h }
         pan = null
-      } else if (e.touches.length === 1 && v.w < full.w && !rotateDragRef.current) {
+      } else if (e.touches.length === 1 && v.w < full.w && !rotateDragRef.current && !moveDrag.current) {
         pan = { sx: e.touches[0].clientX, sy: e.touches[0].clientY, cx: v.x + v.w / 2, cy: v.y + v.h / 2, moved: false }
       }
     }
     const move = (e: TouchEvent) => {
+      // 모형을 끄는 동안 화면이 스크롤되지 않게 (스크롤이 시작되면 브라우저가 끌기를 취소한다)
+      if (moveDrag.current && e.touches.length === 1) {
+        e.preventDefault()
+        return
+      }
       if (pinch && e.touches.length === 2) {
         e.preventDefault()
         const [a, b] = [e.touches[0], e.touches[1]]
@@ -968,11 +982,23 @@ export function Board({
   const [dragLine, setDragLine] = useState<{ a: Pt; b: Pt } | null>(null)
   /** 끌기가 끝난 직후의 click은 무시한다 (끌기는 돌리기만 한다) */
   const skipClick = useRef(false)
+  const skipMoveClick = useRef(false)
   const endDrag = () => {
     drag.current = null
     setDragLine(null)
   }
   const turnable = !!rotateDrag
+  const endMoveDrag = () => {
+    const d = moveDrag.current
+    moveDrag.current = null
+    if (d?.on) dragMoveRef.current?.cancel()
+  }
+  const dragMoveRef = useRef(dragMove)
+  dragMoveRef.current = dragMove
+  const movable = !!dragMove
+  useEffect(() => {
+    if (!movable) moveDrag.current = null
+  }, [movable])
   useEffect(() => {
     if (!turnable) endDrag()
   }, [turnable])
@@ -1039,7 +1065,7 @@ export function Board({
     <>
     <svg
       ref={svgRef}
-      className={`sim-board ${flip ? 'is-flipped' : ''} ${ruler ? 'is-measuring' : ''} ${templates?.length && targetable.length ? 'is-aiming' : ''} ${rotateDrag ? 'is-turnable' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
+      className={`sim-board ${flip ? 'is-flipped' : ''} ${ruler ? 'is-measuring' : ''} ${templates?.length && targetable.length ? 'is-aiming' : ''} ${rotateDrag ? 'is-turnable' : ''} ${dragMove ? 'is-draggable' : ''} sim-theme-${game.config.terrainTheme === ('marSara' as string) ? 'koprulu' : (game.config.terrainTheme ?? 'lostTemple')}`}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       onPointerDownCapture={(e) => {
         if (!ruler) return
@@ -1048,7 +1074,12 @@ export function Board({
         e.stopPropagation()
       }}
       onClickCapture={(e) => {
-        if (ruler) rulerTap(e)
+        if (ruler) return rulerTap(e)
+        // 모형을 끌어 놓은 직후의 click은 유닛·판 어디에도 보내지 않는다 (놓기는 drop이 했다)
+        if (skipMoveClick.current) {
+          skipMoveClick.current = false
+          e.stopPropagation()
+        }
       }}
       onPointerMoveCapture={(e) => {
         if (!ruler) return
@@ -1062,6 +1093,17 @@ export function Board({
         touchRef.current = e.pointerType === 'touch'
         skipClick.current = false
         if (e.pointerType === 'touch') peekAt(e)
+        skipMoveClick.current = false
+        // 두 번째 손가락이면 (확대) 끌어 옮기기를 그만둔다
+        if (moveDrag.current) return endMoveDrag()
+        if (dragMove && e.isPrimary && e.button === 0) {
+          const p = toBoard(e)
+          const key = p ? dragMove.grab(p, pxToIn(e.pointerType === 'touch' ? 14 : 2)) : null
+          if (key !== null) {
+            moveDrag.current = { id: e.pointerId, key, sx: e.clientX, sy: e.clientY, on: false }
+            return
+          }
+        }
         // 두 번째 손가락이면 (확대) 돌리기를 그만둔다
         if (drag.current) return endDrag()
         if (!rotateDrag || !e.isPrimary || e.button !== 0) return
@@ -1070,6 +1112,18 @@ export function Board({
       }}
       onPointerUp={(e) => {
         if (e.pointerType === 'touch' && peek) setPeek(null)
+        const md = moveDrag.current
+        if (md && md.id === e.pointerId) {
+          moveDrag.current = null
+          if (!md.on) return
+          skipMoveClick.current = true
+          firstTap.current = null
+          setTapMark(null)
+          const p = toBoard(e)
+          if (p) dragMove?.drop(p)
+          else dragMove?.cancel()
+          return
+        }
         const d = drag.current
         if (!d || d.id !== e.pointerId) return
         endDrag()
@@ -1087,6 +1141,7 @@ export function Board({
         }
       }}
       onPointerCancel={() => {
+        endMoveDrag()
         endDrag()
         setPeek(null)
       }}
@@ -1120,6 +1175,20 @@ export function Board({
       // 손가락으로 끄는 것은 가리키기가 아니다 (터치는 두 번 탭으로 미리 보고 확정)
       onPointerMove={(e) => {
         peekAt(e)
+        const md = moveDrag.current
+        if (md && md.id === e.pointerId) {
+          if (!md.on && Math.hypot(e.clientX - md.sx, e.clientY - md.sy) < 8) return
+          const p = toBoard(e)
+          if (!p) return
+          if (!md.on) {
+            md.on = true
+            e.currentTarget.setPointerCapture(e.pointerId)
+            setTipAt(null)
+            dragMove?.start(md.key)
+          }
+          dragMove?.move(p)
+          return
+        }
         const d = drag.current
         if (d && d.id === e.pointerId && rotateDrag) {
           // 조금(10px) 움직여야 끌기로 본다 (그냥 누르기와 구분)
