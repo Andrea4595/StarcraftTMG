@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
+      { ko: '갑충탄처럼 소환된 유닛은 부모 유닛(리버) 활성화가 끝난 직후에만 활성화해요. 그 전에는 활성화 목록과 유닛 정보에 이유가 보이고, 이어서 활성화할 차례에는 패스 버튼이 숨어요', en: 'Summoned units such as Scarabs only activate right after their Parent (Reaver) finishes. Until then the unit list and unit info say why, and Pass is hidden when the Scarab must activate next' },
       { ko: '밤까마귀 코비드 반응로: 대상을 고르는 목록에 대상마다 비용이 보이고(가장 가까운 적만 1 감소), 다른 능력을 먼저 쓰면 반응로가 사라진다고 알려 줘요. AI도 반응로를 챙겨 써요', en: "Raven's Corvid Reactor: the target list shows each target's cost (only the closest enemy gets −1), other first abilities warn that the Reactor will be lost, and the AI now makes use of it" },
       { ko: '전개·이동처럼 행동을 한 뒤 새로고침해서 이어 하면, 같은 유닛에 행동을 또 고를 수 있던 문제를 고쳤어요 (행동 뒤 능력·활성화 끝내기부터 이어 가요)', en: 'Resuming after a refresh mid-activation (e.g. right after a deploy or move) no longer lets the unit take another action; you continue with after-action abilities or End activation' },
       { ko: '위치 변환 토큰(암흑 구름·담즙 폭탄 등) 위에서 이동을 끝내면, 토큰을 대표 모형 옆 어디에 둘지 직접 골라요', en: 'Ending a move on a DISPLACEMENT token (Dark Swarm, Bile Bomb…) now lets you pick where it goes around the Leading Model' },
