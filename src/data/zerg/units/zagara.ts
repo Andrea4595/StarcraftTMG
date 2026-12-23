@@ -68,8 +68,8 @@ export const zagara: UnitCard = {
       type: 'Active',
       cost: 1,
       rule: {
-        en: 'Apply one of the following effects to all Friendly units (Line of Sight is not required). You cannot apply the effect chosen in the previous Game Round: Units of Size 1 gain a +1 Modifier to all IMPACT Rolls. All weapons of Size 2 Units gain CRITICAL HIT (1). Units of Size 3 or more gain TOUGH (1).',
-        ko: '모든 아군 유닛에 다음 효과 중 하나를 적용합니다. 시야는 필요하지 않습니다. 직전 게임 라운드에 선택한 효과는 선택할 수 없습니다. 크기 1인 유닛은 모든 충격 굴림에 +1 수정치를 얻습니다. 크기 2인 유닛의 모든 무기는 치명타(1)를 얻습니다. 크기 3 이상인 유닛은 강인함(1)을 얻습니다.',
+        en: 'Apply one of the following effects to all Friendly units (Line of Sight is not required). You cannot apply the effect chosen in the previous Game Round:\n• Units of Size 1 gain a +1 Modifier to all IMPACT Rolls.\n• All weapons of Size 2 Units gain CRITICAL HIT (1).\n• Units of Size 3 or more gain TOUGH (1).',
+        ko: '모든 아군 유닛에 다음 효과 중 하나를 적용합니다. 시야는 필요하지 않습니다. 직전 게임 라운드에 선택한 효과는 선택할 수 없습니다.\n• 크기 1인 유닛은 모든 충격 굴림에 +1 수정치를 얻습니다.\n• 크기 2인 유닛의 모든 무기는 치명타(1)를 얻습니다.\n• 크기 3 이상인 유닛은 강인함(1)을 얻습니다.',
       },
     },
     {
@@ -138,6 +138,22 @@ export const zagara: UnitCard = {
       rule: {
         en: 'Immediately after this Unit completes a successful Charge, resolve the IMPACT (6) 3+ effect.',
         ko: '이 유닛이 돌격에 성공한 직후, 충격(6) 3+ 효과를 수행합니다.',
+      },
+    },
+    {
+      kind: 'weapon',
+      id: 'Talons',
+      name: { en: 'Talons', ko: '발톱' },
+      phase: 'Combat',
+      stat: {
+        rng: 'E',
+        tgt: 'Ground',
+        roa: 4,
+        hit: '3+',
+        surge: [],
+        sDie: '-',
+        dmg: 1,
+        keyword: [],
       },
     },
   ],

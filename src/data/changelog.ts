@@ -20,6 +20,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-23',
+    items: [
+      { ko: '자가라 무리어미의 크기별 선택지를 한 줄씩 목록으로 보여 줘요', en: "Zagara's Broodmother now lists its per-Size choices one per line" },
+    ],
+  },
+  {
     date: '2026-12-22',
     items: [
       { ko: '헤더에 설정 버튼 추가: 화면 테마(밝게·어둡게·기기 설정)와 언어(Ko·En)를 여기서 골라요', en: 'New Settings button in the header: pick the theme (Light, Dark, System) and language (Ko, En) there' },
