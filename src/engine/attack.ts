@@ -200,12 +200,19 @@ export function pierceDamage(weapon: WeaponProfile, target: Unit): number | null
   return null
 }
 
+/**
+ * 첫 모형에 더해진 보호막 체력 (11장 SHIELDED). 보호막 가동 상태(shielded)를 잃어도 남은 체력은 없어지지 않고,
+ * 첫 모형이 빠져야 없어진다 (FAQ: 체력 4 + 보호막 3 광전사의 첫 모형은 체력 7).
+ * AI 평가 2026-12-23 '제라툴이 왜 터짐?': 보호막을 잃은 뒤 피해 6인 제라툴(체력 5+3)이 피해 0 공격에 제거됐다
+ */
+export const shieldHp = (u: Unit): number => (u.shieldGone ? 0 : (u.card.stat.shld ?? 0))
+
 /** 피해를 모형에 나눠 준다 (8.7.4 5단계) */
 export function allocateDamage(target: Unit, total: number, cap = Infinity): { removed: number; marker: number } {
   let left = total + target.damage
   let removed = 0
   // 보호막: 첫 모형 체력에 더한다 (11장 SHIELDED)
-  const bonus = target.shielded ? (target.card.stat.shld ?? 0) : 0
+  const bonus = shieldHp(target)
   const hpOf = (i: number) => target.card.stat.hp + (i === 0 ? bonus : 0)
   while (removed < target.models.length && left >= hpOf(removed)) {
     if (removed >= cap) return { removed, marker: 0 } // 점사: 남은 피해는 버린다
@@ -291,7 +298,7 @@ function finish(game: Game, head: RollHead, target: Unit, rng: Rng, mods: Attack
   // 보이는 모형이 다 제거되면 남은 피해는 버린다 (8.7.4 5단계)
   const seeCap = head.visible ? head.visible.length : Infinity
   const { removed, marker } = allocateDamage(target, totalDamage, Math.min(cap ?? Infinity, seeCap))
-  const shieldBonus = target.shielded ? (target.card.stat.shld ?? 0) : 0
+  const shieldBonus = shieldHp(target)
   return {
     ...head,
     shieldBonus: shieldBonus || undefined,
@@ -758,7 +765,7 @@ export function applyAttack(game: Game, roll: AttackRoll, pick?: number[] | null
   if (roll.meleeModels?.length) game = updateUnit(game, roll.attacker, { meleeDone: [...(attacker.meleeDone ?? []), ...roll.meleeModels] })
   // 보호막은 첫 모형이 빠지거나 받은 피해가 보호막 수치를 넘으면 끝난다
   const shielded = target.shielded && roll.removed === 0 && roll.totalDamage + roll.priorMarker <= (target.card.stat.shld ?? 0)
-  return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models })
+  return updateUnit(game, roll.target, { models, damage: models.length ? roll.newMarker : 0, onField: models.length > 0, shielded, ...(roll.removed > 0 && shieldHp(target) ? { shieldGone: true as const } : {}), lastModels: models.length ? undefined : target.models })
 }
 
 /** 공격이 아닌 피해 (예: 희생): 피해 굴림 없이 바로 배분한다 */
@@ -768,7 +775,7 @@ export function applyDirectDamage(game: Game, uid: string, amount: number): { ga
   const models = removeCasualties(game, target, target, removed)
   const shielded = target.shielded && removed === 0 && amount + target.damage <= (target.card.stat.shld ?? 0)
   if (amount > 0) reportDamage({ kind: 'damage', target: uid, amount, removed, supplyBefore: currentSupplyOf(target), supplyAfter: currentSupplyOf({ ...target, models }) })
-  return { game: updateUnit(game, uid, { models, damage: models.length ? marker : 0, onField: models.length > 0, shielded, lastModels: models.length ? undefined : target.models }), removed }
+  return { game: updateUnit(game, uid, { models, damage: models.length ? marker : 0, onField: models.length > 0, shielded, ...(removed > 0 && shieldHp(target) ? { shieldGone: true as const } : {}), lastModels: models.length ? undefined : target.models }), removed }
 }
 
 /** 전이 (8.7.6): 덮인 다른 유닛마다 따로 굴린다. 타수 수정치·상성 없음 */

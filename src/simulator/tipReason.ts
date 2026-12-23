@@ -22,6 +22,7 @@ import {
   type Model,
   type Unit,
 } from '../engine'
+import { shieldHp } from '../engine/attack'
 import { localizeTag } from '../components/card/tagLabels'
 import { josa } from '../korean'
 import type { Rule } from '../types'
@@ -83,7 +84,7 @@ function attackReasons(game: Game, u: Unit, t: Unit, weapon: Parameters<typeof e
   const tname = localize(t.card.name)
   const dmg = expectedDamage(game, u, t, weapon, kind)
   const hp = Math.max(1, t.card.stat.hp)
-  const hpLeft = t.models.length * t.card.stat.hp - t.damage + (t.shielded ? (t.card.stat.shld ?? 0) : 0)
+  const hpLeft = t.models.length * t.card.stat.hp - t.damage + shieldHp(t)
   const kills = Math.min(t.models.length, Math.floor(dmg / hp + 1e-6))
   if (hpLeft > 0 && dmg >= hpLeft - 0.05) out.push({ ko: `평균적으로 ${josa(tname, '을/를')} 통째로 없앨 수 있어요`, en: `On average this wipes out ${tname}` })
   else if (kills >= 1 && t.models.length > 1) out.push({ ko: `평균 피해 ${fmt(dmg)}: 모형 ${kills}기쯤 쓰러뜨려요`, en: `Average ${fmt(dmg)} damage: about ${kills} model${kills > 1 ? 's' : ''} down` })

@@ -46,7 +46,7 @@ import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, edgeDist, modelBlockers, pathClear, pointInPoly, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
-import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem } from './attack'
+import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem, shieldHp } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, passiveEvade, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
 import { hazardsFor } from './hazards'
@@ -108,10 +108,10 @@ export function expectedDamage(game: Game, attacker: Unit, target: Unit, baseWea
   const evT = Math.min(6, (parseTarget(target.card.stat.eva) ?? 7) + (keywordNums(weapon, 'ANTI-EVADE')?.[0] ?? 0))
   const evade = (kind === 'ranged' && isEngaged(game, target)) || passive ? (evT >= 7 ? 0 : pAtLeast(Math.max(2, evT - (passive?.mod ?? 0)))) : 0
   const per = pierceDamage(weapon, target) ?? weapon.stat.dmg
-  const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
+  const hpLeft = target.models.length * target.card.stat.hp - target.damage + shieldHp(target)
   // 점사(CONCENTRATED FIRE X): 한 번에 X기까지만 없앤다 (불멸자 광자 분열기로 해병을 쏘면 1기)
   const conc = keywordNums(weapon, 'CONCENTRATED FIRE')?.[0]
-  const cap = conc != null && conc < target.models.length ? conc * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0) + (target.card.stat.hp - 1) : Infinity
+  const cap = conc != null && conc < target.models.length ? conc * target.card.stat.hp - target.damage + shieldHp(target) + (target.card.stat.hp - 1) : Infinity
   return Math.min(hpLeft, cap, dmgDice * (1 - evade) * per)
 }
 
@@ -123,7 +123,7 @@ export function killChance(game: Game, attacker: Unit, target: Unit, baseWeapon:
   const weapon = effectiveWeapon(game, attacker, target, baseWeapon).weapon
   const dmg = expectedDamage(game, attacker, target, baseWeapon, kind, n)
   const per = Math.max(1, pierceDamage(weapon, target) ?? weapon.stat.dmg)
-  const hpLeft = target.models.length * target.card.stat.hp - target.damage + (target.shielded ? (target.card.stat.shld ?? 0) : 0)
+  const hpLeft = target.models.length * target.card.stat.hp - target.damage + shieldHp(target)
   if (dmg >= hpLeft - 1e-6) return 1
   const models = n ?? (kind === 'ranged' ? modelsInRange(attacker, target, weapon, game) : armedModels(attacker, baseWeapon, attacker.models).length)
   const roa = typeof weapon.stat.roa === 'number' ? weapon.stat.roa : Math.min(3, target.models.length)

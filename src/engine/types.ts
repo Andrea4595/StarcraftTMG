@@ -48,6 +48,8 @@ export interface Unit {
   disengaged: boolean
   /** 보호막 상태 (11장 SHIELDED): 보호막 수치를 첫 모형의 체력에 더한다. 첫 모형이 빠지면 끝 */
   shielded?: boolean
+  /** 첫 모형이 빠져 보호막 체력이 없어졌다 (보호막 가동 상태를 잃어도 첫 모형이 살아 있는 동안 그 체력은 남는다: 11장 SHIELDED, FAQ) */
+  shieldGone?: true
   /** '원하는 모형만' 업그레이드 무기: 무기 id → 그 무기를 든 모형 수 */
   weaponModels?: Record<string, number>
   /** 전문가 무기 (9.1.7): 무기 id → 그 무기를 든 모형 id. 그 모형만 쓰고, 파괴되면 없어진다 */
