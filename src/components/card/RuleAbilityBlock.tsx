@@ -7,7 +7,36 @@ import { abilityTypeLabel, forLine } from './gameTerms'
 import { faqForAbility } from '../../data/faqLinks'
 import { FaqMarkButton } from '../FaqModal'
 
-
+/**
+ * 룰 텍스트 본문. '\n'은 줄내림이고, '• '로 시작하는 줄이 이어지면 불릿 목록으로 묶는다
+ * (예: 무리어미의 크기별 선택지).
+ */
+function RuleText({ text }: { text: string }) {
+  const blocks: ({ kind: 'text'; text: string } | { kind: 'list'; items: string[] })[] = []
+  for (const line of text.split('\n')) {
+    const last = blocks[blocks.length - 1]
+    if (line.startsWith('• ')) {
+      if (last?.kind === 'list') last.items.push(line.slice(2))
+      else blocks.push({ kind: 'list', items: [line.slice(2)] })
+    } else if (last?.kind === 'text') last.text += '\n' + line
+    else blocks.push({ kind: 'text', text: line })
+  }
+  return (
+    <div className="card-rule-text">
+      {blocks.map((b, i) =>
+        b.kind === 'list' ? (
+          <ul key={i} className="card-rule-list">
+            {b.items.map((item, j) => (
+              <li key={j}>{highlightKeywords(item)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i}>{highlightKeywords(b.text)}</p>
+        ),
+      )}
+    </div>
+  )
+}
 
 export function RuleAbilityBlock({
   ability,
@@ -61,7 +90,7 @@ export function RuleAbilityBlock({
         </div>
       </div>
       {forWeapon && <div className="card-weapon-for">{forLine(forWeapon, lang)}</div>}
-      <p className="card-rule-text">{highlightKeywords(text)}</p>
+      <RuleText text={text} />
       <FaqMarkButton title={name} items={faqForAbility(ability.id)} />
       <RelatedAbilities items={relatedTo ?? []} />
       <RelatedAbilities items={referencedBy ?? []} />

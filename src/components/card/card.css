@@ -776,6 +776,21 @@ html:lang(ko) .card-badge {
   white-space: pre-line;
 }
 
+.card-rule-text p {
+  margin: 0;
+}
+
+/* '• '로 시작하는 줄들 (선택지 목록) */
+.card-rule-list {
+  margin: 2px 0 0;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+.card-rule-list li + li {
+  margin-top: 1px;
+}
+
 /* 룰 텍스트 안에서 자동으로 감지된 키워드 용어. 볼드 대신 색상만 살짝 다르게 줘서
    문단 흐름을 깨지 않으면서 눈에 띄게 한다 */
 .card-rule-keyword {
