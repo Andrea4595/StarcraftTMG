@@ -606,9 +606,9 @@ export function Board({
   snapTaps?: boolean
   /**
    * 타원형 베이스: 누른 채 끌어 방향 돌리기. 누른 자리에 놓을 모형이 끄는 쪽을 보고,
-   * 손을 떼면 그 자리에 놓는다 (onDrop). 끄는 동안 onTurn(방향, 라디안)
+   * 손을 떼도 놓지 않는다: 먼저 돌리고, 그다음 누르는 자리에 그 방향으로 놓는다 (커뮤니티 제보 2026-12-24). 끄는 동안 onTurn(방향, 라디안)
    */
-  rotateDrag?: { onTurn: (rot: number) => void; onDrop: (p: Pt) => void } | null
+  rotateDrag?: { onTurn: (rot: number) => void } | null
   /** 적 사거리 (이동 중 위협 범위) */
   threats?: BoardThreat[] | null
   /** 마우스를 올린(터치는 정보를 연) 유닛의 모든 사거리·범위: 그 쪽 색 테두리와 이름 (사용자 2026-12-22) */
@@ -951,7 +951,7 @@ export function Board({
   /** 누른 채 끌어 돌리기: 누른 곳(판 인치)·화면 px, 끄는 중이면 지금 끝 */
   const drag = useRef<{ id: number; at: Pt; sx: number; sy: number; on: boolean } | null>(null)
   const [dragLine, setDragLine] = useState<{ a: Pt; b: Pt } | null>(null)
-  /** 끌기가 끝난 직후의 click은 무시한다 (놓기는 onDrop이 했다) */
+  /** 끌기가 끝난 직후의 click은 무시한다 (끌기는 돌리기만 한다) */
   const skipClick = useRef(false)
   const endDrag = () => {
     drag.current = null
@@ -1060,9 +1060,16 @@ export function Board({
         endDrag()
         if (!d.on || !rotateDrag) return
         skipClick.current = true
-        firstTap.current = null
-        setTapMark(null)
-        rotateDrag.onDrop(d.at)
+        // 돌리기만 하고 놓지는 않는다. 터치는 누른 자리에 미리 보기를 남겨 한 번 더 누르면 거기 놓이고, 다른 곳을 누르면 그 방향 그대로 옮겨 본다
+        if (e.pointerType === 'touch' && confirmTaps) {
+          firstTap.current = d.at
+          setTapMark(d.at)
+          onHoverBoard?.(d.at)
+        } else {
+          firstTap.current = null
+          setTapMark(null)
+          if (e.pointerType !== 'touch') onHoverBoard?.(toBoard(e))
+        }
       }}
       onPointerCancel={() => {
         endDrag()

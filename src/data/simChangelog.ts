@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-24',
+    items: [
+      { ko: '타원형 베이스(공중 유닛 등)와 화염 벽·역장 방벽은 먼저 방향을 돌린 뒤 놓아요. 판을 누른 채 끌거나 ↺·↻ 버튼으로 돌리고, 손을 떼도 놓이지 않아요. 그다음 놓을 자리를 누르면 그 방향 그대로 놓여요', en: 'Oval bases (flyers etc.) and Fire Wall / Force Wall are now turned first, then placed: drag on the board or use ↺/↻ to turn (releasing no longer places), then tap where it goes and it keeps that facing' },
+    ],
+  },
+  {
     date: '2026-12-23',
     items: [
       { ko: '갑충탄처럼 소환된 유닛은 부모 유닛(파괴자) 활성화가 끝난 직후에만 활성화해요. 그 전에는 활성화 목록과 유닛 정보에 이유가 보이고, 이어서 활성화할 차례에는 패스 버튼이 숨어요', en: 'Summoned units such as Scarabs only activate right after their Parent (Reaver) finishes. Until then the unit list and unit info say why, and Pass is hidden when the Scarab must activate next' },
