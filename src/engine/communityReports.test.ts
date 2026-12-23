@@ -8,6 +8,12 @@ import { formation, getUnit, newGame, placeUnit, type Game, type GameConfig, typ
 import { activeOptions } from './abilities'
 import { abilityCmd, applyCommand } from './commands'
 import { speedOf } from './geometry'
+import { allocateDamage, applyDirectDamage } from './attack'
+import { zeratul } from '../data/protoss/units/zeratul'
+import { zealot } from '../data/protoss/units/zealot'
+import { hydrateSnapshot, type RatingPuzzleFile } from '../autobattle/ratingPuzzles'
+const files = import.meta.glob('../../scripts/bench/rating-puzzles/*.json', { eager: true, import: 'default' }) as Record<string, RatingPuzzleFile>
+const rated = (id: string) => Object.entries(files).find(([k]) => k.endsWith(`${id}.json`))![1]
 
 const PAY = (n: number) => ({ id: `pay${n}`, resource: 5, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } }) as never
 function setup(units: UnitSetup[]): Game {
@@ -51,5 +57,40 @@ describe('커뮤니티 제보 2026-12-22', () => {
     // 비살상 피해 2 − 생명 유지 (의무관 2기가 4″ 안) 2 = 0
     expect(getUnit(next, 'A-Marauder').damage).toBe(0)
     expect(getUnit(next, 'A-Medic').reactionsUsed).toEqual(['Life Support'])
+  })
+})
+
+describe('AI 평가 2026-12-23', () => {
+  it("보호막 가동 상태를 잃어도 첫 모형의 보호막 체력은 남는다 (11장 SHIELDED, FAQ) — '제라툴이 왜 터짐?'", () => {
+    let g = setup([{ side: 'A', card: zeratul, models: 1 }, { side: 'B', card: marauder, models: 1 }])
+    g = put(g, 'A-Zeratul', 10, 10)
+    // 체력 5 + 보호막 3 = 8. 피해 6: 보호막 가동 상태는 잃지만 살아 있다
+    let r = applyDirectDamage(g, 'A-Zeratul', 6)
+    let z = getUnit(r.game, 'A-Zeratul')
+    expect(r.removed).toBe(0)
+    expect(z.shielded).toBe(false)
+    expect(z.damage).toBe(6)
+    // 피해 0이면 그대로, 피해 1이면 7로 살아 있고, 2면 제거
+    expect(applyDirectDamage(r.game, 'A-Zeratul', 0).removed).toBe(0)
+    expect(applyDirectDamage(r.game, 'A-Zeratul', 1).removed).toBe(0)
+    expect(applyDirectDamage(r.game, 'A-Zeratul', 2).removed).toBe(1)
+    // 여러 기 유닛: 첫 모형이 빠지면 보호막 체력도 없어진다
+    g = setup([{ side: 'A', card: zealot, models: 2 }, { side: 'B', card: marauder, models: 1 }])
+    g = put(g, 'A-Zealot', 10, 10)
+    r = applyDirectDamage(g, 'A-Zealot', zealot.stat.hp + (zealot.stat.shld ?? 0))
+    z = getUnit(r.game, 'A-Zealot')
+    expect(r.removed).toBe(1)
+    expect(z.shieldGone).toBe(true)
+    expect(applyDirectDamage(r.game, 'A-Zealot', zealot.stat.hp).removed).toBe(1)
+  })
+
+  it('평가 장면: 보호막을 잃은 피해 6 제라툴은 피해 0 근접 공격에 제거되지 않는다', () => {
+    const f = rated('DA518yibuwkBe2M1EUON')
+    const g = hydrateSnapshot(f.game)
+    const z = getUnit(g, 'B-Zeratul')
+    expect(z.damage).toBe(6)
+    expect(allocateDamage(z, 0).removed).toBe(0)
+    expect(allocateDamage(z, 1).removed).toBe(0)
+    expect(allocateDamage(z, 2).removed).toBe(1)
   })
 })
