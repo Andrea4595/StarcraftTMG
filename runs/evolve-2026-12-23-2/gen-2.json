@@ -1,0 +1,968 @@
+[
+ {
+  "id": "r19",
+  "score": 5.75,
+  "n": 16,
+  "born": 1,
+  "roster": {
+   "id": "auto-terran-996",
+   "name": "r19<r6",
+   "raceId": "terran",
+   "factionCardId": "Raynor's Raiders",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Supply Depot",
+    "Dropship",
+    "Engineering Bay"
+   ],
+   "units": [
+    {
+     "id": "d5v4do0f",
+     "unitId": "Point Defense Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raynor's Raiders"
+    },
+    {
+     "id": "e997",
+     "unitId": "Nova Stealth Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "k3kxdb7m",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Stealth Mode"
+    },
+    {
+     "id": "e998",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e999",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1004",
+     "unitId": "Raynor's Raider (Marine)",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1006",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r12",
+  "score": 4.75,
+  "n": 24,
+  "born": 0,
+  "roster": {
+   "id": "auto-zerg-675",
+   "name": "r12",
+   "raceId": "zerg",
+   "factionCardId": "Stukov's Forces",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Hungering Infestation",
+    "Defiler Mound",
+    "Hatchery",
+    "Evolution Chamber"
+   ],
+   "units": [
+    {
+     "id": "d5jpt0gg",
+     "unitId": "Infested Missile Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Stukov's Forces"
+    },
+    {
+     "id": "e676",
+     "unitId": "Infested Trooper",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e677",
+     "unitId": "Raptor (Zergling)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e678",
+     "unitId": "Ravager",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e679",
+     "unitId": "Stukov",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e680",
+     "unitId": "Infested Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r18",
+  "score": 2.4375,
+  "n": 16,
+  "born": 1,
+  "roster": {
+   "id": "auto-terran-976",
+   "name": "r18<r7",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Academy",
+    "Orbital Command",
+    "Barracks"
+   ],
+   "units": [
+    {
+     "id": "8gm74t2h",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e977",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e978",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e979",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e980",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r6",
+  "score": 2.375,
+  "n": 24,
+  "born": 0,
+  "roster": {
+   "id": "auto-terran-279",
+   "name": "r6",
+   "raceId": "terran",
+   "factionCardId": "Raynor's Raiders",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Supply Depot",
+    "Dropship",
+    "Vanadium Plating"
+   ],
+   "units": [
+    {
+     "id": "96k1wps2",
+     "unitId": "Point Defense Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raynor's Raiders"
+    },
+    {
+     "id": "e280",
+     "unitId": "Raynor's Raider (Marine)",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e281",
+     "unitId": "Nova Stealth Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "vh2ruew2",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Stealth Mode"
+    },
+    {
+     "id": "e282",
+     "unitId": "Raynor's Raider (Marine)",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e283",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e296",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r16",
+  "score": 2.25,
+  "n": 24,
+  "born": 0,
+  "roster": {
+   "id": "auto-zerg-883",
+   "name": "r16",
+   "raceId": "zerg",
+   "factionCardId": "Kerrigan's Swarm",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Malignant Creep",
+    "Spawning Pool (Six Pool)",
+    "Overlord"
+   ],
+   "units": [
+    {
+     "id": "277rco4z",
+     "unitId": "Omega Worm",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Kerrigan's Swarm"
+    },
+    {
+     "id": "e885",
+     "unitId": "Corpser (Roach)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "l17bhky4",
+     "unitId": "Roachling",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Corpser (Roach)"
+    },
+    {
+     "id": "e887",
+     "unitId": "Swarmling (Zergling)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e888",
+     "unitId": "Corpser (Roach)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "glhcjguy",
+     "unitId": "Roachling",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Corpser (Roach)"
+    },
+    {
+     "id": "e889",
+     "unitId": "Infested Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e891",
+     "unitId": "Ravager",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r28",
+  "score": 2.25,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1275",
+   "name": "r28",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Academy",
+    "Factory",
+    "Engineering Bay"
+   ],
+   "units": [
+    {
+     "id": "1wzijm4x",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1276",
+     "unitId": "Goliath",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1277",
+     "unitId": "Nova Assault Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "uoco8s9l",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Assault Mode"
+    },
+    {
+     "id": "e1279",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1281",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1282",
+     "unitId": "Marine",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      4
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r17",
+  "score": 2.0625,
+  "n": 16,
+  "born": 1,
+  "roster": {
+   "id": "auto-zerg-916",
+   "name": "r17<r12",
+   "raceId": "zerg",
+   "factionCardId": "Stukov's Forces",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Hungering Infestation",
+    "Evolution Chamber"
+   ],
+   "units": [
+    {
+     "id": "e8bzvouu",
+     "unitId": "Infested Missile Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Stukov's Forces"
+    },
+    {
+     "id": "e917",
+     "unitId": "Infested Trooper",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e919",
+     "unitId": "Raptor (Zergling)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e920",
+     "unitId": "Infested Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e925",
+     "unitId": "Zagara",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e930",
+     "unitId": "Ravager",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r31",
+  "score": 1.75,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1461",
+   "name": "r31<r14",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Proxy)",
+    "Vanadium Plating",
+    "Orbital Command"
+   ],
+   "units": [
+    {
+     "id": "rur8cpcm",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1462",
+     "unitId": "Firebat",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1463",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1464",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1465",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e1468",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r22",
+  "score": 1.375,
+  "n": 16,
+  "born": 1,
+  "roster": {
+   "id": "auto-zerg-1064",
+   "name": "r22<r12",
+   "raceId": "zerg",
+   "factionCardId": "Stukov's Forces",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Healing Pathogen",
+    "Hive",
+    "Hydralisk Den",
+    "Lair"
+   ],
+   "units": [
+    {
+     "id": "g1l2vm4k",
+     "unitId": "Infested Missile Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Stukov's Forces"
+    },
+    {
+     "id": "e1065",
+     "unitId": "Infested Trooper",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1066",
+     "unitId": "Raptor (Zergling)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1067",
+     "unitId": "Stukov",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1068",
+     "unitId": "Infested Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1069",
+     "unitId": "Infested Goliath",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r25",
+  "score": 1.25,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1199",
+   "name": "r25<r18",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Proxy)"
+   ],
+   "units": [
+    {
+     "id": "eimwqsap",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1200",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1201",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1203",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1210",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r26",
+  "score": 0,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1226",
+   "name": "r26<r19",
+   "raceId": "terran",
+   "factionCardId": "Raynor's Raiders",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Vanadium Plating"
+   ],
+   "units": [
+    {
+     "id": "xkmhco7q",
+     "unitId": "Point Defense Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raynor's Raiders"
+    },
+    {
+     "id": "e1227",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1228",
+     "unitId": "Raynor's Raider (Marine)",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1229",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1230",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1232",
+     "unitId": "Raynor's Raider (Marine)",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r14",
+  "score": -1.7916666666666667,
+  "n": 24,
+  "born": 0,
+  "roster": {
+   "id": "auto-terran-800",
+   "name": "r14",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Engineering Bay"
+   ],
+   "units": [
+    {
+     "id": "lbvzr3p6",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e801",
+     "unitId": "Firebat",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e802",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e803",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e804",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r29",
+  "score": -1.875,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-zerg-1298",
+   "name": "r29<r12",
+   "raceId": "zerg",
+   "factionCardId": "Stukov's Forces",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Healing Pathogen",
+    "Roach Warren",
+    "Infested Command Center"
+   ],
+   "units": [
+    {
+     "id": "v6w43jjb",
+     "unitId": "Infested Missile Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Stukov's Forces"
+    },
+    {
+     "id": "e1299",
+     "unitId": "Infested Trooper",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1300",
+     "unitId": "Raptor (Zergling)",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1301",
+     "unitId": "Ravager",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1302",
+     "unitId": "Infested Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      3
+     ]
+    },
+    {
+     "id": "e1304",
+     "unitId": "Roach",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r30",
+  "score": -2.375,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1329",
+   "name": "r30<r18",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Academy",
+    "Barracks (Proxy)"
+   ],
+   "units": [
+    {
+     "id": "pght6zhq",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1330",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1331",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1333",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1334",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "a0qn92sh",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e1340",
+     "unitId": "Firebat",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r27",
+  "score": -2.75,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1248",
+   "name": "r27<r14",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Orbital Command",
+    "Engineering Bay",
+    "Factory (Tech Lab)"
+   ],
+   "units": [
+    {
+     "id": "xd9969vm",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1249",
+     "unitId": "Firebat",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1250",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1251",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1253",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1259",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r32",
+  "score": -7.75,
+  "n": 8,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1484",
+   "name": "r32<r19",
+   "raceId": "terran",
+   "factionCardId": "Raynor's Raiders",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Factory",
+    "Barracks (Proxy)",
+    "Vanadium Plating"
+   ],
+   "units": [
+    {
+     "id": "3kfkpvyl",
+     "unitId": "Point Defense Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raynor's Raiders"
+    },
+    {
+     "id": "e1485",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1486",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1487",
+     "unitId": "Raynor's Raider (Marine)",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1488",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1490",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ }
+]
