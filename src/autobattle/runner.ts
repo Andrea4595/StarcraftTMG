@@ -4,7 +4,7 @@
  */
 import type { Roster } from '../types'
 import { BATTLEFIELD_CARDS, MISSION_CARDS, type EngagementScale } from '../data/scenario'
-import { chargeNeed, expectedDamage, expectedMeleeIfEngaged, speedOf, weaponsFor, setAiParams, type AiParams, alive, armourBonus, consumeFodder, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
+import { chargeNeed, expectedDamage, expectedMeleeIfEngaged, speedOf, weaponsFor, setAiParams, type AiParams, alive, armourBonus, consumeFodder, detectRange, hasAbility, hasStatus, unitDist, type AttackRoll, creepCoverage, terrainLayout, isFlying, isZerg, newGame, onCreep, resourcesReady, setDamageListener, type DamageEvent, playGame, resolveMarkers, seeded, setDecisionRng, setEngineRng, type AttackEvent, type FlowHooks, type Game, type GameConfig, type TerrainThemeId, type Side, type UnitSetup } from '../engine'
 import { findUnit, unitEntryMineralCost } from '../roster/rosterCalc'
 import { RACE_DATA, isSummon, supported } from '../simulator/races'
 import { importRoster } from '../simulator/rosterImport'
@@ -197,7 +197,7 @@ export async function runBattle(m: Matchup, seed: number, id = `s${seed}`, opts:
       }
       // 탐지: 은신 상태인데 탐지기 때문에 노릴 수 있었던 적
       if (hasStatus(tgt, 'HIDDEN') && e.damage > 0) {
-        const det = g.units.filter((d) => d.side === att.side && d.onField && alive(d) && (hasAbility(d, 'Detection') || hasAbility(d, 'Ghost Visor')) && unitDist(d, tgt) <= 6 + 1e-6)
+        const det = g.units.filter((d) => d.side === att.side && d.onField && alive(d) && detectRange(d) > 0 && unitDist(d, tgt) <= detectRange(d) + 1e-6)
         for (const d of det) credits.push({ round: g.round, uid: credit(d.uid), kind: 'detect', minerals: (e.damage * perHp(g, tgt.uid)) / det.length })
       }
       // 미끼: 비용 0 소환물이 맞아 준 공격은 부른 유닛 몫 (진짜 유닛 평균 체력 가치로)

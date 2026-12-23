@@ -173,8 +173,12 @@ function dropPoint(): ActiveHandler {
   }
 }
 
-/** 아군 진입 경계로 치는 베이스 (FAQ deployment-3: 오메가 벌레·수정탑의 베이스는 놓은 플레이어의 아군 진입 경계) */
-export const entryBases = (g: Game, side: Side): Unit[] => g.units.filter((x) => x.side === side && x.onField && alive(x) && x.models.length && (x.card.id === 'Omega Worm' || x.card.id === 'Pylon'))
+/**
+ * 아군 진입 경계로 치는 베이스 (FAQ deployment-3: 오메가 벌레·수정탑의 베이스는 놓은 플레이어의 아군 진입 경계).
+ * 오메가 망·차원로 능력에서 나오므로 탈다림 수정탑도 들고, 놓은 라운드(능력 꺼짐)에는 빠진다
+ */
+export const entryBases = (g: Game, side: Side): Unit[] =>
+  g.units.filter((x) => x.side === side && x.onField && alive(x) && x.models.length && (hasAbility(x, 'Omega Network') || hasAbility(x, 'Warp Conduit')))
 
 const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
   const tumors = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === u.side)

@@ -509,6 +509,23 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(currentSupply(getUnit(g, 'A-Zergling')) <= 1 || currentSupply(getUnit(g, 'A-Roach')) <= 1).toBe(true)
   })
 
+  it('적대적 배양: 감염된 미사일 포탑은 놓은 라운드엔 탐지·점막이 꺼지고, 다음 라운드부터 탐지 8″·점막 6″', () => {
+    let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 1 }], { A: [stukovsForces, PAY] })
+    g = put(put(g, 'A-Zergling', 15, 25), 'B-Marine', 15, 3)
+    g = applyActive(g, opt(g, 'A-Zergling', 'Hostile Incubation')[0])
+    const t = g.units.find((u) => u.card.id === 'Infested Missile Turret' && u.onField)!
+    const p = t.models[0]
+    // 포탑 베이스 끝에서 7″ (8″ 안, 6″ 밖)에 은신한 해병, 5″에 저글링
+    g = put(g, 'B-Marine', p.x + t.r + 7 + getUnit(g, 'B-Marine').r, p.y)
+    g = updateUnit(g, 'B-Marine', { statuses: ['HIDDEN'] })
+    g = put(g, 'A-Zergling', p.x - t.r - 3 - getUnit(g, 'A-Zergling').r, p.y)
+    expect(isHidden(g, getUnit(g, 'B-Marine'))).toBe(true)
+    expect(onCreep(g, getUnit(g, 'A-Zergling'))).toBe(false)
+    const next = updateUnit(g, t.uid, { flags: [] })
+    expect(isHidden(next, getUnit(next, 'B-Marine'))).toBe(false)
+    expect(onCreep(next, getUnit(next, 'A-Zergling'))).toBe(true)
+  })
+
   it('야생 변이: 점막 위면 속도(1)·첫 무기 정밀(1)', () => {
     let g = setup([{ side: 'A', card: zergling, models: 4 }, { side: 'B', card: marine, models: 1 }], { A: [kerrigansSwarm] })
     g = put(put(g, 'A-Zergling', 15, 20), 'B-Marine', 15, 10)
