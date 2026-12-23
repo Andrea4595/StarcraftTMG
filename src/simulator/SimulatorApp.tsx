@@ -2967,9 +2967,11 @@ export function SimulatorApp() {
       const exp = expectedDamage(g, sel, tg, mode.weapon, kind)
       const hp = tg.models.length * tg.card.stat.hp - tg.damage + shieldHp(tg)
       const num = (x: number) => x.toFixed(1)
-      const head = t(`예상 피해 약 ${num(exp)} · 남은 체력 ${hp}`, `Expected damage ~${num(exp)} · HP left ${hp}`)
+      const head = t(`예상 피해 ${num(exp)} · 남은 체력 ${hp}`, `Expected damage ${num(exp)} · HP left ${hp}`)
       const p = targetPreview(g, sel, tg, mode.weapon, kind)
-      if (p) tags.push({ uid, text: lang === 'en' ? p.tag.en : p.tag.ko })
+      // 꼬리표: 예상 피해 + 달라지는 것(회피·방어 등). 한 발 피해는 쓸모가 적어 뺀다 (사용자 2026-12-24)
+      const extra = p ? (lang === 'en' ? p.tag.en : p.tag.ko).split(' · ').filter((x) => !/^(피해|Dmg) /.test(x)) : []
+      tags.push({ uid, text: [t(`예상 피해 ${num(exp)}`, `Exp. dmg ${num(exp)}`), ...extra].join(' · ') })
       tips[uid] = [head, ...(p?.lines ?? []).map((r) => (lang === 'en' ? r.en : r.ko))].join('\n')
     }
     return targetable.length ? { tags, tips } : null
