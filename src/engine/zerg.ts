@@ -685,7 +685,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
       preview: (g0, p) =>
         coverage(g0, { kind: 'BT', x: p.x, y: p.y }, false).map((c) => {
           const e = (2 + c.n) * ((x + 1) / 6)
-          const v = Math.round(e * 10) / 10
+          const v = e.toFixed(1)
           return { uid: c.unit.uid, ko: `비살상 약 ${v}`, en: `Non-lethal ~${v}` }
         }),
     })

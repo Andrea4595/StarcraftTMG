@@ -2966,7 +2966,7 @@ export function SimulatorApp() {
       // 가리킨(터치는 처음 누른) 대상에만: 예상 피해와 남은 체력 한 줄 (사용자 2026-12-23 제안, 모든 대상에 늘 띄우면 지저분해서)
       const exp = expectedDamage(g, sel, tg, mode.weapon, kind)
       const hp = tg.models.length * tg.card.stat.hp - tg.damage + shieldHp(tg)
-      const num = (x: number) => (x >= 10 ? String(Math.round(x)) : String(Math.round(x * 10) / 10))
+      const num = (x: number) => x.toFixed(1)
       const head = t(`예상 피해 약 ${num(exp)} · 남은 체력 ${hp}`, `Expected damage ~${num(exp)} · HP left ${hp}`)
       const p = targetPreview(g, sel, tg, mode.weapon, kind)
       if (p) tags.push({ uid, text: lang === 'en' ? p.tag.en : p.tag.ko })
