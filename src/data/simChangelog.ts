@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
+      { ko: '전진 수정탑·수정탑 소환·적대적 배양·오메가 망으로 놓은 구조물은 그 라운드에 구조물 말고는 능력을 쓰지 않아요 (경계 사격·혈석 구조물·탐지·점막 등)', en: 'Structures set by Proxy Pylon, Pylon Warp-In, Hostile Incubation or Omega Network no longer use abilities other than Structure that Round (Overwatch, Bloodshard Monument, Detection, creep…)' },
       { ko: 'AI가 날렵함·은신처럼 늘 회피하는 대상은 회피까지 쳐서, 잡기 어려운 갑충탄에 사격을 낭비하지 않아요', en: 'The AI counts Evade for targets that always evade (Nimble, Hidden), so it stops wasting shots on Scarabs it can barely hurt' },
       { ko: '리버 초소형 공장은 일반 갑충탄만 다시 쓸 수 있어요', en: "The Reaver's Microfactory only lets the regular Scarab be used again" },
       { ko: '드롭십·대군주·차원 분광기 표지 옆 전개에서 유닛을 표지에 닿게 놓을 수 있어요', en: 'Deploying next to a Dropship, Overlord or Warp Prism indicator now lets you place the unit touching it' },

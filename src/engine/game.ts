@@ -307,9 +307,10 @@ const GATES: Record<string, number> = { 'Omega Network': 2, 'Infested Drop': 1, 
 const gateAbility = (u: Unit) => Object.keys(GATES).find((id) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id))
 export function gateLeft(src: Unit, unit?: Unit): number {
   const id = gateAbility(src)
-  if (!id) return 0
+  // 이번 라운드에 카드로 놓인 구조물은 진입 경계 능력도 못 쓴다
+  if (!id || (src.flags ?? []).includes('justSet')) return 0
   const used = (src.flags ?? []).filter((f) => f.startsWith('gate:'))
-  if (id === 'Warp Conduit') return used.length || (src.flags ?? []).includes('justSet') || (unit && !hasTag(unit, 'Ground')) ? 0 : GATES[id]
+  if (id === 'Warp Conduit') return used.length || (unit && !hasTag(unit, 'Ground')) ? 0 : GATES[id]
   return GATES[id] - used.reduce((n, f) => n + Number(f.slice(5)), 0)
 }
 

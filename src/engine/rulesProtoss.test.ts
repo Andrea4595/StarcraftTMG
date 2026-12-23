@@ -76,9 +76,10 @@ import {
   type UnitSetup,
 } from '.'
 import { extraImpactDice, lostSupply } from './protoss'
-import { afterWeaponUsed, blockedActives, pickProblem, snapPick, summonNextTo } from './abilities'
+import { afterWeaponUsed, blockedActives, isStructure, pickProblem, snapPick, summonNextTo } from './abilities'
+import { hazardsFor } from './hazards'
 import { speedOf, unitDist } from './geometry'
-import { eligibleUnits, finishActivation, travel } from './game'
+import { eligibleUnits, finishActivation, gateLeft, travel } from './game'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -700,6 +701,25 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
       expect(Math.hypot(p.models[0].x - 15, p.models[0].y - 3)).toBeGreaterThan(10)
       expect(opt(g, 'A-Zealot', id)).toHaveLength(0)
     }
+  })
+
+  it('전진 수정탑·수정탑 소환: 놓은 라운드에는 구조물 말고 특수 능력을 못 쓴다 (경계 사격·혈석 구조물·차원로), 다음 라운드부터 쓴다', () => {
+    let g = setup([{ side: 'A', card: zealot, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [taldarim, PAY, PAY] })
+    g = put(put(g, 'A-Zealot', 15, 25), 'B-Marine', 15, 3)
+    g = applyActive(g, opt(g, 'A-Zealot', 'Proxy Pylon')[0])
+    const pylon = g.units.find((u) => u.card.id === "Tal'darim Pylon" && u.onField)!
+    const p = pylon.models[0]
+    g = { ...put(g, 'B-Marine', p.x, p.y + 6), phase: 'assault' }
+    const trig = { kind: 'activationEnded', unit: 'B-Marine' } as const
+    const ow = (x: Game) => reactionOptions(x, 'A', trig).filter((o) => o.ability.id === 'Overwatch')
+    expect(ow(g)).toHaveLength(0)
+    expect(hazardsFor(g, getUnit(g, 'B-Marine')).some((h) => h.source?.uid === pylon.uid)).toBe(false)
+    expect(gateLeft(getUnit(g, pylon.uid))).toBe(0)
+    expect(isStructure(getUnit(g, pylon.uid))).toBe(true)
+    // 다음 라운드 (라운드 끝에 표시가 지워진다)
+    const next = updateUnit(g, pylon.uid, { flags: [] })
+    expect(ow(next).length).toBeGreaterThan(0)
+    expect(gateLeft(getUnit(next, pylon.uid))).toBeGreaterThan(0)
   })
 
   it('카사르 데 템플라리: 이미 활성화한 다른 생체 아군이 한 번 더 행동, 그 뒤 비살상 피해(3)', () => {

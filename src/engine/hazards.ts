@@ -5,7 +5,7 @@
  * - 파괴 드론(좋은 하루 되세요): 공세 단계 끝에 3″ 안이면 명중 5(1)
  * 판에 그리는 범위와, 옮길 자리(고스트)가 그 범위에 걸리는지를 엔진 규칙과 같은 식으로 잰다.
  */
-import { fireWallTouched, hasAbility } from './abilities'
+import { abilitiesOff, fireWallTouched, hasAbility } from './abilities'
 import { rangedTargetProblem } from './attack'
 import { alive, hasTag, unitDist } from './geometry'
 import { reactionSpent } from './reactions'
@@ -52,7 +52,7 @@ export function hazardsFor(game: Game, unit: Unit): Hazard[] {
     // 파괴 드론: 이동·공세 단계에만 (공세 단계 끝에 터진다)
     if ((game.phase === 'movement' || game.phase === 'assault') && hasAbility(s, 'Have a Nice Day'))
       out.push({ key: `dr${s.uid}`, kind: 'drone', source: s, range: 3, name: { ko: '파괴 드론', en: 'Destruction Drone' }, effect: { ko: '공세 단계 끝에 명중 5(1)', en: 'HITS 5 (1) at end of Assault' } })
-    if (s.side === unit.side || !phaseOk) continue
+    if (s.side === unit.side || !phaseOk || abilitiesOff(s)) continue
     for (const a of s.card.abilities) {
       if (a.kind !== 'rule') continue
       const r = END_REACTIONS[a.id]

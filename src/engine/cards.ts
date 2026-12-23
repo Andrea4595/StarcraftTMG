@@ -84,7 +84,7 @@ function safeSpot(g: Game, side: Side, d: number, near?: { x: number; y: number 
 }
 
 /** 구조물·드론 소환: 예비 병력에 같은 카드가 있으면 그 유닛을, 없으면 새로 */
-function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number }, timed = false, within = 3, minFoe = 1): Game {
+function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number }, timed = false, within = 3, minFoe = 1, lock = false): Game {
   const reserve = g.units.find((u) => u.side === side && !u.onField && alive(u) && u.card.id === cardId)
   let g1: Game
   let uid: string
@@ -98,8 +98,8 @@ function setUnit(g: Game, side: Side, cardId: string, at: { x: number; y: number
     if (g1.units.length === before) return g
     uid = g1.units[g1.units.length - 1].uid
   }
-  // 이번 라운드에는 특수 능력을 못 쓴다 (구조물 제외)
-  g1 = addFlag(g1, uid, 'justSet')
+  // 구조물 카드로 놓은 유닛: 이번 라운드에는 특수 능력을 못 쓴다 (구조물 제외). 드론 카드에는 이 제한이 없다
+  if (lock) g1 = addFlag(g1, uid, 'justSet')
   return timed ? addFlag(g1, uid, 'timedLife') : g1
 }
 function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
@@ -111,9 +111,9 @@ function structureCard(cardId: string, ko: string, en: string): ActiveHandler {
         weight: 0.9,
         apply: (g0: Game) => {
           const p = safeSpot(g0, u.side, 10)
-          return p ? setUnit(g0, u.side, cardId, p, false, 3, 10) : g0
+          return p ? setUnit(g0, u.side, cardId, p, false, 3, 10, true) : g0
         },
-        pick: { does: { ko: `${josa(ko, '을/를')} 적 10″ 밖 지면에 놓기`, en: `Set ${en} more than 10″ from enemies` }, cardId, awayFrom: 10, groundOnly: true, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, cardId, p, false, 0) },
+        pick: { does: { ko: `${josa(ko, '을/를')} 적 10″ 밖 지면에 놓기`, en: `Set ${en} more than 10″ from enemies` }, cardId, awayFrom: 10, groundOnly: true, apply: (g0: Game, p: { x: number; y: number }) => setUnit(g0, u.side, cardId, p, false, 0, 1, true) },
       },
     ]
   }

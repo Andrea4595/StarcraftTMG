@@ -10,7 +10,7 @@ import { withDamageSource } from './damageLog'
 import { decisionRng } from './rng'
 import type { Rule, RuleAbility, TacticalCard, WeaponProfile } from '../types'
 import { applyDirectDamage, hasKeyword, rangedTargetProblem, hitsLogged } from './attack'
-import { addBoost, addFlag, hasStatus, heal, isStructure, passiveEvade, sizeOf, unitSees, withStatus } from './abilities'
+import { abilitiesOff, addBoost, addFlag, hasStatus, heal, isStructure, passiveEvade, sizeOf, unitSees, withStatus } from './abilities'
 import { CHEAP_FODDER_PTS, canBurrow, consumeFodder, distFrom, lungeMove, modelPts, removeOneModel, setBurrowed, tokenDist } from './zerg'
 import { contactFor, empowered, applyZealousRound, feedbackAfter, zealousRoundOk } from './protoss'
 import { currentSupply, returnToReserves } from './game'
@@ -881,6 +881,8 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger, ignoreIns
   const blocked = (o: { about?: string; effect: ReactionEffect }, a: RuleAbility, src?: string) =>
     (a.type === 'Reaction' && (smothered(src, a) || smothered(o.about, a))) || (!!o.effect.toReserves && stuck(o.effect.toReserves))
   for (const unit of friendlies(game, side)) {
+    // 이번 라운드에 카드로 놓인 구조물: 경계 사격·혈석 구조물 같은 능력도 못 쓴다
+    if (abilitiesOff(unit)) continue
     for (const ability of unitReactions(unit)) {
       if (spent && ability.type === 'Reaction') continue
       const h = HANDLERS[ability.id]

@@ -39,7 +39,9 @@ export const withStatus = (u: Unit, s: string, on: boolean): string[] | undefine
   return next.length ? next : undefined
 }
 export const hasFlag = (u: Unit, f: string) => !!u.flags?.includes(f)
-export const hasAbility = (u: Unit, id: string) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id)
+/** 이번 라운드에 카드로 놓인 구조물 (수정탑 소환·전진 수정탑·적대적 배양·오메가 망): 구조물 말고는 특수 능력을 못 쓴다 */
+export const abilitiesOff = (u: Unit) => hasFlag(u, 'justSet')
+export const hasAbility = (u: Unit, id: string) => (id === 'Structure' || !abilitiesOff(u)) && u.card.abilities.some((a) => a.kind === 'rule' && a.id === id)
 /** 라운드 끝에 사라지는 유닛 (시한부 생명: 자동 포탑·파괴 드론, 카드로 잠깐 부른 유닛) */
 export const timedLife = (u: Unit) => hasAbility(u, 'Timed Life') || hasFlag(u, 'timedLife')
 
@@ -68,7 +70,7 @@ export function hiddenRevealedBy(game: Game, u: Unit): { ko: string; en: string 
   if (!hasStatus(u, 'HIDDEN')) return []
   const out: { ko: string; en: string }[] = []
   for (const d of game.units) {
-    if (d.side === u.side || !d.onField || !alive(d) || unitDist(d, u) > 6 + 1e-6) continue
+    if (d.side === u.side || !d.onField || !alive(d) || abilitiesOff(d) || unitDist(d, u) > 6 + 1e-6) continue
     const a = d.card.abilities.find((x) => x.kind === 'rule' && DETECTORS.includes(x.id))
     if (a) out.push({ ko: `${d.card.name.ko}의 ${a.name.ko}(6″)`, en: `${d.card.name.en}'s ${a.name.en} (6″)` })
   }
@@ -1036,7 +1038,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
     // 역겨운 손길: 감염된 유닛은 배치(PLACE)·놓기(set) 효과를 쓸 수 없다
     if (fetid && /PLACE|\bset\b/i.test(a.rule.en)) continue
     // 이번 라운드에 놓인 구조물은 특수 능력을 못 쓴다
-    if (hasFlag(u, 'justSet')) continue
+    if (abilitiesOff(u)) continue
     if (pointless(game, u, a.id, after, a.rule.en)) continue
     if (!repeatable(a) && (u.activesUsed?.includes(a.id) || u.reactionsUsed?.includes(a.id))) continue
     const seen = new Map<string, number>()
