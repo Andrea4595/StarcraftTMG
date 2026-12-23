@@ -57,12 +57,22 @@ function targetLockUseful(g: Game, u: Unit, e: Unit): boolean {
   )
 }
 
-/** 탐지 (Detection, Ghost Visor): 6″ 안의 적은 은신을 잃는다 */
+/** 탐지 (Detection, Ghost Visor): 카드에 적힌 거리 안의 적은 은신을 잃는다 (대부분 6″, 감염된 미사일 포탑 8″) */
 const DETECTORS = ['Detection', 'Ghost Visor']
+function detector(d: Unit): { ability: RuleAbility; range: number } | null {
+  for (const id of DETECTORS) {
+    if (!hasAbility(d, id)) continue
+    const a = d.card.abilities.find((x): x is RuleAbility => x.kind === 'rule' && x.id === id)!
+    return { ability: a, range: Number(/Within (\d+)"/.exec(a.rule.en)?.[1] ?? 6) }
+  }
+  return null
+}
+/** 이 유닛의 탐지 거리 (탐지가 없거나 꺼졌으면 0) */
+export const detectRange = (d: Unit): number => detector(d)?.range ?? 0
 export function isHidden(game: Game, u: Unit): boolean {
   if (!hasStatus(u, 'HIDDEN')) return false
   if (shadeDetects(game, u) || scannedOut(game, u)) return false
-  return !game.units.some((d) => d.side !== u.side && d.onField && alive(d) && DETECTORS.some((id) => hasAbility(d, id)) && unitDist(d, u) <= 6 + 1e-6)
+  return !game.units.some((d) => d.side !== u.side && d.onField && alive(d) && detectRange(d) > 0 && unitDist(d, u) <= detectRange(d) + 1e-6)
 }
 
 /** 은신(HIDDEN) 상태인데 지금 탐지돼 풀린 이유 (판 표시용). 은신이 아니거나 풀리지 않았으면 빈 배열 */
@@ -70,9 +80,10 @@ export function hiddenRevealedBy(game: Game, u: Unit): { ko: string; en: string 
   if (!hasStatus(u, 'HIDDEN')) return []
   const out: { ko: string; en: string }[] = []
   for (const d of game.units) {
-    if (d.side === u.side || !d.onField || !alive(d) || abilitiesOff(d) || unitDist(d, u) > 6 + 1e-6) continue
-    const a = d.card.abilities.find((x) => x.kind === 'rule' && DETECTORS.includes(x.id))
-    if (a) out.push({ ko: `${d.card.name.ko}의 ${a.name.ko}(6″)`, en: `${d.card.name.en}'s ${a.name.en} (6″)` })
+    const det = d.side === u.side || !d.onField || !alive(d) ? null : detector(d)
+    if (!det || unitDist(d, u) > det.range + 1e-6) continue
+    const a = det.ability
+    out.push({ ko: `${d.card.name.ko}의 ${a.name.ko}(${det.range}″)`, en: `${d.card.name.en}'s ${a.name.en} (${det.range}″)` })
   }
   if (scannedOut(game, u)) out.push({ ko: '스캐너 탐색 마커(6″)', en: 'Scanner Sweep marker (6″)' })
   if (shadeDetects(game, u)) out.push({ ko: '네라짐 천리안 그림자(6″)', en: 'Nerazim Farsight shade (6″)' })
