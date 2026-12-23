@@ -39,6 +39,7 @@ import {
   respawnCap,
   respawnSpotAt,
   baseDist,
+  nextRound,
   type Game,
   type GameConfig,
 } from '.'
@@ -206,6 +207,17 @@ describe('저그 능력', () => {
     const after = zergAfterAttack(g, roll).game
     const roll2 = rollAttack(after, 'A-Marine', hy.uid, w, 'ranged')
     expect(roll2.evadeReason.en).not.toMatch(/Lurking/)
+  })
+
+  it('감염: 라운드가 끝나도 남는다 (상태는 정리 단계에서 지우지 않음, 공식 확인)', () => {
+    let g = game()
+    g = updateUnit(g, 'A-Marine', { statuses: ['INFESTATION'] })
+    const r0 = g.round
+    g = nextRound({ ...g, phase: 'vp', vp: { A: 1, B: 0 } }, () => 0.5).game
+    expect(g.round).toBe(r0 + 1)
+    expect(hasStatus(getUnit(g, 'A-Marine'), 'INFESTATION')).toBe(true)
+    g = nextRound({ ...g, phase: 'vp', vp: { A: 1, B: 0 } }, () => 0.5).game
+    expect(hasStatus(getUnit(g, 'A-Marine'), 'INFESTATION')).toBe(true)
   })
 
   it('회복: 감염 상태도 지운다', () => {
