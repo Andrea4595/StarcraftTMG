@@ -12,6 +12,7 @@ import { clearShareHash, decodeSharedRoster, readShareHash } from './rosterShare
 import { useT } from '../LangContext'
 import { readLocalPref, writeLocalPref } from './localPrefs'
 import './roster.css'
+import './touchTargets.css'
 
 /** 플레이 화면을 열어 둔 로스터 id. 새로고침하거나 앱을 다시 열어도 플레이 화면으로 돌아오게 이 기기에 기억한다 */
 const PLAY_OPEN_STORAGE_KEY = 'tmg-play-open'

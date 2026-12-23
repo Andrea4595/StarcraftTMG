@@ -182,8 +182,23 @@ describe('저그 저글링·바퀴·히드라', () => {
     const o = opt(g, uid, 'Roachling Infestation')
     expect(o).toHaveLength(1)
     g = o[0].apply(g)
-    expect(g.units.some((u) => u.card.id === 'Roachling' && u.onField)).toBe(true)
+    const rl = g.units.find((u) => u.card.id === 'Roachling' && u.onField)
+    expect(rl).toBeTruthy()
+    // 카드의 모형 수(3) 전부가 놓인다: 대표 모형은 시체술사와 맞닿고 나머지는 대형 안 (11장 SUMMON)
+    expect(rl!.models).toHaveLength(3)
+    expect(new Set(rl!.models.map((m) => m.id)).size).toBe(3)
     expect(opt(g, uid, 'Roachling Infestation')).toHaveLength(0)
+  })
+
+  it('애바퀴 감염: 직접 고른 자리에서도 모형 3기', () => {
+    let g = setup([{ side: 'A', card: corpserRoach, models: 1 }, { side: 'B', card: marine, models: 1 }])
+    const uid = 'A-' + corpserRoach.id
+    g = put(put(g, uid, 15, 20), 'B-Marine', 15, 8)
+    const o = opt(g, uid, 'Roachling Infestation')[0]
+    const c = getUnit(g, uid).models[0]
+    const r = getUnit(g, uid).r + 32 / 25.4 / 2 + 0.02
+    g = o.pick!.apply(g, { x: c.x, y: c.y + r })
+    expect(g.units.find((u) => u.card.id === 'Roachling' && u.onField)!.models).toHaveLength(3)
   })
 
   it('미발달 발톱 (애바퀴): 잠복 못 함', () => {

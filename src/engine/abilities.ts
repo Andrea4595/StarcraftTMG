@@ -316,13 +316,15 @@ export function summonUnit(game: Game, cardId: string, side: Side, near: { x: nu
   const summonSeq = (game.summons ?? 0) + 1
   const uid = `${side}-${card.id}-s${summonSeq}`
   const base = baseOf(card)
+  // 소환 유닛(광물 0)은 카드의 모형 수 전부를 놓는다: 대표 모형은 맞닿게, 나머지는 대형 안에 (11장 SUMMON). 예: 애바퀴 3기
+  const count = card.squad[0]?.pts === 0 ? Math.max(1, card.squad[0].modelMax) : 1
   const proto: Unit = {
     uid,
     side,
     card,
     r: baseRadius(card),
     base,
-    models: [{ id: 900000 + summonSeq * 10, x: near.x, y: near.y, rot: facingOf(side) }],
+    models: Array.from({ length: count }, (_, i) => ({ id: 900000 + summonSeq * 10 + i, x: near.x, y: near.y, rot: facingOf(side) })),
     onField: true,
     activated: true,
     damage: 0,
@@ -338,11 +340,14 @@ export function summonUnit(game: Game, cardId: string, side: Side, near: { x: nu
       const a = (k / 16) * Math.PI * 2
       const lead = { id: proto.models[0].id, x: near.x + Math.cos(a) * r, y: near.y + Math.sin(a) * r, rot: facingOf(side) }
       if (lead.x < base.a || lead.y < base.a || lead.x > game.config.board.w - base.a || lead.y > game.config.board.h - base.a) continue
-      const u = { ...proto, models: [lead] }
-      if (!checkPlacement(game, u, [lead]).ok) continue
+      if (!checkPlacement(game, { ...proto, models: [lead] }, [lead]).ok) continue
+      // 나머지 모형: 대형 안에, 적 교전 범위 밖에. 다 못 놓는 자리는 모두 놓이는 자리가 없을 때만 쓴다
+      const models = count > 1 ? autoPlaceRest(game, { ...proto, models: [lead, ...proto.models.slice(1)] }, [lead], undefined, minFoe) : [lead]
+      const u = { ...proto, models }
+      if (!checkPlacement(game, u, models).ok) continue
       const d = foes.length ? Math.min(...foes.map((e) => unitDist(u, e))) : Infinity
       if (d <= minFoe + 1e-6) continue
-      if (!best || d < best.d) best = { models: [lead], d }
+      if (!best || models.length > best.models.length || (models.length === best.models.length && d < best.d)) best = { models, d }
     }
   if (!best) return game
   // 새로 놓인 유닛도 이번 라운드에 인구수가 줄면 상대가 승점을 얻는다 (FAQ keywords-10/11)
@@ -381,14 +386,18 @@ export function summonNextTo(game: Game, cardId: string, parentUid: string, towa
       cands.push({ ...q, d: aim ? Math.hypot(q.x - aim.x, q.y - aim.y) : 0 })
     }
   cands.sort((a, b) => a.d - b.d)
+  // 모형이 여럿인 소환 유닛(애바퀴)은 모두 놓이는 자리를 먼저 찾는다
+  const want = card.squad[0]?.pts === 0 ? Math.max(1, card.squad[0].modelMax) : 1
+  let fallback: Game | null = null
   for (const c of cands) {
     const g1 = summonUnit(game, cardId, parent.side, c, 0, parentUid)
     if (g1 === game) continue
     const u = g1.units[g1.units.length - 1]
     if (u.models.some((m) => inZone(game, other(parent.side), m, u.base))) continue
-    return g1
+    if (u.models.length >= want) return g1
+    if (!fallback || u.models.length > fallback.units[fallback.units.length - 1].models.length) fallback = g1
   }
-  return game
+  return fallback ?? game
 }
 
 /** 시한부 생명: 라운드 종료 시 제거 */
