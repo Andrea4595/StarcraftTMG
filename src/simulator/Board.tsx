@@ -1761,7 +1761,7 @@ export function Board({
       {infoTips && !spotlight &&
         (() => {
           const sp = (m: Pt) => (flip ? { x: w - m.x, y: h - m.y } : { x: m.x, y: m.y })
-          const fs = pxToIn(11.5)
+          const fs = pxToIn(10.5)
           return (
             <g className="sim-info-tags" pointerEvents="none">
               {/* 대상 고르기 중에는 가리킨(누른) 대상 하나에만 (사용자 2026-12-24: 모든 대상에 붙으면 지저분) */}

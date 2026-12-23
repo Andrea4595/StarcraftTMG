@@ -4918,7 +4918,8 @@ body.sim-has-chat {
   fill-opacity: 0.6;
 }
 .sim-info-tag text {
-  opacity: 0.92;
+  fill: #d1d5db;
+  font-weight: 600;
 }
 /* 대상 안내 띠: 판 바로 아래 한 줄 (판을 가리지 않게) */
 .sim-tip-strip {

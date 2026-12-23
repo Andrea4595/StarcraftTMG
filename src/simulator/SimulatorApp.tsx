@@ -2969,9 +2969,8 @@ export function SimulatorApp() {
       const num = (x: number) => x.toFixed(1)
       const head = t(`예상 피해 ${num(exp)} · 남은 체력 ${hp}`, `Expected damage ${num(exp)} · HP left ${hp}`)
       const p = targetPreview(g, sel, tg, mode.weapon, kind)
-      // 꼬리표: 예상 피해 + 달라지는 것(회피·방어 등). 한 발 피해는 쓸모가 적어 뺀다 (사용자 2026-12-24)
-      const extra = p ? (lang === 'en' ? p.tag.en : p.tag.ko).split(' · ').filter((x) => !/^(피해|Dmg) /.test(x)) : []
-      tags.push({ uid, text: [t(`예상 피해 ${num(exp)}`, `Exp. dmg ${num(exp)}`), ...extra].join(' · ') })
+      // 꼬리표: 예상 피해만 (사용자 2026-12-24: 한 발 피해·회피 여부는 뺀다. 이유는 판 아래 띠에)
+      tags.push({ uid, text: t(`예상 피해 ${num(exp)}`, `Exp. dmg ${num(exp)}`) })
       tips[uid] = [head, ...(p?.lines ?? []).map((r) => (lang === 'en' ? r.en : r.ko))].join('\n')
     }
     return targetable.length ? { tags, tips } : null
