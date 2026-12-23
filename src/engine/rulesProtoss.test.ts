@@ -78,8 +78,9 @@ import {
 import { extraImpactDice, lostSupply } from './protoss'
 import { afterWeaponUsed, blockedActives, isStructure, pickProblem, snapPick, summonNextTo } from './abilities'
 import { hazardsFor } from './hazards'
+import { chargeProblem } from './attack'
 import { speedOf, unitDist } from './geometry'
-import { eligibleUnits, finishActivation, gateLeft, travel } from './game'
+import { eligibleUnits, finishActivation, gateLeft, travel, waitingParent } from './game'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const PAY = { id: 'pay', resource: 1, isUnique: false, cardAbilities: [], name: { ko: '자원', en: 'Resource' } } as never
@@ -593,6 +594,21 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(opt(g, 'A-Reaver', 'Scarab').length).toBeGreaterThan(0)
     expect(opt(g, 'A-Reaver', 'Solarite Scarab')).toHaveLength(0)
     expect(opt(g, 'A-Reaver', 'Phasing Scarab')).toHaveLength(0)
+  })
+
+  it('갑충탄: 공세 단계에 리버 활성화가 끝난 직후 활성화해 돌격할 수 있고, 그 전에는 기다리는 이유가 있다 (커뮤니티 제보 2026-12-23)', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 12)
+    g = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
+    const sc = g.units.find((u) => u.card.id === scarab.id)!.uid
+    g = { ...g, phase: 'assault', turn: 'A', passed: [], units: g.units.map((u) => ({ ...u, activated: false })) }
+    expect(eligibleUnits(g, 'A').map((u) => u.uid)).toEqual(['A-Reaver'])
+    expect(waitingParent(g, getUnit(g, sc))?.uid).toBe('A-Reaver')
+    g = finishActivation(g, 'A-Reaver')
+    expect(g.forcedNext?.uid).toBe(sc)
+    expect(eligibleUnits(g, 'A').map((u) => u.uid)).toEqual([sc])
+    expect(waitingParent(g, getUnit(g, sc))).toBeNull()
+    expect(chargeProblem(g, getUnit(g, sc), getUnit(g, 'B-Marine'))).toBeNull()
   })
 
   it('수송선 (리버): 예비 병력에서 적 10″ 밖에 표지, 게임당 1회', () => {

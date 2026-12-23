@@ -6980,6 +6980,14 @@ body.sim-has-chat {
   color: var(--text);
   margin-bottom: 4px;
 }
+.sim-inspect-wait {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent, #4b8bf5) 14%, transparent);
+  font-size: 13px;
+  line-height: 1.4;
+}
 .sim-inspect-close {
   padding: 2px 8px;
   min-height: 0;

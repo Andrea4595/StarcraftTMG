@@ -212,6 +212,19 @@ export function eligibleUnits(game: Game, side: Side): Unit[] {
   })
 }
 
+/**
+ * 지금 차례라면 활성화할 수 있지만 부모 유닛을 기다리는 소환된 유닛의 그 부모 (SUMMON: 부모 활성화 직후에만). 아니면 null.
+ * 화면에서 '왜 이 유닛을 못 고르나요'를 알려 줄 때 쓴다 (커뮤니티 제보 2026-12-23: 갑충탄이 공세 단계에 아무 행동도 안 됨)
+ */
+export function waitingParent(game: Game, u: Unit): Unit | null {
+  if (!alive(u) || u.activated || !u.onField || (game.phase !== 'assault' && game.phase !== 'combat')) return null
+  if (game.phase === 'combat' && !isEngaged(game, u)) return null
+  const p = summonParent(game, u)
+  if (!p || p.side !== u.side || !alive(p) || p.activated || isStructure(p) || !p.onField) return null
+  if (game.phase === 'combat' && !isEngaged(game, p)) return null
+  return p
+}
+
 /** 소환된 유닛의 부모 유닛 (없으면 null) */
 export function summonParent(game: Game, u: Unit): Unit | null {
   const pf = u.flags?.find((f) => f.startsWith('parent:'))

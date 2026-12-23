@@ -40,6 +40,7 @@ import {
   clampMove,
   currentSupply,
   eligibleUnits,
+  waitingParent,
   engagedWith,
   getUnit,
   immobile,
@@ -4087,6 +4088,7 @@ export function SimulatorApp() {
    * 정보를 보는 유닛 (고른 유닛과 따로): 넓은 화면은 결정 창 아래, 좁은 화면은 화면 아래에서 올라오는 낮은 창.
    * 무기 줄에 마우스를 올리면(터치는 누르면) 판에 그 무기 사거리. 카드 전문은 '자세히'
    */
+  const inspWait = inspUnit && inspUnit.side === turnSide && myTurn ? waitingParent(g, inspUnit) : null
   const inspectBox =
     inspUnit && inspUnit.uid !== sel?.uid && !pending ? (
       <section
@@ -4104,6 +4106,12 @@ export function SimulatorApp() {
             ✕
           </button>
         </div>
+        {inspWait && (
+          <p className="sim-inspect-wait">
+            {t(`${inspWait.card.name.ko}의 활성화가 끝나면 곧바로 이어서 활성화해요. 먼저 ${josa(inspWait.card.name.ko, '을/를')} 활성화하세요.`, `Activates right after ${localize(inspWait.card.name)} finishes. Activate ${localize(inspWait.card.name)} first.`)}{' '}
+            <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
+          </p>
+        )}
         <UnitSummary unit={inspUnit} game={g} hoverWeapon={inspWeapon} onHoverWeapon={setInspWeapon} onMore={() => setDetailCard(inspUnit.uid)} />
       </section>
     ) : null
@@ -4811,6 +4819,12 @@ export function SimulatorApp() {
     const showHelp = !lesson && (!!mHelp || (myTurn && !g.units.some((u) => u.side === turnSide && u.activated)))
     const acts = actionButtons()
     const eligible = eligibleUnits(g, turnSide)
+    const waitingSummons = g.units.flatMap((u) => {
+      const p = u.side === turnSide ? waitingParent(g, u) : null
+      return p ? [{ u, p }] : []
+    })
+    // 소환된 유닛은 부모 다음에 곧바로 활성화해야 해서(SUMMON) 그 차례에는 패스할 수 없다
+    const mustActivate = !!g.forcedNext && eligible.some((u) => u.uid === g.forcedNext?.uid)
     // 전개 현황: 내 차례 이동 단계, 유닛을 고르거나 예비 유닛을 전개하는 동안 (사용자 2026-12-18)
     const deploying = !!sel && !sel.onField && sel.side === turnSide
     const supplyBar =
@@ -4873,7 +4887,7 @@ export function SimulatorApp() {
                     {t('선택 취소', 'Deselect')}
                   </button>
                 )}
-                {myTurn && eligible.length > 0 && g.phase !== 'combat' && !sidearm && !acting && !running && (
+                {myTurn && eligible.length > 0 && g.phase !== 'combat' && !mustActivate && !sidearm && !acting && !running && (
                   <PassButton
                     resetKey={`${g.round}-${g.phase}-${g.actSeq ?? 0}`}
                     disabled={!!lessonBlock('pass', null)}
@@ -4891,14 +4905,26 @@ export function SimulatorApp() {
           {supplyBar}
           {myTurn && !sidearm && !acting && tipBox}
           {myTurn && !sel && eligible.length > 0
-            ? eligible.map((u) => (
-                <Choice
-                  key={u.uid}
-                  label={`${localize(u.card.name)} ${u.models.length}`}
-                  sub={!u.onField ? t('예비 병력', 'reserve') : undefined}
-                  onClick={() => onTapUnit(u.uid)}
-                />
-              ))
+            ? [
+                ...eligible.map((u) => (
+                  <Choice
+                    key={u.uid}
+                    label={`${localize(u.card.name)} ${u.models.length}`}
+                    sub={!u.onField ? t('예비 병력', 'reserve') : undefined}
+                    onClick={() => onTapUnit(u.uid)}
+                  />
+                )),
+                // 소환된 유닛(갑충탄 등): 부모 유닛이 활성화를 마친 직후에만 활성화해요. 목록에서 빠져 '안 된다'로 보이지 않게 이유와 함께 보인다
+                ...waitingSummons.map(({ u, p }) => (
+                  <Choice
+                    key={`wait-${u.uid}`}
+                    label={`${localize(u.card.name)} ${u.models.length}`}
+                    sub={t(`${localize(p.card.name)} 활성화가 끝나면 곧바로 이어서 활성화해요 (소환)`, `Activates right after ${localize(p.card.name)} finishes (SUMMON)`)}
+                    disabled
+                    onClick={() => {}}
+                  />
+                )),
+              ]
             : acts}
         </DecisionCard>}
         {myTurn && eligible.length === 0 && !lessonWait && !acting && !mode && !sidearm && !running && (
