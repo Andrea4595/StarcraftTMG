@@ -4902,6 +4902,20 @@ body.sim-has-chat {
 .sim-unit-tip.is-below {
   transform: translate(-50%, 18px);
 }
+.sim-unit-tip {
+  white-space: pre-line;
+}
+.sim-unit-tip.is-info {
+  border-color: #fbbf24;
+}
+.sim-unit-tip-next {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #fde68a;
+}
+.sim-info-tag rect {
+  stroke: #fbbf24;
+}
 
 /* 튜토리얼: 마커 3″ 안 양쪽 인구수 합 */
 .sim-marker-tally {

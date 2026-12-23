@@ -62,6 +62,7 @@ import {
   newGame,
   other,
   rangedTargetProblem,
+  targetPreview,
   templateAimProblem,
   autoFlames,
   flamerAims,
@@ -2911,6 +2912,22 @@ export function SimulatorApp() {
     return out
   })()
   /**
+   * 사격·근접 대상을 고르는 중: 노릴 수 있는 적 가운데 이 대상이라서 피해·회피·방어가 달라지는 적.
+   * 판에는 대상 아래 짧은 꼬리표, 마우스를 올리거나 (터치는 처음) 누르면 이유가 뜬다 (사용자 2026-12-23: 잠복한 궤멸충에 여진탄 피해 1)
+   */
+  const previewInfo: { tags: { uid: string; text: string }[]; tips: Record<string, string> } | null = (() => {
+    if (!sel || !mode || (mode.kind !== 'shoot' && mode.kind !== 'melee') || pending || !myTurn) return null
+    const tags: { uid: string; text: string }[] = []
+    const tips: Record<string, string> = {}
+    for (const uid of targetable) {
+      const p = targetPreview(g, sel, getUnit(g, uid), mode.weapon, mode.kind === 'shoot' ? 'ranged' : 'melee')
+      if (!p) continue
+      tags.push({ uid, text: lang === 'en' ? p.tag.en : p.tag.ko })
+      tips[uid] = p.lines.map((r) => (lang === 'en' ? r.en : r.ko)).join('\n')
+    }
+    return tags.length ? { tags, tips } : null
+  })()
+  /**
    * 공세 단계에 유닛을 고르기만 한 상태: 사거리 안인데 쏠 수 없는 적마다 무기별 이유.
    * 사격 버튼이 꺼져 대상 고르기에 들어갈 수 없을 때도 왜 못 쏘는지 적 위에서 본다 (사용자 2026-12-19)
    */
@@ -5034,8 +5051,9 @@ export function SimulatorApp() {
           {useCallout && <UseCallout key={useCallout.key} use={useCallout.use} sideName={sideName(useCallout.use.side)} onOk={useCallout.ok} />}
           {hitCallout && !useCallout && <HitCallout key={hitCallout.key} hit={hitCallout.hit} src={hitCallout.src} target={hitCallout.target} sideName={hitCallout.hit.side ? sideName(hitCallout.hit.side) : null} />}
           <Board
-            unitTips={targetTips ?? idleShotTips}
-            tipsFirstTap={!targetTips && !!idleShotTips}
+            unitTips={previewInfo ? { ...targetTips, ...previewInfo.tips } : (targetTips ?? idleShotTips)}
+            infoTips={previewInfo?.tags}
+            tipsFirstTap={(!targetTips && !!idleShotTips) || (!!previewInfo && templateKind !== 'BT')}
             game={fixGame}
             flip={flipBoard}
             focus={focus ?? pickFocus}

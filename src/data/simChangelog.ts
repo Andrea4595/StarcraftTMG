@@ -9,6 +9,8 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
+      { ko: '사격·근접 대상을 고를 때, 그 대상이라서 피해·회피·방어가 달라지면 대상 아래 꼬리표로 보이고, 마우스를 올리거나 (터치는 한 번) 누르면 이유가 나와요 (예: 잠복한 궤멸충은 여진탄 피해 1)', en: 'When picking a shooting or melee target, enemies whose Damage, Evade or Armour changes get a tag; hover (or tap once) to see why (e.g. a Burrowed Ravager takes Aftershock Damage 1)' },
+      { ko: '주사위 창의 여진탄 설명이 잠복 중이면 \'잠복 중이라 크기 0, 최소 피해 1\'로 나와요', en: "The dice window's Aftershock Rounds note now says 'BURROWED, so Size 0 → minimum Damage 1'" },
       { ko: '위치 변환 토큰(암흑 구름·담즙 폭탄 등) 위에서 이동을 끝내면, 토큰을 대표 모형 옆 어디에 둘지 직접 골라요', en: 'Ending a move on a DISPLACEMENT token (Dark Swarm, Bile Bomb…) now lets you pick where it goes around the Leading Model' },
       { ko: '보호막 가동 상태를 잃어도 첫 모형에 더한 보호막 체력은 남아요 (보호막을 잃은 제라툴이 피해 0에 제거되던 문제)', en: "Losing Shielded status no longer removes the first model's extra Shield HP (fixes Zeratul dying to a 0-damage attack)" },
       { ko: '감염된 미사일 포탑의 탐지 거리가 카드대로 8″예요 (6″로 잘못 재고 있었어요)', en: "The Infested Missile Turret's Detection now reaches 8″ as on its card (was 6″)" },

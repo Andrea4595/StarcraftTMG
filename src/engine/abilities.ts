@@ -166,8 +166,12 @@ export function effectiveWeapon(_game: Game, att: Unit, tgt: Unit | null, w: Wea
     note('자기 레일 탄약: 게임 첫 공격이라 [중장갑](3) 관통', 'Magrail Munitions: first attack, PIERCE Armoured (3)')
   }
   if (ab('Aftershock Rounds') && hasStatus(att, 'SIEGE MODE') && isSiegeWeapon(w) && tgt) {
-    stat.dmg = Math.max(1, sizeOf(tgt))
-    note(`여진탄: 피해 = 대상 크기 ${stat.dmg}`, `Aftershock Rounds: Damage = target Size ${stat.dmg}`)
+    const size = sizeOf(tgt)
+    stat.dmg = Math.max(1, size)
+    // 잠복하면 크기 0이라 최소값 1이 된다: 카드의 크기와 달라 버그로 보이기 쉬우니 이유를 쓴다 (사용자 2026-12-23)
+    if (hasStatus(tgt, 'BURROWED')) note(`여진탄: 잠복 중이라 크기 0, 최소 피해 1 (평소 크기 ${tgt.card.stat.siz ?? 1})`, `Aftershock Rounds: BURROWED, so Size 0 → minimum Damage 1 (normally Size ${tgt.card.stat.siz ?? 1})`)
+    else if (size < 1) note(`여진탄: 대상 크기 ${size}, 최소 피해 1`, `Aftershock Rounds: target Size ${size} → minimum Damage 1`)
+    else note(`여진탄: 피해 = 대상 크기 ${stat.dmg}`, `Aftershock Rounds: Damage = target Size ${stat.dmg}`)
   }
   // 폭발 유산탄: 이 밤까마귀가 놓은 자동 포탑의 가우스 포
   if (w.id === 'Gauss Cannon') {
