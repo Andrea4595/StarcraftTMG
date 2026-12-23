@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
     items: [
+      { ko: '전개·이동처럼 행동을 한 뒤 새로고침해서 이어 하면, 같은 유닛에 행동을 또 고를 수 있던 문제를 고쳤어요 (행동 뒤 능력·활성화 끝내기부터 이어 가요)', en: 'Resuming after a refresh mid-activation (e.g. right after a deploy or move) no longer lets the unit take another action; you continue with after-action abilities or End activation' },
       { ko: '위치 변환 토큰(암흑 구름·담즙 폭탄 등) 위에서 이동을 끝내면, 토큰을 대표 모형 옆 어디에 둘지 직접 골라요', en: 'Ending a move on a DISPLACEMENT token (Dark Swarm, Bile Bomb…) now lets you pick where it goes around the Leading Model' },
       { ko: '보호막 가동 상태를 잃어도 첫 모형에 더한 보호막 체력은 남아요 (보호막을 잃은 제라툴이 피해 0에 제거되던 문제)', en: "Losing Shielded status no longer removes the first model's extra Shield HP (fixes Zeratul dying to a 0-damage attack)" },
       { ko: '감염된 미사일 포탑의 탐지 거리가 카드대로 8″예요 (6″로 잘못 재고 있었어요)', en: "The Infested Missile Turret's Detection now reaches 8″ as on its card (was 6″)" },
