@@ -172,6 +172,7 @@ import { HitCallout, UseCallout } from './UseCallout'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { QuarterGrid } from './QuarterGrid'
 import { josa } from '../korean'
+import { TOKENS } from '../data/tokens'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { StatBoxes } from '../components/card/StatBoxes'
 import { PhaseBadge } from '../components/card/PhaseBadge'
@@ -1713,7 +1714,11 @@ export function SimulatorApp() {
   const relicDrop = g.mission?.dropped?.find((d) => isLocal(d.by)) ?? null
   /** 위치 변환: 사람이 자리를 정할, 밟고 선 토큰 */
   const displacing = !running ? localDisplace(g) : null
-  const displaceName = (k: string) => ({ darkSwarm: t('어둠의 떼', 'Dark Swarm'), bileBomb: t('담즙 폭탄', 'Bile Bomb'), ravagerBurrow: t('궤멸충 잠복', 'Ravager Burrow'), creepTumor: t('점막 종양', 'Creep Tumor') })[k] ?? t('토큰', 'token')
+  // 이름은 토큰 데이터(카드 한국어 이름)에서: darkSwarm → 'Dark Swarm' → 암흑 구름
+  const displaceName = (k: string) => {
+    const e = TOKENS.find((x) => x.id.replace(/\s+/g, '').toLowerCase() === k.toLowerCase())
+    return e ? localize(e.name) : t('토큰', 'token')
+  }
   const sendDisplace = (at?: { x: number; y: number }) => {
     if (!displacing) return
     setPreview(null)

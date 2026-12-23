@@ -341,7 +341,7 @@ export function onBoard(game: Game, m: Model, base: Base) {
  */
 /** 물체가 아닌 진영 표시 마커로 놓는 것 (모형이 그 위에 서도 된다) */
 const MARKER_TOKENS = new Set(['scan', 'dropPoint', 'shuttle'])
-/** 위치 변환(DISPLACEMENT)을 가진 토큰: 어둠의 떼, 담즙 폭탄, 궤멸충 땅굴, (카드가 주면) 점막 종양 */
+/** 위치 변환(DISPLACEMENT)을 가진 토큰: 암흑 구름, 담즙 폭탄, 궤멸충 잠복, (카드가 주면) 점막 종양 */
 export function displaceable(g: Game, t: Token): boolean {
   if (t.kind === 'darkSwarm' || t.kind === 'bileBomb' || t.kind === 'ravagerBurrow') return true
   if (t.kind !== 'creepTumor') return false
