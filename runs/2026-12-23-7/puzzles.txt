@@ -1,0 +1,37 @@
+✓ shoot-the-charger 20/20 — 사격 유닛은 곧 돌격해 올 근접 유닛을 먼저 쏜다
+✓ ranged-card-needs-shot 20/20 — 쏠 대상이 없으면 원거리 강화 카드(발사 공격)를 쓰지 않는다
+✓ siege-held 20/20 — 공성 전차는 교전하지 않았으면 공성 모드를 풀지 않는다
+✓ medic-near-bio 20/20 — 메딕은 생체 아군 곁에 머문다
+✓ alarak-with-partner 20/20 — 알라라크는 동료(생체 아군) 8″ 안에 머문다
+✗ melee-charges 14/20 — 근접 유닛은 확실히 닿는 돌격을 놓치지 않는다
+    charge:A-Marine ×14, move ×6
+✓ burrow-ambush-deploy 20/20 — 잠복 기습이 있으면 (곧바로 돌격각이 없는 한) 잠복 기습으로 전개한다
+✓ stukov-last 20/20 — 스투코프는 감염을 퍼뜨릴 아군(감염된 병사)이 감염을 다 퍼뜨린 뒤 활성화해 한 번에 터뜨린다
+✗ artanis-prism-swap 0/20 — 아르타니스는 죽어 가는 아군 자리를 위상 분광기로 대신 맡으며 나온다
+    deploy ×20
+✓ queen-creep-line 20/20 — 여왕은 점막 밖 아군 전열 곁에 점막 종양을 놓아 점막을 대 준다
+✓ rating-29ZySrar 20/20 — 👎 위상 왜 쓴거야? 아무 의미도 없이 소진해버린 것 같은데?
+✓ rating-3kh2IaGn 20/20 — 👎 골리앗은 자동포로 공중유닛을 사격할 수 없다.
+✓ rating-8zMVlIKp 20/20 — 👎 밤까마귀에게 사형 선고를 쓰는건 아무 의미가 없음. 근접 공격 불가. 그리고 이걸 썼다면 무조건 해당 유닛에게 차지하는 것을 상정할 것.
+✗ rating-AAgpnn7F 14/20 — 👎 차라리 4번 마커를 점령하러 오지.. 사이오닉 이동을 사용할 때 포지셔닝의 이점을 전혀 고려하지 않고 있는 듯.
+    move ×14, ability:Psionic Transfer ×6
+✓ rating-DSqtcWS7 20/20 — 👎 아무 의미 없는 곳에 그림자 토큰을 뒀음.
+차라리 내 불곰을 건너뛰고 뒤의 의무관을 노리고 멀찍이 배치했다면 나았을 듯.
+✓ rating-GltmQoTw 20/20 — 👎 공허감옥을 파괴 드론 옆에 뒀는데, 파괴 드론은 움직일 일이 없는 녀석이고, 딱히 그 주변이 적 유닛들에게 영향을 줄 수 있는 공간도 아니었음
+✗ rating-I728Xko2 10/20 — 👎 스캐럽은 회피를 실시하기 때문에 확실히 파괴되는 게 아니면 딜링 낮은 유닛으론 안 쏘는 게 나음.
+    shoot:B-Scarab-s15 ×10, shoot:B-Reaver ×7, move ×3
+✓ rating-LHqOkz5q 20/20 — 👎 마커 5는 이미 밟고 있음. 완전히 들어가기보다는 향후에 향할 목적지로 빨리 갈 수 있게 걸치는게 좋음.
+✗ rating-OPO7AzlG 0/20 — 👍 (코멘트 없음)
+    hold ×20
+✗ rating-Q2Rb2Nsn 8/20 — 👍 (코멘트 없음)
+    shoot:A-Marauder ×12, shoot:A-Marine ×8
+✓ rating-Xe1V6uVN 20/20 — 👎 사도를 사격하는 게 더 쌤
+✓ rating-YP3TeQqh 20/20 — 👎 자동 포탑은 진짜 진짜 필요한게 아닌 이상 그냥 냅두는게 좋음. 부셔봤자 공격 기회만 낭비할 뿐.
+✓ rating-e7kUaRSP 20/20 — 👎 복귀시킬거면 은신은 왜 걸었음?
+✓ rating-gAVt6fSg 20/20 — 👎 학살자 점멸은 대상을 공격할 계획일 때 써야지
+✗ rating-lbqHaL9l 0/20 — 👍 (코멘트 없음)
+    ability:Missile Attacks ×13, shoot:A-Marauder ×6, shoot:A-Marine ×1
+✓ rating-nbcQoZ8p 20/20 — 👎 사격 타수 증가를 써놓고 왜 사격을 안했지?
+✓ rating-stANHFlL 20/20 — 👎 이미 동작을 끝낸 자동 포탑을 쏴버렸음. '경계 사격'은 능력이기에, 이미 1번 썼으니 위협이 없는 셈. 심지어 '시한부 생명'이라 라운드 끝까지 냅두면 그만이었음. 포탑이 배치된 자리로 다른 유닛을 밀어넣어야 했던게 아니라면 의미 없는 판단.
+✓ rating-w1ZwREZD 20/20 — 👎 정밀2 중첩 안됨. 공격 횟수도 2회가 안됨.
+PUZZLES 0.832 (손 퍼즐 10 + 평가 퍼즐 18)
