@@ -1433,13 +1433,6 @@ export function SimulatorApp() {
 
   /** 지금 쓸 수 있는 회전 도구 (아래에서 매 렌더마다 채운다) */
   const rotateRef = useRef<{ deg: number; onRotate: (delta: number) => void } | null>(null)
-  /** 타원형 베이스를 누른 채 끌어 돌린 뒤 손을 뗀 자리: 마지막 방향이 반영된 다음 렌더에서 놓는다 */
-  const [dropAt, setDropAt] = useState<{ x: number; y: number } | null>(null)
-  useEffect(() => {
-    if (!dropAt) return
-    setDropAt(null)
-    onTapBoard(dropAt.x, dropAt.y)
-  }, [dropAt]) // oxlint-disable-line react-hooks/exhaustive-deps
   // Q: 왼쪽으로 15°, E: 오른쪽으로 15° (글자를 입력하는 칸에서는 무시)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -2767,13 +2760,13 @@ export function SimulatorApp() {
       : null
   rotateRef.current = rotateTool
   /**
-   * 타원형 베이스: 판을 누른 채 끌면 놓을 모형이 끄는 쪽을 본다. 손을 떼면 누른 자리에 놓는다.
+   * 타원형 베이스: 판을 누른 채 끌면 놓을 모형이 끄는 쪽을 본다. 손을 떼도 놓지 않고, 돌린 방향 그대로 누르는 자리에 놓는다.
    * 정한 방향(nextRot)은 이 이동이 끝날 때까지 다음 모형에도 그대로 쓴다
    */
   const rotateDrag = longPicking
-    ? { onTurn: (rot: number) => setLongRot(rot), onDrop: (p: { x: number; y: number }) => setDropAt(p) }
+    ? { onTurn: (rot: number) => setLongRot(rot) }
     : rotateTool && sel && (preview?.models.length ?? 0) < sel.models.length
-      ? { onTurn: (rot: number) => setNextRot(rot), onDrop: (p: { x: number; y: number }) => setDropAt(p) }
+      ? { onTurn: (rot: number) => setNextRot(rot) }
       : null
 
   const undoPlace = () => {
@@ -3552,6 +3545,20 @@ export function SimulatorApp() {
         }}
       />
     )
+    // 긴 토큰: 놓기 전에 먼저 돌린다 (터치에는 Q·E가 없다)
+    if (mode?.kind === 'summon' && longPicking)
+      return [
+        ...([-1, 1] as const).map((sgn) => (
+          <Choice
+            key={`long-turn${sgn}`}
+            label={sgn < 0 ? t('↺ 15° 돌리기', '↺ Turn 15°') : t('15° 돌리기 ↻', 'Turn 15° ↻')}
+            sub={t(`지금 ${wallDeg(longRot ?? 0)}° · 돌린 뒤 놓을 자리를 누르세요`, `Now ${wallDeg(longRot ?? 0)}° · then tap where it goes`)}
+            disabled={gating}
+            onClick={() => setLongRot((longRot ?? 0) + (sgn * Math.PI) / 12)}
+          />
+        )),
+        cancelAbility,
+      ]
     if (mode?.kind === 'summon') return [cancelAbility]
     if (flamePlan && flamePreview && mode && (mode.kind === 'shoot' || mode.kind === 'melee')) {
       const weapon = mode.weapon
@@ -3849,8 +3856,8 @@ export function SimulatorApp() {
         ].filter(Boolean)
         if (pk.long)
           return {
-            ko: `${josa(name, '을/를')} 놓을 자리를 누른 채 긴 변을 놓을 쪽으로 끌면 방향이 돌아가고, 손을 떼면 놓여요 (PC는 Q·E로도 돌려요, 지금 ${wallDeg(longRot ?? 0)}°, 0°는 가로)${parts.length ? `: ${parts.join(', ')}` : ''}.`,
-            en: `Press where the ${name} goes and drag along its long side to turn it, then release to set it (Q/E also turn it, now ${wallDeg(longRot ?? 0)}°, 0° is horizontal)${parts.length ? `: ${parts.join(', ')}` : ''}.`,
+            ko: `판을 누른 채 긴 변을 놓을 쪽으로 끌어 ${josa(name, '을/를')} 먼저 돌린 뒤, 놓을 자리를 누르세요 (↺·↻, PC는 Q·E로도 돌려요, 지금 ${wallDeg(longRot ?? 0)}°, 0°는 가로)${parts.length ? `: ${parts.join(', ')}` : ''}.`,
+            en: `Press and drag on the board along the long side to turn the ${name} first, then tap where it goes (↺/↻ or Q/E also turn it, now ${wallDeg(longRot ?? 0)}°, 0° is horizontal)${parts.length ? `: ${parts.join(', ')}` : ''}.`,
             ref: '11',
           }
         return {
@@ -5576,12 +5583,23 @@ function PlacementSteps(props: {
           {t(
             complete
               ? `타원형 베이스예요. 방향을 바꾸려면 되돌리기로 빼고 다시 놓아요 (지금 ${facingDeg(props.nextRot)}°).`
-              : `타원형 베이스예요. 놓을 자리를 누른 채 보고 싶은 쪽으로 끌면 방향이 돌아가고, 손을 떼면 놓여요 (지금 ${facingDeg(props.nextRot)}°). 정한 방향은 다음 모형에도 그대로 써요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.`,
+              : `타원형 베이스예요. 판을 누른 채 보고 싶은 쪽으로 끌거나 ↺·↻로 먼저 방향을 돌린 뒤 놓을 자리를 누르세요 (지금 ${facingDeg(props.nextRot)}°). 정한 방향은 다음 모형에도 그대로 써요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.`,
             complete
               ? `Oval base: to change its facing, undo and place it again (now ${facingDeg(props.nextRot)}°).`
-              : `Oval base: press where it goes and drag toward where it should face, then release to place it (now ${facingDeg(props.nextRot)}°). The facing carries over to the next models. Turning the leading model while moving counts the distance its base edge travels against Speed.`,
+              : `Oval base: turn it first by pressing and dragging on the board toward where it should face (or ↺/↻), then tap where it goes (now ${facingDeg(props.nextRot)}°). The facing carries over to the next models. Turning the leading model while moving counts the distance its base edge travels against Speed.`,
           )}
         </p>
+      )}
+      {props.onRotateNext && !complete && (
+        <div className="sim-row sim-place-turn">
+          <button type="button" className="btn" onClick={() => props.onRotateNext!(-Math.PI / 12)}>
+            {t('↺ 15°', '↺ 15°')}
+          </button>
+          <span className="sim-place-deg">{facingDeg(props.nextRot)}°</span>
+          <button type="button" className="btn" onClick={() => props.onRotateNext!(Math.PI / 12)}>
+            {t('15° ↻', '15° ↻')}
+          </button>
+        </div>
       )}
       {props.note && (
         <p className="sim-note">

@@ -1207,6 +1207,14 @@
   fill: rgba(52, 211, 153, 0.06);
 }
 
+.sim-place-turn {
+  align-items: center;
+}
+.sim-place-deg {
+  min-width: 3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .sim-place-steps {
   margin: 0 0 6px;
   padding: 0;
