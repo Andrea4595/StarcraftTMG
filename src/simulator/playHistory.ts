@@ -16,6 +16,8 @@ export interface HistoryMeta {
   savedAt: string
   names: Record<Side, string>
   races: Record<Side, string>
+  /** 진영 카드 id (플레이어 색). 예전 기록엔 없다 */
+  factions?: Partial<Record<Side, string | null>>
   rosters?: Partial<Record<Side, string>>
   mission: { ko: string; en: string }
   vp: Record<Side, number>
