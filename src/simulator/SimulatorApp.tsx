@@ -231,6 +231,7 @@ import { SideTray } from './SideTray'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
 import { AbilityChipsRow } from '../roster/components/AbilityChipsRow'
+import { FIRE_LABEL, MELEE_LABEL } from '../roster/rosterCalc'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 import { LessonCard, LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote, PracticeIntro, PRACTICE_NO } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
@@ -5929,6 +5930,13 @@ function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon, onMore }: { unit:
       {/* 능력 버블: 마우스를 올리면 설명, 누르면 자세히 (터치는 눌러서 설명 → 설명을 누르면 자세히). 무기는 아래 표에 있다 */}
       <AbilityChipsRow
         abilities={unit.card.abilities.filter((a) => a.kind === 'rule')}
+        // 원거리전·근접전 무기 묶음 버블: 아래 표는 지금 단계 무기만이라, 다른 단계 무기도 여기서 본다
+        weaponSummaries={(['Assault', 'Combat'] as const).map((ph) => ({
+          entryId: unit.uid,
+          phase: ph,
+          label: ph === 'Assault' ? FIRE_LABEL : MELEE_LABEL,
+          entries: weaponsFor(unit, ph).map((w) => ({ ability: w, tone: 'base' as const })),
+        }))}
         sourceId={unit.uid}
         sourceLabel={localize(unit.card.name)}
         onSelectAbility={() => onMore?.()}
