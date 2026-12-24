@@ -14,7 +14,7 @@ export const FACTION_COLORS: Record<string, string> = {
   "Zagara's Swarm": '#7c6cf8', // 자가라: 보라(바이올렛)
   "Stukov's Forces": '#cfa8fc', // 스투코프: 연분홍
   // 프로토스
-  Khalai: '#38bdf8', // 아르타니스: 청록
+  Khalai: '#eadf3a', // 아르타니스: 노랑 (사용자 2026-12-24)
   Nerazim: '#34d399', // 제라툴: 아쿠아마린
   'Templar Caste': '#fb923c', // 피닉스: 주황
   "Tal'darim": '#dc2626', // 알라라크: 진한 빨강
