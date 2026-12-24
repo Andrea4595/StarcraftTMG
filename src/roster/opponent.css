@@ -136,6 +136,18 @@
   cursor: pointer;
 }
 
+.shared-import-choice {
+  position: relative;
+}
+
+/* 시뮬레이터 버튼 오른쪽 위 beta 표시 (헤더 베타 기능 창과 같은 모양) */
+.shared-import-choice-beta {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 10px;
+}
+
 .shared-import-choice-icon {
   flex: 0 0 auto;
   color: var(--accent);

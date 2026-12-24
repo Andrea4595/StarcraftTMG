@@ -7,6 +7,7 @@ import { Bot, Save, Swords } from 'lucide-react'
 import { listedRosters, sharedRosters, simulatorVsUrl } from '../opponent'
 import { RosterPickList as OpponentRosterPickList } from './OpponentBar'
 import '../opponent.css'
+import '../beta.css'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { findFactionCard, rosterMineralTotal } from '../rosterCalc'
 import { rosterCardChanges } from '../cardChanges'
@@ -164,6 +165,7 @@ function SharedRosterActions({
         </span>
       </button>
       <a className="shared-import-choice" href={simulatorVsUrl(shared.id)}>
+        <span className="beta-tag shared-import-choice-beta">beta</span>
         <Bot className="shared-import-choice-icon" size={34} aria-hidden />
         <span className="shared-import-choice-title">
           {t('시뮬레이터', 'Simulator')}
