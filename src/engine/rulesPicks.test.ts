@@ -88,10 +88,10 @@ describe('토큰 자리 직접 고르기', () => {
     const s = snapPick(g, 'A', pk, { x: 29, y: 8 })!
     expect(pickProblem(g, 'A', pk, s)).toBeNull()
     expect(s.y).toBeCloseTo(8, 1)
-    // AI: 마커(28,2)에 더 가까운 벌레 옆에 놓는다
+    // AI: 규칙에 맞는 자리 중 새로 덮는 점막이 가장 넓은 곳 (AI 평가 2026-12-23: 겹쳐 깔지 않는다)
     const opt = activeOptions(g, 'A-Roach').find((o) => o.ability.id === 'Creep Spread')!
     const t = opt.apply(g).tokens!.find((x) => x.kind === 'creepTumor')!
-    expect(Math.hypot(t.x - 15, t.y - 8) - R - TOKEN_R).toBeLessThanOrEqual(6 + 1e-6)
+    expect(pickProblem(g, 'A', pk, t)).toBeNull()
     // 적 오메가 벌레는 기준이 안 된다
     const g2 = { ...g, units: g.units.map((u) => (u.uid === 'A-Omega Worm' ? { ...u, side: 'B' as const } : u)) }
     expect(pickProblem(g2, 'A', pk, { x: 15 + R + 3, y: 8 })).not.toBeNull()

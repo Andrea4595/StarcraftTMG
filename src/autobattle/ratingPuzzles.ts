@@ -39,7 +39,14 @@ export function hydrateSnapshot(snap: Record<string, unknown>): Game {
     if (!base) throw new Error(`unknown unit card ${u.card}`)
     // 업그레이드를 반영한 능력 목록이 있으면 그대로 (기본 능력 또는 업그레이드 능력에서 찾는다)
     const pool = [...base.abilities, ...base.upgrades.map((x) => x.ability)]
-    const card = abilities ? { ...base, abilities: abilities.map((id) => pool.find((a) => a.id === id)).filter((a): a is (typeof pool)[number] => !!a) } : base
+    // 같은 id가 둘 (여왕 발톱: 공세·전투 무기)이면 차례로 다음 것을 쓴다
+    const taken = new Set<(typeof pool)[number]>()
+    const pick = (id: string) => {
+      const a = pool.find((x) => x.id === id && !taken.has(x)) ?? pool.find((x) => x.id === id)
+      if (a) taken.add(a)
+      return a
+    }
+    const card = abilities ? { ...base, abilities: abilities.map(pick).filter((a): a is (typeof pool)[number] => !!a) } : base
     return { ...u, card }
   })
   const cards = s.cards

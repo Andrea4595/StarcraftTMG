@@ -7,7 +7,7 @@ import { josa } from '../korean'
 import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
 import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
-import { addToken, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
+import { addToken, creepGain, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import { damageValue, droneHitValue, pAtLeast } from './ai'
 import { pierceDamage } from './attack'
@@ -182,29 +182,34 @@ function dropPoint(): ActiveHandler {
 export const entryBases = (g: Game, side: Side): Unit[] =>
   g.units.filter((x) => x.side === side && x.onField && alive(x) && x.models.length && (hasAbility(x, 'Omega Network') || hasAbility(x, 'Warp Conduit')))
 
-const creepSpot = (g: Game, u: Unit): { x: number; y: number } | null => {
+/**
+ * 점막 확산 카드의 AI 자리: 아군 진입 경계·점막 종양·오메가 벌레에서 닿는 자리 중 새로 덮는 점막이 가장 넓은 곳 (creepGain: 마커·적 쪽 가중).
+ * AI 평가 2026-12-23: 전에는 첫 종양에서 마커 1 쪽으로만 6″ 놓아 카드 둘을 같은 자리에 겹쳐 깔았다 ('점막 한 장소에 무더기로')
+ */
+const creepSpot = (g: Game, u: Unit): { x: number; y: number; gain: number } | null => {
   const tumors = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor' && t.side === u.side)
-  const mk = g.config.markers[0] ?? { x: g.config.board.w / 2, y: g.config.board.h / 2 }
-  // 진입 경계 위에서 마커에 가장 가까운 점 (배치 방식마다 경계가 다르다)
-  const edges = entryEdges(g, u.side).map((s) => nearestOnSeg(mk, s))
-  // 오메가 벌레 베이스도 진입 경계: 베이스 가장자리에서 마커 쪽 점
-  const bases = entryBases(g, u.side).map((b) => {
-    const m = b.models[0]
-    const d = Math.hypot(mk.x - m.x, mk.y - m.y) || 1
-    const r = Math.max(b.base.a, b.base.b)
-    return { x: m.x + ((mk.x - m.x) / d) * r, y: m.y + ((mk.y - m.y) / d) * r, base: true }
-  })
-  const near = (p: { x: number; y: number }) => Math.hypot(p.x - mk.x, p.y - mk.y)
-  const from = [...tumors, ...[...edges, ...bases].sort((p, q) => near(p) - near(q))]
-  for (const f of from) {
-    const d = Math.hypot(mk.x - f.x, mk.y - f.y) || 1
-    const k = Math.min(6, d)
-    const want = { x: f.x + ((mk.x - f.x) / d) * k, y: f.y + ((mk.y - f.y) / d) * k }
-    const ok = 'base' in f ? (q: { x: number; y: number }) => !creepSpreadProblem(g, u.side, q) : (q: { x: number; y: number }) => Math.hypot(q.x - f.x, q.y - f.y) <= 6 + 1e-6
-    const p = spotNear(g, want, ok, 3)
-    if (p) return p
-  }
-  return null
+  const marks = g.config.markers.length ? g.config.markers : [{ x: g.config.board.w / 2, y: g.config.board.h / 2 }]
+  // 진입 경계 위에서 마커마다 가장 가까운 점, 경계 양 끝·가운데
+  const edgePts = entryEdges(g, u.side).flatMap((sg) => [...marks.map((mk) => nearestOnSeg(mk, sg)), sg.a, sg.b, { x: (sg.a.x + sg.b.x) / 2, y: (sg.a.y + sg.b.y) / 2 }])
+  const basePts = entryBases(g, u.side).map((b) => b.models[0])
+  const ok = (q: { x: number; y: number }) => !creepSpreadProblem(g, u.side, q)
+  let best: { x: number; y: number; gain: number } | null = null
+  const seen = new Set<string>()
+  for (const f of [...tumors, ...edgePts, ...basePts])
+    for (let k = 0; k < 16; k++)
+      for (const d of [6, 4]) {
+        const a = (k * Math.PI) / 8
+        const want = { x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d }
+        const key = `${Math.round(want.x)},${Math.round(want.y)}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        if (!ok(want)) continue
+        const p = spotNear(g, want, ok, 1.5)
+        if (!p) continue
+        const gain = creepGain(g, u.side, p)
+        if (!best || gain > best.gain) best = { ...p, gain }
+      }
+  return best
 }
 /** 점막 종양 중심이 들어갈 수 있는 곳 (creepSpreadProblem과 같은 잣대): 진입 경계·오메가 벌레 베이스 6″+토큰, 아군 점막 종양 6″+토큰 둘 */
 export function creepSpreadZone(g: Game, side: Side): PickZone {
@@ -228,13 +233,15 @@ export function creepSpreadProblem(g: Game, side: Side, p: { x: number; y: numbe
   return ok ? null : { ko: '아군 진입 경계나 점막 종양에서 6″ 안이어야 해요.', en: 'Must be within 6″ of your Entry Edge or a friendly Creep Tumor.' }
 }
 const creepSpread: ActiveHandler = (g, u) => {
-  const p = creepSpot(g, u)
+  const best = creepSpot(g, u)
+  const p = best ? { x: best.x, y: best.y } : null
   const put = (g0: Game, q: { x: number; y: number }) => addToken(g0, { kind: 'creepTumor', side: u.side, x: q.x, y: q.y })
   return p
     ? [
         {
           summary: { ko: '진입 경계나 점막 종양 6″ 안에 점막 종양 토큰', en: 'Creep Tumor within 6″ of your Entry Edge or a Creep Tumor' },
-          weight: 0.5,
+          // 새로 덮는 점막이 적으면 거의 안 쓴다 (여왕의 점막 종양 생성과 같은 잣대)
+          weight: best!.gain < 20 ? 0.03 : Math.min(0.9, 0.1 + best!.gain / 120),
           apply: (g0: Game) => put(g0, p),
           pick: {
             does: { ko: '점막 종양 토큰을 놓아 점막을 넓힘', en: 'Set a Creep Tumor token to spread Creep' },

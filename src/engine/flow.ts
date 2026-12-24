@@ -1162,6 +1162,9 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?:
         // 배치(도약 공격 등)는 다음 행동과 한 번에 그려지지 않게 한 박자 쉰다
         if (plan.option.place) await h.beat?.()
         if (plan.option.ends) return done(g, plan.option.unit)
+        // 행동 전에 잠복했으면 위치 사수로 숨은 채 있는다 (이동·질주하면 잠복이 풀린다: 11장 BURROWED, AI 평가 2026-12-23)
+        if (plan.option.ability.id === 'Burrow' && aiParam(side, 'afterAct') && (getUnit(g, plan.option.unit).statuses ?? []).includes('BURROWED'))
+          return done(await exec(g, { t: 'hold', side, unit: plan.option.unit }), plan.option.unit)
         focus = plan.option.unit
         continue
       }
