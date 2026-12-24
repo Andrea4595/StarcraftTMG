@@ -29,6 +29,7 @@ import {
   extent,
   facingOf,
   isRound,
+  isCross,
   checkDeploy,
   deployClear,
   checkLead,
@@ -2337,6 +2338,19 @@ export function SimulatorApp() {
     let check = checkLead(g, u, lead, placeKind!, route)
     // 고지대(높이가 다른 자리)를 눌렀는데 속도가 모자라면: 접근 지점을 거쳐 누른 자리까지 필요한 거리 (안내용)
     const short = placeKind !== 'deploy' ? elevationShort(g, u, inBoard({ ...u.models[0], x, y })) : null
+    // 십자(X자) 베이스(밤까마귀): 방향을 직접 정하지 않았으면 누른 자리에 맞게 돌려 본다. 지형 옆에서는 막대가 비스듬하면 들어가는 자리가 많다 (커뮤니티 제보 2026-12-24)
+    if (!check.ok && nextRot === null && isCross(u.base)) {
+      // 십자는 90°마다 같은 모양이라 ±45°까지만 돌려 보면 된다
+      for (const k of [1, -1, 2, -2, 3]) {
+        const m = inBoard({ ...lead, rot: (lead.rot ?? 0) + (k * Math.PI) / 12 })
+        const c = checkLead(g, u, m, placeKind!, route)
+        if (c.ok) {
+          lead = m
+          check = c
+          break
+        }
+      }
+    }
     if (!check.ok && placeKind !== 'deploy') {
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })

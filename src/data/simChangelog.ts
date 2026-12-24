@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-24',
     items: [
+      { ko: '밤까마귀(X자 베이스)가 지형 옆·좁은 고지대 지붕에 끝날 수 있는지 실제 X자 모양으로 따져요. 막대 사이 빈 귀퉁이는 지형에 걸려도 괜찮고, 누른 자리에 안 맞으면 알아서 비스듬히 돌려 놓아 봐요', en: 'Raven (X-shaped base) landing next to terrain or on a narrow roof is now checked against the real X shape: the empty corners between the arms may overhang terrain, and if the tapped spot does not fit it tries turning the base diagonally' },
       { ko: 'AI가 곧 맞을 유닛부터 공격하고, 잠복·점막 종양은 움직인 뒤에 쓰며, 점막을 한곳에 겹쳐 깔지 않아요', en: 'The AI now attacks first with units about to be hit, burrows and spreads Creep Tumors after moving, and no longer stacks creep in one place' },
       { ko: '반응형 능력을 둘 이상 고를 수 있을 때 \'반응은 활성화마다 하나만\'이라고 알려 주고, 이미 반응을 써서 못 쓴 반응은 주사위 창에 회색으로 보여요. 피해를 받을 때의 반응은 피해 탭(합계)을 먼저 보여 준 뒤에 물어요', en: "When more than one Reaction is offered the prompt says only one may be used per Activation, and Reactions skipped because one was already used show greyed in the dice window. Damage-time Reactions are asked after the Damage tab (total) is shown" },
       { ko: '플레이어 색이 종족 대신 진영 카드를 따라요 (스타크래프트 II 협동전 사령관 팀 색: 레이너 파랑, 케리건 분홍, 알라라크 빨강 등). 두 색이 비슷하면 적색 쪽이 구분되는 색으로 바뀌어요', en: "Player colours now follow the faction card instead of the race (StarCraft II Co-op commander team colours: Raynor blue, Kerrigan pink, Alarak red, …). If both colours look alike, Red switches to a distinct one" },

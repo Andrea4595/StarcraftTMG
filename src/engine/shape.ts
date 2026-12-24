@@ -99,6 +99,25 @@ function crossOutline(m: Placed, s: Base & { arm: number }, per = 4): { x: numbe
 }
 
 /**
+ * 베이스 테두리 위 점들 (간격 step″ 안팎). 원형이 아닌 베이스(타원·십자)가 지형과 겹치는지 실제 모양으로 잴 때 쓴다
+ */
+export function outlinePoints(m: Placed, s: Base, step = 0.1): { x: number; y: number }[] {
+  if (isCross(s)) {
+    const v = crossLocal(s)
+    const out: { x: number; y: number }[] = []
+    for (let i = 0; i < v.length; i++) {
+      const [ax, ay] = v[i]
+      const [bx, by] = v[(i + 1) % v.length]
+      const per = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step))
+      for (let k = 0; k < per; k++) out.push(toBoard(m, ax + ((bx - ax) * k) / per, ay + ((by - ay) * k) / per))
+    }
+    return out
+  }
+  const n = Math.max(SAMPLES, Math.ceil((Math.PI * 2 * boundR(s)) / step))
+  return Array.from({ length: n }, (_, k) => rimPoint(m, s, (k / n) * Math.PI * 2))
+}
+
+/**
  * 그림용: 십자 외곽선을 pad만큼 키운 SVG path (베이스 좌표계, 중심 0,0).
  * 키운 모양도 중심에서 보이는 모양(별 모양)이라, 각도마다 거리가 pad인 곳을 찾아 잇는다
  */
@@ -300,10 +319,16 @@ export function maxTravel(from: Placed, to: Placed, s: Base): number {
   if (isRound(s) || (from.rot ?? 0) === (to.rot ?? 0)) return straight
   let best = straight
   if (isCross(s)) {
+    // 십자는 90°마다 같은 모양이라 끝 방향이 rot이든 rot ± 90°든 같은 자리다: 덜 돌리는 쪽으로 잰다 (+45°와 −45°는 같은 X자)
     const a = crossOutline(from, s, 1)
-    const b = crossOutline(to, s, 1)
-    for (let k = 0; k < a.length; k++) best = Math.max(best, Math.hypot(b[k].x - a[k].x, b[k].y - a[k].y))
-    return best
+    let low = Infinity
+    for (let q = 0; q < 4; q++) {
+      const b = crossOutline({ ...to, rot: (to.rot ?? 0) + (q * Math.PI) / 2 }, s, 1)
+      let far = straight
+      for (let k = 0; k < a.length; k++) far = Math.max(far, Math.hypot(b[k].x - a[k].x, b[k].y - a[k].y))
+      low = Math.min(low, far)
+    }
+    return low
   }
   for (let k = 0; k < SAMPLES; k++) {
     const t = (k / SAMPLES) * Math.PI * 2
