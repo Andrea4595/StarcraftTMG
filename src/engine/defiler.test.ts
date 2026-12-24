@@ -6,7 +6,7 @@ import { hatchery } from '../data/zerg/tactical/hatchery'
 import { lair } from '../data/zerg/tactical/lair'
 import { MISSION_CARDS } from '../data/scenario'
 import { blockedNotes, gate } from './flow'
-import { instantBlocked } from './reactions'
+import { instantBlocked, spentBlocked } from './reactions'
 import { activeOptions, applyActive, formation, getUnit, newGame, placeUnit, reactionOptions, weaponsFor, type Game, type GameConfig } from '.'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
@@ -60,6 +60,21 @@ describe('파멸충', () => {
     expect(asked).toBe(0)
     expect(blockedNotes(r.blocked, 'target').map((n) => n.name.ko)).toEqual(['암흑 구름'])
     expect(r.game.log.at(-1)?.ko).toContain('반응 불가 무기라 파멸충 암흑 구름 못 씀')
+  })
+  it('10.4 반응 제한: 이번 활성화에 이미 반응을 썼으면 묻지 않고, 못 쓴 반응을 안내·기록에 남긴다', async () => {
+    let g = game()
+    g = applyActive(g, activeOptions(g, 'B-Defiler').find((x) => x.ability.id === 'Gestate Dark Swarm')!)
+    g = { ...g, phase: 'assault', turn: 'A' }
+    g = { ...g, reactedAt: { ...g.reactedAt, B: g.actSeq ?? 0 } }
+    const weapon = weaponsFor(getUnit(g, 'A-Marine'), 'Assault')[0]
+    const trig = { kind: 'targeted' as const, attack: 'ranged' as const, attacker: 'A-Marine', target: 'B-Zergling', weapon }
+    expect(reactionOptions(g, 'B', trig).filter((o) => o.ability.type === 'Reaction')).toEqual([])
+    expect(spentBlocked(g, 'B', trig).map((o) => o.ability.id)).toEqual(['Dark Swarm'])
+    let asked = 0
+    const r = await gate({ ask: () => (asked++, null) }, g, trig)
+    expect(asked).toBe(0)
+    expect(blockedNotes(r.spent, 'target', 'spent').map((n) => [n.name.ko, n.why])).toEqual([['암흑 구름', 'spent']])
+    expect(r.game.log.at(-1)?.ko).toContain('이번 활성화에 반응을 이미 써서 파멸충 암흑 구름 못 씀')
   })
   it('암흑 구름 배양: 근접 아군이 사격 유닛에게 다가갈 길목에', () => {
     const g = game()

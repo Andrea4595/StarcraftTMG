@@ -62,7 +62,9 @@ function triggerText0(trig: Trigger, name: (uid: string) => string, round: numbe
     case 'beforeEvade':
       return { ko: `${josa(name(trig.roll.target), '이/가')} 회피 굴림을 하기 직전이에요.`, en: `${name(trig.roll.target)} is about to make an Evade Roll.` }
     case 'damage':
-      return { ko: `${josa(name(trig.roll.target), '이/가')} 피해 ${josa(String(trig.roll.totalDamage), '을/를')} 받으려 해요 (배분 전).`, en: `${name(trig.roll.target)} is about to suffer ${trig.roll.totalDamage} Damage (before allocation).` }
+      return trig.roll.hitDice.length
+        ? { ko: `굴림 결과 ${josa(name(trig.roll.target), '이/가')} 피해 ${josa(String(trig.roll.totalDamage), '을/를')} 받아요 (배분 전).`, en: `After the rolls, ${name(trig.roll.target)} suffers ${trig.roll.totalDamage} Damage (before allocation).` }
+        : { ko: `${josa(name(trig.roll.target), '이/가')} 피해 ${josa(String(trig.roll.totalDamage), '을/를')} 받으려 해요 (배분 전).`, en: `${name(trig.roll.target)} is about to suffer ${trig.roll.totalDamage} Damage (before allocation).` }
     case 'attackDone':
       return { ko: `${name(trig.roll.attacker)}의 공격을 모두 처리했어요.`, en: `${name(trig.roll.attacker)}'s attack is fully resolved.` }
     case 'supplyReduced':
@@ -124,6 +126,8 @@ export function ReactionPrompt({
   const res = race?.resourceLabel.abbr ?? 'CP'
   const ready = resourcesReady(game, side)
   const odds = declaredChargeOdds(game, trig)
+  /** 서로 다른 반응형 능력이 둘 이상: 하나를 고르면 나머지는 이번 활성화에 못 쓴다 (10.4) */
+  const onlyOne = new Set(options.filter((o) => o.ability.type === 'Reaction').map((o) => `${o.unit ?? o.card}:${o.ability.id}`)).size > 1
   // 다중 대상 돌격의 충격 나누기: 반응이 아니라 돌격한 쪽의 선택 (8.7.7)
   if (trig.kind === 'impactSplit')
     return (
@@ -168,7 +172,9 @@ export function ReactionPrompt({
               {t('판의 점선이 돌격하는 길이에요.', 'The dashed line on the board is the charge path.')}
             </span>
           )}{' '}
-          {t(`이 순간에만 쓸 수 있어요. 준비된 카드 자원 ${ready} ${res}.`, `Only usable right now. Ready resources: ${ready} ${res}.`)} <RuleRefButton num="10.4">10.4</RuleRefButton>
+          {t(`이 순간에만 쓸 수 있어요. 준비된 카드 자원 ${ready} ${res}.`, `Only usable right now. Ready resources: ${ready} ${res}.`)}{' '}
+          {onlyOne && <b className="sim-react-one">{t('반응은 활성화마다 하나만 쓸 수 있어요.', 'Only one Reaction per Activation.')} </b>}
+          <RuleRefButton num="10.4">10.4</RuleRefButton>
         </>
       }
       footer={
