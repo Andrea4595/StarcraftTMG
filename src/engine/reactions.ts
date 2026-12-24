@@ -840,6 +840,18 @@ export function instantBlocked(game: Game, side: Side, trig: Trigger): ReactionO
     return true
   })
 }
+/** 이번 활성화에 이미 반응을 써서 이 트리거에 쓰지 못한 반응 (10.4 반응 제한). 안 썼다면 나왔을 선택지, 능력·유닛(카드)마다 하나 */
+export function spentBlocked(game: Game, side: Side, trig: Trigger): ReactionOption[] {
+  if (!reactionSpent(game, side)) return []
+  const seen = new Set<string>()
+  return reactionOptions({ ...game, reactedAt: { ...game.reactedAt, [side]: -1 } }, side, trig).filter((o) => {
+    if (o.ability.type !== 'Reaction') return false
+    const k = `${o.unit ?? o.card}:${o.ability.id}`
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
 /** 반응 불가: 공격받는 쪽은 반응할 수 없다 */
 function instantAgainst(game: Game, side: Side, trig: Trigger): boolean {
   const atk = attackerSide(game, trig)
