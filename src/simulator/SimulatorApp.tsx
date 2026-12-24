@@ -271,6 +271,17 @@ let useSeq = 1
 const CHARGE_SHOW_MAX = 13
 const ASK_REACT: string[] = (new URLSearchParams(window.location.search).get('askReact') ?? '').split(',')
 
+/** 로스터 앱의 '시뮬레이터에서 AI 상대로'로 열었으면 ?vs=로스터 id. 한 번 읽고 주소에서 지운다 (새로고침하면 평소처럼) */
+const VS_ROSTER: string | null = (() => {
+  const url = new URL(window.location.href)
+  const id = url.searchParams.get('vs')
+  if (id) {
+    url.searchParams.delete('vs')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  }
+  return id
+})()
+
 const PHASE_LABEL: Record<string, [string, string, string]> = {
   movement: ['이동', 'Movement', '8.4'],
   assault: ['공세', 'Assault', '8.6'],
@@ -314,7 +325,7 @@ export function SimulatorApp() {
     })
     return () => clearTimeout(id)
   }, [lang])
-  const [setup, setSetup] = useState<SetupState>(defaultSetup)
+  const [setup, setSetup] = useState<SetupState>(() => defaultSetup(VS_ROSTER))
   /**
    * 지금 판의 정해진 설정: '무작위' 로스터·판을 시작할 때 정한 것. setup은 다음 판을 위해 무작위 그대로 남으니,
    * 게임 화면(로스터 창·색)은 이걸 본다. 다른 길로 setup이 바뀌면(이어 하기·멀티 등) setup 그대로
