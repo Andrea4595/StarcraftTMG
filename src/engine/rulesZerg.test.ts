@@ -2,6 +2,7 @@
  * 규칙 대조표 빈칸 채우기 (저그): 카드에 적힌 문구대로 엔진이 움직이는지 능력마다 하나씩 본다.
  */
 import { describe, expect, it } from 'vitest'
+import { creepSpreadProblem } from './cards'
 import { zergling } from '../data/zerg/units/zergling'
 import { roach } from '../data/zerg/units/roach'
 import { infestedGoliath } from '../data/zerg/units/infestedGoliath'
@@ -700,7 +701,8 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     g = applyActive(g, opt(g, 'A-Roach', 'Excrete Creep')[0])
     const t2 = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor')
     expect(t2).toHaveLength(2)
-    expect(Math.hypot(t2[1].x - t1[0].x, t2[1].y - t1[0].y)).toBeLessThanOrEqual(6 + 1e-6)
+    // 진입 경계나 첫 종양 6″ 안 (AI는 새로 덮는 점막이 넓은 쪽을 고른다)
+    expect(creepSpreadProblem(g, 'A', t2[1])).toBeNull()
   })
 
   it('돌림병: 감염된 적의 인구수가 줄면 12″ 안 생체 아군 치유(2)', () => {
