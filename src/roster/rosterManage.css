@@ -132,7 +132,8 @@
   border-color: var(--roster-tab-color, var(--accent));
 }
 
-.roster-list-item button {
+.roster-list-item > button,
+.roster-list-actions button {
   border: none;
   background: transparent;
   color: var(--text);
@@ -207,4 +208,41 @@
 /* 광물 한도 필터 칸의 광물 아이콘 */
 .roster-list-caps .mineral-icon {
   color: #5b9dff;
+}
+
+/* 내 로스터 / 공유받은 로스터 탭 */
+.roster-list-tab-count {
+  margin-left: 4px;
+  opacity: 0.6;
+  font-size: 0.9em;
+}
+
+.roster-list-shared-note {
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+/* 공유받은 로스터 줄은 고정 버튼이 없으니 이름을 조금 들인다 */
+.roster-list-item:not(:has(.roster-list-pin)) .roster-list-select {
+  padding-left: 12px;
+}
+
+/* 공유받은 로스터 줄을 누르면 그 아래에 펼치는 동작 (게임 모드 / 시뮬레이터 / 내 로스터로): 공유 링크 창과 같은 큰 정사각형 버튼 */
+.roster-list-item-open {
+  flex-wrap: wrap;
+}
+
+.roster-list-shared-actions {
+  flex: 1 0 100%;
+  padding: 0 10px 10px;
+}
+
+/* 공유 링크로 방금 받은 로스터 안내 */
+.roster-list-received {
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--text-h);
+  word-break: keep-all;
 }
