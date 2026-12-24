@@ -18,6 +18,7 @@ import { Modal } from '../components/Modal'
 import { RosterPickList } from '../roster/components/RosterListModal'
 import { listedRosters } from '../roster/opponent'
 import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
+import { sideColors } from './factionColors'
 import '../roster/scenario.css'
 import '../roster/rosterManage.css'
 
@@ -238,14 +239,17 @@ export function buildConfig(s: SetupState, raceName: (id: string) => string): Ga
 }
 
 
-/** 플레이어 색 = 종족 색. 같은 종족끼리면 적색(B) 쪽을 붉게 (게임 화면과 같은 규칙) */
-export function sideColorVars(races: Record<Side, string>): CSSProperties {
-  const color = (race: string) => RACE_THEME_COLORS[race] ?? '#5b9dff'
-  const a = color(races.A)
-  let b = color(races.B)
-  if (b === a) b = '#f87171'
+/** 플레이어 색 = 진영 카드 색 (협동전 팀 색, factionColors.ts). 둘이 비슷하면 적색(B) 쪽을 바꾼다 */
+export function sideColorVars(races: Record<Side, string>, factions?: Partial<Record<Side, string | null>>): CSSProperties {
+  const { A: a, B: b } = sideColors(races, factions)
   return { '--sim-A': a, '--sim-B': b, '--sim-A-bg': `${a}22`, '--sim-B-bg': `${b}22` } as CSSProperties
 }
+
+/** 불러온 로스터의 진영 카드 id (없으면 종족 색) */
+export const setupFactions = (s: Pick<SetupState, 'rosters'>): Partial<Record<Side, string | null>> => ({
+  A: s.rosters?.A?.roster.factionCardId,
+  B: s.rosters?.B?.roster.factionCardId,
+})
 
 /** 판 미리 보기: 실제 지도와 같은 테마 색·지형 모양, 플레이어 색 영향권, 친화도 색 마커 */
 export function BoardPreview({ value }: { value: SetupState }) {
@@ -267,7 +271,7 @@ export function BoardPreview({ value }: { value: SetupState }) {
   const { w, h } = cfg.board
   const pts = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ')
   return (
-    <svg className={`sim-preview-map sim-theme-${cfg.terrainTheme ?? 'lostTemple'}`} style={sideColorVars(value.races)} viewBox={`-0.5 -0.5 ${w + 1} ${h + 1}`} role="img">
+    <svg className={`sim-preview-map sim-theme-${cfg.terrainTheme ?? 'lostTemple'}`} style={sideColorVars(value.races, setupFactions(value))} viewBox={`-0.5 -0.5 ${w + 1} ${h + 1}`} role="img">
       <rect className="sim-field sim-preview-table" x={0} y={0} width={w} height={h} />
       <TerrainGround w={w} h={h} id={artId} />
       {(cfg.roads ?? []).map((r, i) => (

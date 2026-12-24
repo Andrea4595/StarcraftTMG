@@ -180,6 +180,18 @@ export function AttackDice({
               : null
       if (gate) {
         asked.add(gate)
+        // 피해를 받을 때의 반응은 피해 탭(최종 피해)을 먼저 보여 준 뒤에 묻는다 (사용자 2026-12-24: 피해를 못 보고 골라야 했음)
+        if (gate === 'damage') {
+          go(at + 1)
+          if (beforeStep) {
+            setAsking(true)
+            r = (await beforeStep(gate, r)) ?? r
+            setAsking(false)
+          }
+          if (!toEnd) return
+          c = 'damage'
+          continue
+        }
         if (beforeStep) {
           setAsking(true)
           r = (await beforeStep(gate, r)) ?? r
@@ -217,9 +229,11 @@ export function AttackDice({
       .map((u, i) => (
         <p key={`${st}x${i}`} className="sim-react-note sim-react-blocked">
           <b>
-            {t('반응 불가', 'INSTANT')} · {localize(u.source)} · {localize(u.name)}
+            {u.why === 'spent' ? t('반응 제한', 'Reaction limit') : t('반응 불가', 'INSTANT')} · {localize(u.source)} · {localize(u.name)}
           </b>{' '}
-          {t('반응 불가 무기라 이 공격에는 쓸 수 없어요', 'Cannot be used against this INSTANT weapon')}
+          {u.why === 'spent'
+            ? t('이번 활성화에 반응을 이미 써서 못 써요', 'A Reaction was already used this Activation')
+            : t('반응 불가 무기라 이 공격에는 쓸 수 없어요', 'Cannot be used against this INSTANT weapon')}
         </p>
       ))
 

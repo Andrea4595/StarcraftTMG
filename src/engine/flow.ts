@@ -31,7 +31,7 @@ import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
 import { isDivide, quarterTally } from './missions'
 import { planReactions } from './cardPlan'
-import { aiReaction, cardPressure, applyReaction, instantBlocked, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
+import { aiReaction, cardPressure, applyReaction, instantBlocked, spentBlocked, mergeMods, pinReactionPay, reactionOptions, reactionOrder, type ReactionOption, type Trigger } from './reactions'
 import { decisionRng, engineRng, seeded, setDecisionRng, setEngineRng } from './rng'
 import { bestImpactSplit, impactSplitOptions, type ImpactSplit } from './impactSplit'
 import { abilityCmd, applyCommand, currentCommand, pendingDash, reactAnswer, type ChoiceEntry, type Cmd } from './commands'
@@ -191,10 +191,11 @@ const say = (g: Game, side: Side | null, l: { ko: string; en: string }) => addLo
 /* ───────── 반응 (10.4) ───────── */
 
 /** 트리거마다 활성 플레이어부터 반응을 묻는다. 약화를 받은 유닛 쪽은 이어서 반응할 수 있다 */
-export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ game: Game; used: ReactionOption[]; blocked: ReactionOption[] }> {
+export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ game: Game; used: ReactionOption[]; blocked: ReactionOption[]; spent: ReactionOption[] }> {
   let g = g0
   const used: ReactionOption[] = []
   const blocked: ReactionOption[] = []
+  const spent: ReactionOption[] = []
   for (const side of reactionOrder(g)) {
     const options = reactionOptions(g, side, trig)
     if (!options.length) {
@@ -204,6 +205,14 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
         blocked.push(...no)
         const names = (l: 'ko' | 'en') => no.map((o) => `${o.sourceName[l]} ${o.ability.name[l]}`).join(', ')
         g = addLog(g, side, `반응 불가 무기라 ${names('ko')} 못 씀`, `INSTANT weapon: cannot use ${names('en')}`)
+        continue
+      }
+      // 이번 활성화에 이미 반응을 썼다 (10.4): 쓸 수 있었을 반응을 알려 준다 (사용자 2026-12-24: 수혈을 쓰니 폭파가 안 나와 헷갈림)
+      const sp = spentBlocked(g, side, trig)
+      if (sp.length) {
+        spent.push(...sp)
+        const names = (l: 'ko' | 'en') => sp.map((o) => `${o.sourceName[l]} ${o.ability.name[l]}`).join(', ')
+        g = addLog(g, side, `이번 활성화에 반응을 이미 써서 ${names('ko')} 못 씀`, `Already used a Reaction this Activation: cannot use ${names('en')}`)
       }
       continue
     }
@@ -238,11 +247,11 @@ export async function gate(h: FlowHooks, g0: Game, trig: Trigger): Promise<{ gam
       used.push(...r.used)
     }
   }
-  return { game: g, used, blocked }
+  return { game: g, used, blocked, spent }
 }
 
-export const blockedNotes = (bs: ReactionOption[], step: NonNullable<AttackMods['blocked']>[number]['step']): NonNullable<AttackMods['blocked']> =>
-  bs.map((o) => ({ step, name: o.ability.name, source: o.sourceName }))
+export const blockedNotes = (bs: ReactionOption[], step: NonNullable<AttackMods['blocked']>[number]['step'], why?: 'spent'): NonNullable<AttackMods['blocked']> =>
+  bs.map((o) => ({ step, name: o.ability.name, source: o.sourceName, ...(why ? { why } : {}) }))
 const withBlocked = (mods: AttackMods, notes: NonNullable<AttackMods['blocked']>): AttackMods => (notes.length ? { ...mods, blocked: [...(mods.blocked ?? []), ...notes] } : mods)
 
 /* ───────── 명중 X(Y)·공격 아닌 피해 (11장 HITS X (Y): 8.7.4 3~4단계) ───────── */
@@ -497,7 +506,7 @@ export function makeStepGate(h: FlowHooks, state: { game: Game }): StepGate {
   return async (step, roll) => {
     const trig: Trigger = step === 'defense' ? { kind: 'beforeArmour', roll } : step === 'evade' ? { kind: 'beforeEvade', roll } : { kind: 'damage', roll }
     const r = await gate(h, state.game, trig)
-    const notes = blockedNotes(r.blocked, step)
+    const notes = [...blockedNotes(r.blocked, step), ...blockedNotes(r.spent, step, 'spent')]
     state.game = r.game
     if (!r.used.length) return notes.length ? { ...roll, mods: withBlocked(roll.mods ?? {}, notes) } : null
     let mods = withBlocked(roll.mods ?? {}, notes)
@@ -518,7 +527,7 @@ async function runSteps(h: FlowHooks, game: Game, roll: AttackRoll): Promise<{ g
 export async function declareAttack(h: FlowHooks, g00: Game, attacker: string, target: string, weapon: WeaponProfile, kind: 'ranged' | 'melee', aim?: number, only?: number[], flames?: FlamePick[]): Promise<{ game: Game; roll: AttackRoll }> {
   const g0 = beginActivation(g00, attacker)
   const r = await gate(h, g0, { kind: 'targeted', attack: kind, attacker, target, weapon })
-  let mods: AttackMods = withBlocked({ ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}), ...(flames ? { flames } : {}) }, blockedNotes(r.blocked, 'target'))
+  let mods: AttackMods = withBlocked({ ...(aim !== undefined ? { aim } : {}), ...(only?.length ? { only } : {}), ...(flames ? { flames } : {}) }, [...blockedNotes(r.blocked, 'target'), ...blockedNotes(r.spent, 'target', 'spent')])
   let tgt = target
   for (const o of r.used) {
     mods = mergeMods(mods, o.effect.mods, usedNote(o, 'target'))

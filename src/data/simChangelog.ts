@@ -10,6 +10,11 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-24',
     items: [
       { ko: 'AI가 곧 맞을 유닛부터 공격하고, 잠복·점막 종양은 움직인 뒤에 쓰며, 점막을 한곳에 겹쳐 깔지 않아요', en: 'The AI now attacks first with units about to be hit, burrows and spreads Creep Tumors after moving, and no longer stacks creep in one place' },
+      { ko: '반응형 능력을 둘 이상 고를 수 있을 때 \'반응은 활성화마다 하나만\'이라고 알려 주고, 이미 반응을 써서 못 쓴 반응은 주사위 창에 회색으로 보여요. 피해를 받을 때의 반응은 피해 탭(합계)을 먼저 보여 준 뒤에 물어요', en: "When more than one Reaction is offered the prompt says only one may be used per Activation, and Reactions skipped because one was already used show greyed in the dice window. Damage-time Reactions are asked after the Damage tab (total) is shown" },
+      { ko: '플레이어 색이 종족 대신 진영 카드를 따라요 (스타크래프트 II 협동전 사령관 팀 색: 레이너 파랑, 케리건 분홍, 알라라크 빨강 등). 두 색이 비슷하면 적색 쪽이 구분되는 색으로 바뀌어요', en: "Player colours now follow the faction card instead of the race (StarCraft II Co-op commander team colours: Raynor blue, Kerrigan pink, Alarak red, …). If both colours look alike, Red switches to a distinct one" },
+      { ko: '밤까마귀 코비드 반응로가 게임당 한 번이 아니라 라운드마다 처음 쓰는 특수 능력에 붙어요', en: "The Raven's Corvid Reactor now applies to its first Special Ability each Round, not once per game" },
+      { ko: '판 옆 카드를 눌러 띄운 설명을 손가락으로 스크롤해도 닫히지 않아요 (내용을 만지면 바로 꺼지던 문제)', en: 'Card details opened from the row beside the board no longer close when you touch them to scroll' },
+      { ko: '공성 전차: 판 위 사진이 공성 모드일 때와 아닐 때 다르게 보여요', en: 'Siege Tank: the board photo now shows tank mode or siege mode' },
       { ko: '부패주둥이(생체 구조물)는 땅굴망 등으로 예비 병력에 복귀할 수 없어요 (복귀가 선택지에 나오던 문제)', en: 'Bile Launcher (Biological Structure) can no longer be returned to Reserves by Tunnel Network and similar effects' },
       { ko: '자동 포탑·수정탑 같은 구조물을 놓을 때는 자리를 누른 뒤 \'이 자리에 설치\'를 눌러야 놓여요. 그 전에는 다른 곳을 눌러 자리를 옮길 수 있어요', en: "Setting a structure (Auto-Turret, Pylon…) now takes a confirm: tap a spot, then press 'Set it here'. Until then, tap elsewhere to move it" },
       { ko: '공성 전차 연계 타격: 시야도 고른 아군 모형에서 재요 (전차에서 안 보여도 그 아군이 보면 쏠 수 있어요)', en: 'Siege Tank Coordinated Strike: Line of Sight is now traced from the chosen friendly model (the tank may fire if that ally can see the target)' },
