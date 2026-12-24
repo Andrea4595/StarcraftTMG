@@ -1019,6 +1019,39 @@ export function blockedActives(game: Game, uid: string): BlockedActive[] {
   return out
 }
 
+/**
+ * 예비 병력에서 전개하려는 유닛이 아직 못 쓰지만 전개한 뒤(행동 직후)에는 쓸 수 있는 활성 능력·카드 능력 이름.
+ * 예비 병력에서는 능력이 꺼진다 (10.2, FAQ deployment-7). 전개 전에 카드를 쓰려다 못 쓴다는 제보 (2026-12-24)
+ */
+export function afterDeployActives(game: Game, uid: string): { ko: string; en: string }[] {
+  const u = getUnit(game, uid)
+  if (u.onField || !alive(u) || !u.models.length || game.phase !== 'movement') return []
+  const phase = PHASE_OF[game.phase]
+  const now = new Set(activeOptions(game, uid).map((o) => o.ability.id))
+  const out: { ko: string; en: string }[] = []
+  for (const a of u.card.abilities) {
+    if (a.kind !== 'rule' || a.type !== 'Active' || now.has(a.id) || !(a.phase === 'Any' || a.phase === phase)) continue
+    if (!(ACTIVES[a.id] ?? ZERG_ACTIVES[a.id] ?? PROTOSS_ACTIVES[a.id])) continue
+    if (INSTEAD_OF_ACTION.test(a.rule.en) || CHARGE_ONLY.has(a.id) || u.gameUsed?.includes(a.id)) continue
+    if (!repeatable(a) && u.activesUsed?.includes(a.id)) continue
+    out.push(a.name)
+  }
+  // 카드 능력은 카드 이름과 함께: '차원 분광기(위상·차원로)'
+  for (const c of game.cards?.[u.side] ?? []) {
+    if (!c.ready) continue
+    const abs = c.card.cardAbilities.filter(
+      (a) =>
+        a.type === 'Active' &&
+        !!CARD_ACTIVES[a.id] &&
+        (a.phase === 'Any' || a.phase === phase) &&
+        !INSTEAD_OF_ACTION.test(a.rule.en) &&
+        !(/Once per Game/i.test(a.rule.en) && (game.onceUsed ?? []).includes(`${u.side}:${a.id}`)),
+    )
+    if (abs.length) out.push({ ko: `${c.card.name.ko}(${abs.map((a) => a.name.ko).join('·')})`, en: `${c.card.name.en} (${abs.map((a) => a.name.en).join(', ')})` })
+  }
+  return out
+}
+
 /** 돌격 거리·충격 굴림만 돕는 능력: 행동을 마친 뒤나 돌격할 수 없을 때는 쓸모가 없다 */
 export const CHARGE_ONLY = new Set(['Charge', 'Metabolic Boost', 'Leap', 'Adrenal Overload', 'Extended Claws'])
 
