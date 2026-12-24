@@ -208,7 +208,7 @@ import { setFeedbackContext } from '../roster/feedback'
 import { noteRoute } from './knownRoutes'
 import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
-import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
+import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, setupFactions, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createNextRoom, createRoom, ensureUid, joinRoom, mySide, readRoom as readRoomOnce, roomFromUrl, rosterWithBring, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
 import { NetChat } from './NetChat'
@@ -572,6 +572,7 @@ export function SimulatorApp() {
         savedAt: new Date().toISOString(),
         names: { A: g.config.players.A.name, B: g.config.players.B.name },
         races: r.setup.races,
+        factions: setupFactions(r.setup),
         rosters: r.rec.setup.rosters,
         mission: g.config.mission.name,
         vp: g.vp,
@@ -620,7 +621,7 @@ export function SimulatorApp() {
         const ps = g0.config.players
         const same = ps.A.name === ps.B.name
         const names = { A: same ? `${ps.A.name} ${t('청색', 'Blue')}` : ps.A.name, B: same ? `${ps.B.name} ${t('적색', 'Red')}` : ps.B.name }
-        if (!dead) setSharedView({ kind: 'ready', replay, rec, names, vars: sideColorVars(s.races) })
+        if (!dead) setSharedView({ kind: 'ready', replay, rec, names, vars: sideColorVars(s.races, setupFactions(s)) })
       } catch (e) {
         console.warn('shared replay load failed', e)
         if (!dead) setSharedView({ kind: 'error' })
@@ -1068,9 +1069,12 @@ export function SimulatorApp() {
     finish(next, unit)
   }
 
-  // 게임 중엔 정해진 로스터의 종족 색, 시작 화면에선 고른 그대로
-  const colorRaces = game ? gameSetup.races : setup.races
-  const themeVars = useMemo(() => sideColorVars(colorRaces), [colorRaces])
+  // 게임 중엔 정해진 로스터의 진영 색, 시작 화면에선 고른 그대로
+  const colorSetup = game ? gameSetup : setup
+  const colorRaces = colorSetup.races
+  const colorFA = colorSetup.rosters?.A?.roster.factionCardId
+  const colorFB = colorSetup.rosters?.B?.roster.factionCardId
+  const themeVars = useMemo(() => sideColorVars(colorRaces, { A: colorFA, B: colorFB }), [colorRaces, colorFA, colorFB])
 
   // 사격 중: 사거리 밖이거나 시야(7.1)가 안 나와 쏘지 못하는 공격 모형은 어둡게
   const idleShooters = useMemo(() => {
