@@ -8,19 +8,23 @@ import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
 export const FACTION_COLORS: Record<string, string> = {
   // 테란
   "Raynor's Raiders": '#4f8dff', // 레이너: 파랑
-  'Terran Armed Forces': '#ef4444', // 멩스크(자치령): 빨강
   'Nova Covert Ops': '#22c3e6', // 노바: 청록
   // 저그
   "Kerrigan's Swarm": '#ec5fb5', // 케리건: 분홍
-  'Zerg Swarm': '#e2d43a', // 아바투르: 노랑
   "Zagara's Swarm": '#7c6cf8', // 자가라: 보라(바이올렛)
   "Stukov's Forces": '#cfa8fc', // 스투코프: 연분홍
   // 프로토스
-  Daelaam: '#38bdf8', // 아르타니스: 청록
-  Khalai: '#eadf3a', // 카락스: 노랑
+  Khalai: '#38bdf8', // 아르타니스: 청록
   Nerazim: '#34d399', // 제라툴: 아쿠아마린
   'Templar Caste': '#fb923c', // 피닉스: 주황
   "Tal'darim": '#dc2626', // 알라라크: 진한 빨강
+}
+
+/** 영웅 없는 기본 진영은 그 종족 대표 영웅 진영과 같은 색 (사용자 2026-12-24) */
+export const BASE_FACTION_OF: Record<string, string> = {
+  'Terran Armed Forces': "Raynor's Raiders",
+  'Zerg Swarm': "Kerrigan's Swarm",
+  Daelaam: 'Khalai',
 }
 
 /** 두 색이 겹칠 때 쓰는 색: 적색(B)은 빨강, 청색(A)은 파랑 쪽으로 (이름과 색이 맞도록) */
@@ -49,7 +53,7 @@ export function colorDistance(a: string, b: string): number {
 }
 
 /** 한 쪽 색: 진영 카드 색, 모르면 종족 색 */
-export const sideColor = (race: string, faction?: string | null): string => (faction && FACTION_COLORS[faction]) || RACE_THEME_COLORS[race] || '#5b9dff'
+export const sideColor = (race: string, faction?: string | null): string => (faction && FACTION_COLORS[BASE_FACTION_OF[faction] ?? faction]) || RACE_THEME_COLORS[race] || '#5b9dff'
 
 /**
  * 양쪽 색. 둘이 비슷하면(같은 진영끼리 등) 적색(B)을 빨강으로 바꾸고,
