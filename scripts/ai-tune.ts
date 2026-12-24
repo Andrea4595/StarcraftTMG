@@ -20,7 +20,7 @@ import { BATTLEFIELD_CARDS, MISSION_CARDS, scaleForMineralCap } from '../src/dat
 import { RACE_DATA } from '../src/simulator/races'
 import { randomRoster } from '../src/autobattle/rosterGen'
 import { pick, seededRng } from '../src/autobattle/rng'
-import { runBattle, swapSides, type Matchup } from '../src/autobattle/runner'
+import { runBattle, type Matchup } from '../src/autobattle/runner'
 import { TUNE_KEYS, DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
 
 const arg = (k: string, d: string) => {
@@ -49,7 +49,8 @@ if (process.argv.includes('--worker')) {
   for (const s of job.seeds) {
     const m = matchup(s)
     for (const swap of [false, true]) {
-      const mm = swap ? swapSides(m) : m
+      // 두 번째 판은 후보가 B 쪽(로스터 B)을 맡는다 (예전엔 swapSides로 진영만 바뀌어 후보가 늘 로스터 A를 맡았다)
+      const mm = m
       const candSide = swap ? 'B' : 'A'
       const t = await runBattle({ ...mm, aiParams: { [candSide]: job.cand, [candSide === 'A' ? 'B' : 'A']: job.base } }, s * 2 + (swap ? 1 : 0), `t${s}${swap ? 'x' : ''}`)
       const me = t.vp[candSide] ?? 0
