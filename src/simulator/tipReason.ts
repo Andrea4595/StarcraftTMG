@@ -75,6 +75,9 @@ function reasonsFor(game: Game, p: AiPlan, localize: (r: Rule) => string): TipRe
     case 'hold':
       return [{ ko: '지금은 이 유닛이 할 만한 다른 행동이 없어요', en: 'This unit has nothing better to do right now' }]
     case 'pass':
+      // 먼저 패스 (passFirst): 상대가 아직 패스하지 않았으면 다음 단계 선공 마커를 가져온다
+      if ((game.phase === 'movement' || game.phase === 'assault') && !game.passed.length)
+        return [{ ko: '남은 유닛이 할 만한 행동이 없어요. 먼저 패스하면 다음 단계 선공을 가져와요', en: 'No remaining unit has anything worth doing. Passing first takes the first player marker for the next phase' }]
       return []
   }
 }

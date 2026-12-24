@@ -1883,10 +1883,34 @@ export function expectedMeleeIfEngaged(unit: Unit, target: Unit, base: WeaponPro
   return Math.min(target.models.length * target.card.stat.hp, dmg)
 }
 
-/** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수) */
+/** 가치 없다고 보는 가중치: 이동·위치 사수는 PASS_MOVE × passFirst 아래, 공격은 PASS_ATTACK 아래, 능력·전개·임무 행동은 PASS_OTHER 아래 */
+export const PASS_MOVE = 0.3
+const PASS_ATTACK = 0.15
+const PASS_OTHER = 0.05
+
+/**
+ * 먼저 패스 (사용자 2026-12-24: '가치 없는 행동은 하지 않는다'). 가장 먼저 패스한 쪽이 다음 단계 선공 마커를 가져간다 (8.4.2, 8.6.2).
+ * 상대가 아직 패스하지 않았는데 남은 유닛이 모두 할 만한 게 없으면 (능력 없이 위치 사수, 마커 안에서 조금 움직이기 등) 그 행동 대신 먼저 패스한다.
+ * 상대가 먼저 패스했으면 얻을 게 없으니 하던 대로. 전투 단계는 다음이 통제 단계라 먼저 패스해도 얻는 게 없다.
+ * 잠복 같은 능력, 전개, 임무 행동, 쓸 만한 공격은 가치 있는 행동으로 본다.
+ */
+export function passFirst(game: Game, side: Side, options: AiOption[]): boolean {
+  const k = aiParam(side, 'passFirst')
+  if (!k || (game.phase !== 'movement' && game.phase !== 'assault')) return false
+  if (game.passed.length || game.forcedNext || game.bonusTurn === side) return false
+  return options.every((o) => {
+    const kind = o.plan.kind
+    if (kind === 'move' || kind === 'hold') return o.weight < PASS_MOVE * k
+    if (kind === 'shoot' || kind === 'charge' || kind === 'melee') return o.weight < PASS_ATTACK
+    return o.weight < PASS_OTHER
+  })
+}
+
+/** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수). 가치 없는 행동만 남았으면 먼저 패스 (passFirst) */
 export function aiPlan(game: Game, side: Side, rng: Rng = decisionRng, focus?: string, trace?: { options: AiOption[] }): AiPlan {
   const options = aiOptions(game, side, focus).filter((o) => o.weight > 0)
   if (trace) trace.options = options
+  if (!focus && options.length && passFirst(game, side, options)) return { kind: 'pass' }
   if (!options.length) {
     if (focus) return { kind: 'hold', unit: focus }
     const left = eligibleUnits(game, side)
