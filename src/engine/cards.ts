@@ -42,6 +42,8 @@ const hasWeapon = (u: Unit, kind: 'melee' | 'ranged') => u.card.abilities.some((
 
 /** 감염된 적에 대한 저그 카드 (돌림병, 퍼져가는 감염, 역겨운 손길): 그 적의 상대(카드 주인)가 카드를 가졌는지 */
 export const infestedBy = (g: Game, u: Unit, abilityId: string) => isInfested(u) && sideHas(g, other(u.side), abilityId)
+/** 예비 병력으로 복귀할 수 없는 유닛: 구조물, 생체 구조물(부패주둥이), 악취 나는 손길로 감염된 적 */
+export const cantReturnToReserves = (g: Game, u: Unit) => hasAbility(u, 'Structure') || hasAbility(u, 'Biological Structure') || infestedBy(g, u, 'Fetid Touch')
 
 /** 돌림병: 감염된 적의 인구수가 줄거나 파괴되면 그 12″ 안의 아군 생체 유닛 하나가 치유(2) (가장 다친 유닛) */
 export function universalCarrier(g: Game, uid: string): Game {
@@ -141,7 +143,7 @@ export function scannedOut(g: Game, u: Unit): boolean {
 
 /** 예비 병력으로 복귀 (행동 대신) */
 const recall: ActiveHandler = (g, u) => {
-  if (isEngaged(g, u) || !ground(u)) return []
+  if (isEngaged(g, u) || !ground(u) || cantReturnToReserves(g, u)) return []
   const hurt = u.damage > 0 || (u.maxModels ?? u.models.length) > u.models.length
   // 이번 라운드에 카드·능력을 들인 유닛(은신·무기 강화 등)을 불러들이면 그 카드가 헛것이 된다 (사용자 테스트 판 2026-12-20: 복귀시킬 거면 은신은 왜 걸었음?)
   const invested = hasFlag(u, 'hiddenRound') || !!u.boosts?.length
@@ -501,7 +503,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
     if (!spot) return []
     // 아군 프로토스 유닛 모두 (구조물은 예비 병력으로 돌아갈 수 없다)
     const recall = (g0: Game, p: { x: number; y: number }) =>
-      friends(g0, u).filter((f) => !f.card.abilities.some((a) => a.id === 'Structure') && tokenDist(f, p) <= 6 + 1e-6).reduce((x, f) => returnToReserves(x, f.uid), g0)
+      friends(g0, u).filter((f) => !cantReturnToReserves(g0, f) && tokenDist(f, p) <= 6 + 1e-6).reduce((x, f) => returnToReserves(x, f.uid), g0)
     return [
       {
         summary: { ko: `${at.card.name.ko} 옆 표지 6″ 안 아군 프로토스를 예비 병력으로`, en: 'Friendly Protoss within 6″ of the indicator return to Reserves' },
@@ -529,7 +531,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Ground Weapons': weaponCard(ground, 'ranged', [kw('CRITICAL HIT', 1)], '첫 원거리 무기 치명타(1)', 'First Ranged Weapon: CRITICAL HIT (1)'),
   'Weapons of the Firstborn': (g, u) =>
     ground(u) && hasWeapon(u, 'ranged') && enemies(g, u).some((e) => unitDist(u, e) <= 30) ? [{ summary: { ko: '첫 원거리 무기 사거리(4) 강화', en: 'First Ranged Weapon BUFF Range (4)' }, weight: 0.5, apply: (g0: Game) => addBoost(g0, u.uid, { name: { ko: '첫 번째 자손의 무기', en: 'Weapons of the Firstborn' }, weapons: 'ranged', rng: 4, once: true }) }] : [],
-  'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: threatNear(g, u, 10) ? 0.3 : 0.05, apply: (g0: Game) => addFlag(returnToReserves(g0, u.uid), u.uid, 'transport') }] : []),
+  'Personal Transport': (g, u) => (ground(u) && !isEngaged(g, u) && !cantReturnToReserves(g, u) ? [{ summary: { ko: '예비 병력으로 돌아간 뒤 바로 전개', en: 'Return to Reserves, then Deploy' }, weight: threatNear(g, u, 10) ? 0.3 : 0.05, apply: (g0: Game) => addFlag(returnToReserves(g0, u.uid), u.uid, 'transport') }] : []),
   "Anakh Su'n": (g, u) => (!hasStatus(u, 'HIDDEN') ? [{ summary: { ko: '다른 행동을 할 때까지 은신', en: 'HIDDEN until it performs another action' }, weight: threatNear(g, u, 14) ? 0.6 : 0.05, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { statuses: withStatus(getUnit(g0, u.uid), 'HIDDEN', true) }), u.uid, 'hiddenFresh') }] : []),
   Phase: (g, u) => (isEngaged(g, u) ? [] : [{ summary: { ko: '배치(3)', en: 'PLACE (3)' }, weight: 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 3 } }]),
   'Warp Conduit': dropPoint(),

@@ -684,6 +684,12 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(getUnit(applyActive(g, o[0]), 'A-Roach').onField).toBe(false)
   })
 
+  it('생체 구조물: 부패주둥이는 땅굴망으로 예비 병력에 복귀하지 못한다', () => {
+    let g = setup([{ side: 'A', card: bileLauncher, models: 1 }, { side: 'B', card: marine, models: 1 }], { A: [defilerMound] })
+    g = put(put(g, 'A-' + bileLauncher.id, 15, 25), 'B-Marine', 2, 2)
+    expect(opt(g, 'A-' + bileLauncher.id, 'Tunnel Network')).toHaveLength(0)
+  })
+
   it('점막 확장·점막 배출: 진입 경계나 종양 6″ 안에 점막 종양', () => {
     let g = setup([{ side: 'A', card: roach, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [hatchery, overlord] })
     g = put(put(g, 'A-Roach', 15, 15), 'B-Marine', 2, 2)

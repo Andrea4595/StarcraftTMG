@@ -20,7 +20,7 @@ import { alive, baseDist, hasTag, speedOf, unitDist } from './geometry'
 import { parseTarget } from '../roster/combatCalc'
 import type { AttackMods, AttackRoll, CardState, ChargeRoll, Game, ImpactAbility, Rng, Side, Unit, UnitMod, WeaponBoost } from './types'
 import { chargeNeed } from './charge'
-import { infestedBy } from './cards'
+import { cantReturnToReserves, infestedBy } from './cards'
 
 export type Trigger =
   /** 공격 선언·대상 지정 (원거리: 사격 선언, 근접: 근접 공격 선언) */
@@ -877,7 +877,7 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger, ignoreIns
   // 퍼져가는 감염: 감염된 유닛은 반응을 쓰거나 아군 반응의 대상이 될 수 없다 (회복 제외)
   const smothered = (uid: string | undefined, a: RuleAbility) => !!uid && a.id !== 'Restoration' && game.units.some((x) => x.uid === uid && infestedBy(game, x, 'Growing Infestation'))
   // 역겨운 손길: 감염된 유닛은 예비 병력으로 돌아갈 수 없다
-  const stuck = (uid: string | undefined) => !!uid && game.units.some((x) => x.uid === uid && infestedBy(game, x, 'Fetid Touch'))
+  const stuck = (uid: string | undefined) => !!uid && game.units.some((x) => x.uid === uid && cantReturnToReserves(game, x))
   const blocked = (o: { about?: string; effect: ReactionEffect }, a: RuleAbility, src?: string) =>
     (a.type === 'Reaction' && (smothered(src, a) || smothered(o.about, a))) || (!!o.effect.toReserves && stuck(o.effect.toReserves))
   for (const unit of friendlies(game, side)) {
