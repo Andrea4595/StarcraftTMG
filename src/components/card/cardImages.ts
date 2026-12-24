@@ -220,8 +220,8 @@ export function cardImageFile(id: string): string | undefined {
 
 const LOCAL_BASE: string | undefined = import.meta.env.VITE_CARD_IMAGE_BASE
 
-export function cardImageUrl(id: string): string | undefined {
-  const file = CARD_IMAGE_FILES[id]
+/** file을 주면 카드에 붙은 사진 대신 그 파일(같은 폴더)을 쓴다 (예: 시뮬레이터 공성 전차의 전차 모드 사진) */
+export function cardImageUrl(id: string, file = CARD_IMAGE_FILES[id]): string | undefined {
   if (!file) return undefined
   if (LOCAL_BASE) return `${LOCAL_BASE.replace(/\/$/, '')}/${file}`
   const path = encodeURIComponent(`${STORAGE_FOLDER}/${file}`)

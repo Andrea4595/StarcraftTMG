@@ -1,5 +1,5 @@
 import { useId, useSyncExternalStore } from 'react'
-import { isCross, type Base, type Model, type Unit } from '../engine'
+import { hasStatus, isCross, type Base, type Model, type Unit } from '../engine'
 import { cardImageFile, cardImageFocus, cardImageUrl } from '../components/card/cardImages'
 import { BaseShape } from './Board'
 
@@ -57,6 +57,7 @@ const BASE_ART_CROP: Record<string, [number, number, number]> = {
   'scarab-alt': [.45, .55, .85],
   'sentry': [.6, .38, .6],
   'siege-tank': [.5, .5, 1.0],
+  'siege-tank-tank-mode': [.5, .5, 1.0],
   'slayer-stalker': [.45, .55, .9],
   'solarite-scarab-alt': [.55, .45, .8],
   'spec-ops-marauder-marauder': [.45, .62, .75],
@@ -111,14 +112,23 @@ function useAspect(url: string | undefined): number {
  */
 export const crossCoverR = (b: Base) => Math.hypot(b.a, b.tip ?? b.arm ?? 0)
 
+/**
+ * 상태에 따라 다른 사진을 쓰는 유닛: 카드 사진은 공성 모드 모습이라, 공성 전차(감염된 공성 전차 포함)는 공성 모드가 아닐 때 전차 모드 사진을 쓴다
+ */
+function modeFile(unit: Unit): string | undefined {
+  if (cardImageFile(unit.card.id) === 'siege-tank' && !hasStatus(unit, 'SIEGE MODE')) return 'siege-tank-tank-mode'
+  return undefined
+}
+
 /** 이 유닛의 베이스 사진을 그릴 수 있으면 그 요소를, 아니면 null (사진 없음·읽는 중) */
 export function useBaseArt(unit: Unit): ((m: Model) => React.ReactNode) | null {
   const cross = isCross(unit.base)
-  const url = cardImageUrl(unit.card.id)
+  const mode = modeFile(unit)
+  const url = cardImageUrl(unit.card.id, mode && `${mode}.webp`)
   const aspect = useAspect(url)
   const clip = useId()
   if (!url || aspect <= 0) return null
-  const file = cardImageFile(unit.card.id) ?? ''
+  const file = mode ?? cardImageFile(unit.card.id) ?? ''
   const [cx, cy, size] = BASE_ART_CROP[file] ?? [0.5, cardImageFocus(unit.card.id), 1 / ZOOM]
   const D = 2 * (cross ? crossCoverR(unit.base) : Math.max(unit.base.a, unit.base.b))
   const W = D / size
