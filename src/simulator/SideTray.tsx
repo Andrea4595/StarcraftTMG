@@ -83,7 +83,15 @@ function TrayCard({ c, res }: { c: CardState; res: string }) {
   const t = useT()
   const localize = useLocalize()
   const ref = useRef<HTMLButtonElement>(null)
-  const [hover, setHover] = useState(false)
+  const [hover, setHoverNow] = useState(false)
+  // 카드에서 떠 있는 내용으로 마우스를 옮기는 사이(6px 틈)에 닫히지 않게 조금 늦게 닫는다
+  const leaveTimer = useRef<number | undefined>(undefined)
+  const setHover = (v: boolean) => {
+    window.clearTimeout(leaveTimer.current)
+    if (v) setHoverNow(true)
+    else leaveTimer.current = window.setTimeout(() => setHoverNow(false), 150)
+  }
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
   const [pinned, setPinned] = useState(false)
   const open = hover || pinned
   // 고정해 둔 카드 내용은 다른 곳을 누르면 닫힌다
@@ -91,6 +99,8 @@ function TrayCard({ c, res }: { c: CardState; res: string }) {
     if (!pinned) return
     const off = (e: PointerEvent) => {
       if (ref.current?.contains(e.target as Node)) return
+      // 떠 있는 카드 내용 안을 눌러 스크롤할 때는 닫지 않는다 (사용자 2026-12-24)
+      if ((e.target as Element | null)?.closest?.('.sim-tray-pop')) return
       setPinned(false)
     }
     document.addEventListener('pointerdown', off)
@@ -129,12 +139,22 @@ function TrayCard({ c, res }: { c: CardState; res: string }) {
           <span className="sim-tray-card-name">{name}</span>
         )}
       </button>
-      {open && ref.current && <CardPop anchor={ref.current} c={c} res={res} />}
+      {open && ref.current && <CardPop anchor={ref.current} c={c} res={res} onHover={setHover} />}
     </>
   )
 }
 
-function CardPop({ anchor, c, res }: { anchor: HTMLElement; c: CardState; res: string }) {
+function CardPop({
+  anchor,
+  c,
+  res,
+  onHover,
+}: {
+  anchor: HTMLElement
+  c: CardState
+  res: string
+  onHover: (v: boolean) => void
+}) {
   const t = useT()
   const localize = useLocalize()
   const r = anchor.getBoundingClientRect()
@@ -144,7 +164,14 @@ function CardPop({ anchor, c, res }: { anchor: HTMLElement; c: CardState; res: s
   const below = r.top < window.innerHeight / 2
   const style: CSSProperties = below ? { left, top: r.bottom + 6, width: W } : { left, bottom: window.innerHeight - r.top + 6, width: W }
   return createPortal(
-    <div className="sim-app sim-tray-pop" style={style} role="tooltip">
+    <div
+      className="sim-app sim-tray-pop"
+      style={style}
+      role="tooltip"
+      // 마우스로 내용 위로 옮겨 휠로 스크롤해도 닫히지 않게
+      onPointerEnter={(e) => e.pointerType === 'mouse' && onHover(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && onHover(false)}
+    >
       <div className="sim-tray-pop-head">
         <b>{localize(c.card.name)}</b>
         <span className={c.ready ? 'sim-good' : 'sim-tray-pop-used'}>
