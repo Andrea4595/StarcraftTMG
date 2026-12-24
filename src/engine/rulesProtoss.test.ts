@@ -568,6 +568,8 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(sc0).toBeTruthy()
     // 소환 직후 이동으로 이미 해병에 붙었다: 측량으로 옮길 여지가 있게 뒤로 둔다
     g = put(g, sc0.uid, 12, 20)
+    // 새 단계: 소환할 때 둔 활성화 마커는 단계가 바뀌면 걷힌다
+    g = { ...g, units: g.units.map((u) => ({ ...u, activated: false })) }
     const sc = getUnit(g, sc0.uid)
     const before = sc.models[0]
     const tri = opt(g, 'A-Reaver', 'Siege Triangulation').find((x) => x.target === sc.uid)!

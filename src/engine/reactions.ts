@@ -992,8 +992,8 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   }
   if (e.burrow) g = setBurrowed(g, e.burrow.unit, e.burrow.on)
   if (e.explode) {
-    const c = contactFor(g, e.explode.unit, e.explode.target)
-    if (c) g = addFlag(c, e.explode.unit, 'explode')
+    // 붙일 자리가 있으면 붙이고, 없어도 그 자리에서 터진다 (근접 폭발은 2″ 안이면 근접 공격을 한다)
+    g = addFlag(contactFor(g, e.explode.unit, e.explode.target) ?? g, e.explode.unit, 'explode')
   }
   if (e.blast) {
     const src = getUnit(g, e.blast.unit)
