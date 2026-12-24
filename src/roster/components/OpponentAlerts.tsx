@@ -52,13 +52,13 @@ function ReactionRow({ item, resource }: { item: OpponentReaction; resource: str
 
 /**
  * 상대 로스터에서 내가 알아 둘 것만 모은 창: 반응형 능력(단계별), 라운드·단계 시점 효과, 은신·잠복 유닛.
- * 파괴된 상대 유닛은 빠진다
+ * 파괴된 상대 유닛은 빠진다. 내 로스터 탭에는 시점 효과가 없다 (라운드 진행 안내에서 본다)
  */
 function AlertsContent({ race, roster, mine }: { race: RaceData; roster: Roster; mine: boolean }) {
   const t = useT()
   const localize = useLocalize()
   const { lang } = useLang()
-  const alerts = useMemo(() => opponentAlerts(race, roster), [race, roster])
+  const alerts = useMemo(() => opponentAlerts(race, roster, !mine), [race, roster, mine])
   const resource = race.resourceLabel.abbr
 
   return (
@@ -66,8 +66,8 @@ function AlertsContent({ race, roster, mine }: { race: RaceData; roster: Roster;
       <p className="opp-alert-desc">
         {mine
           ? t(
-              `${roster.name}에서 상대 차례에 쓸 수 있거나 라운드 중 따로 처리할 것만 모았어요. 파괴된 유닛은 빠집니다.`,
-              `What ${roster.name} can use on your opponent's turn or must resolve at set times. Destroyed units are left out.`,
+              `${roster.name}에서 상대 차례에 쓸 수 있는 것과 은신·잠복 유닛을 모았어요. 라운드·단계 시점 효과는 라운드 진행 안내(?)에 있어요. 파괴된 유닛은 빠집니다.`,
+              `What ${roster.name} can use on your opponent's turn, plus Hidden/Burrowed units. Timed effects are in the round guide (?). Destroyed units are left out.`,
             )
           : t(
               `${roster.name}에서 내 차례에 끼어들거나 라운드 중 따로 일어나는 것만 모았어요. 파괴된 유닛은 빠집니다.`,
@@ -151,7 +151,7 @@ export function AlertsButton({ races, race, roster }: { races: RaceData[]; race:
   const t = useT()
   const opponent = useOpponent(races, roster)
   const [tab, setTab] = useState<AlertsTab | null>(null)
-  const mineTotal = useMemo(() => opponentAlerts(race, roster).total, [race, roster])
+  const mineTotal = useMemo(() => opponentAlerts(race, roster, false).total, [race, roster])
   const oppTotal = useMemo(() => (opponent ? opponentAlerts(opponent.race, opponent.roster).total : 0), [opponent])
   if (mineTotal === 0 && oppTotal === 0) return null
   const label = t('주의 포인트', 'Reminders')

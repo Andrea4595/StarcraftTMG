@@ -154,7 +154,7 @@ export function NetLobby({ view, onLeave, onJoin, onSignIn }: { view: NetView; o
       <NetExperimentalNote />
       <RoomCard room={view.room} guest={picked} />
       <p>{t('적색(위)으로 들어가요. 내 로스터를 고르세요. 들어간 뒤에도 바꿀 수 있어요.', "You'll play Red (top). Pick your roster. You can still change it after joining.")}</p>
-      <NetRosterChooser side="B" picked={picked} onPick={setPicked} />
+      <NetRosterChooser picked={picked} onPick={setPicked} />
       <div className="sim-net-actions">
         <button type="button" className="btn sim-primary" disabled={!picked || joining} onClick={() => void join()}>
           {joining ? t('들어가는 중…', 'Joining…') : t('참가하기', 'Join')}

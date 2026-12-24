@@ -55,8 +55,11 @@ function liveUnits(race: RaceData, roster: Roster) {
  * - 반응형 능력: 내 차례에 끼어들 수 있는 것 (진영·전술 카드, 파괴되지 않은 유닛). 단계별로 묶는다
  * - 시점 효과: 라운드 시작·종료 시, 이동·공세 단계 종료 시 상대가 처리하는 것. 임무 규칙은 양쪽이 같이 보므로 뺀다
  * - 은신·잠복: 원거리 공격 대상으로 고르기 어려운 유닛
+ *
+ * withTiming=false면 시점 효과를 빼고 센다. 내 로스터의 시점 효과는 라운드 진행 안내(?)에서 보므로
+ * 주의 포인트의 '내 로스터' 탭에는 넣지 않는다 (사용자 2026-12-24)
  */
-export function opponentAlerts(race: RaceData, roster: Roster): OpponentAlerts {
+export function opponentAlerts(race: RaceData, roster: Roster, withTiming = true): OpponentAlerts {
   const reactions = new Map<string, OpponentReaction>()
   const addReaction = (r: Omit<OpponentReaction, 'count'>) => {
     const prev = reactions.get(r.key)
@@ -93,7 +96,7 @@ export function opponentAlerts(race: RaceData, roster: Roster): OpponentAlerts {
     (g) => g.items.length > 0,
   )
   // 상대 로스터에 임무를 정해 뒀더라도 임무 규칙은 빼고, 상대 카드·유닛 능력만 본다
-  const timing = TIMINGS.map((t) => ({
+  const timing = (withTiming ? TIMINGS : []).map((t) => ({
     timing: t,
     items: roundTimingEffects(race, { ...roster, scenario: undefined }, t).filter((e) => e.kind !== 'mission'),
   })).filter((g) => g.items.length > 0)
