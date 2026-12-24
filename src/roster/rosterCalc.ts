@@ -628,6 +628,17 @@ export function unitActiveAbilities(unit: UnitCard, entry: RosterUnitEntry): Abi
 }
 
 /**
+ * 보급품 한도를 계산할 때 이 유닛의 인구수를 대신할 값 (예: 의무관 '고급 의무관 시설' → 0).
+ * 그런 능력이 없으면 undefined. 인구수 자체(점령·목표 등)는 바뀌지 않는다
+ */
+export function supplyPoolOverride(unit: UnitCard, entry: RosterUnitEntry): number | undefined {
+  for (const a of unitActiveAbilities(unit, entry)) {
+    if (a.kind === 'rule' && a.supplyOverride !== undefined) return a.supplyOverride
+  }
+  return undefined
+}
+
+/**
  * 이 유닛의 업그레이드 능력이 대체(FOR)하는 원본 능력의 로컬라이즈된 이름을 조회하는 함수를 만든다.
  * 업그레이드가 아니거나 forId가 없으면 undefined를 돌려준다. AbilityChipsRow처럼 능력 하나만 아는
  * 문맥(칩, 단독 상세 모달)에서 AbilitiesSection.resolveForName과 동등한 정보를 얻기 위해 쓴다.

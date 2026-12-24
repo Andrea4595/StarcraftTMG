@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-24',
     items: [
+      { ko: "게임 모드의 보급품 한도 초과 알림이 '고급 의무관 시설'을 단 의무관을 0으로 세요 (예전엔 의무관 인구수까지 더해 한도를 넘었다고 잘못 알렸어요)", en: "The game-mode Supply Limit warning now counts Medics with Advanced Medic Facilities as 0 (it used to add their Supply and warn wrongly)" },
       { ko: "내보내기 메뉴에서 더는 쓰이지 않는 연동 데이터(JSON) 내려받기와 그 안내를 뺐어요", en: "Removed the unused data (JSON) download and its guide from the export menu" },
       { ko: "주의 포인트(⚠) 창의 '내 로스터' 탭에서 시점 효과를 뺐어요. 내 시점 효과는 라운드 진행 안내(?)에서 단계별로 봐요. 상대 탭에는 그대로 있어요", en: "The Reminders (⚠) window's 'Mine' tab no longer lists timed effects; see yours by phase in the round guide (?). The opponent tab still shows them" },
       { ko: "공유 링크로 받은 로스터는 바로 '공유받은 로스터'에 들어가요. 로스터 목록 창의 '공유받은 로스터' 탭에서 게임 모드 상대로 쓰거나, 내 로스터로 옮기거나, 지울 수 있어요", en: "Rosters received by share link now go straight to 'Shared with me'. From that tab in the roster list you can use one as a game-mode opponent, move it to your rosters, or delete it" },
