@@ -27,7 +27,7 @@ import { aiParam } from './aiParams'
 import { LONG_TOKEN, longOutline, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
 import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
-import { CARD_ACTIVES, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
+import { CARD_ACTIVES, cantReturnToReserves, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, lungeMove, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
 
 /* ───────── 상태 ───────── */
@@ -1116,7 +1116,7 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
   // 위상 분광기 (아르타니스): 예비 병력에서 전개 대상이 되면 다른 아군 유닛 자리에 배치(0), 그 유닛은 예비 병력으로. 활성화 끝
   if (fromReserves && hasAbility(u, 'Phase Prism')) {
     const prism = u.card.abilities.find((a): a is RuleAbility => a.kind === 'rule' && a.id === 'Phase Prism')!
-    for (const f of game.units.filter((x) => x.side === u.side && x.uid !== u.uid && x.onField && alive(x) && !isStructure(x) && !infestedBy(game, x, 'Fetid Touch'))) {
+    for (const f of game.units.filter((x) => x.side === u.side && x.uid !== u.uid && x.onField && alive(x) && !cantReturnToReserves(game, x))) {
       if (currentSupply(u) > availableSupply(game, u.side) + currentSupply(f)) continue
       const spot = phaseSpot(game, u, f)
       if (!spot) continue
