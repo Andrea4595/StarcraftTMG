@@ -101,15 +101,32 @@ function isNumberArray(v: unknown): v is number[] {
   return Array.isArray(v) && v.every((n) => Number.isInteger(n) && n >= 0)
 }
 
+async function inflatePayload(encoded: string): Promise<unknown> {
+  const bytes = await pipeThrough(fromBase64Url(encoded), new DecompressionStream('deflate-raw'))
+  return JSON.parse(new TextDecoder().decode(bytes))
+}
+
+/**
+ * 링크 데이터를 JSON으로 푼다. 압축된 데이터의 base64도 우연히 'j'로 시작할 수 있어서
+ * (2026-12 실제 사례), 'j' 접두어는 압축 없이 읽어 보고 JSON이 아니면 압축 데이터로 다시 읽는다.
+ */
+async function parsePayload(encoded: string): Promise<unknown> {
+  if (encoded.startsWith('j')) {
+    try {
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(encoded.slice(1))))
+    } catch {
+      return inflatePayload(encoded)
+    }
+  }
+  return inflatePayload(encoded)
+}
+
 /**
  * 공유 데이터를 새 로스터로 복원한다. 링크가 손상됐거나, 지금 앱 데이터에 없는 종족/유닛을 가리키면
  * 예외를 던진다. 카드/유닛 id는 새로 발급하므로 같은 링크를 여러 번 열어도 서로 다른 로스터가 된다.
  */
 export async function decodeSharedRoster(encoded: string, races: RaceData[]): Promise<Roster> {
-  const bytes = encoded.startsWith('j')
-    ? fromBase64Url(encoded.slice(1))
-    : await pipeThrough(fromBase64Url(encoded), new DecompressionStream('deflate-raw'))
-  const p = JSON.parse(new TextDecoder().decode(bytes)) as Partial<SharePayload>
+  const p = (await parsePayload(encoded)) as Partial<SharePayload>
 
   if (p.v !== FORMAT_VERSION) throw new Error('지원하지 않는 공유 링크 형식입니다')
   const race = races.find((r) => r.id === p.r)
