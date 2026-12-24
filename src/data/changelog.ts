@@ -20,6 +20,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-24',
+    items: [
+      { ko: '일부 로스터 공유 링크가 \'올바르지 않은 링크\'로 나오던 문제를 고쳤어요', en: 'Fixed some roster share links being reported as invalid' },
+    ],
+  },
+  {
     date: '2026-12-23',
     items: [
       { ko: '폰·태블릿·비전 프로처럼 손가락이나 시선으로 누르는 기기에서 유닛·전술 카드 선택의 + / − 버튼과 닫기 버튼을 크게 했어요', en: 'On touch and gaze devices (phones, tablets, Vision Pro) the + / − buttons in unit and tactical card pickers and the close buttons are bigger' },
