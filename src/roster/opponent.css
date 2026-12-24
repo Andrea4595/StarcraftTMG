@@ -112,8 +112,8 @@
 
 .shared-import-choices {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
 .shared-import-choice {
@@ -132,7 +132,22 @@
   color: var(--text);
   font: inherit;
   text-align: center;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.shared-import-choice {
+  position: relative;
+}
+
+/* 시뮬레이터 버튼 오른쪽 위 beta 표시 (헤더 베타 기능 창과 같은 모양) */
+.shared-import-choice-beta {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 14px;
 }
 
 .shared-import-choice-icon {
@@ -166,4 +181,18 @@
 .btn.shared-import-back {
   align-self: flex-start;
   margin-top: 4px;
+}
+
+/* 좁은 화면: 세 칸이 정사각형에 안 들어가니 세로로 늘린다 */
+@media (max-width: 520px) {
+  .shared-import-choice {
+    aspect-ratio: auto;
+    min-height: 150px;
+    padding: 12px 6px;
+    gap: 6px;
+  }
+
+  .shared-import-choice-title {
+    font-size: 14px;
+  }
 }

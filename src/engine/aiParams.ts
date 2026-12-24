@@ -80,12 +80,18 @@ export interface AiParams {
   actOrder: number
   /** 행동 뒤 능력 (AI 평가 2026-12-23): 잠복·점막 종양은 움직인 뒤에. 행동 전 잠복 뒤에는 위치 사수 (0 = 끔) */
   afterAct: number
+  /** 누가 먼저 치나 세부 (actFirst, 실험용): 곧 맞을 몫 배수, 먼저 쳐서 막는 몫, 전투 단계 가중치 거듭제곱 */
+  actLost: number
+  actCut: number
+  actCube: number
+  /** 먼저 패스 (사용자 2026-12-24): 상대가 아직 패스하지 않았고 남은 유닛이 모두 가치 없는 행동(능력 없는 위치 사수, 조금 움직이기)만 남았으면 그 행동 대신 패스해 다음 단계 선공을 가져온다. 값 = 가치 없다고 볼 이동 가중치 기준의 배율 (0 = 끔) */
+  passFirst: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 3, actCut: 1, actCube: 1 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 

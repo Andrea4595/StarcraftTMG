@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { decisionRng } from './rng'
-import { creepAt, creepGain, isBurrowed, isInfested, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
+import { creepAt, creepGain, isBurrowed, isInfested, isZerg, lungeMove, modelPts, tokenDist, uncreepedAllies } from './zerg'
 import { carriesRelic, isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -45,7 +45,7 @@ import { boardCache, boardKey, unitKey } from './boardKey'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, edgeDist, modelBlockers, pathClear, pointInPoly, polyDist, routeLength } from './terrain'
-import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
+import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, summonParent, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem, shieldHp } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, passiveEvade, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
@@ -1454,6 +1454,35 @@ export function reactivateValue(game: Game, uid: string): number {
   return Math.max(0, ...aiOptions(g1, u.side, uid).filter((o) => o.plan.kind !== 'ability' && o.plan.kind !== 'hold').map((o) => o.weight))
 }
 
+/**
+ * 근접 폭발 (갑충탄): 돌격이 닿지 않으면 아직 활성화하지 않은 적 지상 유닛 2″ 안으로 달려 붙는다.
+ * 그 적은 이번 공세 단계에 활성화를 끝내는 순간 터지므로, 맞거나 사격을 버리고 달아나야 한다 (사용자 2026-12-24: 사람은 2″ 범위를 보고 피한다)
+ */
+function stalkOptions(game: Game, unit: Unit, foes: Unit[]): AiOption[] {
+  const w = unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E')
+  if (!w) return []
+  const out: AiOption[] = []
+  for (const e of foes) {
+    if (e.activated || !hasTag(e, 'Ground') || unitDist(unit, e) > speedOf(unit, game) + 2.5) continue
+    const g1 = lungeMove(game, unit.uid, e.uid)
+    const me = getUnit(g1, unit.uid)
+    if (me.models === unit.models || unitDist(me, e) > 2 - 0.05 || isEngaged(g1, me)) continue
+    out.push({ plan: { kind: 'move', unit: unit.uid, models: me.models }, weight: 0.6 * damageValue(e, expectedMeleeIfEngaged(unit, e, w, game)) })
+  }
+  return out
+}
+
+/** 부모 유닛이 활성화를 마치면 곧바로 활성화할 소환된 유닛들이 고를 수 있는 가장 큰 가중치 (없으면 0) */
+function waitingChildValue(game: Game, parent: Unit): number {
+  const kids = game.units.filter((x) => x.side === parent.side && x.onField && alive(x) && !x.activated && summonParent(game, x)?.uid === parent.uid)
+  if (!kids.length) return 0
+  const g1 = updateUnit(game, parent.uid, { activated: true })
+  const side = valueSide
+  const best = Math.max(0, ...kids.flatMap((k) => aiOptions(g1, parent.side, k.uid).filter((o) => o.plan.kind !== 'hold').map((o) => o.weight)))
+  valueSide = side
+  return best
+}
+
 /** 지금 이 쪽이 할 수 있는 행동과 가중치 */
 export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
   valueSide = side
@@ -1483,12 +1512,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       out.push(...(dep.length ? dep : [{ plan: { kind: 'hold' as const, unit: unit.uid }, weight: 0.05 }]))
       continue
     }
-    // 잠복·점막 종양은 움직인 뒤에 쓰는 게 낫다 (AI 평가 2026-12-23: 잠복하고 바로 이동해 잠복을 버림, 움직이기 전에 점막을 깔아 좁게 퍼짐).
-    // 행동 뒤에 쓰는 길(aiAfterAction)이 있으니 행동 전에는 아낀다
+    // 점막 종양은 지금 자리가 이미 점막 위면 움직인 뒤에 깐다 (AI 평가 2026-12-23: 바로 옆이 점막인데 하나 더 깔고 이동, 사용자 2026-12-24: 점막이 없는 자리면 지금 까는 게 맞다).
+    // 잠복은 행동 전에 쓰면 그 자리에서 숨어 기다린다 (flow.ts: 위치 사수), 움직일 거면 행동 뒤에 (aiAfterAction). 공격할 수 있으면 아낀다 (아래)
     const afterK = aiParam(side, 'afterAct')
     const canMoveOn = unit.onField && !still && !isEngaged(game, unit) && !siege && (game.phase === 'movement' || game.phase === 'assault')
+    const onCreep = unit.onField && unit.models.some((m) => creepAt(game, m))
     for (const raw0 of timed('능력 후보', () => activeOptions(game, unit.uid))) {
-      const late = afterK && canMoveOn && AFTER_ACT.has(raw0.ability.id) && !(raw0.ability.id === 'Burrow' && burrowed)
+      const late = afterK && canMoveOn && onCreep && raw0.ability.id === 'Spawn Creep Tumor'
       const raw = late ? { ...raw0, weight: raw0.weight * 0.3 } : raw0
       if (raw.weight <= 0 || useless(raw)) continue
       // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
@@ -1565,6 +1595,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         out.push(...timed('다중 돌격 후보', () => multiChargeOptions(game, unit, single)))
       }
       if (!isEngaged(game, unit) && !siege) out.push(...timed('질주 마커 판단', () => runFlip(game, unit, timed('질주 후보', () => moveOptions(game, unit, 'move')))))
+      if (!isEngaged(game, unit) && hasAbility(unit, 'Proximity Detonation')) out.push(...stalkOptions(game, unit, enemies))
       for (const a of timed('임무 행동 후보', () => missionActions(game, unit))) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
@@ -1588,11 +1619,20 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (!focus && units.length > 1) actFirst(game, unit, opts)
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
+    // 소환된 유닛(갑충탄 등)은 부모 활성화 직후에만 활성화한다 (SUMMON): 부모가 할 게 없어 패스하면 소환된 유닛도 못 움직인다.
+    // 사용자 2026-12-24 (커뮤니티: AI 파괴자 갑충탄에 한 번도 안 맞음): 교전 중인 파괴자가 패스해 갑충탄이 그냥 사라졌다 → 부모가 기다리기라도 한다
+    if (!focus && game.phase !== 'combat' && out.slice(start).every((o) => o.plan.kind === 'ability')) {
+      const v = waitingChildValue(game, unit)
+      if (v > 0) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: v })
+    }
     if (!focus && units.length > 1 && game.phase === 'assault' && unit.onField) actFirst(game, unit, out.slice(start))
     if (!focus && units.length > 1) {
       const t = timed('활성화 순서', () => tempoScale(game, unit))
       if (t !== 1) for (const o of out.slice(start)) o.weight *= t
     }
+    // 행동 전 잠복 = 그 자리에서 숨어 기다리기 (사용자 2026-12-24). 칠 수 있는 공격이 있으면 기다릴 때가 아니다 (AI 평가 YGJY: 공격할 수 있는 애들로 먼저)
+    if (afterK && !burrowed && out.slice(start).some((o) => o.plan.kind === 'shoot' || o.plan.kind === 'charge'))
+      for (const o of out.slice(start)) if (o.plan.kind === 'ability' && o.plan.option.unit === unit.uid && o.plan.option.ability.id === 'Burrow') o.weight *= 0.3
     spans[spans.length - 1].end = out.length
   }
   // 받는 쪽은 기다린다: 아직 활성화하지 않은 아군이 곧 강화해 줄 유닛은 지금 쏘거나 돌격하지 않게
@@ -1606,7 +1646,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     }
   eagerFirst(out)
   // 전투 단계: 누가 먼저 치나가 승부를 가르니 1등 수를 거의 확정으로 (가중치 비율 무작위의 운을 줄인다)
-  if (!focus && game.phase === 'combat' && aiParam(side, 'actOrder')) for (const o of out) o.weight = o.weight ** 3
+  if (!focus && game.phase === 'combat' && aiParam(side, 'actOrder') && aiParam(side, 'actCube')) for (const o of out) o.weight = o.weight ** 3
   return out
 }
 
@@ -1692,7 +1732,7 @@ function actFirst(game: Game, unit: Unit, opts: AiOption[]): void {
   if (!k) return
   const kind = game.phase === 'combat' ? 'melee' : 'shoot'
   const lost = loseBeforeActing(game, unit)
-  const scale = 1 + k * 3 * lost
+  const scale = 1 + k * aiParam(unit.side, 'actLost') * lost
   let bestCut = 0
   for (const o of opts) {
     o.weight *= scale
@@ -1701,13 +1741,13 @@ function actFirst(game: Game, unit: Unit, opts: AiOption[]): void {
     if (t.activated) {
       // 그 적은 이제 움직이지도 되받아치지도 않는다: 미뤄도 잃는 건 이 유닛이 맞을 몫뿐 (1 + 3×잃을 몫 → 바닥값 + 3×잃을 몫)
       const floor = kind === 'melee' ? 0.15 : 0.3
-      o.weight *= 1 + k * ((floor + 3 * lost) / scale - 1)
+      o.weight *= 1 + k * ((floor + aiParam(unit.side, 'actLost') * lost) / scale - 1)
       continue
     }
     const hp = t.models.length * t.card.stat.hp - t.damage + shieldHp(t)
     const n = o.plan.kind === 'melee' ? o.plan.models?.length : undefined
     const cut = hp > 0 ? Math.min(1, expectedDamage(game, unit, t, o.plan.weapon, kind === 'melee' ? 'melee' : 'ranged', n) / hp) : 0
-    const add = k * 2 * cut * foeStrike(game, t)
+    const add = k * 2 * aiParam(unit.side, 'actCut') * cut * foeStrike(game, t)
     o.weight += add
     bestCut = Math.max(bestCut, add)
   }
@@ -1884,10 +1924,34 @@ export function expectedMeleeIfEngaged(unit: Unit, target: Unit, base: WeaponPro
   return Math.min(target.models.length * target.card.stat.hp, dmg)
 }
 
-/** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수) */
+/** 가치 없다고 보는 가중치: 이동·위치 사수는 PASS_MOVE × passFirst 아래, 공격은 PASS_ATTACK 아래, 능력·전개·임무 행동은 PASS_OTHER 아래 */
+export const PASS_MOVE = 0.3
+const PASS_ATTACK = 0.15
+const PASS_OTHER = 0.05
+
+/**
+ * 먼저 패스 (사용자 2026-12-24: '가치 없는 행동은 하지 않는다'). 가장 먼저 패스한 쪽이 다음 단계 선공 마커를 가져간다 (8.4.2, 8.6.2).
+ * 상대가 아직 패스하지 않았는데 남은 유닛이 모두 할 만한 게 없으면 (능력 없이 위치 사수, 마커 안에서 조금 움직이기 등) 그 행동 대신 먼저 패스한다.
+ * 상대가 먼저 패스했으면 얻을 게 없으니 하던 대로. 전투 단계는 다음이 통제 단계라 먼저 패스해도 얻는 게 없다.
+ * 잠복 같은 능력, 전개, 임무 행동, 쓸 만한 공격은 가치 있는 행동으로 본다.
+ */
+export function passFirst(game: Game, side: Side, options: AiOption[]): boolean {
+  const k = aiParam(side, 'passFirst')
+  if (!k || (game.phase !== 'movement' && game.phase !== 'assault')) return false
+  if (game.passed.length || game.forcedNext || game.bonusTurn === side) return false
+  return options.every((o) => {
+    const kind = o.plan.kind
+    if (kind === 'move' || kind === 'hold') return o.weight < PASS_MOVE * k
+    if (kind === 'shoot' || kind === 'charge' || kind === 'melee') return o.weight < PASS_ATTACK
+    return o.weight < PASS_OTHER
+  })
+}
+
+/** 가중치 비율대로 하나를 고른다. 고를 것이 없으면 패스 (전투 단계는 패스 대신 위치 사수). 가치 없는 행동만 남았으면 먼저 패스 (passFirst) */
 export function aiPlan(game: Game, side: Side, rng: Rng = decisionRng, focus?: string, trace?: { options: AiOption[] }): AiPlan {
   const options = aiOptions(game, side, focus).filter((o) => o.weight > 0)
   if (trace) trace.options = options
+  if (!focus && options.length && passFirst(game, side, options)) return { kind: 'pass' }
   if (!options.length) {
     if (focus) return { kind: 'hold', unit: focus }
     const left = eligibleUnits(game, side)

@@ -29,6 +29,7 @@ import {
   extent,
   facingOf,
   isRound,
+  isCross,
   checkDeploy,
   deployClear,
   checkLead,
@@ -96,6 +97,7 @@ import {
   aiReaction,
   planReactions,
   activeOptions,
+  afterDeployActives,
   blockedActives,
   ATTACK_ONLY,
   CHARGE_ONLY,
@@ -140,6 +142,7 @@ import {
   type Model,
   type PlaceKind,
   type DeployRoute,
+  deployEndsActivation,
   deployRoutes,
   REINFORCE_RANGE,
   modelSees,
@@ -268,6 +271,17 @@ let useSeq = 1
 const CHARGE_SHOW_MAX = 13
 const ASK_REACT: string[] = (new URLSearchParams(window.location.search).get('askReact') ?? '').split(',')
 
+/** 로스터 앱의 '시뮬레이터에서 AI 상대로'로 열었으면 ?vs=로스터 id. 한 번 읽고 주소에서 지운다 (새로고침하면 평소처럼) */
+const VS_ROSTER: string | null = (() => {
+  const url = new URL(window.location.href)
+  const id = url.searchParams.get('vs')
+  if (id) {
+    url.searchParams.delete('vs')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  }
+  return id
+})()
+
 const PHASE_LABEL: Record<string, [string, string, string]> = {
   movement: ['이동', 'Movement', '8.4'],
   assault: ['공세', 'Assault', '8.6'],
@@ -311,7 +325,7 @@ export function SimulatorApp() {
     })
     return () => clearTimeout(id)
   }, [lang])
-  const [setup, setSetup] = useState<SetupState>(defaultSetup)
+  const [setup, setSetup] = useState<SetupState>(() => defaultSetup(VS_ROSTER))
   /**
    * 지금 판의 정해진 설정: '무작위' 로스터·판을 시작할 때 정한 것. setup은 다음 판을 위해 무작위 그대로 남으니,
    * 게임 화면(로스터 창·색)은 이걸 본다. 다른 길로 setup이 바뀌면(이어 하기·멀티 등) setup 그대로
@@ -2337,6 +2351,19 @@ export function SimulatorApp() {
     let check = checkLead(g, u, lead, placeKind!, route)
     // 고지대(높이가 다른 자리)를 눌렀는데 속도가 모자라면: 접근 지점을 거쳐 누른 자리까지 필요한 거리 (안내용)
     const short = placeKind !== 'deploy' ? elevationShort(g, u, inBoard({ ...u.models[0], x, y })) : null
+    // 십자(X자) 베이스(밤까마귀): 방향을 직접 정하지 않았으면 누른 자리에 맞게 돌려 본다. 지형 옆에서는 막대가 비스듬하면 들어가는 자리가 많다 (커뮤니티 제보 2026-12-24)
+    if (!check.ok && nextRot === null && isCross(u.base)) {
+      // 십자는 90°마다 같은 모양이라 ±45°까지만 돌려 보면 된다
+      for (const k of [1, -1, 2, -2, 3]) {
+        const m = inBoard({ ...lead, rot: (lead.rot ?? 0) + (k * Math.PI) / 12 })
+        const c = checkLead(g, u, m, placeKind!, route)
+        if (c.ok) {
+          lead = m
+          check = c
+          break
+        }
+      }
+    }
     if (!check.ok && placeKind !== 'deploy') {
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })
@@ -3593,6 +3620,7 @@ export function SimulatorApp() {
                     onClick={() => fireOption(x)}
                   >
                     <b>{localize(u.card.name)}</b> {t(`${u.models.length}기`, `×${u.models.length}`)} · {Math.round(unitDist(sel, u))}″
+                    {x.targetNote && <> · {localize(x.targetNote)}</>}
                     {mixedCost && <> · {x.cost} {resAbbr(sel.side)}{x.cost < Math.max(...gr.map((y) => y.cost)) && <> ({t('비용 1 감소', 'cost −1')})</>}</>}
                   </button>
                 )
@@ -3782,8 +3810,31 @@ export function SimulatorApp() {
     }
     if (g.phase === 'movement') {
       // 개인 수송선으로 돌아온 유닛은 바로 전개만 한다 (다른 능력 없이)
-      if (!sel.onField)
-        return (sel.flags?.includes('transport') ? (list: React.ReactNode[]) => list : withAbilities)(deployRoutes(g, sel).map((r) =>
+      if (!sel.onField) {
+        // 전개 뒤에 쓸 능력·카드: 예비 병력에서는 못 쓰니 미리 알려 준다 (10.2, FAQ deployment-7, 제보 2026-12-24)
+        const later = sel.flags?.includes('transport') || lesson ? [] : afterDeployActives(g, sel.uid)
+        const endsWhy = t('전개하면 활성화가 바로 끝나요: 전개 뒤 능력·카드 못 씀 (FAQ)', 'Ends the activation at once: no abilities or cards after (FAQ)')
+        // 능력마다 한 칸: 설명 한 줄 아래에 '전개한 뒤에 쓸 수 있어요' (사용자 2026-12-24)
+        const short = (txt: string) => (txt.length > 60 ? `${txt.slice(0, 58).trimEnd()}…` : txt)
+        const laterHint = later.map((x) => (
+          <Choice
+            key={`after-deploy:${x.card?.en ?? ''}:${x.ability.id}`}
+            tone="ability"
+            label={localize(x.ability.name)}
+            sub={
+              <>
+                {short(localize(x.ability.rule))}
+                <br />
+                <b>{t('전개한 뒤에 쓸 수 있어요', 'Usable after deploying')}</b>
+              </>
+            }
+            cost={cardCost(x.card, x.cost, resAbbr(sel.side))}
+            onHover={(on) => setHoverRange(on ? abilityRange(x.ability) : null)}
+            disabled
+            onClick={() => {}}
+          />
+        ))
+        return (sel.flags?.includes('transport') ? (list: React.ReactNode[]) => list : withAbilities)([...deployRoutes(g, sel).map((r) =>
           r.kind === 'edge'
             ? btn(t('전개', 'Deploy'), { kind: 'deploy', route: r })
             : r.kind === 'ambush'
@@ -3800,9 +3851,10 @@ export function SimulatorApp() {
                 : r.kind === 'drop'
                   ? null
                   : r.kind === 'reinforce'
-                  ? btn(t(`전개: 신속 증원 (${localize(getUnit(g, r.via).card.name)}에서 ${REINFORCE_RANGE}″)`, `Deploy: Rapid Reinforcements (${REINFORCE_RANGE}″ from ${localize(getUnit(g, r.via).card.name)})`), { kind: 'deploy', route: r })
-                  : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
-        ))
+                  ? btn(t(`전개: 신속 증원 (${localize(getUnit(g, r.via).card.name)}에서 ${REINFORCE_RANGE}″)`, `Deploy: Rapid Reinforcements (${REINFORCE_RANGE}″ from ${localize(getUnit(g, r.via).card.name)})`), { kind: 'deploy', route: r }, false, undefined, later.length ? endsWhy : undefined)
+                  : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }, false, undefined, later.length && deployEndsActivation(g, r) ? endsWhy : undefined),
+        ), ...laterHint])
+      }
       return withAbilities(
         engaged
           ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]

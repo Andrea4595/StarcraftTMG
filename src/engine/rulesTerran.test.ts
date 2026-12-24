@@ -471,6 +471,22 @@ describe('테란 기계·영웅', () => {
     expect(o.map((x) => x.target)).toEqual(['A-Marine'])
   })
 
+  it('협공: 이미 활성화한 아군도, 지금 8″ 안에 적이 없는 아군도 고를 수 있다 (교전 중이 아닌 아군 아무나, 시뮬 제보 2026-12-24)', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Coordinated Strike')] },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'A', card: marauder, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    // 해병은 이미 활성화했고 8″ 안에 적이 있다. 불곰은 8″ 안에 적이 아직 없다 (적이 나중에 다가올 수 있다)
+    g = put(put(put(put(g, 'A-Siege Tank', 2, 28), 'A-Marine', 26, 6), 'A-Marauder', 40, 40), 'B-Zergling', 28, 2)
+    g = updateUnit(g, 'A-Marine', { activated: true })
+    const o = opt(g, 'A-Siege Tank', 'Coordinated Strike')
+    expect(o.map((x) => x.target).sort()).toEqual(['A-Marauder', 'A-Marine'])
+    // AI는 지금 노릴 적이 있는 아군을 더 높게 본다
+    expect(o.find((x) => x.target === 'A-Marine')!.weight).toBeGreaterThan(o.find((x) => x.target === 'A-Marauder')!.weight)
+  })
+
   it('협공: 시야도 고른 아군 모형에서 잰다 (그 모형을 행동하는 모형으로), 그 아군이 없어지면 못 쓴다 (시뮬 제보 2026-12-24)', () => {
     let g = setup([
       { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Coordinated Strike')] },

@@ -538,6 +538,8 @@ export function rollAttack(
     // 여러 적과 교전 (8.8.1 4단계): 이번 활성화에 이미 친 모형은 빼고, 남은 모형이 이 적을 친다
     meleeIds = freshMeleeIds(game, attacker, target, armedModels(attacker, baseWeapon, attacker.models).map((m) => m.id))
     if (mods.only) meleeIds = meleeIds.filter((id) => mods.only!.includes(id))
+    // 근접 폭발·폭발성 돌진 (갑충탄): 능력이 근접 공격을 시킨다. 붙일 자리가 없어 교전 범위 밖이어도 무장한 모형이 그대로 친다
+    if (!meleeIds.length && hasFlag(attacker, 'explode')) meleeIds = armedModels(attacker, baseWeapon, attacker.models).map((m) => m.id)
     models = meleeIds.length
     attackers = attacker.models.filter((m) => meleeIds!.includes(m.id))
   }

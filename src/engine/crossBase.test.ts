@@ -3,7 +3,8 @@ import { marine } from '../data/terran/units/marine'
 import { raven } from '../data/terran/units/raven'
 import { zergling } from '../data/zerg/units/zergling'
 import { MISSION_CARDS } from '../data/scenario'
-import { baseDist, baseOf, checkPlacement, extent, formation, getUnit, newGame, placeUnit, sdPoint, type Game, type GameConfig } from '.'
+import { baseDist, baseOf, checkMove, maxTravel, checkPlacement, extent, formation, getUnit, newGame, placeUnit, sdPoint, type Game, type GameConfig } from '.'
+import { overlapsTerrain, trampledGrass, type Terrain } from './terrain'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 function game(): Game {
@@ -77,5 +78,73 @@ describe('십자(+) 베이스 (밤까마귀)', () => {
     const off = cross.arm! + r + 0.05
     expect(checkPlacement(g, mar, [{ ...mar.models[0], x: 12 + off, y: 12 + off }]).ok).toBe(true)
     expect(checkPlacement(g, mar, [{ ...mar.models[0], x: 12 + 1.4, y: 12 }]).ok).toBe(false)
+  })
+})
+
+// 커뮤니티 제보 2026-12-24: '여전히 지형 못 넘어다니는 밤까 베이스'. 지형 겹침을 감싸는 원(지름 100mm)으로 재서
+// 십자 막대 사이 빈 귀퉁이까지 베이스로 쳤다. 이제 실제 십자 모양으로 잰다 (4.6: 베이스가 지형과 겹치지 않게 끝나면 된다)
+describe('밤까마귀가 지형을 넘어 끝나는 자리 (4.6, 11장 FLYING)', () => {
+  const X = Math.PI / 4
+  const sq = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]
+  function withTerrain(terrain: Terrain[]): Game {
+    const g = game()
+    return { ...g, phase: 'movement', config: { ...g.config, terrain } }
+  }
+  const at = (g: Game, x: number, y: number, rot = 0) => [{ ...getUnit(g, 'A-Raven').models[0], x, y, rot }]
+
+  it('크기 2 벽을 넘어 바로 뒤에 끝낸다: X자로 돌리면 막대 사이 빈 곳으로 벽에 바짝 붙는다', () => {
+    // 밤까마귀(12,12)에서 오른쪽 벽(x 14~15) 너머로
+    const g = withTerrain([{ id: 'w', kind: 'wall', size: 2, poly: sq(14, 6, 15, 12.6) }])
+    const r = getUnit(g, 'A-Raven')
+    // 벽에서 1.5″: 감싸는 원(반지름 1.97″)으로 재면 막히던 자리
+    expect(checkMove(g, r, at(g, 16.5, 9, X))).toEqual({ ok: true })
+    // + 자로 두면 왼쪽 막대가 벽에 걸린다
+    expect(checkMove(g, r, at(g, 16.5, 9, 0)).ok).toBe(false)
+    // 벽 한가운데는 공중이어도 끝낼 수 없다
+    expect(checkMove(g, r, at(g, 14.5, 9, X)).ok).toBe(false)
+  })
+
+  it('폭 4″ 고지대 지붕 가장자리 가까이에도 X자로 올라선다', () => {
+    const roof: Terrain = { id: 'h', kind: 'building', size: 3, top: true, poly: sq(15, 6, 19, 16), access: [{ x: 15, y: 11 }] }
+    const g = withTerrain([roof])
+    const r = getUnit(g, 'A-Raven')
+    expect(checkMove(g, r, at(g, 16.6, 11, X))).toEqual({ ok: true })
+    // + 자는 왼쪽 막대가 지붕 밖으로 나간다
+    expect(checkMove(g, r, at(g, 16.6, 11, 0)).ok).toBe(false)
+  })
+
+  it('크기 0·1 지형 옆도 실제 모양으로: 막대가 안 닿으면 끝낼 수 있다', () => {
+    const g = withTerrain([{ id: 'c', kind: 'crates', size: 1, poly: sq(15, 9, 16, 10) }])
+    const r = getUnit(g, 'A-Raven')
+    // 상자 모서리(15,10)가 + 의 오른쪽 아래 귀퉁이 빈 곳에 들어간다
+    expect(overlapsTerrain(g, r, at(g, 14, 11, 0)[0])).toBeNull()
+    expect(overlapsTerrain(g, r, at(g, 14, 9.5, 0)[0])).not.toBeNull()
+  })
+
+  it('원형 베이스는 그대로 중심 거리로 잰다', () => {
+    const g = withTerrain([{ id: 'w', kind: 'wall', size: 2, poly: sq(14, 6, 15, 18) }])
+    const mar = getUnit(g, 'A-Marine')
+    const r = baseOf(marine).a
+    expect(overlapsTerrain(g, mar, { ...mar.models[0], x: 15 + r + 0.05, y: 10 })).toBeNull()
+    expect(overlapsTerrain(g, mar, { ...mar.models[0], x: 15 + r - 0.1, y: 10 })).not.toBeNull()
+  })
+
+  it('풀숲은 실제로 덮은 것만 밟는다 (귀퉁이 빈 곳은 안 밟음)', () => {
+    const g = withTerrain([{ id: 'b', kind: 'grass', size: 2, poly: sq(15, 9, 16, 10) }])
+    const r = getUnit(g, 'A-Raven')
+    expect(trampledGrass(g, r, r.models[0], at(g, 14, 11, 0))).toEqual([])
+    expect(trampledGrass(g, r, r.models[0], at(g, 14, 9.5, 0))).toEqual(['b'])
+  })
+})
+
+describe('십자 베이스를 돌리며 옮긴 거리 (8.5.3)', () => {
+  it('90°마다 같은 모양이라 덜 돌리는 쪽으로 잰다: 60° 돌린 것은 −30° 돌린 것과 같다', () => {
+    const s = baseOf(raven)
+    const from = { x: 13, y: 15, rot: 0 }
+    const a = maxTravel(from, { x: 18.6, y: 15, rot: Math.PI / 3 }, s)
+    expect(a).toBeCloseTo(maxTravel(from, { x: 18.6, y: 15, rot: -Math.PI / 6 }, s))
+    expect(a).toBeCloseTo(maxTravel(from, { x: 18.6, y: 15, rot: Math.PI / 6 }, s))
+    // 90° 돌린 + 는 안 돌린 것과 같다
+    expect(maxTravel(from, { x: 18, y: 15, rot: Math.PI / 2 }, s)).toBeCloseTo(5)
   })
 })

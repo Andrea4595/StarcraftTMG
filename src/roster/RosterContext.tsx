@@ -3,7 +3,7 @@ import { collection, doc, onSnapshot, setDoc, type DocumentData } from 'firebase
 import type { GameScenario, GameScore, RaceData, Roster, RosterUnitEntry } from '../types'
 import { parseUpgradeCounts } from './upgradeCounts'
 import { makeId } from './makeId'
-import { collectDeleted, duplicateName, duplicateRoster, restoreDeleted, type DeletedRosters } from './rosterManage'
+import { collectDeleted, duplicateName, duplicateRoster, findSameShared, restoreDeleted, type DeletedRosters } from './rosterManage'
 import { applyGameAction, isGameAction, mapUnitEntry, normalizeGameScore, type GameAction } from './gameState'
 import { pruneConsumedCards, syncSummonedUnits } from './rosterCalc'
 import { currentCardStamps, syncedCardStamps } from './cardChanges'
@@ -35,8 +35,12 @@ type Action =
   | { type: 'createRoster'; name: string }
   /** 공유 링크로 받은 로스터를 새 로스터로 추가하고 선택한다 */
   | { type: 'importRoster'; roster: Roster }
-  /** 공유 링크로 받은 로스터를 상대 전용 로스터로 추가하고, 고른 내 로스터의 상대로 정한 뒤 내 로스터를 선택한다 */
+  /** 공유 링크로 받은 로스터를 공유받은 로스터로 추가하고(이미 같은 게 있으면 그것을 쓴다), 고른 내 로스터의 상대로 정한 뒤 내 로스터를 선택한다 */
   | { type: 'importOpponent'; roster: Roster; forRosterId: string }
+  /** 공유 링크로 받은 로스터를 공유받은 로스터로만 넣어 둔다 (시뮬레이터 상대로 쓸 때). 이미 같은 게 있으면 그대로 */
+  | { type: 'addShared'; roster: Roster }
+  /** 공유받은 로스터를 내 로스터 목록으로 옮기고 선택한다 */
+  | { type: 'keepShared'; rosterId: string }
   /** uid: 지금 로그인 중인 계정. 이미 동기화 기록이 있으면 그 계정이 우선한다 */
   | { type: 'deleteRoster'; rosterId: string; uid: string | null }
   | { type: 'renameRoster'; rosterId: string; name: string }
@@ -219,12 +223,14 @@ function removeRoster(state: State, rosterId: string, currentUid: string | null)
   }
 }
 
-/** 어느 로스터의 상대도 아니게 된 상대 전용 로스터를 지운다 */
-function pruneOrphanOpponents(state: State, uid: string | null): State {
-  const used = new Set(state.rosters.flatMap((r) => (r.opponentRosterId ? [r.opponentRosterId] : [])))
-  return state.rosters
-    .filter((r) => r.opponentOnly && !used.has(r.id))
-    .reduce((s, r) => removeRoster(s, r.id, uid), state)
+/** 받은 로스터를 공유받은 로스터로 넣는다. 편성이 같은 공유받은 로스터가 이미 있으면 그대로 두고 그 id를 돌려준다 */
+function addSharedRoster(state: State, received: Roster): { state: State; id: string } {
+  const existing = findSameShared(state.rosters, received)
+  if (existing) return { state, id: existing.id }
+  const imported: Roster = { ...received, opponentOnly: true }
+  const race = RACES.find((r) => r.id === imported.raceId)
+  const roster = race ? pruneConsumedCards(race, syncSummonedUnits(race, imported)) : imported
+  return { state: { ...state, rosters: [...state.rosters, roster] }, id: roster.id }
 }
 
 /** 이 업그레이드의 모형 수 기록을 지운다. 남는 기록이 없으면 필드 자체를 없앤다 (Firestore는 undefined를 거부) */
@@ -277,8 +283,7 @@ function mapRoster(state: State, rosterId: string, fn: (r: Roster) => Roster): S
 
 function reducer(state: State, action: Action): State {
   if (isGameAction(action)) {
-    const next = mapRoster(state, action.rosterId, (r) => applyGameAction(r, action))
-    return action.type === 'setOpponent' ? pruneOrphanOpponents(next, null) : next
+    return mapRoster(state, action.rosterId, (r) => applyGameAction(r, action))
   }
   switch (action.type) {
     case 'createRoster': {
@@ -293,16 +298,23 @@ function reducer(state: State, action: Action): State {
       return { ...state, rosters: [...state.rosters, roster], activeRosterId: roster.id }
     }
     case 'importOpponent': {
-      const imported: Roster = { ...action.roster, opponentOnly: true }
-      const race = RACES.find((r) => r.id === imported.raceId)
-      const roster = race ? pruneConsumedCards(race, syncSummonedUnits(race, imported)) : imported
-      const added = { ...state, rosters: [...state.rosters, roster], activeRosterId: action.forRosterId }
-      const linked = mapRoster(added, action.forRosterId, (r) => ({ ...r, opponentRosterId: roster.id }))
-      return pruneOrphanOpponents(linked, null)
+      const added = addSharedRoster(state, action.roster)
+      const linked = mapRoster(added.state, action.forRosterId, (r) => ({ ...r, opponentRosterId: added.id }))
+      return { ...linked, activeRosterId: action.forRosterId }
+    }
+    case 'addShared':
+      return addSharedRoster(state, action.roster).state
+    case 'keepShared': {
+      const kept = mapRoster(state, action.rosterId, (r) => {
+        if (!r.opponentOnly) return r
+        const { opponentOnly: _only, ...rest } = r
+        return rest
+      })
+      return kept.rosters.some((r) => r.id === action.rosterId) ? { ...kept, activeRosterId: action.rosterId } : state
     }
     case 'deleteRoster':
-      // 지운 로스터의 상대 전용 로스터도 함께 지운다
-      return pruneOrphanOpponents(removeRoster(state, action.rosterId, action.uid), action.uid)
+      // 공유받은 로스터는 상대로 두던 로스터를 지워도 남는다 ('공유받은 로스터' 목록에서 따로 지운다)
+      return removeRoster(state, action.rosterId, action.uid)
     case 'duplicateRoster': {
       const index = state.rosters.findIndex((r) => r.id === action.rosterId)
       if (index === -1) return state
@@ -546,6 +558,10 @@ interface RosterStore extends State {
   createRoster: (name: string) => void
   importRoster: (roster: Roster) => void
   importOpponent: (roster: Roster, forRosterId: string) => void
+  /** 받은 로스터를 공유받은 로스터로 넣고 그 id를 돌려준다 (이미 같은 게 있으면 그 id) */
+  addShared: (roster: Roster) => string
+  /** 공유받은 로스터를 내 로스터 목록으로 옮긴다 */
+  keepShared: (rosterId: string) => void
   deleteRoster: (rosterId: string) => void
   /** 방금 지운 로스터. 되돌리기 안내를 띄우는 동안만 있다 (기기에만 두고 저장하지 않는다) */
   lastDeleted: DeletedRosters | null
@@ -695,6 +711,11 @@ export function RosterProvider({ children }: { children: ReactNode }) {
     createRoster: (name) => dispatch({ type: 'createRoster', name }),
     importRoster: (roster) => dispatch({ type: 'importRoster', roster }),
     importOpponent: (roster, forRosterId) => dispatch({ type: 'importOpponent', roster, forRosterId }),
+    addShared: (roster) => {
+      dispatch({ type: 'addShared', roster })
+      return findSameShared(state.rosters, roster)?.id ?? roster.id
+    },
+    keepShared: (rosterId) => dispatch({ type: 'keepShared', rosterId }),
     deleteRoster: (rosterId) => {
       setLastDeleted(collectDeleted(state.rosters, rosterId))
       dispatch({ type: 'deleteRoster', rosterId, uid })

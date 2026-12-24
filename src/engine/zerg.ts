@@ -967,15 +967,17 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
   'Coordinated Strike': (g, u, a) => {
     const w = u.card.abilities.find((x): x is WeaponProfile => x.kind === 'weapon' && x.id === 'Shock Cannon')
     if (!w || typeof w.stat.rng !== 'number') return []
-    const rng = w.stat.rng
+    // 카드: 교전 중이 아닌 아군 유닛이면 누구나 (이미 활성화한 유닛도). 지금 그 아군 8″ 안에 적이 없어도 이번 라운드에
+    // 적이 다가올 수 있으니 고를 수 있게 둔다 (시뮬 제보 2026-12-24: 8″ 안 적이 없으면 목록에서 빠졌다). AI 가중치만 낮춘다
+    // n: 그 아군 8″ 안의 적 중 전차가 지금 제 사거리·시야로는 못 쏘는 적
     return friends(g, u)
       .filter((f) => f.uid !== u.uid && !isEngaged(g, f))
-      .map((f) => ({ f, n: enemies(g, u).filter((e) => within(f, e, 8) && !within(u, e, rng)).length }))
-      .filter((x) => x.n > 0)
+      .map((f) => ({ f, n: enemies(g, u).filter((e) => within(f, e, 8) && !!rangedTargetProblem(g, u, e, w)).length }))
       .map(({ f, n }) => ({
         target: f.uid,
         summary: { ko: `${f.card.name.ko} 8″ 안의 적을 충격포로 노림`, en: `Shock Cannon may target enemies within 8″ of ${f.card.name.en}` },
-        weight: 0.5 + n * 0.4,
+        targetNote: n ? { ko: `지금 더 노릴 적 ${n}`, en: `${n} extra target${n > 1 ? 's' : ''} now` } : { ko: '지금은 더 노릴 적 없음', en: 'no extra target yet' },
+        weight: n ? 0.5 + n * 0.4 : 0.05,
         apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { flags: getUnit(g0, u.uid).flags?.filter((x) => !x.startsWith(`${a.id}:`)) }), u.uid, `${a.id}:${f.uid}`),
       }))
   },

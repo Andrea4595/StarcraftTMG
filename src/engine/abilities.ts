@@ -595,6 +595,8 @@ export interface ActiveOption {
   summary: Rule
   /** 비용이 바뀐 까닭 (사이오닉 연결, 우리의 마음은 하나, 흡수 등). 화면은 비용 칸에 따로 보인다 */
   costNote?: Rule
+  /** 대상 목록의 그 대상 버튼에 덧붙이는 짧은 말 (예: 연계 타격 '지금 더 노릴 적 2') */
+  targetNote?: Rule
   /** 코비드 반응로로 비용을 1 줄였다 (지표·기록용) */
   corvidCut?: boolean
   /** 자동 상대 가중치 */
@@ -1015,6 +1017,37 @@ export function blockedActives(game: Game, uid: string): BlockedActive[] {
             ? 'noCharge'
             : 'other'
     out.push({ ability: a, why, cost })
+  }
+  return out
+}
+
+/**
+ * 예비 병력에서 전개하려는 유닛이 아직 못 쓰지만 전개한 뒤(행동 직후)에는 쓸 수 있는 활성 능력·카드 능력 이름.
+ * 예비 병력에서는 능력이 꺼진다 (10.2, FAQ deployment-7). 전개 전에 카드를 쓰려다 못 쓴다는 제보 (2026-12-24)
+ */
+export type AfterDeployActive = { ability: RuleAbility; cost: number; card?: { ko: string; en: string } }
+export function afterDeployActives(game: Game, uid: string): AfterDeployActive[] {
+  const u = getUnit(game, uid)
+  if (u.onField || !alive(u) || !u.models.length || game.phase !== 'movement') return []
+  const phase = PHASE_OF[game.phase]
+  const now = new Set(activeOptions(game, uid).map((o) => o.ability.id))
+  const costOf = (a: RuleAbility) => (typeof a.cost === 'number' ? a.cost : 0)
+  const out: AfterDeployActive[] = []
+  for (const a of u.card.abilities) {
+    if (a.kind !== 'rule' || a.type !== 'Active' || now.has(a.id) || !(a.phase === 'Any' || a.phase === phase)) continue
+    if (!(ACTIVES[a.id] ?? ZERG_ACTIVES[a.id] ?? PROTOSS_ACTIVES[a.id])) continue
+    if (INSTEAD_OF_ACTION.test(a.rule.en) || CHARGE_ONLY.has(a.id) || u.gameUsed?.includes(a.id)) continue
+    if (!repeatable(a) && u.activesUsed?.includes(a.id)) continue
+    out.push({ ability: a, cost: costOf(a) })
+  }
+  // 전술 카드·진영 카드의 활성 능력 (카드 이름과 함께)
+  for (const c of game.cards?.[u.side] ?? []) {
+    if (!c.ready) continue
+    for (const a of c.card.cardAbilities) {
+      if (a.type !== 'Active' || !CARD_ACTIVES[a.id] || !(a.phase === 'Any' || a.phase === phase)) continue
+      if (INSTEAD_OF_ACTION.test(a.rule.en) || (/Once per Game/i.test(a.rule.en) && (game.onceUsed ?? []).includes(`${u.side}:${a.id}`))) continue
+      out.push({ ability: a, cost: costOf(a), card: c.card.name })
+    }
   }
   return out
 }

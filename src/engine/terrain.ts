@@ -7,7 +7,7 @@
  */
 import { LAB_PRESETS } from './labPresets'
 import type { Game, Model, Unit } from './types'
-import { boundR as baseR, innerR } from './shape'
+import { boundR as baseR, innerR, isRound, outlinePoints, sdPoint, type Base } from './shape'
 import { tokenCircles } from './tokenShape'
 const boundR = (_m: Model, b: { a: number; b: number }) => baseR(b)
 
@@ -252,17 +252,38 @@ export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
       // 중심은 지붕 위, 가장자리 밖으로는 꼭 필요한 만큼만 (지붕 가운데 가장 깊은 곳 근처)
       if (t === on) {
         const d = edgeDist(m, t.poly)
-        if (d >= r - 0.02) return false
+        if (d >= r - 0.02 || !leavesPoly(m, unit.base, t.poly)) return false
         const deep = roofDepth(t)
         return !(deep < r - 0.02 && d >= deep - ROOF_SLACK)
       }
       // 크기 0·1 지형 위에서는 멈출 수 없다 (8.5.3). 풀숲은 위에 끝나도 된다 (밟으면 없어진다).
       // 거대(LARGE): 크기 0·1 지형 위에 끝나면 그 지형이 없어지므로 끝나도 된다
-      if (t.kind !== 'grass' && t.size < 2) return !hasRule(unit, 'Large') && polyDist(m, t.poly) < r - 0.02
+      if (t.kind !== 'grass' && t.size < 2) return !hasRule(unit, 'Large') && hitsPoly(m, unit.base, t.poly)
       // 랩터 변종도 지나갈 수만 있고 그 위에 끝날 수는 없다
-      return blocksMove(t) && polyDist(m, t.poly) < r - 0.02
+      return blocksMove(t) && hitsPoly(m, unit.base, t.poly)
     }) ?? null
   )
+}
+
+/**
+ * 베이스가 다각형과 tol″ 넘게 겹치는지. 원형은 중심 거리로, 타원·십자(밤까마귀)는 실제 테두리로 잰다:
+ * 감싸는 원으로 재면 십자 막대 사이 빈 귀퉁이까지 베이스로 쳐서, 지형 옆이나 좁은 지붕에 놓을 수 있는 자리를 막았다 (커뮤니티 제보 2026-12-24)
+ */
+export function hitsPoly(m: Model, base: Base, poly: Pt[], tol = 0.02): boolean {
+  const d = polyDist(m, poly)
+  if (isRound(base) || d === 0) return d < base.a - tol
+  if (d >= baseR(base) - tol) return false
+  if (d < innerR(base) - tol) return true
+  if (outlinePoints(m, base).some((p) => pointInPoly(p, poly) && edgeDist(p, poly) > tol)) return true
+  return poly.some((v) => sdPoint(v.x, v.y, m, base) < -tol)
+}
+
+/** 베이스 일부가 다각형(지붕) 밖으로 tol″ 넘게 나가는지 (중심은 안) */
+function leavesPoly(m: Model, base: Base, poly: Pt[], tol = 0.02): boolean {
+  if (isRound(base)) return edgeDist(m, poly) < base.a - tol
+  if (outlinePoints(m, base).some((p) => !pointInPoly(p, poly) && edgeDist(p, poly) > tol)) return true
+  // 오목한 지붕: 지붕 모서리가 베이스 안으로 파고들면 그 옆은 지붕 밖이다
+  return poly.some((v) => sdPoint(v.x, v.y, m, base) < -tol)
 }
 
 /**
@@ -633,7 +654,7 @@ export function trampledGrass(g: Game, unit: Unit, from: Pt | null, models: Mode
   const large = hasRule(unit, 'Large')
   for (const t of terrainOf(g)) {
     if (t.kind !== 'grass' && !(large && t.size <= 1 && !t.top)) continue
-    const on = models.some((m) => polyDist(m, t.poly) < boundR(m, unit.base))
+    const on = models.some((m) => hitsPoly(m, unit.base, t.poly, 0))
     const through = !!from && !flying(unit) && segPolyDist(from, models[0], t.poly) < innerR(unit.base)
     if (on || through) out.push(t.id)
   }
