@@ -9,7 +9,7 @@ import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/S
 import { MissionStats, ScenarioText } from '../roster/components/ScenarioViews'
 import { MissionIcon } from '../roster/components/scenarioIcons'
 import { RACE_DATA } from './races'
-import { importRoster, rosterFromShareText, savedRosters, type ImportedRoster } from './rosterImport'
+import { importRoster, savedRosters, type ImportedRoster } from './rosterImport'
 import { SetupDraft } from './SetupDraft'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
@@ -333,9 +333,6 @@ export function SetupScreen({
 }) {
   const t = useT()
   const localize = useLocalize()
-  const [linkFor, setLinkFor] = useState<Side | null>(null)
-  const [linkText, setLinkText] = useState('')
-  const [linkError, setLinkError] = useState(false)
   const saved = useMemo(() => listedRosters(savedRosters()), [])
   const shared = useMemo(() => sharedRosters(savedRosters()), [])
   const [drafting, setDrafting] = useState(false)
@@ -347,15 +344,6 @@ export function SetupScreen({
   const theme = randomTheme ? null : themeOf(themeFor(value))
 
   const applyRoster = (s: Side, r: ImportedRoster | null) => r && onChange(withRoster(value, s, r))
-  const loadLink = async (s: Side) => {
-    const roster = await rosterFromShareText(linkText)
-    const r = roster && importRoster(roster, s)
-    if (!r) return setLinkError(true)
-    applyRoster(s, r)
-    setLinkFor(null)
-    setLinkText('')
-    setLinkError(false)
-  }
   const raceLabel = (id: string) => t({ terran: '테란', zerg: '저그', protoss: '프로토스' }[id] ?? id, RACE_DATA.find((r) => r.id === id)?.name ?? id)
   const randomLabelOf = (rc: RandomRosterRace) =>
     rc === 'any' ? t('🎲 무작위 로스터', '🎲 Random roster') : t(`🎲 무작위 ${raceLabel(rc)}`, `🎲 Random ${raceLabel(rc)}`)
@@ -396,24 +384,7 @@ export function SetupScreen({
             <span className="roster-current-count">{saved.length}</span>
             <span className="roster-current-caret" aria-hidden="true">▾</span>
           </button>
-          <button type="button" className="btn" onClick={() => { setLinkFor(linkFor === s ? null : s); setLinkError(false) }}>
-            {t('공유 링크', 'Share link')}
-          </button>
         </div>
-        {linkFor === s && (
-          <div className="sim-roster-link">
-            <input
-              type="url"
-              value={linkText}
-              placeholder={t('로스터 공유 링크', 'Roster share link')}
-              onChange={(e) => { setLinkText(e.target.value); setLinkError(false) }}
-            />
-            <button type="button" className="btn sim-primary" disabled={!linkText.trim()} onClick={() => void loadLink(s)}>
-              {t('불러오기', 'Load')}
-            </button>
-            {linkError && <p className="sim-bad">{t('링크를 읽지 못했어요.', 'Could not read that link.')}</p>}
-          </div>
-        )}
         {fromRoster && race ? (
           <>
             <button
@@ -445,7 +416,7 @@ export function SetupScreen({
           </p>
         ) : (
           <p className="sim-setup-empty">
-            {saved.length ? t('로스터를 불러오세요', 'Load a roster') : t("저장된 로스터가 없어요. '로스터 고르기'의 🎲 무작위로 바로 해 보거나, 로스터를 만들거나 공유 링크를 붙여 넣으세요", "No saved rosters. Try '🎲 Random' under 'Pick roster', build one, or paste a share link")}
+            {saved.length + shared.length ? t('로스터를 불러오세요', 'Load a roster') : t("저장된 로스터가 없어요. '로스터 고르기'의 🎲 무작위로 바로 해 보거나, 로스터를 만들거나 받은 공유 링크를 열어 보세요", "No saved rosters. Try '🎲 Random' under 'Pick roster', build one, or open a share link you received")}
           </p>
         )}
       </section>

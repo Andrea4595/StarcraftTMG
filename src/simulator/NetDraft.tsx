@@ -283,7 +283,7 @@ function PrepStep({
     <>
       <section className="sim-prep-box">
         <h3>{t('내 로스터', 'My roster')} <span className="sim-prep-who">{who(me)}</span></h3>
-        <NetRosterChooser side={me} picked={mine} disabled={!!ready || busy} onPick={(r) => void write(() => setRoomRoster(id, me, r))} />
+        <NetRosterChooser picked={mine} disabled={!!ready || busy} onPick={(r) => void write(() => setRoomRoster(id, me, r))} />
         {ready && <p className="sim-help">{t('준비 완료를 취소하면 로스터를 바꿀 수 있어요.', 'Cancel ready to change your roster.')}</p>}
       </section>
       <section className="sim-prep-box">

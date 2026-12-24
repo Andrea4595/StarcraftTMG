@@ -1,6 +1,5 @@
 import type { Roster, TacticalCard, UnitCard } from '../types'
 import type { Side, UnitSetup } from '../engine'
-import { decodeSharedRoster } from '../roster/rosterShare'
 import { RACE_DATA, isSummon, supported } from './races'
 
 /** 로스터 앱이 이 기기에 저장해 둔 로스터 (로그인했으면 동기화된 것도 여기 함께 있다) */
@@ -82,16 +81,4 @@ export function importRoster(roster: Roster, side: Side): ImportedRoster | null 
   const faction = race.factionCards.find((c) => c.id === roster.factionCardId)
   const tactical = roster.tacticalCardIds.map((id) => race.tacticalCards.find((c) => c.id === id)).filter((c): c is TacticalCard => !!c)
   return { name: roster.name, raceId: race.id, units, skipped, cards: [...(faction ? [faction] : []), ...tactical], roster, entryIds }
-}
-
-/** 붙여 넣은 공유 링크(또는 링크 뒤쪽 값)를 로스터로 */
-export async function rosterFromShareText(text: string): Promise<Roster | null> {
-  const m = text.trim().match(/share=([A-Za-z0-9_-]+)/)
-  const encoded = m ? m[1] : /^[A-Za-z0-9_-]{8,}$/.test(text.trim()) ? text.trim() : null
-  if (!encoded) return null
-  try {
-    return await decodeSharedRoster(encoded, RACE_DATA)
-  } catch {
-    return null
-  }
 }
