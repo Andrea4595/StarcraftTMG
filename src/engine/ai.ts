@@ -4,7 +4,7 @@
  * 다음 단계 선공 마커를 가져간다 (8.2.1). 전투 단계는 교전 중인 유닛이 남아 있으면 패스할 수 없다.
  */
 import { decisionRng } from './rng'
-import { creepAt, creepGain, isBurrowed, isInfested, isZerg, modelPts, tokenDist, uncreepedAllies } from './zerg'
+import { creepAt, creepGain, isBurrowed, isInfested, isZerg, lungeMove, modelPts, tokenDist, uncreepedAllies } from './zerg'
 import { carriesRelic, isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -45,7 +45,7 @@ import { boardCache, boardKey, unitKey } from './boardKey'
 import { aiParam } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, edgeDist, modelBlockers, pathClear, pointInPoly, polyDist, routeLength } from './terrain'
-import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, travel, weaponsFor, type DeployRoute } from './game'
+import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, summonParent, travel, weaponsFor, type DeployRoute } from './game'
 import { armedModels, chargeOdds, hitsArmTarget, meleeTargets, chargeProblem, keywordNums, maxRange, modelsInRange, pierceDamage, rangedTargetProblem, shieldHp } from './attack'
 import { CHARGE_ONLY, RANGED_ONLY, activeOptions, passiveEvade, controlSupply, effectiveWeapon, fireWallDist, fireWallRoute, hasAbility, hasFlag, hasStatus, placeTo, timedLife, type ActiveOption } from './abilities'
 import { segTokenDist, tokenEdgeDist } from './tokenShape'
@@ -1454,6 +1454,35 @@ export function reactivateValue(game: Game, uid: string): number {
   return Math.max(0, ...aiOptions(g1, u.side, uid).filter((o) => o.plan.kind !== 'ability' && o.plan.kind !== 'hold').map((o) => o.weight))
 }
 
+/**
+ * 근접 폭발 (갑충탄): 돌격이 닿지 않으면 아직 활성화하지 않은 적 지상 유닛 2″ 안으로 달려 붙는다.
+ * 그 적은 이번 공세 단계에 활성화를 끝내는 순간 터지므로, 맞거나 사격을 버리고 달아나야 한다 (사용자 2026-12-24: 사람은 2″ 범위를 보고 피한다)
+ */
+function stalkOptions(game: Game, unit: Unit, foes: Unit[]): AiOption[] {
+  const w = unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E')
+  if (!w) return []
+  const out: AiOption[] = []
+  for (const e of foes) {
+    if (e.activated || !hasTag(e, 'Ground') || unitDist(unit, e) > speedOf(unit, game) + 2.5) continue
+    const g1 = lungeMove(game, unit.uid, e.uid)
+    const me = getUnit(g1, unit.uid)
+    if (me.models === unit.models || unitDist(me, e) > 2 - 0.05 || isEngaged(g1, me)) continue
+    out.push({ plan: { kind: 'move', unit: unit.uid, models: me.models }, weight: 0.6 * damageValue(e, expectedMeleeIfEngaged(unit, e, w, game)) })
+  }
+  return out
+}
+
+/** 부모 유닛이 활성화를 마치면 곧바로 활성화할 소환된 유닛들이 고를 수 있는 가장 큰 가중치 (없으면 0) */
+function waitingChildValue(game: Game, parent: Unit): number {
+  const kids = game.units.filter((x) => x.side === parent.side && x.onField && alive(x) && !x.activated && summonParent(game, x)?.uid === parent.uid)
+  if (!kids.length) return 0
+  const g1 = updateUnit(game, parent.uid, { activated: true })
+  const side = valueSide
+  const best = Math.max(0, ...kids.flatMap((k) => aiOptions(g1, parent.side, k.uid).filter((o) => o.plan.kind !== 'hold').map((o) => o.weight)))
+  valueSide = side
+  return best
+}
+
 /** 지금 이 쪽이 할 수 있는 행동과 가중치 */
 export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
   valueSide = side
@@ -1565,6 +1594,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
         out.push(...timed('다중 돌격 후보', () => multiChargeOptions(game, unit, single)))
       }
       if (!isEngaged(game, unit) && !siege) out.push(...timed('질주 마커 판단', () => runFlip(game, unit, timed('질주 후보', () => moveOptions(game, unit, 'move')))))
+      if (!isEngaged(game, unit) && hasAbility(unit, 'Proximity Detonation')) out.push(...stalkOptions(game, unit, enemies))
       for (const a of timed('임무 행동 후보', () => missionActions(game, unit))) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
@@ -1587,6 +1617,12 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       }
       if (!focus && units.length > 1) combatOrder(game, unit, opts)
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
+    }
+    // 소환된 유닛(갑충탄 등)은 부모 활성화 직후에만 활성화한다 (SUMMON): 부모가 할 게 없어 패스하면 소환된 유닛도 못 움직인다.
+    // 사용자 2026-12-24 (커뮤니티: AI 파괴자 갑충탄에 한 번도 안 맞음): 교전 중인 파괴자가 패스해 갑충탄이 그냥 사라졌다 → 부모가 기다리기라도 한다
+    if (!focus && game.phase !== 'combat' && out.slice(start).every((o) => o.plan.kind === 'ability')) {
+      const v = waitingChildValue(game, unit)
+      if (v > 0) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: v })
     }
     if (!focus && units.length > 1 && game.phase === 'assault') assaultOrder(game, unit, out.slice(start))
     if (!focus && units.length > 1) {

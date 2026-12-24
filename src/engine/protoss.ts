@@ -258,6 +258,34 @@ export function shadeSpot(g: Game, u: Unit, range: number): { x: number; y: numb
   return cands.map((c) => ({ ...c, value: c.value - 0.05 * d2(lead, c) })).sort((a, b) => b.value - a.value)[0] ?? null
 }
 
+/**
+ * 갑충탄을 지금 소환하면 다음 공세 단계에 돌격으로 닿을 확률이 가장 높은 적 (가치 × 확률).
+ * 소환 → 바로 이동(속도만큼) → 공세 단계: 공성 측량 5″ (자원 1이 있으면) → 돌격 속도 + 1D6.
+ * 아직 이동하지 않은 적은 그 사이에 멀어질 수 있어 반으로 친다 (사람은 2″ 폭발 범위를 보고 피한다)
+ */
+function scarabAim(g: Game, u: Unit, cardId: string, ground: Unit[]): { foe: Unit; p: number } | null {
+  const cp = (g.cards?.[u.side] ?? []).filter((c) => c.ready).reduce((n, c) => n + c.card.resource, 0)
+  const tri = hasAbility(u, 'Siege Triangulation') && cp >= 1
+  let best: { foe: Unit; p: number; v: number } | null = null
+  for (const e of ground) {
+    if (!within(u, e, 22)) continue
+    const before = new Set(g.units.map((x) => x.uid))
+    let g1 = summonNextTo(g, cardId, u.uid, e.models[0])
+    const sc = g1.units.find((x) => !before.has(x.uid))
+    if (!sc) continue
+    g1 = lungeMove(g1, sc.uid, e.uid)
+    let p = chargeOdds(g1, getUnit(g1, sc.uid), e).p
+    if (tri && p < 1) {
+      const g2 = lungeMove(g1, sc.uid, e.uid, 5)
+      p = Math.max(p, chargeOdds(g2, getUnit(g2, sc.uid), e).p)
+    }
+    if (!e.activated && g.phase === 'movement') p *= 0.5
+    const v = p * (1 + e.models.length * 0.1 + (e.card.squad[0]?.pts ?? 0) / 100)
+    if (p > 0 && (!best || v > best.v)) best = { foe: e, p, v }
+  }
+  return best
+}
+
 function scarabActive(cardId: string): ActiveHandler {
   return (g, u, a) => {
     if (!cardById(cardId)) return []
@@ -265,16 +293,18 @@ function scarabActive(cardId: string): ActiveHandler {
     if (u.gameUsed?.includes(a.id) && !(a.id === 'Scarab' && hasFlag(u, 'Microfactory'))) return []
     // 제한된 인공지능: 소환한 유닛이 남아 있으면 또 소환할 수 없다
     if (hasAbility(u, 'Limited Artificial Intelligence') && g.units.some((x) => x.onField && alive(x) && x.flags?.includes(`parent:${u.uid}`))) return []
-    // 쓸 수 있는 때는 늘 내놓는다 (가까운 적이 없으면 자동 상대만 거의 고르지 않는다)
-    const foe = [...enemies(g, u).filter((e) => !isFlying(e))].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0] as Unit | undefined
-    const near = !!foe && within(u, foe, 14)
+    // 쓸 수 있는 때는 늘 내놓는다 (닿을 적이 없으면 자동 상대만 거의 고르지 않는다)
+    const ground = enemies(g, u).filter((e) => !isFlying(e))
+    const aim = scarabAim(g, u, cardId, ground)
+    const foe = aim?.foe ?? ([...ground].sort((p, q) => unitDist(u, p) - unitDist(u, q))[0] as Unit | undefined)
     // 놓을 자리·보급품이 없으면 내놓지 않는다
     if (summonNextTo(g, cardId, u.uid, foe?.models[0]) === g) return []
     const name = cardById(cardId)!.name
     return [
       {
         summary: foe ? { ko: `${name.ko} 소환 후 ${foe.card.name.ko} 쪽으로 이동`, en: `SUMMON (${cardId}), then it moves towards ${foe.card.name.en}` } : { ko: `${name.ko} 소환`, en: `SUMMON (${cardId})` },
-        weight: near ? 1.4 : 0.05,
+        // 게임당 1회라 아깝다 (사용자 2026-12-24: AI 갑충탄이 한 번도 안 맞음): 다음 공세 단계에 돌격으로 닿을 만할 때 쓴다
+        weight: aim && aim.p >= 0.25 ? 0.6 + 1.6 * aim.p : 0.02,
         apply: (g0: Game) => {
           const before = new Set(g0.units.map((x) => x.uid))
           let g1 = summonNextTo(g0, cardId, u.uid, foe?.models[0])
@@ -512,11 +542,23 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     // 이 유닛이 만든 갑충탄 하나를 5″까지 움직인다. 사람은 이동처럼 판에서 자리를 고르고 (moveUnit), AI는 가장 가까운 적 쪽으로
     const mine = g.units.filter((x) => x.onField && alive(x) && x.flags?.includes(`parent:${u.uid}`) && /Scarab/.test(x.card.id))
     return mine.map((s) => {
-      const foe = [...enemies(g, s)].filter((e) => !within(s, e, 1)).sort((p, q) => unitDist(s, p) - unitDist(s, q))[0]
+      // 돌격으로 닿을 확률이 가장 많이 오르는 지상 적 쪽으로 (사용자 2026-12-24: 갑충탄이 안 맞음). 이미 닿을 만하면 아껴 둔다
+      let foe: Unit | undefined
+      let gain = 0
+      if (!s.activated && !isEngaged(g, s))
+        for (const e of enemies(g, s)) {
+          if (isFlying(e) || within(s, e, 1) || !within(s, e, 17)) continue
+          const g2 = lungeMove(g, s.uid, e.uid, 5)
+          const d = chargeOdds(g2, getUnit(g2, s.uid), e).p - chargeOdds(g, s, e).p
+          if (d > gain) {
+            gain = d
+            foe = e
+          }
+        }
       return {
         target: s.uid,
         summary: { ko: `${s.card.name.ko}을 5″까지 이동`, en: `Move ${s.card.name.en} up to 5″` },
-        weight: foe ? 1 : 0.05,
+        weight: foe && gain >= 0.1 ? 0.5 + 2 * gain : 0.02,
         freeMove: 5,
         moveUnit: s.uid,
         apply: (g0: Game) => (foe ? lungeMove(g0, s.uid, foe.uid, 5) : g0),
