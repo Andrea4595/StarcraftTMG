@@ -10,6 +10,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-24',
     items: [
       { ko: '플레이어 색이 종족 대신 진영 카드를 따라요 (스타크래프트 II 협동전 사령관 팀 색: 레이너 파랑, 케리건 분홍, 알라라크 빨강 등). 두 색이 비슷하면 적색 쪽이 구분되는 색으로 바뀌어요', en: "Player colours now follow the faction card instead of the race (StarCraft II Co-op commander team colours: Raynor blue, Kerrigan pink, Alarak red, …). If both colours look alike, Red switches to a distinct one" },
+      { ko: '부패주둥이(생체 구조물)는 땅굴망 등으로 예비 병력에 복귀할 수 없어요 (복귀가 선택지에 나오던 문제)', en: 'Bile Launcher (Biological Structure) can no longer be returned to Reserves by Tunnel Network and similar effects' },
       { ko: '자동 포탑·수정탑 같은 구조물을 놓을 때는 자리를 누른 뒤 \'이 자리에 설치\'를 눌러야 놓여요. 그 전에는 다른 곳을 눌러 자리를 옮길 수 있어요', en: "Setting a structure (Auto-Turret, Pylon…) now takes a confirm: tap a spot, then press 'Set it here'. Until then, tap elsewhere to move it" },
       { ko: '공성 전차 연계 타격: 시야도 고른 아군 모형에서 재요 (전차에서 안 보여도 그 아군이 보면 쏠 수 있어요)', en: 'Siege Tank Coordinated Strike: Line of Sight is now traced from the chosen friendly model (the tank may fire if that ally can see the target)' },
       { ko: '이동·질주·이탈·전개 중에 모형을 눌러 끌어서 옮길 수 있어요. 끈 모형이 대표 모형이 되고 나머지는 대형 그대로 따라오며, 놓은 모형도 끌어서 다시 놓아요 (설정 ⚙에서 끌 수 있어요)', en: 'While moving, running, disengaging or deploying you can drag a model to move it. The dragged model becomes the Leading Model and the rest keep their formation; placed models can be dragged again too (turn it off in Settings ⚙)' },
