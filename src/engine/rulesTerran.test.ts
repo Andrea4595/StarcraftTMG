@@ -13,7 +13,7 @@ import { jimRaynor } from '../data/terran/units/jimRaynor'
 import { novaAssaultMode } from '../data/terran/units/novaAssaultMode'
 import { novaStealthMode } from '../data/terran/units/novaStealthMode'
 import { holoDecoy } from '../data/terran/units/holoDecoy'
-import { chargeProblem } from './attack'
+import { chargeProblem, rangedTargetProblem } from './attack'
 import { raven } from '../data/terran/units/raven'
 import { specOpsMarauder } from '../data/terran/units/specOpsMarauder'
 import { sabotageDrone } from '../data/terran/units/sabotageDrone'
@@ -469,6 +469,25 @@ describe('테란 기계·영웅', () => {
     expect(Math.hypot(26, 26)).toBeGreaterThan(rng)
     const o = opt(g, 'A-Siege Tank', 'Coordinated Strike')
     expect(o.map((x) => x.target)).toEqual(['A-Marine'])
+  })
+
+  it('협공: 시야도 고른 아군 모형에서 잰다 (그 모형을 행동하는 모형으로), 그 아군이 없어지면 못 쓴다 (시뮬 제보 2026-12-24)', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Coordinated Strike')] },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = status(put(put(put(g, 'A-Siege Tank', 15, 28), 'A-Marine', 20, 6), 'B-Zergling', 15, 4), 'A-Siege Tank', 'SIEGE MODE')
+    // 전차와 저글링 사이 높은 벽: 전차에서는 안 보이지만 해병에서는 보인다
+    const wall = { id: 'w', kind: 'wall', size: 3, poly: [{ x: 10, y: 14 }, { x: 20, y: 14 }, { x: 20, y: 15 }, { x: 10, y: 15 }] }
+    g = { ...g, config: { ...g.config, terrain: [wall as never] } }
+    const cannon = weapon(siegeTank, 'Shock Cannon')
+    expect(rangedTargetProblem(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), cannon)).not.toBeNull()
+    g = applyActive(g, opt(g, 'A-Siege Tank', 'Coordinated Strike').find((x) => x.target === 'A-Marine')!)
+    expect(JSON.stringify(rangedTargetProblem(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), cannon))).toBe('null')
+    // 해병이 없어지면 원래 사거리·시야로만
+    const gone = updateUnit(g, 'A-Marine', { models: [], onField: false })
+    expect(rangedTargetProblem(gone, getUnit(gone, 'A-Siege Tank'), getUnit(gone, 'B-Zergling'), cannon)).not.toBeNull()
   })
 })
 

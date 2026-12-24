@@ -12,7 +12,7 @@ import { CONTROL_RANGE, MARKER_BASE, addLog, availableSupply, getUnit, squadTier
 import { carriesRelic, markerLive } from './missions'
 import { blocksMove, edgeDist, modelSees, polyDist, standOn, terrainOf } from './terrain'
 import { alive, autoPlaceRest, baseDist, checkModelSpot, checkPlacement, hasTag, isEngaged, isFlying, speedOf, unitDist } from './geometry'
-import { damageLogged, hitsLogged, maxRange, rangedTargetProblem } from './attack'
+import { coordinatedSpotter, damageLogged, hitsLogged, maxRange, rangedTargetProblem } from './attack'
 import { coverage } from './template'
 import { canWait, stuckFactor } from './hazardAim'
 import { aiParam } from './aiParams'
@@ -222,9 +222,8 @@ export function zergWeapon(game: Game, att: Unit, tgt: Unit | null, w: WeaponPro
   }
   // 협동 공격: 고른 아군 모형 8″ 안의 적
   if (w.id === 'Shock Cannon' && tgt) {
-    const spot = (att.flags ?? []).find((f) => f.startsWith('Coordinated Strike:'))?.slice('Coordinated Strike:'.length)
-    const f = spot ? game.units.find((x) => x.uid === spot) : undefined
-    if (f && f.onField && alive(f) && within(f, tgt, 8)) {
+    const f = coordinatedSpotter(game, att, tgt)
+    if (f) {
       s = { ...s, rng: 999 }
       note(`협동 공격: ${f.card.name.ko} 8″ 안이라 사거리 무시`, `Coordinated Strike: within 8″ of ${f.card.name.en}`)
     }
