@@ -14,3 +14,13 @@ export function useOpponent(races: RaceData[], roster: Roster): { roster: Roster
 export function listedRosters(rosters: Roster[]): Roster[] {
   return rosters.filter((r) => !r.opponentOnly)
 }
+
+/** 공유받은 로스터 (공유 링크를 '상대로' 받아 둔 로스터). 내 로스터 목록과 따로 보인다 */
+export function sharedRosters(rosters: Roster[]): Roster[] {
+  return rosters.filter((r) => r.opponentOnly)
+}
+
+/** 시뮬레이터 주소. vs = 시뮬레이터가 AI 쪽(청색)에 미리 넣어 둘 로스터 id */
+export function simulatorVsUrl(rosterId: string): string {
+  return `${import.meta.env.BASE_URL}engine/?vs=${encodeURIComponent(rosterId)}`
+}

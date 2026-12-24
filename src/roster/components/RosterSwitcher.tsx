@@ -19,11 +19,14 @@ export function RosterSwitcher({
   race,
   roster,
   onOpenReference,
+  onPlayVs,
 }: {
   races: RaceData[]
   race: RaceData | undefined
   roster: Roster | undefined
   onOpenReference: () => void
+  /** 공유받은 로스터를 고른 내 로스터의 상대로 두고 게임 모드를 연다 */
+  onPlayVs: (sharedId: string, myRosterId: string) => void
 }) {
   const store = useRosterStore()
   const t = useT()
@@ -47,7 +50,13 @@ export function RosterSwitcher({
         <span className="roster-current-caret" aria-hidden="true">▾</span>
       </button>
 
-      {listOpen && <RosterListModal races={races} onClose={() => setListOpen(false)} />}
+      {listOpen && (
+        <RosterListModal
+          races={races}
+          onClose={() => setListOpen(false)}
+          onPlayVs={onPlayVs}
+        />
+      )}
 
       <RosterUndoToast />
 

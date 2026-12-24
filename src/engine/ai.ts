@@ -1512,12 +1512,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       out.push(...(dep.length ? dep : [{ plan: { kind: 'hold' as const, unit: unit.uid }, weight: 0.05 }]))
       continue
     }
-    // 잠복·점막 종양은 움직인 뒤에 쓰는 게 낫다 (AI 평가 2026-12-23: 잠복하고 바로 이동해 잠복을 버림, 움직이기 전에 점막을 깔아 좁게 퍼짐).
-    // 행동 뒤에 쓰는 길(aiAfterAction)이 있으니 행동 전에는 아낀다
+    // 점막 종양은 지금 자리가 이미 점막 위면 움직인 뒤에 깐다 (AI 평가 2026-12-23: 바로 옆이 점막인데 하나 더 깔고 이동, 사용자 2026-12-24: 점막이 없는 자리면 지금 까는 게 맞다).
+    // 잠복은 행동 전에 쓰면 그 자리에서 숨어 기다린다 (flow.ts: 위치 사수), 움직일 거면 행동 뒤에 (aiAfterAction). 공격할 수 있으면 아낀다 (아래)
     const afterK = aiParam(side, 'afterAct')
     const canMoveOn = unit.onField && !still && !isEngaged(game, unit) && !siege && (game.phase === 'movement' || game.phase === 'assault')
+    const onCreep = unit.onField && unit.models.some((m) => creepAt(game, m))
     for (const raw0 of timed('능력 후보', () => activeOptions(game, unit.uid))) {
-      const late = afterK && canMoveOn && AFTER_ACT.has(raw0.ability.id) && !(raw0.ability.id === 'Burrow' && burrowed)
+      const late = afterK && canMoveOn && onCreep && raw0.ability.id === 'Spawn Creep Tumor'
       const raw = late ? { ...raw0, weight: raw0.weight * 0.3 } : raw0
       if (raw.weight <= 0 || useless(raw)) continue
       // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
@@ -1629,6 +1630,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const t = timed('활성화 순서', () => tempoScale(game, unit))
       if (t !== 1) for (const o of out.slice(start)) o.weight *= t
     }
+    // 행동 전 잠복 = 그 자리에서 숨어 기다리기 (사용자 2026-12-24). 칠 수 있는 공격이 있으면 기다릴 때가 아니다 (AI 평가 YGJY: 공격할 수 있는 애들로 먼저)
+    if (afterK && !burrowed && out.slice(start).some((o) => o.plan.kind === 'shoot' || o.plan.kind === 'charge'))
+      for (const o of out.slice(start)) if (o.plan.kind === 'ability' && o.plan.option.unit === unit.uid && o.plan.option.ability.id === 'Burrow') o.weight *= 0.3
     spans[spans.length - 1].end = out.length
   }
   // 받는 쪽은 기다린다: 아직 활성화하지 않은 아군이 곧 강화해 줄 유닛은 지금 쏘거나 돌격하지 않게

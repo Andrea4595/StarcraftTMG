@@ -171,6 +171,14 @@ describe('평가 2026-12-23 저녁 (행동 순서·잠복·점막)', () => {
     }
   })
 
+  it('사용자 2026-12-24: 점막이 없는 자리에 선 여왕은 움직이기 전에 바로 종양을 깐다', () => {
+    const f = rated('4FYVGno6r5yBNyFDK5KU')
+    const g0 = hydrateSnapshot(f.game)
+    const g = { ...g0, tokens: (g0.tokens ?? []).filter((t) => t.kind !== 'creepTumor') }
+    const o = top(g, f.side)
+    expect(o.plan.kind === 'ability' && o.plan.option.ability.id).toBe('Spawn Creep Tumor')
+  })
+
   it('점막 확산 카드 둘은 겹치지 않고 새로 덮는 쪽으로 퍼진다', () => {
     const f = rated('4FYVGno6r5yBNyFDK5KU')
     let g = hydrateSnapshot(f.game)

@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-24',
     items: [
+      { ko: "공유 링크로 받은 로스터는 바로 '공유받은 로스터'에 들어가요. 로스터 목록 창의 '공유받은 로스터' 탭에서 게임 모드 상대로 쓰거나, 내 로스터로 옮기거나, 지울 수 있어요", en: "Rosters received by share link now go straight to 'Shared with me'. From that tab in the roster list you can use one as a game-mode opponent, move it to your rosters, or delete it" },
       { ko: '일부 로스터 공유 링크가 \'올바르지 않은 링크\'로 나오던 문제를 고쳤어요', en: 'Fixed some roster share links being reported as invalid' },
     ],
   },

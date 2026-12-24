@@ -94,7 +94,6 @@ export function ScenarioDraftModal({
     .filter(
       (r) =>
         r.id !== roster.id &&
-        (!r.opponentOnly || r.id === roster.opponentRosterId) &&
         (r.missionCardIds ?? []).length === 2 && (r.battlefieldCardIds ?? []).length === 2,
     )
     .sort((a, b) => Number(b.id === roster.opponentRosterId) - Number(a.id === roster.opponentRosterId))
