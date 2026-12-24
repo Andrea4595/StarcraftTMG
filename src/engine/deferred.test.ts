@@ -41,6 +41,8 @@ import {
   rollAttack,
   universalCarrier,
   updateUnit,
+  addFlag,
+  nextRound,
   withStatus,
   applyReaction,
   seeded,
@@ -105,15 +107,30 @@ describe('테란 미뤄 둔 능력', () => {
     expect(seek.find((x) => x.target === 'B-Zergling')!.cost).toBe(0)
     expect(seek.find((x) => x.target === 'B-Marine')!.cost).toBe(1)
     // 가장 가까운 적이 아닌 대상에 먼저 쓰면 반응로가 사라진다는 안내
-    expect(seek.find((x) => x.target === 'B-Marine')!.costNote?.ko).toMatch(/코비드 반응로 사라짐: 가장 가까운 적 저글링을/)
+    expect(seek.find((x) => x.target === 'B-Marine')!.costNote?.ko).toMatch(/이번 라운드 코비드 반응로 사라짐: 가장 가까운 적 저글링을/)
     // 실제로 쓰면 비용 0, 기록에 남고, 다음 능력은 정가
     const g2 = applyActive(g, seek.find((x) => x.target === 'B-Zergling')!)
     expect(g2.cards!.A[0].ready).toBe(true)
-    expect(getUnit(g2, 'A-Raven').gameUsed).toEqual(['Corvid Reactor', 'Corvid Reactor:cut'])
+    expect(getUnit(g2, 'A-Raven').flags).toContain('Corvid Reactor')
+    expect(getUnit(g2, 'A-Raven').gameUsed).toEqual([`Corvid Reactor:cut:${g.round}`])
     expect(g2.log.at(-1)!.ko).toMatch(/코비드 반응로로 비용 1 감소/)
     const aam = activeOptions(g2, 'A-Raven').filter((x) => x.ability.id === 'Anti-Armour Missile')
     expect(aam.length).toBeGreaterThan(0)
     expect(aam.every((x) => x.cost === 1 && !x.costNote)).toBe(true)
+    // 라운드마다 다시: 라운드 끝에 깃발이 지워지면 다시 CP -1
+    const g3 = updateUnit(g2, 'A-Raven', { flags: undefined, activesUsed: undefined })
+    expect(activeOptions(g3, 'A-Raven').find((x) => x.ability.id === 'Seeker Missile' && x.target === 'B-Zergling')!.cost).toBe(0)
+  })
+
+  it('코비드 반응로는 라운드마다 다시 쓸 수 있다 (라운드 종료 정리)', () => {
+    let g = setup([
+      { side: 'A', card: raven, models: 1, upgrades: [up(raven, 'Corvid Reactor'), up(raven, 'Seeker Missile')] },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(g, 'A-Raven', 10, 20), 'B-Zergling', 10, 14)
+    g = addFlag(g, 'A-Raven', 'Corvid Reactor')
+    const next = nextRound(g, seeded(1)).game
+    expect(getUnit(next, 'A-Raven').flags ?? []).not.toContain('Corvid Reactor')
   })
 
   it('점 방어 레이저: 4″ 안 아군이 사격 대상이면 주사위 2개 빼고 드론이 사라진다', () => {
