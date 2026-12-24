@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-24',
     items: [
+      { ko: '밤까마귀(X자 베이스)가 지형 옆·좁은 고지대 지붕에 끝날 수 있는지 실제 X자 모양으로 따져요. 막대 사이 빈 귀퉁이는 지형에 걸려도 괜찮고, 누른 자리에 안 맞으면 알아서 비스듬히 돌려 놓아 봐요', en: 'Raven (X-shaped base) landing next to terrain or on a narrow roof is now checked against the real X shape: the empty corners between the arms may overhang terrain, and if the tapped spot does not fit it tries turning the base diagonally' },
       { ko: '예비 병력 유닛을 고르면 전개한 뒤에 쓸 수 있는 능력·카드(전진 수정탑, 차원 분광기 등)를 미리 알려 줘요. 예비 병력에서는 능력·카드가 꺼지고, 전개를 마친 뒤 같은 활성화에 쓸 수 있어요. 수정탑·신속 증원으로 전개하면 활성화가 바로 끝난다는 것도 전개 버튼에 적혀요', en: 'Selecting a unit in Reserves now lists the abilities and cards it can use after deploying (Proxy Pylon, Warp Prism…). They are off while in Reserves and can be used in the same activation once the Deploy is done. Deploy buttons via a Pylon or Rapid Reinforcements note that the activation ends at once' },
       { ko: '공성 전차 연계 타격: 교전 중이 아닌 아군이면 이미 활성화했든, 지금 8″ 안에 적이 없든 고를 수 있어요. 대상마다 지금 더 노릴 수 있는 적 수도 보여요', en: 'Siege Tank Coordinated Strike: any non-Engaged friendly Unit can be chosen, even one already activated or with no enemy within 8″ yet. Each choice shows how many extra enemies it reaches now' },
       { ko: 'AI가 곧 맞을 유닛부터 공격하고, 잠복·점막 종양은 움직인 뒤에 쓰며, 점막을 한곳에 겹쳐 깔지 않아요', en: 'The AI now attacks first with units about to be hit, burrows and spreads Creep Tumors after moving, and no longer stacks creep in one place' },
