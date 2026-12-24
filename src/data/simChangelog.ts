@@ -10,6 +10,8 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-24',
     items: [
       { ko: '공성 전차: 판 위 사진이 공성 모드일 때와 아닐 때 다르게 보여요', en: 'Siege Tank: the board photo now shows tank mode or siege mode' },
+      { ko: '부패주둥이(생체 구조물)는 땅굴망 등으로 예비 병력에 복귀할 수 없어요 (복귀가 선택지에 나오던 문제)', en: 'Bile Launcher (Biological Structure) can no longer be returned to Reserves by Tunnel Network and similar effects' },
+      { ko: '자동 포탑·수정탑 같은 구조물을 놓을 때는 자리를 누른 뒤 \'이 자리에 설치\'를 눌러야 놓여요. 그 전에는 다른 곳을 눌러 자리를 옮길 수 있어요', en: "Setting a structure (Auto-Turret, Pylon…) now takes a confirm: tap a spot, then press 'Set it here'. Until then, tap elsewhere to move it" },
       { ko: '공성 전차 연계 타격: 시야도 고른 아군 모형에서 재요 (전차에서 안 보여도 그 아군이 보면 쏠 수 있어요)', en: 'Siege Tank Coordinated Strike: Line of Sight is now traced from the chosen friendly model (the tank may fire if that ally can see the target)' },
       { ko: '이동·질주·이탈·전개 중에 모형을 눌러 끌어서 옮길 수 있어요. 끈 모형이 대표 모형이 되고 나머지는 대형 그대로 따라오며, 놓은 모형도 끌어서 다시 놓아요 (설정 ⚙에서 끌 수 있어요)', en: 'While moving, running, disengaging or deploying you can drag a model to move it. The dragged model becomes the Leading Model and the rest keep their formation; placed models can be dragged again too (turn it off in Settings ⚙)' },
       { ko: '타원형 베이스(공중 유닛 등)와 화염 벽·역장 방벽은 먼저 방향을 돌린 뒤 놓아요. 판을 누른 채 끌거나 ↺·↻ 버튼으로 돌리고, 손을 떼도 놓이지 않아요. 그다음 놓을 자리를 누르면 그 방향 그대로 놓여요', en: 'Oval bases (flyers etc.) and Fire Wall / Force Wall are now turned first, then placed: drag on the board or use ↺/↻ to turn (releasing no longer places), then tap where it goes and it keeps that facing' },

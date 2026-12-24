@@ -52,6 +52,7 @@ import {
   respawnSpotAt,
   cardById,
   type SummonPick,
+  type PickPt,
   fireWallRoute,
   hazardHit,
   hazardsFor,
@@ -236,7 +237,16 @@ import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { entryRoute } from './entryPath'
 import { setDragPref, useDragPref } from './dragPref'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game; /** 구조물: 고른 자리 (확정을 눌러야 놓인다) */ staged?: PickPt } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type SummonMode = Extract<Mode, { kind: 'summon' }>
+/** 구조물(포탑·수정탑 등)을 놓는 자리 고르기: 누르면 자리만 잡고, 확정을 눌러야 놓는다 */
+const structurePick = (p: SummonPick) => !!p.cardId && !!cardById(p.cardId)?.abilities.some((a) => a.kind === 'rule' && a.id === 'Structure')
+/** 소환·설치할 것을 그 베이스 크기로 그린 고스트 유닛 */
+const summonGhost = (sel: Unit, p: SummonPick): Unit => {
+  const card = p.cardId ? cardById(p.cardId) : undefined
+  const base = card ? baseOf(card) : { a: p.token?.r ?? 0.5, b: p.token?.r ?? 0.5 }
+  return { ...sel, card: card ?? sel.card, base, r: Math.max(base.a, base.b), models: [] }
+}
 
 type Pending =
   | { kind: 'attack'; id: number; roll: AttackRoll; step: StepGate; done: (roll: AttackRoll) => void; at?: AttackDiceAt }
@@ -2412,8 +2422,7 @@ export function SimulatorApp() {
     // 소환·설치·표지: 놓일 자리에 그 베이스 크기로
     if (hoverAt && sel && mode?.kind === 'summon' && !pending) {
       const card = mode.pick.cardId ? cardById(mode.pick.cardId) : undefined
-      const base = card ? baseOf(card) : { a: mode.pick.token?.r ?? 0.5, b: mode.pick.token?.r ?? 0.5 }
-      const ghost: Unit = { ...sel, card: card ?? sel.card, base, r: Math.max(base.a, base.b), models: [] }
+      const ghost = summonGhost(sel, mode.pick)
       // 범위 밖·겹치는 자리를 가리키면 놓일 수 있는 가장 가까운 자리로 당겨서 보여 준다 (누르면 거기 놓인다)
       const want = mode.pick.long ? { ...hoverAt, rot: longRot ?? 0 } : hoverAt
       const at = snapPick(pickG, sel.side, mode.pick, want)
@@ -2567,6 +2576,36 @@ export function SimulatorApp() {
     setChargeFix(null)
   }
 
+  /** 소환·설치 자리를 놓는다 (구조물은 '이 자리에 설치'를 누른 뒤) */
+  function placeSummon(mode: SummonMode, pt: PickPt) {
+    if (!sel) return
+    // 다음에 놓을 것이 있으면 (모형마다 토큰 하나) 고른 자리를 모아 두고 계속 고른다
+    const pts = [...(mode.pts ?? []), pt]
+    const partial = mode.pick.apply(pickG, pt)
+    const more = mode.pick.more?.(partial)
+    if (more) return setMode({ ...mode, pick: more, pts, partial })
+    const ends = mode.ends
+    const uid = sel.uid
+    setMode(null)
+    void exec(g, { ...mode.cmd, ...(pts.length > 1 ? { pickAts: pts } : { pickAt: pt }) }).then((next) => {
+      // 소환한 뒤 바로 이동하는 유닛 (갑충탄): 그 유닛을 골라 이동처럼 자리를 고르게 한다. 끝나면 부모 유닛으로 돌아온다
+      const mover = next.units.find((n) => n.freeMove !== undefined && n.side === sel.side && !g.units.some((o) => o.uid === n.uid))
+      if (mover) {
+        commit(next)
+        freeMoving.current = mover.uid
+        freeMoveBack.current = { uid, ends: !!ends }
+        setSelected(mover.uid)
+        setPreview(null)
+        setLeadId(null)
+        setMode({ kind: 'move' })
+        return
+      }
+      if (ends) finish(next, uid, true)
+      else commit(next)
+    })
+    return
+  }
+
   function onTapBoard(x: number, y: number) {
     if (chargeFix) return fixChargeTap(x, y)
     if (running && !pending) return
@@ -2598,31 +2637,12 @@ export function SimulatorApp() {
       ;({ x, y } = at)
       setPreview(null)
       const pt = at.rot !== undefined ? { x, y, rot: at.rot } : { x, y }
-      // 다음에 놓을 것이 있으면 (모형마다 토큰 하나) 고른 자리를 모아 두고 계속 고른다
-      const pts = [...(mode.pts ?? []), pt]
-      const partial = mode.pick.apply(pickG, pt)
-      const more = mode.pick.more?.(partial)
-      if (more) return setMode({ ...mode, pick: more, pts, partial })
-      const ends = mode.ends
-      const uid = sel.uid
-      setMode(null)
-      void exec(g, { ...mode.cmd, ...(pts.length > 1 ? { pickAts: pts } : { pickAt: pt }) }).then((next) => {
-        // 소환한 뒤 바로 이동하는 유닛 (갑충탄): 그 유닛을 골라 이동처럼 자리를 고르게 한다. 끝나면 부모 유닛으로 돌아온다
-        const mover = next.units.find((n) => n.freeMove !== undefined && n.side === sel.side && !g.units.some((o) => o.uid === n.uid))
-        if (mover) {
-          commit(next)
-          freeMoving.current = mover.uid
-          freeMoveBack.current = { uid, ends: !!ends }
-          setSelected(mover.uid)
-          setPreview(null)
-          setLeadId(null)
-          setMode({ kind: 'move' })
-          return
-        }
-        if (ends) finish(next, uid, true)
-        else commit(next)
-      })
-      return
+      // 구조물(포탑·수정탑 등)은 바로 놓지 않고 자리만 잡아 둔다. '이 자리에 설치'를 눌러야 놓이고, 다른 곳을 누르면 자리를 옮긴다 (사용자 2026-12-24)
+      if (structurePick(mode.pick)) {
+        setHoverAt(null)
+        return setMode({ ...mode, staged: pt })
+      }
+      return placeSummon(mode, pt)
     }
     if (sel && mode?.kind === 'respawn' && !pending) {
       if (mode.spots.length >= mode.max) return setPreview({ models: [], ok: false, reason: t(`최대 ${mode.max}기까지 되돌릴 수 있어요. 확정하거나 마지막 자리를 취소하세요.`, `You can return up to ${mode.max}. Confirm or undo the last spot.`) })
@@ -3431,6 +3451,8 @@ export function SimulatorApp() {
       : null
     : sel && mode?.kind === 'respawn' && !pending
       ? { unit: sel, models: respawnModels(mode).slice(sel.models.length), ok: true }
+      : sel && mode?.kind === 'summon' && mode.staged && !pending
+        ? { unit: summonGhost(sel, mode.pick), models: [{ id: -2, x: mode.staged.x, y: mode.staged.y, rot: facingOf(sel.side) }], ok: true }
       : sel && preview
         ? { unit: sel, models: preview.models, ok: true, bad: preview.bad, lifted: (dragKey !== null && dragKey >= 0 ? dragKey : regrab) === null ? undefined : preview.models[(dragKey !== null && dragKey >= 0 ? dragKey : regrab)!]?.id }
         : null
@@ -3650,6 +3672,21 @@ export function SimulatorApp() {
         )),
         cancelAbility,
       ]
+    // 구조물: 자리를 잡은 뒤 '이 자리에 설치'를 눌러야 놓인다. 다른 곳을 누르면 자리를 옮긴다
+    if (mode?.kind === 'summon' && structurePick(mode.pick)) {
+      const staged = mode.staged
+      const nm = localize(cardById(mode.pick.cardId ?? '')?.name ?? { ko: '구조물', en: 'structure' })
+      return [
+        <Choice
+          key="structure-confirm"
+          label={t('이 자리에 설치', 'Set it here')}
+          sub={staged ? t(`${nm} · 다른 곳을 누르면 자리를 옮겨요`, `${nm} · tap elsewhere to move it`) : t(`먼저 ${nm}을 놓을 자리를 누르세요`, `First tap where the ${nm} goes`)}
+          disabled={gating || !staged}
+          onClick={() => staged && placeSummon(mode, staged)}
+        />,
+        cancelAbility,
+      ]
+    }
     if (mode?.kind === 'summon') return [cancelAbility]
     if (flamePlan && flamePreview && mode && (mode.kind === 'shoot' || mode.kind === 'melee')) {
       const weapon = mode.weapon
@@ -5269,7 +5306,7 @@ export function SimulatorApp() {
             hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
             dragMove={dragMove}
-            confirmTaps={(!!(relicDrop || displacing) && !running && !pending) || (!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn'))}
+            confirmTaps={(!!(relicDrop || displacing) && !running && !pending) || (!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || (mode?.kind === 'summon' && !structurePick(mode.pick)) || mode?.kind === 'place' || mode?.kind === 'respawn'))}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             entering={(u, m) => {
               const d = deployedVia.current.get(u.uid)
