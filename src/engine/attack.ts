@@ -100,9 +100,24 @@ export function firingModels(attacker: Unit, target: Unit, weapon: WeaponProfile
   return armedModels(attacker, weapon, game ? losModels(game, attacker, target, weapon, inRange) : inRange)
 }
 
+/**
+ * 연계 타격 (공성 전차): 고른 아군 유닛의 모형 중 대상 8″ 안에 있고 대상을 볼 수 있는 모형이 있으면 그 유닛.
+ * 카드: 'Within 8″ of, and Visible to, a model of the selected Friendly Unit, treating that model as the acting model' →
+ * 사거리도 시야도 그 아군 모형에서 잰다 (시뮬 제보 2026-12-24: 전에는 시야를 전차에서 쟀다)
+ */
+export function coordinatedSpotter(game: Game, att: Unit, tgt: Unit): Unit | undefined {
+  const spot = (att.flags ?? []).find((f) => f.startsWith('Coordinated Strike:'))?.slice('Coordinated Strike:'.length)
+  const f = spot ? game.units.find((x) => x.uid === spot) : undefined
+  if (!f || !f.onField || !alive(f) || !tgt.onField) return undefined
+  const near = f.models.filter((m) => tgt.models.some((n) => baseDist(m, f.base, n, tgt.base) <= 8 + 1e-6))
+  return near.length && seeingModels(game, f, tgt, sizeOf, near).length ? f : undefined
+}
+
 /** 시야 (7.1): 대상 모형 하나라도 볼 수 있는 모형만 공격한다. 간접 사격은 시야가 필요 없다 */
 function losModels(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, models: Model[]): Model[] {
   if (hasKeyword(weapon, 'INDIRECT FIRE')) return models
+  // 연계 타격: 고른 아군 모형을 행동하는 모형으로 본다 (시야도 그 모형에서)
+  if (weapon.id === 'Shock Cannon' && weapon.stat.rng === 999 && coordinatedSpotter(game, attacker, target)) return models
   return seeingModels(game, attacker, target, sizeOf, models)
 }
 
