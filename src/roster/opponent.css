@@ -112,8 +112,16 @@
 
 .shared-import-choices {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.shared-import-note {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
 }
 
 .shared-import-choice {
@@ -166,4 +174,18 @@
 .btn.shared-import-back {
   align-self: flex-start;
   margin-top: 4px;
+}
+
+/* 좁은 화면: 세 칸이 정사각형에 안 들어가니 세로로 늘린다 */
+@media (max-width: 520px) {
+  .shared-import-choice {
+    aspect-ratio: auto;
+    min-height: 150px;
+    padding: 12px 6px;
+    gap: 6px;
+  }
+
+  .shared-import-choice-title {
+    font-size: 14px;
+  }
 }

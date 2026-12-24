@@ -47,7 +47,20 @@ export function RosterSwitcher({
         <span className="roster-current-caret" aria-hidden="true">▾</span>
       </button>
 
-      {listOpen && <RosterListModal races={races} onClose={() => setListOpen(false)} />}
+      {listOpen && (
+        <RosterListModal
+          races={races}
+          onClose={() => setListOpen(false)}
+          onPlayVs={
+            roster && race
+              ? (sharedId) => {
+                  store.setOpponent(roster.id, sharedId)
+                  onOpenReference()
+                }
+              : undefined
+          }
+        />
+      )}
 
       <RosterUndoToast />
 

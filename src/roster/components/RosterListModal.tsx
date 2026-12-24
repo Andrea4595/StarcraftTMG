@@ -1,9 +1,9 @@
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { RaceData, Roster } from '../../types'
 import { Modal } from '../../components/Modal'
 import { Segmented } from '../../components/Segmented'
 import { useRosterStore } from '../RosterContext'
-import { listedRosters } from '../opponent'
+import { listedRosters, sharedRosters, simulatorVsUrl } from '../opponent'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { findFactionCard, rosterMineralTotal } from '../rosterCalc'
 import { rosterCardChanges } from '../cardChanges'
@@ -36,14 +36,59 @@ function matchesQuery(text: string, query: string): boolean {
  * 로스터 목록 창. 상단의 현재 로스터 버튼을 누르면 뜬다. 고르기, 고정, 이름 변경, 복제, 삭제, 새로 만들기를
  * 모두 여기서 한다. 삭제는 확인 창 없이 지우고, 화면 아래 되돌리기 안내(RosterUndoToast)를 띄운다.
  */
-export function RosterListModal({ races, onClose }: { races: RaceData[]; onClose: () => void }) {
+export function RosterListModal({
+  races,
+  onClose,
+  onPlayVs,
+}: {
+  races: RaceData[]
+  onClose: () => void
+  /** 공유받은 로스터를 지금 로스터의 상대로 정한 뒤 게임 모드를 연다 */
+  onPlayVs?: (sharedId: string) => void
+}) {
   const store = useRosterStore()
   const t = useT()
+  const active = store.activeRoster
+  const canPlay = !!active?.raceId && !!onPlayVs
   return (
     <Modal title={t('로스터 목록', 'Rosters')} onClose={onClose} className="modal-panel-narrow">
       <RosterPickList
         races={races}
         rosters={listedRosters(store.rosters)}
+        shared={{
+          rosters: sharedRosters(store.rosters),
+          actions: (r) => (
+            <>
+              <button
+                type="button"
+                className="btn"
+                disabled={!canPlay}
+                title={canPlay ? undefined : t('종족을 고른 내 로스터를 먼저 고르세요', 'Pick a roster with a race first')}
+                onClick={() => {
+                  onPlayVs?.(r.id)
+                  onClose()
+                }}
+              >
+                {canPlay
+                  ? t(`게임 모드: '${active!.name}'의 상대로`, `Game mode: vs '${active!.name}'`)
+                  : t('게임 모드 상대로', 'Game mode opponent')}
+              </button>
+              <a className="btn" href={simulatorVsUrl(r.id)}>
+                {t('시뮬레이터에서 AI 상대로', 'Play vs AI in simulator')}
+              </a>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  store.keepShared(r.id)
+                  onClose()
+                }}
+              >
+                {t('내 로스터로 옮기기', 'Move to my rosters')}
+              </button>
+            </>
+          ),
+        }}
         activeId={store.activeRosterId}
         onSelect={(id) => {
           store.selectRoster(id)
@@ -76,19 +121,30 @@ export interface RosterListManage {
 /** 로스터 목록 본문: 검색, 종족 칩, 정렬, 목록. 로스터 화면의 목록 창과 시뮬레이터의 로스터 고르기가 함께 쓴다 */
 export function RosterPickList({
   races,
-  rosters: allRosters,
+  rosters: myRosters,
+  shared,
   activeId,
   onSelect,
   manage,
 }: {
   races: RaceData[]
   rosters: Roster[]
+  /**
+   * 공유받은 로스터. 하나라도 있으면 위에 '내 로스터 / 공유받은 로스터' 탭이 생긴다.
+   * actions가 있으면 공유받은 로스터 줄을 눌렀을 때 고르는 대신 그 아래에 이 버튼들을 펼친다
+   */
+  shared?: { rosters: Roster[]; actions?: (r: Roster) => ReactNode }
   activeId?: string | null
   onSelect: (id: string) => void
   manage?: RosterListManage
 }) {
   const t = useT()
   const loc = useLocalize()
+  const sharedList = shared?.rosters ?? []
+  const [tab, setTab] = useState<'mine' | 'shared'>(() => (sharedList.some((r) => r.id === activeId) ? 'shared' : 'mine'))
+  const onShared = tab === 'shared' && sharedList.length > 0
+  const allRosters = onShared ? sharedList : myRosters
+  const [openId, setOpenId] = useState<string | null>(null)
   // 종족·검색 필터는 창을 닫으면 풀린다 (다시 열었을 때 로스터가 '사라진' 것처럼 보이지 않게)
   const [raceFilter, setRaceFilter] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -126,6 +182,30 @@ export function RosterPickList({
 
   return (
     <div className="roster-list">
+      {sharedList.length > 0 && (
+        <Segmented
+          className="roster-list-tabs"
+          fill
+          label={t('로스터 묶음', 'Roster group')}
+          value={onShared ? 'shared' : 'mine'}
+          onChange={(v) => {
+            setTab(v)
+            setOpenId(null)
+          }}
+          options={[
+            { value: 'mine' as const, label: <>{t('내 로스터', 'My rosters')} <span className="roster-list-tab-count">{myRosters.length}</span></> },
+            { value: 'shared' as const, label: <>{t('공유받은 로스터', 'Shared with me')} <span className="roster-list-tab-count">{sharedList.length}</span></> },
+          ]}
+        />
+      )}
+      {onShared && (
+        <p className="roster-list-shared-note">
+          {t(
+            '공유 링크로 받아 둔 상대 로스터예요. 게임 모드나 시뮬레이터에서 상대로 쓸 수 있어요.',
+            'Rosters you received by share link. Use them as an opponent in game mode or the simulator.',
+          )}
+        </p>
+      )}
       <input
         type="search"
         className="keyword-search-input roster-list-search"
@@ -189,8 +269,8 @@ export function RosterPickList({
           const style = color ? ({ '--roster-tab-color': color } as CSSProperties) : undefined
           const active = r.id === activeId
           return (
-            <li key={r.id} className={`roster-list-item ${active ? 'roster-list-item-active' : ''}`} style={style}>
-              {manage && (
+            <li key={r.id} className={`roster-list-item ${active ? 'roster-list-item-active' : ''}${openId === r.id ? ' roster-list-item-open' : ''}`} style={style}>
+              {manage && !onShared && (
                 <button
                   type="button"
                   className={`roster-list-pin ${r.pinned ? 'roster-list-pin-on' : ''}`}
@@ -202,7 +282,13 @@ export function RosterPickList({
                   <span className="roster-icon roster-icon-pin" aria-hidden="true" />
                 </button>
               )}
-              <button type="button" className="roster-list-select" onClick={() => onSelect(r.id)} aria-current={active ? 'true' : undefined}>
+              <button
+                type="button"
+                className="roster-list-select"
+                onClick={() => (onShared && shared?.actions ? setOpenId(openId === r.id ? null : r.id) : onSelect(r.id))}
+                aria-current={active ? 'true' : undefined}
+                aria-expanded={onShared && shared?.actions ? openId === r.id : undefined}
+              >
                 <span className="roster-list-name">
                   <span className="roster-current-dot" aria-hidden="true" />
                   {r.name}
@@ -215,25 +301,29 @@ export function RosterPickList({
               </button>
               {manage && (
                 <div className="roster-list-actions">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const name = window.prompt(t('로스터 이름', 'Roster name'), r.name)
-                      if (name) manage.rename(r.id, name)
-                    }}
-                    aria-label={t(`'${r.name}' 이름 바꾸기`, `Rename '${r.name}'`)}
-                    title={t('이름 바꾸기', 'Rename')}
-                  >
-                    ✎
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => manage.duplicate(r.id)}
-                    aria-label={t(`'${r.name}' 로스터 복제`, `Duplicate the roster '${r.name}'`)}
-                    title={t('복제', 'Duplicate')}
-                  >
-                    <span className="roster-icon roster-icon-copy" aria-hidden="true" />
-                  </button>
+                  {!onShared && (
+                    <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const name = window.prompt(t('로스터 이름', 'Roster name'), r.name)
+                        if (name) manage.rename(r.id, name)
+                      }}
+                      aria-label={t(`'${r.name}' 이름 바꾸기`, `Rename '${r.name}'`)}
+                      title={t('이름 바꾸기', 'Rename')}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => manage.duplicate(r.id)}
+                      aria-label={t(`'${r.name}' 로스터 복제`, `Duplicate the roster '${r.name}'`)}
+                      title={t('복제', 'Duplicate')}
+                    >
+                      <span className="roster-icon roster-icon-copy" aria-hidden="true" />
+                    </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     className="roster-list-delete"
@@ -245,12 +335,13 @@ export function RosterPickList({
                   </button>
                 </div>
               )}
+              {onShared && openId === r.id && shared?.actions && <div className="roster-list-shared-actions">{shared.actions(r)}</div>}
             </li>
           )
         })}
       </ul>
 
-      {manage && (
+      {manage && !onShared && (
         <button type="button" className="btn btn-block" onClick={() => manage.create(t(`로스터 ${allRosters.length + 1}`, `Roster ${allRosters.length + 1}`))}>
           {t('+ 새 로스터', '+ New Roster')}
         </button>

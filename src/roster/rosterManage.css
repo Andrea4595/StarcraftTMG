@@ -208,3 +208,51 @@
 .roster-list-caps .mineral-icon {
   color: #5b9dff;
 }
+
+/* 내 로스터 / 공유받은 로스터 탭 */
+.roster-list-tab-count {
+  margin-left: 4px;
+  opacity: 0.6;
+  font-size: 0.9em;
+}
+
+.roster-list-shared-note {
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+/* 공유받은 로스터 줄은 고정 버튼이 없으니 이름을 조금 들인다 */
+.roster-list-item:not(:has(.roster-list-pin)) .roster-list-select {
+  padding-left: 12px;
+}
+
+/* 공유받은 로스터 줄을 누르면 그 아래에 펼치는 동작 버튼 (게임 모드 / 시뮬레이터 / 내 로스터로) */
+.roster-list-item-open {
+  flex-wrap: wrap;
+}
+
+.roster-list-shared-actions {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+
+.roster-list-item .roster-list-shared-actions .btn {
+  justify-content: center;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  font-size: 13px;
+  text-decoration: none;
+  color: var(--text-h);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.roster-list-item .roster-list-shared-actions .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

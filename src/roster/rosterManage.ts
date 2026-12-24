@@ -21,7 +21,7 @@ export function duplicateName(name: string, taken: string[]): string {
   }
 }
 
-/** 방금 지운 로스터들(지운 로스터 + 함께 지워진 상대 전용 로스터). 되돌리기로 다시 넣는다 */
+/** 방금 지운 로스터. 되돌리기로 다시 넣는다 */
 export interface DeletedRosters {
   rosters: Roster[]
   /** 지운 로스터가 목록에서 있던 자리 */
@@ -29,15 +29,32 @@ export interface DeletedRosters {
   name: string
 }
 
-/** rosterId를 지우면 함께 지워질 로스터까지 모아 둔다 (RosterContext의 pruneOrphanOpponents와 같은 기준) */
+/** 지울 로스터를 되돌리기용으로 모아 둔다. 공유받은 로스터는 상대로 두던 로스터를 지워도 남으니 함께 모으지 않는다 */
 export function collectDeleted(rosters: Roster[], rosterId: string): DeletedRosters | null {
   const index = rosters.findIndex((r) => r.id === rosterId)
   if (index === -1) return null
-  const after = rosters.filter((r) => r.id !== rosterId)
-  const used = new Set(after.flatMap((r) => (r.opponentRosterId ? [r.opponentRosterId] : [])))
-  const orphans = after.filter((r) => r.opponentOnly && !used.has(r.id))
-  return { rosters: [rosters[index], ...orphans], index, name: rosters[index].name }
+  return { rosters: [rosters[index]], index, name: rosters[index].name }
 }
+
+/** 편성이 같은지 (이름·종족·진영·전술 카드·유닛 단계·업그레이드). 같은 링크를 두 번 열어도 공유받은 로스터가 겹치지 않게 한다 */
+function sameLineup(a: Roster, b: Roster): boolean {
+  const key = (r: Roster) =>
+    JSON.stringify([
+      r.name,
+      r.raceId,
+      r.factionCardId ?? null,
+      r.mineralCap,
+      [...r.tacticalCardIds].sort(),
+      r.units.map((u) => [u.unitId, u.squadTierIndex, [...u.upgradeIndexes].sort(), u.upgradeCounts ?? null]),
+    ])
+  return key(a) === key(b)
+}
+
+/** 받은 로스터와 편성이 같은 공유받은 로스터 (이미 받아 둔 것) */
+export function findSameShared(rosters: Roster[], received: Roster): Roster | undefined {
+  return rosters.find((r) => r.opponentOnly && sameLineup(r, received))
+}
+
 
 /**
  * 지운 로스터를 새 id로 되살린다. 원래 id를 다시 쓰지 않는 이유: 로그인 중이면 지우는 순간 클라우드에

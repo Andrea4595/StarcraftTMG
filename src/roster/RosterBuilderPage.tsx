@@ -7,6 +7,7 @@ import { GameReferencePage } from './components/GameReferencePage'
 import { AbilitySelectionModal } from './components/AbilitySelectionModal'
 import type { AbilitySelectionRef } from './components/AbilityChipsRow'
 import { Modal } from '../components/Modal'
+import { simulatorVsUrl } from './opponent'
 import { SharedRosterImportModal } from './components/SharedRosterImportModal'
 import { clearShareHash, decodeSharedRoster, readShareHash } from './rosterShare'
 import { useT } from '../LangContext'
@@ -94,6 +95,12 @@ export function RosterBuilderPage({ races }: { races: RaceData[] }) {
           store.importOpponent(importNotice.roster, myRosterId)
           setReferenceOpen(true)
           setImportNotice(null)
+        }}
+        onSimulate={() => {
+          const id = store.addShared(importNotice.roster)
+          setImportNotice(null)
+          // 공유받은 로스터가 이 기기에 저장된 뒤(저장은 화면을 그린 뒤에 한다) 시뮬레이터로 옮긴다
+          setTimeout(() => window.location.assign(simulatorVsUrl(id)), 0)
         }}
       />
     ) : (

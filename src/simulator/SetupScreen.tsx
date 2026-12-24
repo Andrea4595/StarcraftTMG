@@ -16,7 +16,7 @@ import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
 import { SetupRosterSheet } from './SetupRoster'
 import { Modal } from '../components/Modal'
 import { RosterPickList } from '../roster/components/RosterListModal'
-import { listedRosters } from '../roster/opponent'
+import { listedRosters, sharedRosters } from '../roster/opponent'
 import { RACE_THEME_COLORS } from '../roster/raceThemeColor'
 import { sideColors } from './factionColors'
 import '../roster/scenario.css'
@@ -166,9 +166,12 @@ export function resolveRandom(s: SetupState, rand: () => number = Math.random): 
 }
 
 /** 처음 열면 이 기기에 저장된 로스터를 최근 것부터 양쪽에 넣어 둔다.
- *  내 쪽은 왼쪽(넓은 화면)·위(좁은 화면)에 오는 적색: 가장 최근 로스터를 넣고 직접 둔다. 오른쪽 청색이 자동 */
-export function defaultSetup(): SetupState {
-  const saved = listedRosters(savedRosters())
+ *  내 쪽은 왼쪽(넓은 화면)·위(좁은 화면)에 오는 적색: 가장 최근 로스터를 넣고 직접 둔다. 오른쪽 청색이 자동.
+ *  vsId: 로스터 앱의 '시뮬레이터에서 AI 상대로'로 열었을 때 자동(청색) 쪽에 넣을 로스터 (보통 공유받은 로스터) */
+export function defaultSetup(vsId?: string | null): SetupState {
+  const all = savedRosters()
+  const saved = listedRosters(all)
+  const vs = vsId ? all.find((r) => r.id === vsId) : undefined
   const base: SetupState = {
     races: { A: 'terran', B: 'zerg' },
     units: [],
@@ -181,8 +184,8 @@ export function defaultSetup(): SetupState {
     rosters: {},
   }
   const pairs: [Side, Roster | undefined][] = [
-    ['B', saved[0]],
-    ['A', saved[1] ?? saved[0]],
+    ['B', saved.find((r) => r.id !== vs?.id) ?? saved[0]],
+    ['A', vs ?? saved[1] ?? saved[0]],
   ]
   return pairs.reduce((s, [side, r]) => {
     const imp = r && importRoster(r, side)
@@ -334,6 +337,7 @@ export function SetupScreen({
   const [linkText, setLinkText] = useState('')
   const [linkError, setLinkError] = useState(false)
   const saved = useMemo(() => listedRosters(savedRosters()), [])
+  const shared = useMemo(() => sharedRosters(savedRosters()), [])
   const [drafting, setDrafting] = useState(false)
   const [detail, setDetail] = useState<ScenarioDetail | null>(null)
   const [picking, setPicking] = useState<Side | null>(null)
@@ -603,9 +607,10 @@ export function SetupScreen({
           <RosterPickList
             races={RACE_DATA}
             rosters={saved}
+            shared={{ rosters: shared }}
             activeId={value.rosters?.[picking]?.roster.id}
             onSelect={(id) => {
-              const r = saved.find((x) => x.id === id)
+              const r = [...saved, ...shared].find((x) => x.id === id)
               if (r) applyRoster(picking, importRoster(r, picking))
               setPicking(null)
             }}
