@@ -234,6 +234,7 @@ import { PracticeReview } from './PracticeReview'
 import { practiceReview, type ReviewItem } from './practiceReview'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { entryRoute } from './entryPath'
+import { setDragPref, useDragPref } from './dragPref'
 
 type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 
@@ -428,6 +429,10 @@ export function SimulatorApp() {
   /** 다 놓은 뒤 다시 집어 든 모형 (preview.models의 자리). 다음 탭에 그 모형만 다시 놓는다 */
   const [regrab, setRegrab] = useState<number | null>(null)
   useEffect(() => setRegrab(null), [mode?.kind, selected])
+  /** 끌어 옮기는 중인 모형 (커뮤니티 요청 2026-12-24): 0 이상은 놓은 모형(preview.models)의 자리, 음수는 아직 안 옮긴 모형 -(id+1) */
+  const [dragKey, setDragKey] = useState<number | null>(null)
+  useEffect(() => setDragKey(null), [mode?.kind, selected])
+  const dragOn = useDragPref()
   useEffect(() => setLeadManual(false), [mode?.kind, selected])
   /** 이번 활성화에 대열 정비를 마친 유닛 (8.8.1 1단계는 한 번만) */
   const [pileDone, setPileDone] = useState<string | null>(null)
@@ -2437,6 +2442,11 @@ export function SimulatorApp() {
     }
     if (!hoverAt || !sel || !placeKind || pending || needLead || running) return null
     const placed = preview?.models ?? []
+    // 놓은 모형을 끄는 중: 그 모형이 놓일 자리 (대표 모형이면 나머지도 같이 따라간다)
+    if (dragKey !== null && dragKey >= 0 && placed[dragKey]) {
+      const { m, check } = regrabAt(hoverAt.x, hoverAt.y, placed, dragKey)
+      return { unit: sel, m, ok: check.ok }
+    }
     if (placed.length >= sel.models.length) {
       if (regrab === null) return null
       const { m, check } = regrabAt(hoverAt.x, hoverAt.y, placed, regrab)
@@ -2768,6 +2778,87 @@ export function SimulatorApp() {
     : rotateTool && sel && (preview?.models.length ?? 0) < sel.models.length
       ? { onTurn: (rot: number) => setNextRot(rot) }
       : null
+
+  /**
+   * 모형을 눌러 끌어 옮기기 (이동·질주·이탈·전개). 아직 안 옮긴 모형을 끌면 그 모형이 대표 모형이 되고,
+   * 손을 떼면 그 자리에 놓이며 나머지 모형은 지금 대형 그대로 따라온다 (안 되는 모형은 가장 가까운 놓을 수 있는 자리, 그래도 안 되면 하나씩 누른다).
+   * 놓은 모형(고스트)을 끌면 그 모형만 다시 놓고, 대표 모형 고스트를 끌면 다 같이 옮긴다
+   */
+  const dragMove =
+    dragOn && sel && placeKind && !pending && !running && !needLead
+      ? {
+          grab: (p: { x: number; y: number }, tol: number): number | null => {
+            const placed = preview?.models ?? []
+            const near = (ms: Model[]) => {
+              let best = -1
+              ms.forEach((m, k) => {
+                const d = Math.hypot(m.x - p.x, m.y - p.y)
+                if (d <= sel.r + tol && (best < 0 || d < Math.hypot(ms[best].x - p.x, ms[best].y - p.y))) best = k
+              })
+              return best
+            }
+            if (placed.length) {
+              const k = near(placed)
+              return k >= 0 ? k : null
+            }
+            if (!rawSel?.onField) return null
+            const k = near(rawSel.models)
+            return k >= 0 ? -(rawSel.models[k].id + 1) : null
+          },
+          start: (key: number) => {
+            setRegrab(null)
+            setDragKey(key)
+            if (key < 0) {
+              setPreview(null)
+              setLeadId(-key - 1)
+              setLeadManual(true)
+            }
+          },
+          move: (p: { x: number; y: number }) => setHoverAt(p),
+          drop: (p: { x: number; y: number }) => {
+            const key = dragKey
+            setDragKey(null)
+            setHoverAt(null)
+            if (key !== null) dropDragged(key, p.x, p.y)
+          },
+          cancel: () => {
+            setDragKey(null)
+            setHoverAt(null)
+          },
+        }
+      : null
+
+  /** 끌어 옮긴 모형을 놓는다 (dragMove 참고) */
+  function dropDragged(key: number, x: number, y: number) {
+    if (!sel || !placeKind) return
+    const placed = preview?.models ?? []
+    /** 나머지 모형을 대표 모형이 움직인 만큼 같은 대형으로 옮긴다 (rest: 옮기기 전 자리) */
+    const follow = (u: Unit, lead: Model, from: Model, rest: Model[]): Model[] => {
+      const out = [lead]
+      for (const o of rest) {
+        const want = inBoard({ ...o, x: o.x + lead.x - from.x, y: o.y + lead.y - from.y })
+        if (checkModelSpot(g, u, out, want, lead, clear).ok) {
+          out.push(want)
+          continue
+        }
+        const nearM = autoPlaceRest(g, u, out, want, clear)[out.length]
+        if (!nearM) break
+        out.push({ ...nearM, id: o.id })
+      }
+      return out
+    }
+    if (key < 0) {
+      // 아직 안 옮긴 모형: 대표 모형으로 놓고 나머지는 따라온다
+      const { u, lead, check } = firstLead(x, y)
+      if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
+      return setPlaced(follow(u, lead, u.models[0], u.models.slice(1)), undefined, u)
+    }
+    if (!placed[key]) return
+    const { m, check } = regrabAt(x, y, placed, key)
+    if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+    if (key === 0 && placed.length > 1) return setPlaced(follow(sel, m, placed[0], placed.slice(1)))
+    setPlaced(placed.map((o, k) => (k === key ? m : o)))
+  }
 
   const undoPlace = () => {
     const placed = preview?.models ?? []
@@ -3341,7 +3432,7 @@ export function SimulatorApp() {
     : sel && mode?.kind === 'respawn' && !pending
       ? { unit: sel, models: respawnModels(mode).slice(sel.models.length), ok: true }
       : sel && preview
-        ? { unit: sel, models: preview.models, ok: true, bad: preview.bad, lifted: regrab === null ? undefined : preview.models[regrab]?.id }
+        ? { unit: sel, models: preview.models, ok: true, bad: preview.bad, lifted: (dragKey !== null && dragKey >= 0 ? dragKey : regrab) === null ? undefined : preview.models[(dragKey !== null && dragKey >= 0 ? dragKey : regrab)!]?.id }
         : null
 
   const actionButtons = () => {
@@ -3888,7 +3979,7 @@ export function SimulatorApp() {
       case 'move':
       case 'run':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요.', en: 'First tap one of this unit’s models to make it the leading model.', ref: '8.5.3' }
-        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (${sel.freeMove !== undefined ? `카드 효과 ${sel.freeMove}″, 행동 수에 안 셈` : `속도 ${speedOf(sel, g)}″`}). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.`, en: `Tap inside the ring (${sel.freeMove !== undefined ? `card effect ${sel.freeMove}″, free` : `Speed ${speedOf(sel, g)}″`}). You cannot end within 1″ of an enemy.`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
+        return { ko: `원 안을 눌러 대표 모형이 갈 곳을 고르세요 (${sel.freeMove !== undefined ? `카드 효과 ${sel.freeMove}″, 행동 수에 안 셈` : `속도 ${speedOf(sel, g)}″`}). 흐리게 보이는 나머지 모형은 다시 놓이니 지금 자리는 무시해도 돼요. 적 1″ 안에서는 끝낼 수 없어요.${dragOn ? ' 모형을 눌러 끌어도 옮겨져요.' : ''}`, en: `Tap inside the ring (${sel.freeMove !== undefined ? `card effect ${sel.freeMove}″, free` : `Speed ${speedOf(sel, g)}″`}). You cannot end within 1″ of an enemy.${dragOn ? ' You can also drag a model.' : ''}`, ref: mode.kind === 'run' ? '8.7.1' : '8.5.3' }
       case 'disengage':
         if (needLead) return { ko: '먼저 이 유닛의 모형 하나를 눌러 대표 모형으로 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'First tap one of this unit’s models to make it the leading model. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
         return { ko: '교전 범위 밖으로 물러날 자리를 고르세요. 이탈하면 이어지는 공세 단계에 사격과 돌격을 못 해요.', en: 'Pick where to fall back. A unit that Disengages cannot shoot or charge in the following Assault Phase.', ref: '8.5.4' }
@@ -5177,6 +5268,7 @@ export function SimulatorApp() {
             hazards={hazards}
             hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
+            dragMove={dragMove}
             confirmTaps={(!!(relicDrop || displacing) && !running && !pending) || (!pending && !!sel && !needLead && !(regrab === null && !!sel && !!preview && preview.models.length >= sel.models.length) && (!!placeKind || mode?.kind === 'pilein' || mode?.kind === 'summon' || mode?.kind === 'place' || mode?.kind === 'respawn'))}
             snapTaps={!pending && (chargeFix ? chargeFix.pick === null : !mode || mode.kind === 'shoot' || mode.kind === 'charge' || mode.kind === 'melee' || needLead)}
             entering={(u, m) => {
@@ -5357,6 +5449,7 @@ function Header({
   const [open, setOpen] = useState(false)
   const [feedback, setFeedback] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const dragOn = useDragPref()
   // 바깥을 누르거나 Esc로 닫는다
   useEffect(() => {
     if (!open) return
@@ -5460,6 +5553,18 @@ function Header({
                 </button>
                 <button type="button" className={`sim-chip ${lang === 'en' ? 'sim-chip-on' : ''}`} onClick={() => setLang('en')}>
                   English
+                </button>
+              </span>
+            </div>
+            {/* 모형 끌어 옮기기 (커뮤니티 요청 2026-12-24): 기본 켬 */}
+            <div className="sim-settings-item">
+              <span>{t('모형 끌어 옮기기', 'Drag models to move')}</span>
+              <span className="sim-settings-seg">
+                <button type="button" className={`sim-chip ${dragOn ? 'sim-chip-on' : ''}`} onClick={() => setDragPref(true)}>
+                  {t('켬', 'On')}
+                </button>
+                <button type="button" className={`sim-chip ${!dragOn ? 'sim-chip-on' : ''}`} onClick={() => setDragPref(false)}>
+                  {t('끔', 'Off')}
                 </button>
               </span>
             </div>
