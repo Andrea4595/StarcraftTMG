@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-24',
     items: [
+      { ko: '판 옆 카드를 눌러 띄운 설명을 손가락으로 스크롤해도 닫히지 않아요 (내용을 만지면 바로 꺼지던 문제)', en: 'Card details opened from the row beside the board no longer close when you touch them to scroll' },
       { ko: '공성 전차: 판 위 사진이 공성 모드일 때와 아닐 때 다르게 보여요', en: 'Siege Tank: the board photo now shows tank mode or siege mode' },
       { ko: '부패주둥이(생체 구조물)는 땅굴망 등으로 예비 병력에 복귀할 수 없어요 (복귀가 선택지에 나오던 문제)', en: 'Bile Launcher (Biological Structure) can no longer be returned to Reserves by Tunnel Network and similar effects' },
       { ko: '자동 포탑·수정탑 같은 구조물을 놓을 때는 자리를 누른 뒤 \'이 자리에 설치\'를 눌러야 놓여요. 그 전에는 다른 곳을 눌러 자리를 옮길 수 있어요', en: "Setting a structure (Auto-Turret, Pylon…) now takes a confirm: tap a spot, then press 'Set it here'. Until then, tap elsewhere to move it" },
