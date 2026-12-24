@@ -3595,6 +3595,7 @@ export function SimulatorApp() {
                     onClick={() => fireOption(x)}
                   >
                     <b>{localize(u.card.name)}</b> {t(`${u.models.length}기`, `×${u.models.length}`)} · {Math.round(unitDist(sel, u))}″
+                    {x.targetNote && <> · {localize(x.targetNote)}</>}
                     {mixedCost && <> · {x.cost} {resAbbr(sel.side)}{x.cost < Math.max(...gr.map((y) => y.cost)) && <> ({t('비용 1 감소', 'cost −1')})</>}</>}
                   </button>
                 )

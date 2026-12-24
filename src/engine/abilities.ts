@@ -595,6 +595,8 @@ export interface ActiveOption {
   summary: Rule
   /** 비용이 바뀐 까닭 (사이오닉 연결, 우리의 마음은 하나, 흡수 등). 화면은 비용 칸에 따로 보인다 */
   costNote?: Rule
+  /** 대상 목록의 그 대상 버튼에 덧붙이는 짧은 말 (예: 연계 타격 '지금 더 노릴 적 2') */
+  targetNote?: Rule
   /** 코비드 반응로로 비용을 1 줄였다 (지표·기록용) */
   corvidCut?: boolean
   /** 자동 상대 가중치 */
