@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-25',
+    items: [
+      { ko: "속도가 '-'인 유닛(부패주둥이 등)에는 감염된 병영 '군단을 위하여!' 같은 짧은 이동·배치 카드가 뜨지 않아요 (카드만 소모되고 움직이지 않던 문제)", en: "Short-move and PLACE options (e.g. Infested Barracks 'For the Swarm!') no longer appear for units with Speed '-' such as the Bile Launcher (the card was spent and nothing moved)" },
+    ],
+  },
+  {
     date: '2026-12-24',
     items: [
       { ko: "로스터 고르기 옆 '공유 링크' 붙여 넣기 칸을 뺐어요. 공유 링크를 열면 '공유받은 로스터'에 저장되고, 로스터 고르기 창의 그 탭에서 고르면 돼요 (친구와 대전도 같아요)", en: "Removed the 'Share link' paste box next to the roster picker. Opening a share link saves it to 'Shared with me'; pick it from that tab in the roster picker (also for matches with a friend)" },
