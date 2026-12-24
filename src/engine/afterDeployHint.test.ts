@@ -24,8 +24,8 @@ describe('전개와 카드 능력', () => {
   it('예비 병력에서는 카드 능력을 못 쓰고, 전개한 뒤에 쓸 수 있는 것으로 알려 준다', () => {
     const g = start()
     expect(activeOptions(g, 'A-Zealot').filter((o) => o.card)).toEqual([])
-    const names = afterDeployActives(g, 'A-Zealot').map((n) => n.ko)
-    expect(names).toEqual(expect.arrayContaining(['차원 분광기(위상·차원로)', '탈다림(전진 수정탑)']))
+    const names = afterDeployActives(g, 'A-Zealot').map((x) => `${x.card?.ko}:${x.ability.name.ko}`)
+    expect(names).toEqual(expect.arrayContaining(['차원 분광기:위상', '차원 분광기:차원로', '탈다림:전진 수정탑']))
   })
 
   it('진입 경계로 전개한 뒤에는 같은 활성화에 카드 능력을 쓸 수 있다', async () => {
