@@ -10,13 +10,13 @@ export const FACTION_COLORS: Record<string, string> = {
   "Raynor's Raiders": '#4f8dff', // 레이너: 파랑
   'Nova Covert Ops': '#22c3e6', // 노바: 청록
   // 저그
-  "Kerrigan's Swarm": '#ec5fb5', // 케리건: 분홍
-  "Zagara's Swarm": '#7c6cf8', // 자가라: 보라(바이올렛)
+  "Kerrigan's Swarm": '#a855f7', // 케리건: 저그 보라 (사용자 2026-12-24)
+  "Zagara's Swarm": '#f97316', // 자가라: 주황 (자가라 외형 색, 제안)
   "Stukov's Forces": '#cfa8fc', // 스투코프: 연분홍
   // 프로토스
   Khalai: '#eadf3a', // 아르타니스: 노랑 (사용자 2026-12-24)
   Nerazim: '#34d399', // 제라툴: 아쿠아마린
-  'Templar Caste': '#fb923c', // 피닉스: 주황
+  'Templar Caste': '#7dd3fc', // 태사다르: 사이오닉 에너지 하늘색
   "Tal'darim": '#dc2626', // 알라라크: 진한 빨강
 }
 
@@ -31,7 +31,7 @@ export const BASE_FACTION_OF: Record<string, string> = {
 const RED = '#f87171'
 const BLUE = '#4f8dff'
 /** 그래도 안 되면 적색 쪽이 앞에서부터 고른다 */
-const FALLBACKS = ['#e2d43a', '#34d399', '#ec5fb5', '#fb923c', '#7c6cf8']
+const FALLBACKS = ['#e2d43a', '#34d399', '#a855f7', '#f97316', '#7dd3fc']
 
 /** 이보다 가까우면 같은 색으로 본다 (OKLab 거리) */
 const MIN_DIST = 0.12
