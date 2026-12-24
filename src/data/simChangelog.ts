@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-24',
     items: [
+      { ko: 'AI가 할 만한 게 없는 유닛(능력 없이 위치 사수, 마커 안에서 조금 움직이기)을 굳이 활성화하지 않고 먼저 패스해서 다음 단계 선공을 가져와요. 상대가 먼저 패스했으면 예전처럼 둬요', en: 'The AI no longer activates units with nothing worth doing (holding with no ability, shuffling inside a marker); it passes first to take the first player marker for the next phase. If the opponent already passed, it plays as before' },
       { ko: 'AI가 파괴자 갑충탄을 제대로 써요: 다음 공세 단계에 돌격으로 닿을 만할 때만 소환하고, 공성 측량은 돌격이 닿을 확률이 오를 때 쓰며, 돌격이 안 닿으면 아직 움직이지 않은 적 2″ 안으로 붙어요. 파괴자가 교전 중이어도 갑충탄 차례를 넘겨 주고 (예전엔 그냥 사라졌어요)', en: "The AI now uses Reaver Scarabs properly: it summons one only when it can likely Charge next Assault, uses Siege Triangulation when it raises the Charge odds, and moves within 2″ of an unactivated enemy when the Charge can't reach. An Engaged Reaver still lets its Scarab act (it used to just vanish)" },
       { ko: '갑충탄 근접 폭발이 붙일 자리가 없어도 그 자리에서 터져 공격해요 (터진다고만 나오고 공격이 없던 문제)', en: 'Scarab Proximity Detonation now attacks from where it is even when it cannot be moved into contact (it used to announce the detonation and do nothing)' },
       { ko: '밤까마귀(X자 베이스)가 지형 옆·좁은 고지대 지붕에 끝날 수 있는지 실제 X자 모양으로 따져요. 막대 사이 빈 귀퉁이는 지형에 걸려도 괜찮고, 누른 자리에 안 맞으면 알아서 비스듬히 돌려 놓아 봐요', en: 'Raven (X-shaped base) landing next to terrain or on a narrow roof is now checked against the real X shape: the empty corners between the arms may overhang terrain, and if the tapped spot does not fit it tries turning the base diagonally' },
