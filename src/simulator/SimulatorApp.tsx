@@ -184,7 +184,6 @@ import { TOKENS } from '../data/tokens'
 import { RuleRefButton } from '../components/RuleRefButton'
 import { StatBoxes } from '../components/card/StatBoxes'
 import { PhaseBadge } from '../components/card/PhaseBadge'
-import { WeaponTable } from '../components/card/WeaponTable'
 import { SquadTable } from '../components/card/SquadTable'
 import { KeywordButton } from '../components/card/KeywordButton'
 import { keywordEntryForName } from '../components/card/keywordHighlight'
@@ -230,6 +229,8 @@ import { SimUnitCard } from './RosterView'
 import { SideTray } from './SideTray'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
+import { AbilityChipsRow } from '../roster/components/AbilityChipsRow'
+import { FIRE_LABEL, MELEE_LABEL } from '../roster/rosterCalc'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 import { LessonCard, LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote, PracticeIntro, PRACTICE_NO } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
@@ -747,8 +748,6 @@ export function SimulatorApp() {
    */
   const [detailUid, setDetailUid] = useState<string | null>(null)
   const [detailCard, setDetailCard] = useState<string | null>(null)
-  /** 정보를 보는 유닛의 무기 줄에 마우스를 올렸을 때 (그 무기 사거리) */
-  const [inspWeapon, setInspWeapon] = useState<WeaponProfile | null>(null)
   /** 판에서 마우스를 올린 유닛: 그 유닛의 모든 사거리·범위 */
   const [hoverUnit, setHoverUnit] = useState<string | null>(null)
   /** 정보 칸을 새로 열면 오른쪽 칸 안에서 보이게 한 번 굴린다 */
@@ -760,7 +759,6 @@ export function SimulatorApp() {
   const inspect = (uid: string | null) => {
     inspShown.current = null
     setDetailUid((cur) => (uid === cur ? null : uid))
-    setInspWeapon(null)
   }
   // 끝낸 판은 플레이 기록 보관함에 (튜토리얼 따라 하기는 빼고)
   useEffect(() => {
@@ -3337,9 +3335,7 @@ export function SimulatorApp() {
               ? { kind: 'range', unit: sel, range: hoverRange }
               : sel && !mode && hoverWeapon && hoverWeapon.stat.rng !== 'E'
                 ? { kind: 'range', unit: { ...sel, models: armedModels(sel, hoverWeapon, sel.models) }, range: hoverWeapon.stat.rng }
-                : !mode && !placeKind && inspUnit?.onField && inspWeapon && inspWeapon.stat.rng !== 'E'
-                  ? { kind: 'range', unit: { ...inspUnit, models: armedModels(inspUnit, inspWeapon, inspUnit.models) }, range: inspWeapon.stat.rng }
-                  : null
+                : null
 
   /**
    * 고르기 포커스 (사용자 요청 2026-12-18): 여러 대상 중 하나를 고르거나 범위 안 자리를 고를 때
@@ -4303,7 +4299,7 @@ export function SimulatorApp() {
             <RuleRefButton num="11">{t('11장', 'Part 11')}</RuleRefButton>
           </p>
         )}
-        <UnitSummary unit={inspUnit} game={g} hoverWeapon={inspWeapon} onHoverWeapon={setInspWeapon} onMore={() => setDetailCard(inspUnit.uid)} />
+        <UnitSummary unit={inspUnit} game={g} onMore={() => setDetailCard(inspUnit.uid)} />
       </section>
     ) : null
 
@@ -5223,7 +5219,7 @@ export function SimulatorApp() {
             markers={markerReach ?? undefined}
           />
         )}
-        {sel && <UnitSummary unit={sel} game={g} hoverWeapon={hoverWeapon} onHoverWeapon={setHoverWeapon} onMore={() => setDetailCard(sel.uid)} />}
+        {sel && <UnitSummary unit={sel} game={g} onMore={() => setDetailCard(sel.uid)} />}
         {sideInfo && inspectBox}
         <Log game={g} rec={recStatus} />
       </div>
@@ -5904,7 +5900,7 @@ function UnitStateLine({ unit, game, color }: { unit: Unit; game: Game; color: s
   )
 }
 
-function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon, onMore }: { unit: Unit; game: Game; hoverWeapon?: WeaponProfile | null; onHoverWeapon?: (w: WeaponProfile | null) => void; onMore?: () => void }) {
+function UnitSummary({ unit, game, onMore }: { unit: Unit; game: Game; onMore?: () => void }) {
   const t = useT()
   const localize = useLocalize()
   const weapons = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
@@ -5925,15 +5921,22 @@ function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon, onMore }: { unit:
       </div>
       <StatusChips unit={unit} game={game} />
       <StatBoxes unit={unit.card} />
-      {weapons.length > 0 && (
-        <WeaponTable
-          rows={weapons.map((w) => ({
-            weapon: w,
-            // 근접(E)은 판에 그릴 사거리가 없다
-            ...(onHoverWeapon && w.stat.rng !== 'E' ? { onHover: (on: boolean) => onHoverWeapon(on ? w : null), hoverOn: hoverWeapon?.id === w.id } : {}),
-          }))}
-        />
-      )}
+      {/* 능력·무기 버블: 마우스를 올리면 설명, 누르면 자세히 (터치는 눌러서 설명 → 설명을 누르면 자세히). 사거리는 유닛을 고르면 판에 보여서 무기 표는 따로 두지 않는다 */}
+      <AbilityChipsRow
+        abilities={unit.card.abilities.filter((a) => a.kind === 'rule')}
+        // 원거리전·근접전 무기 묶음 버블 (빌더와 같다)
+        weaponSummaries={(['Assault', 'Combat'] as const).map((ph) => ({
+          entryId: unit.uid,
+          phase: ph,
+          label: ph === 'Assault' ? FIRE_LABEL : MELEE_LABEL,
+          entries: weaponsFor(unit, ph).map((w) => ({ ability: w, tone: 'base' as const })),
+        }))}
+        sourceId={unit.uid}
+        sourceLabel={localize(unit.card.name)}
+        onSelectAbility={() => onMore?.()}
+        localize={localize}
+        resourceLabel={RACE_DATA.find((r) => r.race === game.config.players[unit.side].race)?.resourceLabel.abbr ?? 'CP'}
+      />
       {game.phase === 'assault' &&
         weapons.map((w) => {
           const counts = game.units

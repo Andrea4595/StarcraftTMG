@@ -1,5 +1,5 @@
 /**
- * AI 시험지: 고정된 매치업 묶음(scripts/bench/v3.json, 2026-12-20: 규칙에 맞는 단계·광물 95% 이상. v1은 9.1.6 이전 로스터)에서 두 AI 설정을 맞붙이고 (진영을 바꿔 한 번 더),
+ * AI 시험지: 고정된 매치업 묶음(scripts/bench/v3.json, 2026-12-20: 규칙에 맞는 단계·광물 95% 이상. v1은 9.1.6 이전 로스터)에서 두 AI 설정을 맞붙이고 (로스터·진영을 바꿔 한 번 더),
  * 승패와 함께 '환경·운영 지표'를 낸다. 학습·튜닝·AI 코드 변경을 같은 기준으로 재기 위한 도구.
  *
  *   시험지 만들기 (한 번):  npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --make 60 --first 700000 --suite scripts/bench/v3.json
@@ -21,7 +21,7 @@ import { BATTLEFIELD_CARDS, MISSION_CARDS, scaleForMineralCap } from '../src/dat
 import { RACE_DATA } from '../src/simulator/races'
 import { randomRoster } from '../src/autobattle/rosterGen'
 import { pick, seededRng } from '../src/autobattle/rng'
-import { runBattle, swapSides, type Matchup } from '../src/autobattle/runner'
+import { runBattle, type Matchup } from '../src/autobattle/runner'
 import { invariantChecker } from '../src/autobattle/invariants'
 import { emptyGuards, guardChecker, type GuardTally } from '../src/autobattle/guards'
 import { DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
@@ -115,7 +115,8 @@ if (process.argv.includes('--worker')) {
   for (const k of job.idx) {
     const { seed, matchup } = suite.matchups[k]
     for (const swap of [false, true]) {
-      const mm = swap ? swapSides(matchup) : matchup
+      // 두 번째 판은 후보가 B 쪽(로스터 B)을 맡는다: 두 AI가 두 로스터·두 진영을 한 번씩 (예전엔 swapSides로 진영만 바뀌어 후보가 늘 로스터 A를 맡았다)
+      const mm = matchup
       const cs = swap ? 'B' : 'A'
       const os = swap ? 'A' : 'B'
       const inv = invariantChecker()

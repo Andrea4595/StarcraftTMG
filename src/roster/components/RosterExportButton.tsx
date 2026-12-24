@@ -4,12 +4,10 @@ import { Share2 } from 'lucide-react'
 import type { RaceData, Roster } from '../../types'
 import { Modal } from '../../components/Modal'
 import { RosterExportView, type ExportMode } from './RosterExportView'
-import { SimulatorExportGuide } from './SimulatorExportGuide'
 import { RosterShareModal } from './RosterShareModal'
 import { Tmg1SeedModal } from './Tmg1SeedModal'
 import { RosterTextModal } from './RosterTextModal'
 import '../rosterManage.css'
-import { buildSimulatorExport } from '../rosterCalc'
 import { useT } from '../../LangContext'
 
 type ExportState =
@@ -28,16 +26,6 @@ async function dataUrlToFile(dataUrl: string, fileName: string): Promise<File> {
   return new File([blob], fileName, { type: blob.type })
 }
 
-function downloadJson(data: unknown, fileName: string) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = fileName
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
 /** 내보내기 방식 선택 모달의 정사각형 타일 하나 */
 function ChoiceTile({ icon, title, desc, onClick }: { icon: string; title: string; desc: string; onClick: () => void }) {
   return (
@@ -52,7 +40,6 @@ function ChoiceTile({ icon, title, desc, onClick }: { icon: string; title: strin
 export function RosterExportButton({ race, roster }: { race: RaceData; roster: Roster }) {
   const [state, setState] = useState<ExportState | null>(null)
   const t = useT()
-  const [guideOpen, setGuideOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [seedOpen, setSeedOpen] = useState(false)
   const [textOpen, setTextOpen] = useState(false)
@@ -105,12 +92,6 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
       // 사용자가 공유 시트를 취소한 경우 등은 조용히 무시한다
       if ((err as Error)?.name !== 'AbortError') console.error(err)
     }
-  }
-
-  const downloadSimulatorData = () => {
-    const data = buildSimulatorExport(race, roster)
-    downloadJson(data, `${sanitizeFileName(roster.name)}-${t('시뮬레이터', 'simulator')}.json`)
-    setState(null)
   }
 
   const canShareFiles =
@@ -170,21 +151,6 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
                 setSeedOpen(true)
               }}
             />
-            <div className="roster-export-choice-row">
-              <button type="button" className="roster-export-choice-option roster-export-choice-minor" onClick={downloadSimulatorData}>
-                <span className="roster-icon roster-export-choice-option-icon roster-icon-export-data" aria-hidden="true" />
-                <span className="roster-export-choice-option-title">{t('시뮬레이터 연동 데이터', 'Simulator data')}</span>
-              </button>
-              <button
-                type="button"
-                className="roster-export-guide-btn"
-                onClick={() => setGuideOpen(true)}
-                aria-label={t('시뮬레이터 연동 데이터 안내', 'About simulator data')}
-                title={t('시뮬레이터 연동 데이터 안내', 'About simulator data')}
-              >
-                /
-              </button>
-            </div>
           </div>
         </Modal>
       )}
@@ -194,12 +160,6 @@ export function RosterExportButton({ race, roster }: { race: RaceData; roster: R
       {textOpen && <RosterTextModal race={race} roster={roster} onClose={() => setTextOpen(false)} />}
 
       {seedOpen && <Tmg1SeedModal race={race} roster={roster} onClose={() => setSeedOpen(false)} />}
-
-      {guideOpen && (
-        <Modal title={t('시뮬레이터 연동 데이터 안내', 'About Simulator Data')} onClose={() => setGuideOpen(false)} className="modal-panel-guide">
-          <SimulatorExportGuide />
-        </Modal>
-      )}
 
       {state?.phase === 'generating' && (
         <Modal title={t('로스터 내보내기', 'Export Roster')} onClose={() => setState(null)}>

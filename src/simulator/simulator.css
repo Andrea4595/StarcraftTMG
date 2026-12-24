@@ -1367,32 +1367,16 @@
 }
 
 /* 로스터 불러오기 */
-.sim-roster-row,
-.sim-roster-link {
+.sim-roster-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
-.sim-roster-row select,
-.sim-roster-link input {
+.sim-roster-row select {
   flex: 1;
   min-width: 0;
-}
-
-.sim-roster-link input {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-h);
-  font: inherit;
-}
-
-.sim-roster-link .sim-bad {
-  flex-basis: 100%;
-  margin: 0;
 }
 
 /* 주사위 굴림 단계 탭 */

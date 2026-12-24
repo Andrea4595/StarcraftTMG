@@ -19,15 +19,20 @@ import { useRosterStore } from '../RosterContext'
 import { Modal } from '../../components/Modal'
 import { Stepper } from '../../components/Stepper'
 import { unitGameStatus } from './GameStatusPanel'
+import { supplyPoolOverride } from '../rosterCalc'
 import '../gameScore.css'
 
 const DEFAULT_SCORE: GameScore = { round: 1, rounds: [] }
 
-/** 지금 전장에 전개한 유닛들의 현재 인구수 합 (보급품 한도와 비교한다) */
+/**
+ * 지금 전장에 전개한 유닛들의 현재 인구수 합 (보급품 한도와 비교한다).
+ * 보급품 한도 계산에서 인구수를 다른 값으로 치는 능력(고급 의무관 시설 = 0)은 그 값으로 센다
+ */
 function deployedSupply(race: RaceData, roster: Roster): number {
   return roster.units.reduce((n, entry) => {
     const s = unitGameStatus(race, entry)
-    return n + (s?.status === 'deployed' ? s.supply : 0)
+    if (s?.status !== 'deployed') return n
+    return n + (supplyPoolOverride(s.unit, entry) ?? s.supply)
   }, 0)
 }
 
