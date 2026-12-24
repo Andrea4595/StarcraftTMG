@@ -1109,7 +1109,8 @@ export async function aiThink(g: Game, side: Side, focus?: string, budgetMs?: nu
     const sampled = timed('후보 만들기', () => aiPlan(g, side, decisionRng, focus, trace))
     if (thinkListener && !simulating)
       report({ t: 'options', count: trace.options.length, top: [...trace.options].sort((a, b) => b.weight - a.weight).slice(0, 3).map((o) => o.plan) })
-    const picked = focus ? sampled : await timedAsync('한 수 앞 보기', () => lookAhead(g, side, trace.options, sampled, budgetMs))
+    // 먼저 패스(passFirst)는 한 수 앞 보기가 뒤집지 않는다: 판세에는 다음 단계 선공의 가치가 안 보인다
+    const picked = focus || sampled.kind === 'pass' ? sampled : await timedAsync('한 수 앞 보기', () => lookAhead(g, side, trace.options, sampled, budgetMs))
     report({ t: 'done', plan: picked })
     return { sampled, picked, options: trace.options }
   })
