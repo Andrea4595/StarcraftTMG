@@ -3,7 +3,10 @@ import type { RaceData, Roster } from '../../types'
 import { Modal } from '../../components/Modal'
 import { Segmented } from '../../components/Segmented'
 import { useRosterStore } from '../RosterContext'
+import { Bot, Save, Swords } from 'lucide-react'
 import { listedRosters, sharedRosters, simulatorVsUrl } from '../opponent'
+import { RosterPickList as OpponentRosterPickList } from './OpponentBar'
+import '../opponent.css'
 import { RACE_THEME_COLORS } from '../raceThemeColor'
 import { findFactionCard, rosterMineralTotal } from '../rosterCalc'
 import { rosterCardChanges } from '../cardChanges'
@@ -35,58 +38,56 @@ function matchesQuery(text: string, query: string): boolean {
 /**
  * 로스터 목록 창. 상단의 현재 로스터 버튼을 누르면 뜬다. 고르기, 고정, 이름 변경, 복제, 삭제, 새로 만들기를
  * 모두 여기서 한다. 삭제는 확인 창 없이 지우고, 화면 아래 되돌리기 안내(RosterUndoToast)를 띄운다.
+ * 공유 링크를 열었을 때도 이 창을 '공유받은 로스터' 탭에 받은 로스터를 펼친 채로 띄운다 (received)
  */
 export function RosterListModal({
   races,
   onClose,
   onPlayVs,
+  received,
 }: {
   races: RaceData[]
   onClose: () => void
-  /** 공유받은 로스터를 지금 로스터의 상대로 정한 뒤 게임 모드를 연다 */
-  onPlayVs?: (sharedId: string) => void
+  /** 공유받은 로스터를 고른 내 로스터의 상대로 정한 뒤 그 로스터의 게임 모드를 연다 */
+  onPlayVs?: (sharedId: string, myRosterId: string) => void
+  /** 방금 공유 링크로 받아 공유받은 로스터에 넣은 로스터 id */
+  received?: string
 }) {
   const store = useRosterStore()
   const t = useT()
-  const active = store.activeRoster
-  const canPlay = !!active?.raceId && !!onPlayVs
+  const receivedRoster = received ? store.rosters.find((r) => r.id === received) : undefined
   return (
     <Modal title={t('로스터 목록', 'Rosters')} onClose={onClose} className="modal-panel-narrow">
+      {receivedRoster && (
+        <div className="roster-list-received">
+          {t(
+            `'${receivedRoster.name}' 로스터를 받아 공유받은 로스터에 넣었어요.`,
+            `Received '${receivedRoster.name}' and added it to Shared with me.`,
+          )}
+        </div>
+      )}
       <RosterPickList
         races={races}
         rosters={listedRosters(store.rosters)}
+        initialOpenId={receivedRoster?.id}
         shared={{
           rosters: sharedRosters(store.rosters),
           actions: (r) => (
-            <>
-              <button
-                type="button"
-                className="btn"
-                disabled={!canPlay}
-                title={canPlay ? undefined : t('종족을 고른 내 로스터를 먼저 고르세요', 'Pick a roster with a race first')}
-                onClick={() => {
-                  onPlayVs?.(r.id)
+            <SharedRosterActions
+              races={races}
+              shared={r}
+              onPlayVs={
+                onPlayVs &&
+                ((myId) => {
+                  onPlayVs(r.id, myId)
                   onClose()
-                }}
-              >
-                {canPlay
-                  ? t(`게임 모드: '${active!.name}'의 상대로`, `Game mode: vs '${active!.name}'`)
-                  : t('게임 모드 상대로', 'Game mode opponent')}
-              </button>
-              <a className="btn" href={simulatorVsUrl(r.id)}>
-                {t('시뮬레이터에서 AI 상대로', 'Play vs AI in simulator')}
-              </a>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  store.keepShared(r.id)
-                  onClose()
-                }}
-              >
-                {t('내 로스터로 옮기기', 'Move to my rosters')}
-              </button>
-            </>
+                })
+              }
+              onKeep={() => {
+                store.keepShared(r.id)
+                onClose()
+              }}
+            />
           ),
         }}
         activeId={store.activeRosterId}
@@ -109,6 +110,81 @@ export function RosterListModal({
   )
 }
 
+/**
+ * 공유받은 로스터 하나로 할 수 있는 일: 게임 모드 상대 / 시뮬레이터에서 AI 상대 / 내 로스터로 옮기기.
+ * 큰 정사각형 버튼 셋. 게임 모드는 누르면 상대로 둘 내 로스터를 고른다
+ */
+function SharedRosterActions({
+  races,
+  shared,
+  onPlayVs,
+  onKeep,
+}: {
+  races: RaceData[]
+  shared: Roster
+  onPlayVs?: (myRosterId: string) => void
+  onKeep: () => void
+}) {
+  const store = useRosterStore()
+  const t = useT()
+  const [pickMine, setPickMine] = useState(false)
+  const mine = listedRosters(store.rosters).flatMap((r) => {
+    const rRace = races.find((x) => x.id === r.raceId)
+    return rRace ? [{ roster: r, race: rRace }] : []
+  })
+  const sortedMine = [...mine].sort((a, b) => Number(b.roster.id === store.activeRosterId) - Number(a.roster.id === store.activeRosterId))
+  if (pickMine && onPlayVs) {
+    return (
+      <div className="shared-import-battle">
+        <div className="scenario-draft-instruction">{t('대전할 내 로스터', 'Your roster')}</div>
+        <div className="scenario-draft-sub">
+          {t(
+            '상대가 고른 임무·전장 카드는 게임 준비 드래프트에 자동으로 불러옵니다.',
+            'Their mission and deployment cards are loaded into the game setup draft.',
+          )}
+        </div>
+        <OpponentRosterPickList items={sortedMine} activeId={store.activeRosterId} onPick={onPlayVs} />
+        <button type="button" className="btn shared-import-back" onClick={() => setPickMine(false)}>
+          {t('← 뒤로', '← Back')}
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="shared-import-choices">
+      <button type="button" className="shared-import-choice" disabled={!onPlayVs || mine.length === 0} onClick={() => setPickMine(true)}>
+        <Swords className="shared-import-choice-icon" size={34} aria-hidden />
+        <span className="shared-import-choice-title">
+          {t('게임 모드', 'Game mode')}
+          <br />
+          {t('상대로 지정', 'opponent')}
+        </span>
+        <span className="shared-import-choice-desc">
+          {mine.length === 0 ? t('종족을 고른 내 로스터가 먼저 필요해요', 'Needs a roster with a race first') : t('내 로스터를 골라 바로 대전', 'Pick your roster and play')}
+        </span>
+      </button>
+      <a className="shared-import-choice" href={simulatorVsUrl(shared.id)}>
+        <Bot className="shared-import-choice-icon" size={34} aria-hidden />
+        <span className="shared-import-choice-title">
+          {t('시뮬레이터', 'Simulator')}
+          <br />
+          {t('AI 상대로', 'vs AI')}
+        </span>
+        <span className="shared-import-choice-desc">{t('이 로스터를 AI가 맡아요', 'The AI plays this roster')}</span>
+      </a>
+      <button type="button" className="shared-import-choice" onClick={onKeep}>
+        <Save className="shared-import-choice-icon" size={34} aria-hidden />
+        <span className="shared-import-choice-title">
+          {t('내 로스터로', 'Move to')}
+          <br />
+          {t('옮기기', 'my rosters')}
+        </span>
+        <span className="shared-import-choice-desc">{t('고쳐 쓰거나 내 것으로 쓸 때', 'To edit it or use it as mine')}</span>
+      </button>
+    </div>
+  )
+}
+
 /** 로스터 목록 관리 동작. 없으면(시뮬레이터처럼 고르기만 하는 곳) 고정·이름·복제·삭제·새로 만들기 버튼을 숨긴다 */
 export interface RosterListManage {
   togglePinned: (id: string) => void
@@ -123,6 +199,7 @@ export function RosterPickList({
   races,
   rosters: myRosters,
   shared,
+  initialOpenId,
   activeId,
   onSelect,
   manage,
@@ -134,6 +211,8 @@ export function RosterPickList({
    * actions가 있으면 공유받은 로스터 줄을 눌렀을 때 고르는 대신 그 아래에 이 버튼들을 펼친다
    */
   shared?: { rosters: Roster[]; actions?: (r: Roster) => ReactNode }
+  /** 처음부터 펼쳐 둘 공유받은 로스터 (공유 링크로 방금 받은 것). 있으면 공유받은 로스터 탭으로 연다 */
+  initialOpenId?: string
   activeId?: string | null
   onSelect: (id: string) => void
   manage?: RosterListManage
@@ -141,10 +220,12 @@ export function RosterPickList({
   const t = useT()
   const loc = useLocalize()
   const sharedList = shared?.rosters ?? []
-  const [tab, setTab] = useState<'mine' | 'shared'>(() => (sharedList.some((r) => r.id === activeId) ? 'shared' : 'mine'))
+  const [tab, setTab] = useState<'mine' | 'shared'>(() =>
+    sharedList.some((r) => r.id === activeId || r.id === initialOpenId) ? 'shared' : 'mine',
+  )
   const onShared = tab === 'shared' && sharedList.length > 0
   const allRosters = onShared ? sharedList : myRosters
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null)
   // 종족·검색 필터는 창을 닫으면 풀린다 (다시 열었을 때 로스터가 '사라진' 것처럼 보이지 않게)
   const [raceFilter, setRaceFilter] = useState<string | null>(null)
   const [query, setQuery] = useState('')

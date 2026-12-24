@@ -132,7 +132,8 @@
   border-color: var(--roster-tab-color, var(--accent));
 }
 
-.roster-list-item button {
+.roster-list-item > button,
+.roster-list-actions button {
   border: none;
   background: transparent;
   color: var(--text);
@@ -228,31 +229,20 @@
   padding-left: 12px;
 }
 
-/* 공유받은 로스터 줄을 누르면 그 아래에 펼치는 동작 버튼 (게임 모드 / 시뮬레이터 / 내 로스터로) */
+/* 공유받은 로스터 줄을 누르면 그 아래에 펼치는 동작 (게임 모드 / 시뮬레이터 / 내 로스터로): 공유 링크 창과 같은 큰 정사각형 버튼 */
 .roster-list-item-open {
   flex-wrap: wrap;
 }
 
 .roster-list-shared-actions {
   flex: 1 0 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   padding: 0 10px 10px;
 }
 
-.roster-list-item .roster-list-shared-actions .btn {
-  justify-content: center;
-  border: 1px solid var(--border);
-  padding: 8px 10px;
-  font-size: 13px;
-  text-decoration: none;
+/* 공유 링크로 방금 받은 로스터 안내 */
+.roster-list-received {
+  margin-bottom: 12px;
+  font-size: 14px;
   color: var(--text-h);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.roster-list-item .roster-list-shared-actions .btn:disabled {
-  opacity: 0.5;
-  cursor: default;
+  word-break: keep-all;
 }

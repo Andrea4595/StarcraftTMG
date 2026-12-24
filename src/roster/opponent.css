@@ -116,14 +116,6 @@
   gap: 8px;
 }
 
-.shared-import-note {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
-  word-break: keep-all;
-}
-
 .shared-import-choice {
   aspect-ratio: 1 / 1;
   display: flex;
@@ -140,6 +132,7 @@
   color: var(--text);
   font: inherit;
   text-align: center;
+  text-decoration: none;
   cursor: pointer;
 }
 
