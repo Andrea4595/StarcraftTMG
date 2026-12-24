@@ -97,7 +97,7 @@ export function PlayHistoryModal({ onClose, onChanged }: { onClose: () => void; 
     setNote(null)
     setView({ f: g, replay: unpackReplay(g.replay) })
   }
-  const vars = view ? sideColorVars(view.f.meta.races) : undefined
+  const vars = view ? sideColorVars(view.f.meta.races, view.f.meta.factions) : undefined
   const when = (iso: string) => new Date(iso).toLocaleString(lang === 'en' ? 'en' : 'ko', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
   const L = (x: [string, string] | undefined, id: string) => (x ? t(x[0], x[1]) : id)
 
