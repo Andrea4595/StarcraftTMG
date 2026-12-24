@@ -318,6 +318,12 @@ export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
 const GATES: Record<string, number> = { 'Omega Network': 2, 'Infested Drop': 1, 'Warp Conduit': 99 }
 const gateAbility = (u: Unit) => Object.keys(GATES).find((id) => u.card.abilities.some((a) => a.kind === 'rule' && a.id === id))
+/** 이 경로로 전개하면 활성화가 바로 끝나 전개 뒤 능력·카드를 못 쓴다 (신속 증원, 수정탑: FAQ deployment-4) */
+export function deployEndsActivation(game: Game, route: DeployRoute): boolean {
+  if (route.kind === 'reinforce') return true
+  const src = route.kind === 'gate' ? game.units.find((u) => u.uid === route.via) : undefined
+  return !!src && gateAbility(src) === 'Warp Conduit'
+}
 export function gateLeft(src: Unit, unit?: Unit): number {
   const id = gateAbility(src)
   // 이번 라운드에 카드로 놓인 구조물은 진입 경계 능력도 못 쓴다
