@@ -882,9 +882,24 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
       if (!best || gain > best.gain) best = { o: { ...raw, place: { ...raw.place, at: { x: models[0].x, y: models[0].y } } }, gain }
     }
   }
-  if (!best || best.gain < 0.3) return null
+  if (!best || best.gain < 0.3) return afterActAbility(game, unit)
   const pay = best.o.cost > 0 && !best.o.payWith ? aiPayWith(game, unit.side, best.o.cost, best.o.card) : undefined
   return pay ? { ...best.o, payWith: pay } : best.o
+}
+
+/** 행동 뒤에 쓰는 게 나은 능력 (잠복: 움직인 뒤 숨기, 점막 종양: 움직인 자리에서 퍼뜨리기) */
+export const AFTER_ACT = new Set(['Burrow', 'Spawn Creep Tumor'])
+
+/** 행동을 마친 뒤 잠복·점막 종양: 쓸 만할 때만 (잠복은 위협받을 때, 점막은 새로 덮는 넓이가 있을 때) */
+function afterActAbility(game: Game, unit: Unit): ActiveOption | null {
+  if (!aiParam(unit.side, 'afterAct') || isBurrowed(unit)) return null
+  const opts = activeOptions(game, unit.uid, true).filter((o) => AFTER_ACT.has(o.ability.id) && o.weight >= (o.ability.id === 'Burrow' ? 1 : 0.5))
+  if (!opts.length) return null
+  const o = opts.sort((a, b) => b.weight - a.weight)[0]
+  if (o.card && claimScale(game, o) < 1) return null
+  const pay = o.cost > 0 && !o.payWith ? aiPayWith(game, unit.side, o.cost, o.card) : undefined
+  if (o.cost > 0 && !pay && resourcesReady(game, unit.side) < o.cost) return null
+  return pay ? { ...o, payWith: pay } : o
 }
 
 /**
@@ -1468,7 +1483,13 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       out.push(...(dep.length ? dep : [{ plan: { kind: 'hold' as const, unit: unit.uid }, weight: 0.05 }]))
       continue
     }
-    for (const raw of timed('능력 후보', () => activeOptions(game, unit.uid))) {
+    // 잠복·점막 종양은 움직인 뒤에 쓰는 게 낫다 (AI 평가 2026-12-23: 잠복하고 바로 이동해 잠복을 버림, 움직이기 전에 점막을 깔아 좁게 퍼짐).
+    // 행동 뒤에 쓰는 길(aiAfterAction)이 있으니 행동 전에는 아낀다
+    const afterK = aiParam(side, 'afterAct')
+    const canMoveOn = unit.onField && !still && !isEngaged(game, unit) && !siege && (game.phase === 'movement' || game.phase === 'assault')
+    for (const raw0 of timed('능력 후보', () => activeOptions(game, unit.uid))) {
+      const late = afterK && canMoveOn && AFTER_ACT.has(raw0.ability.id) && !(raw0.ability.id === 'Burrow' && burrowed)
+      const raw = late ? { ...raw0, weight: raw0.weight * 0.3 } : raw0
       if (raw.weight <= 0 || useless(raw)) continue
       // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
       let o = raw
@@ -1564,8 +1585,10 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w, ...(mine ? { models: mine } : {}) }, weight: Math.max(0.1, attackWeight(game, unit, e, w, 'melee', mine?.length)) })
         }
       }
+      if (!focus && units.length > 1) combatOrder(game, unit, opts)
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
+    if (!focus && units.length > 1 && game.phase === 'assault') assaultOrder(game, unit, out.slice(start))
     if (!focus && units.length > 1) {
       const t = timed('활성화 순서', () => tempoScale(game, unit))
       if (t !== 1) for (const o of out.slice(start)) o.weight *= t
@@ -1595,6 +1618,60 @@ function eagerFirst(out: AiOption[]): void {
   if (!eager.length) return
   const rest = out.filter((o) => !isEager(o)).reduce((n, o) => n + o.weight, 0)
   for (const o of eager) o.weight = Math.max(o.weight, (4 * rest) / eager.length)
+}
+
+/**
+ * 이 유닛이 행동하기 전에 잃을 몫 (0~1): 아직 활성화하지 않은 적이 먼저 칠 때 줄어들 모형·체력 비율.
+ * 전투 단계는 교전 중인 적의 근접, 공세 단계는 지금 이 유닛을 쏠 수 있는 적의 원거리 (가장 센 하나 + 나머지 절반)
+ */
+function loseBeforeActing(game: Game, unit: Unit): number {
+  const hp = unit.models.length * unit.card.stat.hp - unit.damage + shieldHp(unit)
+  if (hp <= 0) return 0
+  const hits: number[] = []
+  if (game.phase === 'combat') {
+    for (const e of engagedWith(game, unit)) {
+      if (e.activated) continue
+      hits.push(Math.max(0, ...weaponsFor(e, 'Combat').map((w) => expectedDamage(game, e, unit, w, 'melee'))))
+    }
+  } else if (game.phase === 'assault') {
+    for (const e of enemiesOf(game, unit.side)) {
+      if (e.activated || !e.onField) continue
+      hits.push(Math.max(0, ...weaponsFor(e, 'Assault').filter((w) => !rangedTargetProblem(game, e, unit, w)).map((w) => expectedDamage(game, e, unit, w, 'ranged'))))
+    }
+  }
+  hits.sort((a, b) => b - a)
+  const dmg = (hits[0] ?? 0) + 0.5 * hits.slice(1).reduce((n, x) => n + x, 0)
+  return Math.min(1, dmg / hp)
+}
+
+/**
+ * 공격 순서 (AI 평가 2026-12-23): 이미 활성화한 적은 되받아치지 않으니, 위협받지 않는 아군이 그 적을 치는 건 나중에 해도 잃는 게 없다.
+ * 먼저 칠 것은 곧 맞아서 힘이 빠질 아군 (여왕이 의무관을 먼저 치면 의무관은 줄어든 힘으로 친다), 그리고 아직 활성화하지 않은 적.
+ * 전투 단계: 교전 중인 유닛은 결국 모두 싸우니 순서만 바뀐다
+ */
+function combatOrder(game: Game, unit: Unit, opts: AiOption[]): void {
+  const k = aiParam(unit.side, 'actOrder')
+  if (!k) return
+  const lost = loseBeforeActing(game, unit)
+  for (const o of opts) {
+    if (o.plan.kind !== 'melee') continue
+    const t = getUnit(game, o.plan.target)
+    const later = t.activated && lost < 0.1 ? 0.15 : 1
+    o.weight *= 1 + k * (later - 1 + 2 * lost)
+  }
+}
+
+/** 공세 단계: 이미 활성화한 적을 쏘는 건 위협받지 않는 사수라면 미룰 수 있다. 곧 맞을 사수의 사격은 먼저 */
+function assaultOrder(game: Game, unit: Unit, opts: AiOption[]): void {
+  const k = aiParam(unit.side, 'actOrder')
+  if (!k || !opts.some((o) => o.plan.kind === 'shoot')) return
+  const lost = loseBeforeActing(game, unit)
+  for (const o of opts) {
+    if (o.plan.kind !== 'shoot') continue
+    const t = getUnit(game, o.plan.target)
+    const later = t.activated && lost < 0.1 ? 0.6 : 1
+    o.weight *= 1 + k * (later - 1 + 1.2 * lost)
+  }
 }
 
 /**

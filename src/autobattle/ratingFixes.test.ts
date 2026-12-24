@@ -133,3 +133,56 @@ describe('평가 2026-12-22 밤 (공개 뒤 커뮤니티)', () => {
     expect(w('B-Scarab-s15')).toBeLessThan(1.5 * w('B-Reaver'))
   })
 })
+
+describe('평가 2026-12-23 저녁 (행동 순서·잠복·점막)', () => {
+  const top = (g: ReturnType<typeof hydrateSnapshot>, side: 'A' | 'B', kind?: string) =>
+    aiOptions(g, side)
+      .filter((o) => !kind || o.plan.kind === kind)
+      .sort((a, b) => b.weight - a.weight)[0]
+
+  it('이미 행동한 저글링은 나중에: 곧 맞을 불곰이 먼저 바퀴를 쏜다', () => {
+    const f = rated('SEbRwpAgf8KSCtkLriFm')
+    const o = top(hydrateSnapshot(f.game), f.side, 'shoot')
+    expect(o.plan.kind === 'shoot' && o.plan.unit).toBe('A-Marauder')
+  })
+
+  it('전투 단계: 여왕이 먼저 치기 전에 의무관이 여왕을 친다 (저글링은 이미 공격했다)', () => {
+    const f = rated('eNZhvpJm0OtwMAniojk1')
+    const o = top(hydrateSnapshot(f.game), f.side, 'melee')
+    expect(o.plan.kind === 'melee' && o.plan.unit).toBe('A-Medic')
+  })
+
+  it('행동 전에 잠복하면 그대로 숨어 있는다 (이동·질주로 잠복을 버리지 않는다)', async () => {
+    const f = rated('ZnhvLlYJQeVrqRv8eIcj')
+    for (let t = 0; t < 3; t++) {
+      setEngineRng(seeded(1000 + t))
+      setDecisionRng(seeded(2000 + t))
+      const plans: AiPlan[] = []
+      const g = await aiActivation({ onDecision: (_g, _s, p) => void plans.push(p) }, hydrateSnapshot(f.game), f.side)
+      if (plans.some((p) => p.kind === 'ability' && p.option.ability.id === 'Burrow')) expect(getUnit(g, 'A-Roach-2').statuses ?? []).toContain('BURROWED')
+    }
+  }, 60_000)
+
+  it('여왕은 움직이기 전에 점막 종양을 먼저 깔지 않는다', () => {
+    for (const id of ['rgIsxUs12ZLBHHOAUFRM', '4FYVGno6r5yBNyFDK5KU', 'YGJYCqJ5e76Bqt1OHd0W']) {
+      const f = rated(id)
+      const o = top(hydrateSnapshot(f.game), f.side)
+      expect(o.plan.kind === 'ability' && o.plan.option.ability.id).not.toBe('Spawn Creep Tumor')
+    }
+  })
+
+  it('점막 확산 카드 둘은 겹치지 않고 새로 덮는 쪽으로 퍼진다', () => {
+    const f = rated('4FYVGno6r5yBNyFDK5KU')
+    let g = hydrateSnapshot(f.game)
+    const before = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor').length
+    for (let i = 0; i < 2; i++) {
+      const o = activeOptions(g, 'A-Queen-2').filter((x) => x.ability.id === 'Creep Spread').sort((a, b) => b.weight - a.weight)[0]
+      expect(o.weight).toBeGreaterThan(0.3)
+      g = applyActive(g, o)
+    }
+    const tumors = (g.tokens ?? []).filter((t) => t.kind === 'creepTumor')
+    expect(tumors.length).toBe(before + 2)
+    const fresh = tumors.slice(before)
+    for (const t of fresh) for (const u of tumors) if (u !== t) expect(Math.hypot(t.x - u.x, t.y - u.y)).toBeGreaterThan(4)
+  })
+})
