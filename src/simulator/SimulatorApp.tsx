@@ -96,6 +96,7 @@ import {
   aiReaction,
   planReactions,
   activeOptions,
+  afterDeployActives,
   blockedActives,
   ATTACK_ONLY,
   CHARGE_ONLY,
@@ -140,6 +141,7 @@ import {
   type Model,
   type PlaceKind,
   type DeployRoute,
+  deployEndsActivation,
   deployRoutes,
   REINFORCE_RANGE,
   modelSees,
@@ -3783,8 +3785,31 @@ export function SimulatorApp() {
     }
     if (g.phase === 'movement') {
       // 개인 수송선으로 돌아온 유닛은 바로 전개만 한다 (다른 능력 없이)
-      if (!sel.onField)
-        return (sel.flags?.includes('transport') ? (list: React.ReactNode[]) => list : withAbilities)(deployRoutes(g, sel).map((r) =>
+      if (!sel.onField) {
+        // 전개 뒤에 쓸 능력·카드: 예비 병력에서는 못 쓰니 미리 알려 준다 (10.2, FAQ deployment-7, 제보 2026-12-24)
+        const later = sel.flags?.includes('transport') || lesson ? [] : afterDeployActives(g, sel.uid)
+        const endsWhy = t('전개하면 활성화가 바로 끝나요: 전개 뒤 능력·카드 못 씀 (FAQ)', 'Ends the activation at once: no abilities or cards after (FAQ)')
+        // 능력마다 한 칸: 설명 한 줄 아래에 '전개한 뒤에 쓸 수 있어요' (사용자 2026-12-24)
+        const short = (txt: string) => (txt.length > 60 ? `${txt.slice(0, 58).trimEnd()}…` : txt)
+        const laterHint = later.map((x) => (
+          <Choice
+            key={`after-deploy:${x.card?.en ?? ''}:${x.ability.id}`}
+            tone="ability"
+            label={localize(x.ability.name)}
+            sub={
+              <>
+                {short(localize(x.ability.rule))}
+                <br />
+                <b>{t('전개한 뒤에 쓸 수 있어요', 'Usable after deploying')}</b>
+              </>
+            }
+            cost={cardCost(x.card, x.cost, resAbbr(sel.side))}
+            onHover={(on) => setHoverRange(on ? abilityRange(x.ability) : null)}
+            disabled
+            onClick={() => {}}
+          />
+        ))
+        return (sel.flags?.includes('transport') ? (list: React.ReactNode[]) => list : withAbilities)([...deployRoutes(g, sel).map((r) =>
           r.kind === 'edge'
             ? btn(t('전개', 'Deploy'), { kind: 'deploy', route: r })
             : r.kind === 'ambush'
@@ -3801,9 +3826,10 @@ export function SimulatorApp() {
                 : r.kind === 'drop'
                   ? null
                   : r.kind === 'reinforce'
-                  ? btn(t(`전개: 신속 증원 (${localize(getUnit(g, r.via).card.name)}에서 ${REINFORCE_RANGE}″)`, `Deploy: Rapid Reinforcements (${REINFORCE_RANGE}″ from ${localize(getUnit(g, r.via).card.name)})`), { kind: 'deploy', route: r })
-                  : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }),
-        ))
+                  ? btn(t(`전개: 신속 증원 (${localize(getUnit(g, r.via).card.name)}에서 ${REINFORCE_RANGE}″)`, `Deploy: Rapid Reinforcements (${REINFORCE_RANGE}″ from ${localize(getUnit(g, r.via).card.name)})`), { kind: 'deploy', route: r }, false, undefined, later.length ? endsWhy : undefined)
+                  : btn(t(`전개: ${localize(getUnit(g, r.via).card.name)}에서`, `Deploy: from ${localize(getUnit(g, r.via).card.name)}`), { kind: 'deploy', route: r }, false, undefined, later.length && deployEndsActivation(g, r) ? endsWhy : undefined),
+        ), ...laterHint])
+      }
       return withAbilities(
         engaged
           ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
