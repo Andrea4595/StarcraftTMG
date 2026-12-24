@@ -230,6 +230,7 @@ import { SimUnitCard } from './RosterView'
 import { SideTray } from './SideTray'
 import { PayPicker } from './PayPicker'
 import { RACE_DATA } from './races'
+import { AbilityChipsRow } from '../roster/components/AbilityChipsRow'
 import { TermModal, linkTerms, termIndex, type TermHit } from './TermLinks'
 import { LessonCard, LessonCoach, LessonEnd, LessonIntro, LessonPicker, PhaseNote, PracticeIntro, PRACTICE_NO } from './lesson/LessonCoach'
 import { type DiceStep, type Lesson, type LessonAction } from './lesson/lessons'
@@ -5914,6 +5915,15 @@ function UnitSummary({ unit, game, hoverWeapon, onHoverWeapon, onMore }: { unit:
       </div>
       <StatusChips unit={unit} game={game} />
       <StatBoxes unit={unit.card} />
+      {/* 능력 버블: 마우스를 올리면 설명, 누르면 자세히 (터치는 눌러서 설명 → 설명을 누르면 자세히). 무기는 아래 표에 있다 */}
+      <AbilityChipsRow
+        abilities={unit.card.abilities.filter((a) => a.kind === 'rule')}
+        sourceId={unit.uid}
+        sourceLabel={localize(unit.card.name)}
+        onSelectAbility={() => onMore?.()}
+        localize={localize}
+        resourceLabel={RACE_DATA.find((r) => r.race === game.config.players[unit.side].race)?.resourceLabel.abbr ?? 'CP'}
+      />
       {weapons.length > 0 && (
         <WeaponTable
           rows={weapons.map((w) => ({
