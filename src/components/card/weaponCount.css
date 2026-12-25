@@ -35,3 +35,9 @@
 .card-weapon-count-row .card-weapon-count {
   margin-top: 0;
 }
+
+/* 일부 모형이 다른 무기로 바꿔 든 기본 무기: 아직 이 무기를 든 모형 수 (조절 버튼 없이 수만) */
+.card-weapon-count-fixed {
+  font-weight: 600;
+  color: var(--gc-text);
+}

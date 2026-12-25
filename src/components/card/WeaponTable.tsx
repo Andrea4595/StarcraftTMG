@@ -22,6 +22,8 @@ export interface WeaponRow {
   }
   /** 다른 활성화된 업그레이드가 이 무기를 대체해 봉인했음을 표시. 선택되지 못한 업그레이드와 같은 스타일로 어둡게 표시한다 */
   sealed?: boolean
+  /** 일부 모형만 다른 무기로 바꿔 든 기본 무기일 때, 아직 이 무기를 든 모형 수 (예: 야생 변이 3기 → 소총 3기) */
+  carriers?: number
   /** 이 무기를 이름으로 언급(강화)하는, 같은 유닛의 다른 어빌리티 */
   referencedBy?: RelatedAbilityTarget[]
   /** 지정하면 행 전체를 눌러 이 콜백을 호출한다 (연관 어빌리티 목록에 무기 스탯을 요약해서 보여줄 때만 쓴다) */
@@ -49,7 +51,15 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
   /** 고른 모형 수 조절 버튼 (이름 아래에 붙는다) */
   const countStepper = (row: WeaponRow) => {
     const c = row.interactive?.count
-    if (!c) return null
+    if (!c) {
+      if (row.carriers === undefined) return null
+      return (
+        <div className="card-weapon-count">
+          <span className="card-weapon-count-label">{t('드는 모형', 'Models')}</span>
+          <span className="card-weapon-count-fixed">{row.carriers}</span>
+        </div>
+      )
+    }
     const name = localize(row.weapon.name)
     return (
       <div className="card-weapon-count" onClick={(e) => e.stopPropagation()}>
@@ -202,7 +212,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
             </tr>
           )
           /* 고른 모형 수 조절 줄: 무기 스탯 아래에 붙는다 (넓은 폭·좁은 폭 모두) */
-          const countRow = row.interactive?.count && (
+          const countRow = (row.interactive?.count || row.carriers !== undefined) && (
             <tr key={`row-${i}-count`} className={rowClass(['card-weapon-count-row', hasRelated ? 'card-weapon-row-has-related' : ''])}>
               <td colSpan={columnCount}>{countStepper(row)}</td>
             </tr>

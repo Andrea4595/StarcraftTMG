@@ -81,6 +81,9 @@ export function armedModels(attacker: Unit, weapon: WeaponProfile, models: Model
   // 전문가 무기 (9.1.7): 맡은 모형만. 그 모형이 바꿔 든 원래 무기는 그 모형만 빼고
   const carrier = attacker.specialists?.[weapon.id]
   if (carrier !== undefined) return models.filter((m) => m.id === carrier)
+  // '원하는 모형만' 무기: 맡은 모형들만 (전문가 무기를 든 모형과 겹치지 않는다)
+  const carriers = attacker.weaponCarriers?.[weapon.id]
+  if (carriers) return models.filter((m) => carriers.includes(m.id))
   const out = attacker.swappedOut?.[weapon.id]
   const left = out ? models.filter((m) => !out.includes(m.id)) : models
   const limit = attacker.weaponModels?.[weapon.id]

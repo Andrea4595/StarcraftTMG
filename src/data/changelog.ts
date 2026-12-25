@@ -20,6 +20,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-25',
+    items: [
+      { ko: "감염된 해병: 야생 변이를 고른 모형은 감염된 가우스 소총을 쏘지 않아요. 소총 아래에 아직 소총을 든 모형 수가 나오고, 모든 모형이 야생 변이(또는 미사일 발사기)를 들면 소총 프로필이 빠져요. 전투 계산기도 그 무기를 든 모형 수로 시작해요", en: "Infested Marine: models with Wild Mutation no longer fire the Infested C-14 Rifle. The rifle shows how many models still carry it, and it disappears when every model takes Wild Mutation (or a missile launcher). The combat calculator starts from the number of models carrying that weapon" },
+    ],
+  },
+  {
     date: '2026-12-24',
     items: [
       { ko: "게임 모드의 보급품 한도 초과 알림이 '고급 의무관 시설'을 단 의무관을 0으로 세요 (예전엔 의무관 인구수까지 더해 한도를 넘었다고 잘못 알렸어요)", en: "The game-mode Supply Limit warning now counts Medics with Advanced Medic Facilities as 0 (it used to add their Supply and warn wrongly)" },
