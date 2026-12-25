@@ -88,8 +88,21 @@ describe('반응형 능력 (10.4)', () => {
     // 활성화마다 한 번: 같은 활성화에는 더 반응할 수 없다
     expect(reactionOptions(g2, 'A', { kind: 'damage', roll: again })).toEqual([])
   })
-  it('피해를 받을 때: 생명 유지는 4″ 안 의무관 모형 수만큼 최종 피해를 줄이고 CP 카드를 소모한다', () => {
+  it('사관학교 고급 훈련 과정: 의무관(지원) 생명 유지도 비용 -1, 사관학교는 소모하지 않는다 (커뮤니티 제보 2026-12-25)', () => {
     const g = game()
+    const f = [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05]
+    let i = 0
+    const roll = rollAttack(g, 'B-Roach', 'A-Marine', gun(), 'ranged', () => f[i++ % f.length])
+    const life = reactionOptions(g, 'A', { kind: 'damage', roll }).find((o) => o.ability.id === 'Life Support')!
+    expect(life.cost).toBe(0)
+    const g2 = applyReaction(g, life)
+    expect(g2.cards!.A.every((c) => c.ready)).toBe(true)
+    expect(g2.onceUsed).toContain(`A:Advanced Training:${g.round}`)
+  })
+  it('피해를 받을 때: 생명 유지는 4″ 안 의무관 모형 수만큼 최종 피해를 줄이고 CP 카드를 소모한다', () => {
+    // 고급 훈련 과정은 이번 라운드에 이미 썼다
+    const g0 = game()
+    const g = { ...g0, onceUsed: [...(g0.onceUsed ?? []), `A:Advanced Training:${g0.round}`] }
     const f = [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05]
     let i = 0
     const roll = rollAttack(g, 'B-Roach', 'A-Marine', gun(), 'ranged', () => f[i++ % f.length])

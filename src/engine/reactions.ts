@@ -20,7 +20,7 @@ import { alive, baseDist, hasTag, speedOf, unitDist } from './geometry'
 import { parseTarget } from '../roster/combatCalc'
 import type { AttackMods, AttackRoll, CardState, ChargeRoll, Game, ImpactAbility, Rng, Side, Unit, UnitMod, WeaponBoost } from './types'
 import { chargeNeed } from './charge'
-import { cantReturnToReserves, infestedBy } from './cards'
+import { cantReturnToReserves, cardDiscount, infestedBy } from './cards'
 
 export type Trigger =
   /** 공격 선언·대상 지정 (원거리: 사격 선언, 근접: 근접 공격 선언) */
@@ -61,6 +61,8 @@ export type Trigger =
 export interface ReactionEffect {
   /** 흡수(파멸충): 비용 1을 이 아군 유닛 모형 1기로 낸다 */
   consume?: string
+  /** 고급 훈련 과정·선조의 지혜: 지원 유닛 반응의 비용 -1 (라운드에 한 번, 카드는 소모하지 않음) */
+  cardCut?: true
   /** 선공 마커를 가져온다 (테란의 끈기) */
   firstClaim?: Side
   /** 공격 계산에 더할 것 */
@@ -900,7 +902,10 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger, ignoreIns
       const h = HANDLERS[ability.id]
       if (!h || !phaseOk(ability)) continue
       if (!repeatable(ability) && unit.reactionsUsed?.includes(ability.id)) continue
-      const cost = typeof ability.cost === 'number' ? ability.cost : 0
+      const printed = typeof ability.cost === 'number' ? ability.cost : 0
+      // 사관학교 고급 훈련 과정 등: 지원 유닛의 CP 특수 능력은 반응도 비용 -1 (커뮤니티 제보 2026-12-25: 의무관 생명 유지에 할인 대신 사관학교 카드를 비용으로 소모)
+      const cut = printed > 0 && ability.type === 'Reaction' ? cardDiscount(game, unit) : null
+      const cost = cut ? printed - 1 : printed
       // 흡수(파멸충): BM이 드는 특수 능력이면 4″ 안 아군 모형 1기로 BM 1 (공격 대상 유닛이라도 먹을 수 있다)
       const fodder = cost > 0 ? consumeFodder(game, unit) : null
       const eat = fodder
@@ -909,13 +914,13 @@ export function reactionOptions(game: Game, side: Side, trig: Trigger, ignoreIns
       for (const o of h({ game, side, trig, unit, ability })) {
         if (blocked(o, ability, unit.uid)) continue
         const rid = reactionId(`${unit.uid}:${ability.id}:${o.about ?? ''}`, seen)
-        if (cost <= budget) out.push({ ...o, id: rid, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
+        if (cost <= budget) out.push({ ...o, ...(cut ? { effect: { ...o.effect, cardCut: true as const } } : {}), id: rid, side, ability, unit: unit.uid, sourceName: unit.card.name, cost })
         if (eat)
           out.push({
             ...o,
             id: `${rid}:consume`,
             summary: { ko: `${o.summary.ko} (흡수: ${eat.card.name.ko} 1기)`, en: `${o.summary.en} (Consume: 1 ${eat.card.name.en})` },
-            effect: { ...o.effect, consume: eat.uid },
+            effect: { ...o.effect, consume: eat.uid, ...(cut ? { cardCut: true as const } : {}) },
             // 모형 1기가 BM 1개보다 싼 먹이면 늘 흡수한다 (사용자 2026-12-18)
             weight: !isStructure(eat) && modelPts(eat) <= CHEAP_FODDER_PTS ? o.weight + 0.5 : o.weight - 0.3,
             side,
@@ -976,6 +981,11 @@ function applyReaction0(game: Game, opt: ReactionOption): Game {
   if (/Once per Game/i.test(opt.ability.rule.en)) g = { ...g, onceUsed: [...(g.onceUsed ?? []), `${opt.side}:${opt.ability.id}`] }
   const e = opt.effect
   if (e.consume) g = removeOneModel(g, e.consume)
+  // 할인은 비용을 내기 전 판으로 잰다 (사관학교를 비용으로 내도 이번 할인은 이미 받았다)
+  if (e.cardCut && opt.unit) {
+    const d = cardDiscount(game, getUnit(game, opt.unit))
+    if (d) g = d.apply(g)
+  }
   // 테란의 끈기: 선공 마커를 바로 가져온다. 아직 아무도 활성화하지 않았으면 이 단계도 먼저 활성화한다
   if (e.firstClaim) g = { ...g, firstClaim: e.firstClaim, firstPlayer: e.firstClaim, ...(g.units.some((u) => u.activated) ? {} : { turn: e.firstClaim }) }
   if (e.addMod) {
