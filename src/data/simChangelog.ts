@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-25',
     items: [
+      { ko: "AI가 옮겨서 나아질 자리가 없을 때 '자, 빨리빨리!' 같은 짧은 이동 카드를 쓰지 않아요 (카드만 소모하고 움직이지 않던 문제)", en: "The AI no longer plays short-move cards such as 'Go! Go! Go!' when no better spot exists (the card was spent and nothing moved)" },
       { ko: "레이너 특공대 '탑승 준비 됐나요?'를 쓰면 배치할 자리를 고른 뒤에 활성화가 끝나요 (배치 없이 바로 끝나던 문제)", en: "Raynor's Raiders 'Ready for Pickup?' now lets you place the unit before the activation ends (it used to end right away without placing)" },
       { ko: '사관학교 고급 훈련 과정 할인이 의무관 생명 유지 같은 지원 유닛 반응에도 적용돼요. 비용이 1 줄고 사관학교 카드는 소모되지 않아요 (예전엔 사관학교를 비용으로 써 버렸어요)', en: "Academy's Advanced Training discount now also applies to Support unit reactions such as the Medic's Life Support: the cost drops by 1 and the Academy card stays ready (it used to be spent as the payment)" },
       { ko: "속도가 '-'인 유닛(부패주둥이 등)에는 감염된 병영 '군단을 위하여!' 같은 짧은 이동·배치 카드가 뜨지 않아요 (카드만 소모되고 움직이지 않던 문제)", en: "Short-move and PLACE options (e.g. Infested Barracks 'For the Swarm!') no longer appear for units with Speed '-' such as the Bile Launcher (the card was spent and nothing moved)" },

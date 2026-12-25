@@ -194,3 +194,16 @@ describe('평가 2026-12-23 저녁 (행동 순서·잠복·점막)', () => {
     for (const t of fresh) for (const u of tumors) if (u !== t) expect(Math.hypot(t.x - u.x, t.y - u.y)).toBeGreaterThan(4)
   })
 })
+
+describe('평가 2026-12-25', () => {
+  it("나아질 자리가 없으면 '자, 빨리빨리!'로 카드만 소모하지 않는다 (소모하고 이동도 안 함)", async () => {
+    const f = rated('oBG4F1boHL33MyNua7fL')
+    const g = hydrateSnapshot(f.game)
+    const plans: AiPlan[] = []
+    setEngineRng(seeded(10))
+    setDecisionRng(seeded(20))
+    await aiActivation({ onDecision: (_g, _s, p) => void plans.push(p) }, g, f.side)
+    expect(plans.some((p) => p.kind === 'ability' && p.option.ability.id === 'Go! Go! Go!')).toBe(false)
+    expect(aiOptions(g, f.side).some((o) => o.plan.kind === 'ability' && o.plan.option.ability.id === 'Go! Go! Go!')).toBe(false)
+  }, 60_000)
+})
