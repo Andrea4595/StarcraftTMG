@@ -313,6 +313,21 @@ function structureWeight(game: Game, attacker: Unit, target: Unit, dmg: number, 
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
+/**
+ * 공세 단계 마커 몫 (사람 수 비교 2026-12-25): 공세 단계에 마커에 올라서도 점령은 라운드 끝에 센다. 그 사이 아직 쏘지 않은 적이 쏘면 잃는다.
+ * assaultMarker 배율 × (markerHold면) 버틸 몫 = 1 − 그 자리에서 받을 기대 손실 / 유닛 가치
+ */
+function assaultMarkerScale(game: Game, unit: Unit, models: Model[]): number {
+  let k = aiParam(unit.side, 'assaultMarker')
+  const hold = aiParam(unit.side, 'markerHold')
+  if (hold > 0 && k > 0) {
+    const worth = damageValue(unit, unit.models.length * unit.card.stat.hp)
+    const lost = worth > 0 ? Math.min(1, exposure(game, unit, models, false, true, true) / worth) : 0
+    k *= 1 - hold * lost
+  }
+  return k
+}
+
 function markerScore(game: Game, unit: Unit, models: Model[]): number {
   if (isDivide(game) && aiParam(unit.side, 'quarters')) return quarterScore(game, unit, models)
   // 마커를 점령·경합하지 못하는 유닛(공중·구조물·홀로그램 분신)은 마커를 신경 쓰지 않는다 (사용자 2026-12-19)
@@ -325,6 +340,7 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const held = game.markerControl[mk.n]
     s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1) * planScale(game, unit, mk.n)
   }
+  if (s > 0 && game.phase === 'assault') s *= assaultMarkerScale(game, unit, models)
   // 유물 사냥: 이미 유물을 든 유닛은 다른 마커를 못 집으니 마커 점수는 조금만 (점령을 돕는 정도)
   if (game.config.mission.id === 'relic-hunt' && carriesRelic(game, unit.uid)) s *= 0.3
   return s + relicScore(game, unit, models)
@@ -387,7 +403,7 @@ function runFlip(game: Game, unit: Unit, runs: AiOption[]): AiOption[] {
   if (!k || !runs.length || !contestsMarkers(unit) || (isDivide(game) && aiParam(unit.side, 'quarters'))) return runs
   const ours = (g: Game) => resolveMarkers(g).filter((r) => r.after === unit.side).length
   const base = ours(game)
-  for (const o of runs) if (o.plan.kind === 'move' && ours(placeUnit(game, unit.uid, o.plan.models)) > base) o.weight *= 1 + k
+  for (const o of runs) if (o.plan.kind === 'move' && ours(placeUnit(game, unit.uid, o.plan.models)) > base) o.weight *= 1 + k * (game.phase === 'assault' ? assaultMarkerScale(game, unit, o.plan.models) : 1)
   return runs
 }
 
@@ -1041,9 +1057,11 @@ function positionScoreImpl(game: Game, unit: Unit, models: Model[]): number {
     // (사용자 AI 평가 2026-12-22: '마커 5는 이미 밟고 있음. 완전히 들어가기보다 향후 목적지로 빨리 갈 수 있게 걸치는 게 좋음')
     const center = { id: -1, x: goal.mk.x, y: goal.mk.y }
     const onIt = contestsMarkers(unit) && models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
-    if (!onIt) s += Math.max(0, goal.top - Math.hypot(goal.mk.x - models[0].x, goal.mk.y - models[0].y) / goal.per)
+    // 공세 단계에는 마커 몫과 같은 배율 (assaultMarkerScale)
+    const gk = game.phase === 'assault' && (aiParam(unit.side, 'assaultMarker') !== 1 || aiParam(unit.side, 'markerHold') > 0) ? assaultMarkerScale(game, unit, models) : 1
+    if (!onIt) s += gk * Math.max(0, goal.top - Math.hypot(goal.mk.x - models[0].x, goal.mk.y - models[0].y) / goal.per)
     else {
-      s += goal.top
+      s += gk * goal.top
       const next = liveMarkers(game)
         .filter((m) => m.n !== goal.mk.n && game.markerControl[m.n] !== unit.side)
         .sort((p, q) => Math.hypot(p.x - goal.mk.x, p.y - goal.mk.y) - Math.hypot(q.x - goal.mk.x, q.y - goal.mk.y))[0]
@@ -1583,6 +1601,10 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
             if (v > 0) shots.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
           }
       })
+      // 공세 단계 사격 몫 (사람 수 비교 2026-12-25): 사격 배율, 아직 활성화하지 않은 적이면 그 적의 다음 행동을 막는 몫
+      const shootK = aiParam(unit.side, 'assaultShoot')
+      const freshK = aiParam(unit.side, 'shootFresh')
+      if (shootK !== 1 || freshK) for (const o of shots) if (o.plan.kind === 'shoot') o.weight *= shootK * (1 + (freshK && !getUnit(game, o.plan.target).activated ? freshK : 0))
       out.push(...surgeFirst(shots, game))
       const melee = weaponsFor(unit, 'Combat')[0]
       // 원거리가 더 강한 유닛은 사격할 대상이 있으면 거의 돌격하지 않는다
