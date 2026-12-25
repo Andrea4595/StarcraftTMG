@@ -3,7 +3,7 @@ import type { RaceData, Roster, Rule, UnitCard, WeaponProfile } from '../../type
 import { useLang, localize, useT, type Lang } from '../../LangContext'
 import { raceNameLabel, abilityTypeLabel } from '../../components/card/gameTerms'
 import { localizeTag } from '../../components/card/tagLabels'
-import { findUnit, unitActiveAbilities } from '../rosterCalc'
+import { findUnit, unitActiveAbilities, weaponModelCount } from '../rosterCalc'
 import { useOpponent } from '../opponent'
 import { computeAttack, type AttackResult } from '../combatCalc'
 import {
@@ -34,6 +34,15 @@ interface PickOption {
   calc: CalcUnit
   /** 처음 고를 때 넣는 모형 수 */
   models: number
+  /** 그 무기를 든 모형 수가 유닛 모형 수와 다를 때 (전문가 무기 1기, 야생 변이 3기 → 소총 3기) */
+  weaponModels?: (weaponId: string) => number | undefined
+}
+
+/** 공격 모형 수 처음 값: 그 무기를 든 모형만 (없으면 1) */
+function startAttackers(o: PickOption | undefined, weaponId: string | undefined): number {
+  if (!o) return 1
+  const n = weaponId !== undefined ? o.weaponModels?.(weaponId) : undefined
+  return Math.max(1, Math.min(o.models, n ?? o.models))
 }
 
 const NO_SITUATION: Situation = { burst: false, lockedIn: false, longRangeModels: 0, templateModels: 1 }
@@ -44,14 +53,17 @@ function rosterOptions(group: string, race: RaceData, roster: Roster, lang: Lang
     if (entry.dead) continue
     const unit = findUnit(race, entry.unitId)
     if (!unit) continue
-    const tier = unit.squad[entry.spawnedTierIndex ?? entry.reserveTierIndex ?? entry.squadTierIndex]
+    const tierIndex = entry.spawnedTierIndex ?? entry.reserveTierIndex ?? entry.squadTierIndex
+    const tier = unit.squad[tierIndex]
     const models = tier?.modelMax ?? 1
+    const pick = { ...entry, squadTierIndex: tierIndex }
     out.push({
       key: `${keyPrefix}:${entry.id}`,
       group,
       label: `${localize(unit.name, lang)} ×${models}`,
       calc: { unit, abilities: unitActiveAbilities(unit, entry), entryId: entry.id, roster: { race, roster }, resource: race.resourceLabel.abbr },
       models,
+      weaponModels: (weaponId) => weaponModelCount(unit, pick, weaponId),
     })
   }
   return out
@@ -150,7 +162,7 @@ export function CombatCalc({ races, roster }: { races: RaceData[]; roster: Roste
   const targetPick = options.find((o) => o.key === targetKey) ?? options[0]
 
   const [weaponId, setWeaponId] = useState<string | null>(null)
-  const [attackers, setAttackers] = useState<number>(() => attackerPick?.models ?? 1)
+  const [attackers, setAttackers] = useState<number>(() => startAttackers(attackerPick, attackerPick ? unitWeapons(attackerPick.calc.abilities)[0]?.id : undefined))
   const [visible, setVisible] = useState<number>(() => targetPick?.models ?? 1)
   const [marker, setMarker] = useState(0)
   const [shielded, setShielded] = useState(true)
@@ -163,7 +175,7 @@ export function CombatCalc({ races, roster }: { races: RaceData[]; roster: Roste
     const o = attackerOptions.find((x) => x.key === key)
     setAttackerKey(key)
     setWeaponId(null)
-    setAttackers(o?.models ?? 1)
+    setAttackers(startAttackers(o, o ? unitWeapons(o.calc.abilities)[0]?.id : undefined))
     setSituation(NO_SITUATION)
   }
   const pickTarget = (key: string) => {
@@ -239,6 +251,7 @@ export function CombatCalc({ races, roster }: { races: RaceData[]; roster: Roste
         weapon={weapon}
         onWeapon={(id) => {
           setWeaponId(id)
+          setAttackers(startAttackers(attackerPick, id))
           setSituation(NO_SITUATION)
         }}
         attackers={attackers}

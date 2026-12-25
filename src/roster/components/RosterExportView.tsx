@@ -147,6 +147,7 @@ function DetailedBody({
                   upgradeToggle={{
                     squadTierIndex: entry.squadTierIndex,
                     activeIndexes: entry.upgradeIndexes,
+                    upgradeCounts: entry.upgradeCounts,
                     onToggle: () => {},
                   }}
                   squadSelection={{

@@ -54,18 +54,20 @@ export interface UnitSetup {
 }
 
 /** 업그레이드를 반영한 카드: FOR 대상은 바꿔 끼우고 나머지는 덧붙인다.
- * 전문가 무기 (9.1.7)는 모형 하나만 든다: 앞에서부터 차례로 한 모형씩 맡기고, FOR면 그 모형만 원래 무기를 내려놓는다 */
+ * 전문가 무기 (9.1.7)는 모형 하나만 든다: 앞에서부터 차례로 한 모형씩 맡기고, FOR면 그 모형만 원래 무기를 내려놓는다.
+ * '원하는 모형만'(야생 변이) 무기는 전문가 무기를 든 모형 다음부터 고른 수만큼 맡기고, 그 모형들도 원래 무기를 내려놓는다
+ * (사용자 2026-12-25: 야생 변이 3기면 소총은 나머지 3기만, 6기면 소총 없음, 미사일 발사기와 겹치지 않게) */
 function withUpgrades(
   card: UnitCard,
   upgrades: UnitSetup['upgrades'] = [],
-): { card: UnitCard; weaponModels?: Record<string, number>; specialists?: Record<string, number>; swappedOut?: Record<string, number[]> } {
+): { card: UnitCard; specialists?: Record<string, number>; carriers?: Record<string, number[]>; swappedOut?: Record<string, number[]> } {
   if (!upgrades.length) return { card }
   let abilities = [...card.abilities]
-  const weaponModels: Record<string, number> = {}
   /** 무기 id → 맡은 모형 순번 (0부터) */
   const specialists: Record<string, number> = {}
   /** 원래 무기 id → 그 무기를 내려놓은 모형 순번 */
   const swapped: Record<string, number[]> = {}
+  const perModel: { id: string; forId?: string; count: number }[] = []
   let nextSpecialist = 0
   for (const u of upgrades) {
     const specialist = u.ability.kind === 'weapon' && u.ability.stat.keyword.some((k) => k.name === 'SPECIALIST')
@@ -76,17 +78,25 @@ function withUpgrades(
       if (u.forId && abilities.some((a) => a.id === u.forId)) (swapped[u.forId] ??= []).push(slot)
     } else if (u.perModel) {
       abilities.push(u.ability)
-      weaponModels[u.ability.id] = u.count ?? 1
+      perModel.push({ id: u.ability.id, forId: u.forId && abilities.some((a) => a.id === u.forId) ? u.forId : undefined, count: u.count ?? 1 })
     } else if (u.forId && u.ability.kind === 'weapon' && abilities.some((a) => a.id === u.forId)) {
       // 무기 업그레이드만 원래 무기를 바꿔 낀다. 능력 업그레이드의 FOR는 '그 무기에 붙는다'는 뜻이라 덧붙인다
       // (사도 공명 파열포·인도가 파동 글레이브를 지워 사도가 쏠 무기가 없던 버그, 사용자 AI 평가 2026-12-22)
       abilities = abilities.map((a) => (a.id === u.forId ? u.ability : a))
     } else abilities.push(u.ability)
   }
+  // 전문가 무기를 든 모형 다음 순번부터 '원하는 모형만' 무기를 맡긴다
+  let next = nextSpecialist
+  const carriers: Record<string, number[]> = {}
+  for (const p of perModel) {
+    const slots = Array.from({ length: Math.max(0, p.count) }, () => next++)
+    carriers[p.id] = slots
+    if (p.forId) (swapped[p.forId] ??= []).push(...slots)
+  }
   return {
     card: { ...card, abilities },
-    weaponModels: Object.keys(weaponModels).length ? weaponModels : undefined,
     specialists: Object.keys(specialists).length ? specialists : undefined,
+    carriers: perModel.length ? carriers : undefined,
     swappedOut: Object.keys(swapped).length ? swapped : undefined,
   }
 }
@@ -96,14 +106,21 @@ export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<
   // 모형 번호는 판마다 1부터 (같은 설정이면 어느 기기에서든 같은 처음 상태)
   let modelSeq = 1
   const units: Unit[] = setup.map(({ side, card: baseCard, models, upgrades }) => {
-    const { card, weaponModels, specialists: specSlots, swappedOut: swapSlots } = withUpgrades(baseCard, upgrades)
-    const key = `${side}-${card.id}`
+    const { card: upgraded, specialists: specSlots, carriers: carrierSlots, swappedOut: swapSlots } = withUpgrades(baseCard, upgrades)
+    const key = `${side}-${upgraded.id}`
     count[key] = (count[key] ?? 0) + 1
     const modelList = Array.from({ length: models }, () => ({ id: modelSeq++, x: 0, y: 0, rot: facingOf(side) }))
     // 전문가 무기를 맡은 모형 순번 → 모형 id
     const idAt = (slot: number) => modelList[Math.min(slot, modelList.length - 1)].id
+    // 모형 수를 넘는 순번은 버린다 (로스터는 이미 막지만, 다른 길로 들어온 설정이 남는 모형을 겹쳐 맡기지 않게)
+    const idsAt = (slots: number[]) => [...new Set(slots.filter((s) => s < modelList.length).map(idAt))]
     const specialists = specSlots && Object.fromEntries(Object.entries(specSlots).map(([w, slot]) => [w, idAt(slot)]))
-    const swappedOut = swapSlots && Object.fromEntries(Object.entries(swapSlots).map(([w, slots]) => [w, slots.map(idAt)]))
+    const weaponCarriers = carrierSlots && Object.fromEntries(Object.entries(carrierSlots).map(([w, slots]) => [w, idsAt(slots)]))
+    const swappedOut = swapSlots && Object.fromEntries(Object.entries(swapSlots).map(([w, slots]) => [w, idsAt(slots)]))
+    // 모든 모형이 다른 무기로 바꿔 들면 원래 무기는 아무도 안 든다: 카드에서 뺀다 (야생 변이 6기 → 소총 없음)
+    const card = swappedOut
+      ? { ...upgraded, abilities: upgraded.abilities.filter((a) => !(swappedOut[a.id] && swappedOut[a.id].length >= modelList.length)) }
+      : upgraded
     const unit: Unit = {
       uid: count[key] > 1 ? `${key}-${count[key]}` : key,
       side,
@@ -117,7 +134,7 @@ export function newGame(config: GameConfig, setup: UnitSetup[], cards?: Partial<
       roundStartSupply: 0,
       disengaged: false,
       shielded: card.stat.shld !== null && card.stat.shld > 0,
-      weaponModels,
+      weaponCarriers,
       specialists,
       swappedOut,
       maxModels: models,

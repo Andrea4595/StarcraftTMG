@@ -3,6 +3,7 @@ import {
   abilityActiveState,
   abilitySelectionRefFor,
   findUnit,
+  baseWeaponCarriers,
   perModelUpgradeMax,
   resolveScaledCost,
   unitUpgradeCount,
@@ -111,6 +112,7 @@ export function WeaponSummaryBody({
           ? abilityActiveState(unit, a, {
               activeIndexes: rosterEntry?.upgradeIndexes,
               squadTierIndex: rosterEntry?.squadTierIndex,
+              upgradeCounts: rosterEntry?.upgradeCounts,
             })
           : { active: true, cost: undefined }
         return {
@@ -152,6 +154,7 @@ export function WeaponSummaryBody({
               weapon: entry.ability,
               for: entry.forLabel,
               sealed: entry.tone === 'inactive',
+              carriers: entry.tone === 'base' && unit && rosterEntry ? baseWeaponCarriers(unit, rosterEntry, entry.ability.id) : undefined,
               referencedBy: relatedTargets(abilityEnhancedBy(allAbilities, entry.ability)),
               ptsLabel:
                 toggle && rosterEntry ? String(resolveScaledCost(toggle.pts, rosterEntry.squadTierIndex)) : undefined,

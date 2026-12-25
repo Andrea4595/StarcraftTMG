@@ -411,7 +411,7 @@ export function upgradeExclusiveWith(unit: UnitCard, index: number): number[] {
  * '원하는 모형만'(perModel) 업그레이드를 고를 수 있는 최대 모형 수. 스페셜리스트 무기를 든 모형은 빼고
  * 나머지 모형마다 하나씩 고를 수 있다 (예: 감염된 해병 6기 + 미사일 발사기 2종 → 야생 변이 최대 4)
  */
-export function perModelUpgradeMax(unit: UnitCard, entry: RosterUnitEntry): number {
+export function perModelUpgradeMax(unit: UnitCard, entry: UpgradePick): number {
   const tier = unit.squad[Math.min(Math.max(entry.squadTierIndex, 0), unit.squad.length - 1)]
   if (!tier) return 1
   const specialists = entry.upgradeIndexes.filter((i) => {
@@ -422,10 +422,47 @@ export function perModelUpgradeMax(unit: UnitCard, entry: RosterUnitEntry): numb
 }
 
 /** 켜진 업그레이드를 몇 모형이 골랐는지. perModel이 아닌 업그레이드는 늘 1 */
-export function unitUpgradeCount(unit: UnitCard, entry: RosterUnitEntry, index: number): number {
+export function unitUpgradeCount(unit: UnitCard, entry: UpgradePick, index: number): number {
   if (!unit.upgrades[index]?.perModel) return 1
   const stored = entry.upgradeCounts?.[String(index)] ?? 1
   return Math.min(Math.max(stored, 1), perModelUpgradeMax(unit, entry))
+}
+
+/** 업그레이드 선택만 보는 함수들이 받는 로스터 항목의 일부 */
+export type UpgradePick = Pick<RosterUnitEntry, 'upgradeIndexes' | 'squadTierIndex' | 'upgradeCounts'>
+
+/**
+ * 원래 무기(weaponId)를 아직 든 모형 수. 일부 모형만 쓰는 무기 업그레이드(전문가 무기는 1기, 원하는 모형만은
+ * 고른 수)가 그 무기를 대신한 모형을 뺀다. 그런 업그레이드가 없으면 undefined (모두 든다).
+ * 예: 감염된 해병 6기 + 야생 변이 3기 → 감염된 가우스 소총 3기, 야생 변이 6기 → 0기 (아무도 못 쏜다)
+ */
+export function baseWeaponCarriers(unit: UnitCard, entry: UpgradePick, weaponId: string): number | undefined {
+  const tier = unit.squad[Math.min(Math.max(entry.squadTierIndex, 0), unit.squad.length - 1)]
+  if (!tier) return undefined
+  let taken = 0
+  let any = false
+  for (const i of entry.upgradeIndexes) {
+    const u = unit.upgrades[i]
+    if (!u || u.forId !== weaponId || !isPartialWeaponUpgrade(u)) continue
+    any = true
+    taken += unitUpgradeCount(unit, entry, i)
+  }
+  return any ? Math.max(0, tier.modelMax - taken) : undefined
+}
+
+/**
+ * 이 무기를 든 모형 수. 전문가 무기는 1기, 원하는 모형만 무기는 고른 수, 일부 모형이 바꿔 든 기본 무기는 남은 수.
+ * 그 밖의 무기는 undefined (유닛의 모든 모형이 든다)
+ */
+export function weaponModelCount(unit: UnitCard, entry: UpgradePick, weaponId: string): number | undefined {
+  const index = unit.upgrades.findIndex((u) => u.ability.id === weaponId)
+  if (index >= 0 && entry.upgradeIndexes.includes(index)) {
+    const u = unit.upgrades[index]
+    if (isSpecialistUpgrade(u)) return 1
+    if (u.perModel) return unitUpgradeCount(unit, entry, index)
+    return undefined
+  }
+  return baseWeaponCarriers(unit, entry, weaponId)
 }
 
 export function unitEntryMineralCost(unit: UnitCard, entry: RosterUnitEntry): number {
@@ -616,7 +653,7 @@ function unitActiveAbilitiesTagged(unit: UnitCard, entry: RosterUnitEntry): { ab
     .map((i) => unit.upgrades[i])
     .filter((u): u is UnitCard['upgrades'][number] => u !== undefined)
 
-  const sealedIds = sealedWeaponIds(unit, entry.upgradeIndexes)
+  const sealedIds = sealedWeaponIds(unit, entry.upgradeIndexes, entry)
 
   const baseAbilities = unit.abilities.filter((a) => !sealedIds.has(a.id)).map((ability) => ({ ability, isUpgrade: false }))
   const upgradeAbilities = activeUpgrades.map((u) => ({ ability: u.ability, isUpgrade: true }))
@@ -717,11 +754,14 @@ export function abilitySelectionRefFor(
  * 지금 활성화된 업그레이드가 대체(봉인)하는 기본 무기 id들. 일부 모델만 쓰는 무기 업그레이드
  * (SPECIALIST, 원하는 모델만)는 나머지 모델이 여전히 원래 무기를 쓰므로 원본을 봉인하지 않는다.
  */
-function sealedWeaponIds(unit: UnitCard, activeIndexes: number[]): Set<string> {
+function sealedWeaponIds(unit: UnitCard, activeIndexes: number[], pick?: Omit<UpgradePick, 'upgradeIndexes'>): Set<string> {
   const sealed = new Set<string>()
   for (const i of activeIndexes) {
     const upgrade = unit.upgrades[i]
     if (upgrade?.forId && upgradeSealsBaseWeapon(upgrade)) sealed.add(upgrade.forId)
+    // 일부 모형만 쓰는 업그레이드가 모든 모형을 가져가면 원래 무기를 든 모형이 없다 (야생 변이 6기 → 소총 없음)
+    else if (pick && upgrade?.forId && baseWeaponCarriers(unit, { ...pick, upgradeIndexes: activeIndexes }, upgrade.forId) === 0)
+      sealed.add(upgrade.forId)
   }
   return sealed
 }
@@ -729,12 +769,13 @@ function sealedWeaponIds(unit: UnitCard, activeIndexes: number[]): Set<string> {
 export function abilityActiveState(
   unit: UnitCard,
   ability: Ability,
-  ctx: { activeIndexes?: number[]; squadTierIndex?: number },
+  ctx: { activeIndexes?: number[]; squadTierIndex?: number; upgradeCounts?: Record<string, number> },
 ): { active: boolean; cost?: string } {
   const upgradeIndex = unit.upgrades.findIndex((u) => u.ability.id === ability.id)
   if (upgradeIndex === -1) {
     /** 기본 능력: 활성 업그레이드가 대체(봉인)하고 있으면 비활성으로 취급한다 */
-    const sealed = ctx.activeIndexes ? sealedWeaponIds(unit, ctx.activeIndexes).has(ability.id) : false
+    const pick = ctx.squadTierIndex !== undefined ? { squadTierIndex: ctx.squadTierIndex, upgradeCounts: ctx.upgradeCounts } : undefined
+    const sealed = ctx.activeIndexes ? sealedWeaponIds(unit, ctx.activeIndexes, pick).has(ability.id) : false
     return { active: !sealed }
   }
   const upgrade = unit.upgrades[upgradeIndex]
@@ -764,7 +805,7 @@ export interface AbilityChipEntry {
  */
 export function unitAbilityChipEntries(unit: UnitCard, entry: RosterUnitEntry): AbilityChipEntry[] {
   const activeIndexes = new Set(entry.upgradeIndexes)
-  const sealedIds = sealedWeaponIds(unit, entry.upgradeIndexes)
+  const sealedIds = sealedWeaponIds(unit, entry.upgradeIndexes, entry)
 
   const baseEntries: AbilityChipEntry[] = unit.abilities.map((ability) => ({
     ability,
