@@ -1,6 +1,8 @@
 /**
  * 사람 수 일치율 (2026-12-25): 사람 대 AI 실제 기록(engine-logs JSON)을 한 명령씩 다시 돌리며, 사람 쪽 공세 단계 활성화 첫 명령마다
- * 그 유닛에 대한 AI 최선(aiOptions focus)을 손잡이 묶음별로 구해 사람 수(사격·돌격·질주·능력, 대상)와 나란히 적는다.
+ * 그 유닛에 대한 AI 최선(aiOptions focus)을 손잡이 묶음별로 구해 사람 수와 나란히 적는다.
+ * hk = 활성화 첫 명령 종류, hm = 그 활성화의 주 행동(능력이 아닌 첫 명령: shoot·dash·charge·hold), ai[i].bw = 행동 종류별 최고 가중치.
+ * 주 행동 일치율은 ai[i].bw에서 ability를 뺀 최고 종류와 hm을 비교한다 (/mnt/project-files/human-wins/score4.py).
  * AI끼리는 서로의 약점을 벌하지 않으니, 사람이 이긴 판의 수와 얼마나 같은지로 손잡이를 맞춘다 (일부 판은 따로 빼서 확인).
  *
  *   npx tsx --import ./scripts/ignore-css.mjs scripts/human-agreement.ts RECORD.json OUT.json CONFIGS.json
@@ -9,6 +11,8 @@
  * 지금 엔진과 어긋나는 곳(규칙이 바뀐 뒤)에서 멈추고, 거기까지만 적는다. 기록의 사용자 id는 적지 않는다.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
+import { seekerTargetsOf } from '../src/engine/ai'
+import { unitDist } from '../src/engine/geometry'
 import { newGame, seeded, setDecisionRng, setEngineRng, applyCommand, aiOptions, getUnit, exposure, type ChoiceEntry, type Game, type Side, type UnitSetup, type FlowHooks } from '../src/engine'
 import { setAiParams } from '../src/engine/aiParams'
 import { findReaction } from '../src/engine/commands'
@@ -66,7 +70,18 @@ async function main() {
       if (c.t === 'pass' || (u && !u.activated && start)) {
         if (g.phase === 'assault' && c.t !== 'pass' && u) {
           const pe = setEngineRng(Math.random), pd = setDecisionRng(seeded(7))
-          const hk = c.t === 'attack' ? (c.kind === 'ranged' ? 'shoot' : 'melee') : c.t === 'move' ? 'dash' : c.t
+          const kindOf = (x: any) => (x.t === 'attack' ? (x.kind === 'ranged' ? 'shoot' : 'melee') : x.t === 'move' ? 'dash' : x.t)
+          const hk = kindOf(c)
+          // 이 활성화의 주 행동: 같은 유닛의 첫 능력 아닌 명령
+          let main: any = c.t === 'ability' ? undefined : c
+          for (let j = i; !main && j < entries.length; j++) {
+            const x = (entries[j] as any).c
+            if (!x) continue
+            if (x.side !== human || x.t === 'end' || x.t === 'pass' || (x.unit && x.unit !== c.unit && x.t !== 'ability')) break
+            if (x.t !== 'ability' && x.unit === c.unit) main = x
+          }
+          const hm = main ? kindOf(main) : 'ability'
+          const hmt = main?.target ? g.units.find((z) => z.uid === main.target)?.card.id : undefined
           const ai: any[] = []
           for (const k of CONFIGS) {
             setAiParams({ [human]: k } as any)
@@ -76,13 +91,23 @@ async function main() {
             const p: any = top?.plan
             let exp: number | undefined
             try { if (p?.kind === 'move') exp = +exposure(g, u, p.models, false, true, true).toFixed(3) } catch {}
-            ai.push({ k: p ? (p.kind === 'move' ? 'dash' : p.kind) : 'none', t: p?.target ? getUnit(g, p.target).card.id : undefined, exp })
+            const kk = (q: any) => (q.kind === 'move' ? 'dash' : q.kind)
+            const bw: Record<string, number> = {}
+            const bt: Record<string, string | undefined> = {}
+            for (const x of o) { const kx = kk(x.plan); if (!(kx in bw) || x.weight > bw[kx]) { bw[kx] = +x.weight.toFixed(4); bt[kx] = (x.plan as any).target ? g.units.find((z) => z.uid === (x.plan as any).target)?.card.id : undefined } }
+            ai.push({ k: p ? kk(p) : 'none', t: p?.target ? getUnit(g, p.target).card.id : undefined, exp, bw, bt })
           }
           setAiParams({})
           let hexp: number | undefined
           try { if (c.t === 'move') hexp = +exposure(g, u, c.models, false, true, true).toFixed(3) } catch {}
           setEngineRng(pe); setDecisionRng(pd)
-          rows.push({ id: rec.id, round: g.round, unit: u.card.id, hk, ht: c.target ? getUnit(g, c.target).card.id : undefined, hexp, ai })
+          const mm = main?.t === 'move' ? main.models : undefined
+          const after = mm ? { ...u, models: mm } : undefined
+          const foes = g.units.filter((z) => z.side !== human && z.onField && z.models.length)
+          const near = (x: any) => (foes.length ? +Math.min(...foes.map((z) => unitDist(x, z))).toFixed(1) : undefined)
+          const seek = seekerTargetsOf(g, u.uid).map((t) => [+unitDist(u, t).toFixed(1), after ? +unitDist(after as any, t).toFixed(1) : undefined])
+          const extra = { seek, nearNow: near(u), nearAfter: after ? near(after) : undefined, mkNow: g.units.length }
+          rows.push({ ...extra, id: rec.id, round: g.round, unit: u.card.id, hm, hmt, prefersRanged: undefined, hk, ht: c.target ? getUnit(g, c.target).card.id : undefined, hexp, ai })
         }
       }
     }
