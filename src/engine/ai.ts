@@ -820,16 +820,18 @@ export function onceLeap(game: Game, unit: Unit, range: number): { at: { x: numb
  * 이 자리에서 아직 행동할 적에게 받을 기대 손실 (사격 + 돌격 근접, 손실 가치 단위).
  * 치고 빠지기(사용자 2026-12-17: 돌격 모드 노바는 쏜 뒤 벽 뒤로 숨는다)와 배치 능력의 안전 가치에 쓴다.
  */
-export function exposure(game: Game, unit: Unit, models: Model[], still = false, share = false): number {
-  return timed('노출 계산', () => exposureImpl(game, unit, models, still, share))
+export function exposure(game: Game, unit: Unit, models: Model[], still = false, share = false, fresh = false): number {
+  return timed('노출 계산', () => exposureImpl(game, unit, models, still, share, fresh))
 }
-function exposureImpl(game: Game, unit: Unit, models: Model[], still = false, share = false): number {
+/** fresh: 이번 단계에 아직 활성화하지 않은 적만 (공세 단계에 질주로 들어간 자리를 그 단계 안에 쏠 수 있는 적) */
+function exposureImpl(game: Game, unit: Unit, models: Model[], still = false, share = false, fresh = false): number {
   const moved: Unit = { ...unit, models, onField: true }
   const g: Game = { ...game, units: game.units.map((u) => (u.uid === unit.uid ? moved : u)) }
   let dmg = 0
   for (const e of enemiesOf(g, unit.side)) {
     // still: 이번 단계에 더 움직이지 못하는 적만 (이미 활성화했거나 움직이지 못하는 유닛)
     if (still && !e.activated && !immobile(e)) continue
+    if (fresh && e.activated) continue
     let best = 0
     for (const w of weaponsFor(e, 'Assault')) {
       if (w.stat.rng === 'E' || rangedTargetProblem(g, e, moved, w)) continue
@@ -982,6 +984,19 @@ export function pinMarker(game: Game, unit: Unit): MissionMarker | undefined {
   return liveMarkers(game).find((mk) => nearMarker(unit, mk) && (game.markerControl[mk.n] !== unit.side || foes.some((e) => nearMarker(e, mk))))
 }
 
+/**
+ * 공세 단계 이동·질주 위험 (사람이 이긴 판 49개 분석 2026-12-25): AI가 질주한 유닛의 41%가 그 라운드에 맞았다 (사람은 5%).
+ * 노출 감점은 지원형·견제형에만 있었다. 전열·탱커형도 공세 단계에는 그 자리에서 아직 활성화하지 않은 적에게 받을 기대 손실만큼 깎는다.
+ * 지금 자리와의 차이로 쓰이므로 (moveOptions), 이미 맞을 자리에 있으면 더 깊이 들어가는 몫만 깎인다. 탱커형은 맞아 주는 역할이라 절반
+ */
+function dashRisk(game: Game, unit: Unit, models: Model[]): number {
+  const k = aiParam(unit.side, 'dashRisk')
+  if (!k || game.phase !== 'assault') return 0
+  const { role } = roleOf(unit.card)
+  if (role !== 'line' && role !== 'tank') return 0
+  return Math.min(3, exposure(game, unit, models, false, true, true)) * k * (role === 'tank' ? 0.5 : 1)
+}
+
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   return timed('자리 점수', () => positionScoreImpl(game, unit, models))
 }
@@ -989,6 +1004,7 @@ function positionScoreImpl(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
   let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
+  s -= dashRisk(game, unit, models)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
     // 공세 단계 달리기 (사용자 2026-12-21): 사거리에 두는 건 다음 라운드 이동 단계로도 되므로, 지금 자리에서 한 번 이동으로 닿지 않는 적만 센다

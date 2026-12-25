@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-25',
     items: [
+      { ko: 'AI 전열 유닛(히드라리스크, 광전사, 저글링, 바퀴, 추적자 등)이 공세 단계에 아직 쏘지 않은 적의 사거리 안으로 질주해 들어가 먼저 맞는 일이 줄어요. 마커처럼 들어갈 까닭이 있으면 그대로 가요', en: 'AI front-line units (Hydralisks, Zealots, Zerglings, Roaches, Stalkers…) now avoid dashing into the range of enemies that have not yet fired in the Assault Phase. They still go in when there is a reason, such as a marker' },
       { ko: "속도가 '-'인 유닛(부패주둥이 등)에는 감염된 병영 '군단을 위하여!' 같은 짧은 이동·배치 카드가 뜨지 않아요 (카드만 소모되고 움직이지 않던 문제)", en: "Short-move and PLACE options (e.g. Infested Barracks 'For the Swarm!') no longer appear for units with Speed '-' such as the Bile Launcher (the card was spent and nothing moved)" },
     ],
   },
