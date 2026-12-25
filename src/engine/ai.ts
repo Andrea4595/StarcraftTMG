@@ -1533,10 +1533,14 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     const afterK = aiParam(side, 'afterAct')
     const canMoveOn = unit.onField && !still && !isEngaged(game, unit) && !siege && (game.phase === 'movement' || game.phase === 'assault')
     const onCreep = unit.onField && unit.models.some((m) => creepAt(game, m))
+    let freeMoveAt: Map<number, boolean> | undefined
     for (const raw0 of timed('능력 후보', () => activeOptions(game, unit.uid))) {
       const late = afterK && canMoveOn && onCreep && raw0.ability.id === 'Spawn Creep Tumor'
       const raw = late ? { ...raw0, weight: raw0.weight * 0.3 } : raw0
       if (raw.weight <= 0 || useless(raw)) continue
+      // 짧은 이동 카드 (자, 빨리빨리! 등): 옮겨서 나아질 자리가 없으면 카드만 소모된다 (AI 평가 2026-12-25: 소모하고 이동도 안 함)
+      if (raw.freeMove !== undefined && !raw.moveUnit && !(freeMoveAt ??= new Map()).has(raw.freeMove)) freeMoveAt.set(raw.freeMove, !!timed('짧은 이동 자리', () => aiFreeMove(game, unit.uid, raw.freeMove!)))
+      if (raw.freeMove !== undefined && !raw.moveUnit && !freeMoveAt!.get(raw.freeMove)) continue
       // 배치(순간 이동·질주): 옮긴 뒤 늘어나는 공격 기회만큼 쳐주고, 그 자리로 옮긴다
       let o = raw
       // 게임당 1회 행동 대신 하는 배치: 결정적인 순간에만, 쓸 때는 다른 선택보다 먼저
