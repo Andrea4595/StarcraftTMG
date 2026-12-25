@@ -313,6 +313,21 @@ function structureWeight(game: Game, attacker: Unit, target: Unit, dmg: number, 
 }
 
 /** 마커를 지키거나 빼앗는 데 이 위치가 주는 점수 */
+/**
+ * 공세 단계 마커 몫 (사람 수 비교 2026-12-25): 공세 단계에 마커에 올라서도 점령은 라운드 끝에 센다. 그 사이 아직 쏘지 않은 적이 쏘면 잃는다.
+ * assaultMarker 배율 × (markerHold면) 버틸 몫 = 1 − 그 자리에서 받을 기대 손실 / 유닛 가치
+ */
+function assaultMarkerScale(game: Game, unit: Unit, models: Model[]): number {
+  let k = aiParam(unit.side, 'assaultMarker')
+  const hold = aiParam(unit.side, 'markerHold')
+  if (hold > 0 && k > 0) {
+    const worth = damageValue(unit, unit.models.length * unit.card.stat.hp)
+    const lost = worth > 0 ? Math.min(1, exposure(game, unit, models, false, true, true) / worth) : 0
+    k *= 1 - hold * lost
+  }
+  return k
+}
+
 function markerScore(game: Game, unit: Unit, models: Model[]): number {
   if (isDivide(game) && aiParam(unit.side, 'quarters')) return quarterScore(game, unit, models)
   // 마커를 점령·경합하지 못하는 유닛(공중·구조물·홀로그램 분신)은 마커를 신경 쓰지 않는다 (사용자 2026-12-19)
@@ -325,6 +340,7 @@ function markerScore(game: Game, unit: Unit, models: Model[]): number {
     const held = game.markerControl[mk.n]
     s += (held === unit.side ? 2 : 4) * planParam(game, unit, 'marker') * (aiParam(unit.side, 'markerPivot') ? pivotScale(game, unit, mk) : 1) * planScale(game, unit, mk.n)
   }
+  if (s > 0 && game.phase === 'assault') s *= assaultMarkerScale(game, unit, models)
   // 유물 사냥: 이미 유물을 든 유닛은 다른 마커를 못 집으니 마커 점수는 조금만 (점령을 돕는 정도)
   if (game.config.mission.id === 'relic-hunt' && carriesRelic(game, unit.uid)) s *= 0.3
   return s + relicScore(game, unit, models)
@@ -387,7 +403,7 @@ function runFlip(game: Game, unit: Unit, runs: AiOption[]): AiOption[] {
   if (!k || !runs.length || !contestsMarkers(unit) || (isDivide(game) && aiParam(unit.side, 'quarters'))) return runs
   const ours = (g: Game) => resolveMarkers(g).filter((r) => r.after === unit.side).length
   const base = ours(game)
-  for (const o of runs) if (o.plan.kind === 'move' && ours(placeUnit(game, unit.uid, o.plan.models)) > base) o.weight *= 1 + k
+  for (const o of runs) if (o.plan.kind === 'move' && ours(placeUnit(game, unit.uid, o.plan.models)) > base) o.weight *= 1 + k * (game.phase === 'assault' ? assaultMarkerScale(game, unit, o.plan.models) : 1)
   return runs
 }
 
@@ -820,16 +836,18 @@ export function onceLeap(game: Game, unit: Unit, range: number): { at: { x: numb
  * 이 자리에서 아직 행동할 적에게 받을 기대 손실 (사격 + 돌격 근접, 손실 가치 단위).
  * 치고 빠지기(사용자 2026-12-17: 돌격 모드 노바는 쏜 뒤 벽 뒤로 숨는다)와 배치 능력의 안전 가치에 쓴다.
  */
-export function exposure(game: Game, unit: Unit, models: Model[], still = false, share = false): number {
-  return timed('노출 계산', () => exposureImpl(game, unit, models, still, share))
+export function exposure(game: Game, unit: Unit, models: Model[], still = false, share = false, fresh = false): number {
+  return timed('노출 계산', () => exposureImpl(game, unit, models, still, share, fresh))
 }
-function exposureImpl(game: Game, unit: Unit, models: Model[], still = false, share = false): number {
+/** fresh: 이번 단계에 아직 활성화하지 않은 적만 (공세 단계에 질주로 들어간 자리를 그 단계 안에 쏠 수 있는 적) */
+function exposureImpl(game: Game, unit: Unit, models: Model[], still = false, share = false, fresh = false): number {
   const moved: Unit = { ...unit, models, onField: true }
   const g: Game = { ...game, units: game.units.map((u) => (u.uid === unit.uid ? moved : u)) }
   let dmg = 0
   for (const e of enemiesOf(g, unit.side)) {
     // still: 이번 단계에 더 움직이지 못하는 적만 (이미 활성화했거나 움직이지 못하는 유닛)
     if (still && !e.activated && !immobile(e)) continue
+    if (fresh && e.activated) continue
     let best = 0
     for (const w of weaponsFor(e, 'Assault')) {
       if (w.stat.rng === 'E' || rangedTargetProblem(g, e, moved, w)) continue
@@ -982,6 +1000,19 @@ export function pinMarker(game: Game, unit: Unit): MissionMarker | undefined {
   return liveMarkers(game).find((mk) => nearMarker(unit, mk) && (game.markerControl[mk.n] !== unit.side || foes.some((e) => nearMarker(e, mk))))
 }
 
+/**
+ * 공세 단계 이동·질주 위험 (사람이 이긴 판 49개 분석 2026-12-25): AI가 질주한 유닛의 41%가 그 라운드에 맞았다 (사람은 5%).
+ * 노출 감점은 지원형·견제형에만 있었다. 전열·탱커형도 공세 단계에는 그 자리에서 아직 활성화하지 않은 적에게 받을 기대 손실만큼 깎는다.
+ * 지금 자리와의 차이로 쓰이므로 (moveOptions), 이미 맞을 자리에 있으면 더 깊이 들어가는 몫만 깎인다. 탱커형은 맞아 주는 역할이라 절반
+ */
+function dashRisk(game: Game, unit: Unit, models: Model[]): number {
+  const k = aiParam(unit.side, 'dashRisk')
+  if (!k || game.phase !== 'assault') return 0
+  const { role } = roleOf(unit.card)
+  if (role !== 'line' && role !== 'tank') return 0
+  return Math.min(3, exposure(game, unit, models, false, true, true)) * k * (role === 'tank' ? 0.5 : 1)
+}
+
 function positionScore(game: Game, unit: Unit, models: Model[]): number {
   return timed('자리 점수', () => positionScoreImpl(game, unit, models))
 }
@@ -989,6 +1020,7 @@ function positionScoreImpl(game: Game, unit: Unit, models: Model[]): number {
   const moved = { ...unit, models, onField: true }
   const enemies = enemiesOf(game, unit.side)
   let s = markerScore(game, unit, models) + partnerScore(game, unit, moved) - dangerZones(game, unit, models) + creepScore(game, unit, models) + roleScore(game, unit, moved)
+  s -= dashRisk(game, unit, models)
   const ranged = weaponsFor(unit, 'Assault')
   if (ranged.length) {
     // 공세 단계 달리기 (사용자 2026-12-21): 사거리에 두는 건 다음 라운드 이동 단계로도 되므로, 지금 자리에서 한 번 이동으로 닿지 않는 적만 센다
@@ -1025,9 +1057,11 @@ function positionScoreImpl(game: Game, unit: Unit, models: Model[]): number {
     // (사용자 AI 평가 2026-12-22: '마커 5는 이미 밟고 있음. 완전히 들어가기보다 향후 목적지로 빨리 갈 수 있게 걸치는 게 좋음')
     const center = { id: -1, x: goal.mk.x, y: goal.mk.y }
     const onIt = contestsMarkers(unit) && models.some((m) => baseDist(m, unit.base, center, MARKER_BASE) <= CONTROL_RANGE)
-    if (!onIt) s += Math.max(0, goal.top - Math.hypot(goal.mk.x - models[0].x, goal.mk.y - models[0].y) / goal.per)
+    // 공세 단계에는 마커 몫과 같은 배율 (assaultMarkerScale)
+    const gk = game.phase === 'assault' && (aiParam(unit.side, 'assaultMarker') !== 1 || aiParam(unit.side, 'markerHold') > 0) ? assaultMarkerScale(game, unit, models) : 1
+    if (!onIt) s += gk * Math.max(0, goal.top - Math.hypot(goal.mk.x - models[0].x, goal.mk.y - models[0].y) / goal.per)
     else {
-      s += goal.top
+      s += gk * goal.top
       const next = liveMarkers(game)
         .filter((m) => m.n !== goal.mk.n && game.markerControl[m.n] !== unit.side)
         .sort((p, q) => Math.hypot(p.x - goal.mk.x, p.y - goal.mk.y) - Math.hypot(q.x - goal.mk.x, q.y - goal.mk.y))[0]
@@ -1567,6 +1601,10 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
             if (v > 0) shots.push({ plan: { kind: 'shoot', unit: unit.uid, target: e.uid, weapon }, weight: v })
           }
       })
+      // 공세 단계 사격 몫 (사람 수 비교 2026-12-25): 사격 배율, 아직 활성화하지 않은 적이면 그 적의 다음 행동을 막는 몫
+      const shootK = aiParam(unit.side, 'assaultShoot')
+      const freshK = aiParam(unit.side, 'shootFresh')
+      if (shootK !== 1 || freshK) for (const o of shots) if (o.plan.kind === 'shoot') o.weight *= shootK * (1 + (freshK && !getUnit(game, o.plan.target).activated ? freshK : 0))
       out.push(...surgeFirst(shots, game))
       const melee = weaponsFor(unit, 'Combat')[0]
       // 원거리가 더 강한 유닛은 사격할 대상이 있으면 거의 돌격하지 않는다
