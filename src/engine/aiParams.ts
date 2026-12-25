@@ -86,19 +86,37 @@ export interface AiParams {
   actCube: number
   /** 먼저 패스 (사용자 2026-12-24): 상대가 아직 패스하지 않았고 남은 유닛이 모두 가치 없는 행동(능력 없는 위치 사수, 조금 움직이기)만 남았으면 그 행동 대신 패스해 다음 단계 선공을 가져온다. 값 = 가치 없다고 볼 이동 가중치 기준의 배율 (0 = 끔) */
   passFirst: number
+  /** 라운드 계획 (사용자 2026-12-25, roundPlan.ts): 라운드 처음에 계획 후보(그대로·마커 지키기·몰아치기·핵심 적 잡기)마다 라운드 끝까지 판 복사본으로 돌려 보고, 가장 나은 계획의 배율로 이번 라운드를 둔다. 값 = 계획마다 굴릴 표본 수 (0 = 끔) */
+  roundPlan: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0, roundPlan: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube', 'roundPlan'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
+
+/** 라운드 계획이 이번 라운드에 얹는 배율 (roundPlan.ts). focus = 몰아서 잡을 적 유닛 uid */
+export interface PlanOverlay {
+  id: string
+  mult: Partial<Record<keyof AiParams, number>>
+  focus?: string
+}
+let overlay: Partial<Record<Side, PlanOverlay | null>> = {}
+/** 쪽의 라운드 계획 배율을 바꾼다. 앞 값을 돌려준다 */
+export function setPlanOverlay(side: Side, o: PlanOverlay | null): PlanOverlay | null {
+  const prev = overlay[side] ?? null
+  overlay[side] = o
+  return prev
+}
+export const planOverlay = (side: Side): PlanOverlay | null => overlay[side] ?? null
 
 /** 자동 대전에서 쪽마다 손잡이를 정한다 (없으면 기본값) */
 export function setAiParams(p: Partial<Record<Side, Partial<AiParams>>>): void {
   current = {}
+  overlay = {}
   for (const s of Object.keys(p) as Side[]) current[s] = { ...DEFAULT_AI, ...p[s] }
 }
 
-export const aiParam = (side: Side, k: keyof AiParams): number => current[side]?.[k] ?? DEFAULT_AI[k]
+export const aiParam = (side: Side, k: keyof AiParams): number => (current[side]?.[k] ?? DEFAULT_AI[k]) * (overlay[side]?.mult[k] ?? 1)

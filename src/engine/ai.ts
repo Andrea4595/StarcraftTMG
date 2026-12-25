@@ -42,7 +42,7 @@ import { aiPayWith, claimScale, spendsClaim } from './cardPlan'
 import { cardPressure, resourcesReady } from './reactions'
 import { timed } from './aiTiming'
 import { boardCache, boardKey, unitKey } from './boardKey'
-import { aiParam } from './aiParams'
+import { aiParam, planOverlay } from './aiParams'
 import { chargePlacementAimed } from './chargeAim'
 import { alongRoute, edgeDist, modelBlockers, pathClear, pointInPoly, polyDist, routeLength } from './terrain'
 import { checkDeploy, contestsMarkers, currentSupply, getUnit, placeUnit, resolveMarkers, updateUnit, deployRoutes, eligibleUnits, summonParent, travel, weaponsFor, type DeployRoute } from './game'
@@ -286,8 +286,12 @@ function attackWeight(game: Game, attacker: Unit, target: Unit, w: WeaponProfile
   // 돌격해 올 적은 일부만 잡아도 충격·근접 피해가 줄고 다음 사격으로 이어서 끊는다: 잡는 비율이 작아도 30%는 쳐준다
   // 한 기짜리는 없애지 못하면 돌격도 그대로 온다: 없앨 확률만큼만
   const stop = target.models.length === 1 ? frac : Math.min(1, Math.max(frac * 1.5, 0.3))
-  return v + frac * threat + stop * charge * planParam(game, attacker, 'chargeThreat')
+  return (v + frac * threat + stop * charge * planParam(game, attacker, 'chargeThreat')) * focusScale(attacker.side, target.uid)
 }
+
+/** 라운드 계획 '핵심 적 잡기': 그 적을 치는 행동(사격·근접·돌격)의 가중치 배율 */
+export const FOCUS_SCALE = 2
+const focusScale = (side: Side, uid: string) => (planOverlay(side)?.focus === uid ? FOCUS_SCALE : 1)
 
 /**
  * 구조물(자동 포탑 등)을 칠 가치. 구조물은 활성화하지 않으니 (구조물 규칙) 막을 위협은 아직 안 쓴 반응(경계 사격) 한 번뿐이고,
@@ -1002,6 +1006,13 @@ function positionScoreImpl(game: Game, unit: Unit, models: Model[]): number {
       if (e && ranged.some((w) => modelsInRange(moved, e, w, game) > 0)) s += 2.5
     }
   }
+  // 라운드 계획 '핵심 적 잡기': 그 적을 쏠 수 있는 자리, 근접형은 그 적 쪽으로
+  const focus = planOverlay(unit.side)?.focus
+  const fe = focus ? enemies.find((e) => e.uid === focus) : undefined
+  if (fe) {
+    if (ranged.some((w) => modelsInRange(moved, fe, w, game) > 0)) s += 2
+    else if (!prefersRanged(unit) && weaponsFor(unit, 'Combat').length) s += Math.max(0, 2 - unitDist(moved, fe) / 6)
+  }
   if (weaponsFor(unit, 'Combat').length && enemies.length) {
     const d = Math.min(...enemies.map((e) => unitDist(moved, e)))
     // 근접형은 적에게 다가가고, 원거리형은 적 근접 사거리(약 3″) 안으로 들어가지 않으려 한다
@@ -1590,7 +1601,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
           const v = (p * damageValue(e, dmg) + timed('돌격 마커 이득', () => chargeMarkerGain(game, unit, e, p))) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) * (screen ? Math.max(0.2, 1 - 0.6 * ek) : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
           if (p > 0) single.set(e.uid, v / p)
-          if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') })
+          if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') * focusScale(unit.side, e.uid) })
         }
         out.push(...timed('다중 돌격 후보', () => multiChargeOptions(game, unit, single)))
       }
@@ -1794,7 +1805,7 @@ function multiChargeOptions(game: Game, unit: Unit, single: Map<string, number>)
       const v = p * (Math.max(va, vb) + 0.4 * Math.min(va, vb))
       // 더 가치 있는 쪽을 첫 대상으로
       const pair = va >= vb ? [a.uid, b.uid] : [b.uid, a.uid]
-      if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: pair[0], targets: pair }, weight: v * planParam(game, unit, 'charge') })
+      if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: pair[0], targets: pair }, weight: v * planParam(game, unit, 'charge') * Math.max(focusScale(unit.side, pair[0]), focusScale(unit.side, pair[1])) })
     }
   return out
 }

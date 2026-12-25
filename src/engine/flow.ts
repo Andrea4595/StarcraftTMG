@@ -21,7 +21,8 @@ import {
   resolveMarkers,
   updateUnit,
 } from './game'
-import { aiParam } from './aiParams'
+import { aiParam, planOverlay, setPlanOverlay, type PlanOverlay } from './aiParams'
+import { PLAN_BASE, roundPlanCandidates, roundPlanSamples } from './roundPlan'
 import { measureThink, timed, timedAsync, type AiTiming } from './aiTiming'
 import { learnedEval } from './evalFeatures'
 import { EVAL_WEIGHTS } from './evalWeights'
@@ -1096,6 +1097,78 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
   }
 }
 
+/** 라운드 계획 저장: 판 설정 + 라운드 + 쪽 → 고른 계획 (워커는 판을 매번 새로 받으니 설정 내용으로 잇는다) */
+const roundPlans = new Map<string, PlanOverlay>()
+const cfgKeys = new WeakMap<object, string>()
+function cfgKey(g: Game): string {
+  let k = cfgKeys.get(g.config)
+  if (!k) {
+    const j = JSON.stringify(g.config)
+    let h = 0
+    for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0
+    cfgKeys.set(g.config, (k = `${h}:${j.length}`))
+  }
+  return k
+}
+const planKey = (g: Game, side: Side) => `${cfgKey(g)}|${g.round}|${side}`
+/** 이번 라운드에 고른 계획 (아직 안 골랐으면 없음) */
+export function roundPlanOf(g: Game, side: Side): PlanOverlay | undefined {
+  return roundPlans.get(planKey(g, side))
+}
+/** 판세 차가 이보다 작으면 '그대로'를 둔다 (표본 운으로 계획을 바꾸지 않게) */
+const PLAN_MARGIN = 0.5
+
+/**
+ * 라운드 계획 고르기: 후보 계획마다 판 복사본을 라운드 끝(득점 뒤)까지 돌려 판세를 잰다. 상대는 자기 계획(있으면) 그대로.
+ * 후보끼리 표본마다 같은 주사위. 돌려 보는 동안은 한 수 앞 보기를 하지 않는다 (simulating)
+ */
+async function chooseRoundPlan(g: Game, side: Side, samples: number): Promise<PlanOverlay> {
+  const cands = roundPlanCandidates(g, side)
+  const seed = Math.floor(decisionRng() * 1e9)
+  const prevMine = planOverlay(side)
+  simulating = true
+  const prevQ = setComboQuiet(true)
+  const prevE = setEngineRng(Math.random)
+  const prevD = setDecisionRng(Math.random)
+  const prevL = setDamageListener(null)
+  try {
+    const scores: number[] = []
+    for (const c of cands) {
+      let sum = 0
+      for (let i = 0; i < samples; i++) {
+        setPlanOverlay(side, c)
+        setEngineRng(seeded(seed + i))
+        setDecisionRng(seeded(seed + 1000 + i))
+        const end = await timedAsync('라운드 끝까지 돌려 보기', () => playGame({}, g, 4000, (x) => x.round !== g.round))
+        sum += boardEval(end, side)
+      }
+      scores.push(sum / samples)
+    }
+    let best = 0
+    for (let i = 1; i < cands.length; i++) if (scores[i] > scores[best]) best = i
+    return best !== 0 && scores[best] - scores[0] < PLAN_MARGIN ? PLAN_BASE : cands[best]
+  } catch {
+    return PLAN_BASE
+  } finally {
+    setPlanOverlay(side, prevMine)
+    setEngineRng(prevE)
+    setDecisionRng(prevD)
+    setDamageListener(prevL)
+    setComboQuiet(prevQ)
+    simulating = false
+  }
+}
+
+/** 진짜 판 판단 앞: 이번 라운드 계획을 (없으면 골라) 양쪽 배율로 얹는다 */
+async function applyRoundPlans(g: Game, side: Side): Promise<void> {
+  const n = roundPlanSamples(side)
+  if (n > 0 && !roundPlans.has(planKey(g, side)) && g.phase !== 'gameOver') {
+    if (roundPlans.size > 200) roundPlans.clear()
+    roundPlans.set(planKey(g, side), await timedAsync('라운드 계획', () => chooseRoundPlan(g, side, n)))
+  }
+  for (const s of ['A', 'B'] as Side[]) setPlanOverlay(s, roundPlans.get(planKey(g, s)) ?? null)
+}
+
 /**
  * 자동 상대의 한 번 판단 (무거운 계산: 후보 만들기 + 한 수 앞 보기). 판·주사위는 바꾸지 않는다.
  * 화면은 이것을 Web Worker에서 돌린다 (FlowHooks.think).
@@ -1105,6 +1178,7 @@ export async function aiThink(g: Game, side: Side, focus?: string, budgetMs?: nu
   // 진짜 판의 판단만 시간을 잰다 (한 수 앞 보기 안의 판단은 바깥 기록의 구간으로 들어간다)
   const { value, timing } = await measureThink(async () => {
     const trace: { options: AiOption[] } = { options: [] }
+    if (!simulating && budgetMs !== 0) await applyRoundPlans(g, side)
     if (thinkListener && !simulating) report({ t: 'plan', units: g.units.filter((u) => u.side === side && alive(u) && (focus ? u.uid === focus : !u.activated)).length })
     const sampled = timed('후보 만들기', () => aiPlan(g, side, decisionRng, focus, trace))
     if (thinkListener && !simulating)
