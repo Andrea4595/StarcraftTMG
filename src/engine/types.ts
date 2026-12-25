@@ -50,8 +50,10 @@ export interface Unit {
   shielded?: boolean
   /** 첫 모형이 빠져 보호막 체력이 없어졌다 (보호막 가동 상태를 잃어도 첫 모형이 살아 있는 동안 그 체력은 남는다: 11장 SHIELDED, FAQ) */
   shieldGone?: true
-  /** '원하는 모형만' 업그레이드 무기: 무기 id → 그 무기를 든 모형 수 */
+  /** '원하는 모형만' 업그레이드 무기: 무기 id → 그 무기를 든 모형 수 (예전 판 호환용. 새 판은 weaponCarriers) */
   weaponModels?: Record<string, number>
+  /** '원하는 모형만' 업그레이드 무기: 무기 id → 그 무기를 든 모형 id들. 전문가 무기를 든 모형과 겹치지 않고, 파괴되면 줄어든다 */
+  weaponCarriers?: Record<string, number[]>
   /** 전문가 무기 (9.1.7): 무기 id → 그 무기를 든 모형 id. 그 모형만 쓰고, 파괴되면 없어진다 */
   specialists?: Record<string, number>
   /** 전문가 무기로 바꿔 든 모형 (FOR): 원래 무기 id → 그 무기를 쓰지 않는 모형 id들 */

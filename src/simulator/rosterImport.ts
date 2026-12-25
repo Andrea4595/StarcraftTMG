@@ -1,6 +1,7 @@
 import type { Roster, TacticalCard, UnitCard } from '../types'
 import type { Side, UnitSetup } from '../engine'
 import { RACE_DATA, isSummon, supported } from './races'
+import { unitUpgradeCount } from '../roster/rosterCalc'
 
 /** 로스터 앱이 이 기기에 저장해 둔 로스터 (로그인했으면 동기화된 것도 여기 함께 있다) */
 const STORAGE_KEY = 'tmg-roster-builder-state'
@@ -71,10 +72,13 @@ export function importRoster(roster: Roster, side: Side): ImportedRoster | null 
         side,
         card,
         models: tier.modelMax,
+        // 원하는 모형만 수는 로스터와 같은 상한으로 자른다 (전문가 무기 수만큼 빠진다)
         upgrades: e.upgradeIndexes
-          .map((i) => card.upgrades[i])
-          .filter(Boolean)
-          .map((u, j) => ({ ability: u.ability, forId: u.forId, perModel: u.perModel, count: e.upgradeCounts?.[String(e.upgradeIndexes[j])] ?? 1 })),
+          .filter((i) => card.upgrades[i])
+          .map((i) => {
+            const u = card.upgrades[i]
+            return { ability: u.ability, forId: u.forId, perModel: u.perModel, count: unitUpgradeCount(card, e, i) }
+          }),
       })
     }
   }

@@ -78,6 +78,7 @@ export function AbilityDetailModal({
           ? abilityActiveState(sourceUnit, a, {
               activeIndexes: sourceEntry?.upgradeIndexes,
               squadTierIndex: sourceEntry?.squadTierIndex,
+              upgradeCounts: sourceEntry?.upgradeCounts,
             })
           : { active: true, cost: undefined }
         return {

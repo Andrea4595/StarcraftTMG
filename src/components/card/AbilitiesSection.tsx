@@ -7,7 +7,7 @@ import { useLang, useLocalize, useT } from '../../LangContext'
 import { phaseLabel } from './gameTerms'
 import { abilityEnhancedBy, abilityEnhances, abilityResourceCost } from './abilityReferences'
 import type { RelatedAbilityTarget } from './RelatedAbilities'
-import { abilityActiveState } from '../../roster/rosterCalc'
+import { abilityActiveState, baseWeaponCarriers } from '../../roster/rosterCalc'
 import { forLabelWithScope, upgradeSealsBaseWeapon } from './upgradeRules'
 
 export interface UpgradeToggleState {
@@ -19,6 +19,8 @@ export interface UpgradeToggleState {
   /** '원하는 모형만' 업그레이드를 고른 모형 수. 지정하면 켜진 그 업그레이드 옆에 수 조절 버튼이 뜬다 */
   countOf?: (index: number) => { value: number; max: number } | undefined
   onCount?: (index: number, count: number) => void
+  /** 로스터 항목의 '원하는 모형만' 업그레이드 수. 원래 무기를 몇 모형이 아직 드는지 셀 때 쓴다 */
+  upgradeCounts?: Record<string, number>
 }
 
 type Entry = { kind: 'ability'; ability: Ability } | { kind: 'upgrade'; upgrade: Upgrade; index: number }
@@ -97,6 +99,7 @@ export function AbilitiesSection({
         ? abilityActiveState(unit, a, {
             activeIndexes: upgradeToggle?.activeIndexes,
             squadTierIndex: upgradeToggle?.squadTierIndex,
+            upgradeCounts: upgradeToggle?.upgradeCounts,
           })
         : { active: true, cost: undefined }
       return {
@@ -144,10 +147,16 @@ export function AbilitiesSection({
    * 쓰므로 원본을 봉인하지 않는다.
    */
   const sealedWeaponIds = new Set<string>()
+  /** 일부 모형만 바꿔 든 기본 무기 id → 아직 그 무기를 든 모형 수 (예: 야생 변이 3기 → 소총 3기) */
+  const carriersOf = (weaponId: string): number | undefined =>
+    unit && upgradeToggle
+      ? baseWeaponCarriers(unit, { upgradeIndexes: upgradeToggle.activeIndexes, squadTierIndex: upgradeToggle.squadTierIndex, upgradeCounts: upgradeToggle.upgradeCounts }, weaponId)
+      : undefined
   if (upgradeToggle) {
     for (const index of upgradeToggle.activeIndexes) {
       const upgrade = upgrades[index]
-      if (upgrade?.forId && upgradeSealsBaseWeapon(upgrade)) sealedWeaponIds.add(upgrade.forId)
+      // 일부 모형만 쓰는 업그레이드가 모든 모형을 가져가도 원래 무기를 든 모형이 없다 (야생 변이 6기 → 소총 없음)
+      if (upgrade?.forId && (upgradeSealsBaseWeapon(upgrade) || carriersOf(upgrade.forId) === 0)) sealedWeaponIds.add(upgrade.forId)
     }
   }
 
@@ -178,6 +187,7 @@ export function AbilitiesSection({
                         weapon: e.ability as WeaponProfile,
                         for: forNameOf?.(e.ability),
                         sealed: sealedWeaponIds.has(e.ability.id),
+                        carriers: sealedWeaponIds.has(e.ability.id) ? undefined : carriersOf(e.ability.id),
                         referencedBy: showRelated ? relatedTargets(abilityEnhancedBy(allAbilities, e.ability)) : undefined,
                       }
                     }

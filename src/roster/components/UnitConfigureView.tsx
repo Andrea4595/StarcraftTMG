@@ -38,6 +38,7 @@ export function UnitConfigureView({
         upgradeToggle={{
           squadTierIndex: entry.squadTierIndex,
           activeIndexes: entry.upgradeIndexes,
+          upgradeCounts: entry.upgradeCounts,
           onToggle: (index) => store.toggleUnitUpgrade(roster.id, entry.id, index, upgradeExclusiveWith(unit, index)),
           countOf: (index) =>
             unit.upgrades[index]?.perModel
