@@ -96,12 +96,14 @@ export interface AiParams {
   assaultShoot: number
   /** 아직 활성화하지 않은 적을 쏘는 몫 (그 적의 돌격·마커 다툼을 막는다): 사격 가중치 × (1 + 값). 0 = 끔 */
   shootFresh: number
+  /** 추적·대장갑 미사일 대상을 최우선 처리 대상 점수(광물 값, 영웅·서포터 더 높게)로 고르는 정도 (0 = 예전 피해 가치) */
+  seekPriority: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0, dashRisk: 1, assaultMarker: 0.3, markerHold: 1, assaultShoot: 1, shootFresh: 0 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0, dashRisk: 1, assaultMarker: 0.3, markerHold: 1, assaultShoot: 1, shootFresh: 0, seekPriority: 1 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube', 'dashRisk', 'assaultMarker', 'markerHold', 'assaultShoot', 'shootFresh'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube', 'dashRisk', 'assaultMarker', 'markerHold', 'assaultShoot', 'shootFresh', 'seekPriority'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 

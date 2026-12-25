@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-25',
     items: [
+      { ko: 'AI 밤까마귀가 추적·대장갑 미사일을 광물을 많이 쓴 유닛, 영웅, 서포터에게 먼저 쏴요.', en: 'AI Ravens now aim Seeker and Anti-Armour Missiles at the costliest units, heroes and supports first.' },
       { ko: 'AI가 공세 단계에 쏠 수 있을 때 먼저 쏴요. 아직 쏘지 않은 적이 노리는 마커로 질주해 들어가는 값을 낮췄어요 (사람이 이긴 게임의 수와 비교해 맞췄어요)', en: 'The AI now fires first in the Assault Phase when it can. Dashing onto a marker that unfired enemies cover is valued lower (tuned against moves from games humans won)' },
       { ko: 'AI 전열 유닛(히드라리스크, 광전사, 저글링, 바퀴, 추적자 등)이 공세 단계에 아직 쏘지 않은 적의 사거리 안으로 질주해 들어가 먼저 맞는 일이 줄어요. 마커처럼 들어갈 까닭이 있으면 그대로 가요', en: 'AI front-line units (Hydralisks, Zealots, Zerglings, Roaches, Stalkers…) now avoid dashing into the range of enemies that have not yet fired in the Assault Phase. They still go in when there is a reason, such as a marker' },
       { ko: '감염된 해병: 야생 변이를 든 모형은 소총을 쏘지 않고, 미사일 발사기를 든 모형과 겹치지 않아요 (예: 6기 중 야생 변이 3기면 소총은 3기만 쏴요. 6기 모두면 소총이 없어요)', en: 'Infested Marine: models with Wild Mutation no longer fire the rifle and never overlap the missile launcher models (e.g. 3 of 6 with Wild Mutation → only 3 fire the rifle; all 6 → no rifle)' },

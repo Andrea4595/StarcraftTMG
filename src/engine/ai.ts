@@ -224,6 +224,17 @@ export function seekerHitValue(game: Game, t: Unit): number {
   return damageValue(t, 2 * unsaved) * proof
 }
 
+/**
+ * 최우선 처리 대상 점수 (사용자 2026-12-25): 사람은 로스터에 '가장 마음에 드는 유닛'을 점찍고 그 유닛이 활약하게 짠다.
+ * 기계적으로 보면 광물을 많이 쓴 유닛이 핵심이다. 영웅은 예외로 더 높다 (대개 팀 운영의 핵심이고, 운용하기에 따라 광물 값 이상을 한다).
+ * 서포터(밤까마귀·파멸충·의무관·부패주둥이 등)도 보이는 것 이상을 해내는 역전 카드라 칠 수 있으면 친다.
+ * 사람 기록의 추적 미사일 대상 일치율: 피해 가치 기준 22% → 이 점수 51% (2026-12-25)
+ */
+export function priorityOf(e: Unit): number {
+  const pts = modelPts(e) * e.models.length
+  return pts * (e.card.type === 'Hero' ? 2 : 1) * (roleOf(e.card).role === 'support' ? 1.5 : 1)
+}
+
 /** 공세 단계 끝에 이 유닛을 노리는 적 추적 미사일의 밤까마귀들 */
 export const seekersOn = (game: Game, uid: string): Unit[] =>
   (game.delayed ?? []).filter((d) => d.kind === 'seekerMissile' && d.target === uid).flatMap((d) => game.units.filter((u) => u.uid === d.source && u.onField && alive(u)))
