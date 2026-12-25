@@ -10,6 +10,8 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-25',
     items: [
       { ko: 'AI 전열 유닛(히드라리스크, 광전사, 저글링, 바퀴, 추적자 등)이 공세 단계에 아직 쏘지 않은 적의 사거리 안으로 질주해 들어가 먼저 맞는 일이 줄어요. 마커처럼 들어갈 까닭이 있으면 그대로 가요', en: 'AI front-line units (Hydralisks, Zealots, Zerglings, Roaches, Stalkers…) now avoid dashing into the range of enemies that have not yet fired in the Assault Phase. They still go in when there is a reason, such as a marker' },
+      { ko: "레이너 특공대 '탑승 준비 됐나요?'를 쓰면 배치할 자리를 고른 뒤에 활성화가 끝나요 (배치 없이 바로 끝나던 문제)", en: "Raynor's Raiders 'Ready for Pickup?' now lets you place the unit before the activation ends (it used to end right away without placing)" },
+      { ko: '사관학교 고급 훈련 과정 할인이 의무관 생명 유지 같은 지원 유닛 반응에도 적용돼요. 비용이 1 줄고 사관학교 카드는 소모되지 않아요 (예전엔 사관학교를 비용으로 써 버렸어요)', en: "Academy's Advanced Training discount now also applies to Support unit reactions such as the Medic's Life Support: the cost drops by 1 and the Academy card stays ready (it used to be spent as the payment)" },
       { ko: "속도가 '-'인 유닛(부패주둥이 등)에는 감염된 병영 '군단을 위하여!' 같은 짧은 이동·배치 카드가 뜨지 않아요 (카드만 소모되고 움직이지 않던 문제)", en: "Short-move and PLACE options (e.g. Infested Barracks 'For the Swarm!') no longer appear for units with Speed '-' such as the Bile Launcher (the card was spent and nothing moved)" },
     ],
   },

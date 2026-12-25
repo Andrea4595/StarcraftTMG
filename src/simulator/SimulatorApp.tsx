@@ -241,7 +241,7 @@ import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { entryRoute } from './entryPath'
 import { setDragPref, useDragPref } from './dragPref'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string } } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game; /** 구조물: 고른 자리 (확정을 눌러야 놓인다) */ staged?: PickPt } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string }; /** 놓은 뒤 활성화가 끝나는 능력 (탑승 준비 됐나요?: 행동 대신 배치) */ ends?: boolean } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game; /** 구조물: 고른 자리 (확정을 눌러야 놓인다) */ staged?: PickPt } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 type SummonMode = Extract<Mode, { kind: 'summon' }>
 /** 구조물(포탑·수정탑 등)을 놓는 자리 고르기: 누르면 자리만 잡고, 확정을 눌러야 놓는다 */
 const structurePick = (p: SummonPick) => !!p.cardId && !!cardById(p.cardId)?.abilities.some((a) => a.kind === 'rule' && a.id === 'Structure')
@@ -2051,10 +2051,11 @@ export function SimulatorApp() {
     commit(r.game)
     if (r.needsPlace) {
       setSelected(o.unit)
-      setMode({ kind: 'place', range: o.place!.range, name: o.ability.name })
+      // 행동 대신 하는 배치(탑승 준비 됐나요?)는 자리를 고른 뒤에 활성화를 마친다 (커뮤니티 제보 2026-12-25: 놓기 전에 끝나 버림)
+      setMode({ kind: 'place', range: o.place!.range, name: o.ability.name, ends: o.ends })
     }
     // 쓰면 활성화가 끝나는 능력 (셔틀 등)
-    if (o.ends) finish(r.game, o.unit, true)
+    if (o.ends && !r.needsPlace) finish(r.game, o.unit, true)
     // 행동 뒤 능력: 더 쓸 능력이 없고 배치도 없으면 활성화를 마친다
     else if (afterAct === o.unit && !r.needsPlace && !activeOptions(r.game, o.unit, true).length) finish(r.game, o.unit, true)
   }
@@ -2686,7 +2687,11 @@ export function SimulatorApp() {
       if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
       setPreview(null)
       setMode(null)
-      void exec(g, { t: 'place', side: sel.side, unit: sel.uid, models, range: mode.range }).then(commit)
+      const ends = mode.ends
+      void exec(g, { t: 'place', side: sel.side, unit: sel.uid, models, range: mode.range }).then((next) => {
+        commit(next)
+        if (ends) finish(next, sel.uid, true)
+      })
       return
     }
     if (!sel || !placeKind || pending || needLead) return
