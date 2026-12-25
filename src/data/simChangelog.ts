@@ -15,6 +15,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-24',
     items: [
+      { ko: 'AI가 누가 먼저 치느냐를 따질 때 돌격해 올 적(저글링 등)까지 셈해서, 곧 돌격당할 유닛이 먼저 쏴요', en: 'When weighing who strikes first, the AI now also counts enemies that can charge in (Zerglings etc.), so units about to be charged shoot first' },
       { ko: "로스터 고르기 옆 '공유 링크' 붙여 넣기 칸을 뺐어요. 공유 링크를 열면 '공유받은 로스터'에 저장되고, 로스터 고르기 창의 그 탭에서 고르면 돼요 (친구와 대전도 같아요)", en: "Removed the 'Share link' paste box next to the roster picker. Opening a share link saves it to 'Shared with me'; pick it from that tab in the roster picker (also for matches with a friend)" },
       { ko: '유닛 정보 카드에 그 유닛의 능력이 버블 버튼으로 나와요. 마우스를 올리면(터치는 누르면) 능력 설명이 뜨고, 누르면 자세히 볼 수 있어요. 원거리전·근접전 무기도 버블로 묶여 있어 지금 단계가 아닌 무기 프로필도 바로 볼 수 있어요. 카드 아래 무기 표는 뺐어요 (사거리는 유닛을 고르면 판에 보여요)', en: 'The unit info card now lists the unit\'s abilities as bubble buttons: hover (or tap on touch) to read the ability, click to open the details. Fire and Melee weapons are bubbles too, so the other phase\'s weapon profiles are one hover away. The weapon table under the card is gone (ranges show on the board when the unit is selected)' },
       { ko: 'AI가 할 만한 게 없는 유닛(능력 없이 위치 사수, 마커 안에서 조금 움직이기)을 굳이 활성화하지 않고 먼저 패스해서 다음 단계 선공을 가져와요. 상대가 먼저 패스했으면 예전처럼 둬요', en: 'The AI no longer activates units with nothing worth doing (holding with no ability, shuffling inside a marker); it passes first to take the first player marker for the next phase. If the opponent already passed, it plays as before' },

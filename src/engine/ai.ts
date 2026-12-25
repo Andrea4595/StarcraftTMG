@@ -1616,7 +1616,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           opts.push({ plan: { kind: 'melee', unit: unit.uid, target: e.uid, weapon: w, ...(mine ? { models: mine } : {}) }, weight: Math.max(0.1, attackWeight(game, unit, e, w, 'melee', mine?.length)) })
         }
       }
-      if (!focus && units.length > 1) combatOrder(game, unit, opts)
+      if (!focus && units.length > 1) actFirst(game, unit, opts)
       out.push(...(opts.length ? surgeFirst(opts, game) : [{ plan: { kind: 'hold', unit: unit.uid } as AiPlan, weight: 0.1 }]))
     }
     // 소환된 유닛(갑충탄 등)은 부모 활성화 직후에만 활성화한다 (SUMMON): 부모가 할 게 없어 패스하면 소환된 유닛도 못 움직인다.
@@ -1625,7 +1625,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const v = waitingChildValue(game, unit)
       if (v > 0) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: v })
     }
-    if (!focus && units.length > 1 && game.phase === 'assault') assaultOrder(game, unit, out.slice(start))
+    if (!focus && units.length > 1 && game.phase === 'assault' && unit.onField) actFirst(game, unit, out.slice(start))
     if (!focus && units.length > 1) {
       const t = timed('활성화 순서', () => tempoScale(game, unit))
       if (t !== 1) for (const o of out.slice(start)) o.weight *= t
@@ -1645,6 +1645,8 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       if (k < 1) for (const o of mine) o.weight *= k
     }
   eagerFirst(out)
+  // 전투 단계: 누가 먼저 치나가 승부를 가르니 1등 수를 거의 확정으로 (가중치 비율 무작위의 운을 줄인다)
+  if (!focus && game.phase === 'combat' && aiParam(side, 'actOrder') && aiParam(side, 'actCube')) for (const o of out) o.weight = o.weight ** 3
   return out
 }
 
@@ -1660,11 +1662,24 @@ function eagerFirst(out: AiOption[]): void {
   for (const o of eager) o.weight = Math.max(o.weight, (4 * rest) / eager.length)
 }
 
+/** 공세 단계에 적 e가 먼저 활성화하면 u에게 줄 피해: 사격, 또는 닿을 확률 × 돌격 뒤 근접 (해병 vs 저글링: 누가 먼저 치나) */
+function assaultHit(game: Game, e: Unit, u: Unit): number {
+  if (isEngaged(game, e) && !weaponsFor(e, 'Assault').length) return 0
+  let best = 0
+  for (const w of weaponsFor(e, 'Assault')) if (!rangedTargetProblem(game, e, u, w)) best = Math.max(best, expectedDamage(game, e, u, w, 'ranged'))
+  const melee = weaponsFor(e, 'Combat')[0]
+  if (melee && !isEngaged(game, e) && hasTag(e, 'Ground') && hasTag(u, 'Ground')) {
+    const p = pAtLeast(Math.ceil(unitDist(e, u) - speedOf(e, game)))
+    if (p > 0) best = Math.max(best, p * expectedMeleeIfEngaged(e, u, melee, game))
+  }
+  return best
+}
+
 /**
  * 이 유닛이 행동하기 전에 잃을 몫 (0~1): 아직 활성화하지 않은 적이 먼저 칠 때 줄어들 모형·체력 비율.
- * 전투 단계는 교전 중인 적의 근접, 공세 단계는 지금 이 유닛을 쏠 수 있는 적의 원거리 (가장 센 하나 + 나머지 절반)
+ * 전투 단계는 교전 중인 적의 근접, 공세 단계는 이 유닛을 쏘거나 돌격해 올 적 (가장 센 하나 + 나머지 절반)
  */
-function loseBeforeActing(game: Game, unit: Unit): number {
+export function loseBeforeActing(game: Game, unit: Unit): number {
   const hp = unit.models.length * unit.card.stat.hp - unit.damage + shieldHp(unit)
   if (hp <= 0) return 0
   const hits: number[] = []
@@ -1676,7 +1691,7 @@ function loseBeforeActing(game: Game, unit: Unit): number {
   } else if (game.phase === 'assault') {
     for (const e of enemiesOf(game, unit.side)) {
       if (e.activated || !e.onField) continue
-      hits.push(Math.max(0, ...weaponsFor(e, 'Assault').filter((w) => !rangedTargetProblem(game, e, unit, w)).map((w) => expectedDamage(game, e, unit, w, 'ranged'))))
+      hits.push(Math.max(0, assaultHit(game, e, unit)))
     }
   }
   hits.sort((a, b) => b - a)
@@ -1684,34 +1699,60 @@ function loseBeforeActing(game: Game, unit: Unit): number {
   return Math.min(1, dmg / hp)
 }
 
-/**
- * 공격 순서 (AI 평가 2026-12-23): 이미 활성화한 적은 되받아치지 않으니, 위협받지 않는 아군이 그 적을 치는 건 나중에 해도 잃는 게 없다.
- * 먼저 칠 것은 곧 맞아서 힘이 빠질 아군 (여왕이 의무관을 먼저 치면 의무관은 줄어든 힘으로 친다), 그리고 아직 활성화하지 않은 적.
- * 전투 단계: 교전 중인 유닛은 결국 모두 싸우니 순서만 바뀐다
- */
-function combatOrder(game: Game, unit: Unit, opts: AiOption[]): void {
-  const k = aiParam(unit.side, 'actOrder')
-  if (!k) return
-  const lost = loseBeforeActing(game, unit)
-  for (const o of opts) {
-    if (o.plan.kind !== 'melee') continue
-    const t = getUnit(game, o.plan.target)
-    const later = t.activated && lost < 0.1 ? 0.15 : 1
-    o.weight *= 1 + k * (later - 1 + 2 * lost)
-  }
+/** 적 하나가 아직 활성화하지 않았다면 이번 단계에 우리 쪽에 줄 수 있는 가장 큰 피해 가치 (판마다 캐시) */
+const foeStrikeCache = new WeakMap<Game, Map<string, number>>()
+function foeStrike(game: Game, foe: Unit): number {
+  let m = foeStrikeCache.get(game)
+  if (!m) foeStrikeCache.set(game, (m = new Map()))
+  const hit = m.get(foe.uid)
+  if (hit !== undefined) return hit
+  let best = 0
+  if (!foe.activated && foe.onField)
+    for (const u of enemiesOf(game, foe.side)) {
+      if (!u.onField) continue
+      if (game.phase === 'combat') {
+        if (!engagedWith(game, foe).some((x) => x.uid === u.uid)) continue
+        for (const w of weaponsFor(foe, 'Combat')) best = Math.max(best, damageValue(u, expectedDamage(game, foe, u, w, 'melee')))
+      } else best = Math.max(best, damageValue(u, assaultHit(game, foe, u)))
+    }
+  m.set(foe.uid, best)
+  return best
 }
 
-/** 공세 단계: 이미 활성화한 적을 쏘는 건 위협받지 않는 사수라면 미룰 수 있다. 곧 맞을 사수의 사격은 먼저 */
-function assaultOrder(game: Game, unit: Unit, opts: AiOption[]): void {
+/**
+ * 누가 먼저 치나 (사용자 2026-12-24: 선공에 따라 해병이 살거나 다 죽는 파워 싸움, 어디서나 생긴다).
+ * 번갈아 활성화하면 결국 모두 행동하니, 순서로 갈리는 몫만 따진다:
+ * - 기다리면 잃는 몫: 아직 활성화하지 않은 적이 먼저 치면 이 유닛은 줄어든 힘으로 친다 → 유닛의 모든 선택지 × (1 + 3 × 잃을 비율)
+ * - 막는 몫: 아직 활성화하지 않은 적을 먼저 치면 그 적이 되받아칠 힘이 줄어든다 → 그 공격에 (줄일 비율 × 그 적의 한 방 가치)를 더한다
+ * - 이미 활성화한 적은 되받아치지도 비켜나지도 않으니 그 적을 치는 건 미뤄도 된다 (이 유닛이 맞을 몫만 남는다: 바닥값 + 3 × 잃을 비율)
+ * 전투 단계는 이 판단이 거의 전부라서 끝에서 가중치를 세제곱해 운에 맡기지 않는다 (aiOptions)
+ */
+function actFirst(game: Game, unit: Unit, opts: AiOption[]): void {
   const k = aiParam(unit.side, 'actOrder')
-  if (!k || !opts.some((o) => o.plan.kind === 'shoot')) return
+  if (!k) return
+  const kind = game.phase === 'combat' ? 'melee' : 'shoot'
   const lost = loseBeforeActing(game, unit)
+  const scale = 1 + k * aiParam(unit.side, 'actLost') * lost
+  let bestCut = 0
   for (const o of opts) {
-    if (o.plan.kind !== 'shoot') continue
+    o.weight *= scale
+    if (o.plan.kind !== kind) continue
     const t = getUnit(game, o.plan.target)
-    const later = t.activated && lost < 0.1 ? 0.6 : 1
-    o.weight *= 1 + k * (later - 1 + 1.2 * lost)
+    if (t.activated) {
+      // 그 적은 이제 움직이지도 되받아치지도 않는다: 미뤄도 잃는 건 이 유닛이 맞을 몫뿐 (1 + 3×잃을 몫 → 바닥값 + 3×잃을 몫)
+      const floor = kind === 'melee' ? 0.15 : 0.3
+      o.weight *= 1 + k * ((floor + aiParam(unit.side, 'actLost') * lost) / scale - 1)
+      continue
+    }
+    const hp = t.models.length * t.card.stat.hp - t.damage + shieldHp(t)
+    const n = o.plan.kind === 'melee' ? o.plan.models?.length : undefined
+    const cut = hp > 0 ? Math.min(1, expectedDamage(game, unit, t, o.plan.weapon, kind === 'melee' ? 'melee' : 'ranged', n) / hp) : 0
+    const add = k * 2 * aiParam(unit.side, 'actCut') * cut * foeStrike(game, t)
+    o.weight += add
+    bestCut = Math.max(bestCut, add)
   }
+  // 쏘기 전에 쓰는 능력 (헤드샷 등): 이어서 할 공격이 적의 힘을 깎는 몫을 같이 받는다
+  if (bestCut > 0) for (const o of opts) if (o.plan.kind === 'ability' && !o.plan.option.place && !AFTER_ACT.has(o.plan.option.ability.id)) o.weight += bestCut
 }
 
 /**
