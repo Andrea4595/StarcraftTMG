@@ -730,6 +730,12 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(opt(g, 'A-Roach', 'For the Swarm!')[0].freeMove).toBe(2)
   })
 
+  it('5.1 속도 없음: 군단을 위하여!는 부패주둥이(속도 -)에 뜨지 않는다', () => {
+    let g = setup([{ side: 'A', card: bileLauncher, models: 1 }, { side: 'B', card: marine, models: 1 }], { A: [infestedBarracks] })
+    g = put(put(g, 'A-Bile Launcher', 15, 25), 'B-Marine', 2, 2)
+    expect(opt(g, 'A-Bile Launcher', 'For the Swarm!')).toHaveLength(0)
+  })
+
   it('포식·야생의 분노: 근접 무기 반응 불가, 첫 근접 무기 정밀(2)', () => {
     let g = setup([{ side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 2 }], { A: [lair, spawningPool] })
     g = { ...put(put(g, 'B-Marine', 15, 15), 'A-Zergling', 15, 25), phase: 'combat' }

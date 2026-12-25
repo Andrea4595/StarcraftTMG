@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-25',
+    items: [
+      { ko: "속도가 '-'인 유닛(부패주둥이 등)에는 감염된 병영 '군단을 위하여!' 같은 짧은 이동·배치 카드가 뜨지 않아요 (카드만 소모되고 움직이지 않던 문제)", en: "Short-move and PLACE options (e.g. Infested Barracks 'For the Swarm!') no longer appear for units with Speed '-' such as the Bile Launcher (the card was spent and nothing moved)" },
+    ],
+  },
+  {
     date: '2026-12-24',
     items: [
       { ko: 'AI가 누가 먼저 치느냐를 따질 때 돌격해 올 적(저글링 등)까지 셈해서, 곧 돌격당할 유닛이 먼저 쏴요', en: 'When weighing who strikes first, the AI now also counts enemies that can charge in (Zerglings etc.), so units about to be charged shoot first' },

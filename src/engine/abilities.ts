@@ -16,7 +16,7 @@ import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, st
 import { autoPlaceRest, baseRadius, checkPlacement, displaceable, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit, weaponCanTarget } from './game'
 import { exposure, prismCounter, reactivateValue, seekerHitValue, seekersOn } from './ai'
-import { alive, baseDist, CONTACT, hasTag, isEngaged, netMod, speedOf, unitDist } from './geometry'
+import { alive, baseDist, CONTACT, hasTag, immobile, isEngaged, netMod, speedOf, unitDist } from './geometry'
 import { cardPressure, chooseCards, resourcesReady } from './reactions'
 import { hitsLogged } from './attack'
 import { parseTarget } from '../roster/combatCalc'
@@ -1205,7 +1205,18 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
           })
       }
     }
-  return out
+  return out.filter((o) => !movesImmobile(game, o))
+}
+
+/**
+ * 속도가 '-'인 유닛(부패주둥이 같은 생체 구조물, 포탑 등)은 어떤 방법으로도 움직이거나 다시 놓을 수 없다 (5.1, 배치·비자발적 이동 포함).
+ * 그 유닛을 옮기는 짧은 이동·배치 선택지는 내놓지 않는다 (사용자 제보 2026-12-25: 감염된 병영 '군단을 위하여!'가 부패주둥이에 떠서 카드만 소모)
+ */
+function movesImmobile(game: Game, o: ActiveOption): boolean {
+  const mover = o.freeMove !== undefined ? (o.moveUnit ?? o.unit) : o.place?.unit
+  if (!mover) return false
+  const m = game.units.find((x) => x.uid === mover)
+  return !!m && immobile(m)
 }
 
 /** 활성 능력을 쓴다: 비용을 내고 효과를 적용한다 */
