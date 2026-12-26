@@ -207,3 +207,27 @@ describe('평가 2026-12-25', () => {
     expect(aiOptions(g, f.side).some((o) => o.plan.kind === 'ability' && o.plan.option.ability.id === 'Go! Go! Go!')).toBe(false)
   }, 60_000)
 })
+
+describe('평가 2026-12-26: 다음 행동으로 이어져야 하는 카드', () => {
+  const cardWeight = (id: string, uid: string, ability: string) => {
+    const f = rated(id)
+    const g = hydrateSnapshot(f.game)
+    return activeOptions(g, uid).filter((o) => o.ability.id === ability).map((o) => o.weight)
+  }
+  it('점령 거리 밖에서 공성 모드인 전차에는 추가 보급고를 쓰지 않는다', () => {
+    const f = rated('Lvgyf82poSbAEi35Kqij')
+    const g0 = hydrateSnapshot(f.game)
+    const plan = f.plan as { option: { id: string } }
+    const mode = activeOptions(g0, 'A-Siege Tank').find((o) => o.id === plan.option.id)!
+    const g = applyActive(g0, mode)
+    for (const o of activeOptions(g, 'A-Siege Tank').filter((x) => x.ability.id === 'Additional Supply Depots')) expect(o.weight).toBeLessThan(0.1)
+  })
+  it('회피 굴림을 할 적이 없으면 회피 억제 카드를 쓰지 않는다', () => {
+    for (const w of cardWeight('9yHNuQnn7SKv7riSR2VX', 'A-Firebat', "Let's Have a Blast!")) expect(w).toBeLessThan(0.1)
+  })
+  it('이탈하지 않을 거면 전술적 후퇴를 미리 쓰지 않는다', () => {
+    const w = cardWeight('3Blce5SqdO6JsXS5KS5C', 'A-Firebat-2', 'Tactical Retreat')
+    expect(w.length).toBeGreaterThan(0)
+    for (const x of w) expect(x).toBeLessThan(0.1)
+  })
+})

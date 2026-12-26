@@ -4,13 +4,13 @@
  */
 import type { Keyword } from '../types'
 import { josa } from '../korean'
-import { addLog, availableSupply, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
-import { alive, baseDist, baseRadius, entryEdges, hasTag, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
+import { addLog, availableSupply, CONTROL_RANGE, MARKER_BASE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
+import { alive, baseDist, baseRadius, entryEdges, hasTag, immobile, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
+import { addBoost, addFlag, addMod, cardById, passiveEvade, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
 import { addToken, creepGain, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply } from './protoss'
 import { damageValue, droneHitValue, pAtLeast } from './ai'
-import { pierceDamage } from './attack'
+import { pierceDamage, rangedTargetProblem } from './attack'
 import { stuckFactor } from './hazardAim'
 import { aiParam } from './aiParams'
 import { parseTarget } from '../roster/combatCalc'
@@ -61,7 +61,11 @@ function weaponCard(cond: (u: Unit) => boolean, kind: 'melee' | 'ranged' | 'all'
   return (g, u, a) => {
     if (!cond(u) || (kind !== 'all' && !hasWeapon(u, kind))) return []
     const foe = enemies(g, u).some((e) => unitDist(u, e) <= 30)
-    return foe ? [{ summary: { ko, en }, weight: firstRedundant(u, kind, keywords) ? 0 : w, apply: (g0: Game) => firstWeapon(a.name, kind, keywords)(g0, u.uid) }] : []
+    // 회피 억제: 회피 굴림을 할 적(교전 중이거나 늘 회피하는 적)이 없으면 쓸모없다 (AI 평가 2026-12-26)
+    // 공세 단계에 원거리면 지금 자리에서 쏠 수 있는 적만 (교전 중인 적은 대개 쏠 수 없다)
+    const shootable = (e: Unit) => kind !== 'ranged' || g.phase !== 'assault' || weaponsFor(u, 'Assault').some((w) => !rangedTargetProblem(g, u, e, w))
+    const evadeNone = keywords.some((k) => k.name === 'ANTI-EVADE') && !enemies(g, u).some((e) => unitDist(u, e) <= 30 && (parseTarget(e.card.stat.eva) ?? 7) < 7 && (isEngaged(g, e) || !!passiveEvade(g, u, e, kind === 'melee' ? 'melee' : 'ranged')) && shootable(e))
+    return foe ? [{ summary: { ko, en }, weight: firstRedundant(u, kind, keywords) ? 0 : evadeNone ? 0.05 : w, apply: (g0: Game) => firstWeapon(a.name, kind, keywords)(g0, u.uid) }] : []
   }
 }
 
@@ -422,7 +426,8 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   // AI는 이 값을 그대로 쓰지 않고 pickupOption(ai.ts)에서 보통 이동과 비교해 결정적인 순간에만 쓴다
   'Ready for Pickup?': (g, u) => [{ summary: { ko: isEngaged(g, u) ? '교전에서 빠져나와 배치(12) (행동 대신)' : '배치(12) (교전 범위 밖, 행동 대신)', en: isEngaged(g, u) ? 'Escape the fight: PLACE (12) (instead of an action)' : 'PLACE (12), not within Engagement Range' }, weight: threatNear(g, u, 8) || isEngaged(g, u) ? 0.6 : 0.3, ends: true, apply: (g0: Game) => g0, place: { unit: u.uid, range: 12 } }],
   // 활성화된 유닛 하나에만 쓴다. 지금 교전 중이거나 이번 활성화에 이미 이탈한 유닛에만 띄운다 (그 밖에는 효과가 없다)
-  'Tactical Retreat': (g, u) => (hasFlag(u, 'noDisengagePenalty') || !(u.disengaged || isEngaged(g, u)) ? [] : [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: 0.9, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }]),
+  // AI는 아직 이탈하지 않으니 (교전 중이면 위치 사수) 이탈 페널티를 미리 없애 봐야 버려진다 (AI 평가 2026-12-26). 이미 이탈해 페널티를 받을 때는 쓸모 있다
+  'Tactical Retreat': (g, u) => (hasFlag(u, 'noDisengagePenalty') || !(u.disengaged || isEngaged(g, u)) ? [] : [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: u.disengaged ? 0.9 : 0.05, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }]),
   'Mark for Death': (g, u) => {
     // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 표식으로 늘어날 피해가 큰 적: 한 발 피해가 큰 무기(은신 노바의 헤드샷 등)가 노릴 수 있는 적 (사용자 2026-12-19)
     const foes = [...enemies(g, u)].map((e) => ({ e, v: markGain(g, u.side, e) })).sort((p, q) => q.v - p.v || currentSupply(q.e) - currentSupply(p.e))
@@ -455,8 +460,13 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Scanner Sweep': scanner(),
   'Oversight Mode': scanner(),
   Surveillance: scanner(),
-  'Additional Supply Depots': (g, u) =>
-    g.config.markers.some((mk) => tokenDist(u, mk) <= 6) ? [{ summary: { ko: '마커 점령·목표 인구수 +1', en: 'Supply +1 for Markers and objectives' }, weight: 0.9, apply: (g0: Game) => addFlag(g0, u.uid, 'supplyDepot') }] : [],
+  'Additional Supply Depots': (g, u) => {
+    if (!g.config.markers.some((mk) => tokenDist(u, mk) <= 6)) return []
+    // 마커를 다툴 수 있을 때만 (AI 평가 2026-12-26: 마커 밖에서 공성 모드로 버티는 전차에 씀). 못 움직이면 지금 점령 거리 안, 움직일 수 있으면 이동 거리까지
+    const reach = CONTROL_RANGE + (hasStatus(u, 'SIEGE MODE') || immobile(u) || isEngaged(g, u) || g.phase === 'combat' ? 0 : speedOf(u, g))
+    const contest = g.config.markers.some((mk) => u.models.some((m) => baseDist(m, u.base, { x: mk.x, y: mk.y }, MARKER_BASE) <= reach + 1e-6))
+    return [{ summary: { ko: '마커 점령·목표 인구수 +1', en: 'Supply +1 for Markers and objectives' }, weight: contest ? 0.9 : 0.05, apply: (g0: Game) => addFlag(g0, u.uid, 'supplyDepot') }]
+  },
 
   /* ── 저그 ── */
   'Wild Mutation': (g, u) =>
