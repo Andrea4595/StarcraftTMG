@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-26',
+    items: [
+      { ko: "AI가 다음 행동으로 이어지지 않는 카드를 덜 써요: 마커를 다툴 수 없는 유닛에 '추가 보급고', 회피 굴림을 할 적이 없을 때 회피 억제 카드, 이탈하지 않을 유닛에 '전술적 후퇴'", en: "The AI wastes fewer cards that lead nowhere: 'Additional Supply Depots' on units that can't contest a marker, ANTI-EVADE cards when no enemy will roll Evade, and 'Tactical Retreat' on units that won't Disengage" },
+    ],
+  },
+  {
     date: '2026-12-25',
     items: [
       { ko: 'AI 밤까마귀가 추적·대장갑 미사일을 광물을 많이 쓴 유닛, 영웅, 서포터에게 먼저 쏴요.', en: 'AI Ravens now aim Seeker and Anti-Armour Missiles at the costliest units, heroes and supports first.' },
