@@ -62,7 +62,11 @@ export const empowered = (game: Game, u: Unit) => highlord(game, u) >= 6
 
 export function protossWeapon(game: Game, att: Unit, tgt: Unit | null, w: WeaponProfile, stat: WeaponProfile['stat'], note: (ko: string, en: string) => void): WeaponProfile['stat'] {
   let s = stat
+  // 같은 이름 키워드는 숫자가 큰 쪽만 (10.1, FAQ). 전에는 덮어써서 신속한 타격 정밀(2)이 사이오닉 존재감 정밀(1)로 줄었다 (2026-12-26)
+  const num = (x?: string) => Number((x ?? '').match(/\d+/)?.[0] ?? 0)
   const kw = (name: string, suffix?: string) => {
+    const old = s.keyword.find((k) => k.name === name)
+    if (old && num(old.suffix) >= num(suffix)) return
     s = { ...s, keyword: [...s.keyword.filter((k) => k.name !== name), suffix ? { name, suffix } : { name }] }
   }
   const ab = (id: string) => hasAbility(att, id)

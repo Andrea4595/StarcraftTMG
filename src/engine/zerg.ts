@@ -202,7 +202,12 @@ function contactSpot(game: Game, u: Unit, toward?: Pt): Pt | null {
 
 /* ───────── 무기 ───────── */
 
-const addKw = (list: Keyword[], k: Keyword): Keyword[] => [...list.filter((x) => x.name !== k.name), k]
+/** 같은 이름 키워드는 숫자가 큰 쪽만 (10.1, FAQ): 카드로 받은 정밀(2)을 지속 능력의 정밀(1)이 덮어쓰지 않게 */
+const kwNum = (k?: Keyword) => Number((k?.suffix ?? '').match(/\d+/)?.[0] ?? 0)
+const addKw = (list: Keyword[], k: Keyword): Keyword[] => {
+  const old = list.find((x) => x.name === k.name)
+  return old && kwNum(old) >= kwNum(k) ? list : [...list.filter((x) => x.name !== k.name), k]
+}
 
 /** 저그 지속 능력이 무기에 주는 것 */
 export function zergWeapon(game: Game, att: Unit, tgt: Unit | null, w: WeaponProfile, stat: WeaponProfile['stat'], note: (ko: string, en: string) => void): WeaponProfile['stat'] {

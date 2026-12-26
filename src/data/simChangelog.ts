@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-26',
     items: [
+      { ko: '같은 이름 키워드는 높은 쪽만 적용돼요: 카드로 받은 정밀(2)이 그림자 토큰(사이오닉 존재감) 같은 지속 능력의 정밀(1)로 줄어들던 문제를 고쳤어요', en: 'Only the higher of two same-name keywords applies: a PRECISION (2) from a card is no longer lowered to PRECISION (1) by a passive such as Psionic Presence' },
       { ko: "AI가 다음 행동으로 이어지지 않는 카드를 덜 써요: 마커를 다툴 수 없는 유닛에 '추가 보급고', 회피 굴림을 할 적이 없을 때 회피 억제 카드, 이탈하지 않을 유닛에 '전술적 후퇴'", en: "The AI wastes fewer cards that lead nowhere: 'Additional Supply Depots' on units that can't contest a marker, ANTI-EVADE cards when no enemy will roll Evade, and 'Tactical Retreat' on units that won't Disengage" },
     ],
   },
