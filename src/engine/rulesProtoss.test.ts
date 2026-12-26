@@ -871,3 +871,13 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(Math.hypot(tk.x - 15, tk.y - 5)).toBeGreaterThan(10)
   })
 })
+
+describe('같은 이름 키워드 (10.1, FAQ: 큰 쪽만)', () => {
+  it('지속 능력 키워드가 카드로 받은 더 높은 키워드를 덮어쓰지 않는다', async () => {
+    const { protossWeapon } = await import('./protoss')
+    const w = { kind: 'weapon', id: 'Glaive Cannon', stat: { rng: 12, keyword: [{ name: 'ANTI-EVADE', suffix: '(3)' }] } } as never as Parameters<typeof protossWeapon>[3]
+    const att = { card: { abilities: [{ kind: 'rule', id: 'Guidance' }] } } as never
+    const s = protossWeapon({ tokens: [], config: { markers: [] }, units: [] } as never, att, null, w, w.stat, () => {})
+    expect(s.keyword.find((k) => k.name === 'ANTI-EVADE')?.suffix).toBe('(3)')
+  })
+})
