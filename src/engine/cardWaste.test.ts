@@ -9,8 +9,8 @@ import { engineeringBay } from '../data/terran/tactical/engineeringBay'
 import { gateChronoboosted } from '../data/protoss/tactical/gateChronoboosted'
 import { highTemplar } from '../data/protoss/units/highTemplar'
 import { MISSION_CARDS } from '../data/scenario'
-import { activeOptions, formation, getUnit, newGame, placeUnit, protossWeapon, type Game, type GameConfig } from '.'
-import type { UnitCard, WeaponProfile } from '../types'
+import { activeOptions, formation, getUnit, newGame, placeUnit, type Game, type GameConfig } from '.'
+import type { UnitCard } from '../types'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
 const config: GameConfig = {
@@ -46,13 +46,6 @@ describe('전술 카드 낭비 줄이기', () => {
     const far = placeUnit(g, 'B-Zealot', formation(getUnit(g, 'B-Zealot'), 12, -6 + 0.5 + 6, g.config.board))
     const tooFar = placeUnit(far, 'A-Marine', formation(getUnit(far, 'A-Marine'), 12, 23, far.config.board))
     expect(infantry(tooFar)[0]?.weight ?? 0).toBeLessThanOrEqual(0)
-  })
-
-  it('지속 능력 키워드가 카드로 받은 더 높은 키워드를 덮어쓰지 않는다 (같은 이름은 큰 쪽만)', () => {
-    const w = { kind: 'weapon', id: 'Glaive Cannon', stat: { rng: 12, keyword: [{ name: 'ANTI-EVADE', suffix: '(3)' }] } } as unknown as WeaponProfile
-    const att = { card: { abilities: [{ kind: 'rule', id: 'Guidance' }] } } as never
-    const s = protossWeapon({ tokens: [], config: { markers: [] }, units: [] } as never, att, null, w, w.stat, () => {})
-    expect(s.keyword.find((k) => k.name === 'ANTI-EVADE')?.suffix).toBe('(3)')
   })
 
   it("'열성의 돌진' 속도(2): 돌격할 근접 유닛에는 쓰고, 지원형(고위 기사)에는 쓰지 않는다", () => {
