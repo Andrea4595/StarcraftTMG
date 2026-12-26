@@ -9,6 +9,8 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-26',
     items: [
+      { ko: "AI가 무기 강화 카드를 실제로 피해가 늘 때만 써요: 방어 굴림이 없는 적에 치명타, 이미 다 맞히는 공격에 정밀, 쏠 적이 없을 때의 원거리 강화, 반응할 게 없는 상대에 반응 불가는 쓰지 않아요. '카사르 디 템플라리'는 한 번 더 공격할 거리가 있는 아군에게만, '독성 정수'는 교전하거나 돌격해 닿을 생체 적이 있을 때만, '펼쳐진 발톱'은 충격 능력이 있는 유닛에만 써요. 남은 카드를 이득 없는 곳에 털어 쓰지도 않아요", en: "The AI now plays weapon cards only when they add damage: no CRITICAL HIT on targets without an Armour Roll, no PRECISION on attacks that already hit, no ranged boosts with nothing to shoot, no INSTANT when the opponent cannot react. 'Khassar de Templari' only targets an ally with something to attack, 'Poisonous Essence' needs a Biological enemy it is engaged with or can charge, 'Extended Claws' needs an IMPACT unit. Leftover cards are no longer dumped where they do nothing" },
+      { ko: '같은 이름 키워드는 높은 쪽만 적용돼요: 카드로 받은 정밀(2)이 그림자 토큰(사이오닉 존재감) 같은 지속 능력의 정밀(1)로 줄어들던 문제를 고쳤어요', en: 'Only the higher of two same-name keywords applies: a PRECISION (2) from a card is no longer lowered to PRECISION (1) by a passive such as Psionic Presence' },
       { ko: "AI가 다음 행동으로 이어지지 않는 카드를 덜 써요: 마커를 다툴 수 없는 유닛에 '추가 보급고', 회피 굴림을 할 적이 없을 때 회피 억제 카드, 이탈하지 않을 유닛에 '전술적 후퇴'", en: "The AI wastes fewer cards that lead nowhere: 'Additional Supply Depots' on units that can't contest a marker, ANTI-EVADE cards when no enemy will roll Evade, and 'Tactical Retreat' on units that won't Disengage" },
     ],
   },

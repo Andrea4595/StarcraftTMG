@@ -85,7 +85,8 @@ describe('평가 2026-12-22 낮 (다시보기 mnt3dk43ua6z)', () => {
   it('신속한 타격(첫 근접 무기 정밀 2)을 이미 건 유닛에는 또 걸지 않는다 (강화는 가장 높은 것만, 첫 무기는 한 번)', () => {
     const g = hydrateSnapshot(rated('w1ZwREZDPNarjfhzeFgh').game)
     const qs = (x: typeof g) => activeOptions(x, 'A-Adept-2').filter((o) => o.ability.id === 'Quick Strikes')
-    expect(qs(g)[0].weight).toBeGreaterThan(0)
+    // 2026-12-26: 사도 1기(주사위 1개)는 그림자 토큰의 사이오닉 존재감 정밀(1)로 이미 빗나감을 바꾼다 → 첫 장도 늘리는 피해가 없어 쓰지 않는다
+    expect(qs(g)[0].weight).toBe(0)
     const g1 = applyActive(g, qs(g)[0])
     expect(qs(g1).every((o) => o.weight === 0)).toBe(true)
   })
