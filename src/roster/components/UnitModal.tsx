@@ -1,4 +1,6 @@
-import { UNIT_TYPES, type RaceData, type Roster } from '../../types'
+import { useState } from 'react'
+import { UNIT_TYPES, type RaceData, type Roster, type UnitCard } from '../../types'
+import { UnitCardView } from '../../components/card/UnitCardView'
 import { useRosterStore } from '../RosterContext'
 import {
   catalogSquadTierIndexes,
@@ -27,6 +29,8 @@ import { WaveBadge } from '../../components/card/WaveBadge'
  */
 export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: Roster; onClose: () => void }) {
   const store = useRosterStore()
+  /** 돋보기로 넣기 전에 펼쳐 본 유닛 프로필. 유닛 선택 창 위에 쌓이고 닫으면 선택 창으로 돌아온다 */
+  const [previewUnit, setPreviewUnit] = useState<UnitCard | null>(null)
   const localize = useLocalize()
   const { lang } = useLang()
 
@@ -99,6 +103,18 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
                 {requiredFactionTag && (
                   <span className="card-faction-badge">{localizeTag(requiredFactionTag, lang)}</span>
                 )}
+                <button
+                  type="button"
+                  className="unit-picker-preview-btn"
+                  onClick={() => setPreviewUnit(unit)}
+                  aria-label={lang === 'en' ? `View ${unitName} profile` : `${unitName} 프로필 보기`}
+                  title={lang === 'en' ? 'View profile' : '프로필 보기'}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
+                    <path d="M15.5 15.5 21 21" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                  </svg>
+                </button>
               </div>
               <div className="unit-picker-type" style={typeColor ? { color: typeColor } : undefined}>
                 {unitTypeLabel(unit.type, lang)}
@@ -158,6 +174,11 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
           )
         })}
       </div>
+      {previewUnit && (
+        <Modal title={localize(previewUnit.name)} onClose={() => setPreviewUnit(null)}>
+          <UnitCardView unit={previewUnit} resourceLabel={race.resourceLabel.abbr} hideName />
+        </Modal>
+      )}
     </Modal>
   )
 }
