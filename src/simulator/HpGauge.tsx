@@ -63,33 +63,42 @@ export function HpGauge({ unit }: { unit: Unit }) {
   )
 }
 
-/** 판 위 이름표 옆: 다친 유닛만, 피해가 놓인 첫 모형의 칸 (판 단위 SVG) */
+/** 판 위 이름표 아래: 다친 유닛만, 피해가 놓인 첫 모형의 칸 (판 단위 SVG) */
 const BOARD_CELL = 0.34
 const BOARD_MAX_W = 3.4
 const BOARD_GAP = 0.05
+const BOARD_H = 0.35
+/** 이름 글씨 기준선에서 게이지 위쪽까지 */
+const BOARD_TOP = 0.28
 const boardCell = (n: number) => Math.min(BOARD_CELL, (BOARD_MAX_W + BOARD_GAP) / n - BOARD_GAP)
+const boardBarW = (n: number) => n * boardCell(n) + (n - 1) * BOARD_GAP
 
 export function boardHpWidth(u: Unit): number {
   if (!(u.damage > 0)) return 0
-  const n = frontCells(u).length
-  return n * boardCell(n) + (n - 1) * BOARD_GAP + 0.25
+  return boardBarW(frontCells(u).length) + 0.2
 }
 
-export function BoardHpBar({ unit, x, y }: { unit: Unit; x: number; y: number }) {
+/** 이름표 아래로 게이지가 차지하는 높이 (이름표 자리 잡기용) */
+export function boardHpHeight(u: Unit): number {
+  return u.damage > 0 ? BOARD_TOP + BOARD_H : 0
+}
+
+export function BoardHpBar({ unit, cx, y }: { unit: Unit; cx: number; y: number }) {
   const t = useT()
   if (!(unit.damage > 0)) return null
   const cells = frontCells(unit)
   const n = cells.length
   const cw = boardCell(n)
-  const h = 0.52
-  const w = n * cw + (n - 1) * BOARD_GAP
+  const w = boardBarW(n)
+  const x = cx - w / 2
+  const top = y + BOARD_TOP
   const left = cells.filter((c) => c !== 'lost').length
   return (
     <g className="sim-hp-board" pointerEvents="none">
       <title>{t(`첫 모형 체력 ${left}/${n} (피해 마커 ${unit.damage})`, `Front model HP ${left}/${n} (damage ${unit.damage})`)}</title>
-      <rect className="sim-hp-board-bg" x={x - 0.08} y={y - h - 0.2} width={w + 0.16} height={h + 0.16} rx={0.12} />
+      <rect className="sim-hp-board-bg" x={x - 0.07} y={top - 0.07} width={w + 0.14} height={BOARD_H + 0.14} rx={0.1} />
       {cells.map((c, i) => (
-        <rect key={i} className={`sim-hp-board-cell is-${c}`} x={x + i * (cw + BOARD_GAP)} y={y - h - 0.12} width={cw} height={h} rx={0.05} />
+        <rect key={i} className={`sim-hp-board-cell is-${c}`} x={x + i * (cw + BOARD_GAP)} y={top} width={cw} height={BOARD_H} rx={0.04} />
       ))}
     </g>
   )

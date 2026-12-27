@@ -6,8 +6,7 @@
   margin: 4px 0 2px;
   --sim-hp-fill: #30a46c;
   --sim-hp-shield: #3e8ef7;
-  --sim-hp-lost: rgba(229, 72, 77, 0.22);
-  --sim-hp-lost-line: #e5484d;
+  --sim-hp-lost: #3a3e44;
   --sim-hp-empty: rgba(127, 127, 127, 0.25);
 }
 
@@ -46,7 +45,7 @@
 
 .sim-hp-cell {
   width: 9px;
-  height: 14px;
+  height: 9px;
   border-radius: 2px;
   background: var(--sim-hp-fill);
 }
@@ -57,7 +56,6 @@
 
 .sim-hp-cell.is-lost {
   background: var(--sim-hp-lost);
-  box-shadow: inset 0 0 0 1px var(--sim-hp-lost-line);
 }
 
 .sim-hp-model.is-gone {
@@ -66,12 +64,17 @@
 }
 
 .sim-hp-cell.is-gone {
-  background: var(--sim-hp-empty);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--sim-hp-empty);
 }
 
 @media (prefers-color-scheme: light) {
   .sim-hp-model {
     background: rgba(0, 0, 0, 0.12);
+  }
+
+  .sim-hp {
+    --sim-hp-lost: #5c6168;
   }
 }
 
@@ -89,7 +92,5 @@
 }
 
 .sim-hp-board-cell.is-lost {
-  fill: rgba(229, 72, 77, 0.25);
-  stroke: #e5484d;
-  stroke-width: 0.05px;
+  fill: #3a3e44;
 }
