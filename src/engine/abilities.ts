@@ -1025,11 +1025,6 @@ function optionIds(key: string, seen: Map<string, number>, summary: string): { i
 const CORVID = { label: { ko: '코비드 반응로', en: 'Corvid Reactor' }, apply: (g: Game) => g }
 /** AI: 코비드 반응로로 CP 1을 아끼는 선택지에 더 주는 가중치 (흡수로 BM 1을 아낄 때와 비슷하게). 안 주면 자동 포탑부터 깔아 반응로를 버리곤 했다 */
 const CORVID_WEIGHT = 0.4
-/** 이번 라운드에 처음 쓰는 특수 능력이 코비드 반응로 조건(가장 가까운 적 대상)을 못 채우면 반응로가 그냥 사라진다는 안내 */
-const CORVID_LOST = (closest?: Rule): Rule =>
-  closest
-    ? { ko: `이번 라운드 코비드 반응로 사라짐: 가장 가까운 적 ${josa(closest.ko, '을/를')} 노려야 비용 1 감소`, en: `Corvid Reactor lost this Round: target the closest enemy, ${closest.en}, for cost −1` }
-    : { ko: '이번 라운드 코비드 반응로 사라짐', en: 'Corvid Reactor lost this Round' }
 const RAIDERS = { label: { ko: '레이너 특공대 출격', en: 'Raiders Roll!' }, apply: (g: Game) => g }
 
 /** 이 유닛이 지금 쓸 수 있는 활성 능력 (활성화 중, 행동하기 전) */
@@ -1135,12 +1130,11 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
   const discount = protossDiscount(game, u) ?? cardDiscount(game, u)
   const fodder = consumeFodder(game, u)
   const fetid = infestedBy(game, u, 'Fetid Touch')
-  // 코비드 반응로: 라운드마다 처음 쓰는 특수 능력에 (사용자 2026-12-24, 커뮤니티 해석. 깃발은 라운드 끝에 지워진다)
+  // 코비드 반응로: 라운드마다 가장 가까운 적에게 처음 쓰는 특수 능력에 (사용자 2026-12-24 라운드마다, 2026-12-27 다른 능력을 먼저 써도 남는다. 깃발은 라운드 끝에 지워진다)
   const corvidOk = hasAbility(u, 'Corvid Reactor') && !hasFlag(u, 'Corvid Reactor')
   const foes = game.units.filter((e) => e.side !== u.side && e.onField && alive(e))
   const closestUnit = corvidOk && foes.length ? foes.reduce((a, b) => (unitDist(u, b) < unitDist(u, a) ? b : a)) : undefined
   const closest = closestUnit?.uid
-  const closestName = closestUnit?.card.name
   for (const a of u.card.abilities) {
     if (a.kind !== 'rule') continue
     const h = a.type === 'Active' ? (ACTIVES[a.id] ?? ZERG_ACTIVES[a.id] ?? PROTOSS_ACTIVES[a.id]) : a.type === 'Reaction' ? DECLARE_REACTIONS[a.id] : undefined
@@ -1159,13 +1153,11 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
       const printed = (o as { cost1?: number }).cost1 ?? (typeof a.cost === 'number' ? a.cost : 0)
       // 사이오닉 연결: 비용 -1 (라운드에 한 번)
       const linked = link && printed > 0
-      // 코비드 반응로: 라운드마다 처음 쓰는 특수 능력이 가장 가까운 적을 노리면 CP -1
+      // 코비드 반응로: 가장 가까운 적을 노리는 특수 능력이면 CP -1 (그 라운드에 아직 안 썼으면)
       const corvid = !linked && printed > 0 && corvidOk && !!o.target && o.target === closest ? CORVID : null
       const disc = !linked && printed > 0 ? (raiders ? RAIDERS : (corvid ?? discount)) : null
       const cost = linked || disc ? printed - 1 : printed
-      // 코비드 반응로는 라운드마다 '처음' 쓰는 특수 능력에만: 가장 가까운 적이 아닌 대상(또는 대상 없는 능력)에 먼저 쓰면 감소 없이 사라진다
-      const corvidLost = corvidOk && !corvid ? CORVID_LOST(closestName) : undefined
-      const base = { ...o, ...optionIds(`${u.uid}:${a.id}:${o.target ?? ''}`, seen, o.summary.en), unit: u.uid, ability: a, cost, ...(corvidLost ? { costNote: joinNote(o.costNote, corvidLost) } : {}), ...(disc === CORVID ? { corvidCut: true, weight: o.weight + CORVID_WEIGHT } : {}) }
+      const base = { ...o, ...optionIds(`${u.uid}:${a.id}:${o.target ?? ''}`, seen, o.summary.en), unit: u.uid, ability: a, cost, ...(disc === CORVID ? { corvidCut: true, weight: o.weight + CORVID_WEIGHT } : {}) }
       const withLink = (x: ActiveOption): ActiveOption =>
         linked
           ? { ...x, costNote: joinNote(x.costNote, cutNote({ ko: '사이오닉 연결', en: 'Psionic Link' })), apply: (g0) => addFlag(x.apply(g0), u.uid, 'Psionic Link') }
@@ -1281,11 +1273,11 @@ function applyActive0(game: Game, o: ActiveOption): Game {
   }
   const u = getUnit(g, o.unit)
   if (!o.card) g = o.ability.type === 'Reaction' ? updateUnit(g, o.unit, { reactionsUsed: [...(u.reactionsUsed ?? []), o.ability.id] }) : updateUnit(g, o.unit, { activesUsed: [...(u.activesUsed ?? []), o.ability.id] })
-  // 코비드 반응로는 라운드마다 처음 쓰는 특수 능력에만
-  if (!o.card && hasAbility(u, 'Corvid Reactor') && !hasFlag(u, 'Corvid Reactor')) {
+  // 코비드 반응로는 실제로 CP 1을 깎았을 때만 쓴 것으로 친다 (다른 능력을 먼저 써도 그 라운드에 남는다)
+  if (o.corvidCut && !hasFlag(u, 'Corvid Reactor')) {
     g = addFlag(g, o.unit, 'Corvid Reactor')
     // 실제로 CP 1을 아낀 라운드 기록 (자동 대전 지표용)
-    if (o.corvidCut) g = updateUnit(g, o.unit, { gameUsed: [...(getUnit(g, o.unit).gameUsed ?? []), `Corvid Reactor:cut:${g.round}`] })
+    g = updateUnit(g, o.unit, { gameUsed: [...(getUnit(g, o.unit).gameUsed ?? []), `Corvid Reactor:cut:${g.round}`] })
   }
   g = o.apply(g)
   // '__melee'를 이 유닛의 근접 무기 id로 바꾼다
