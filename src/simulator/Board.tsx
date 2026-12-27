@@ -53,6 +53,13 @@ export interface BoardThreat {
   label: string
 }
 
+/** 놓을 수 없는 곳 (적 모형에서 pad″ 안) */
+export interface BoardKeepOut {
+  units: Unit[]
+  pad: number
+  label: string
+}
+
 /** 미리 보여 줄 위험 범위 하나 (화염 벽·경계 사격·파괴 드론). hit = 지금 고스트 자리가 걸린다 */
 export interface BoardHazard {
   h: Hazard
@@ -570,6 +577,7 @@ export function Board({
   inspected,
   onHoverUnit,
   hazards,
+  keepOut,
   blast,
   hazardWarn,
   rotateDrag,
@@ -617,6 +625,8 @@ export function Board({
   onHoverUnit?: (uid: string | null) => void
   /** 위험 범위 (이동·배치·돌격 고르는 중) */
   hazards?: BoardHazard[] | null
+  /** 놓을 수 없는 곳: 적 모형 베이스에서 pad″ 안 (차원 관문·잠복 기습의 적 10″, 수정탑·표지 설치 등). 베이스가 이 안에 조금이라도 들면 못 놓는다 */
+  keepOut?: BoardKeepOut | null
   /** 사보타주 드론·화염 벽을 놓기 전: 놓일 자리의 범위와 지금 폭발에 걸리는 유닛 */
   blast?: { h: Hazard; caught: Unit[] } | null
   /** 고스트가 위험 범위에 걸렸을 때 고스트 위에 띄울 경고 */
@@ -1239,6 +1249,40 @@ export function Board({
               </g>
             )
           })}
+        </g>
+      )}
+      {/* 놓을 수 없는 곳 (적 X″ 안): 전개 띠·소환 범위 위에 빨갛게 덮어, 밝은 곳 중 실제로 놓을 수 있는 곳만 남게 보인다 */}
+      {keepOut && keepOut.units.length > 0 && (
+        <g className="sim-keepout" pointerEvents="none" clipPath="url(#sim-keepout-clip)">
+          <clipPath id="sim-keepout-clip">
+            <rect x={0} y={0} width={w} height={h} />
+          </clipPath>
+          <g className="sim-keepout-fill">
+            {keepOut.units.flatMap((u) => u.models.map((m) => <BaseShape key={`${u.uid}:${m.id}`} m={m} base={u.base} pad={keepOut.pad} />))}
+          </g>
+          <mask id="sim-keepout-m">
+            <rect x={-PAD - keepOut.pad} y={-PAD - keepOut.pad} width={w + (PAD + keepOut.pad) * 2} height={h + (PAD + keepOut.pad) * 2} fill="white" />
+            {keepOut.units.flatMap((u) => u.models.map((m) => <BaseShape key={`${u.uid}:${m.id}`} m={m} base={u.base} pad={keepOut.pad} fill="black" />))}
+          </mask>
+          <g mask="url(#sim-keepout-m)">
+            {keepOut.units.flatMap((u) => u.models.map((m) => <BaseShape key={`${u.uid}:${m.id}`} className="sim-keepout-ring" m={m} base={u.base} pad={keepOut.pad} />))}
+          </g>
+          {(() => {
+            // 이름은 금지 구역 덩어리마다 하나씩, 그 덩어리 맨 아래 가장자리 안쪽에 (유닛 이름·위쪽 글자와 겹치지 않게)
+            const seen: { x: number; y: number }[] = []
+            return keepOut.units.map((u) => {
+              const bot = u.models.reduce((a, b) => (b.y > a.y ? b : a), u.models[0])
+              if (!bot) return null
+              const y = Math.min(h - 0.4, bot.y + Math.max(u.base.a, u.base.b) + keepOut.pad - 0.45)
+              if (seen.some((q) => Math.hypot(q.x - bot.x, q.y - y) < keepOut.pad)) return null
+              seen.push({ x: bot.x, y })
+              return (
+                <text key={u.uid} className="sim-keepout-label" x={Math.min(w - 3, Math.max(3, bot.x))} y={y} textAnchor="middle">
+                  {keepOut.label}
+                </text>
+              )
+            })
+          })()}
         </g>
       )}
       {hazards && hazards.length > 0 && (
