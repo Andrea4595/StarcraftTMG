@@ -143,6 +143,7 @@ import {
   type LogEntry,
   type AiThinkStep,
   type Model,
+  type PlacementCheck,
   type PlaceKind,
   type DeployRoute,
   deployEndsActivation,
@@ -321,6 +322,12 @@ function abilityRange(a: { rule: { en: string } }, o?: { pick?: { near?: { withi
   const m = /Within (\d+)(?:"|″|\s*inch)/i.exec(a.rule.en) ?? /PLACE \((\d+)\)/.exec(a.rule.en)
   return m ? Number(m[1]) : null
 }
+
+/** X자 베이스를 돌려 볼 각도(°): 1, -1, 2, -2, … 45 (지금 방향에 가까운 쪽부터) */
+const TURN_STEPS: number[] = [45]
+for (let d = 44; d >= 1; d--) TURN_STEPS.unshift(d, -d)
+/** 빠르게 훑을 때 각도(°): 5, -5, 10, … 45 */
+const TURN_COARSE = TURN_STEPS.filter((d) => d % 5 === 0)
 
 export function SimulatorApp() {
   const t = useT()
@@ -2381,24 +2388,20 @@ export function SimulatorApp() {
    * 1단계 대표 모형 (누를 때와 고스트가 같은 계산): 직접 고르지 않았으면 누른 쪽 맨 앞 모형이 대표 모형.
    * 이동에서 끝 자리가 막히면(지형·적 1″ 등) 같은 길을 따라 놓을 수 있는 가장 먼 자리까지 물러난다
    */
-  function firstLead(x: number, y: number) {
+  function firstLead(x: number, y: number, dragging = false) {
     const tl = tapLead(x, y)
     const u = tl ? withLead(rawSel!, tl) : sel!
     let lead = leadAt(x, y, u)
     let check = checkLead(g, u, lead, placeKind!, route)
     // 고지대(높이가 다른 자리)를 눌렀는데 속도가 모자라면: 접근 지점을 거쳐 누른 자리까지 필요한 거리 (안내용)
     const short = placeKind !== 'deploy' ? elevationShort(g, u, inBoard({ ...u.models[0], x, y })) : null
-    // 십자(X자) 베이스(밤까마귀): 방향을 직접 정하지 않았으면 누른 자리에 맞게 돌려 본다. 지형 옆에서는 막대가 비스듬하면 들어가는 자리가 많다 (커뮤니티 제보 2026-12-24)
-    if (!check.ok && nextRot === null && isCross(u.base)) {
-      // 십자는 90°마다 같은 모양이라 ±45°까지만 돌려 보면 된다
-      for (const k of [1, -1, 2, -2, 3]) {
-        const m = inBoard({ ...lead, rot: (lead.rot ?? 0) + (k * Math.PI) / 12 })
-        const c = checkLead(g, u, m, placeKind!, route)
-        if (c.ok) {
-          lead = m
-          check = c
-          break
-        }
+    // 십자(X자) 베이스(밤까마귀): 방향을 직접 정하지 않았거나 끌어 옮기는 중이면 누른 자리에 맞게 돌려 본다. 지형 옆에서는 막대가 비스듬하면 들어가는 자리가 많다
+    // (커뮤니티 제보 2026-12-24). 끄는 중에는 정한 방향으로 못 놓을 때만 잠깐 돌리고, 놓으면 그 방향으로 정한다 (사용자 요청 2026-12-27)
+    if (!check.ok && (nextRot === null || dragging) && isCross(u.base)) {
+      const turned = turnToFit(lead, (m) => checkLead(g, u, m, placeKind!, route))
+      if (turned) {
+        lead = turned.m
+        check = turned.check
       }
     }
     // 적 X″ 밖 전개 (차원 관문·잠복 기습·신속 증원): 금지 구역 안을 누르면 들어올 수 있는 곳 중 누른 자리에 가장 가까운 바깥 자리로
@@ -2422,13 +2425,16 @@ export function SimulatorApp() {
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })
       const len = routeLength(path)
+      // X자 베이스를 돌려도 되면 물러나는 자리마다 돌려서도 본다: 좁은 벽 틈에 비스듬히 들어가 속도가 닿는 데까지 파고든다
+      const turnBack = (nextRot === null || dragging) && isCross(u.base)
       for (let d = len - 0.1; d > 0.05; d -= 0.1) {
         const p = alongRoute(path, d).p
         const m = inBoard({ ...lead, x: p.x, y: p.y })
         const c = checkLead(g, u, m, placeKind!, route)
-        if (c.ok) {
-          lead = m
-          check = c
+        const hit = c.ok ? { m, check: c } : turnBack ? turnToFitFast(m, (n) => checkLead(g, u, n, placeKind!, route)) : null
+        if (hit) {
+          lead = hit.m
+          check = hit.check
           break
         }
       }
@@ -2467,15 +2473,20 @@ export function SimulatorApp() {
   }
 
   /** 다시 집어 든 모형을 (x, y)에 놓을 자리와 검사. 대표 모형이면 이동 거리, 나머지는 대표 모형의 대형 거리 안 */
-  function regrabAt(x: number, y: number, placed: Model[], i: number) {
+  function regrabAt(x: number, y: number, placed: Model[], i: number, dragging = false) {
+    /** 끄는 중인 X자 베이스: 그 방향으로 못 놓으면 돌려서 들어가는 방향으로 (firstLead 참고) */
+    const turn = (m: Model, check: (m: Model) => PlacementCheck) => (dragging && isCross(sel!.base) ? turnToFit(m, check) : null)
     if (i === 0) {
       const m = leadAt(x, y)
-      return { m, check: checkLead(g, sel!, m, placeKind!, route) }
+      const check = checkLead(g, sel!, m, placeKind!, route)
+      return check.ok ? { m, check } : (turn(m, (n) => checkLead(g, sel!, n, placeKind!, route)) ?? { m, check })
     }
     const others = placed.filter((_, k) => k !== i)
     const m = { ...restAt(x, y, placed.slice(0, 1)), id: placed[i].id, rot: nextRot ?? placed[i].rot }
     const check = checkModelSpot(g, sel!, others, m, placed[0], clear)
     if (check.ok) return { m, check }
+    const turned = turn(m, (n) => checkModelSpot(g, sel!, others, n, placed[0], clear))
+    if (turned) return turned
     // 못 놓는 자리면 그 자리에 가장 가까운 놓을 수 있는 자리로
     const near = autoPlaceRest(g, sel!, others, { x, y }, clear)[others.length]
     if (near && Math.hypot(near.x - m.x, near.y - m.y) <= cohesionOf(sel!)) {
@@ -2484,6 +2495,29 @@ export function SimulatorApp() {
       if (c.ok) return { m: n, check: c }
     }
     return { m, check }
+  }
+
+  /**
+   * X자 베이스를 같은 자리에서 1°씩 돌려 보아 지금 방향에 가장 가까운, 들어가는 방향 (십자는 90°마다 같은 모양이라 ±45°까지만).
+   * 1° 단위라 모형과 모형 사이 좁은 틈에도 비스듬히 파고들 수 있다 (사용자 요청 2026-12-28)
+   */
+  function turnToFit(m: Model, check: (m: Model) => PlacementCheck, steps: number[] = TURN_STEPS): { m: Model; check: PlacementCheck } | null {
+    for (const k of steps) {
+      const n = inBoard({ ...m, rot: (m.rot ?? 0) + (k * Math.PI) / 180 })
+      const c = check(n)
+      if (c.ok) return { m: n, check: c }
+    }
+    return null
+  }
+  /** turnToFit을 5° 간격으로 먼저 훑고, 찾으면 그보다 덜 돌린 1° 각도를 다시 본다 (자리를 여러 군데 볼 때 빠르게) */
+  function turnToFitFast(m: Model, check: (m: Model) => PlacementCheck): { m: Model; check: PlacementCheck } | null {
+    const hit = turnToFit(m, check, TURN_COARSE)
+    if (!hit) return null
+    const k = Math.round((((hit.m.rot ?? 0) - (m.rot ?? 0)) * 180) / Math.PI)
+    const sg = Math.sign(k)
+    const finer: number[] = []
+    for (let j = Math.max(1, Math.abs(k) - 4); j < Math.abs(k); j++) finer.push(sg * j)
+    return turnToFit(m, check, finer) ?? hit
   }
 
   /** 나머지 모형: 대표 모형의 대형 거리 쪽으로 당긴 자리 */
@@ -2575,7 +2609,7 @@ export function SimulatorApp() {
     const placed = preview?.models ?? []
     // 놓은 모형을 끄는 중: 그 모형이 놓일 자리 (대표 모형이면 나머지도 같이 따라간다)
     if (dragKey !== null && dragKey >= 0 && placed[dragKey]) {
-      const { m, check } = regrabAt(hoverAt.x, hoverAt.y, placed, dragKey)
+      const { m, check } = regrabAt(hoverAt.x, hoverAt.y, placed, dragKey, true)
       return { unit: sel, m, ok: check.ok }
     }
     if (placed.length >= sel.models.length) {
@@ -2584,7 +2618,7 @@ export function SimulatorApp() {
       return { unit: sel, m, ok: check.ok }
     }
     if (placed.length === 0) {
-      const { u, lead, check, short } = firstLead(hoverAt.x, hoverAt.y)
+      const { u, lead, check, short } = firstLead(hoverAt.x, hoverAt.y, dragKey !== null)
       if (placeKind === 'deploy') return { unit: u, m: lead, ok: check.ok }
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, lead)
@@ -2989,6 +3023,10 @@ export function SimulatorApp() {
   /** 끌어 옮긴 모형을 놓는다 (dragMove 참고) */
   function dropDragged(key: number, x: number, y: number) {
     if (!sel || !placeKind) return
+    /** 끄는 동안 들어가게 돌린 X자 베이스: 놓은 그 방향을 앞으로 정한 방향으로 */
+    const keepTurn = (m: Model) => {
+      if (isCross(sel.base) && m.rot !== undefined && Math.abs((m.rot ?? 0) - currentRot()) > 1e-6) setNextRot(m.rot)
+    }
     const placed = preview?.models ?? []
     /** 나머지 모형을 대표 모형이 움직인 만큼 같은 대형으로 옮긴다 (rest: 옮기기 전 자리) */
     const follow = (u: Unit, lead: Model, from: Model, rest: Model[]): Model[] => {
@@ -3007,13 +3045,15 @@ export function SimulatorApp() {
     }
     if (key < 0) {
       // 아직 안 옮긴 모형: 대표 모형으로 놓고 나머지는 따라온다
-      const { u, lead, check } = firstLead(x, y)
+      const { u, lead, check } = firstLead(x, y, true)
       if (!check.ok) return setPreview({ models: [], ok: false, reason: msg(check), bad: lead })
+      keepTurn(lead)
       return setPlaced(follow(u, lead, u.models[0], u.models.slice(1)), undefined, u)
     }
     if (!placed[key]) return
-    const { m, check } = regrabAt(x, y, placed, key)
+    const { m, check } = regrabAt(x, y, placed, key, true)
     if (!check.ok) return setPreview({ models: placed, ok: false, reason: msg(check), bad: m })
+    keepTurn(m)
     if (key === 0 && placed.length > 1) return setPlaced(follow(sel, m, placed[0], placed.slice(1)))
     setPlaced(placed.map((o, k) => (k === key ? m : o)))
   }
