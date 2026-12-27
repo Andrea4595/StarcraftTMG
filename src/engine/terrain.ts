@@ -379,6 +379,14 @@ export function modelBlockers(g: Game, unit: Unit, from?: Pt): Blocker[] {
   return out
 }
 
+/** 점이 막는 원 밖(경계 포함)인지: 가로나 세로로 반지름보다 멀면 거리를 재지 않는다 (같은 답) */
+const clearOf = (p: Pt, b: Blocker) => {
+  const dx = Math.abs(p.x - b.x)
+  const dy = Math.abs(p.y - b.y)
+  const r = b.r + 1e-9
+  return dx > r || dy > r || Math.hypot(p.x - b.x, p.y - b.y) >= b.r
+}
+
 const segPtDist = (a: Pt, b: Pt, p: Pt) => {
   const dx = b.x - a.x
   const dy = b.y - a.y
@@ -389,7 +397,18 @@ const segPtDist = (a: Pt, b: Pt, p: Pt) => {
 
 /** 대표 모형이 곧장 지나갈 수 있는지 (공중은 지형을 무시, 4.6). bl을 주면 그 모형들도 통과하지 못한다 */
 export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt, cl: Map<Terrain, number> = clearances(g, unit, from, to), bl: Blocker[] = []): boolean {
-  for (const b of bl) if (segPtDist(from, to, b) < b.r) return false
+  if (bl.length) {
+    const x0 = Math.min(from.x, to.x)
+    const x1 = Math.max(from.x, to.x)
+    const y0 = Math.min(from.y, to.y)
+    const y1 = Math.max(from.y, to.y)
+    // 선분을 감싸는 상자에서 반지름보다 (조금 더) 먼 모형은 거리를 재지 않아도 안 막는다
+    for (const b of bl) {
+      const r = b.r + 1e-9
+      if (b.x + r < x0 || b.x - r > x1 || b.y + r < y0 || b.y - r > y1) continue
+      if (segPtDist(from, to, b) < b.r) return false
+    }
+  }
   if (flying(unit)) return true
   for (const [t, r] of cl) if (segPolyDistBelow(from, to, t.poly, r - 0.02)) return false
   return true
@@ -436,7 +455,7 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number, b
     const k = idx(i, j)
     if (!free[k]) {
       const p = at(i, j)
-      free[k] = [...cl].every(([t, c]) => polyDistAtLeast(p, t.poly, c - 0.02)) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
+      free[k] = [...cl].every(([t, c]) => polyDistAtLeast(p, t.poly, c - 0.02)) && bl.every((b) => clearOf(p, b)) ? 1 : -1
     }
     return free[k] === 1
   }
@@ -582,7 +601,7 @@ function routeTowardRaw(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]): P
     if (!free[k]) {
       const p = at(i, j)
       if (!tfree[k]) tfree[k] = p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && cls.every(([t, c]) => polyDistAtLeast(p, t.poly, c - 0.02)) ? 1 : -1
-      free[k] = tfree[k] === 1 && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
+      free[k] = tfree[k] === 1 && bl.every((b) => clearOf(p, b)) ? 1 : -1
     }
     return free[k] === 1
   }
