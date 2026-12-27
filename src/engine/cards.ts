@@ -7,7 +7,7 @@ import { josa } from '../korean'
 import { addLog, availableSupply, CONTROL_RANGE, MARKER_BASE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
 import { alive, baseDist, baseRadius, engagedWith, entryEdges, hasTag, immobile, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
-import { addToken, creepGain, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
+import { addToken, canBurrow, creepGain, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply, scarabSpent } from './protoss'
 import { markerLive } from './missions'
 import { damageValue, droneHitValue, exposure, expectedDamage, expectedMeleeIfEngaged, pAtLeast, prefersRanged } from './ai'
@@ -590,10 +590,10 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Rapid Burrowing': (g, u) => {
     // 규칙상 조건에 맞는 아군 누구든 고를 수 있다. AI는 이미 활성화했고 위협받는 유닛을 높게 본다
     return friends(g, u)
-      .filter((f) => isZerg(f) && ground(f) && !isEngaged(g, f) && !isBurrowed(f))
+      .filter((f) => isZerg(f) && ground(f) && canBurrow(f) && !isEngaged(g, f) && !isBurrowed(f))
       .map((t) => ({ target: t.uid, summary: { ko: `${t.card.name.ko} 잠복`, en: `${t.card.name.en} gains BURROWED` }, weight: t.activated && threatNear(g, t, 10) ? 0.6 : NO_USE, apply: (g0: Game) => setBurrowed(g0, t.uid, true) }))
   },
-  'Lie in Wait': (g, u) => (ground(u) && !isEngaged(g, u) && !isBurrowed(u) ? [{ summary: { ko: '잠복', en: 'Gains BURROWED' }, weight: threatNear(g, u, 10) ? 0.5 : NO_USE, apply: (g0: Game) => setBurrowed(g0, u.uid, true) }] : []),
+  'Lie in Wait': (g, u) => (ground(u) && canBurrow(u) && !isEngaged(g, u) && !isBurrowed(u) ? [{ summary: { ko: '잠복', en: 'Gains BURROWED' }, weight: threatNear(g, u, 10) ? 0.5 : NO_USE, apply: (g0: Game) => setBurrowed(g0, u.uid, true) }] : []),
   'Nasty Surprise': (g, u) => (ground(u) && isBurrowed(u) ? [{ summary: { ko: '잠복 해제', en: 'Loses BURROWED' }, weight: enemies(g, u).some((e) => unitDist(u, e) <= 12) ? 0.8 : NO_USE, apply: (g0: Game) => setBurrowed(g0, u.uid, false) }] : []),
   'Scourge Queen': (g, u) => {
     const eng = enemies(g, u).filter((e) => e.models.some((n) => u.models.some((m) => baseDist(m, u.base, n, e.base) <= 1 + 1e-6)))

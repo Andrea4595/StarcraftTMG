@@ -49,6 +49,7 @@ import { spawningPool } from '../data/zerg/tactical/spawningPool'
 import { spawningPoolSixPool } from '../data/zerg/tactical/spawningPoolSixPool'
 import { weightedPustule } from '../data/zerg/tactical/weightedPustule'
 import { infestedSiegeTank } from '../data/zerg/units/infestedSiegeTank'
+import { infestedMissileTurret } from '../data/zerg/units/infestedMissileTurret'
 import { marauder } from '../data/terran/units/marauder'
 import { zerg } from '../data/zerg'
 import { requiredCardGroupOf } from '../roster/rosterCalc'
@@ -598,6 +599,17 @@ describe('저그 나머지 능력 (규칙 대조표 빈칸)', () => {
     expect(cardHas(stukovsForces, 'Ashes of the UED')).toBe(true)
     const g = setup([{ side: 'A', card: infestedSiegeTank, models: 1 }])
     expect(canBurrow(getUnit(g, 'A-' + infestedSiegeTank.id))).toBe(false)
+  })
+
+  it('구조물 (감염된 미사일 포탑)은 잠복할 수 없다: 야수의 본능·신속한 잠복 대상 아님', () => {
+    let g = setup([{ side: 'A', card: infestedMissileTurret, models: 1 }, { side: 'A', card: zergling, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [hive, zergSwarm] })
+    g = put(put(put(g, 'A-' + infestedMissileTurret.id, 15, 22), 'A-Zergling', 20, 22), 'B-Marine', 15, 12)
+    const tid = 'A-' + infestedMissileTurret.id
+    expect(canBurrow(getUnit(g, tid))).toBe(false)
+    const bi = reactionOptions(g, 'A', { kind: 'activationEnded', unit: 'B-Marine' }).filter((x) => x.ability.id === 'Brutal Instinct')
+    expect(bi.map((x) => x.about)).not.toContain(tid)
+    expect(opt(g, 'A-Zergling', 'Rapid Burrowing').map((x) => x.target)).not.toContain(tid)
+    expect(setBurrowed(g, tid, true)).toBe(g)
   })
 
   it('신속한 잠복: 이미 활성화했어도 교전 안 한 지상 저그 아군 아무나 잠복', () => {
