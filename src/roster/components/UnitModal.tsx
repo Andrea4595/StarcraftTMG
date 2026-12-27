@@ -175,7 +175,7 @@ export function UnitModal({ race, roster, onClose }: { race: RaceData; roster: R
         })}
       </div>
       {previewUnit && (
-        <Modal title={localize(previewUnit.name)} onClose={() => setPreviewUnit(null)} className="modal-panel-narrow">
+        <Modal title={localize(previewUnit.name)} onClose={() => setPreviewUnit(null)}>
           <UnitCardView unit={previewUnit} resourceLabel={race.resourceLabel.abbr} hideName />
         </Modal>
       )}
