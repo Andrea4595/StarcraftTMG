@@ -13,6 +13,7 @@ import type { RecentAction } from './recent'
 import { RulerBar, RulerLayer } from './BoardRuler'
 import { pickEnd, sameEnd, type RulerEnd } from './boardRuler'
 import { anyModalOpen } from '../components/Modal'
+import { BoardHpBar, boardHpHeight, boardHpWidth } from './HpGauge'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
 const PAD = 0.5
@@ -118,7 +119,7 @@ interface LabelSpot {
  * 기본 자리(청색은 모형 아래, 적색은 위)부터 반대쪽, 위아래로 한 줄씩 밀어 보며 다른 이름표·모형과 덜 겹치는 곳을 고른다.
  */
 function placeUnitLabels(
-  items: { uid: string; cx: number; top: number; bottom: number; below: boolean; width: number }[],
+  items: { uid: string; cx: number; top: number; bottom: number; below: boolean; width: number; /** 이름표 아래에 붙는 높이 (체력 게이지) */ sub?: number }[],
   models: { x: number; y: number; r: number }[],
   board: { w: number; h: number },
   /** 피해야 할 다른 글씨 (임무 마커 번호·점령 표시 등) */
@@ -127,7 +128,7 @@ function placeUnitLabels(
   const H = 0.95
   const placed: { x0: number; x1: number; y0: number; y1: number }[] = []
   const out = new Map<string, LabelSpot>()
-  const box = (x: number, y: number, wd: number) => ({ x0: x - wd / 2, x1: x + wd / 2, y0: y - H + 0.15, y1: y + 0.15 })
+  const box = (x: number, y: number, wd: number, sub = 0) => ({ x0: x - wd / 2, x1: x + wd / 2, y0: y - H + 0.15, y1: y + 0.15 + sub })
   const overlap = (a: { x0: number; x1: number; y0: number; y1: number }, b: { x0: number; x1: number; y0: number; y1: number }) =>
     Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0))
   // 위쪽(먼저 그려지는) 유닛부터
@@ -135,15 +136,15 @@ function placeUnitLabels(
     const half = it.width / 2
     const x = Math.min(Math.max(it.cx, half + 0.15), board.w - half - 0.15)
     const under = it.bottom + 0.75
-    const over = it.top - 0.3
+    const over = it.top - 0.3 - (it.sub ?? 0)
     const first = it.below ? under : over
     const second = it.below ? over : under
     const cands: number[] = [first, second]
     for (let k = 1; k <= 3; k++) cands.push(first + (it.below ? k : -k) * H, second + (it.below ? -k : k) * H)
     let best: { y: number; score: number } | null = null
     cands.forEach((y0, i) => {
-      const y = Math.min(Math.max(y0, H - 0.1), board.h - 0.2)
-      const b = box(x, y, it.width)
+      const y = Math.min(Math.max(y0, H - 0.1), board.h - 0.2 - (it.sub ?? 0))
+      const b = box(x, y, it.width, it.sub)
       let score = i * 0.05
       for (const p of placed) score += overlap(b, p) * 10
       for (const f of fixed) score += overlap(b, f) * 5
@@ -151,23 +152,10 @@ function placeUnitLabels(
       if (!best || score < best.score) best = { y, score }
     })
     const y = best!.y
-    placed.push(box(x, y, it.width))
+    placed.push(box(x, y, it.width, it.sub))
     out.set(it.uid, { x, y })
   }
   return out
-}
-
-/** 입은 피해 표시: 둥근 빨간 사각형 + 흰 숫자 (유닛 옆에 둔 주사위처럼) */
-function DamageDie({ x, y, n }: { x: number; y: number; n: number }) {
-  const s = 1
-  return (
-    <g className="sim-dmg-die">
-      <rect x={x} y={y - 0.78} width={s} height={s} rx={0.22} />
-      <text x={x + s / 2} y={y - 0.03} textAnchor="middle">
-        {n}
-      </text>
-    </g>
-  )
 }
 
 /** 판 위에서 알아야 하는 상태 (정지 상태는 라운드마다 거의 모두 얻어 빼 둔다) */
@@ -1040,7 +1028,8 @@ export function Board({
         top: Math.min(...u.models.map((m) => m.y)) - u.r,
         bottom: Math.max(...u.models.map((m) => m.y)) + u.r,
         below: u.side === 'A',
-        width: labelWidth(labelText(u)) + 0.4 + (u.damage > 0 ? 1.15 : 0) + statusBadges(game, u).length * 1.1,
+        width: Math.max(labelWidth(labelText(u)) + 0.4 + statusBadges(game, u).length * 1.1, boardHpWidth(u)),
+        sub: boardHpHeight(u),
       })),
     [
       ...game.units.filter((u) => alive(u) && u.onField).flatMap((u) => u.models.map((m) => ({ x: m.x, y: m.y, r: u.r }))),
@@ -1521,7 +1510,7 @@ export function Board({
               <>
                 {(() => {
                   const text = labelText(u)
-                  const extra = (u.damage > 0 ? 1.15 : 0) + statusBadges(game, u).length * 1.1
+                  const extra = statusBadges(game, u).length * 1.1
                   const spot = labelSpots.get(u.uid) ?? { x: cx, y: ly }
                   // 피해 주사위·상태 아이콘까지 한 덩어리로 가운데 맞춤
                   const tx = spot.x - extra / 2
@@ -1531,10 +1520,9 @@ export function Board({
                       <text className={`sim-unit-label sim-unit-label-${u.side}`} x={tx} y={spot.y} textAnchor="middle">
                         {text}
                       </text>
-                      {/* 입은 피해: 이름 옆에 놓은 빨간 주사위처럼 */}
-                      {u.damage > 0 && <DamageDie x={right} y={spot.y} n={u.damage} />}
-                      {/* 상태 아이콘: 피해 주사위 다음 */}
-                      <StatusIcons x={right + (u.damage > 0 ? 1.15 : 0)} y={spot.y} badges={statusBadges(game, u)} />
+                      {/* 입은 피해: 이름 아래에 첫 모형의 체력 칸 게이지 (사용자 2026-12-27, 예전 빨간 피해 주사위 대신) */}
+                      <BoardHpBar unit={u} cx={tx} y={spot.y} />
+                      <StatusIcons x={right} y={spot.y} badges={statusBadges(game, u)} />
                       {flipSupply.has(u.uid) && (() => {
                         // 점령이 바뀌는 마커를 경합하는 유닛: 머리 위(이름표가 위에 있으면 그 위)에 현재 인구수
                         const top = Math.min(...models.map((m) => m.y)) - u.r
