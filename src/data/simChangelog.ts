@@ -9,7 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     items: [
-      { ko: '밤까마귀(X자 베이스)를 돌린 채 옮길 때, 막대 하나가 다른 모형에 걸리면 온 길을 따라 한참 뒤로 물러나던 문제를 고쳤어요. 이제 누른 자리 바로 옆의 빈자리에 놓여서 생긴 모양대로 붙일 수 있어요 (타원형 베이스도 같아요)', en: 'Fixed a turned Raven (X-shaped base) jumping far back along its path when one arm touched another model. It now goes to the nearest free spot next to where you tapped, so it fits by its real shape (oval bases too)' },
+      { ko: '밤까마귀(X자 베이스)를 돌린 채 옮길 때, 막대 하나가 다른 모형에 걸리면 온 길을 따라 한참 뒤로 물러나던 문제를 고쳤어요. 이제 누른 자리 바로 옆의 빈자리에 놓여서 생긴 모양대로 붙일 수 있어요. 벽에 막대가 걸릴 때도 벽에 닿는 자리까지 비켜 붙어요 (타원형 베이스도 같아요)', en: 'Fixed a turned Raven (X-shaped base) jumping far back along its path when one arm touched another model. It now goes to the nearest free spot next to where you tapped, so it fits by its real shape, against walls too (oval bases too)' },
     ],
   },
   {
