@@ -118,3 +118,25 @@ describe('아케이드 리버 (사용자 2026-12-27: 전개하자마자 갑충�
     expect(opt(far, 'A-Reaver', 'Microfactory')[0].weight).toBeLessThanOrEqual(0)
   })
 })
+
+describe('아케이드 리버: 그럴 만한 상황 (사용자 2026-12-27)', () => {
+  it('전개 자리: 고가치 적(공성 전차)을 갑충탄으로 노릴 수 있는 자리를 더 쳐준다', () => {
+    let g = setupWith([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }, { side: 'B', card: siegeTank, models: 1 }])
+    // 해병은 멀리, 공성 전차는 오른쪽 앞
+    g = put(put(g, 'B-Marine', 3, 3), 'B-Siege Tank', 24, 15)
+    const deploys = (x: Game) => aiOptions(x, 'A').filter((o) => o.plan.kind === 'deploy' && o.plan.unit === 'A-Reaver')
+    const top = (x: Game) => deploys(x).sort((a, b) => b.weight - a.weight)[0]
+    const tankDist = (o: ReturnType<typeof top>) => (o.plan.kind === 'deploy' ? Math.hypot(o.plan.models[0].x - 24, o.plan.models[0].y - 15) : 99)
+    setAiParams({ A: { arcade: 0 } })
+    let off
+    try {
+      off = top(g)
+    } finally {
+      setAiParams({})
+    }
+    const on = top(g)
+    expect(on.weight).toBeGreaterThan(off.weight)
+    expect(tankDist(on)).toBeLessThan(13)
+    expect(tankDist(off)).toBeGreaterThan(tankDist(on))
+  })
+})

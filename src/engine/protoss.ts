@@ -3,6 +3,7 @@
  */
 import { carriesRelic, markerLive } from './missions'
 import { roleOf } from './roles'
+import { damageValue, expectedMeleeIfEngaged } from './ai'
 import { withDamageSource } from './damageLog'
 import { engineRng } from './rng'
 import type { Rule, WeaponProfile } from '../types'
@@ -291,10 +292,13 @@ export function scarabSpent(g: Game, u: Unit): boolean {
  * 소환 → 바로 이동(속도만큼) → 공세 단계: 공성 측량 5″ (자원 1이 있으면) → 돌격 속도 + 1D6.
  * 아직 이동하지 않은 적은 그 사이에 멀어질 수 있어 반으로 친다 (사람은 2″ 폭발 범위를 보고 피한다)
  */
-function scarabAim(g: Game, u: Unit, cardId: string, ground: Unit[]): { foe: Unit; p: number } | null {
+function scarabAim(g: Game, u: Unit, cardId: string, ground: Unit[]): { foe: Unit; p: number; v: number } | null {
   const cp = (g.cards?.[u.side] ?? []).filter((c) => c.ready).reduce((n, c) => n + c.card.resource, 0)
   const tri = hasAbility(u, 'Siege Triangulation') && cp >= 1
   let best: { foe: Unit; p: number; v: number } | null = null
+  // 가장 비싼 적(영웅 ×2, 서포터 ×1.5)이 ×1.5, 싼 적일수록 ×0.5 쪽으로
+  const prio = (e: Unit) => modelPts(e) * e.models.length * (e.card.type === 'Hero' ? 2 : 1) * (roleOf(e.card).role === 'support' ? 1.5 : 1)
+  const top = Math.max(1, ...ground.map(prio))
   for (const e of ground) {
     if (!within(u, e, 22)) continue
     const before = new Set(g.units.map((x) => x.uid))
@@ -308,8 +312,29 @@ function scarabAim(g: Game, u: Unit, cardId: string, ground: Unit[]): { foe: Uni
       p = Math.max(p, chargeOdds(g2, getUnit(g2, sc.uid), e).p)
     }
     if (!e.activated && g.phase === 'movement') p *= 0.5
-    const v = p * (1 + e.models.length * 0.1 + (e.card.squad[0]?.pts ?? 0) / 100)
+    // 확실히 잡아야 할 고가치 유닛 먼저 (사용자 2026-12-27: 리버로 공성 전차·영웅 같은 핵심 유닛 저격):
+    // 터졌을 때의 기대 피해 가치 × 대상 우선순위 (사용자 2026-12-25: 광물을 많이 쓴 유닛, 영웅, 서포터 먼저)
+    const w = weaponsFor(getUnit(g1, sc.uid), 'Combat')[0]
+    const hit = w ? damageValue(e, expectedMeleeIfEngaged(getUnit(g1, sc.uid), e, w, g1)) : 0
+    const v = p * (0.2 + hit) * (0.5 + prio(e) / top)
     if (p > 0 && (!best || v > best.v)) best = { foe: e, p, v }
+  }
+  return best
+}
+
+/**
+ * 이 자리(지금 전장에 있는 자리)에서 쏠 수 있는 갑충탄으로 노릴 값 (돌격 확률 × 대상 우선순위). 쏠 만한 대상이 없으면 0.
+ * 아케이드 리버의 전개 자리 고르기에 쓴다 (사용자 2026-12-27: 그럴 만한 상황을 계산)
+ */
+export function scarabStab(g: Game, u: Unit): number {
+  const used = u.gameUsed ?? []
+  const ids = SCARAB_IDS.filter((id) => hasAbility(u, id) && !used.includes(id) && cardById(id))
+  if (!ids.length) return 0
+  const ground = enemies(g, u).filter((e) => !isFlying(e))
+  let best = 0
+  for (const id of ids) {
+    const aim = scarabAim(g, u, id, ground)
+    if (aim && aim.p >= SCARAB_P) best = Math.max(best, aim.v)
   }
   return best
 }

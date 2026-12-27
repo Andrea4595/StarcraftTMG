@@ -5,7 +5,7 @@
  */
 import { decisionRng } from './rng'
 import { creepAt, creepGain, isBurrowed, isInfested, isZerg, lungeMove, modelPts, tokenDist, uncreepedAllies } from './zerg'
-import { SCARAB_IDS, SCARAB_P } from './protoss'
+import { SCARAB_IDS, SCARAB_P, scarabStab } from './protoss'
 import { carriesRelic, isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -1374,8 +1374,24 @@ function escortDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
   return opts.map((o) => (o.plan.kind === 'deploy' ? { ...o, weight: o.weight * (1 + 2 * k) + 2.5 * k } : o))
 }
 
+/**
+ * 아케이드 리버 (사용자 2026-12-27): 갑충탄을 아직 쏠 수 있는 리버는 전개 직후 고가치 적(공성 전차·영웅)을 노릴 수 있는 자리를 쳐준다.
+ * 다른 쪽 전장으로 갑충탄 하나를 보내는 자리도 같은 값으로 센다. 노릴 만한 적이 없으면 그대로 (이 전술만 쓰지 않는다)
+ */
+function stabDeploy(game: Game, unit: Unit, opts: AiOption[]): AiOption[] {
+  const k = aiParam(unit.side, 'arcade')
+  if (!k || !SCARAB_IDS.some((id) => hasAbility(unit, id))) return opts
+  return opts.map((o) => {
+    if (o.plan.kind !== 'deploy') return o
+    const at: Unit = { ...unit, models: o.plan.models, onField: true }
+    const g = { ...game, units: game.units.map((x) => (x.uid === unit.uid ? at : x)) }
+    const v = timed('갑충탄 저격 자리', () => scarabStab(g, at))
+    return v > 0 ? { ...o, weight: o.weight + k * v } : o
+  })
+}
+
 function deployOptions(game: Game, unit: Unit): AiOption[] {
-  return emplaceDeploy(game, unit, prismDeploy(game, unit, snipeDeploy(game, unit, escortDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit)))))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
+  return emplaceDeploy(game, unit, stabDeploy(game, unit, prismDeploy(game, unit, snipeDeploy(game, unit, escortDeploy(game, unit, partnerDeploy(game, unit, deployOptionsRaw(game, unit))))))).map((o) => (o.plan.kind === 'deploy' ? { ...o, plan: { ...o.plan, models: carriersForward(game, unit, o.plan.models) } } : o))
 }
 
 /**
