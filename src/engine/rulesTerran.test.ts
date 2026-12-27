@@ -487,6 +487,18 @@ describe('테란 기계·영웅', () => {
     expect(o.find((x) => x.target === 'A-Marine')!.weight).toBeGreaterThan(o.find((x) => x.target === 'A-Marauder')!.weight)
   })
 
+  it('협공: 구조물(파괴 드론)은 고를 수 없다 (구조물: 별도 언급이 없는 한 능력의 대상이 될 수 없다)', () => {
+    let g = setup([
+      { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Coordinated Strike')] },
+      { side: 'A', card: marine, models: 1 },
+      { side: 'A', card: sabotageDrone, models: 1 },
+      { side: 'B', card: zergling, models: 1 },
+    ])
+    g = put(put(put(put(g, 'A-Siege Tank', 2, 28), 'A-Marine', 26, 6), 'A-Sabotage Drone', 30, 6), 'B-Zergling', 28, 2)
+    const o = opt(g, 'A-Siege Tank', 'Coordinated Strike')
+    expect(o.map((x) => x.target)).toEqual(['A-Marine'])
+  })
+
   it('협공: 시야도 고른 아군 모형에서 잰다 (그 모형을 행동하는 모형으로), 그 아군이 없어지면 못 쓴다 (시뮬 제보 2026-12-24)', () => {
     let g = setup([
       { side: 'A', card: siegeTank, models: 1, upgrades: [up(siegeTank, 'Coordinated Strike')] },
