@@ -451,7 +451,7 @@ const HANDLERS: Record<string, Handler> = {
   Sacrifice: ({ game, side, trig, unit }) => {
     if (trig.kind !== 'damage' || !unit || trig.roll.target !== unit.uid || trig.roll.totalDamage <= 0) return []
     return friendlies(game, side)
-      .filter((o) => o.uid !== unit.uid && hasTag(o, 'Biological') && unitDist(unit, o) <= 8 + 1e-6)
+      .filter((o) => o.uid !== unit.uid && hasTag(o, 'Biological') && !isStructure(o) && unitDist(unit, o) <= 8 + 1e-6)
       .map((o) => ({
         about: o.uid,
         summary: { ko: `${o.card.name.ko}가 피해 2를 받고, 받는 피해 -${empowered(game, unit) ? 3 : 2}`, en: `${o.card.name.en} suffers 2 Damage; reduce Damage received by ${empowered(game, unit) ? 3 : 2}` },

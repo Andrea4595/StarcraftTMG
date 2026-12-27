@@ -24,6 +24,8 @@ import {
   cardById,
   enemies,
   friends,
+  pickEnemies,
+  pickFriends,
   hasAbility,
   hasFlag,
   hasStatus,
@@ -721,7 +723,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     return out
   },
   'Spread Infestation': (g, u) =>
-    enemies(g, u)
+    pickEnemies(g, u)
       .filter((e) => within(u, e, 8) && !isInfested(e))
       .map((e) => ({
         target: e.uid,
@@ -731,7 +733,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => setInfested(g0, e.uid, true),
       })),
   'Crushing Grip': (g, u) =>
-    enemies(g, u)
+    pickEnemies(g, u)
       .filter((e) => within(u, e, 12) && !e.activated)
       .map((e) => ({
         target: e.uid,
@@ -740,7 +742,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => updateUnit(g0, e.uid, { activated: true }),
       })),
   'Mutating Carapace': (g, u, a) =>
-    enemies(g, u)
+    pickEnemies(g, u)
       .filter((e) => within(u, e, 18))
       .map((e) => ({
         target: e.uid,
@@ -779,7 +781,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     ]
   },
   'Domineering Presence': (g, u, a) =>
-    friends(g, u)
+    pickFriends(g, u)
       .filter((f) => f.uid !== u.uid && within(u, f, 6) && !hasFlag(f, a.id))
       .map((f) => ({
         target: f.uid,
@@ -873,7 +875,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
   },
   'Admiral of the Infested': (g, u) => {
     const out: ReturnType<ActiveHandler> = []
-    for (const e of enemies(g, u).filter((x) => within(u, x, 8) && isInfested(x))) {
+    for (const e of pickEnemies(g, u).filter((x) => within(u, x, 8) && isInfested(x))) {
       const base = (g0: Game) => setInfested(updateUnit(g0, e.uid, { activated: true }), e.uid, false)
       out.push({
         target: e.uid,
@@ -881,7 +883,7 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
         weight: e.activated ? 0.1 : 0.9,
         apply: base,
       })
-      for (const f of friends(g, u).filter((x) => x.activated && !x.card.isUnique && hasTag(x, 'Infested') && within(x, e, 8)))
+      for (const f of pickFriends(g, u).filter((x) => x.activated && !x.card.isUnique && hasTag(x, 'Infested') && within(x, e, 8)))
         out.push({
           target: e.uid,
           summary: { ko: `${e.card.name.ko}를 활성화한 것으로 · ${f.card.name.ko}의 활성화 마커 제거`, en: `${e.card.name.en} counts as Activated; remove ${f.card.name.en}'s Activation Marker` },
@@ -976,9 +978,9 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     // 카드: 교전 중이 아닌 아군 유닛이면 누구나 (이미 활성화한 유닛도). 지금 그 아군 8″ 안에 적이 없어도 이번 라운드에
     // 적이 다가올 수 있으니 고를 수 있게 둔다 (시뮬 제보 2026-12-24: 8″ 안 적이 없으면 목록에서 빠졌다). AI 가중치만 낮춘다
     // n: 그 아군 8″ 안의 적 중 전차가 지금 제 사거리·시야로는 못 쏘는 적
-    return friends(g, u)
-      // 구조물(파괴 드론·자동 포탑·수정탑 등)은 '별도 언급이 없는 한 능력의 대상이 될 수 없다' (구조물 능력. FAQ abilities-20 신속 증원도 같은 판정)
-      .filter((f) => f.uid !== u.uid && !isEngaged(g, f) && !hasAbility(f, 'Structure'))
+    // 구조물(파괴 드론·자동 포탑·수정탑 등)은 고를 수 없다 (pickFriends)
+    return pickFriends(g, u)
+      .filter((f) => f.uid !== u.uid && !isEngaged(g, f))
       .map((f) => ({ f, n: enemies(g, u).filter((e) => within(f, e, 8) && !!rangedTargetProblem(g, u, e, w)).length }))
       .map(({ f, n }) => ({
         target: f.uid,
