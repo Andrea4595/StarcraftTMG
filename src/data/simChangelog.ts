@@ -7,6 +7,13 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-27',
+    items: [
+      { ko: '유닛 정보 카드 이름 아래에 경장갑·생체 같은 분류가 나와요 (상성을 따질 때 바로 보여요)', en: 'The unit info card now lists the unit\'s tags (Light, Biological, …) under its name, handy for weapon SURGE matchups' },
+      { ko: "'다른 행동을 할 때까지 은신'(특수 작전 장갑 등)인 유닛은 이동·위치 사수·질주 버튼에 '이 행동을 하면 은신이 풀려요'가 떠요. 위치 사수도 행동이라 은신이 풀려요", en: "Units HIDDEN 'until it performs another action' (e.g. Spec Ops Armour) now show 'This action ends HIDDEN' on Move, Hold and Run. Hold is an action too, so it ends HIDDEN" },
+    ],
+  },
+  {
     date: '2026-12-26',
     items: [
       { ko: "AI가 무기 강화 카드를 실제로 피해가 늘 때만 써요: 방어 굴림이 없는 적에 치명타, 이미 다 맞히는 공격에 정밀, 쏠 적이 없을 때의 원거리 강화, 반응할 게 없는 상대에 반응 불가는 쓰지 않아요. '카사르 디 템플라리'는 한 번 더 공격할 거리가 있는 아군에게만, '독성 정수'는 교전하거나 돌격해 닿을 생체 적이 있을 때만, '펼쳐진 발톱'은 충격 능력이 있는 유닛에만 써요. 남은 카드를 이득 없는 곳에 털어 쓰지도 않아요", en: "The AI now plays weapon cards only when they add damage: no CRITICAL HIT on targets without an Armour Roll, no PRECISION on attacks that already hit, no ranged boosts with nothing to shoot, no INSTANT when the opponent cannot react. 'Khassar de Templari' only targets an ally with something to attack, 'Poisonous Essence' needs a Biological enemy it is engaged with or can charge, 'Extended Claws' needs an IMPACT unit. Leftover cards are no longer dumped where they do nothing" },

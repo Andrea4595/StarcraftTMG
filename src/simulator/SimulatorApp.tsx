@@ -178,6 +178,7 @@ import {
 import type { HitShow, UseShow } from '../engine'
 import { HitCallout, UseCallout } from './UseCallout'
 import { useLang, useLocalize, useT } from '../LangContext'
+import { localizeTag } from '../components/card/tagLabels'
 import { QuarterGrid } from './QuarterGrid'
 import { josa } from '../korean'
 import { TOKENS } from '../data/tokens'
@@ -3494,6 +3495,8 @@ export function SimulatorApp() {
     const engaged = isEngaged(g, sel)
     const isOn = (m: Mode | 'hold') =>
       !!mode && m !== 'hold' && mode.kind === m.kind && (!('weapon' in m) || ('weapon' in mode && mode.weapon === m.weapon)) && (!('route' in m) || JSON.stringify(m.route) === JSON.stringify('route' in mode ? mode.route : undefined))
+    // 특수 작전 장갑 등 '다른 행동을 할 때까지 은신': 위치 사수도 행동이라 은신이 풀린다 (커뮤니티 제보 2026-12-26: 위치 사수 뒤 은신이 풀려 버그로 앎)
+    const unhide = sel && hasStatus(sel, 'HIDDEN') && sel.flags?.includes('hiddenUntilAction') ? t('이 행동을 하면 은신이 풀려요', 'This action ends HIDDEN') : undefined
     const btn = (label: string, m: Mode | 'hold', disabled0 = false, why0?: string, sub?: string, onHover?: (on: boolean) => void) => {
       // 튜토리얼: 정해진 행동만 누를 수 있게
       const blocked = !disabled0 && lessonBlock(m === 'hold' ? 'hold' : (m.kind as LessonAction))
@@ -3858,8 +3861,8 @@ export function SimulatorApp() {
       }
       return withAbilities(
         engaged
-          ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')]
-          : [btn(t('이동', 'Move'), { kind: 'move' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined), btn(t('위치 사수', 'Hold'), 'hold')],
+          ? [btn(t('이탈', 'Disengage'), { kind: 'disengage' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined, unhide), btn(t('위치 사수', 'Hold'), 'hold', false, undefined, unhide)]
+          : [btn(t('이동', 'Move'), { kind: 'move' }, siege || still, still ? stillWhy : siege ? siegeWhy : undefined, unhide), btn(t('위치 사수', 'Hold'), 'hold', false, undefined, unhide)],
       )
     }
     if (sidearm?.uid === sel.uid) {
@@ -3963,8 +3966,8 @@ export function SimulatorApp() {
             />
           )
         }),
-        btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege || still, still ? stillWhy : siege ? siegeWhy : undefined),
-        btn(t('위치 사수', 'Hold'), 'hold'),
+        btn(t('질주', 'Run'), { kind: 'run' }, engaged || siege || still, still ? stillWhy : siege ? siegeWhy : undefined, unhide),
+        btn(t('위치 사수', 'Hold'), 'hold', false, undefined, unhide),
         // 임무 행동 (수확, 파괴 공작): 일반 행동 대신
         ...(lesson ? [] : missionActions(g, sel)).map((a) => (
           <Choice
@@ -5908,6 +5911,7 @@ function UnitStateLine({ unit, game, color }: { unit: Unit; game: Game; color: s
 function UnitSummary({ unit, game, onMore }: { unit: Unit; game: Game; onMore?: () => void }) {
   const t = useT()
   const localize = useLocalize()
+  const { lang } = useLang()
   const weapons = weaponsFor(unit, game.phase === 'combat' ? 'Combat' : 'Assault')
   return (
     <div className="game-card sim-unit-card">
@@ -5924,6 +5928,8 @@ function UnitSummary({ unit, game, onMore }: { unit: Unit; game: Game; onMore?: 
           </button>
         )}
       </div>
+      {/* 분류 태그 (경장갑·생체 등): 상성을 따질 때 바로 보이게 (커뮤니티 제안 2026-12-26) */}
+      {unit.card.tags.length > 0 && <div className="sim-unit-card-tags">{unit.card.tags.map((tag) => localizeTag(tag.name, lang)).join(' · ')}</div>}
       <StatusChips unit={unit} game={game} />
       <StatBoxes unit={unit.card} />
       {/* 능력·무기 버블: 마우스를 올리면 설명, 누르면 자세히 (터치는 눌러서 설명 → 설명을 누르면 자세히). 사거리는 유닛을 고르면 판에 보여서 무기 표는 따로 두지 않는다 */}
