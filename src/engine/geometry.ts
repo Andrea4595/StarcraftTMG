@@ -227,6 +227,67 @@ export function entryDepth(game: Game, side: Side, m: Model, base: Base): number
   return best
 }
 
+/** 판 가장자리 한 변: 왼쪽(x = 0)·오른쪽(x = w)·위(y = 0)·아래(y = h) */
+export type BoardEdge = 'L' | 'R' | 'T' | 'B'
+export const BOARD_EDGES: BoardEdge[] = ['L', 'R', 'T', 'B']
+/** 이보다 짧게 남은 조각은 모형이 들어올 틈이 없다고 본다 */
+const FREE_MIN = 1
+
+/**
+ * 그 변에서 어느 플레이어의 진입 경계도 아닌 조각들 (차원 관문·출동 준비 완료·타이밍 압박·내부 탑재 기술 모듈).
+ * 진입 경계는 전장 카드마다 왼쪽·오른쪽·위·아래 어디든, 변의 일부만일 수도 있다 (5.6)
+ */
+export function freeEdges(game: Game, edge: BoardEdge): EdgeSeg[] {
+  const { w, h } = game.config.board
+  const horiz = edge === 'T' || edge === 'B'
+  const fixed = edge === 'L' ? 0 : edge === 'R' ? w : edge === 'T' ? 0 : h
+  const len = horiz ? w : h
+  const n = edge === 'L' ? { x: 1, y: 0 } : edge === 'R' ? { x: -1, y: 0 } : edge === 'T' ? { x: 0, y: 1 } : { x: 0, y: -1 }
+  const taken = [...entryEdges(game, 'A'), ...entryEdges(game, 'B')]
+    .filter((s) => (horiz ? Math.abs(s.a.y - fixed) < 1e-6 && Math.abs(s.b.y - fixed) < 1e-6 : Math.abs(s.a.x - fixed) < 1e-6 && Math.abs(s.b.x - fixed) < 1e-6))
+    .map((s) => (horiz ? [Math.min(s.a.x, s.b.x), Math.max(s.a.x, s.b.x)] : [Math.min(s.a.y, s.b.y), Math.max(s.a.y, s.b.y)]))
+    .sort((a, b) => a[0] - b[0])
+  const out: EdgeSeg[] = []
+  let at = 0
+  const push = (a: number, b: number) => {
+    if (b - a < FREE_MIN) return
+    out.push(horiz ? { a: { x: a, y: fixed }, b: { x: b, y: fixed }, n } : { a: { x: fixed, y: a }, b: { x: fixed, y: b }, n })
+  }
+  for (const [a, b] of taken) {
+    push(at, a)
+    at = Math.max(at, b)
+  }
+  push(at, len)
+  return out
+}
+
+/** 진입 경계가 아닌 조각이 남은 변들 */
+export function flankEdges(game: Game): BoardEdge[] {
+  return BOARD_EDGES.filter((e) => freeEdges(game, e).length)
+}
+
+/** 대표 모형 베이스의 가장 먼 끝이 그 변의 빈 조각에서 들어온 거리 (조각이 없으면 Infinity) */
+export function flankDepth(game: Game, edge: BoardEdge, m: Model, base: Base): number {
+  const { ex, ey } = extent(m, base)
+  let best = Infinity
+  for (const s of freeEdges(game, edge)) {
+    const q = nearestOnSeg(m, s)
+    best = Math.min(best, Math.hypot(m.x - q.x, m.y - q.y) + (s.n.x ? ex : ey))
+  }
+  return best
+}
+
+/** 그 변의 빈 조각 중 이 자리에 가장 가까운 점 */
+export function flankPoint(game: Game, edge: BoardEdge, p: { x: number; y: number }): { q: { x: number; y: number }; seg: EdgeSeg } | null {
+  let best: { q: { x: number; y: number }; seg: EdgeSeg; d: number } | null = null
+  for (const s of freeEdges(game, edge)) {
+    const q = nearestOnSeg(p, s)
+    const d = Math.hypot(p.x - q.x, p.y - q.y)
+    if (!best || d < best.d) best = { q, seg: s, d }
+  }
+  return best && { q: best.q, seg: best.seg }
+}
+
 /** 영향권 (5.6): 전개 카드 영향권 다각형, 없으면 진입 경계에서 6″ 띠 */
 export function zonesOf(game: Game, side: Side): [number, number][][] {
   const zs = (game.config.zones ?? []).filter((z) => z.side === side).map((z) => z.poly)
