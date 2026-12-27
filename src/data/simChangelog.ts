@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-28',
+    items: [
+      { ko: '밤까마귀(X자 베이스)를 돌린 채 옮길 때, 막대 하나가 다른 모형에 걸리면 온 길을 따라 한참 뒤로 물러나던 문제를 고쳤어요. 이제 누른 자리 바로 옆의 빈자리에 놓여서 생긴 모양대로 붙일 수 있어요 (타원형 베이스도 같아요)', en: 'Fixed a turned Raven (X-shaped base) jumping far back along its path when one arm touched another model. It now goes to the nearest free spot next to where you tapped, so it fits by its real shape (oval bases too)' },
+    ],
+  },
+  {
     date: '2026-12-27',
     items: [
       { ko: "'위상'(차원 분광기) 같은 배치(X) 능력: 대표 모형을 놓은 뒤 나머지 모형을 대형 안에서 직접 다시 놓을 수 있어요. 우선 자동으로 놓아 두고, 옮길 모형을 눌러 집어 든 뒤 원하는 자리를 누르고 '배치 확정'을 눌러요", en: "PLACE (X) abilities such as 'Phase' (Warp Prism): after setting the Leading Model you can re-set the other models yourself within Coherency. They start auto-arranged; tap a model to lift it, tap where it goes, then press 'Confirm placement'" },
