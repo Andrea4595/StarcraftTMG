@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-27',
+    items: [
+      { ko: "AI 파괴자가 '아케이드 리버'를 써요: 전개하자마자 닿을 적이 있으면 그 자리에서 갑충탄을 쏘고, 갑충탄을 날린 뒤 공세 단계에 크게 맞을 자리면 '전략 소환'이나 아르타니스 '위상 분광기'로 예비 병력에 빼 둬요. 마커를 장악해야 하거나 맞을 위험이 작으면 그대로 남아요. '초소형 공장'은 다시 쏠 적이 있을 때만 써요", en: "AI Reavers now play the 'Arcade Reaver': fire a Scarab right after deploying when an enemy is in reach, then pull back to Reserves with 'Strategic Recall' or Artanis' 'Phase Prism' if they would take heavy fire in the Assault Phase. They stay when they need to hold a marker or the risk is small. 'Microfactory' is used only when there is something to fire at again" },
+    ],
+  },
+  {
     date: '2026-12-26',
     items: [
       { ko: "AI가 무기 강화 카드를 실제로 피해가 늘 때만 써요: 방어 굴림이 없는 적에 치명타, 이미 다 맞히는 공격에 정밀, 쏠 적이 없을 때의 원거리 강화, 반응할 게 없는 상대에 반응 불가는 쓰지 않아요. '카사르 디 템플라리'는 한 번 더 공격할 거리가 있는 아군에게만, '독성 정수'는 교전하거나 돌격해 닿을 생체 적이 있을 때만, '펼쳐진 발톱'은 충격 능력이 있는 유닛에만 써요. 남은 카드를 이득 없는 곳에 털어 쓰지도 않아요", en: "The AI now plays weapon cards only when they add damage: no CRITICAL HIT on targets without an Armour Roll, no PRECISION on attacks that already hit, no ranged boosts with nothing to shoot, no INSTANT when the opponent cannot react. 'Khassar de Templari' only targets an ally with something to attack, 'Poisonous Essence' needs a Biological enemy it is engaged with or can charge, 'Extended Claws' needs an IMPACT unit. Leftover cards are no longer dumped where they do nothing" },

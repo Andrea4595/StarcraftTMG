@@ -1148,10 +1148,12 @@ export async function aiActivation(h: FlowHooks, game: Game, side: Side, first?:
     h.onDecision?.(g, side, plan, th.options, th.timing)
     // 행동 뒤 배치 능력으로 빠지기 (치고 빠지기), 그다음 활성화 끝
     const done = async (x: Game, uid: string) => {
-      const o = x.phase === 'assault' || x.phase === 'movement' ? timed('행동 뒤 빠지기', () => aiAfterAction(x, uid)) : null
-      if (o) {
+      let o = x.phase === 'assault' || x.phase === 'movement' ? timed('행동 뒤 빠지기', () => aiAfterAction(x, uid)) : null
+      // 초소형 공장 다음에는 갑충탄이 이어진다 (한 번만)
+      for (let i = 0; o && i < 2; i++) {
         h.onDecision?.(x, side, { kind: 'ability', option: o }, [{ plan: { kind: 'ability', option: o }, weight: 1 }])
         x = await exec(x, abilityCmd(side, o))
+        o = o.ability.id === 'Microfactory' ? aiAfterAction(x, uid) : null
       }
       return exec(x, { t: 'end', side, unit: uid })
     }

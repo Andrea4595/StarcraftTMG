@@ -5,6 +5,7 @@
  */
 import { decisionRng } from './rng'
 import { creepAt, creepGain, isBurrowed, isInfested, isZerg, lungeMove, modelPts, tokenDist, uncreepedAllies } from './zerg'
+import { SCARAB_IDS, SCARAB_P } from './protoss'
 import { carriesRelic, isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -916,11 +917,28 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
   return pay ? { ...best.o, payWith: pay } : best.o
 }
 
+/**
+ * 전개(행동) 직후 갑충탄 (10.2: 활성 능력은 행동 직후에도 쓴다). 전엔 다음 라운드로 미뤄 리버가 한 라운드 내내 맞기만 했다.
+ * 아케이드 리버(사용자 2026-12-27)의 첫 단계: 닿을 만한 적이 있을 때만 (돌격 확률 문턱 그대로), 초소형 공장은 그다음 갑충탄으로 이어진다
+ */
+function afterActScarab(game: Game, unit: Unit): ActiveOption | null {
+  if (!aiParam(unit.side, 'arcade') || !SCARAB_IDS.some((id) => hasAbility(unit, id))) return null
+  const bar = 0.6 + 1.6 * SCARAB_P - 1e-6
+  const opts = activeOptions(game, unit.uid, true).filter((o) => (SCARAB_IDS.includes(o.ability.id) || o.ability.id === 'Microfactory') && o.weight >= bar)
+  if (!opts.length) return null
+  const o = opts.sort((a, b) => b.weight - a.weight)[0]
+  const pay = o.cost > 0 && !o.payWith ? aiPayWith(game, unit.side, o.cost, o.card) : undefined
+  if (o.cost > 0 && !pay && resourcesReady(game, unit.side) < o.cost) return null
+  return pay ? { ...o, payWith: pay } : o
+}
+
 /** 행동 뒤에 쓰는 게 나은 능력 (잠복: 움직인 뒤 숨기, 점막 종양: 움직인 자리에서 퍼뜨리기) */
 export const AFTER_ACT = new Set(['Burrow', 'Spawn Creep Tumor'])
 
 /** 행동을 마친 뒤 잠복·점막 종양: 쓸 만할 때만 (잠복은 위협받을 때, 점막은 새로 덮는 넓이가 있을 때) */
 function afterActAbility(game: Game, unit: Unit): ActiveOption | null {
+  const sc = afterActScarab(game, unit)
+  if (sc) return sc
   if (!aiParam(unit.side, 'afterAct') || isBurrowed(unit)) return null
   const opts = activeOptions(game, unit.uid, true).filter((o) => AFTER_ACT.has(o.ability.id) && o.weight >= (o.ability.id === 'Burrow' ? 1 : 0.5))
   if (!opts.length) return null

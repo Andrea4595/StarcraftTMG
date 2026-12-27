@@ -6,10 +6,14 @@ import { reaver } from '../data/protoss/units/reaver'
 import { scarab } from '../data/protoss/units/scarabs'
 import { marine } from '../data/terran/units/marine'
 import { zergling } from '../data/zerg/units/zergling'
+import { marauder } from '../data/terran/units/marauder'
+import { siegeTank } from '../data/terran/units/siegeTank'
+import { nexus } from '../data/protoss/tactical/nexus'
+import { setAiParams } from './aiParams'
 import { MISSION_CARDS } from '../data/scenario'
 import type { WeaponProfile } from '../types'
 import { activeOptions, addFlag, applyActive, formation, getUnit, newGame, placeUnit, rollAttack, seeded, updateUnit, type Game, type GameConfig, type UnitSetup } from '.'
-import { aiOptions } from './ai'
+import { aiAfterAction, aiOptions } from './ai'
 import { isEngaged, unitDist } from './geometry'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
@@ -22,6 +26,12 @@ function setup(units: UnitSetup[]): Game {
     players: { A: { name: 'P', race: 'Protoss' }, B: { name: 'T', race: 'Terran' } },
   }
   return { ...newGame(config, units, { A: [PAY, PAY, PAY], B: [PAY, PAY, PAY] }), phase: 'movement', turn: 'A' }
+}
+/** 연결체(전략 소환) 카드를 든 프로토스 */
+function setupWith(units: UnitSetup[]): Game {
+  const g = setup(units)
+  const n = newGame(g.config, units, { A: [nexus as never, PAY, PAY], B: [PAY, PAY, PAY] })
+  return { ...g, cards: n.cards }
 }
 const put = (g: Game, uid: string, x: number, y: number) => placeUnit(g, uid, formation(getUnit(g, uid), x, y, g.config.board))
 const opt = (g: Game, uid: string, id: string) => activeOptions(g, uid).filter((o) => o.ability.id === id)
@@ -58,5 +68,53 @@ describe('AI 갑충탄', () => {
     expect(rollAttack(g, sc.uid, 'B-Marine', w, 'melee', seeded(1)).models).toBe(0)
     const boom = addFlag(g, sc.uid, 'explode')
     expect(rollAttack(boom, sc.uid, 'B-Marine', w, 'melee', seeded(1)).models).toBe(1)
+  })
+})
+
+describe('아케이드 리버 (사용자 2026-12-27: 전개하자마자 갑충탄, 곧바로 예비 병력으로)', () => {
+  const army = () => {
+    let g = setupWith([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 6 }, { side: 'B', card: marauder, models: 2 }, { side: 'B', card: siegeTank, models: 1 }])
+    g = put(put(put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 13), 'B-Marauder', 10, 14), 'B-Siege Tank', 20, 8)
+    return g
+  }
+  const recall = (g: Game) => activeOptions(g, 'A-Reaver').find((o) => o.ability.id === 'Strategic Recall')
+
+  it('전개(행동) 직후 닿을 적이 있으면 그 자리에서 갑충탄을 쏜다 (전엔 다음 라운드로 미뤘다)', () => {
+    const g = army()
+    expect(aiAfterAction(g, 'A-Reaver')?.ability.id).toBe('Scarab')
+    // 닿을 적이 없으면 아낀다
+    const far = put(put(put(put(g, 'A-Reaver', 3, 27), 'B-Marine', 27, 3), 'B-Marauder', 24, 2), 'B-Siege Tank', 27, 7)
+    expect(aiAfterAction(far, 'A-Reaver')?.ability.id).not.toBe('Scarab')
+    setAiParams({ A: { arcade: 0 } })
+    try {
+      expect(aiAfterAction(g, 'A-Reaver')?.ability.id).not.toBe('Scarab')
+    } finally {
+      setAiParams({})
+    }
+  })
+
+  it('갑충탄을 날린 리버가 많이 맞을 자리면 전략 소환으로 뺀다. 쏘기 전·안전할 때·마커 곁·마지막 라운드에는 안 뺀다', () => {
+    const g = army()
+    expect(recall(g)?.weight ?? 0).toBeLessThanOrEqual(0)
+    const fired = applyActive(g, opt(g, 'A-Reaver', 'Scarab')[0])
+    expect(recall(fired)!.weight).toBeGreaterThan(1)
+    // 맞을 적이 멀면 그대로 둔다
+    const safe = put(put(put(put(fired, 'A-Reaver', 3, 27), 'B-Marine', 27, 3), 'B-Marauder', 24, 2), 'B-Siege Tank', 27, 7)
+    expect(recall(safe)!.weight).toBeLessThanOrEqual(0)
+    // 마커를 장악할 수 있으면 남는다
+    const fewer = put(put(fired, 'B-Marauder', 2, 2), 'B-Siege Tank', 5, 2)
+    const onMarker = { ...fewer, config: { ...fewer.config, markers: [{ n: 5, x: 15, y: 27 }] } }
+    expect(recall(fewer)!.weight).toBeGreaterThan(0.5)
+    expect(recall(onMarker)!.weight).toBeLessThan(recall(fewer)!.weight)
+    // 마지막 라운드
+    expect(recall({ ...fired, round: fired.config.mission.side.length })!.weight).toBeLessThanOrEqual(0)
+  })
+
+  it('초소형 공장은 다시 쏠 적이 있을 때만 PE를 쓴다', () => {
+    let g = army()
+    g = updateUnit(g, 'A-Reaver', { gameUsed: ['Scarab'] })
+    expect(opt(g, 'A-Reaver', 'Microfactory')[0].weight).toBeGreaterThan(1)
+    const far = put(put(put(put(g, 'A-Reaver', 3, 27), 'B-Marine', 27, 3), 'B-Marauder', 24, 2), 'B-Siege Tank', 27, 7)
+    expect(opt(far, 'A-Reaver', 'Microfactory')[0].weight).toBeLessThanOrEqual(0)
   })
 })
