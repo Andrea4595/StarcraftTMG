@@ -19,6 +19,9 @@ on:
       opp:
         description: matchup 작업의 상대 로스터 JSON (이름은 지우고 넣는다)
         default: ''
+      shards:
+        description: bench·bench-aa를 나눌 러너 수 (1이면 한 대. 공개 저장소 무료 동시 작업 한도 20)
+        default: '1'
 
 permissions:
   contents: write
@@ -28,9 +31,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 러너 여러 대: bench는 --shard i/n 으로 매치업 일부씩 돌리고, merge가 games.jsonl을 합쳐 요약한다 (300판 4시간 → shards대로 나뉨)
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.m.outputs.list }}
+    steps:
+      - id: m
+        run: echo "list=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' '${{ inputs.shards }}')" >> "$GITHUB_OUTPUT"
+
   run:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.list) }}
+    env:
+      SHARD: ${{ inputs.shards != '1' && format('--shard {0}/{1}', matrix.shard, inputs.shards) || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,14 +68,20 @@ jobs:
               printf '%s' "$MINE" > /tmp/mine.json
               printf '%s' "$OPP" > /tmp/opp.json
               npx tsx --import ./scripts/ignore-css.mjs scripts/matchup-analysis.ts --mine /tmp/mine.json --opp /tmp/opp.json --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
-            bench-aa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v3.json --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
-            bench) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
+            bench-aa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v3.json --jobs "$(nproc)" ${{ inputs.args }} $SHARD --out out/run ;;
+            bench) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --jobs "$(nproc)" ${{ inputs.args }} $SHARD --out out/run ;;
             spsa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-spsa.ts --jobs "$(nproc)" --minutes 320 --seed "${{ github.run_number }}" ${{ inputs.args }} --out out/run ;;
             evolve) npx tsx --import ./scripts/ignore-css.mjs scripts/roster-evolve.ts --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
             *) echo "알 수 없는 작업: ${{ inputs.task }}"; exit 1 ;;
           esac
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.shards != '1'
+        with:
+          name: games-${{ matrix.shard }}
+          path: out/run/games.jsonl
+          if-no-files-found: ignore
       - name: Save summary to ai-nightly-results branch
-        if: always()
+        if: always() && inputs.shards == '1'
         run: |
           DIR="runs/long-$(date -u +%Y-%m-%d)-${{ github.run_number }}-${{ inputs.task }}"
           mkdir -p "/tmp/res/$DIR"
@@ -70,5 +95,42 @@ jobs:
           else
             git checkout -q --orphan res && git rm -rq --cached . && git clean -fdq -e out
           fi
+          mkdir -p "$DIR" && cp -r "/tmp/res/$DIR/." "$DIR/"
+          git add runs && git commit -qm "AI long run $DIR" && git push -q origin HEAD:ai-nightly-results
+
+  merge:
+    needs: run
+    if: always() && inputs.shards != '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          path: parts
+      - name: Summarize
+        run: |
+          mkdir -p out/run
+          cat parts/*/games.jsonl > out/run/games.jsonl
+          wc -l out/run/games.jsonl
+          SUITE=""
+          if [ "${{ inputs.task }}" = "bench-aa" ]; then SUITE="--suite scripts/bench/v3.json"; fi
+          npx --yes tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts $SUITE ${{ inputs.args }} --resume --limit 0 --out out/run
+      - name: Save summary to ai-nightly-results branch
+        if: always()
+        run: |
+          DIR="runs/long-$(date -u +%Y-%m-%d)-${{ github.run_number }}-${{ inputs.task }}"
+          mkdir -p "/tmp/res/$DIR"
+          for f in out/run/summary.json out/run/summary.md out/run/games.jsonl; do
+            if [ -f "$f" ]; then cp "$f" "/tmp/res/$DIR/"; fi
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin ai-nightly-results && git checkout -q -B res FETCH_HEAD
           mkdir -p "$DIR" && cp -r "/tmp/res/$DIR/." "$DIR/"
           git add runs && git commit -qm "AI long run $DIR" && git push -q origin HEAD:ai-nightly-results

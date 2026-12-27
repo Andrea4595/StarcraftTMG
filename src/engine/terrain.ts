@@ -86,6 +86,42 @@ export function polyDist(p: Pt, poly: Pt[]): number {
   return d
 }
 
+/** 다각형을 감싸는 상자 (다각형 배열마다 한 번): 멀리 있는 지형은 거리 계산 없이 건너뛴다 */
+const boxes = new WeakMap<Pt[], { x0: number; y0: number; x1: number; y1: number }>()
+function polyBox(poly: Pt[]) {
+  let b = boxes.get(poly)
+  if (!b) {
+    b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+    for (const v of poly) {
+      if (v.x < b.x0) b.x0 = v.x
+      if (v.x > b.x1) b.x1 = v.x
+      if (v.y < b.y0) b.y0 = v.y
+      if (v.y > b.y1) b.y1 = v.y
+    }
+    boxes.set(poly, b)
+  }
+  return b
+}
+
+/** polyDist(p, poly) >= r 인지 (상자까지 거리가 이미 r 이상이면 그대로 참: 상자 거리 ≤ 실제 거리) */
+export function polyDistAtLeast(p: Pt, poly: Pt[], r: number): boolean {
+  const b = polyBox(poly)
+  const dx = Math.max(0, b.x0 - p.x, p.x - b.x1)
+  const dy = Math.max(0, b.y0 - p.y, p.y - b.y1)
+  if (dx * dx + dy * dy >= r * r && (dx > 0 || dy > 0)) return true
+  return polyDist(p, poly) >= r
+}
+
+/** segPolyDist(a, b, poly) < r 인지 (선분 상자와 다각형 상자 사이가 r 이상이면 거짓) */
+export function segPolyDistBelow(a: Pt, c: Pt, poly: Pt[], r: number): boolean {
+  if (r <= 0) return false
+  const b = polyBox(poly)
+  const dx = Math.max(0, b.x0 - Math.max(a.x, c.x), Math.min(a.x, c.x) - b.x1)
+  const dy = Math.max(0, b.y0 - Math.max(a.y, c.y), Math.min(a.y, c.y) - b.y1)
+  if (dx * dx + dy * dy >= r * r) return false
+  return segPolyDist(a, c, poly) < r
+}
+
 /** 선분에서 다각형까지 거리 (지나가면 0) */
 export function segPolyDist(a: Pt, b: Pt, poly: Pt[]): number {
   if (pointInPoly(a, poly) || pointInPoly(b, poly)) return 0
@@ -270,6 +306,9 @@ export function overlapsTerrain(g: Game, unit: Unit, m: Model): Terrain | null {
  * 감싸는 원으로 재면 십자 막대 사이 빈 귀퉁이까지 베이스로 쳐서, 지형 옆이나 좁은 지붕에 놓을 수 있는 자리를 막았다 (커뮤니티 제보 2026-12-24)
  */
 export function hitsPoly(m: Model, base: Base, poly: Pt[], tol = 0.02): boolean {
+  // 상자까지도 베이스 반지름보다 멀면 겹치지 않는다 (아래 계산과 같은 답, 거리 계산만 건너뜀)
+  const reach = (isRound(base) ? base.a : baseR(base)) - tol
+  if (reach > 0 && polyDistAtLeast(m, poly, reach)) return false
   const d = polyDist(m, poly)
   if (isRound(base) || d === 0) return d < base.a - tol
   if (d >= baseR(base) - tol) return false
@@ -352,7 +391,7 @@ const segPtDist = (a: Pt, b: Pt, p: Pt) => {
 export function pathClear(g: Game, unit: Unit, from: Pt, to: Pt, cl: Map<Terrain, number> = clearances(g, unit, from, to), bl: Blocker[] = []): boolean {
   for (const b of bl) if (segPtDist(from, to, b) < b.r) return false
   if (flying(unit)) return true
-  for (const [t, r] of cl) if (segPolyDist(from, to, t.poly) < r - 0.02) return false
+  for (const [t, r] of cl) if (segPolyDistBelow(from, to, t.poly, r - 0.02)) return false
   return true
 }
 
@@ -397,7 +436,7 @@ export function pathLength(g: Game, unit: Unit, from: Pt, to: Pt, max: number, b
     const k = idx(i, j)
     if (!free[k]) {
       const p = at(i, j)
-      free[k] = [...cl].every(([t, c]) => polyDist(p, t.poly) >= c - 0.02) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
+      free[k] = [...cl].every(([t, c]) => polyDistAtLeast(p, t.poly, c - 0.02)) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
     }
     return free[k] === 1
   }
@@ -523,7 +562,7 @@ function routeTowardRaw(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]): P
     if (!free[k]) {
       const p = at(i, j)
       free[k] =
-        p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && [...cl].every(([t, c]) => polyDist(p, t.poly) >= c - 0.02) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
+        p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && [...cl].every(([t, c]) => polyDistAtLeast(p, t.poly, c - 0.02)) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
     }
     return free[k] === 1
   }

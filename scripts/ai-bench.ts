@@ -9,6 +9,7 @@
  *   --compare f     지난 결과(summary.json)와 지표를 나란히 (기준 AI v1과 비교)
  *   --limit N       앞의 N개 매치업만
  *   --resume        out/games.jsonl에서 두 판 다 끝난 매치업은 건너뛰고 잇는다
+ *   --shard i/n     매치업 k % n === i 만 돌린다 (GitHub 러너 여러 대에 나눌 때. 합친 games.jsonl을 --resume으로 요약)
  *   --make N --first S  시험지를 시드 S부터 (확인용 새 시험지: --first 300000)
  *
  * 결과: out/games.jsonl (판마다 한 줄), out/summary.json, out/summary.md
@@ -281,32 +282,38 @@ if (process.argv.includes('--resume') && existsSync(join(out, 'games.jsonl'))) {
   resumed.push(...old.filter((r) => n.get(r.seed) === 2))
 }
 const doneSeeds = new Set(resumed.map((r) => r.seed))
-const idx = suite.matchups.slice(0, limit).map((_, k) => k).filter((k) => !doneSeeds.has(suite.matchups[k].seed))
+// --shard i/n: 매치업 k % n === i 만 (여러 러너에 나눠 돌리고 games.jsonl을 합쳐 --resume으로 요약)
+const [shardI, shardN] = arg('shard', '0/1').split('/').map(Number)
+const idx = suite.matchups
+  .slice(0, limit)
+  .map((_, k) => k)
+  .filter((k) => k % shardN === shardI && !doneSeeds.has(suite.matchups[k].seed))
 const rows: GameRow[] = [...resumed]
 writeFileSync(join(out, 'games.jsonl'), resumed.map((r) => JSON.stringify(r) + '\n').join(''))
 const t0 = Date.now()
+// 일꾼 jobs개가 매치업을 하나씩 받아 간다 (미리 나누면 가장 느린 일꾼이 끝날 때까지 기다린다: 판마다 걸리는 시간이 3~4배 차이)
+const queue = [...idx]
+const runOne = (k: number) =>
+  new Promise<void>((res) => {
+    const p = spawn('npx', ['tsx', '--import', './scripts/ignore-css.mjs', 'scripts/ai-bench.ts', '--worker', '--job', JSON.stringify({ suite: suiteFile, idx: [k], cand, base })], { stdio: ['ignore', 'pipe', 'inherit'] })
+    let buf = ''
+    p.stdout.on('data', (d) => {
+      buf += d
+      const lines = buf.split('\n')
+      buf = lines.pop() ?? ''
+      for (const l of lines)
+        if (l.startsWith('ROW ')) {
+          const r = JSON.parse(l.slice(4)) as GameRow
+          rows.push(r)
+          appendFileSync(join(out, 'games.jsonl'), JSON.stringify(r) + '\n')
+        }
+    })
+    p.on('close', () => res())
+  })
 await Promise.all(
-  Array.from({ length: jobs }, (_, w) => idx.filter((k) => k % jobs === w))
-    .filter((c) => c.length)
-    .map(
-      (c) =>
-        new Promise<void>((res) => {
-          const p = spawn('npx', ['tsx', '--import', './scripts/ignore-css.mjs', 'scripts/ai-bench.ts', '--worker', '--job', JSON.stringify({ suite: suiteFile, idx: c, cand, base })], { stdio: ['ignore', 'pipe', 'inherit'] })
-          let buf = ''
-          p.stdout.on('data', (d) => {
-            buf += d
-            const lines = buf.split('\n')
-            buf = lines.pop() ?? ''
-            for (const l of lines)
-              if (l.startsWith('ROW ')) {
-                const r = JSON.parse(l.slice(4)) as GameRow
-                rows.push(r)
-                appendFileSync(join(out, 'games.jsonl'), JSON.stringify(r) + '\n')
-              }
-          })
-          p.on('close', () => res())
-        }),
-    ),
+  Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+    for (let k = queue.shift(); k !== undefined; k = queue.shift()) await runOne(k)
+  }),
 )
 
 /* ── 요약 ── */
