@@ -7,9 +7,16 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-28',
+    items: [
+      { ko: '밤까마귀(X자 베이스)를 돌린 채 옮길 때, 막대 하나가 다른 모형에 걸리면 온 길을 따라 한참 뒤로 물러나던 문제를 고쳤어요. 이제 누른 자리 바로 옆의 빈자리에 놓여서 생긴 모양대로 붙일 수 있어요 (타원형 베이스도 같아요)', en: 'Fixed a turned Raven (X-shaped base) jumping far back along its path when one arm touched another model. It now goes to the nearest free spot next to where you tapped, so it fits by its real shape (oval bases too)' },
+    ],
+  },
+  {
     date: '2026-12-27',
     items: [
       { ko: "차원 관문·타이밍 압박·잠복 기습·신속 증원으로 전개할 때 적 모형 근처의 빨간 금지 구역을 누르면, 들어올 수 있는 곳 중 누른 자리에 가장 가까운 바깥 자리로 대표 모형을 당겨 놓아요 (예전엔 빨간 고스트만 뜨고 놓이지 않았어요)", en: "When deploying with Warp Gate, Timing Push, Burrow Ambush or Rapid Reinforcements, tapping inside the red area near enemy models now snaps the leading model to the nearest allowed spot outside it (it used to show a red ghost and place nothing)" },
+      { ko: '로스터 화면에서 시뮬레이터로 넘어오면 로스터 앱에서 마지막으로 열어 둔 로스터가 내 쪽(왼쪽·좁은 화면에선 위)에 들어가 있어요. 공유받은 로스터를 AI 상대로 연 경우엔 그 로스터가 AI 쪽에 그대로 들어가요', en: 'Coming from the roster screen, the roster you last had open there is now preloaded on your side (left, or top on narrow screens). A shared roster opened to play against the AI still goes on the AI side' },
       { ko: "'적 모형에서 10″보다 멀리'처럼 적과 거리를 둬야 하는 배치(차원 관문·타이밍 압박·잠복 기습·신속 증원(8″) 전개, 수정탑·감염된 미사일 포탑·오메가 벌레 설치, 드롭십·대군주·차원 분광기 표지)에서 못 놓는 곳이 판에 빨갛게 보여요. 수정탑·표지는 금지 구역 깊숙한 곳을 눌러도 아무 데도 안 놓이던 문제를 고쳐, 가장 가까운 바깥 자리로 당겨 놓아요", en: "Placements that must stay away from enemies, such as 'more than 10″ from any enemy model' (Warp Gate, Timing Push, Burrow Ambush and Rapid Reinforcements (8″) deploys; setting a Pylon, Infested Missile Turret or Omega Worm; Dropship, Overlord and Warp Prism indicators) now show the forbidden area in red on the board. Tapping deep inside it for a Pylon or indicator used to place nothing; it now snaps to the nearest spot outside" },
       { ko: "'위상'(차원 분광기) 같은 배치(X) 능력: 대표 모형을 놓은 뒤 나머지 모형을 대형 안에서 직접 다시 놓을 수 있어요. 우선 자동으로 놓아 두고, 옮길 모형을 눌러 집어 든 뒤 원하는 자리를 누르고 '배치 확정'을 눌러요", en: "PLACE (X) abilities such as 'Phase' (Warp Prism): after setting the Leading Model you can re-set the other models yourself within Coherency. They start auto-arranged; tap a model to lift it, tap where it goes, then press 'Confirm placement'" },
       { ko: "차원 관문·출동 준비 완료·타이밍 압박·밤까마귀 내부 탑재 기술 모듈의 '진입 경계가 아닌 판 가장자리' 전개가 전장 카드를 따라요. 예전엔 늘 왼쪽·오른쪽 경계만 열려 있었는데, 이제 두 플레이어 진입 경계가 아닌 곳이면 위·아래도 돼요 (돌파구처럼 좌우가 진입 경계면 위·아래로만). 들어올 수 있는 가장자리는 판에 빛나는 띠로 보여요", en: "Deploying 'from any table edge that is not a player's Entry Edge' (Warp Gate, Armed and Ready, Timing Push, Raven Internal Tech Module) now follows the deployment card. It used to always allow only the left and right edges; now any edge part that is neither player's Entry Edge works, top and bottom included (only top and bottom on Breakthrough, where left and right are Entry Edges). The allowed edge is lit on the board" },
