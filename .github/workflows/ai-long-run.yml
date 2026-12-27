@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: bench-aa, bench, spsa 또는 evolve
+        description: bench-aa, bench, spsa, evolve 또는 pick (학습 시험 교재 모으기, shards와 함께)
         default: evolve
       args:
         description: 추가 인자 (evolve 예 --pop 24 --gens 12 --games 4 --look 0)
@@ -20,7 +20,7 @@ on:
         description: matchup 작업의 상대 로스터 JSON (이름은 지우고 넣는다)
         default: ''
       shards:
-        description: bench·bench-aa를 나눌 러너 수 (1이면 한 대. 공개 저장소 무료 동시 작업 한도 20)
+        description: bench·bench-aa·pick을 나눌 러너 수 (1이면 한 대. 공개 저장소 무료 동시 작업 한도 20)
         default: '1'
 
 permissions:
@@ -71,6 +71,12 @@ jobs:
             bench-aa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --suite scripts/bench/v3.json --jobs "$(nproc)" ${{ inputs.args }} $SHARD --out out/run ;;
             bench) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-bench.ts --jobs "$(nproc)" ${{ inputs.args }} $SHARD --out out/run ;;
             spsa) npx tsx --import ./scripts/ignore-css.mjs scripts/ai-spsa.ts --jobs "$(nproc)" --minutes 320 --seed "${{ github.run_number }}" ${{ inputs.args }} --out out/run ;;
+            pick)
+              # 학습 시험 교재: 러너마다 nproc개 프로세스가 ai-pick.ts --collect (args 예: --games 8)
+              for j in $(seq 1 "$(nproc)"); do
+                npx tsx --import ./scripts/ignore-css.mjs scripts/ai-pick.ts --collect --seed $(( ${{ matrix.shard }} * 100 + j + 1000 * ${{ github.run_number }} )) ${{ inputs.args }} --out out/run &
+              done
+              wait ;;
             evolve) npx tsx --import ./scripts/ignore-css.mjs scripts/roster-evolve.ts --jobs "$(nproc)" ${{ inputs.args }} --out out/run ;;
             *) echo "알 수 없는 작업: ${{ inputs.task }}"; exit 1 ;;
           esac
@@ -78,7 +84,9 @@ jobs:
         if: always() && inputs.shards != '1'
         with:
           name: games-${{ matrix.shard }}
-          path: out/run/games.jsonl
+          path: |
+            out/run/games.jsonl
+            out/run/rows-*.jsonl
           if-no-files-found: ignore
       - name: Save summary to ai-nightly-results branch
         if: always() && inputs.shards == '1'
@@ -116,6 +124,13 @@ jobs:
       - name: Summarize
         run: |
           mkdir -p out/run
+          if [ "${{ inputs.task }}" = "pick" ]; then
+            cp parts/*/rows-*.jsonl out/run/
+            ls out/run | wc -l
+            npx --yes tsx --import ./scripts/ignore-css.mjs scripts/ai-pick.ts --fit --out out/run
+            tar czf out/run/pick-rows.tgz -C out/run $(cd out/run && ls rows-*.jsonl)
+            exit 0
+          fi
           cat parts/*/games.jsonl > out/run/games.jsonl
           wc -l out/run/games.jsonl
           SUITE=""
@@ -126,7 +141,7 @@ jobs:
         run: |
           DIR="runs/long-$(date -u +%Y-%m-%d)-${{ github.run_number }}-${{ inputs.task }}"
           mkdir -p "/tmp/res/$DIR"
-          for f in out/run/summary.json out/run/summary.md out/run/games.jsonl; do
+          for f in out/run/summary.json out/run/summary.md out/run/games.jsonl out/run/fit.md out/run/pick-rows.tgz; do
             if [ -f "$f" ]; then cp "$f" "/tmp/res/$DIR/"; fi
           done
           git config user.name "github-actions[bot]"
