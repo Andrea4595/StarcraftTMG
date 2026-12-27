@@ -54,8 +54,6 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  /* 좁은 화면 두 줄 머리에서도 늘 맨 앞 (왼쪽 위) */
-  order: -1;
   padding: 6px 8px;
 }
 
@@ -3226,8 +3224,7 @@ button.sim-status.is-link:hover {
   .sim-header.has-center .sim-settings {
     order: 14;
   }
-  .sim-header.has-center .sim-settings-btn,
-  .sim-header.has-center .sim-back {
+  .sim-header.has-center .sim-settings-btn {
     padding: 4px 8px;
   }
   /* 줄 바꿈 */
@@ -3251,7 +3248,7 @@ button.sim-status.is-link:hover {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .sim-header.has-center > :not(.sim-header-left):not(.sim-header-center):not(.sim-settings):not(.sim-title):not(.sim-beta):not(.sim-back) {
+  .sim-header.has-center > :not(.sim-header-left):not(.sim-header-center):not(.sim-settings):not(.sim-title):not(.sim-beta) {
     order: 13;
   }
 }
