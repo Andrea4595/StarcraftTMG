@@ -5296,12 +5296,12 @@ body.sim-has-chat {
   from { opacity: 0; transform: translate(-50%, 6px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
-.sim-spot-tag-help rect { stroke: #4ade80; }
-.sim-attack-line.is-support line { stroke: #4ade80; }
-.sim-attack-line.is-support polygon { fill: #4ade80; }
+.sim-spot-tag-help rect { stroke: var(--sim-ok); }
+.sim-attack-line.is-support line { stroke: var(--sim-ok); }
+.sim-attack-line.is-support polygon { fill: var(--sim-ok); }
 .sim-attack-line.is-support .sim-attack-to {
   fill: rgba(74, 222, 128, 0.16);
-  stroke: #4ade80;
+  stroke: var(--sim-ok);
 }
 @media (prefers-reduced-motion: reduce) {
   .sim-use-callout { animation: none; }
@@ -6761,6 +6761,20 @@ body.sim-has-chat {
 }
 .sim-ruler-tag.is-unit rect {
   fill: #e2e8f0;
+}
+/* 잰 모형을 옮기는 중: 갈 자리(유령)에서 잰 줄·거리 (초록, 유령 테두리와 같은 색) */
+.sim-ruler-line.is-ghost {
+  stroke: var(--sim-ok);
+  stroke-dasharray: 0.3 0.15;
+}
+.sim-ruler-end.is-ghost {
+  stroke: var(--sim-ok);
+}
+.sim-ruler-dot.is-ghost {
+  fill: var(--sim-ok);
+}
+.sim-ruler-tag.is-ghost rect {
+  fill: var(--sim-ok);
 }
 @media (max-width: 600px) {
   .sim-ruler-hint {
