@@ -7055,3 +7055,36 @@ body.sim-has-chat {
   fill: var(--sim-ok);
   opacity: 0.95;
 }
+
+/* 놓을 수 없는 곳 (적 X″ 안, 차원 관문·잠복 기습·수정탑 설치 등): 빗금 대신 옅은 빨강 면 + 점선 테두리 */
+.sim-keepout-fill {
+  fill: #dc2626;
+  opacity: 0.24;
+}
+.sim-keepout-ring {
+  fill: none;
+  stroke: #f87171;
+  stroke-width: 0.12;
+  stroke-dasharray: 0.45 0.25;
+}
+.sim-keepout-label {
+  font-size: 0.75px;
+  font-weight: 700;
+  fill: #fecaca;
+  stroke: rgba(0, 0, 0, 0.7);
+  stroke-width: 0.12px;
+  paint-order: stroke;
+}
+
+@media (prefers-color-scheme: light) {
+  .sim-keepout-fill {
+    opacity: 0.16;
+  }
+  .sim-keepout-ring {
+    stroke: #dc2626;
+  }
+  .sim-keepout-label {
+    fill: #b91c1c;
+    stroke: rgba(255, 255, 255, 0.85);
+  }
+}
