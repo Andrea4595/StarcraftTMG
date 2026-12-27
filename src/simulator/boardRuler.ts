@@ -154,3 +154,28 @@ export function unitGap(a: RulerShape, b: RulerShape): { d: number; pair: [Ruler
     }
   return pair ? { d: Math.max(0, d), pair } : null
 }
+
+/** 옮기는 중인 유닛의 유령 모형들 (놓을 자리 미리 보기·마우스를 올린 자리) */
+export interface RulerGhost {
+  unit: Unit
+  models: { id: number; x: number; y: number; rot?: number }[]
+}
+
+/**
+ * 잰 끝이 지금 옮기는 중인 유닛의 모형이면, 그 모형이 갈 자리(유령) 모양 (사용자 2026-12-27).
+ * 그 모형의 유령이 아직 없으면 그 유닛의 첫 유령(대표 모형)으로 잰다. 유닛은 유령 자리로 바꾼 사본이라 유닛끼리 거리도 유령 기준이다.
+ */
+export function ghostEnd(game: Game, e: RulerEnd, ghosts: RulerGhost[]): RulerShape | null {
+  if (e.kind !== 'model') return null
+  const gs = ghosts.filter((g) => g.unit.uid === e.uid && g.models.length)
+  if (!gs.length) return null
+  const byId = new Map<number, RulerGhost['models'][number]>()
+  for (const g of gs) for (const m of g.models) byId.set(m.id, m)
+  const u = game.units.find((x) => x.uid === e.uid) ?? gs[0].unit
+  const unit: Unit = { ...u, models: u.models.map((m) => (byId.has(m.id) ? { ...m, ...byId.get(m.id)! } : m)) }
+  const m = byId.get(e.id) ?? gs[gs.length - 1].models[0]
+  // 아직 제자리인 유령(움직이기 전 대표 모형 표시 등)이면 잴 것이 없다
+  const now = u.models.find((x) => x.id === m.id)
+  if (now && Math.abs(now.x - m.x) < 0.01 && Math.abs(now.y - m.y) < 0.01) return null
+  return { x: m.x, y: m.y, rot: m.rot, base: u.base, unit }
+}

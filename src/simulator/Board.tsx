@@ -11,7 +11,7 @@ import { PickZoneArea } from './PickZoneArea'
 import type { PickZone } from '../engine/abilities'
 import type { RecentAction } from './recent'
 import { RulerBar, RulerLayer } from './BoardRuler'
-import { pickEnd, sameEnd, type RulerEnd } from './boardRuler'
+import { pickEnd, sameEnd, type RulerEnd, type RulerGhost } from './boardRuler'
 import { anyModalOpen } from '../components/Modal'
 import { BoardHpBar, boardHpHeight, boardHpWidth } from './HpGauge'
 
@@ -942,8 +942,10 @@ export function Board({
   const [rulerB, setRulerB] = useState<RulerEnd | null>(null)
   /** 마우스: 첫 끝을 고른 뒤 가리키는 곳 */
   const [rulerHover, setRulerHover] = useState<RulerEnd | null>(null)
+  /** 두 끝을 다 고르면 잰 줄은 남기고 판 누르기는 게임으로 (옮기는 동안에도 거리가 보인다, 사용자 2026-12-27) */
+  const rulerPinned = !ruler && !!rulerA && !!rulerB
   const toggleRuler = () => {
-    setRuler((on) => !on)
+    setRuler(!ruler && !rulerPinned)
     setRulerA(null)
     setRulerB(null)
     setRulerHover(null)
@@ -967,7 +969,10 @@ export function Board({
     if (rulerA && !rulerB) {
       // 같은 것을 다시 누르면 첫 끝을 지운다
       if (sameEnd(end, rulerA)) setRulerA(null)
-      else setRulerB(end)
+      else {
+        setRulerB(end)
+        setRuler(false)
+      }
     } else {
       setRulerA(end)
       setRulerB(null)
@@ -1013,6 +1018,8 @@ export function Board({
   const flipSupply = new Map(flips.flatMap((r) => r.contest.map((c) => [c.unit.uid, c.supply] as const)))
   const labelText = (u: Unit) => `${localize(u.card.name)} ${u.models.length}${supplyView ? t(` · 인구수 ${currentSupply(u)}`, ` · supply ${currentSupply(u)}`) : ''}${dimActivated && u.activated ? ' ✓' : ''}`
   // 이동·전개 미리 보기(또는 추천 유령)가 점령 범위(3″)에 드는 마커와, 지금은 들어 있지만 그 자리로 가면 벗어나는 마커 (사용자 2026-12-22)
+  // 잰 모형이 옮겨 갈 자리: 놓은 유령 + 마우스를 올린 자리(모형일 때만, 나중이라 앞선다)
+  const rulerGhosts: RulerGhost[] = rulerA && rulerB ? [...(preview?.models.length ? [{ unit: preview.unit, models: preview.models }] : []), ...(hover && hover.marker === undefined && !hover.long && !hover.token ? [{ unit: hover.unit, models: [hover.m] }] : [])] : []
   const reachIn = new Set<number>()
   const reachOut = new Set<number>()
   const reachGhosts = preview?.models.length ? [{ unit: preview.unit, models: preview.models }] : hover && hover.unit.uid === selected ? [{ unit: hover.unit, models: [hover.m] }] : (tipGhost?.units ?? [])
@@ -1898,7 +1905,7 @@ export function Board({
             </g>
           )
         })()}
-      {ruler && <RulerLayer game={game} a={rulerA} b={rulerB ?? rulerHover} flip={flip} fs={pxToIn(13)} view={view} />}
+      {(ruler || rulerPinned) && <RulerLayer game={game} a={rulerA} b={rulerB ?? rulerHover} ghosts={rulerGhosts} flip={flip} fs={pxToIn(13)} view={view} />}
     </svg>
     {!onTip && tipAt && unitTips?.[tipAt.uid] &&
       createPortal(
@@ -1917,7 +1924,7 @@ export function Board({
         {t('전체 보기', 'Fit')} ×{(full.w / target.w).toFixed(1)}
       </button>
     )}
-    <RulerBar game={game} on={ruler} a={rulerA} b={rulerB ?? rulerHover} onToggle={toggleRuler} />
+    <RulerBar game={game} on={ruler} a={rulerA} b={rulerB ?? rulerHover} ghosts={rulerGhosts} onToggle={toggleRuler} />
     </>
   )
 }
