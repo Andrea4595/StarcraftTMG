@@ -18,7 +18,6 @@ import {
   addFlag,
   cardById,
   enemies,
-  friends,
   pickEnemies,
   pickFriends,
   hasAbility,

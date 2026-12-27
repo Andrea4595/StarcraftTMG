@@ -37,7 +37,7 @@ function config(race: RaceData['race']): GameConfig {
 /** 유닛 하나를 가운데, 양쪽 구조물을 4.5″ 둘레에 둔다. variant마다 활성화·감염·피해를 바꿔 조건부 능력도 열리게 한다 */
 function ring(race: RaceData, card: UnitCard, variant: number): Game {
   const units: UnitSetup[] = [
-    { side: 'A', card, models: card.squad[0]?.models ?? 1, upgrades: card.upgrades.map((u) => ({ ability: u.ability })) },
+    { side: 'A', card, models: card.squad[0]?.modelMin ?? 1, upgrades: card.upgrades.map((u) => ({ ability: u.ability })) },
     ...STRUCTS.map((s) => ({ side: 'A' as const, card: s, models: 1 })),
     ...STRUCTS.map((s) => ({ side: 'B' as const, card: s, models: 1 })),
   ]
