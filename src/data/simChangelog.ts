@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-28',
+    items: [
+      { ko: '밤까마귀(X자 베이스)를 돌린 채 옮길 때, 막대 하나가 다른 모형에 걸리면 온 길을 따라 한참 뒤로 물러나던 문제를 고쳤어요. 이제 누른 자리 바로 옆의 빈자리에 놓여서 생긴 모양대로 붙일 수 있어요 (타원형 베이스도 같아요)', en: 'Fixed a turned Raven (X-shaped base) jumping far back along its path when one arm touched another model. It now goes to the nearest free spot next to where you tapped, so it fits by its real shape (oval bases too)' },
+    ],
+  },
+  {
     date: '2026-12-27',
     items: [
       { ko: "'적 모형에서 10″보다 멀리'처럼 적과 거리를 둬야 하는 배치(차원 관문·타이밍 압박·잠복 기습·신속 증원(8″) 전개, 수정탑·감염된 미사일 포탑·오메가 벌레 설치, 드롭십·대군주·차원 분광기 표지)에서 못 놓는 곳이 판에 빨갛게 보여요. 수정탑·표지는 금지 구역 깊숙한 곳을 눌러도 아무 데도 안 놓이던 문제를 고쳐, 가장 가까운 바깥 자리로 당겨 놓아요", en: "Placements that must stay away from enemies, such as 'more than 10″ from any enemy model' (Warp Gate, Timing Push, Burrow Ambush and Rapid Reinforcements (8″) deploys; setting a Pylon, Infested Missile Turret or Omega Worm; Dropship, Overlord and Warp Prism indicators) now show the forbidden area in red on the board. Tapping deep inside it for a Pylon or indicator used to place nothing; it now snaps to the nearest spot outside" },
