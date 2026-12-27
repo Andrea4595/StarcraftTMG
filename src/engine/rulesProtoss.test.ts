@@ -744,6 +744,9 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     let g = setup([{ side: 'A', card: zealot, models: 3 }, { side: 'A', card: stalker, models: 2 }, { side: 'B', card: marine, models: 1 }], { A: [templarCaste] })
     g = { ...put(put(put(g, 'A-Zealot', 10, 24), 'A-Stalker', 20, 24), 'B-Marine', 2, 2), phase: 'assault' }
     g = updateUnit(g, 'A-Zealot', { activated: true })
+    // AI: 한 번 더 행동해도 칠·쏠 적이 없는 아군에게는 쓰지 않는다 (카드·행동·피해(3)만 버림, 2026-12-26)
+    expect(opt(g, 'A-Stalker', 'Khassar de Templari')).toHaveLength(0)
+    g = put(g, 'B-Marine', 10, 16)
     const o = opt(g, 'A-Stalker', 'Khassar de Templari')
     expect(o[0].target).toBe('A-Zealot')
     expect(o[0].ends).toBe(true)
