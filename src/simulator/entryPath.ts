@@ -1,4 +1,4 @@
-import { entryEdges, extent, fireWallRoute, nearestOnSeg, type DeployRoute, type Game, type Model, type Pt, type Unit } from '../engine'
+import { entryEdges, extent, fireWallRoute, flankPoint, nearestOnSeg, type DeployRoute, type Game, type Model, type Pt, type Unit } from '../engine'
 
 /**
  * 전개하는 모형이 판에 들어오는 길 (연출용).
@@ -14,7 +14,6 @@ export function entryRoute(game: Game, unit: Unit, route: DeployRoute, lead: Mod
       return [from, to]
     }
   }
-  const { w } = game.config.board
   const { ex, ey } = extent(lead, unit.base)
   if (route.kind === 'ambush' || route.kind === 'surprise') return [to]
   if (route.kind === 'drop') return [{ x: route.x, y: route.y }, to]
@@ -29,9 +28,11 @@ export function entryRoute(game: Game, unit: Unit, route: DeployRoute, lead: Mod
     return [{ x: c.x, y: c.y }, ...go(out)]
   }
   if (route.kind === 'flank') {
-    const q = { x: route.edge === 'L' ? 0 : w, y: lead.y }
-    const o = { x: route.edge === 'L' ? -ex : w + ex, y: lead.y }
-    return [o, ...go(q)]
+    // 그 변 중 진입 경계가 아닌 조각에서 대표 모형에 가장 가까운 점
+    const f = flankPoint(game, route.edge, lead)
+    if (!f) return [to]
+    const pad = f.seg.n.x ? ex : ey
+    return [{ x: f.q.x - f.seg.n.x * pad, y: f.q.y - f.seg.n.y * pad }, ...go(f.q)]
   }
   // 진입 경계: 대표 모형에 가장 가까운 경계 지점, 그 바깥에 베이스가 닿게 서 있다가 들어온다
   let best: { q: Pt; o: Pt; d: number } | null = null

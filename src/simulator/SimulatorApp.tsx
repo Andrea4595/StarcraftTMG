@@ -176,6 +176,9 @@ import {
   isDivide,
   quarterOf,
   quarterTally,
+  freeEdges,
+  flankPoint,
+  type BoardEdge,
 } from '../engine'
 import type { HitShow, UseShow } from '../engine'
 import { HitCallout, UseCallout } from './UseCallout'
@@ -695,6 +698,11 @@ export function SimulatorApp() {
   const spectate = setup.ai.A && setup.ai.B
   // 친구와 대전에서는 판을 돌려 자기 진입 경계가 아래에 오게 본다 (전개 카드에 따라 청색이 위일 수도 있다)
   const flipBoard = !!netRoom && boardFlipFor(game?.config, netRoom.me)
+  /** 판 변 이름 (화면에 보이는 쪽: 판을 돌려 보면 위아래·좌우가 바뀐다) */
+  const edgeName = (e: BoardEdge): { ko: string; en: string } => {
+    const v = flipBoard ? ({ L: 'R', R: 'L', T: 'B', B: 'T' } as const)[e] : e
+    return { L: { ko: '왼쪽', en: 'left' }, R: { ko: '오른쪽', en: 'right' }, T: { ko: '위쪽', en: 'top' }, B: { ko: '아래쪽', en: 'bottom' } }[v]
+  }
   /* ───────── AI 대전 일시정지 (사용자 2026-12-18): AI가 새 행동을 시작하지 않고, 하던 행동은 다음 걸음에서 멈추며, 주사위 창도 저절로 넘어가지 않는다 ───────── */
   const [paused, setPaused] = useState(false)
   /** 자동 상대가 지금 따져 보는 단계 ('자동으로 고르는 중…' 자리에 혼잣말로 보인다) */
@@ -2264,7 +2272,7 @@ export function SimulatorApp() {
       : route.kind === 'ambush'
       ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model.' }
       : route.kind === 'flank' && sel
-        ? { ko: `${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 속도 ${speedOf(sel, g)}″만큼 들어와요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.`, en: `Enter up to Speed ${speedOf(sel, g)}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge, no model within 10″ of an enemy model.` }
+        ? { ko: `${edgeName(route.edge).ko} 판 가장자리 중 진입 경계가 아닌 곳(빛나는 띠)에서 속도 ${speedOf(sel, g)}″만큼 들어와요. 어떤 모형도 적 모형 ${route.clear ?? 10}″ 안에는 못 놓아요.`, en: `Enter up to Speed ${speedOf(sel, g)}″ from the ${edgeName(route.edge).en} table edge where it is not an Entry Edge (lit strip), no model within ${route.clear ?? 10}″ of an enemy model.` }
       : gateUnit && sel && reinforce
         ? { ko: `신속 증원: ${localize(gateUnit.card.name)}에서 ${REINFORCE_RANGE}″ 안에 놓아요. 어떤 모형도 적 모형 8″ 안에는 못 놓고, 전개하면 활성화가 끝나요.`, en: `Rapid Reinforcements: within ${REINFORCE_RANGE}″ of ${localize(gateUnit.card.name)}, no model within 8″ of an enemy model. The activation then ends.` }
       : gateUnit && sel
@@ -2327,8 +2335,19 @@ export function SimulatorApp() {
         // 까꿍!: 홀로그램 분신 둘레에 놓는다 (진입 경계가 아니다). 범위 검사는 엔진(routeLead)이 한다
         lead = inBoard({ id: u.models[0].id, x, y, rot })
       } else if (route.kind === 'flank') {
-        const xx = route.edge === 'L' ? Math.max(ex, Math.min(x, speed - ex)) : Math.min(w - ex, Math.max(x, w - speed + ex))
-        lead = { id: u.models[0].id, x: xx, y: Math.min(h - ey, Math.max(ey, y)), rot }
+        // 그 변의 진입 경계가 아닌 조각 중 가장 가까운 곳에서 속도만큼 안으로 당긴다
+        const p0 = { x: Math.min(w - ex, Math.max(ex, x)), y: Math.min(h - ey, Math.max(ey, y)) }
+        const f = flankPoint(g, route.edge, p0)
+        if (!f) lead = { id: u.models[0].id, ...p0, rot }
+        else {
+          const pad = f.seg.n.x ? ex : ey
+          const d = Math.hypot(p0.x - f.q.x, p0.y - f.q.y)
+          const lim = Math.max(0, speed - pad)
+          const k = d > lim && d > 0 ? lim / d : 1
+          const px = f.q.x + (p0.x - f.q.x) * k
+          const py = f.q.y + (p0.y - f.q.y) * k
+          lead = { id: u.models[0].id, x: Math.min(w - ex, Math.max(ex, px)), y: Math.min(h - ey, Math.max(ey, py)), rot }
+        }
       } else {
         // 가장 가까운 진입 경계 선분에서 depth 안으로 당긴다 (전개 카드의 진입 경계)
         const depth = route.kind === 'ambush' ? 18 : speed
@@ -3363,7 +3382,9 @@ export function SimulatorApp() {
       ? gateUnit
         ? // 원은 베이스 앞쪽 가장자리가 닿는 곳 (아군 베이스에 붙은 뒤 속도만큼)
           { kind: 'move', unit: gateUnit, radius: Math.max(gateUnit.base.a, gateUnit.base.b) + (surprise ? SURPRISE_RANGE : reinforce ? REINFORCE_RANGE : 2 * Math.max(sel.base.a, sel.base.b) + speedOf(sel, g)) }
-        : route.kind === 'flank' || route.kind === 'drop'
+        : route.kind === 'flank'
+          ? { kind: 'deploy', side: sel.side, depth: speedOf(sel, g), segs: freeEdges(g, route.edge), label: t(`이 가장자리에서 ${speedOf(sel, g)}″`, `${speedOf(sel, g)}″ from this edge`) }
+          : route.kind === 'drop'
           ? null
           : { kind: 'deploy', side: sel.side, depth: route.kind === 'ambush' ? 18 : speedOf(sel, g) }
       : sel && pickLead && !needLead
@@ -3885,7 +3906,7 @@ export function SimulatorApp() {
               : r.kind === 'flank'
                 ? (() => {
                     const via = r.card ? g.cards?.[sel.side].find((c) => c.key === r.card)?.card.name : undefined
-                    const side = r.edge === 'L' ? t('왼쪽', 'left') : t('오른쪽', 'right')
+                    const side = localize(edgeName(r.edge))
                     return btn(
                       via ? t(`전개: ${side} 경계 (${localize(via)} 소모)`, `Deploy: ${side} edge (exhausts ${localize(via)})`) : t(`전개: ${side} 경계 (내부 탑재 기술 모듈)`, `Deploy: ${side} edge (Internal Tech Module)`),
                       { kind: 'deploy', route: r },

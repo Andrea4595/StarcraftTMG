@@ -19,6 +19,7 @@ import {
   clampMove,
   engagedWith,
   entryEdges,
+  freeEdges,
   nearestOnSeg,
   formation,
   forwardFormation,
@@ -1469,9 +1470,19 @@ function deployOptionsRaw(game: Game, unit: Unit): AiOption[] {
           }
         }
     } else if (route.kind === 'flank') {
-      // 옆 경계: 속도만큼 들어온 줄에서 마커·적 높이 쪽
-      const x = route.edge === 'L' ? speedOf(unit, game) - unit.r - 0.2 : game.config.board.w - speedOf(unit, game) + unit.r + 0.2
-      for (const yy of [...liveMarkers(game).map((m) => m.y), ...enemies.map((e) => e.models[0].y), h / 2]) for (const dy of [0, 2, -2, 4, -4, 6, -6]) spots.push({ x, y: yy + dy })
+      // 진입 경계가 아닌 변 조각: 속도만큼 들어온 줄에서 마커·적 쪽 (판 가운데도 하나)
+      const inward = speedOf(unit, game) - unit.r - 0.2
+      const aims = [...liveMarkers(game), ...enemies.map((e) => e.models[0]), { x: game.config.board.w / 2, y: h / 2 }]
+      for (const seg of freeEdges(game, route.edge)) {
+        const horiz = seg.n.y !== 0
+        for (const tp of aims) {
+          const b0 = nearestOnSeg(tp, seg)
+          for (const off of [0, 2, -2, 4, -4, 6, -6]) {
+            const p = horiz ? { x: Math.min(Math.max(b0.x + off, seg.a.x), seg.b.x), y: b0.y } : { x: b0.x, y: Math.min(Math.max(b0.y + off, seg.a.y), seg.b.y) }
+            spots.push({ x: p.x + seg.n.x * inward, y: p.y + seg.n.y * inward })
+          }
+        }
+      }
     } else if (route.kind === 'reinforce') {
       // 신속 증원: 그 유닛 둘레 10″ 안, 마커 쪽 자리
       const src = game.units.find((u) => u.uid === route.via)!
