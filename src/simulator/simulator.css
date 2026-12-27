@@ -357,18 +357,6 @@
   stroke-width: 0.18px;
 }
 
-.sim-dmg-die rect {
-  fill: #e5484d;
-  stroke: rgba(0, 0, 0, 0.45);
-  stroke-width: 0.06px;
-}
-
-.sim-dmg-die text {
-  font-size: 0.72px;
-  font-weight: 800;
-  fill: #fff;
-}
-
 .sim-hover-path {
   fill: none;
   stroke-width: 0.12;
@@ -548,11 +536,6 @@
   font-size: 13px;
   font-weight: 700;
   margin-bottom: 6px;
-}
-
-.sim-dmg {
-  color: var(--gc-red);
-  font-weight: 600;
 }
 
 .sim-log {
