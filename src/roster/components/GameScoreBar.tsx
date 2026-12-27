@@ -314,26 +314,45 @@ export function GameScoreBar({ races, race, roster }: { races: RaceData[]; race:
   const opponentColor = myColor && (myColor === 'red' ? 'blue' : 'red')
   const totals = gameScoreTotals(score)
 
-  // 유닛을 전개해 보급품 한도를 막 넘었으면 그 순간 알린다 (막대의 보급품 한도 칸은 계속 빨갛게 남는다)
+  // 유닛을 전개할 때마다 지금 인구수와 잔여 보급품을 한 번 알린다 (사용자 2026-12-27).
+  // 보급품 한도를 넘었으면 경고로 띄운다 (막대의 보급품 한도 칸은 계속 빨갛게 남는다)
   const deployed = deployedSupply(race, roster)
-  const wasOver = useRef(over)
+  const lastDeployed = useRef(deployed)
   useEffect(() => {
-    if (over && !wasOver.current && typeof limit === 'number') {
-      showTopToast({
-        key: 'supply-over',
-        tone: 'warn',
-        lines: [
-          t(`보급품 한도 초과: 인구수 ${deployed} / ${limit}`, `Over the Supply Limit: ${deployed} / ${limit}`),
-          t(
-            `${score.round}라운드에는 전장의 인구수 합이 ${josa(String(limit), '을/를')} 넘을 수 없어요.`,
-            `In round ${score.round}, deployed Supply can't exceed ${limit}.`,
-          ),
-        ],
-      })
+    const before = lastDeployed.current
+    lastDeployed.current = deployed
+    if (deployed <= before) return
+    let lines: string[]
+    if (limit === undefined) {
+      lines = [
+        t(`전장의 인구수 ${deployed}`, `Deployed Supply ${deployed}`),
+        t('임무를 정하면 보급품 한도와 함께 보여 드려요.', 'Pick a mission to see it against the Supply Limit.'),
+      ]
+    } else if (limit === null) {
+      lines = [
+        t(`전장의 인구수 ${deployed}`, `Deployed Supply ${deployed}`),
+        t(`${score.round}라운드는 최종 라운드라 보급품 한도가 무제한이에요.`, `Round ${score.round} is the final round: no Supply Limit.`),
+      ]
+    } else if (deployed > limit) {
+      lines = [
+        t(`보급품 한도 초과: 인구수 ${deployed} / ${limit}`, `Over the Supply Limit: ${deployed} / ${limit}`),
+        t(
+          `${score.round}라운드에는 전장의 인구수 합이 ${josa(String(limit), '을/를')} 넘을 수 없어요.`,
+          `In round ${score.round}, deployed Supply can't exceed ${limit}.`,
+        ),
+      ]
+    } else {
+      lines = [
+        t(`인구수 ${deployed} / 보급품 한도 ${limit}`, `Supply ${deployed} / Supply Limit ${limit}`),
+        t(
+          `${score.round}라운드 잔여 보급품 ${limit - deployed}`,
+          `Round ${score.round}: ${limit - deployed} Supply left`,
+        ),
+      ]
     }
-    wasOver.current = over
+    showTopToast({ key: 'supply-deploy', tone: over ? 'warn' : 'info', lines })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [over])
+  }, [deployed])
 
   return (
     <>

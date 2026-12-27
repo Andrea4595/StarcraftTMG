@@ -22,6 +22,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     items: [
+      { ko: "게임 모드: 유닛을 전개할 때마다 위쪽에 지금 인구수와 이번 라운드 보급품 한도·잔여 보급품을 잠깐 보여 줘요", en: "Game mode: each time you deploy a unit, a notice at the top briefly shows your Supply against this round's Supply Limit and what's left" },
       { ko: "유닛 선택 창: 유닛 이름 오른쪽 돋보기를 누르면 넣기 전에 그 유닛의 프로필(능력치·무기·능력)을 볼 수 있어요", en: "Select Units: tap the magnifier next to a unit's name to see its profile (stats, weapons, abilities) before adding it" },
     ],
   },
