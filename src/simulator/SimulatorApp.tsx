@@ -5670,6 +5670,10 @@ function Header({
   }, [center])
   return (
     <header ref={headRef} className={`sim-header ${center ? 'has-center' : ''}`}>
+      {/* 왼쪽 위 돌아가기: 로스터 화면으로 (사용자 2026-12-27). 진행 중인 판은 기기에 저장돼 '이어 하기'로 돌아온다 */}
+      <a className="btn sim-back" href="../" aria-label={t('로스터 화면으로 돌아가기', 'Back to rosters')} title={t('로스터 화면으로 돌아가기', 'Back to rosters')}>
+        <ArrowLeft size={18} aria-hidden />
+      </a>
       <span className="sim-title">{t('규칙 엔진 시뮬레이터', 'Rules engine simulator')}</span>
       <span className="sim-beta">beta</span>
       {left && <div className="sim-header-left">{left}</div>}
