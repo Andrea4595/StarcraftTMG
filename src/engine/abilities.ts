@@ -691,6 +691,12 @@ export function heal(g: Game, uid: string, x: number): Game {
 
 export const enemies = (g: Game, u: Unit) => g.units.filter((e) => e.side !== u.side && e.onField && alive(e))
 export const friends = (g: Game, u: Unit) => g.units.filter((e) => e.side === u.side && e.onField && alive(e))
+/**
+ * 능력으로 고를(대상으로 지정할) 수 있는 적·아군. 구조물은 '별도 언급이 없는 한 능력의 대상이 될 수 없다' (구조물 능력, FAQ abilities-20).
+ * 영역이나 '이 범위의 모든 유닛'에 미치는 효과(사이오닉 폭풍, 역병, '좋은 하루 되세요' 등)는 구조물에도 미친다 (FAQ abilities-17): 그런 능력엔 쓰지 않는다
+ */
+export const pickEnemies = (g: Game, u: Unit) => enemies(g, u).filter((e) => !isStructure(e))
+export const pickFriends = (g: Game, u: Unit) => friends(g, u).filter((f) => !isStructure(f))
 export const within = (a: Unit, b: Unit, d: number) => unitDist(a, b) <= d + 1e-6
 
 /** 효과(debuff)를 건 뒤 이 유닛에 걸린 추적 미사일이 더 줄 가치 */
@@ -756,7 +762,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
     },
   ],
   'Target Lock': (g, u) =>
-    enemies(g, u)
+    pickEnemies(g, u)
       .filter((e) => within(u, e, 12))
       .map((e) => ({
         target: e.uid,
@@ -767,7 +773,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
       })),
   Orders: (g, u, a) => {
     const out: ReturnType<ActiveHandler> = []
-    for (const f of friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Biological') && within(u, f, 8))) {
+    for (const f of pickFriends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Biological') && within(u, f, 8))) {
       out.push({
         target: f.uid,
         summary: { ko: `${f.card.name.ko}: 처음 쓰는 무기에 치명타(2)`, en: `${f.card.name.en}: first weapon gains CRITICAL HIT (2)` },
@@ -798,7 +804,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
   },
   Medpack: (g, u) => {
     const bonus = hasAbility(u, 'Stabilizer Medpacks') ? 1 : 0
-    return friends(g, u)
+    return pickFriends(g, u)
       .filter((f) => f.uid !== u.uid && hasTag(f, 'Biological') && f.damage > 0 && within(u, f, 4))
       .map((f) => {
         const x = u.models.filter((m) => f.models.some((n) => baseDist(m, u.base, n, f.base) <= 4 + 1e-6)).length + bonus
@@ -812,7 +818,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
   },
   'Optical Flare': (g, u, a) => {
     const range = hasAbility(u, 'A-13 Flash Grenade Launcher') ? 16 : 12
-    return enemies(g, u)
+    return pickEnemies(g, u)
       .filter((e) => within(u, e, range) && e.card.abilities.some((w) => w.kind === 'weapon' && w.stat.rng !== 'E'))
       .map((e) => ({
         target: e.uid,
@@ -823,7 +829,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
       }))
   },
   'Anti-Armour Missile': (g, u, a) =>
-    enemies(g, u)
+    pickEnemies(g, u)
       .filter((e) => within(u, e, 12))
       .map((e) => ({
         target: e.uid,
@@ -834,7 +840,7 @@ const ACTIVES: Record<string, ActiveHandler> = {
         apply: (g0: Game) => addMod(g0, e.uid, { stat: 'arm', x: 1, debuff: true, name: a.name }),
       })),
   'Seeker Missile': (g, u) =>
-    enemies(g, u)
+    pickEnemies(g, u)
       .filter((e) => within(u, e, 12))
       .map((e) => ({
         target: e.uid,
