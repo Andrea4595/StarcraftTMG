@@ -38,6 +38,7 @@ import {
   placeUnit,
   reactionOptions,
   resolveDelayed,
+  removeTimedLife,
   rollAttack,
   universalCarrier,
   updateUnit,
@@ -157,6 +158,19 @@ describe('테란 미뤄 둔 능력', () => {
     g = put(put(g, 'A-' + sabotageDrone.id, 10, 15), 'B-Zergling', 10, 13)
     const g2 = resolveDelayed(g, 'assaultEnd')
     expect(g2.log.some((l) => /좋은 하루/.test(l.ko))).toBe(true)
+  })
+
+  it('그리핀 지원 파괴 드론: 공세 끝에 터진 뒤에도 전장에 남고, 라운드 종료 시 제거 (제보 2026-12-27)', () => {
+    let g = setup([
+      { side: 'A', card: sabotageDrone, models: 1 },
+      { side: 'B', card: zergling, models: 4 },
+    ])
+    g = put(put(g, 'A-' + sabotageDrone.id, 10, 15), 'B-Zergling', 10, 13)
+    g = { ...g, units: g.units.map((u) => (u.card.id === sabotageDrone.id ? { ...u, flags: [...(u.flags ?? []), 'timedLife'] } : u)) }
+    const g2 = resolveDelayed(g, 'assaultEnd')
+    expect(getUnit(g2, 'A-' + sabotageDrone.id).onField).toBe(true)
+    expect(g2.log.some((l) => /라운드 종료 시까지 전장에 남음/.test(l.ko))).toBe(true)
+    expect(removeTimedLife(g2).units.some((u) => u.card.id === sabotageDrone.id)).toBe(false)
   })
 
   it('깜짝이야!: 라운드 종료 시 예비 병력의 노바를 홀로 미끼 옆에 놓는다', () => {
