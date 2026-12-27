@@ -1740,6 +1740,7 @@ export function SimulatorApp() {
         <Header
           lang={lang}
           setLang={setLang}
+          back
           extra={
             <button
               type="button"
@@ -5638,7 +5639,10 @@ function Header({
   settings,
   onTour,
   onReplay,
+  back,
 }: {
+  /** 왼쪽 위 로스터 화면 돌아가기 버튼 (준비 화면에만) */
+  back?: boolean
   /** 다시 보기·기록 내려받기 (게임 중에만) */
   onReplay?: () => void
   /** 화면 둘러보기 다시 보기 (게임 중에만) */
@@ -5698,6 +5702,10 @@ function Header({
   }, [center])
   return (
     <header ref={headRef} className={`sim-header ${center ? 'has-center' : ''}`}>
+      {/* 왼쪽 위 돌아가기: 로스터 화면으로. 준비 화면에만 (사용자 2026-12-27: 게임 중엔 실수로라도 못 누르게) */}
+      {back && <a className="btn sim-back" href="../" aria-label={t('로스터 화면으로 돌아가기', 'Back to rosters')} title={t('로스터 화면으로 돌아가기', 'Back to rosters')}>
+        <ArrowLeft size={18} aria-hidden />
+      </a>}
       <span className="sim-title">{t('규칙 엔진 시뮬레이터', 'Rules engine simulator')}</span>
       <span className="sim-beta">beta</span>
       {left && <div className="sim-header-left">{left}</div>}

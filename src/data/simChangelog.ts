@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     items: [
+      { ko: "시작 화면 왼쪽 위에 돌아가기(←) 버튼이 생겼어요. 누르면 로스터 화면으로 가요. 게임 중에는 실수로 누르지 않게 보이지 않아요", en: "The start screen now has a back (←) button at the top left that takes you to the rosters screen. It is hidden during a game so it can't be pressed by mistake" },
       { ko: '밤까마귀(X자 베이스)를 돌린 채 옮길 때, 막대 하나가 다른 모형에 걸리면 온 길을 따라 한참 뒤로 물러나던 문제를 고쳤어요. 이제 누른 자리 바로 옆의 빈자리에 놓여서 생긴 모양대로 붙일 수 있어요 (타원형 베이스도 같아요)', en: 'Fixed a turned Raven (X-shaped base) jumping far back along its path when one arm touched another model. It now goes to the nearest free spot next to where you tapped, so it fits by its real shape (oval bases too)' },
     ],
   },
