@@ -873,6 +873,31 @@ describe('프로토스 나머지 능력 (규칙 대조표 빈칸)', () => {
     const tk = (g.tokens ?? []).find((t) => t.kind === 'dropPoint')!
     expect(Math.hypot(tk.x - 15, tk.y - 5)).toBeGreaterThan(10)
   })
+
+  it('위상 (차원 분광기, 11장 PLACE): 대표 모형을 놓은 뒤 나머지 모형은 대형 안 원하는 자리로 다시 놓는다', async () => {
+    const { placeTo, placeModelAt } = await import('./abilities')
+    const { checkPlacement, withinCohesion } = await import('./geometry')
+    let g = setup([{ side: 'A', card: zealot, models: 4 }, { side: 'B', card: marine, models: 1 }], { A: [warpPrism] })
+    g = put(put(g, 'A-Zealot', 15, 24), 'B-Marine', 15, 5)
+    const staged = placeTo(g, 'A-Zealot', 18, 24, 3)!
+    expect(staged).toHaveLength(4)
+    const lead = staged[0]
+    // 대표 모형 오른쪽 빈자리로 둘째 모형을 옮긴다
+    const moved = placeModelAt(g, 'A-Zealot', staged, 1, lead.x + 2, lead.y)!
+    expect(moved[0]).toEqual(lead)
+    expect(Math.hypot(moved[1].x - (lead.x + 2), moved[1].y - lead.y)).toBeLessThan(0.3)
+    // 다른 모형과 겹치는 자리를 누르면 가장 가까운 빈자리로
+    const snap = placeModelAt(g, 'A-Zealot', staged, 3, lead.x, lead.y - 2)!
+    expect(checkPlacement(g, getUnit(g, 'A-Zealot'), snap).ok).toBe(true)
+    // 멀리 눌러도 대형 거리 끝으로 당겨진다
+    const far = placeModelAt(g, 'A-Zealot', staged, 2, lead.x, lead.y + 20)!
+    const u = getUnit(g, 'A-Zealot')
+    expect(withinCohesion(u, lead, far[2])).toBe(true)
+    expect(far[2].y).toBeGreaterThan(lead.y)
+    expect(checkPlacement(g, u, far).ok).toBe(true)
+    // 대표 모형은 이 단계에서 옮기지 않는다
+    expect(placeModelAt(g, 'A-Zealot', staged, 0, 1, 1)).toBeNull()
+  })
 })
 
 describe('같은 이름 키워드 (10.1, FAQ: 큰 쪽만)', () => {

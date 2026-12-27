@@ -13,7 +13,7 @@ import { zerg } from '../data/zerg'
 import { protoss } from '../data/protoss'
 import { baseOf, boundR, innerR, sdPoint, type Base } from './shape'
 import { highGroundCover, modelBlockers, modelSees, routeLength, routeToward, standOn } from './terrain'
-import { autoPlaceRest, baseRadius, checkPlacement, displaceable, facingOf, inZone } from './geometry'
+import { autoPlaceRest, baseRadius, checkPlacement, cohesionOf, withinCohesion, displaceable, facingOf, inZone } from './geometry'
 import { addLog, availableSupply, CONTROL_RANGE, currentSupply, getUnit, MARKER_BASE, other, returnToReserves, updateUnit, weaponCanTarget } from './game'
 import { exposure, prismCounter, reactivateValue, seekerHitValue, seekersOn, priorityOf, PTS_REF } from './ai'
 import { alive, baseDist, CONTACT, hasTag, immobile, isEngaged, netMod, speedOf, unitDist } from './geometry'
@@ -1539,13 +1539,17 @@ export function triggerTokens(game: Game, uid: string, before: { x: number; y: n
  * 배치 PLACE (X) (11장): 대표 모형을 처음 자리에서 X″ 안에 내려놓고 나머지는 대형 안에 다시 놓는다. 경로는 보지 않는다.
  * 공세 단계가 아니면 적 교전 범위 안에 놓을 수 없다. (x, y)는 원하는 자리. 못 놓으면 null
  */
+/** 배치(PLACE)는 공세 단계에 적 교전 범위 안에 놓을 수 있다 (11장 PLACE). 배치로 처리하는 질주(대군주의 분노)는 안 된다 */
+function placeAllow(game: Game, u: Unit): Unit[] {
+  return game.phase === 'assault' && !hasFlag(u, 'runPlace') ? game.units.filter((e) => e.side !== u.side) : []
+}
+
 export function placeTo(game: Game, uid: string, x: number, y: number, range: number): Unit['models'] | null {
   const u = getUnit(game, uid)
   const start = u.models[0]
   const d = Math.hypot(x - start.x, y - start.y)
   const k = d > range ? range / d : 1
-  // 배치(PLACE)는 공세 단계에 적 교전 범위 안에 놓을 수 있다 (11장 PLACE). 배치로 처리하는 질주(대군주의 분노)는 안 된다
-  const allow = game.phase === 'assault' && !hasFlag(u, 'runPlace') ? game.units.filter((e) => e.side !== u.side) : []
+  const allow = placeAllow(game, u)
   for (let f = k; f > 0.05; f -= 0.1) {
     const lead = { ...start, x: start.x + (x - start.x) * f, y: start.y + (y - start.y) * f }
     const rest = u.models.length > 1 ? autoPlaceRest(game, { ...u, models: [lead, ...u.models.slice(1)] }, [lead]) : [lead]
@@ -1553,6 +1557,35 @@ export function placeTo(game: Game, uid: string, x: number, y: number, range: nu
     if (checkPlacement(game, u, rest, allow).ok) return rest
   }
   return null
+}
+
+/**
+ * 배치(PLACE) 2단계 (11장): 대표 모형을 놓은 뒤 나머지 모형은 대형을 유지하는 한 원하는 자리에 다시 놓는다.
+ * staged는 지금 놓아 둔 자리(0번이 대표 모형), i번 모형을 (x, y)로 옮긴다. 대표 모형의 대형 거리 밖을 누르면 그쪽 끝으로 당기고,
+ * 그 자리가 막히면 가장 가까운 빈자리로. 못 놓으면 null
+ */
+export function placeModelAt(game: Game, uid: string, staged: Unit['models'], i: number, x: number, y: number): Unit['models'] | null {
+  const u = getUnit(game, uid)
+  if (i <= 0 || i >= staged.length) return null
+  const lead = staged[0]
+  const allow = placeAllow(game, u)
+  const ok = (m: Unit['models'][number]) => {
+    const next = staged.map((o, k) => (k === i ? m : o))
+    return checkPlacement(game, u, next, allow).ok ? next : null
+  }
+  const d = Math.hypot(x - lead.x, y - lead.y)
+  for (let k = 1; k > 0.02; k -= 0.02) {
+    const m = { ...staged[i], x: lead.x + (x - lead.x) * k, y: lead.y + (y - lead.y) * k }
+    if (d * k > 0 && !withinCohesion(u, lead, m)) continue
+    const r = ok(m)
+    if (r) return r
+    break
+  }
+  // 막힌 자리: 누른 쪽에서 가장 가까운 빈자리
+  const others = staged.filter((_, k) => k !== i)
+  const near = autoPlaceRest(game, { ...u, models: [...others, staged[i]] }, others, { x, y })[others.length]
+  if (!near || Math.hypot(near.x - x, near.y - y) > cohesionOf(u) + 2 * Math.max(u.base.a, u.base.b)) return null
+  return ok({ ...staged[i], x: near.x, y: near.y })
 }
 
 /** 자동 상대의 배치 목적지: 가장 가까운 적 쪽 (교전 범위 밖) */
