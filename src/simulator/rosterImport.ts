@@ -18,6 +18,16 @@ export function savedRosters(): Roster[] {
   }
 }
 
+/** 로스터 앱에서 마지막으로 열어 두었던(조작하던) 로스터 id. 시뮬레이터 내 쪽(왼쪽) 기본값으로 쓴다 */
+export function activeRosterId(): string | null {
+  try {
+    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')?.activeRosterId
+    return typeof id === 'string' ? id : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * 친구와 대전에서 가져간 임무·전장 카드를 이 기기에 저장된 같은 로스터에 적는다 (사용자 2026-12-22).
  * 다음에 그 로스터를 꺼내면 이 카드가 체크돼 있다. 로그인했으면 로스터 앱이 열릴 때 최신 updatedAt 쪽으로 클라우드에 올린다.

@@ -9,7 +9,7 @@ import { ScenarioDetailModal, type ScenarioDetail } from '../roster/components/S
 import { MissionStats, ScenarioText } from '../roster/components/ScenarioViews'
 import { MissionIcon } from '../roster/components/scenarioIcons'
 import { RACE_DATA } from './races'
-import { importRoster, savedRosters, type ImportedRoster } from './rosterImport'
+import { activeRosterId, importRoster, savedRosters, type ImportedRoster } from './rosterImport'
 import { SetupDraft } from './SetupDraft'
 import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { RANDOM_ROSTER_GROUP, RANDOM_ROSTER_INFO } from './randomRosterGroup'
@@ -166,12 +166,15 @@ export function resolveRandom(s: SetupState, rand: () => number = Math.random): 
 }
 
 /** 처음 열면 이 기기에 저장된 로스터를 최근 것부터 양쪽에 넣어 둔다.
- *  내 쪽은 왼쪽(넓은 화면)·위(좁은 화면)에 오는 적색: 가장 최근 로스터를 넣고 직접 둔다. 오른쪽 청색이 자동.
+ *  내 쪽은 왼쪽(넓은 화면)·위(좁은 화면)에 오는 적색: 로스터 앱에서 마지막으로 열어 둔 로스터
+ *  (없으면 가장 최근에 고친 로스터)를 넣고 직접 둔다. 오른쪽 청색이 자동.
  *  vsId: 로스터 앱의 '시뮬레이터에서 AI 상대로'로 열었을 때 자동(청색) 쪽에 넣을 로스터 (보통 공유받은 로스터) */
 export function defaultSetup(vsId?: string | null): SetupState {
   const all = savedRosters()
   const saved = listedRosters(all)
   const vs = vsId ? all.find((r) => r.id === vsId) : undefined
+  const activeId = activeRosterId()
+  const mine = saved.find((r) => r.id === activeId && r.id !== vs?.id) ?? saved.find((r) => r.id !== vs?.id) ?? saved[0]
   const base: SetupState = {
     races: { A: 'terran', B: 'zerg' },
     units: [],
@@ -184,8 +187,8 @@ export function defaultSetup(vsId?: string | null): SetupState {
     rosters: {},
   }
   const pairs: [Side, Roster | undefined][] = [
-    ['B', saved.find((r) => r.id !== vs?.id) ?? saved[0]],
-    ['A', vs ?? saved[1] ?? saved[0]],
+    ['B', mine],
+    ['A', vs ?? saved.find((r) => r.id !== mine?.id) ?? saved[0]],
   ]
   return pairs.reduce((s, [side, r]) => {
     const imp = r && importRoster(r, side)

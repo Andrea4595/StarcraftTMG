@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpen, ChevronRight, Compass, Download, History, Lightbul
 import { planTarget, planUnit, tipPlans, tipSpotsCached, tipText } from './tip'
 import { optionsInWorker, thinkInWorker } from './aiWorkerClient'
 import { ThinkingLine } from './ThinkingBox'
+import { nearestFit } from './nearestFit'
 import { AiRate } from './AiRate'
 import { gameSnapshot, topOptions } from './aiRating'
 import { sendAiRating } from './aiRatingSend'
@@ -2400,6 +2401,15 @@ export function SimulatorApp() {
         }
       }
     }
+    // 원형이 아닌 베이스(십자·타원)를 정한 방향 그대로 못 놓으면: 온 길을 따라 한참 물러나기 전에 누른 자리 바로 둘레의 빈자리부터 (사용자 제보 2026-12-27:
+    // 밤까마귀를 조금 돌리면 막대 하나만 걸려도 1″ 넘게 뒤로 밀려나, 생긴 것보다 충돌 범위가 넓어 보였다)
+    if (!check.ok && !isRound(u.base)) {
+      const near = nearestFit(lead, (m) => checkLead(g, u, m, placeKind!, route), inBoard)
+      if (near) {
+        lead = near.m
+        check = near.check
+      }
+    }
     if (!check.ok && placeKind !== 'deploy') {
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })
@@ -4596,6 +4606,7 @@ export function SimulatorApp() {
                   onUndo={undoPlace}
                   onRotate={isRound(sel.base) ? undefined : rotateLast}
                   onRotateNext={isRound(sel.base) ? undefined : rotateNext}
+                  cross={isCross(sel.base)}
                   nextRot={currentRot()}
                   onReset={() => setPreview(null)}
                   onConfirm={() => confirmPlacement()}
@@ -4665,6 +4676,7 @@ export function SimulatorApp() {
                   onUndo={undoPlace}
                   onRotate={isRound(sel.base) ? undefined : rotateLast}
                   onRotateNext={isRound(sel.base) ? undefined : rotateNext}
+                  cross={isCross(sel.base)}
                   nextRot={currentRot()}
                   onReset={() => setPreview(null)}
                   onConfirm={() => confirmPlacement()}
@@ -5313,6 +5325,7 @@ export function SimulatorApp() {
             onUndo={undoPlace}
             onRotate={isRound(sel.base) ? undefined : rotateLast}
             onRotateNext={isRound(sel.base) ? undefined : rotateNext}
+                  cross={isCross(sel.base)}
             nextRot={currentRot()}
             onReset={() => setPreview(null)}
             onConfirm={() => confirmPlacement()}
@@ -5799,6 +5812,8 @@ function PlacementSteps(props: {
   onUndo: () => void
   onRotate?: (delta: number) => void
   onRotateNext?: (delta: number) => void
+  /** 십자(X자) 베이스 (밤까마귀): 안내 문구만 다르다 */
+  cross?: boolean
   nextRot: number
   onReset: () => void
   onConfirm: () => void
@@ -5888,11 +5903,11 @@ function PlacementSteps(props: {
         <p className="sim-note">
           {t(
             complete
-              ? `타원형 베이스예요. 방향을 바꾸려면 되돌리기로 빼고 다시 놓아요 (지금 ${facingDeg(props.nextRot)}°).`
-              : `타원형 베이스예요. 판을 누른 채 보고 싶은 쪽으로 끌거나 ↺·↻로 먼저 방향을 돌린 뒤 놓을 자리를 누르세요 (지금 ${facingDeg(props.nextRot)}°). 정한 방향은 다음 모형에도 그대로 써요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.`,
+              ? `${props.cross ? 'X자' : '타원형'} 베이스예요. 방향 바꾸려면 되돌리기로 빼고 다시 놓아요 (지금 ${facingDeg(props.nextRot)}°).`
+              : `${props.cross ? 'X자' : '타원형'} 베이스예요. 판을 누른 채 보고 싶은 쪽으로 끌거나 ↺·↻로 먼저 방향을 돌린 뒤 놓을 자리를 누르세요 (지금 ${facingDeg(props.nextRot)}°). 정한 방향은 다음 모형에도 그대로 써요. 이동 중 대표 모형을 돌리면 베이스 끝이 움직인 거리도 속도에 들어가요.`,
             complete
-              ? `Oval base: to change its facing, undo and place it again (now ${facingDeg(props.nextRot)}°).`
-              : `Oval base: turn it first by pressing and dragging on the board toward where it should face (or ↺/↻), then tap where it goes (now ${facingDeg(props.nextRot)}°). The facing carries over to the next models. Turning the leading model while moving counts the distance its base edge travels against Speed.`,
+              ? `${props.cross ? 'X-shaped' : 'Oval'} base: to change its facing, undo and place it again (now ${facingDeg(props.nextRot)}°).`
+              : `${props.cross ? 'X-shaped' : 'Oval'} base: turn it first by pressing and dragging on the board toward where it should face (or ↺/↻), then tap where it goes (now ${facingDeg(props.nextRot)}°). The facing carries over to the next models. Turning the leading model while moving counts the distance its base edge travels against Speed.`,
           )}
         </p>
       )}
