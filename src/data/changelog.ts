@@ -20,6 +20,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-27',
+    items: [
+      { ko: "유닛 선택 창: 유닛 이름 오른쪽 돋보기를 누르면 넣기 전에 그 유닛의 프로필(능력치·무기·능력)을 볼 수 있어요", en: "Select Units: tap the magnifier next to a unit's name to see its profile (stats, weapons, abilities) before adding it" },
+    ],
+  },
+  {
     date: '2026-12-25',
     items: [
       { ko: "감염된 해병: 야생 변이를 고른 모형은 감염된 가우스 소총을 쏘지 않아요. 소총 아래에 아직 소총을 든 모형 수가 나오고, 모든 모형이 야생 변이(또는 미사일 발사기)를 들면 소총 프로필이 빠져요. 전투 계산기도 그 무기를 든 모형 수로 시작해요", en: "Infested Marine: models with Wild Mutation no longer fire the Infested C-14 Rifle. The rifle shows how many models still carry it, and it disappears when every model takes Wild Mutation (or a missile launcher). The combat calculator starts from the number of models carrying that weapon" },
