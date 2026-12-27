@@ -323,6 +323,10 @@ function abilityRange(a: { rule: { en: string } }, o?: { pick?: { near?: { withi
   return m ? Number(m[1]) : null
 }
 
+/** X자 베이스를 돌려 볼 각도(°): 1, -1, 2, -2, … 45 (지금 방향에 가까운 쪽부터) */
+const TURN_STEPS: number[] = [45]
+for (let d = 44; d >= 1; d--) TURN_STEPS.unshift(d, -d)
+
 export function SimulatorApp() {
   const t = useT()
   const { lang, setLang } = useLang()
@@ -2488,10 +2492,13 @@ export function SimulatorApp() {
     return { m, check }
   }
 
-  /** X자 베이스를 같은 자리에서 ±15°·30°·45° 돌려 보아 처음 들어가는 방향 (십자는 90°마다 같은 모양이라 ±45°까지만) */
+  /**
+   * X자 베이스를 같은 자리에서 1°씩 돌려 보아 지금 방향에 가장 가까운, 들어가는 방향 (십자는 90°마다 같은 모양이라 ±45°까지만).
+   * 1° 단위라 모형과 모형 사이 좁은 틈에도 비스듬히 파고들 수 있다 (사용자 요청 2026-12-28)
+   */
   function turnToFit(m: Model, check: (m: Model) => PlacementCheck): { m: Model; check: PlacementCheck } | null {
-    for (const k of [1, -1, 2, -2, 3]) {
-      const n = inBoard({ ...m, rot: (m.rot ?? 0) + (k * Math.PI) / 12 })
+    for (const k of TURN_STEPS) {
+      const n = inBoard({ ...m, rot: (m.rot ?? 0) + (k * Math.PI) / 180 })
       const c = check(n)
       if (c.ok) return { m: n, check: c }
     }
