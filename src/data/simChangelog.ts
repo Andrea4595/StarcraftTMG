@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     items: [
+      { ko: "능력으로 유닛 하나를 고를 때 구조물(파괴 드론·자동 포탑·수정탑·감염된 미사일 포탑 등)은 고를 수 없게 고쳤어요. 목표물 고정·대장갑 미사일·추적 미사일·광학 섬광탄·죽음의 표식·환류·선견·압도적 존재감·파괴의 손아귀 등이 해당돼요. 사이오닉 폭풍·역병처럼 범위에 닿는 효과는 그대로 구조물에도 미쳐요", en: "Abilities that pick a single unit can no longer pick Structures (Sabotage Drone, Auto-Turret, Pylon, Infested Missile Turret, etc.): Target Lock, Anti-Armour Missile, Seeker Missile, Optical Flare, Mark for Death, Feedback, Farsight, Domineering Presence, Crushing Grip and more. Area effects such as Psionic Storm and Plague still affect Structures" },
       { ko: "파괴 드론·점 방어 드론처럼 라운드 끝에 치우는 유닛은 정보 카드에 '라운드 종료 시 제거'가 떠요. 파괴 드론은 공세 끝에 터진 뒤에도 라운드가 끝날 때까지 남아 있다는 기록도 남겨요 (카드 원문대로예요)", en: "Units removed at the End of the Round (Sabotage Drone, Point Defense Drone, …) now show 'Removed at End of Round' on their info card, and the log notes that a Sabotage Drone stays until the End of the Round after it explodes (as the card says)" },
       { ko: '공성 전차 연계 타격: 파괴 드론·자동 포탑·수정탑 같은 구조물은 대상으로 고를 수 없어요 (구조물은 따로 적혀 있지 않으면 능력의 대상이 될 수 없어요)', en: 'Siege Tank Coordinated Strike: Structures (Sabotage Drone, Auto-Turret, Pylon, etc.) can no longer be chosen (a Structure cannot be the target of an ability unless stated otherwise)' },
       { ko: "감염된 미사일 포탑 같은 구조물이 '야수의 본능'·'신속한 잠복'으로 잠복하던 문제를 고쳤어요. 구조물은 잠복할 수 없어요", en: "Fixed Structures such as the Infested Missile Turret gaining BURROWED from 'Brutal Instinct' or 'Rapid Burrowing'. Structures can't burrow" },

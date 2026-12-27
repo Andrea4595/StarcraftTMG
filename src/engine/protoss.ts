@@ -19,6 +19,8 @@ import {
   cardById,
   enemies,
   friends,
+  pickEnemies,
+  pickFriends,
   hasAbility,
   hasFlag,
   hasStatus,
@@ -204,7 +206,7 @@ export function resolveShuttles(game: Game): Game {
 
 /* ───────── 활성 능력 ───────── */
 
-const bioFriends = (g: Game, u: Unit, d: number) => friends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Biological') && within(u, f, d))
+const bioFriends = (g: Game, u: Unit, d: number) => pickFriends(g, u).filter((f) => f.uid !== u.uid && hasTag(f, 'Biological') && within(u, f, d))
 /** 알라라크 능력의 제물: 가장 값싼 아군 생체 유닛 */
 const victim = (g: Game, u: Unit) => [...bioFriends(g, u, 8)].sort((a, b) => a.card.stat.hp * a.models.length - b.card.stat.hp * b.models.length)[0]
 
@@ -534,7 +536,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     return { ko: `${emp ? 6 : 4}″ 질주`, en: `${emp ? 6 : 4}″ Run`, weight: drone ? 1.5 : threatNear(g, u, 12) ? 0.6 : 0.1, urgent: drone, apply: (x) => addFlag(x, u.uid, 'runPlace'), place: emp ? 6 : 4 }
   }),
   'Destruction Wave': alarak((g, u, emp) => {
-    const foe = [...enemies(g, u).filter((e) => within(u, e, 8))].sort((p, q) => q.models.length - p.models.length)[0]
+    const foe = [...pickEnemies(g, u).filter((e) => within(u, e, 8))].sort((p, q) => q.models.length - p.models.length)[0]
     if (!foe) return null
     const n = emp ? 6 : 4
     return {
@@ -553,7 +555,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
       : null,
   ),
   Feedback: (g, u) =>
-    enemies(g, u)
+    pickEnemies(g, u)
       .filter((e) => within(u, e, 8) && (hasTag(e, 'Mechanical') || hasTag(e, 'Psionic')) && e.card.abilities.some((a) => a.kind === 'rule' && (a.type === 'Active' || a.type === 'Reaction')))
       .map((e) => ({
         target: e.uid,
@@ -564,7 +566,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Psionic Storm': storm(5),
   'Psionic Gale': storm(4),
   Farsight: (g, u, a) =>
-    friends(g, u)
+    pickFriends(g, u)
       .filter((f) => within(u, f, 12) && !hasFlag(f, a.id))
       .map((f) => ({ target: f.uid, summary: { ko: `${f.card.name.ko}: 이번 라운드 모든 공격에 회피 굴림`, en: `${f.card.name.en} may Evade all attacks this Round` }, weight: threatNear(g, f, 16) ? 0.4 + f.models.length * 0.1 : 0.1, apply: (g0: Game) => addFlag(g0, f.uid, a.id) })),
   'Path of Shadows': (g, u) =>
@@ -680,7 +682,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
     const out: ReturnType<ActiveHandler> = [{ summary: { ko: '배치(6)', en: 'PLACE (6)' }, weight: threatNear(g, u, 16) ? 0.9 : 0.3, apply: (g0: Game) => g0, place: { unit: u.uid, range: 6 } }]
     // 핏빛 파편 점멸: 적을 하나 고르면 그 적에게 타수 +1, 그 적 쪽으로 곧장
     if (hasAbility(u, 'Bloodshard Blink'))
-      for (const e of enemies(g, u).filter((x) => within(u, x, 20)))
+      for (const e of pickEnemies(g, u).filter((x) => within(u, x, 20)))
         out.push({
           target: e.uid,
           summary: { ko: `${e.card.name.ko} 쪽으로 배치(6), 그 적에게 타수 +1`, en: `PLACE (6) towards ${e.card.name.en}; BUFF RoA (1) against it` },
@@ -693,7 +695,7 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   "Executor's Will": (g, u) => {
     if (g.phase !== 'movement') return []
     // 적 둘을 고른다 (시야 필요 없음). 사람은 모든 쌍에서 고르고, AI는 아직 활성화하지 않은 큰 유닛 쌍을 높게 본다
-    const foes = [...enemies(g, u)].sort((p, q) => q.models.length - p.models.length)
+    const foes = [...pickEnemies(g, u)].sort((p, q) => q.models.length - p.models.length)
     const val = (f: Unit) => (f.activated ? 0.1 : 0.3) + f.models.length * 0.02
     const pairs: Unit[][] = foes.length === 1 ? [[foes[0]]] : foes.flatMap((p, i) => foes.slice(i + 1).map((q) => [p, q]))
     return pairs.map((fs) => ({
@@ -758,8 +760,8 @@ export const PROTOSS_ACTIVES: Record<string, ActiveHandler> = {
   'Sentenced to Death': (g, u, a) => {
     const blade = u.card.abilities.find((w): w is WeaponProfile => w.kind === 'weapon' && w.stat.rng === 'E')
     // 사람은 누구에게나 쓸 수 있다 (규칙상 전장 위 적 유닛 하나). 자동 상대만 가중치 0으로 거른다
-    const chargeable = (e: Unit) => !!blade && weaponCanTarget(blade, e) && !hasAbility(e, 'Structure') && !timedLife(e) && within(u, e, 14)
-    return enemies(g, u)
+    const chargeable = (e: Unit) => !!blade && weaponCanTarget(blade, e) && !timedLife(e) && within(u, e, 14)
+    return pickEnemies(g, u)
       .filter((e) => !u.gameUsed?.includes(`${a.id}:${e.uid}`))
       .map((e) => ({
         target: e.uid,

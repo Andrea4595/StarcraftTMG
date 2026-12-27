@@ -6,7 +6,7 @@ import type { Keyword } from '../types'
 import { josa } from '../korean'
 import { addLog, availableSupply, CONTROL_RANGE, MARKER_BASE, currentSupply, getUnit, indicatorDeploy, other, returnToReserves, updateUnit, weaponsFor } from './game'
 import { alive, baseDist, baseRadius, engagedWith, entryEdges, hasTag, immobile, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
-import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
+import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, pickEnemies, pickFriends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
 import { addToken, canBurrow, creepGain, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
 import { lostSupply, scarabSpent } from './protoss'
 import { markerLive } from './missions'
@@ -136,7 +136,8 @@ export function universalCarrier(g: Game, uid: string): Game {
   const hit = getUnit(g, uid)
   if (!infestedBy(g, hit, 'Universal Carrier')) return g
   const at = hit.onField ? hit : { ...hit, models: hit.lastModels ?? hit.models }
-  const hurt = g.units.filter((f) => f.side !== hit.side && f.onField && alive(f) && bio(f) && f.damage > 0 && unitDist(f, at) <= 12 + 1e-6)
+  // 구조물(감염된 미사일 포탑 등)은 고를 수 없다 (구조물: 별도 언급이 없는 한 능력의 대상이 될 수 없다)
+  const hurt = g.units.filter((f) => f.side !== hit.side && f.onField && alive(f) && bio(f) && !hasAbility(f, 'Structure') && f.damage > 0 && unitDist(f, at) <= 12 + 1e-6)
   if (!hurt.length) return g
   const f = hurt.reduce((a, b) => (b.damage > a.damage ? b : a))
   return addLog(heal(g, f.uid, 2), f.side, `돌림병: ${f.card.name.ko} 치유(2)`, `Universal Carrier: HEAL (2) on ${f.card.name.en}`)
@@ -540,7 +541,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Tactical Retreat': (g, u) => (hasFlag(u, 'noDisengagePenalty') || !(u.disengaged || isEngaged(g, u)) ? [] : [{ summary: { ko: '이번 라운드 이탈 페널티 무시', en: 'Ignore the Disengage penalty this Round' }, weight: u.disengaged ? 0.9 : NO_USE, apply: (g0: Game) => addFlag(updateUnit(g0, u.uid, { disengaged: false }), u.uid, 'noDisengagePenalty') }]),
   'Mark for Death': (g, u) => {
     // 대상은 전장의 적 유닛 아무나 (사람은 고른다). AI는 표식으로 늘어날 피해가 큰 적: 한 발 피해가 큰 무기(은신 노바의 헤드샷 등)가 노릴 수 있는 적 (사용자 2026-12-19)
-    const foes = [...enemies(g, u)].map((e) => ({ e, v: markGain(g, u.side, e) })).sort((p, q) => q.v - p.v || currentSupply(q.e) - currentSupply(p.e))
+    const foes = [...pickEnemies(g, u)].map((e) => ({ e, v: markGain(g, u.side, e) })).sort((p, q) => q.v - p.v || currentSupply(q.e) - currentSupply(p.e))
     // 같은 카드의 그리핀 지원과 둘 중 하나만 (카드 소모). 드론 놓을 좋은 자리가 있으면 그쪽을 쓴다
     const drone = g.cards?.[u.side]?.some((c) => c.card.id === 'Nova Covert Ops') && !!droneSpot(g, u.side)
     return foes.map(({ e, v }, i) => ({
@@ -589,7 +590,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   },
   'Rapid Burrowing': (g, u) => {
     // 규칙상 조건에 맞는 아군 누구든 고를 수 있다. AI는 이미 활성화했고 위협받는 유닛을 높게 본다
-    return friends(g, u)
+    return pickFriends(g, u)
       .filter((f) => isZerg(f) && ground(f) && canBurrow(f) && !isEngaged(g, f) && !isBurrowed(f))
       .map((t) => ({ target: t.uid, summary: { ko: `${t.card.name.ko} 잠복`, en: `${t.card.name.en} gains BURROWED` }, weight: t.activated && threatNear(g, t, 10) ? 0.6 : NO_USE, apply: (g0: Game) => setBurrowed(g0, t.uid, true) }))
   },
@@ -653,7 +654,7 @@ export const CARD_ACTIVES: Record<string, ActiveHandler> = {
   'Khassar de Templari': (g, u) => {
     if (g.phase !== 'assault' && g.phase !== 'combat') return []
     // 한 번 더 행동해 거둘 공격이 있는 아군만 (쏠·칠 적이 없는 아군에게 걸면 카드와 이 유닛의 행동, 피해(3)만 버린다)
-    const t = friends(g, u)
+    const t = pickFriends(g, u)
       .filter((f) => f.uid !== u.uid && bio(f) && f.activated && alive(f) && f.card.stat.hp * f.models.length > 3)
       .map((f) => ({ f, v: bestAttack(g, f, g.phase === 'combat' ? 'melee' : 'all') }))
       .sort((p, q) => q.v - p.v)[0]
