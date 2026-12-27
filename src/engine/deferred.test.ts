@@ -96,7 +96,7 @@ describe('테란 미뤄 둔 능력', () => {
     expect(w.stat.surge).toContain('Light')
   })
 
-  it('코비드 반응로: 가장 가까운 적을 노리는 첫 특수 능력은 CP -1', () => {
+  it('코비드 반응로: 가장 가까운 적을 노리는 첫 특수 능력은 CP -1 (다른 능력을 먼저 써도 남는다)', () => {
     let g = setup([
       { side: 'A', card: raven, models: 1, upgrades: [up(raven, 'Corvid Reactor'), up(raven, 'Seeker Missile')] },
       { side: 'B', card: zergling, models: 1 },
@@ -107,8 +107,12 @@ describe('테란 미뤄 둔 능력', () => {
     const seek = activeOptions(g, 'A-Raven').filter((x) => x.ability.id === 'Seeker Missile')
     expect(seek.find((x) => x.target === 'B-Zergling')!.cost).toBe(0)
     expect(seek.find((x) => x.target === 'B-Marine')!.cost).toBe(1)
-    // 가장 가까운 적이 아닌 대상에 먼저 쓰면 반응로가 사라진다는 안내
-    expect(seek.find((x) => x.target === 'B-Marine')!.costNote?.ko).toMatch(/이번 라운드 코비드 반응로 사라짐: 가장 가까운 적 저글링을/)
+    expect(seek.find((x) => x.target === 'B-Marine')!.costNote).toBeUndefined()
+    // 가장 가까운 적이 아닌 대상에 먼저 써도 반응로는 남는다: 다음 능력이 가장 가까운 적을 노리면 CP -1
+    const gm = applyActive(g, seek.find((x) => x.target === 'B-Marine')!)
+    expect(getUnit(gm, 'A-Raven').flags ?? []).not.toContain('Corvid Reactor')
+    const aamM = activeOptions(gm, 'A-Raven').filter((x) => x.ability.id === 'Anti-Armour Missile')
+    expect(aamM.find((x) => x.target === 'B-Zergling')!.cost).toBe(0)
     // 실제로 쓰면 비용 0, 기록에 남고, 다음 능력은 정가
     const g2 = applyActive(g, seek.find((x) => x.target === 'B-Zergling')!)
     expect(g2.cards!.A[0].ready).toBe(true)
