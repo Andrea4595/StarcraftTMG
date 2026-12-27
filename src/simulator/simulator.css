@@ -6821,6 +6821,21 @@ body.sim-has-chat {
   color: #f0b429;
   font-weight: 800;
 }
+.sim-tray-supply {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 2px 7px;
+  border: 1px solid var(--side-color);
+  border-radius: 999px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+.sim-tray-supply b { font-size: 14px; }
+.sim-tray-supply-add { color: var(--side-color); font-weight: 800; }
+.sim-tray-supply.is-over { border-color: #ef4444; color: #ef4444; }
+.sim-tray-supply.is-over .sim-tray-supply-add { color: #ef4444; }
 .sim-tray-empty {
   font-size: 11px;
   color: var(--text);
