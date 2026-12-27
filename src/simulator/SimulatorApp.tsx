@@ -326,6 +326,8 @@ function abilityRange(a: { rule: { en: string } }, o?: { pick?: { near?: { withi
 /** X자 베이스를 돌려 볼 각도(°): 1, -1, 2, -2, … 45 (지금 방향에 가까운 쪽부터) */
 const TURN_STEPS: number[] = [45]
 for (let d = 44; d >= 1; d--) TURN_STEPS.unshift(d, -d)
+/** 빠르게 훑을 때 각도(°): 5, -5, 10, … 45 */
+const TURN_COARSE = TURN_STEPS.filter((d) => d % 5 === 0)
 
 export function SimulatorApp() {
   const t = useT()
@@ -2423,13 +2425,16 @@ export function SimulatorApp() {
       const from = u.models[0]
       const path = fireWallRoute(g, u, from, { x: lead.x, y: lead.y })
       const len = routeLength(path)
+      // X자 베이스를 돌려도 되면 물러나는 자리마다 돌려서도 본다: 좁은 벽 틈에 비스듬히 들어가 속도가 닿는 데까지 파고든다
+      const turnBack = (nextRot === null || dragging) && isCross(u.base)
       for (let d = len - 0.1; d > 0.05; d -= 0.1) {
         const p = alongRoute(path, d).p
         const m = inBoard({ ...lead, x: p.x, y: p.y })
         const c = checkLead(g, u, m, placeKind!, route)
-        if (c.ok) {
-          lead = m
-          check = c
+        const hit = c.ok ? { m, check: c } : turnBack ? turnToFitFast(m, (n) => checkLead(g, u, n, placeKind!, route)) : null
+        if (hit) {
+          lead = hit.m
+          check = hit.check
           break
         }
       }
@@ -2496,13 +2501,23 @@ export function SimulatorApp() {
    * X자 베이스를 같은 자리에서 1°씩 돌려 보아 지금 방향에 가장 가까운, 들어가는 방향 (십자는 90°마다 같은 모양이라 ±45°까지만).
    * 1° 단위라 모형과 모형 사이 좁은 틈에도 비스듬히 파고들 수 있다 (사용자 요청 2026-12-28)
    */
-  function turnToFit(m: Model, check: (m: Model) => PlacementCheck): { m: Model; check: PlacementCheck } | null {
-    for (const k of TURN_STEPS) {
+  function turnToFit(m: Model, check: (m: Model) => PlacementCheck, steps: number[] = TURN_STEPS): { m: Model; check: PlacementCheck } | null {
+    for (const k of steps) {
       const n = inBoard({ ...m, rot: (m.rot ?? 0) + (k * Math.PI) / 180 })
       const c = check(n)
       if (c.ok) return { m: n, check: c }
     }
     return null
+  }
+  /** turnToFit을 5° 간격으로 먼저 훑고, 찾으면 그보다 덜 돌린 1° 각도를 다시 본다 (자리를 여러 군데 볼 때 빠르게) */
+  function turnToFitFast(m: Model, check: (m: Model) => PlacementCheck): { m: Model; check: PlacementCheck } | null {
+    const hit = turnToFit(m, check, TURN_COARSE)
+    if (!hit) return null
+    const k = Math.round((((hit.m.rot ?? 0) - (m.rot ?? 0)) * 180) / Math.PI)
+    const sg = Math.sign(k)
+    const finer: number[] = []
+    for (let j = Math.max(1, Math.abs(k) - 4); j < Math.abs(k); j++) finer.push(sg * j)
+    return turnToFit(m, check, finer) ?? hit
   }
 
   /** 나머지 모형: 대표 모형의 대형 거리 쪽으로 당긴 자리 */
