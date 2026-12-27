@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     items: [
+      { ko: '밤까마귀(X자 베이스)를 끌어 옮길 때 지금 방향으로는 안 들어가지만 돌리면 들어가는 자리면, 끄는 동안 잠깐 그 각도로 돌려 보여 줘요. 그대로 손을 떼면 그 각도로 놓이고 앞으로의 방향도 그 각도로 정해져요. 원래 방향으로 들어가는 자리로 옮기면 원래 방향으로 돌아와요', en: 'When dragging a Raven (X-shaped base) to a spot it only fits if turned, it now turns to that angle while you drag. Let go and it is placed at that angle, which also becomes the facing from then on. Drag it back to a spot that fits at the old facing and it turns back' },
       { ko: "시작 화면 왼쪽 위에 돌아가기(←) 버튼이 생겼어요. 누르면 로스터 화면으로 가요. 게임 중에는 실수로 누르지 않게 보이지 않아요", en: "The start screen now has a back (←) button at the top left that takes you to the rosters screen. It is hidden during a game so it can't be pressed by mistake" },
       { ko: '밤까마귀(X자 베이스)를 돌린 채 옮길 때, 막대 하나가 다른 모형에 걸리면 온 길을 따라 한참 뒤로 물러나던 문제를 고쳤어요. 이제 누른 자리 바로 옆의 빈자리에 놓여서 생긴 모양대로 붙일 수 있어요. 벽에 막대가 걸릴 때도 벽에 닿는 자리까지 비켜 붙어요 (타원형 베이스도 같아요)', en: 'Fixed a turned Raven (X-shaped base) jumping far back along its path when one arm touched another model. It now goes to the nearest free spot next to where you tapped, so it fits by its real shape, against walls too (oval bases too)' },
     ],
