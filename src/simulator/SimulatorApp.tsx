@@ -196,7 +196,7 @@ import { keywordEntryForName } from '../components/card/keywordHighlight'
 import type { KeywordEntry } from '../data/keywords'
 import { DieFace } from '../components/DieFace'
 import { Stepper } from '../components/Stepper'
-import { Board, boardSettled, type SpotTag, type BoardFocus, type BoardHighlight, type BoardHazard, type BoardPreview, type BoardThreat } from './Board'
+import { Board, boardSettled, type SpotTag, type BoardFocus, type BoardHighlight, type BoardHazard, type BoardKeepOut, type BoardPreview, type BoardThreat } from './Board'
 import { aroundPts, movedUnits, unitPts } from './camera'
 import { AttackDice, type AttackDiceAt } from './AttackDice'
 import { ReactionPrompt, declaredChargeOdds } from './ReactionPrompt'
@@ -3481,6 +3481,20 @@ export function SimulatorApp() {
   })()
 
   /**
+   * 놓을 수 없는 곳 (사용자 제보 2026-12-27: '적 10″ 밖' 배치에서 밝은 띠만 보여 어디가 되는지 몰랐다).
+   * 잠복 기습·옆 경계(차원 관문 등)·신속 증원 전개, 적 X″ 밖에 놓는 소환·표지(수정탑, 드롭십 표지 등)에서
+   * 적 모형 베이스 둘레 X″를 빨갛게 덮는다. 판정(checkDeploy의 deployClear, pickProblem의 awayFrom)과 같은 거리
+   */
+  const keepOut: BoardKeepOut | null = (() => {
+    if (!sel || !myTurn || pending) return null
+    const d = placeKind === 'deploy' ? clear : mode?.kind === 'summon' && !mode.pick.long ? (mode.pick.awayFrom ?? 1) : undefined
+    // 1″는 교전 범위와 같아 늘 보이는 규칙이라 따로 칠하지 않는다
+    if (d === undefined || d < 2) return null
+    const units = g.units.filter((u) => u.side !== sel.side && u.onField && alive(u) && u.models.length)
+    return units.length ? { units, pad: d, label: t(`적 ${d}″ 안: 못 놓음`, `Within ${d}″ of enemies: not allowed`) } : null
+  })()
+
+  /**
    * 위험 범위 (사용자 2026-12-19): 이동·배치·돌격을 고르는 동안 화염 벽·경계 사격·파괴 드론 범위를 미리 그린다.
    * 고스트(마우스 자리, 없으면 놓은 자리)가 걸리면 그 범위를 강조하고 고스트 위에 경고를 띄운다
    */
@@ -5444,6 +5458,7 @@ export function SimulatorApp() {
             inspected={detailUid}
             onHoverUnit={setHoverUnit}
             hazards={hazards}
+            keepOut={keepOut}
             hazardWarn={hazardWarn}
             rotateDrag={rotateDrag}
             dragMove={dragMove}

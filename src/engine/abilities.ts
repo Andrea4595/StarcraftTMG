@@ -566,8 +566,34 @@ export function snapPick(g: Game, side: Side, pk: SummonPick, p: PickPt): PickPt
     if (q) c = { ...q, ...(p.rot !== undefined ? { rot: p.rot } : {}) }
   }
   const { w, h } = g.config.board
-  c = { x: Math.min(w - b.a - 0.01, Math.max(b.a + 0.01, c.x)), y: Math.min(h - b.b - 0.01, Math.max(b.b + 0.01, c.y)), ...(p.rot !== undefined ? { rot: p.rot } : {}) }
+  const clampIn = (q: PickPt): PickPt => ({ x: Math.min(w - b.a - 0.01, Math.max(b.a + 0.01, q.x)), y: Math.min(h - b.b - 0.01, Math.max(b.b + 0.01, q.y)), ...(p.rot !== undefined ? { rot: p.rot } : {}) })
+  c = clampIn(c)
   if (fits(c)) return c
+  // 적 X″ 밖 (수정탑·표지 등 10″): 아래 둘레 찾기(4″)로는 금지 구역 깊숙한 곳에서 못 나오니, 가까운 적에게서 곧장 밀어낸다
+  const away = pk.awayFrom ?? 1
+  if (away >= 2 && !pk.long) {
+    const enemies = g.units.filter((e) => e.side !== side && e.onField && alive(e))
+    for (let k = 0; k < 12; k++) {
+      const m = { id: 0, x: c.x, y: c.y, rot: facingOf(side) }
+      let worst: { d: number; x: number; y: number } | null = null
+      for (const e of enemies)
+        for (const n of e.models) {
+          const d = baseDist(n, e.base, m, b)
+          if (d <= away + 1e-6 && (!worst || d < worst.d)) worst = { d, x: n.x, y: n.y }
+        }
+      if (!worst) break
+      const dx = c.x - worst.x
+      const dy = c.y - worst.y
+      const L = Math.hypot(dx, dy)
+      const [ux, uy] = L > 1e-6 ? [dx / L, dy / L] : [0, -1]
+      const push = away - worst.d + 0.05
+      const q = clampIn({ x: c.x + ux * push, y: c.y + uy * push })
+      // 판 끝에 막혀 더 못 나가면 그만 (아래 둘레 찾기에 맡긴다)
+      if (Math.hypot(q.x - c.x, q.y - c.y) < 0.01) break
+      c = q
+    }
+    if (fits(c)) return c
+  }
   // 2) 그래도 안 되면 (적·지형·다른 모형) 당긴 자리 둘레를 넓혀 가며 누른 곳에 가장 가까운 빈자리
   const tries: { x: number; y: number; rot?: number; d: number }[] = []
   for (let rad = 0.25; rad <= 4; rad += 0.25) {
