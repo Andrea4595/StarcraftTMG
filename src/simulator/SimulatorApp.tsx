@@ -104,6 +104,7 @@ import {
   RANGED_ONLY,
   remainingWeapons,
   placeTo,
+  placeModelAt,
   entryEdges,
   nearestOnSeg,
   hasPayChoice,
@@ -247,7 +248,7 @@ import { TUTORIAL_ROSTERS } from './tutorialRosters'
 import { entryRoute } from './entryPath'
 import { setDragPref, useDragPref } from './dragPref'
 
-type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string }; /** 놓은 뒤 활성화가 끝나는 능력 (탑승 준비 됐나요?: 행동 대신 배치) */ ends?: boolean } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game; /** 구조물: 고른 자리 (확정을 눌러야 놓인다) */ staged?: PickPt } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
+type Mode = { kind: 'deploy'; route?: DeployRoute } | { kind: 'move' | 'run' | 'disengage' | 'pilein' } | { kind: 'place'; range: number; name?: { ko: string; en: string }; /** 놓은 뒤 활성화가 끝나는 능력 (탑승 준비 됐나요?: 행동 대신 배치) */ ends?: boolean; /** 대표 모형을 놓은 자리 (나머지는 대형 안에서 다시 놓는다, 확정을 눌러야 놓인다) */ staged?: Model[]; /** 다시 집어 든 모형 번호 */ lift?: number | null } | { kind: 'summon'; pick: SummonPick; ends?: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null; pts?: { x: number; y: number }[]; partial?: Game; /** 구조물: 고른 자리 (확정을 눌러야 놓인다) */ staged?: PickPt } | { kind: 'respawn'; x: number; max: number; spots: { x: number; y: number }[]; ends?: boolean; after: boolean; cmd: Extract<Cmd, { t: 'ability' }>; wasActing?: string | null } | { kind: 'shoot'; weapon: WeaponProfile } | { kind: 'charge' } | { kind: 'melee'; weapon: WeaponProfile }
 type SummonMode = Extract<Mode, { kind: 'summon' }>
 /** 구조물(포탑·수정탑 등)을 놓는 자리 고르기: 누르면 자리만 잡고, 확정을 눌러야 놓는다 */
 const structurePick = (p: SummonPick) => !!p.cardId && !!cardById(p.cardId)?.abilities.some((a) => a.kind === 'rule' && a.id === 'Structure')
@@ -2071,6 +2072,19 @@ export function SimulatorApp() {
     else if (afterAct === o.unit && !r.needsPlace && !activeOptions(r.game, o.unit, true).length) finish(r.game, o.unit, true)
   }
 
+  /** 배치(PLACE) 확정: 놓아 둔 자리로 유닛을 놓는다 */
+  function confirmPlace(models: Model[]) {
+    if (!sel || mode?.kind !== 'place') return
+    setPreview(null)
+    setMode(null)
+    const ends = mode.ends
+    const uid = sel.uid
+    void exec(g, { t: 'place', side: sel.side, unit: uid, models, range: mode.range }).then((next) => {
+      commit(next)
+      if (ends) finish(next, uid, true)
+    })
+  }
+
   /** 재생성 자리 고르기: 지금까지 고른 자리까지 놓은 유닛 모형 */
   function respawnModels(m: Extract<Mode, { kind: 'respawn' }>): Model[] {
     const uid = m.cmd.unit
@@ -2495,6 +2509,13 @@ export function SimulatorApp() {
     }
     // 배치(X) (도약 공격 등): 누르면 대표 모형이 놓일 자리와 거리 (멀리 가리키면 X″ 끝으로 당겨진다)
     if (hoverAt && sel && mode?.kind === 'place' && !pending) {
+      const st = mode.staged
+      if (st && mode.lift != null && mode.lift > 0) {
+        const next = placeModelAt(g, sel.uid, st, mode.lift, hoverAt.x, hoverAt.y)
+        return { unit: sel, m: next?.[mode.lift] ?? { ...st[mode.lift], x: hoverAt.x, y: hoverAt.y }, ok: !!next }
+      }
+      // 놓아 둔 모형 위: 집어 들 수 있다는 것만 (고스트 없음)
+      if (st && st.some((m, k) => k > 0 && Math.hypot(m.x - hoverAt.x, m.y - hoverAt.y) <= sel.r + 0.2)) return null
       const models = placeTo(g, sel.uid, hoverAt.x, hoverAt.y, mode.range)
       const from = sel.models[0]
       const m = models?.[0] ?? { ...from, x: hoverAt.x, y: hoverAt.y }
@@ -2705,15 +2726,27 @@ export function SimulatorApp() {
       return
     }
     if (sel && mode?.kind === 'place' && !pending) {
+      const st = mode.staged
+      // 2단계 (11장 PLACE): 놓아 둔 모형을 누르면 집어 들고, 다음 탭에 대형 안에서 다시 놓는다
+      if (st && mode.lift != null && mode.lift > 0) {
+        const next = placeModelAt(g, sel.uid, st, mode.lift, x, y)
+        if (!next) return setPreview({ models: [], ok: false, reason: t(`그 자리에는 놓을 수 없어요. 대표 모형의 ${cohesionOf(sel)}″ 안에서 대형을 유지해야 해요.`, `Can't be set there. Keep Coherency within ${cohesionOf(sel)}″ of the leading model.`) })
+        setPreview(null)
+        return setMode({ ...mode, staged: next, lift: null })
+      }
+      if (st && mode.lift == null) {
+        const hit = st.findIndex((m) => Math.hypot(m.x - x, m.y - y) <= sel.r + 0.2)
+        if (hit > 0) {
+          setPreview(null)
+          return setMode({ ...mode, lift: hit })
+        }
+      }
+      // 1단계: 대표 모형 자리 (나머지는 우선 자동으로 대형 안에 놓아 둔다)
       const models = placeTo(g, sel.uid, x, y, mode.range)
       if (!models) return setPreview({ models: [], ok: false, reason: t('그 자리에는 놓을 수 없어요.', "Can't be set there.") })
       setPreview(null)
-      setMode(null)
-      const ends = mode.ends
-      void exec(g, { t: 'place', side: sel.side, unit: sel.uid, models, range: mode.range }).then((next) => {
-        commit(next)
-        if (ends) finish(next, sel.uid, true)
-      })
+      if (models.length > 1) return setMode({ ...mode, staged: models, lift: null })
+      confirmPlace(models)
       return
     }
     if (!sel || !placeKind || pending || needLead) return
@@ -3325,6 +3358,8 @@ export function SimulatorApp() {
     ? { kind: 'cohesion', lead: { id: -1, x: relicDrop.near.x, y: relicDrop.near.y }, base: { a: relicDrop.r, b: relicDrop.r }, dist: 2, label: t(`마커 ${relicDrop.n} · 2″ 안`, `Marker ${relicDrop.n} · within 2″`) }
     : sel && placeKind && preview?.models.length && sel.models.length > 1
       ? { kind: 'cohesion', lead: preview.models[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
+      : sel && mode?.kind === 'place' && mode.staged && mode.lift != null && mode.lift > 0 && !pending
+      ? { kind: 'cohesion', lead: mode.staged[0], base: sel.base, dist: cohesionOf(sel), label: `${t('대형', 'Coherency')} ${cohesionOf(sel)}″` }
       : sel && mode?.kind === 'place' && !pending
       ? // 배치(X): 대표 모형 중심이 X″ 안 → 베이스 가장자리가 닿는 곳까지 테두리
         { kind: 'move', unit: sel, radius: mode.range + Math.max(sel.base.a, sel.base.b) }
@@ -3507,6 +3542,8 @@ export function SimulatorApp() {
       : null
     : sel && mode?.kind === 'respawn' && !pending
       ? { unit: sel, models: respawnModels(mode).slice(sel.models.length), ok: true }
+      : sel && mode?.kind === 'place' && mode.staged && !pending
+        ? { unit: sel, models: mode.staged, ok: true, lifted: mode.lift != null ? mode.staged[mode.lift]?.id : undefined }
       : sel && mode?.kind === 'summon' && mode.staged && !pending
         ? { unit: summonGhost(sel, mode.pick), models: [{ id: -2, x: mode.staged.x, y: mode.staged.y, rot: facingOf(sel.side) }], ok: true }
       : sel && preview
@@ -5195,12 +5232,33 @@ export function SimulatorApp() {
           <div className="sim-confirm sim-place">
             <h3>{t(`${localize(sel.card.name)} · ${mode.name ? localize(mode.name) : '배치'}`, `${localize(sel.card.name)} · ${mode.name ? localize(mode.name) : 'Place'}`)}</h3>
             <ol className="sim-place-steps">
-              <li className="is-on">
-                <b>{t(`내려놓을 자리 고르기 · ${mode.range}″ 안`, `Pick where to set · within ${mode.range}″`)}</b>{' '}
+              <li className={mode.staged ? 'is-done' : 'is-on'}>
+                <b>{t(`1 · 대표 모형 자리 · ${mode.range}″ 안`, `1 · Leading model · within ${mode.range}″`)}</b>{' '}
                 {t('판의 테두리 안을 누르세요. 경로는 상관없어요.', 'Tap inside the ring on the board. No path needed.')} <RuleRefButton num="11">11</RuleRefButton>
               </li>
+              {sel.models.length > 1 && (
+                <li className={mode.staged ? 'is-on' : ''}>
+                  <b>{t('2 · 나머지 모형 다시 놓기', '2 · Set the other models')}</b>{' '}
+                  {mode.lift != null && mode.lift > 0
+                    ? t(`집어 든 모형을 대표 모형의 ${cohesionOf(sel)}″ 안 원하는 곳에 누르세요.`, `Tap where the lifted model goes, within ${cohesionOf(sel)}″ of the leading model.`)
+                    : t('우선 대형에 맞춰 자동으로 놓았어요. 옮길 모형을 누르면 집어 들어요. 다른 곳을 누르면 대표 모형부터 다시 놓아요.', 'They are set in Coherency for now. Tap a model to lift and move it, or tap elsewhere to set the leading model again.')}{' '}
+                  <RuleRefButton num="4.4">4.4</RuleRefButton>
+                </li>
+              )}
             </ol>
             {preview?.reason && <p className="sim-bad">{preview.reason}</p>}
+            {mode.staged && (
+              <div className="sim-row">
+                <button type="button" className="btn sim-primary" onClick={() => confirmPlace(mode.staged!)}>
+                  {t('배치 확정', 'Confirm placement')}
+                </button>
+                {mode.lift != null && (
+                  <button type="button" className="btn" onClick={() => setMode({ ...mode, lift: null })}>
+                    {t('내려놓기 취소', 'Put back')}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
         {sel && mode?.kind === 'pilein' && !pending && (
