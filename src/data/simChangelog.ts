@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     items: [
+      { ko: "파괴 드론·점 방어 드론처럼 라운드 끝에 치우는 유닛은 정보 카드에 '라운드 종료 시 제거'가 떠요. 파괴 드론은 공세 끝에 터진 뒤에도 라운드가 끝날 때까지 남아 있다는 기록도 남겨요 (카드 원문대로예요)", en: "Units removed at the End of the Round (Sabotage Drone, Point Defense Drone, …) now show 'Removed at End of Round' on their info card, and the log notes that a Sabotage Drone stays until the End of the Round after it explodes (as the card says)" },
       { ko: '공성 전차 연계 타격: 파괴 드론·자동 포탑·수정탑 같은 구조물은 대상으로 고를 수 없어요 (구조물은 따로 적혀 있지 않으면 능력의 대상이 될 수 없어요)', en: 'Siege Tank Coordinated Strike: Structures (Sabotage Drone, Auto-Turret, Pylon, etc.) can no longer be chosen (a Structure cannot be the target of an ability unless stated otherwise)' },
       { ko: "감염된 미사일 포탑 같은 구조물이 '야수의 본능'·'신속한 잠복'으로 잠복하던 문제를 고쳤어요. 구조물은 잠복할 수 없어요", en: "Fixed Structures such as the Infested Missile Turret gaining BURROWED from 'Brutal Instinct' or 'Rapid Burrowing'. Structures can't burrow" },
       { ko: "AI 파괴자가 '아케이드 리버'를 써요: 전개하자마자 닿을 적이 있으면 그 자리에서 갑충탄을 쏘고, 갑충탄을 날린 뒤 공세 단계에 크게 맞을 자리면 '전략 소환'이나 아르타니스 '위상 분광기'로 예비 병력에 빼 둬요. 마커를 장악해야 하거나 맞을 위험이 작으면 그대로 남아요. '초소형 공장'은 다시 쏠 적이 있을 때만 써요", en: "AI Reavers now play the 'Arcade Reaver': fire a Scarab right after deploying when an enemy is in reach, then pull back to Reserves with 'Strategic Recall' or Artanis' 'Phase Prism' if they would take heavy fire in the Assault Phase. They stay when they need to hold a marker or the risk is small. 'Microfactory' is used only when there is something to fire at again" },
