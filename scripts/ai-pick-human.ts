@@ -1,8 +1,8 @@
 /**
  * 작은 학습 시험의 사람 교재 (2026-12-28): 사람 대 AI 실제 기록(engine-logs JSON)을 한 명령씩 다시 돌리며,
- * 사람 쪽 이동·공세 단계 활성화 첫 명령마다 그때 AI가 낼 후보(한 수 앞 보기 묶음, flow.ts lookCandidates)와 특징을 적고
- * 사람이 고른 후보 번호를 chosen으로 남긴다 (scripts/ai-pick.ts와 같은 줄 형식). 사람 수가 묶음 밖이면 전체 후보에서 찾아 덧붙이고,
- * 전체 후보에도 없으면 (예: 이동 자리가 3″ 넘게 다름) 적지 않는다.
+ * 사람 쪽 이동·공세 단계 활성화 첫 명령마다 그 유닛에 대해 AI가 낼 후보(aiOptions focus, 가중치 상위 30개)와 특징을 적고
+ * 사람이 고른 후보 번호를 chosen으로 남긴다 (scripts/ai-pick.ts와 같은 줄 형식). 사람 수가 후보에 없으면
+ * (예: 이동 자리가 3″ 넘게 다름) 적지 않는다. 어느 유닛을 움직일지는 빼고, 그 유닛으로 무엇을 할지만 본다.
  *
  *   npx tsx --import ./scripts/ignore-css.mjs scripts/ai-pick-human.ts RECORD.json OUT.jsonl
  *
@@ -11,7 +11,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { newGame, seeded, setDecisionRng, setEngineRng, applyCommand, aiOptions, type ChoiceEntry, type Game, type Side, type UnitSetup, type FlowHooks, type AiOption } from '../src/engine'
 import { findReaction } from '../src/engine/commands'
-import { lookCandidates } from '../src/engine/flow'
 import { pickFeatures } from '../src/engine/pickFeatures'
 import { importRoster } from '../src/simulator/rosterImport'
 import { terrainLayout } from '../src/engine/terrain'
@@ -108,13 +107,12 @@ async function main() {
         const pe = setEngineRng(Math.random)
         const pd = setDecisionRng(seeded(7))
         try {
-          const opts = aiOptions(g, human).filter((x) => x.weight > 0)
-          const cands = lookCandidates(opts, human, 3)
-          let hit = match(cands, c)
-          if (!hit) {
-            hit = match(opts, c)
-            if (hit) cands.push(hit)
-          }
+          // 사람이 고른 유닛의 후보 전부 (가중치 상위 30개): 사람 수와 상관없이 정한 묶음이라 교재가 새지 않는다
+          const cands = aiOptions(g, human, c.unit)
+            .filter((x) => x.weight > 0)
+            .sort((a, b) => b.weight - a.weight)
+            .slice(0, 30)
+          const hit = match(cands, c)
           if (hit && cands.length >= 2)
             rows.push({ game: rec.id, round: g.round, phase: g.phase, side: human, kinds: cands.map((o) => o.plan.kind), feats: pickFeatures(g, human, cands).map((f) => f.map((x) => Math.round(x * 1e4) / 1e4)), chosen: cands.indexOf(hit), scores: [] })
         } catch {

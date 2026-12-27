@@ -7,7 +7,8 @@
  *           (프로세스 여러 개로 --seed를 달리해 돌린다. 판마다 out/rows-s<seed>-<k>.jsonl)
  *   배우기: npx tsx --import ./scripts/ignore-css.mjs scripts/ai-pick.ts --fit --out /tmp/pick [--write]
  *           판 5개 중 하나는 따로 빼서 맞힌 비율을 잰다. --write면 src/engine/pickWeights.ts를 고쳐 쓴다.
- *   --human F.jsonl  사람 기록에서 뽑은 줄(같은 형식, chosen = 사람이 고른 후보)도 따로 맞힌 비율을 잰다
+ *   --human F.jsonl  사람 기록에서 뽑은 줄(scripts/ai-pick-human.ts, chosen = 사람이 고른 후보)도 따로 맞힌 비율을 잰다
+ *   --teacher human  사람 기록으로 배운다 (한 수 앞 보기 기록은 맞힌 비율만)
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -70,7 +71,11 @@ if (process.argv.includes('--collect')) {
 
 /* ── 배우기: 조건부 로짓 (판단마다 후보끼리 softmax), L2 ── */
 const readRows = (files: string[]): PickRow[] => files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as PickRow))
-const rows = readRows(readdirSync(out).filter((f) => f.startsWith('rows-') && f.endsWith('.jsonl')).map((f) => join(out, f))).filter((r) => r.chosen >= 0 && r.feats.length >= 2)
+const aiRows = readRows(readdirSync(out).filter((f) => f.startsWith('rows-') && f.endsWith('.jsonl')).map((f) => join(out, f))).filter((r) => r.chosen >= 0 && r.feats.length >= 2)
+// --teacher human: 사람 기록(--human)으로 배운다 (한 수 앞 보기 기록은 맞힌 비율만 잰다)
+const teacherHuman = arg('teacher') === 'human'
+const humanRows = arg('human') && existsSync(arg('human')) ? readRows([arg('human')]).filter((r) => r.chosen >= 0 && r.feats.length >= 2) : []
+const rows = teacherHuman ? humanRows : aiRows
 const games = [...new Set(rows.map((r) => r.game))].sort()
 const held = new Set(games.filter((_, i) => i % 5 === 4))
 const train = rows.filter((r) => !held.has(r.game))
@@ -112,16 +117,19 @@ function fit(data: PickRow[], l2: number, iters = 400): number[] {
   return w
 }
 const acc = (data: PickRow[], pickOf: (r: PickRow) => number) => (data.length ? data.filter((r) => pickOf(r) === r.chosen).length / data.length : 0)
+/** 행동 종류만 맞힌 비율 (사격·질주·돌격 등: 이동 자리가 조금 달라도 맞힌 것으로) */
+const kindAcc = (data: PickRow[], pickOf: (r: PickRow) => number) => (data.length ? data.filter((r) => r.kinds[pickOf(r)] === r.kinds[r.chosen]).length / data.length : 0)
+const pct = (x: number) => (100 * x).toFixed(1) + '%'
 const argmax = (xs: number[]) => xs.reduce((b, x, i) => (x > xs[b] ? i : b), 0)
 const wTopPick = (r: PickRow) => argmax(r.feats.map((f) => f[PICK_FEATURES.indexOf('wRatio')]))
 const L: string[] = []
-L.push(`# 학습한 후보 고르기: 판 ${games.length} (따로 뺀 판 ${held.size}), 견줌 ${rows.length} (배움 ${train.length} / 시험 ${test.length})`, '')
-L.push(`한 수 앞 보기 = 가중치 1위: 배움 ${(100 * acc(train, wTopPick)).toFixed(1)}%, 시험 ${(100 * acc(test, wTopPick)).toFixed(1)}% (이게 '지금 AI 가중치만'의 맞힌 비율)`, '')
+L.push(`# 학습한 후보 고르기 (교재: ${teacherHuman ? '사람' : '한 수 앞 보기'}): 판 ${games.length} (따로 뺀 판 ${held.size}), 견줌 ${rows.length} (배움 ${train.length} / 시험 ${test.length})`, '')
+L.push(`교재 = 가중치 1위: 배움 ${(100 * acc(train, wTopPick)).toFixed(1)}%, 시험 ${(100 * acc(test, wTopPick)).toFixed(1)}% (이게 '지금 AI 가중치만'의 맞힌 비율), 행동 종류만 ${pct(kindAcc(test, wTopPick))}`, '')
 let best: { l2: number; w: number[]; a: number } | null = null
 for (const l2 of [0.1, 0.01, 0.001]) {
   const w = fit(train, l2)
   const a = acc(test, (r) => argmax(r.feats.map((f) => score(w, f))))
-  L.push(`- L2 ${l2}: 배움 ${(100 * acc(train, (r) => argmax(r.feats.map((f) => score(w, f))))).toFixed(1)}%, 시험 ${(100 * a).toFixed(1)}%`)
+  L.push(`- L2 ${l2}: 배움 ${(100 * acc(train, (r) => argmax(r.feats.map((f) => score(w, f))))).toFixed(1)}%, 시험 ${(100 * a).toFixed(1)}%, 행동 종류만 ${pct(kindAcc(test, (r) => argmax(r.feats.map((f) => score(w, f)))))}`)
   if (!best || a > best.a) best = { l2, w, a }
 }
 const wRaw = best!.w.map((x, d) => Math.round((x / sd[d]) * 1e4) / 1e4)
@@ -129,11 +137,9 @@ L.push('', `고른 L2 ${best!.l2}. 가중치 (원래 크기):`, '', '| 특징 | 
 // 종류별: 한 수 앞 보기가 가중치 1위를 뒤집은 판단에서 맞힌 비율
 const flipped = test.filter((r) => wTopPick(r) !== r.chosen)
 L.push(`뒤집은 판단 ${flipped.length}개 (시험)에서 맞힘: ${(100 * acc(flipped, (r) => argmax(r.feats.map((f) => score(best!.w, f))))).toFixed(1)}%`)
-const human = arg('human')
-if (human && existsSync(human)) {
-  const hr = readRows([human]).filter((r) => r.chosen >= 0 && r.feats.length >= 2)
-  L.push('', `사람 기록 ${hr.length}개: 가중치 1위 ${(100 * acc(hr, wTopPick)).toFixed(1)}%, 학습 ${(100 * acc(hr, (r) => argmax(r.feats.map((f) => score(best!.w, f))))).toFixed(1)}%`)
-}
+const other = teacherHuman ? aiRows : humanRows
+if (other.length)
+  L.push('', `${teacherHuman ? '한 수 앞 보기' : '사람'} 기록 ${other.length}개: 가중치 1위 ${pct(acc(other, wTopPick))} (종류 ${pct(kindAcc(other, wTopPick))}), 학습 ${pct(acc(other, (r) => argmax(r.feats.map((f) => score(best!.w, f)))))} (종류 ${pct(kindAcc(other, (r) => argmax(r.feats.map((f) => score(best!.w, f)))))})`)
 writeFileSync(join(out, 'fit.md'), L.join('\n') + '\n')
 console.log(L.join('\n'))
 if (process.argv.includes('--write'))
