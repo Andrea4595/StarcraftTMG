@@ -8,8 +8,9 @@ import { addLog, availableSupply, CONTROL_RANGE, MARKER_BASE, currentSupply, get
 import { alive, baseDist, baseRadius, engagedWith, entryEdges, hasTag, immobile, isEngaged, isFlying, nearestOnSeg, speedOf, unitDist } from './geometry'
 import { addBoost, addFlag, addMod, cardById, hasAbility, enemies, friends, hasFlag, hasStatus, heal, enemyNonLethal, summonUnit, threatNear, TOKEN_R, withStatus, type ActiveHandler, type PickZone, type SummonPick } from './abilities'
 import { addToken, creepGain, isBurrowed, isInfested, isZerg, onCreep, removeOneModel, respawn, setBurrowed, spotNear, tokenDist } from './zerg'
-import { lostSupply } from './protoss'
-import { damageValue, droneHitValue, expectedDamage, expectedMeleeIfEngaged, pAtLeast, prefersRanged } from './ai'
+import { lostSupply, scarabSpent } from './protoss'
+import { markerLive } from './missions'
+import { damageValue, droneHitValue, exposure, expectedDamage, expectedMeleeIfEngaged, pAtLeast, prefersRanged } from './ai'
 import { resourcesReady } from './reactions'
 import { seeded, setEngineRng } from './rng'
 import { impactOf, pierceDamage, rangedTargetProblem } from './attack'
@@ -238,7 +239,29 @@ const recall: ActiveHandler = (g, u) => {
   const hurt = u.damage > 0 || (u.maxModels ?? u.models.length) > u.models.length
   // 이번 라운드에 카드·능력을 들인 유닛(은신·무기 강화 등)을 불러들이면 그 카드가 헛것이 된다 (사용자 테스트 판 2026-12-20: 복귀시킬 거면 은신은 왜 걸었음?)
   const invested = hasFlag(u, 'hiddenRound') || !!u.boosts?.length
-  return [{ summary: { ko: '예비 병력으로 복귀 (행동 대신)', en: 'Return to Reserves instead of an action' }, weight: invested ? 0 : hurt && threatNear(g, u, 10) ? 0.5 : NO_USE, ends: true, apply: (g0: Game) => returnToReserves(g0, u.uid) }]
+  const w = invested ? 0 : Math.max(hurt && threatNear(g, u, 10) ? 0.5 : NO_USE, arcadeWeight(g, u))
+  return [{ summary: { ko: '예비 병력으로 복귀 (행동 대신)', en: 'Return to Reserves instead of an action' }, weight: w, ends: true, apply: (g0: Game) => returnToReserves(g0, u.uid) }]
+}
+
+/**
+ * 아케이드 리버 (사용자 2026-12-27): 갑충탄을 날린 리버는 남아서 할 일이 적다. 갑충탄은 부모가 없으면 혼자 활성화한다(11장 SUMMON).
+ * 이번 라운드에 맞을 기대 손실이 남아서 할 일(마커 장악)보다 크면 예비 병력으로 빼서 지키고, 보급을 돌려받는다.
+ * 이 전술만 쓰게 하지 않는다: 손실이 작거나 마커를 지켜야 하면 그대로 둔다
+ */
+export function arcadeWeight(g: Game, u: Unit): number {
+  const k = aiParam(u.side, 'arcade')
+  if (!k || !scarabSpent(g, u)) return 0
+  // 마지막 라운드에는 빼 봐야 다시 나올 라운드가 없다
+  if (g.round >= g.config.mission.side.length) return 0
+  const spd = speedOf(u, g) ?? 0
+  const near = g.config.markers.some((mk) => markerLive(g, mk.n) && Math.min(...u.models.map((m) => baseDist(m, u.base, { x: mk.x, y: mk.y }, MARKER_BASE))) <= CONTROL_RANGE + spd + 1e-6)
+  const risk = exposure(g, u, u.models, false, true)
+  // 돌려받는 보급으로 지금 못 나오던 예비 유닛이 나올 수 있게 된다
+  const avail = availableSupply(g, u.side)
+  const own = currentSupply(u)
+  const unlock = g.units.some((x) => x.side === u.side && x.uid !== u.uid && !x.onField && x.models.length > 0 && !x.flags?.some((f) => f.startsWith('parent:')) && currentSupply(x) > avail && currentSupply(x) <= avail + own)
+  const gain = k * (risk - (near ? 1 : 0)) + (unlock ? 0.3 : 0)
+  return gain >= 0.3 ? Math.min(2, 0.4 + gain) : 0
 }
 
 /** 라운드 종료 시 표지 옆에 지상 유닛 전개 */

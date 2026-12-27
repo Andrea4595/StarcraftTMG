@@ -26,6 +26,7 @@ import { invariantChecker } from '../src/autobattle/invariants'
 import { emptyGuards, guardChecker, type GuardTally } from '../src/autobattle/guards'
 import { DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
 import { chargeOdds, exposure, getUnit } from '../src/engine'
+import type { Game } from '../src/engine/types'
 
 const arg = (k: string, d = '') => {
   const i = process.argv.indexOf(`--${k}`)
@@ -68,11 +69,18 @@ interface GameRow {
   hazards?: Record<HazardKind, HazardTally>
   /** 같은 값의 맞상대 쪽 (후보와 기준이 같은 매치업에서 바꿔 쓴 결과를 견준다) */
   hazardsBase?: Record<HazardKind, HazardTally>
+  /** 파괴자·갑충탄 (아케이드 리버, 2026-12-27): 후보 쪽 / 맞상대 쪽 */
+  reaver?: ReaverTally
+  reaverBase?: ReaverTally
   guards: GuardTally
   ms: number
 }
 
 type HazardKind = 'drone' | 'bile' | 'bombard'
+/** 파괴자가 있던 판: 갑충탄 소환, 그중 전개 직후, 갑충탄 공격·피해, 파괴자 복귀, 끝에 살아남은 파괴자 / 있던 파괴자 */
+interface ReaverTally { games: number; scarabs: number; afterDeploy: number; scarabHits: number; scarabDmg: number; recalls: number; alive: number; reavers: number }
+const emptyReaver = (): ReaverTally => ({ games: 0, scarabs: 0, afterDeploy: 0, scarabHits: 0, scarabDmg: 0, recalls: 0, alive: 0, reavers: 0 })
+const SCARAB_SUMMON = new Set(['Scarab', 'Solarite Scarab', 'Phasing Scarab'])
 interface HazardTally {
   uses: number
   hit: number
@@ -137,6 +145,9 @@ if (process.argv.includes('--worker')) {
       const uses: { kind: HazardKind; round: number; uid: string; side: string }[] = []
       const cardOf = new Map<string, string>()
       const sideOf = new Map<string, string>()
+      const rv = { [cs]: emptyReaver(), [os]: emptyReaver() } as Record<string, ReaverTally>
+      let lastDeploy: string | undefined
+      let last: Game | undefined
       const t0 = Date.now()
       const t = await runBattle({ ...mm, aiParams: { [cs]: job.cand, [os]: job.base } }, seed * 2 + (swap ? 1 : 0), `b${seed}${swap ? 'x' : ''}`, {
         onGame: (g) => {
@@ -146,8 +157,18 @@ if (process.argv.includes('--worker')) {
           }
           violations += inv(g).length
           gc(g)
+          last = g
         },
         onDecision: (g, side, plan) => {
+          if (plan.kind === 'ability' && SCARAB_SUMMON.has(plan.option.ability.id)) {
+            rv[side].scarabs++
+            if (lastDeploy === plan.option.unit) rv[side].afterDeploy++
+          }
+          if (plan.kind === 'ability') {
+            const who = plan.option.ability.id === 'Phase Prism' ? plan.option.target : plan.option.ability.id === 'Strategic Recall' ? plan.option.unit : undefined
+            if (who && getUnit(g, who).card.id === 'Reaver') rv[side].recalls++
+          }
+          lastDeploy = plan.kind === 'deploy' ? plan.unit : plan.kind === 'ability' && lastDeploy === plan.option.unit ? lastDeploy : undefined
           const hk = plan.kind === 'ability' ? HAZARD_ABILITY[plan.option.ability.id] : undefined
           if (hk && plan.kind === 'ability') uses.push({ kind: hk, round: g.round, uid: plan.option.unit, side })
           if (plan.kind === 'ability' && plan.option.ability.id === 'Phase Prism' && plan.option.target) {
@@ -192,6 +213,20 @@ if (process.argv.includes('--worker')) {
           }
         if (enemyHit) x.hit++
       }
+      for (const sd of [cs, os]) {
+        const rs = (last?.units ?? []).filter((u) => u.side === sd && u.card.id === 'Reaver')
+        if (!rs.length) continue
+        const x = rv[sd]
+        x.games = 1
+        x.reavers = rs.length
+        x.alive = rs.filter((u) => u.models.length > 0).length
+        for (const a of t.attacks) {
+          const sc = a.via ?? a.attacker
+          if (sideOf.get(sc) !== sd || !/Scarab/.test(cardOf.get(sc) ?? '')) continue
+          x.scarabHits++
+          x.scarabDmg += a.damage
+        }
+      }
       const cards = t.cardRounds ?? []
       const row: GameRow = {
         seed,
@@ -216,6 +251,8 @@ if (process.argv.includes('--worker')) {
         meleeKills: t.attacks.reduce((n, a) => n + (a.kind !== 'ranged' ? a.removed : 0), 0),
         hazards: hz,
         hazardsBase: hzBase,
+        reaver: rv[cs],
+        reaverBase: rv[os],
         guards,
         ms: Date.now() - t0,
       }
@@ -321,6 +358,12 @@ const summary = {
     supportNearWard: guard('supportNearWard'),
     partnerNear: guard('partnerNear'),
     siegeHeld: guard('siegeHeld'),
+    ...Object.fromEntries(
+      (['', 'Base'] as const).map((who) => {
+        const tot = (f: keyof ReaverTally) => sum((r) => (who ? r.reaverBase : r.reaver)?.[f] ?? 0)
+        return [`reaver${who}`, tot('games') ? { games: tot('games'), scarabs: tot('scarabs'), afterDeploy: tot('afterDeploy'), scarabHits: tot('scarabHits'), scarabDmg: tot('scarabDmg'), recalls: tot('recalls'), alive: `${tot('alive')}/${tot('reavers')}` } : null]
+      }),
+    ),
     ...Object.fromEntries(
       (['drone', 'bile', 'bombard'] as HazardKind[]).flatMap((k) =>
         (['', 'Base'] as const).flatMap((who) => {

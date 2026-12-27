@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     items: [
+      { ko: "AI 파괴자가 '아케이드 리버'를 써요: 전개하자마자 닿을 적이 있으면 그 자리에서 갑충탄을 쏘고, 갑충탄을 날린 뒤 공세 단계에 크게 맞을 자리면 '전략 소환'이나 아르타니스 '위상 분광기'로 예비 병력에 빼 둬요. 마커를 장악해야 하거나 맞을 위험이 작으면 그대로 남아요. '초소형 공장'은 다시 쏠 적이 있을 때만 써요", en: "AI Reavers now play the 'Arcade Reaver': fire a Scarab right after deploying when an enemy is in reach, then pull back to Reserves with 'Strategic Recall' or Artanis' 'Phase Prism' if they would take heavy fire in the Assault Phase. They stay when they need to hold a marker or the risk is small. 'Microfactory' is used only when there is something to fire at again" },
       { ko: '유닛 정보 카드 이름 아래에 경장갑·생체 같은 분류가 나와요 (상성을 따질 때 바로 보여요)', en: 'The unit info card now lists the unit\'s tags (Light, Biological, …) under its name, handy for weapon SURGE matchups' },
       { ko: "'다른 행동을 할 때까지 은신'(특수 작전 장갑 등)인 유닛은 이동·위치 사수·질주 버튼에 '이 행동을 하면 은신이 풀려요'가 떠요. 위치 사수도 행동이라 은신이 풀려요", en: "Units HIDDEN 'until it performs another action' (e.g. Spec Ops Armour) now show 'This action ends HIDDEN' on Move, Hold and Run. Hold is an action too, so it ends HIDDEN" },
     ],

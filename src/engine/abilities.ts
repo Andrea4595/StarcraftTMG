@@ -26,7 +26,7 @@ import { turretSpot } from './turretAi'
 import { aiParam } from './aiParams'
 import { LONG_TOKEN, longOutline, longDist, segTokenDist, tokenCircles } from './tokenShape'
 import type { Game, Model, Side, Token, Unit, UnitMod, WeaponBoost } from './types'
-import { PROTOSS_ACTIVES, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
+import { PROTOSS_ACTIVES, scarabSpent, feedbackAfter, protossDiscount, protossEvade, protossWeapon, resolveShuttles, shadeDetects } from './protoss'
 import { CARD_ACTIVES, cantReturnToReserves, infestedBy, isKind, cardDiscount, chainOfAscension, resolveDropPoints, resolvePoison, scannedOut } from './cards'
 import { CHEAP_FODDER_PTS, DECLARE_REACTIONS, ZERG_ACTIVES, afterBileBomb, bileBombFor, consumeFodder, lungeMove, modelPts, psionicLinkReady, removeOneModel, resolveBile, resolveTunnels, zergControl, zergEvade, zergTough, zergWeapon } from './zerg'
 
@@ -1176,7 +1176,8 @@ export function activeOptions(game: Game, uid: string, after = false): ActiveOpt
         cost: 0,
         target: f.uid,
         summary: { ko: `${f.card.name.ko} 자리에 배치(0), ${f.card.name.ko}는 예비 병력으로`, en: `PLACE (0) at ${f.card.name.en}; it returns to Reserves` },
-        weight: 0.1 + 1.2 * risk + 0.8 * counter + (f.damage > 0 && risk > 0.3 ? 0.5 : 0),
+        // 아케이드 리버: 갑충탄을 날린 리버를 빼 주면 공세 단계에 맞지 않는다 (갑충탄은 혼자 활성화)
+        weight: 0.1 + 1.2 * risk + 0.8 * counter + (f.damage > 0 && risk > 0.3 ? 0.5 : 0) + (aiParam(u.side, 'arcade') && risk > 0.3 && scarabSpent(game, f) ? 0.4 : 0),
         ends: true,
         apply: (g0: Game) => {
           const at = phaseSpot(g0, getUnit(g0, u.uid), getUnit(g0, f.uid))
