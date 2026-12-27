@@ -977,7 +977,8 @@ export const ZERG_ACTIVES: Record<string, ActiveHandler> = {
     // 적이 다가올 수 있으니 고를 수 있게 둔다 (시뮬 제보 2026-12-24: 8″ 안 적이 없으면 목록에서 빠졌다). AI 가중치만 낮춘다
     // n: 그 아군 8″ 안의 적 중 전차가 지금 제 사거리·시야로는 못 쏘는 적
     return friends(g, u)
-      .filter((f) => f.uid !== u.uid && !isEngaged(g, f))
+      // 구조물(파괴 드론·자동 포탑·수정탑 등)은 '별도 언급이 없는 한 능력의 대상이 될 수 없다' (구조물 능력. FAQ abilities-20 신속 증원도 같은 판정)
+      .filter((f) => f.uid !== u.uid && !isEngaged(g, f) && !hasAbility(f, 'Structure'))
       .map((f) => ({ f, n: enemies(g, u).filter((e) => within(f, e, 8) && !!rangedTargetProblem(g, u, e, w)).length }))
       .map(({ f, n }) => ({
         target: f.uid,
