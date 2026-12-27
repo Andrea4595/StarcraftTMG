@@ -1042,7 +1042,8 @@ function learnedPick(g: Game, side: Side, options: AiOption[], picked: AiPlan): 
   let best = 0
   let bs = -Infinity
   fs.forEach((f, k) => {
-    const s = pickScore(f, PICK_WEIGHTS)
+    // pick 2: 비교용, 가중치 1위만 (학습 없이 굴림 대신 가장 큰 것)
+    const s = aiParam(side, 'pick') >= 2 ? top[k].weight : pickScore(f, PICK_WEIGHTS)
     if (s > bs) {
       bs = s
       best = k

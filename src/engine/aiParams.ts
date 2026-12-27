@@ -100,7 +100,7 @@ export interface AiParams {
   seekPriority: number
   /** 아케이드 리버: 갑충탄을 쏜 리버를 예비 병력으로 빼는 값 (0이면 예전처럼 다쳤을 때만, 전개 직후 갑충탄도 안 쏨) */
   arcade: number
-  /** 학습한 후보 고르기 (작은 학습 시험 2026-12-28, pickWeights.ts): 1 = 한 수 앞 보기 대신 후보 특징(pickFeatures.ts) 점수로 고른다, 0 = 끔 */
+  /** 학습한 후보 고르기 (작은 학습 시험 2026-12-28, pickWeights.ts): 1 = 한 수 앞 보기 대신 후보 특징(pickFeatures.ts) 점수로 고른다, 2 = 비교용으로 같은 후보 중 가중치 1위, 0 = 끔 */
   pick: number
 }
 
