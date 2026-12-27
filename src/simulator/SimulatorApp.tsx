@@ -111,6 +111,7 @@ import {
   hiddenRevealedBy,
   isHidden,
   onCreep,
+  timedLife,
   isBurrowed,
   missionActions,
   aiActivation,
@@ -5874,6 +5875,8 @@ function StatusChips({ unit, game }: { unit: Unit; game: Game }) {
     chips.push({ label: t(STATUS_KO[s] ?? s, s), bad: s === 'INFESTATION', entry: statusEntry(s) })
   }
   if (onCreep(game, unit)) chips.push({ label: t('점막 위', 'ON CREEP'), entry: keywordEntryForName('ON CREEP') })
+  // 파괴 드론·점 방어 드론처럼 라운드 끝에 치우는 유닛: 공세 끝에 사라진다고 오해하지 않게 (제보 2026-12-27)
+  if (unit.onField && timedLife(unit)) chips.push({ label: t('라운드 종료 시 제거', 'Removed at End of Round') })
   for (const m of unit.mods ?? []) chips.push({ label: `${localize(m.name)}: ${t(STAT_KO[m.stat], m.stat)} ${m.debuff ? '-' : '+'}${m.x}`, bad: m.debuff })
   if (!chips.length) return null
   return (

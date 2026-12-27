@@ -1329,6 +1329,8 @@ function haveANiceDay(game: Game): Game {
         g = withDamageSource(d.uid, () => hitsLogged(g, t.uid, 5, 1, false, { ko: '좋은 하루 되세요', en: 'Have a Nice Day' }, d.side))
       }
     }
+    // 터져도 드론은 라운드 끝까지 남는다 (그리핀 지원: 라운드 종료 시 제거). 공세 끝에 사라진다고 오해하지 않게 (제보 2026-12-27)
+    g = addLog(g, d.side, `${d.card.name.ko}: 터진 뒤에도 라운드 종료 시까지 전장에 남음`, `${d.card.name.en} stays on the battlefield until the End of the Round`)
   }
   return g
 }
