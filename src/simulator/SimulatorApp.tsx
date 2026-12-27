@@ -2272,11 +2272,11 @@ export function SimulatorApp() {
       : route.kind === 'drop'
       ? { ko: '대표 모형 베이스를 🎯 표지에 닿게 놓고, 나머지는 대형 안에 놓아요.', en: 'Place the leading model touching the 🎯 indicator, the rest in coherency.' }
       : route.kind === 'ambush'
-      ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안에는 못 놓아요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model.' }
+      ? { ko: '잠복 기습: 진입 경계에서 18″ 안 아무 데나 놓아요. 어떤 모형도 적 모형 10″ 안(빨간 곳)에는 못 놓고, 그 안을 누르면 가장 가까운 바깥 자리로 당겨요.', en: 'Burrow Ambush: anywhere within 18″ of your Entry Edge, no model within 10″ of an enemy model (red area; tapping inside it snaps to the nearest spot outside).' }
       : route.kind === 'flank' && sel
-        ? { ko: `${edgeName(route.edge).ko} 판 가장자리 중 진입 경계가 아닌 곳(빛나는 띠)에서 속도 ${speedOf(sel, g)}″만큼 들어와요. 어떤 모형도 적 모형 ${route.clear ?? 10}″ 안에는 못 놓아요.`, en: `Enter up to Speed ${speedOf(sel, g)}″ from the ${edgeName(route.edge).en} table edge where it is not an Entry Edge (lit strip), no model within ${route.clear ?? 10}″ of an enemy model.` }
+        ? { ko: `${edgeName(route.edge).ko} 판 가장자리 중 진입 경계가 아닌 곳(빛나는 띠)에서 속도 ${speedOf(sel, g)}″만큼 들어와요. 어떤 모형도 적 모형 ${route.clear ?? 10}″ 안(빨간 곳)에는 못 놓고, 그 안을 누르면 가장 가까운 바깥 자리로 당겨요.`, en: `Enter up to Speed ${speedOf(sel, g)}″ from the ${edgeName(route.edge).en} table edge where it is not an Entry Edge (lit strip), no model within ${route.clear ?? 10}″ of an enemy model (red area; tapping inside it snaps to the nearest spot outside).` }
       : gateUnit && sel && reinforce
-        ? { ko: `신속 증원: ${localize(gateUnit.card.name)}에서 ${REINFORCE_RANGE}″ 안에 놓아요. 어떤 모형도 적 모형 8″ 안에는 못 놓고, 전개하면 활성화가 끝나요.`, en: `Rapid Reinforcements: within ${REINFORCE_RANGE}″ of ${localize(gateUnit.card.name)}, no model within 8″ of an enemy model. The activation then ends.` }
+        ? { ko: `신속 증원: ${localize(gateUnit.card.name)}에서 ${REINFORCE_RANGE}″ 안에 놓아요. 어떤 모형도 적 모형 8″ 안(빨간 곳)에는 못 놓고(그 안을 누르면 바깥으로 당겨요), 전개하면 활성화가 끝나요.`, en: `Rapid Reinforcements: within ${REINFORCE_RANGE}″ of ${localize(gateUnit.card.name)}, no model within 8″ of an enemy model. The activation then ends.` }
       : gateUnit && sel
         ? { ko: `${localize(gateUnit.card.name)}의 베이스가 진입 경계예요. 그 베이스에 닿게 둔 뒤 속도 ${speedOf(sel, g)}″만큼 들어와요.`, en: `${localize(gateUnit.card.name)}'s base is the Entry Edge. Move up to Speed ${speedOf(sel, g)}″ from it.` }
         : undefined
@@ -2401,6 +2401,14 @@ export function SimulatorApp() {
         }
       }
     }
+    // 적 X″ 밖 전개 (차원 관문·잠복 기습·신속 증원): 금지 구역 안을 누르면 들어올 수 있는 곳 중 누른 자리에 가장 가까운 바깥 자리로
+    if (!check.ok && placeKind === 'deploy' && clear !== undefined) {
+      const near = keepOutLead(u, lead, x, y)
+      if (near) {
+        lead = near.lead
+        check = near.check
+      }
+    }
     // 원형이 아닌 베이스(십자·타원)를 정한 방향 그대로 못 놓으면: 온 길을 따라 한참 물러나기 전에 누른 자리 바로 둘레의 빈자리부터 (사용자 제보 2026-12-27:
     // 밤까마귀를 조금 돌리면 막대 하나만 걸려도 1″ 넘게 뒤로 밀려나, 생긴 것보다 충돌 범위가 넓어 보였다)
     if (!check.ok && !isRound(u.base)) {
@@ -2426,6 +2434,36 @@ export function SimulatorApp() {
       }
     }
     return { u, lead, check, tl, short }
+  }
+
+  /**
+   * 적 X″ 밖이어야 하는 전개에서 대표 모형이 금지 구역에 들면: 누른 자리 둘레를 넓혀 가며 (leadAt으로 들어올 수 있는 곳에 맞춘 뒤)
+   * 적과 X″ 넘게 떨어진 자리를 모아 누른 곳에 가까운 순으로 검사한다. 판에 칠한 금지 구역(keepOut)과 같은 거리
+   */
+  function keepOutLead(u: Unit, lead: Model, x: number, y: number): { lead: Model; check: ReturnType<typeof checkLead> } | null {
+    if (clear === undefined) return null
+    const enemies = g.units.filter((e) => e.side !== u.side && e.onField && alive(e))
+    const far = (m: Model) => enemies.every((e) => e.models.every((n) => baseDist(m, u.base, n, e.base) > clear + 1e-6))
+    if (far(lead)) return null
+    const cands: { m: Model; d: number }[] = []
+    const seen = new Set<string>()
+    const maxR = clear + 2 * Math.max(u.base.a, u.base.b) + 4
+    for (let rad = 0.5; rad <= maxR; rad += 0.5) {
+      const n = Math.max(8, Math.round((2 * Math.PI * rad) / 0.5))
+      for (let i = 0; i < n; i++) {
+        const m = leadAt(x + rad * Math.cos((2 * Math.PI * i) / n), y + rad * Math.sin((2 * Math.PI * i) / n), u)
+        const key = `${Math.round(m.x * 10)},${Math.round(m.y * 10)}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        if (far(m)) cands.push({ m, d: Math.hypot(m.x - x, m.y - y) })
+      }
+    }
+    cands.sort((a, b) => a.d - b.d)
+    for (const c of cands.slice(0, 30)) {
+      const check = checkLead(g, u, c.m, 'deploy', route)
+      if (check.ok) return { lead: c.m, check }
+    }
+    return null
   }
 
   /** 다시 집어 든 모형을 (x, y)에 놓을 자리와 검사. 대표 모형이면 이동 거리, 나머지는 대표 모형의 대형 거리 안 */
