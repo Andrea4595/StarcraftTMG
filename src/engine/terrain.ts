@@ -521,6 +521,23 @@ export function routeToward(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]
   return r
 }
 
+/** 길 찾기 격자의 지형·가장자리 칸 (0 = 아직 안 봄, 1 = 빈칸, -1 = 막힘). 지형 묶음 + 지형마다 떨어질 거리 + 반지름이 같으면 같은 칸 */
+const terrainGrids = new WeakMap<object, Map<string, Int8Array>>()
+function terrainFreeGrid(g: Game, cl: Map<Terrain, number>, r: number, size: number): Int8Array {
+  const terr = g.config.terrain ?? g.config
+  let m = terrainGrids.get(terr)
+  if (!m) terrainGrids.set(terr, (m = new Map()))
+  const all = terrainOf(g)
+  let key = `${r}|${size}|${g.config.board.w}x${g.config.board.h}`
+  for (const [t, c] of cl) key += `|${all.indexOf(t)}:${c}`
+  let grid = m.get(key)
+  if (!grid) {
+    if (m.size > 64) m.clear()
+    m.set(key, (grid = new Int8Array(size)))
+  }
+  return grid
+}
+
 function routeTowardRaw(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]): Pt[] {
   // 목적지에 이미 있는 모형(돌격·추격 목표 등)은 길을 막지 않는다: 끝자리 검사는 놓기 단계에서 한다
   bl = bl.filter((b) => Math.hypot(to.x - b.x, to.y - b.y) >= b.r)
@@ -557,12 +574,15 @@ function routeTowardRaw(g: Game, unit: Unit, from: Pt, to: Pt, bl: Blocker[]): P
   const at = (i: number, j: number) => ({ x: i * STEP, y: j * STEP })
   const free = new Int8Array(W * Hn)
   const r = innerR(unit.base)
+  // 판 가장자리·지형 검사는 같은 지형·같은 떨어질 거리면 칸마다 같다: 길 찾기끼리 나눠 쓴다 (모형 검사만 길마다)
+  const tfree = terrainFreeGrid(g, cl, r, W * Hn)
+  const cls = [...cl]
   const isFree = (i: number, j: number) => {
     const k = idx(i, j)
     if (!free[k]) {
       const p = at(i, j)
-      free[k] =
-        p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && [...cl].every(([t, c]) => polyDistAtLeast(p, t.poly, c - 0.02)) && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
+      if (!tfree[k]) tfree[k] = p.x >= r && p.y >= r && p.x <= w - r && p.y <= H - r && cls.every(([t, c]) => polyDistAtLeast(p, t.poly, c - 0.02)) ? 1 : -1
+      free[k] = tfree[k] === 1 && bl.every((b) => Math.hypot(p.x - b.x, p.y - b.y) >= b.r) ? 1 : -1
     }
     return free[k] === 1
   }
