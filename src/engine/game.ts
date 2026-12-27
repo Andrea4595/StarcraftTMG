@@ -1,6 +1,6 @@
 /** 게임 상태와 라운드 흐름 (기본 규칙서 6.2, 8.2~8.9) */
 import type { Ability, Squad, TacticalCard, UnitCard, WeaponProfile } from '../types'
-import { alive, baseDist, baseRadius, facingOf, formation, checkModelSpot, checkPlacement, entryDepth, entryEdges, inZone, nearestOnSeg, hasTag, isEngaged, isFlying, speedOf } from './geometry'
+import { alive, baseDist, baseRadius, facingOf, formation, checkModelSpot, checkPlacement, entryDepth, entryEdges, flankDepth, flankEdges, flankPoint, inZone, nearestOnSeg, hasTag, isEngaged, isFlying, speedOf, type BoardEdge } from './geometry'
 import { baseOf, maxTravel } from './shape'
 import { bakePassives, controlSupply, displaceTokens, freeSupply, isStructure, neverEngaged, removeTimedLife, resolveDelayed, weaponUsable, withStatus } from './abilities'
 import { burrowAfterMove, isBurrowed } from './zerg'
@@ -329,7 +329,7 @@ function nextPhase(game0: Game): Game {
 /**
  * 전개 경로: 진입 경계 (8.5.5), 잠복 기습 (진입 경계에서 배치(18), 적 10″ 밖), 오메가 망·감염 투하 (아군 베이스가 진입 경계)
  */
-export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'; x: number; y: number } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: 'L' | 'R'; clear?: number } | { kind: 'reinforce'; via: string } | { kind: 'surprise'; via: string }
+export type DeployRoute = { kind: 'edge' } | { kind: 'ambush' } | { kind: 'drop'; x: number; y: number } | { kind: 'gate'; via: string } | { kind: 'flank'; card?: string; edge: BoardEdge; clear?: number } | { kind: 'reinforce'; via: string } | { kind: 'surprise'; via: string }
 
 /** 베이스를 진입 경계로 삼는 능력과 라운드마다 그리로 전개할 수 있는 인구수 합 */
 // 차원 관문 (수정탑): 라운드마다 한 번, 지상 유닛 하나 (인구수 제한 없음)
@@ -361,9 +361,10 @@ export function deployRoutes(game: Game, unit: Unit): DeployRoute[] {
       if (f.side === unit.side && f.uid !== unit.uid && f.onField && alive(f) && f.models.length && !f.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Structure')) out.push({ kind: 'reinforce', via: f.uid })
   // 진입 경계가 아닌 옆 경계 (무장 완료, 차원 전송, 타이밍 러시): 카드를 소모
   const fc = flankCards(game, unit)[0]
-  if (fc) out.push({ kind: 'flank', card: fc.key, edge: 'L' }, { kind: 'flank', card: fc.key, edge: 'R' })
+  // 어느 변이 진입 경계인지는 전장 카드마다 다르다: 두 플레이어 진입 경계가 아닌 조각이 남은 변만 (커뮤니티 제보 2026-12-27)
+  if (fc) for (const edge of flankEdges(game)) out.push({ kind: 'flank', card: fc.key, edge })
   // 내부 탑재 기술 모듈 (밤까마귀): 진입 경계가 아닌 판 가장자리에서, 적 모형 8″ 밖
-  else if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Internal Tech Module')) out.push({ kind: 'flank', edge: 'L', clear: 8 }, { kind: 'flank', edge: 'R', clear: 8 })
+  else if (unit.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Internal Tech Module')) for (const edge of flankEdges(game)) out.push({ kind: 'flank', edge, clear: 8 })
   return out
 }
 
@@ -475,8 +476,9 @@ function routeLead(game: Game, unit: Unit, lead: Model, route: DeployRoute): Pla
     return { ok: true }
   }
   if (route.kind === 'flank') {
-    const depth = route.edge === 'L' ? lead.x + unit.r : game.config.board.w - lead.x + unit.r
-    if (depth > speed + 1e-6) return { ok: false, ko: `대표 모형은 ${route.edge === 'L' ? '왼쪽' : '오른쪽'} 경계에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from the ${route.edge === 'L' ? 'left' : 'right'} edge.` }
+    // 그 변 중 어느 플레이어의 진입 경계도 아닌 조각에서 들어온다
+    const depth = flankDepth(game, route.edge, lead, unit.base)
+    if (depth > speed + 1e-6) return { ok: false, ko: `대표 모형은 진입 경계가 아닌 판 가장자리에서 ${speed}″까지만 들어와요.`, en: `The leading model may enter only ${speed}″ from a table edge that is not an Entry Edge.` }
     const clear = route.clear ?? AMBUSH_CLEAR
     if (nearEnemy(game, unit, lead, clear)) return { ok: false, ko: `적 모형 ${clear}″ 안에는 놓을 수 없어요.`, en: `Not within ${clear}″ of an enemy model.` }
     return { ok: true }
@@ -548,7 +550,7 @@ export function checkDeploy(game: Game, unit: Unit, models: Model[], route: Depl
  * 놓기(잠복 기습·투하·신속 증원·까꿍!)는 길이 없어 null
  */
 export function deployEntryPoint(game: Game, unit: Unit, route: DeployRoute, lead: Model): { x: number; y: number } | null {
-  if (route.kind === 'flank') return { x: route.edge === 'L' ? 0 : game.config.board.w, y: lead.y }
+  if (route.kind === 'flank') return flankPoint(game, route.edge, lead)?.q ?? null
   if (route.kind === 'gate') {
     const c = game.units.find((u) => u.uid === route.via)?.models[0]
     return c ? { x: c.x, y: c.y } : null

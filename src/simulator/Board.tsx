@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL, LONG_BASE, extent } from '../engine'
+import { hasStatus, hiddenRevealedText, isHidden, entryEdges, markerLive, carrierOf, BT_RADIUS, CONTROL_RANGE, affected, covers, ftOutline, MARKER_R, alive, markerColor, resolveMarkers, currentSupply, isDivide, quarterTally, facingOf, isRound, isCross, crossPath, polyDist, markersInReach, type Base, type EdgeSeg, type Game, type Model, type Side, type Token, type TemplateShape, type Unit, type Pt, type Hazard, type Terrain, FIRE_WALL, LONG_BASE, extent } from '../engine'
 import { useLang, useLocalize, useT } from '../LangContext'
 import { RecentTrail } from './recentAction'
 import { crossCoverR, useBaseArt } from './baseArt'
@@ -20,7 +20,7 @@ const PAD = 0.5
 const TOKEN_ICON: Record<string, string> = { fireWall: '🔥', creepTumor: '🟣', darkSwarm: '🌑', bileBomb: '💣', corrosiveBile: '🟢', ravagerBurrow: '🕳️', shade: '👤', psionicStorm: '⚡', forceField: '🔷', voidPrison: '🌀', shuttle: '🛸', scan: '📡', dropPoint: '🎯' }
 
 export type BoardHighlight =
-  | { kind: 'deploy'; side: Side; depth: number }
+  | { kind: 'deploy'; side: Side; depth: number; segs?: EdgeSeg[]; label?: string }
   | { kind: 'move'; unit: Unit; radius: number }
   | { kind: 'range'; unit: Unit; range: number }
   /** 이 유닛들 베이스에서 pad만큼 넓힌 영역 (소환 자리 범위): 사거리처럼 한 덩어리로, 글자 하나 */
@@ -1233,7 +1233,7 @@ export function Board({
 
       {highlight?.kind === 'deploy' && (
         <g>
-          {entryEdges(game, highlight.side).map((sg, i) => {
+          {(highlight.segs ?? entryEdges(game, highlight.side)).map((sg, i) => {
             const x0 = Math.min(sg.a.x, sg.b.x)
             const y0 = Math.min(sg.a.y, sg.b.y)
             const horiz = sg.n.y !== 0
@@ -1244,7 +1244,7 @@ export function Board({
                 <rect className="sim-hl-area" x={rx} y={ry} width={horiz ? Math.abs(sg.b.x - sg.a.x) : highlight.depth} height={horiz ? highlight.depth : Math.abs(sg.b.y - sg.a.y)} />
                 {i === 0 && (
                   <text className="sim-hl-text" x={rx + 0.3} y={ry + (horiz && sg.n.y < 0 ? -0.25 : (horiz ? highlight.depth : 0) + 0.7)}>
-                    {t(`진입 경계에서 ${highlight.depth}″`, `${highlight.depth}″ from the entry edge`)}
+                    {highlight.label ?? t(`진입 경계에서 ${highlight.depth}″`, `${highlight.depth}″ from the entry edge`)}
                   </text>
                 )}
               </g>
