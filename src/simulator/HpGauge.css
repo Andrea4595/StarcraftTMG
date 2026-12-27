@@ -1,0 +1,95 @@
+/* 체력 게이지 (HpGauge.tsx) */
+.sim-hp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 2px;
+  --sim-hp-fill: #30a46c;
+  --sim-hp-shield: #3e8ef7;
+  --sim-hp-lost: rgba(229, 72, 77, 0.22);
+  --sim-hp-lost-line: #e5484d;
+  --sim-hp-empty: rgba(127, 127, 127, 0.25);
+}
+
+.sim-hp-num {
+  font-weight: 800;
+  font-size: 14px;
+  min-width: 3.2em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sim-hp-num small {
+  font-weight: 600;
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.sim-hp-num.is-hurt {
+  color: var(--gc-red);
+}
+
+.sim-hp-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.sim-hp-model {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.sim-hp-cell {
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--sim-hp-fill);
+}
+
+.sim-hp-cell.is-shield {
+  background: var(--sim-hp-shield);
+}
+
+.sim-hp-cell.is-lost {
+  background: var(--sim-hp-lost);
+  box-shadow: inset 0 0 0 1px var(--sim-hp-lost-line);
+}
+
+.sim-hp-model.is-gone {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--sim-hp-empty);
+}
+
+.sim-hp-cell.is-gone {
+  background: var(--sim-hp-empty);
+}
+
+@media (prefers-color-scheme: light) {
+  .sim-hp-model {
+    background: rgba(0, 0, 0, 0.12);
+  }
+}
+
+/* 판 위 미니 게이지 (판 단위) */
+.sim-hp-board-bg {
+  fill: rgba(0, 0, 0, 0.62);
+}
+
+.sim-hp-board-cell {
+  fill: #30a46c;
+}
+
+.sim-hp-board-cell.is-shield {
+  fill: #3e8ef7;
+}
+
+.sim-hp-board-cell.is-lost {
+  fill: rgba(229, 72, 77, 0.25);
+  stroke: #e5484d;
+  stroke-width: 0.05px;
+}

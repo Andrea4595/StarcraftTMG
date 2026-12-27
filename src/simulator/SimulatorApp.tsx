@@ -211,6 +211,7 @@ import { setFeedbackContext } from '../roster/feedback'
 import { noteRoute } from './knownRoutes'
 import { AI_DELAY, diffActivation, noteStep, snapshot, type ActivationSnapshot, type AiSpeed, type RecentAction } from './recent'
 import { SupplyBar } from './SupplyBar'
+import { HpGauge } from './HpGauge'
 import { SetupScreen, quickSetup, buildConfig, defaultSetup, newTerrainSeed, resolveRandom, inviteSide, sideColorVars, setupFactions, withRoster, type RandomPicks, type SetupState } from './SetupScreen'
 import { Lockstep, createNextRoom, createRoom, ensureUid, joinRoom, mySide, readRoom as readRoomOnce, roomFromUrl, rosterWithBring, unpackRoster, watchRoom, type RoomDoc } from './net'
 import { NetLobby, type NetView } from './NetLobby'
@@ -5900,9 +5901,9 @@ function UnitStateLine({ unit, game, color }: { unit: Unit; game: Game; color: s
       <div className="sim-unit-card-head">
         <span className="sim-side-dot" style={{ background: color }} />
         <b style={{ color }}>{unit.side === 'A' ? t('청색', 'Blue') : t('적색', 'Red')}</b>&nbsp;{game.config.players[unit.side].name} · {unit.onField ? t(`${unit.models.length}기, 인구수 ${currentSupply(unit)}`, `${unit.models.length} models, supply ${currentSupply(unit)}`) : t('예비 병력', 'In reserve')}
-        {unit.damage > 0 && <span className="sim-dmg"> · {t(`피해 마커 ${unit.damage}`, `damage ${unit.damage}`)}</span>}
         {unit.activated && <span> · {t('활성화 마침', 'Activated')}</span>}
       </div>
+      <HpGauge unit={unit} />
       <StatusChips unit={unit} game={game} />
     </div>
   )
@@ -5919,7 +5920,6 @@ function UnitSummary({ unit, game, onMore }: { unit: Unit; game: Game; onMore?: 
         <span className={`sim-side-dot sim-side-${unit.side}`} />
         <span className="sim-unit-card-title">
           {localize(unit.card.name)} · {unit.onField ? t(`${unit.models.length}기, 인구수 ${currentSupply(unit)}`, `${unit.models.length} models, supply ${currentSupply(unit)}`) : t(`예비 병력 ${unit.models.length}기`, `In reserve, ${unit.models.length} models`)}
-          {unit.damage > 0 && <span className="sim-dmg"> · {t(`피해 마커 ${unit.damage}`, `damage ${unit.damage}`)}</span>}
           {unit.activated && <span> · {t('활성화 마침', 'Activated')}</span>}
         </span>
         {onMore && (
@@ -5929,6 +5929,8 @@ function UnitSummary({ unit, game, onMore }: { unit: Unit; game: Game; onMore?: 
         )}
       </div>
       {/* 분류 태그 (경장갑·생체 등): 상성을 따질 때 바로 보이게 (커뮤니티 제안 2026-12-26) */}
+      {/* 체력: 체력 1칸씩 자른 게이지 (사용자 2026-12-27) */}
+      <HpGauge unit={unit} />
       {unit.card.tags.length > 0 && <div className="sim-unit-card-tags">{unit.card.tags.map((tag) => localizeTag(tag.name, lang)).join(' · ')}</div>}
       <StatusChips unit={unit} game={game} />
       <StatBoxes unit={unit.card} />

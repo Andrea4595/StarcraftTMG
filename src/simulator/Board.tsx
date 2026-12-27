@@ -13,6 +13,7 @@ import type { RecentAction } from './recent'
 import { RulerBar, RulerLayer } from './BoardRuler'
 import { pickEnd, sameEnd, type RulerEnd } from './boardRuler'
 import { anyModalOpen } from '../components/Modal'
+import { BoardHpBar, boardHpWidth } from './HpGauge'
 
 /** 판 밖 예비 병력 칸의 높이(인치) */
 const PAD = 0.5
@@ -155,19 +156,6 @@ function placeUnitLabels(
     out.set(it.uid, { x, y })
   }
   return out
-}
-
-/** 입은 피해 표시: 둥근 빨간 사각형 + 흰 숫자 (유닛 옆에 둔 주사위처럼) */
-function DamageDie({ x, y, n }: { x: number; y: number; n: number }) {
-  const s = 1
-  return (
-    <g className="sim-dmg-die">
-      <rect x={x} y={y - 0.78} width={s} height={s} rx={0.22} />
-      <text x={x + s / 2} y={y - 0.03} textAnchor="middle">
-        {n}
-      </text>
-    </g>
-  )
 }
 
 /** 판 위에서 알아야 하는 상태 (정지 상태는 라운드마다 거의 모두 얻어 빼 둔다) */
@@ -1040,7 +1028,7 @@ export function Board({
         top: Math.min(...u.models.map((m) => m.y)) - u.r,
         bottom: Math.max(...u.models.map((m) => m.y)) + u.r,
         below: u.side === 'A',
-        width: labelWidth(labelText(u)) + 0.4 + (u.damage > 0 ? 1.15 : 0) + statusBadges(game, u).length * 1.1,
+        width: labelWidth(labelText(u)) + 0.4 + boardHpWidth(u) + statusBadges(game, u).length * 1.1,
       })),
     [
       ...game.units.filter((u) => alive(u) && u.onField).flatMap((u) => u.models.map((m) => ({ x: m.x, y: m.y, r: u.r }))),
@@ -1521,7 +1509,7 @@ export function Board({
               <>
                 {(() => {
                   const text = labelText(u)
-                  const extra = (u.damage > 0 ? 1.15 : 0) + statusBadges(game, u).length * 1.1
+                  const extra = boardHpWidth(u) + statusBadges(game, u).length * 1.1
                   const spot = labelSpots.get(u.uid) ?? { x: cx, y: ly }
                   // 피해 주사위·상태 아이콘까지 한 덩어리로 가운데 맞춤
                   const tx = spot.x - extra / 2
@@ -1531,10 +1519,10 @@ export function Board({
                       <text className={`sim-unit-label sim-unit-label-${u.side}`} x={tx} y={spot.y} textAnchor="middle">
                         {text}
                       </text>
-                      {/* 입은 피해: 이름 옆에 놓은 빨간 주사위처럼 */}
-                      {u.damage > 0 && <DamageDie x={right} y={spot.y} n={u.damage} />}
-                      {/* 상태 아이콘: 피해 주사위 다음 */}
-                      <StatusIcons x={right + (u.damage > 0 ? 1.15 : 0)} y={spot.y} badges={statusBadges(game, u)} />
+                      {/* 입은 피해: 이름 옆에 첫 모형의 체력 칸 게이지 (사용자 2026-12-27, 예전 빨간 피해 주사위 대신) */}
+                      <BoardHpBar unit={u} x={right} y={spot.y} />
+                      {/* 상태 아이콘: 체력 게이지 다음 */}
+                      <StatusIcons x={right + boardHpWidth(u)} y={spot.y} badges={statusBadges(game, u)} />
                       {flipSupply.has(u.uid) && (() => {
                         // 점령이 바뀌는 마커를 경합하는 유닛: 머리 위(이름표가 위에 있으면 그 위)에 현재 인구수
                         const top = Math.min(...models.map((m) => m.y)) - u.r
