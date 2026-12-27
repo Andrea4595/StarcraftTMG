@@ -6,6 +6,7 @@ import { PhaseBadge } from '../components/card/PhaseBadge'
 import { AbilitiesSection } from '../components/card/AbilitiesSection'
 import { abilityTypeTone } from '../roster/components/AbilityChipsRow'
 import '../roster/gameReference.css'
+import { supplyMarks } from './SupplyBar'
 
 /**
  * 전장 밖 한 줄 (사용자 2026-12-22): 한 플레이어의 예비 병력과 전술·진영 카드.
@@ -40,6 +41,12 @@ export function SideTray({
   const cards = game.cards?.[side] ?? []
   const ready = cards.filter((c) => c.ready).reduce((n, c) => n + c.card.resource, 0)
   const total = cards.reduce((n, c) => n + c.card.resource, 0)
+  // 전개 현황 (사용자 2026-12-27): 이동 단계에 예비대가 남아 있으면 예비 유닛 바로 앞에 인구수 / 보급품 한도.
+  // 지금 고른 예비 유닛의 인구수는 +로 붙이고, 한도를 넘으면 빨갛게
+  const nextUid = reserve.find((u) => selected.includes(u.uid))?.uid ?? null
+  const supply = game.phase === 'movement' && reserve.length > 0 ? supplyMarks(game, side, nextUid) : null
+  const limitText = supply ? (supply.limit === Infinity ? '∞' : String(supply.limit)) : ''
+  const over = !!supply && supply.used + supply.adding > supply.limit
   return (
     <div className={`sim-tray sim-tray-${side}`} style={{ '--side-color': color } as CSSProperties} aria-label={name}>
       <span className="sim-tray-who">
@@ -48,6 +55,19 @@ export function SideTray({
       </span>
       <div className="sim-tray-group">
         <span className="sim-tray-label">{t('예비대', 'Reserves')}</span>
+        {supply && (
+          <span
+            className={`sim-tray-supply ${over ? 'is-over' : ''}`}
+            title={t('전장의 인구수 / 이번 라운드 보급품 한도', 'Supply on the field / this Round\'s Supply Limit')}
+            aria-label={t(
+              `인구수 ${supply.used}${supply.adding ? ` 더하기 ${supply.adding}` : ''} / 보급품 한도 ${limitText}`,
+              `Supply ${supply.used}${supply.adding ? ` plus ${supply.adding}` : ''} / Supply Limit ${limitText}`,
+            )}
+          >
+            {t('인구수', 'Supply')} <b>{supply.used}</b>
+            {supply.adding > 0 && <span className="sim-tray-supply-add">+{supply.adding}</span>}/{limitText}
+          </span>
+        )}
         {reserve.length === 0 && <span className="sim-tray-empty">{t('없음', 'none')}</span>}
         {reserve.map((u) => (
           <button
