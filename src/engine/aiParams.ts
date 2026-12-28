@@ -102,19 +102,30 @@ export interface AiParams {
   arcade: number
   /** 학습한 후보 고르기 (작은 학습 시험 2026-12-28, pickWeights.ts): 1 = 한 수 앞 보기 대신 후보 특징(pickFeatures.ts) 점수로 고른다, 2 = 비교용으로 같은 후보 중 가중치 1위, 0 = 끔 */
   pick: number
+  /** 1 = 한 수 앞 보기가 돌려 볼 후보를 손 가중치 대신 학습한 고르기 점수로 고른다 (상위 12개 안에서 다시 줄 세움), 0 = 끔 */
+  lookByPick: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0, dashRisk: 1, assaultMarker: 0.3, markerHold: 1, assaultShoot: 1, shootFresh: 0, seekPriority: 1, arcade: 1, pick: 0 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0, dashRisk: 1, assaultMarker: 0.3, markerHold: 1, assaultShoot: 1, shootFresh: 0, seekPriority: 1, arcade: 1, pick: 0, lookByPick: 0 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube', 'dashRisk', 'assaultMarker', 'markerHold', 'assaultShoot', 'shootFresh', 'seekPriority', 'arcade', 'pick'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube', 'dashRisk', 'assaultMarker', 'markerHold', 'assaultShoot', 'shootFresh', 'seekPriority', 'arcade', 'pick', 'lookByPick'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
+let pickWs: Partial<Record<Side, readonly number[]>> = {}
 
-/** 자동 대전에서 쪽마다 손잡이를 정한다 (없으면 기본값) */
-export function setAiParams(p: Partial<Record<Side, Partial<AiParams>>>): void {
+/** 자동 대전에서 쪽마다 손잡이를 정한다 (없으면 기본값). pickW(숫자 배열)를 주면 그 쪽 학습한 고르기 가중치 (판 결과로 배우는 시험용) */
+export function setAiParams(p: Partial<Record<Side, Partial<AiParams> & { pickW?: readonly number[] }>>): void {
   current = {}
-  for (const s of Object.keys(p) as Side[]) current[s] = { ...DEFAULT_AI, ...p[s] }
+  pickWs = {}
+  for (const s of Object.keys(p) as Side[]) {
+    current[s] = { ...DEFAULT_AI, ...p[s] }
+    const w = p[s]?.pickW
+    if (Array.isArray(w)) pickWs[s] = w
+  }
 }
+
+/** 이 쪽의 학습한 고르기 가중치 (setAiParams로 준 것, 없으면 null = pickWeights.ts) */
+export const aiPickWeights = (side: Side): readonly number[] | null => pickWs[side] ?? null
 
 export const aiParam = (side: Side, k: keyof AiParams): number => current[side]?.[k] ?? DEFAULT_AI[k]

@@ -15,12 +15,16 @@
  *   --start f    시작 값 (JSON, 지난 실행의 best.json에서 잇기)
  * 결과: out/state.json (θ, 평균, 세대 기록), out/summary.md, out/best.json (평균 값)
  * 한 수 앞 보기는 느려서 학습 중에는 끈다 (look 0). 채택 전 확인은 ai-bench(기본 켬)로.
+ *   --pick       손잡이 대신 학습한 고르기 가중치(pickWeights.ts, 특징 32개)를 판 결과로 조정한다 (양쪽 pick 1).
+ *                best.json = { pick: 1, pickW: [...] } 라 그대로 ai-bench --cand 로 쓴다
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_AI, type AiParams } from '../src/engine/aiParams'
 import { seededRng } from '../src/autobattle/rng'
+import { PICK_FEATURES } from '../src/engine/pickFeatures'
+import { PICK_WEIGHTS } from '../src/engine/pickWeights'
 
 const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`)
@@ -28,8 +32,10 @@ const arg = (k: string, d: string) => {
 }
 
 /** 연속값 손잡이만 (켬/끔 스위치와 느린 한 수 앞 보기 손잡이는 뺀다) */
-export const SPSA_KEYS = ['marker', 'exposure', 'chargeThreat', 'spend', 'partner', 'rangedPos', 'meleePos', 'charge', 'tempo', 'combo', 'comboPos', 'supportPos', 'tankPos', 'skirmPos', 'artilleryPos'] as const satisfies readonly (keyof AiParams)[]
-type Key = (typeof SPSA_KEYS)[number]
+const KNOB_KEYS = ['marker', 'exposure', 'chargeThreat', 'spend', 'partner', 'rangedPos', 'meleePos', 'charge', 'tempo', 'combo', 'comboPos', 'supportPos', 'tankPos', 'skirmPos', 'artilleryPos'] as const satisfies readonly (keyof AiParams)[]
+const pickMode = process.argv.includes('--pick')
+export const SPSA_KEYS: readonly string[] = pickMode ? PICK_FEATURES : KNOB_KEYS
+type Key = string
 
 const gens = Number(arg('gens', '100'))
 const pairs = Number(arg('pairs', '16'))
@@ -41,15 +47,17 @@ const seed0 = Number(arg('seed', '1'))
 const out = arg('out', 'ai-spsa-out')
 mkdirSync(out, { recursive: true })
 const rng = seededRng(seed0 * 104729)
-const clamp = (x: number) => Math.min(3, Math.max(0, x))
+const clamp = (x: number) => (pickMode ? Math.min(5, Math.max(-5, x)) : Math.min(3, Math.max(0, x)))
 
 const startFile = arg('start', '')
 const start: Partial<Record<Key, number>> = startFile && existsSync(startFile) ? JSON.parse(readFileSync(startFile, 'utf8')) : {}
-const theta: Record<Key, number> = Object.fromEntries(SPSA_KEYS.map((k) => [k, start[k] ?? DEFAULT_AI[k]])) as Record<Key, number>
+const startW = (start as { pickW?: number[] }).pickW
+const theta: Record<Key, number> = Object.fromEntries(SPSA_KEYS.map((k, i) => [k, pickMode ? (startW?.[i] ?? PICK_WEIGHTS[i] ?? 0) : (start[k] ?? DEFAULT_AI[k as keyof AiParams])])) as Record<Key, number>
 const history: { gen: number; margin: number; wins: number; losses: number; theta: Record<Key, number>; sec: number }[] = []
 
+const pickW = (t: Record<Key, number>) => SPSA_KEYS.map((k) => Math.round(t[k] * 1e4) / 1e4)
 function params(t: Record<Key, number>): AiParams {
-  return { ...DEFAULT_AI, ...t, look: 0 }
+  return pickMode ? ({ ...DEFAULT_AI, look: 0, pick: 1, pickW: pickW(t) } as AiParams) : { ...DEFAULT_AI, ...t, look: 0 }
 }
 
 /** ai-tune.ts 일꾼: cand가 양쪽 진영을 한 번씩 맡은 판의 VP 차 */
@@ -84,9 +92,9 @@ function average(): Record<Key, number> {
 function save() {
   const avg = average()
   writeFileSync(join(out, 'state.json'), JSON.stringify({ theta, average: avg, c, lr, pairs, history }, null, 1))
-  writeFileSync(join(out, 'best.json'), JSON.stringify(avg, null, 2))
+  writeFileSync(join(out, 'best.json'), JSON.stringify(pickMode ? { pick: 1, pickW: pickW(avg) } : avg, null, 2))
   const games = history.length * pairs * 2
-  const rows = SPSA_KEYS.map((k) => `| ${k} | ${DEFAULT_AI[k]} | ${avg[k]} | ${Math.round(theta[k] * 1000) / 1000} |`).join('\n')
+  const rows = SPSA_KEYS.map((k, i) => `| ${k} | ${pickMode ? PICK_WEIGHTS[i] : DEFAULT_AI[k as keyof AiParams]} | ${avg[k]} | ${Math.round(theta[k] * 1000) / 1000} |`).join('\n')
   writeFileSync(
     join(out, 'summary.md'),
     `# SPSA 손잡이 조정: ${history.length}세대, ${games}판 (흔드는 폭 ${c}, 학습률 ${lr})\n\n| 손잡이 | 기본 | 뒤 절반 평균 | 마지막 |\n|---|---|---|---|\n${rows}\n\n세대별 VP 차(θ+ − θ−): ${history.map((h) => h.margin).join(', ')}\n`,

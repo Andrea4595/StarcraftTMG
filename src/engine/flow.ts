@@ -21,7 +21,7 @@ import {
   resolveMarkers,
   updateUnit,
 } from './game'
-import { aiParam } from './aiParams'
+import { aiParam, aiPickWeights } from './aiParams'
 import { measureThink, timed, timedAsync, type AiTiming } from './aiTiming'
 import { learnedEval } from './evalFeatures'
 import { EVAL_WEIGHTS } from './evalWeights'
@@ -1011,11 +1011,11 @@ const LOOK_EXTRA = 4
  * 진짜 판의 주사위·지표 듣기는 건드리지 않는다 (무작위 함수와 피해 듣기를 잠시 바꿨다 되돌린다).
  */
 /** 한 수 앞 보기가 견주는 후보: 가중치 상위 n개 + (lookDiv) 행동 종류마다 가장 나은 것 하나씩 (너무 약한 것은 빼고) */
-export function lookCandidates(options: AiOption[], side: Side, n: number): AiOption[] {
-  const sorted = [...options].sort((a, b) => b.weight - a.weight)
+export function lookCandidates(options: AiOption[], side: Side, n: number, order?: AiOption[]): AiOption[] {
+  const sorted = order ?? [...options].sort((a, b) => b.weight - a.weight)
   const top = sorted.slice(0, n)
   if (!top.length) return top
-  const wMax = top[0].weight
+  const wMax = Math.max(...sorted.map((o) => o.weight))
   // 후보 다양화: 비슷한 이동 셋만 비교하지 않게
   if (aiParam(side, 'lookDiv') >= 1)
     for (const o of sorted)
@@ -1043,7 +1043,7 @@ function learnedPick(g: Game, side: Side, options: AiOption[], picked: AiPlan): 
   let bs = -Infinity
   fs.forEach((f, k) => {
     // pick 2: 비교용, 가중치 1위만 (학습 없이 굴림 대신 가장 큰 것)
-    const s = aiParam(side, 'pick') >= 2 ? top[k].weight : pickScore(f, PICK_WEIGHTS)
+    const s = aiParam(side, 'pick') >= 2 ? top[k].weight : pickScore(f, aiPickWeights(side) ?? PICK_WEIGHTS)
     if (s > bs) {
       bs = s
       best = k
@@ -1052,12 +1052,27 @@ function learnedPick(g: Game, side: Side, options: AiOption[], picked: AiPlan): 
   return top[best].plan
 }
 
+/**
+ * lookByPick: 손 가중치 상위 12개를 학습한 고르기 점수 순으로 다시 세운 순서 (한 수 앞 보기가 이 순서로 후보를 고른다).
+ * 가중치 값은 그대로라 판세 점수에 더하는 가중치 몫·다양화 기준은 원래대로. 나머지 후보는 그 뒤에 가중치 순으로
+ */
+function byPick(g: Game, side: Side, options: AiOption[]): AiOption[] {
+  const sorted = [...options].sort((a, b) => b.weight - a.weight)
+  const head = sorted.slice(0, 12)
+  if (head.length < 2) return sorted
+  const fs = pickFeatures(g, side, head)
+  const w = aiPickWeights(side) ?? PICK_WEIGHTS
+  const sc = new Map(head.map((o, k) => [o, pickScore(fs[k], w)]))
+  head.sort((a, b) => sc.get(b)! - sc.get(a)!)
+  return [...head, ...sorted.slice(12)]
+}
+
 async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPlan, budgetMs?: number): Promise<AiPlan> {
   const n = Math.round(aiParam(side, 'look'))
   if (budgetMs === 0 || n < 2 || simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
-  const top = lookCandidates(options, side, n)
+  const top = lookCandidates(options, side, n, aiParam(side, 'lookByPick') >= 1 ? byPick(g, side, options) : undefined)
   if (top.length < 2) return picked
-  const wMax = top[0].weight
+  const wMax = Math.max(...top.map((o) => o.weight))
   const chose = (o: AiOption, scored: { o: AiOption; sum: number; n: number }[]): AiPlan => {
     if (lookRecorder) {
       const g0 = g
