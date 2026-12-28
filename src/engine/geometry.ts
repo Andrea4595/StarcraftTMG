@@ -495,11 +495,16 @@ function closeInProblem(game: Game, unit: Unit, placed: Model[], targets: Unit[]
   return null
 }
 
+const contactCache = new Map<string, Model[]>()
 export function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[], fixed: Model[], kind: 'charge' | 'pilein'): Model[] | null {
   const placed: Model[] = [newLead, ...fixed]
   const free = (m: Model) => !closeInProblem(game, unit, placed, targets, m)
   /** 베이스가 닿는 자리를 방향마다 찾는다 (원형·타원형 모두) */
   const contactSpots = (n: Model, nb: Base, steps: number): Model[] => {
+    // 같은 모형·베이스·방향 수·회전이면 같은 자리 (돌격 자리 고르기가 같은 대상 둘레를 몇 번이고 다시 잰다)
+    const ck = `${n.x},${n.y},${n.rot ?? ''}|${nb.a},${nb.b}|${unit.base.a},${unit.base.b}|${unit.r}|${newLead.rot ?? ''}|${steps}`
+    const hit = contactCache.get(ck)
+    if (hit) return hit
     const out: Model[] = []
     for (let k = 0; k < steps; k++) {
       const a = (k / steps) * Math.PI * 2
@@ -514,6 +519,8 @@ export function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[],
       }
       out.push({ id: 0, x: n.x + ux * hi, y: n.y + uy * hi, rot: newLead.rot })
     }
+    if (contactCache.size > 20000) contactCache.clear()
+    contactCache.set(ck, out)
     return out
   }
   const candidates: Model[] = targets.flatMap((t) => t.models.flatMap((n) => contactSpots(n, t.base, 36)))
@@ -525,7 +532,12 @@ export function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[],
     }
   }
   const targetGap = (m: Model) => Math.min(...targets.flatMap((t) => t.models.map((n) => baseDist(m, unit.base, n, t.base))))
-  const fighting = (m: Model) => targetGap(m) <= ENGAGE + EPS
+  const fights = new Map<Model, boolean>()
+  const fighting = (m: Model) => {
+    let f = fights.get(m)
+    if (f === undefined) fights.set(m, (f = targetGap(m) <= ENGAGE + EPS))
+    return f
+  }
   const score = (m: Model) => {
     const e = targetGap(m)
     const support = placed.some((p) => fighting(p) && baseDist(p, unit.base, m, unit.base) <= CONTACT)
@@ -542,13 +554,12 @@ export function closeIn(game: Game, unit: Unit, newLead: Model, targets: Unit[],
     if (kind === 'pilein') all.push({ ...m, id: 0 })
     let best: Model | null = null
     let bestScore = Infinity
+    // 점수가 이미 찾은 것보다 나쁘면 놓을 수 있는지 볼 필요가 없다 (같은 답, 비싼 자리 검사를 덜 한다)
     for (const c of all) {
-      if (!free(c)) continue
       const sc = score(c)
-      if (sc < bestScore) {
-        bestScore = sc
-        best = c
-      }
+      if (sc >= bestScore || !free(c)) continue
+      bestScore = sc
+      best = c
     }
     if (!best) return null
     placed.push({ id: m.id, x: best.x, y: best.y, rot: newLead.rot })

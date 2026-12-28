@@ -21,11 +21,13 @@ import {
   resolveMarkers,
   updateUnit,
 } from './game'
-import { aiParam } from './aiParams'
+import { aiParam, aiPickWeights } from './aiParams'
 import { measureThink, timed, timedAsync, type AiTiming } from './aiTiming'
 import { learnedEval } from './evalFeatures'
 import { EVAL_WEIGHTS } from './evalWeights'
 import { EVAL_DIFF_WEIGHTS } from './evalDiffWeights'
+import { pickFeatures, pickScore } from './pickFeatures'
+import { PICK_WEIGHTS } from './pickWeights'
 import { setDamageListener } from './damageLog'
 import { alive, unitDist } from './geometry'
 import { removeExploded } from './protoss'
@@ -1008,18 +1010,81 @@ const LOOK_EXTRA = 4
  * 상대가 이어서 한 번 활성화한 뒤 판세(boardEval)를 잰다. 후보끼리 같은 주사위(표본마다 같은 시드)를 써서 운이 아니라 선택을 비교한다.
  * 진짜 판의 주사위·지표 듣기는 건드리지 않는다 (무작위 함수와 피해 듣기를 잠시 바꿨다 되돌린다).
  */
-async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPlan, budgetMs?: number): Promise<AiPlan> {
-  const n = Math.round(aiParam(side, 'look'))
-  if (budgetMs === 0 || n < 2 || simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
-  const sorted = [...options].sort((a, b) => b.weight - a.weight)
+/** 한 수 앞 보기가 견주는 후보: 가중치 상위 n개 + (lookDiv) 행동 종류마다 가장 나은 것 하나씩 (너무 약한 것은 빼고) */
+export function lookCandidates(options: AiOption[], side: Side, n: number, order?: AiOption[]): AiOption[] {
+  const sorted = order ?? [...options].sort((a, b) => b.weight - a.weight)
   const top = sorted.slice(0, n)
-  if (!top.length) return picked
-  const wMax = top[0].weight
-  // 후보 다양화: 비슷한 이동 셋만 비교하지 않게, 행동 종류마다 가장 나은 것 하나씩 (너무 약한 것은 빼고)
+  if (!top.length) return top
+  const wMax = Math.max(...sorted.map((o) => o.weight))
+  // 후보 다양화: 비슷한 이동 셋만 비교하지 않게
   if (aiParam(side, 'lookDiv') >= 1)
     for (const o of sorted)
       if (o.weight >= 0.05 * wMax && !top.some((t) => t.plan.kind === o.plan.kind)) top.push(o)
+  return top
+}
+
+/**
+ * 한 수 앞 보기가 고른 수를 받아 적는 곳 (학습 시험의 교재 모으기: scripts/ai-pick.ts). 진짜 판의 판단만 (돌려 보기 안은 아님).
+ * cands = 견준 후보, chosen = 고른 후보 번호, scores = 후보마다 판세 점수 (돌려 보지 못한 후보는 NaN)
+ */
+export type LookRecorder = (g: Game, side: Side, cands: AiOption[], chosen: number, scores: number[]) => void
+let lookRecorder: LookRecorder | null = null
+export function setLookRecorder(fn: LookRecorder | null) {
+  lookRecorder = fn
+}
+
+/** 학습한 점수로 고르기 (aiParams 'pick'): 한 수 앞 보기와 같은 후보 묶음에서 특징 점수가 가장 큰 것 */
+function learnedPick(g: Game, side: Side, options: AiOption[], picked: AiPlan): AiPlan {
+  if (simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
+  const top = lookCandidates(options, side, Math.max(2, Math.round(aiParam(side, 'look')) || 3))
   if (top.length < 2) return picked
+  const fs = pickFeatures(g, side, top)
+  let best = 0
+  let bs = -Infinity
+  fs.forEach((f, k) => {
+    // pick 2: 비교용, 가중치 1위만 (학습 없이 굴림 대신 가장 큰 것)
+    const s = aiParam(side, 'pick') >= 2 ? top[k].weight : pickScore(f, aiPickWeights(side) ?? PICK_WEIGHTS)
+    if (s > bs) {
+      bs = s
+      best = k
+    }
+  })
+  return top[best].plan
+}
+
+/**
+ * lookByPick: 손 가중치 상위 12개를 학습한 고르기 점수 순으로 다시 세운 순서 (한 수 앞 보기가 이 순서로 후보를 고른다).
+ * 가중치 값은 그대로라 판세 점수에 더하는 가중치 몫·다양화 기준은 원래대로. 나머지 후보는 그 뒤에 가중치 순으로
+ */
+function byPick(g: Game, side: Side, options: AiOption[]): AiOption[] {
+  const sorted = [...options].sort((a, b) => b.weight - a.weight)
+  const head = sorted.slice(0, 12)
+  if (head.length < 2) return sorted
+  const fs = pickFeatures(g, side, head)
+  const w = aiPickWeights(side) ?? PICK_WEIGHTS
+  const sc = new Map(head.map((o, k) => [o, pickScore(fs[k], w)]))
+  head.sort((a, b) => sc.get(b)! - sc.get(a)!)
+  return [...head, ...sorted.slice(12)]
+}
+
+async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPlan, budgetMs?: number): Promise<AiPlan> {
+  const n = Math.round(aiParam(side, 'look'))
+  if (budgetMs === 0 || n < 2 || simulating || (g.phase !== 'movement' && g.phase !== 'assault')) return picked
+  const top = lookCandidates(options, side, n, aiParam(side, 'lookByPick') >= 1 ? byPick(g, side, options) : undefined)
+  if (top.length < 2) return picked
+  const wMax = Math.max(...top.map((o) => o.weight))
+  const chose = (o: AiOption, scored: { o: AiOption; sum: number; n: number }[]): AiPlan => {
+    if (lookRecorder) {
+      const g0 = g
+      const scores = top.map((t) => {
+        const s = scored.find((x) => x.o === t)
+        return s ? s.sum / s.n : NaN
+      })
+      // 기록하는 동안 판·주사위는 바뀌지 않는다 (특징 계산은 읽기만)
+      lookRecorder(g0, side, top, top.indexOf(o), scores)
+    }
+    return o.plan
+  }
   const base = Math.floor(decisionRng() * 1e9)
   simulating = true
   const prevQ = setComboQuiet(true)
@@ -1073,7 +1138,7 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
     // lookSure: 가중치 1위(손 판단)는 다른 후보가 같은 주사위의 모든 표본에서 앞설 때만 뒤집는다 (표본 2개의 우연한 차이로 확실한 전술을 버리지 않게)
     if (aiParam(side, 'lookSure') >= 1 && scored[0].o !== top[0]) {
       const head = scored.find((x) => x.o === top[0])!
-      if (!scored[0].vals.every((v, i) => v > head.vals[i] + 1e-9)) return head.o.plan
+      if (!scored[0].vals.every((v, i) => v > head.vals[i] + 1e-9)) return chose(head.o, scored)
     }
     // 박빙이면 상위 둘만 더 굴려 운이 아닌 선택 차이를 본다
     if (aiParam(side, 'lookMore') >= 1 && scored.length >= 2 && !over() && score(scored[0]) - score(scored[1]) < LOOK_CLOSE) {
@@ -1082,9 +1147,9 @@ async function lookAhead(g: Game, side: Side, options: AiOption[], picked: AiPla
         for (let i = LOOK_SAMPLES; i < LOOK_SAMPLES + LOOK_EXTRA; i++) s.sum += await timedAsync('박빙 더 굴리기', () => sample(s.o, i))
         s.n += LOOK_EXTRA
       }
-      if (score(scored[1]) > score(scored[0])) return scored[1].o.plan
+      if (score(scored[1]) > score(scored[0])) return chose(scored[1].o, scored)
     }
-    return scored[0].o.plan
+    return chose(scored[0].o, scored)
   } catch {
     return picked
   } finally {
@@ -1110,7 +1175,12 @@ export async function aiThink(g: Game, side: Side, focus?: string, budgetMs?: nu
     if (thinkListener && !simulating)
       report({ t: 'options', count: trace.options.length, top: [...trace.options].sort((a, b) => b.weight - a.weight).slice(0, 3).map((o) => o.plan) })
     // 먼저 패스(passFirst)는 한 수 앞 보기가 뒤집지 않는다: 판세에는 다음 단계 선공의 가치가 안 보인다
-    const picked = focus || sampled.kind === 'pass' ? sampled : await timedAsync('한 수 앞 보기', () => lookAhead(g, side, trace.options, sampled, budgetMs))
+    const picked =
+      focus || sampled.kind === 'pass'
+        ? sampled
+        : aiParam(side, 'pick') >= 1
+          ? timed('학습한 고르기', () => learnedPick(g, side, trace.options, sampled))
+          : await timedAsync('한 수 앞 보기', () => lookAhead(g, side, trace.options, sampled, budgetMs))
     report({ t: 'done', plan: picked })
     return { sampled, picked, options: trace.options }
   })
