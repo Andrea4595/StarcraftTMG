@@ -1774,9 +1774,10 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const v = waitingChildValue(game, unit)
       if (v > 0) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: v })
     }
-    // 공세 단계: 갑충탄은 부모 활성화 직후에만 움직인다. 적이 먼저 활성화하면 쏴서 떨구거나 비켜 간다 (2026-12-28 기록: 파괴자가 늦게 움직여 갑충탄이 먼저 격추)
-    // → 부모의 선택지에 갑충탄이 이어서 거둘 몫을 더해 먼저 활성화한다
-    else if (!focus && game.phase === 'assault' && SCARAB_IDS.some((id) => hasAbility(unit, id))) {
+    // 공세 단계: 소환된 유닛(갑충탄·애바퀴·분신 등)은 부모 활성화 직후에만 움직인다. 적이 먼저 활성화하면 쏴서 떨구거나 비켜 간다
+    // (2026-12-28 기록: 파괴자가 늦게 움직여 갑충탄이 먼저 격추, 부패주둥이 바퀴가 늦게 움직여 애바퀴가 돌격도 못 하고 격추)
+    // → 부모의 선택지에 소환된 유닛이 이어서 거둘 몫을 더해 먼저 활성화한다
+    else if (!focus && game.phase === 'assault' && (aiParam(side, 'kidFirst') || SCARAB_IDS.some((id) => hasAbility(unit, id)))) {
       const v = waitingChildValue(game, unit)
       if (v > 0) for (const o of out.slice(start)) o.weight += v
     }

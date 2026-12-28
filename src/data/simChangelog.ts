@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-29',
+    items: [
+      { ko: '공세 단계에 애바퀴·홀로그램 분신처럼 소환된 유닛이 판에 있으면, 그 유닛을 부른 AI 유닛이 먼저 활성화해요. 소환된 유닛은 부른 유닛 바로 다음에만 움직일 수 있어서, 늦으면 돌격도 못 하고 먼저 격추되곤 했어요', en: 'In the Assault phase, an AI unit with a summoned unit out (Roachlings, Holo Decoy and so on) now activates first. Summoned units can only act right after their parent, so a late parent often left them shot down before they could charge' },
+    ],
+  },
+  {
     date: '2026-12-28',
     items: [
       { ko: 'AI 갑충탄이 돌격으로 닿는데도 옆으로 달리기만 하다 격추되던 문제를 고쳤어요. 이제 닿으면 바로 돌격해 터져요. 공세 단계에는 갑충탄을 둔 파괴자가 먼저 활성화해, 적이 먼저 움직여 갑충탄을 쏘거나 피하기 전에 날려요', en: "Fixed AI Scarabs running beside a target and getting shot down even when a charge would reach. They now charge and detonate. In the Assault phase, a Reaver with a Scarab out now activates first so the Scarab goes before enemies can shoot or dodge it" },
