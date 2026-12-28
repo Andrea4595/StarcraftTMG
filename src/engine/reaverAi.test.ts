@@ -244,3 +244,14 @@ describe('두 적 사이로 갑충탄 (사용자 2026-12-28: 하나가 늦게 �
     expect(Math.abs(sc.models[0].x - 15)).toBeLessThan(2)
   })
 })
+
+describe('갑충탄은 닿으면 돌격한다 (2026-12-28 기록: 돌격 100%인데 달리기를 골라 격추됨)', () => {
+  it('공세 단계에 돌격으로 닿는 적이 있으면 돌격만 고른다', () => {
+    let g = setup([{ side: 'A', card: scarab, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Scarab', 15, 15), 'B-Marine', 15, 9)
+    g = { ...g, phase: 'assault' }
+    const kinds = aiOptions(g, 'A', 'A-Scarab').map((o) => o.plan.kind).filter((k) => k !== 'hold')
+    expect(kinds.length).toBeGreaterThan(0)
+    expect(kinds.every((k) => k === 'charge')).toBe(true)
+  })
+})

@@ -888,6 +888,8 @@ export function boardEval(g: Game, side: Side): number {
       if (u.onField && (g.phase === 'movement' || g.phase === 'assault')) s += (u.side === side ? 1 : -1) * droneScore(g, u.side, u).score
       continue
     }
+    // 갑충탄: 라운드 끝에 어차피 사라지고(시한부 생명) 터지면서 스스로 사라지는 유닛이라 몸값이 없다. 몸값을 치면 한 수 앞 보기가 터지는 돌격을 손해로 본다 (2026-12-28 기록)
+    if (hasAbility(u, 'Explosive Charge')) continue
     let v = u.models.length - u.damage / Math.max(1, u.card.stat.hp) + currentSupply(u) + 2
     // 모형 점수 (damageValue와 같은 단위): 비싼 모형일수록 값지고, 점수 0인 소환물은 작게 (대상 선택 감사 2026-12-20)
     if (aiParam(side, 'ptsValue')) {
