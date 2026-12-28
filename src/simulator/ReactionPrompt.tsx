@@ -187,6 +187,7 @@ export function ReactionPrompt({
         <Choice
           key={o.id}
           tone="reaction"
+          ability={o.ability}
           label={localize(o.ability.name)}
           sub={(() => {
             const base = o.card ? localize(o.summary) : `${localize(o.summary)} · ${localize(o.sourceName)}`
