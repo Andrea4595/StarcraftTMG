@@ -1593,6 +1593,8 @@ function stalkOptions(game: Game, unit: Unit, foes: Unit[]): AiOption[] {
   const w = unit.card.abilities.find((a): a is WeaponProfile => a.kind === 'weapon' && a.stat.rng === 'E')
   if (!w) return []
   const out: AiOption[] = []
+  // 돌격으로 닿으면 그 자리에서 바로 터진다. 2″ 곁에서 기다리면 원거리 적은 그냥 쏴서 떨군다 (2026-12-28 기록: 돌격 100%인데 곁으로 달렸다가 담즙 폭탄에 격추)
+  if (foes.some((e) => hasTag(e, 'Ground') && !chargeProblem(game, unit, e) && chargeOdds(game, unit, e).p >= 0.5)) return []
   for (const e of foes) {
     if (e.activated || !hasTag(e, 'Ground') || unitDist(unit, e) > speedOf(unit, game) + 2.5) continue
     const g1 = lungeMove(game, unit.uid, e.uid)
@@ -1737,6 +1739,12 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       }
       if (!isEngaged(game, unit) && !siege) out.push(...timed('질주 마커 판단', () => runFlip(game, unit, timed('질주 후보', () => moveOptions(game, unit, 'move')))))
       if (!isEngaged(game, unit) && hasAbility(unit, 'Proximity Detonation')) out.push(...stalkOptions(game, unit, enemies))
+      // 갑충탄: 돌격으로 닿으면 무조건 돌격한다 (2026-12-28 기록: 돌격 100%인데 달리기를 골라 격추. 한 수 앞 보기는 터져 사라지는 갑충탄을 손해로 친다).
+      // 어차피 라운드 끝에 사라지는(시한부 생명) 유닛이라 다른 쓰임이 없다
+      if (hasAbility(unit, 'Explosive Charge')) {
+        const sure = out.slice(start).filter((o) => o.plan.kind === 'charge' && chargeOdds(game, unit, getUnit(game, o.plan.target)).p >= 0.5)
+        if (sure.length) out.splice(start, out.length - start, ...sure)
+      }
       for (const a of timed('임무 행동 후보', () => missionActions(game, unit))) if (a.weight > 0) out.push({ plan: { kind: 'mission', unit: unit.uid, action: a.id }, weight: a.weight })
       if (focus) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: 0.05 })
       chargeBuffs(out.slice(start))
@@ -1765,6 +1773,12 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
     if (!focus && game.phase !== 'combat' && out.slice(start).every((o) => o.plan.kind === 'ability')) {
       const v = waitingChildValue(game, unit)
       if (v > 0) out.push({ plan: { kind: 'hold', unit: unit.uid }, weight: v })
+    }
+    // 공세 단계: 갑충탄은 부모 활성화 직후에만 움직인다. 적이 먼저 활성화하면 쏴서 떨구거나 비켜 간다 (2026-12-28 기록: 파괴자가 늦게 움직여 갑충탄이 먼저 격추)
+    // → 부모의 선택지에 갑충탄이 이어서 거둘 몫을 더해 먼저 활성화한다
+    else if (!focus && game.phase === 'assault' && SCARAB_IDS.some((id) => hasAbility(unit, id))) {
+      const v = waitingChildValue(game, unit)
+      if (v > 0) for (const o of out.slice(start)) o.weight += v
     }
     if (!focus && units.length > 1 && game.phase === 'assault' && unit.onField) actFirst(game, unit, out.slice(start))
     if (!focus && units.length > 1) {

@@ -227,3 +227,31 @@ describe('적 갑충탄 피하기 (사용자 2026-12-28: 회피 3+라 쏴서 떨
     expect(safe(g)).toBeGreaterThan(offSafe + 3)
   })
 })
+
+describe('두 적 사이로 갑충탄 (사용자 2026-12-28: 하나가 늦게 활성화해 피해도 다른 적을 친다)', () => {
+  it('한 적만으로는 80%가 안 되지만 둘 중 하나에는 닿는 자리면 그 사이로 보낸다', () => {
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }, { side: 'B', card: marauder, models: 1 }])
+    g = put(put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 13, 9), 'B-Marauder', 17, 9)
+    g = updateUnit(updateUnit({ ...g, cards: { A: [], B: [] } }, 'B-Marine', { activated: true }), 'B-Marauder', { activated: true })
+    const o = opt(g, 'A-Reaver', 'Scarab')[0]
+    expect(o.weight).toBeGreaterThan(1)
+    expect(o.summary.ko).toContain('사이')
+    // 불곰이 멀리 있으면 해병 하나로는 모자라 아낀다
+    expect(opt(put(g, 'B-Marauder', 28, 1), 'A-Reaver', 'Scarab')[0].weight).toBeLessThan(0.1)
+    // 실제로 소환하면 갑충탄이 둘 사이 쪽에 선다
+    const after = applyActive(g, o)
+    const sc = after.units.find((u) => u.card.id === scarab.id && u.onField)!
+    expect(Math.abs(sc.models[0].x - 15)).toBeLessThan(2)
+  })
+})
+
+describe('갑충탄은 닿으면 돌격한다 (2026-12-28 기록: 돌격 100%인데 달리기를 골라 격추됨)', () => {
+  it('공세 단계에 돌격으로 닿는 적이 있으면 돌격만 고른다', () => {
+    let g = setup([{ side: 'A', card: scarab, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Scarab', 15, 15), 'B-Marine', 15, 9)
+    g = { ...g, phase: 'assault' }
+    const kinds = aiOptions(g, 'A', 'A-Scarab').map((o) => o.plan.kind).filter((k) => k !== 'hold')
+    expect(kinds.length).toBeGreaterThan(0)
+    expect(kinds.every((k) => k === 'charge')).toBe(true)
+  })
+})
