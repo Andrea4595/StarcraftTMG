@@ -1686,7 +1686,9 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
           const screen = ek > 0 && !engagedWith(game, e).some((f) => isPartner(unit, f, pn!.tag)) && game.units.some((f) => isPartner(unit, f, pn!.tag) && !f.activated && !isEngaged(game, f) && unitDist(f, e) <= 12)
           // 파괴 드론 3″ 안의 적에게 붙으면 공세 끝에 같이 맞는다
           const boom = liveDrones(game).some((d) => unitDist(d, e) <= 3) ? p * droneHitValue(unit) : 0
-          const v = (p * damageValue(e, dmg) + timed('돌격 마커 이득', () => chargeMarkerGain(game, unit, e, p))) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) * (screen ? Math.max(0.2, 1 - 0.6 * ek) : 1) - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
+          // 파괴 드론에 돌격: 근접 공격은 전투 단계라 드론이 공세 끝에 먼저 터지고, 붙어 버리면 아군도 드론을 쏠 수 없다 (AI 평가 2026-12-27). 충격 피해만 남으니 거의 하지 않는다
+          const droneTarget = hasAbility(e, 'Have a Nice Day') ? 0.1 : 1
+          const v = (p * damageValue(e, dmg) + timed('돌격 마커 이득', () => chargeMarkerGain(game, unit, e, p))) * chargeScale * (surgeMatches(melee, e) ? 1.5 : 1) * (alone ? 0.3 : 1) * (screen ? Math.max(0.2, 1 - 0.6 * ek) : 1) * droneTarget - boom + (pinGain && pinMk && nearMarker(e, pinMk, 2) ? p * pinGain : 0)
           if (p > 0) single.set(e.uid, v / p)
           if (v > 0) out.push({ plan: { kind: 'charge', unit: unit.uid, target: e.uid }, weight: v * planParam(game, unit, 'charge') })
         }

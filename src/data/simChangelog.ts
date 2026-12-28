@@ -21,6 +21,12 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
+    date: '2026-12-28',
+    items: [
+      { ko: 'AI가 파괴 드론에 돌격하지 않고 사격으로 터뜨려요. 근접 공격은 전투 단계라 드론이 공세 끝에 먼저 터지고, 붙어 버리면 다른 아군도 드론을 쏠 수 없었어요', en: "The AI shoots Sabotage Drones instead of charging them: melee only happens in Combat, after the drone explodes at the end of Assault, and an engaged drone can't be shot by other allies" },
+    ],
+  },
+  {
     date: '2026-12-27',
     items: [
       { ko: "차원 관문·타이밍 압박·잠복 기습·신속 증원으로 전개할 때 적 모형 근처의 빨간 금지 구역을 누르면, 들어올 수 있는 곳 중 누른 자리에 가장 가까운 바깥 자리로 대표 모형을 당겨 놓아요 (예전엔 빨간 고스트만 뜨고 놓이지 않았어요)", en: "When deploying with Warp Gate, Timing Push, Burrow Ambush or Rapid Reinforcements, tapping inside the red area near enemy models now snaps the leading model to the nearest allowed spot outside it (it used to show a red ghost and place nothing)" },
