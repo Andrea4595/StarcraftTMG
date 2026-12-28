@@ -7114,3 +7114,16 @@ body.sim-has-chat {
     stroke: rgba(255, 255, 255, 0.85);
   }
 }
+
+/* 능력 버튼 이름 앞 단계 아이콘 (색 = 능력 타입, 로스터 빌더 칩과 같다) */
+.sim-choice-head b .card-phase-icon,
+.sim-choice-head b .card-phase-any {
+  height: 13px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.sim-choice-head b .card-phase-any {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 13px;
+}

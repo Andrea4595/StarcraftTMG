@@ -3706,6 +3706,7 @@ export function SimulatorApp() {
       <Choice
         key={o.id}
         tone="ability"
+        ability={o.ability}
         label={localize(o.ability.name)}
         sub={touchArmed === o.id ? <>{localize(o.summary)} · <b>{t('한 번 더 누르면 사용', 'Tap again to use')}</b></> : localize(o.summary)}
         cost={cardCost(o.card ? o.sourceName : undefined, o.cost, resAbbr(sel.side))}
@@ -3746,6 +3747,7 @@ export function SimulatorApp() {
         <Choice
           key={`grp:${key}`}
           tone="ability"
+          ability={o.ability}
           label={localize(o.ability.name)}
           sub={
             <>
@@ -3814,6 +3816,7 @@ export function SimulatorApp() {
       <Choice
         key={`blocked:${b.ability.id}`}
         tone="ability"
+        ability={b.ability}
         label={localize(b.ability.name)}
         sub={
           b.why === 'usedGame'
@@ -3987,6 +3990,7 @@ export function SimulatorApp() {
           <Choice
             key={`after-deploy:${x.card?.en ?? ''}:${x.ability.id}`}
             tone="ability"
+            ability={x.ability}
             label={localize(x.ability.name)}
             sub={
               <>

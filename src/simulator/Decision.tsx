@@ -4,7 +4,9 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Side } from '../engine'
-import type { Rule } from '../types'
+import type { Ability, Rule } from '../types'
+import { PhaseBadge } from '../components/card/PhaseBadge'
+import { abilityTypeTone } from '../roster/components/AbilityChipsRow'
 import { useLocalize, useT } from '../LangContext'
 
 export interface ChoiceProps {
@@ -17,6 +19,8 @@ export interface ChoiceProps {
   costNote?: ReactNode
   /** 능력·카드처럼 비용이 드는 선택 */
   tone?: 'plain' | 'ability' | 'mission' | 'reaction'
+  /** 능력 버튼: 이름 왼쪽에 쓸 수 있는 단계 아이콘을 능력 타입 색(액티브 파랑·패시브 초록·반응 노랑)으로 붙인다 (로스터 빌더 칩과 같은 모양) */
+  ability?: Ability
   on?: boolean
   disabled?: boolean
   title?: string
@@ -44,7 +48,7 @@ export function useCostLabel() {
         : t('무료', 'Free')
 }
 
-export function Choice({ label, sub, cost, costNote, tone = 'plain', on, disabled, title, onClick, onHover, children }: ChoiceProps) {
+export function Choice({ label, sub, cost, costNote, tone = 'plain', ability, on, disabled, title, onClick, onHover, children }: ChoiceProps) {
   const touch = useRef(false)
   return (
     <div
@@ -62,7 +66,10 @@ export function Choice({ label, sub, cost, costNote, tone = 'plain', on, disable
         onClick={() => onClick(touch.current)}
       >
         <span className="sim-choice-head">
-          <b>{label}</b>
+          <b>
+            {ability && <PhaseBadge phase={ability.phase} tone={abilityTypeTone(ability)} />}
+            {label}
+          </b>
           {cost && <span className="sim-choice-cost">{cost}</span>}
         </span>
         {sub && <small>{sub}</small>}
