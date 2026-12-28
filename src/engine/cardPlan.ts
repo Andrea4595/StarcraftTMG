@@ -24,6 +24,7 @@ import { chooseCards, type ReactionOption } from './reactions'
 import { seeded, setEngineRng } from './rng'
 import { activeOptions, type ActiveOption } from './abilities'
 import type { CardState, Game, Side, Unit } from './types'
+import { NEED_TRI } from './protoss'
 
 type Phase = 'movement' | 'assault' | 'combat'
 const ORDER: Phase[] = ['movement', 'assault', 'combat']
@@ -47,6 +48,23 @@ export interface CardClaim {
   /** 주인이 쓸 때의 가치 */
   value: number
   discount?: boolean
+  /** 주인의 비용 능력에 쓸 자원으로 남겨 둔 카드 (공성 측량). 주인은 이 카드로 비용을 내도 잃는 게 없다 */
+  reserve?: boolean
+}
+
+/** 공성 측량을 믿고 쏜 갑충탄이 있으면 PE 1을 공세 단계까지 남겨 두는 값: 웬만한 능력 카드보다 위 (게임당 1회 갑충탄이 걸렸다) */
+const TRI_VALUE = 4
+
+/** 공성 측량(PE 1)을 남겨 둘 파괴자: 공성 측량을 믿고 쏜 갑충탄이 전장에 있고 (이동 단계에 소환하며 움직여 활성화됨으로 남는다), 파괴자가 이번 라운드 공세 단계에 아직 쓸 수 있다 */
+function triReserve(g: Game, own: Unit[]): Unit[] {
+  if (g.phase === 'combat') return []
+  return own.filter(
+    (r) =>
+      r.card.abilities.some((a) => a.kind === 'rule' && a.id === 'Siege Triangulation') &&
+      !(g.phase === 'assault' && r.activated) &&
+      !(r.activesUsed ?? []).includes('Siege Triangulation') &&
+      g.units.some((s) => s.onField && alive(s) && !(g.phase === 'assault' && s.activated) && (s.flags ?? []).includes(`parent:${r.uid}`) && (s.flags ?? []).includes(NEED_TRI)),
+  )
 }
 
 const hasStatus = (u: Unit, s: string) => (u.statuses ?? []).includes(s)
@@ -187,6 +205,17 @@ export function cardPlan(g: Game, side: Side): CardClaim[] {
     }
     if (best) out.push({ card: c.key, cardName: c.card.name, ability: best.a, abilityName: best.name, units: [best.u.uid], phase: best.p, value: best.v })
   }
+  // 공성 측량 PE 1 남겨 두기 (사용자 2026-12-28: 80%를 보장할 때만 갑충탄, 공성 측량은 필요하면 적극적으로).
+  // 맡긴 카드가 없는 자원 카드부터, 모자라면 주인 몫이 가장 작은 카드를 넘겨받는다
+  for (const r of triReserve(g, own)) {
+    const res = (g.cards?.[side] ?? []).filter((c) => c.ready && c.card.resource > 0).sort((a, b) => a.card.resource - b.card.resource)
+    const free = res.find((c) => !out.some((x) => x.card === c.key))
+    const take = free ?? res.map((c) => out.find((x) => x.card === c.key)!).filter((x) => !x.reserve && x.value < TRI_VALUE).sort((a, b) => a.value - b.value).map((x) => res.find((c) => c.key === x.card)!)[0]
+    if (!take) continue
+    const i = out.findIndex((x) => x.card === take.key)
+    if (i >= 0) out.splice(i, 1)
+    out.push({ card: take.key, cardName: take.card.name, ability: 'Siege Triangulation', abilityName: { ko: '공성 측량', en: 'Siege Triangulation' }, units: [r.uid], phase: 'assault', value: TRI_VALUE, reserve: true })
+  }
   bySide.set(side, out)
   return out
 }
@@ -239,9 +268,10 @@ export function aiPayWith(g: Game, side: Side, cost: number, except?: string): s
 }
 
 /** 비용을 내면서 맡겨 둔 카드를 쓰면 잃는 주인 몫의 가치 합 (맡긴 카드가 없으면 0) */
-export function spendsClaim(g: Game, side: Side, pay: string[] | undefined, except?: string): number {
+export function spendsClaim(g: Game, side: Side, pay: string[] | undefined, except?: string, by?: { unit: string; ability: string }): number {
   if (!pay?.length || !on(side)) return 0
-  return cardPlan(g, side).reduce((n, c) => n + (c.card !== except && pay.includes(c.card) ? c.value : 0), 0)
+  const own = (c: CardClaim) => !!by && c.reserve && c.units.includes(by.unit) && c.ability === by.ability
+  return cardPlan(g, side).reduce((n, c) => n + (c.card !== except && pay.includes(c.card) && !own(c) ? c.value : 0), 0)
 }
 
 /**
