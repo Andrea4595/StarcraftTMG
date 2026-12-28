@@ -232,3 +232,15 @@ describe('평가 2026-12-26: 다음 행동으로 이어져야 하는 카드', ()
     for (const x of w) expect(x).toBeLessThan(0.1)
   })
 })
+
+describe('평가 2026-12-27', () => {
+  it('파괴 드론에는 돌격하지 않고 쏜다 (근접 공격 전에 공세 끝에 터지고, 붙으면 아군이 못 쏜다)', () => {
+    const f = rated('fGL9C1dC5Bj0g3v4wLs4')
+    const g = hydrateSnapshot(f.game)
+    const opts = aiOptions(g, 'A').filter((o) => 'unit' in o.plan && o.plan.unit === 'A-Stukov')
+    const charge = opts.find((o) => o.plan.kind === 'charge' && o.plan.target === 'B-Sabotage Drone-s5')
+    const shot = opts.find((o) => o.plan.kind === 'shoot' && o.plan.target === 'B-Sabotage Drone-s5')!
+    expect(shot).toBeTruthy()
+    expect(charge?.weight ?? 0).toBeLessThan(shot.weight * 0.2)
+  })
+})
