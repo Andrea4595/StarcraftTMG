@@ -9,6 +9,22 @@ let current: Rng = Math.random
 /** 지금 쓰는 무작위 함수 (기본값으로 넘기는 용도) */
 export const engineRng: Rng = () => current()
 
+let draws = 0
+
+/**
+ * 판의 주사위 흐름을 세는 무작위 함수로 감싼다 (화면의 무르기: 주사위를 굴린 뒤로는 무르지 못하게).
+ * AI 가늠·가중치 계산이 잠깐 바꿔 끼우는 무작위(seeded(1) 등)는 세지 않는다
+ */
+export function counted(rng: Rng): Rng {
+  return () => {
+    draws++
+    return rng()
+  }
+}
+
+/** 판의 주사위 흐름(counted로 감싼 것)에서 지금까지 뽑은 수 */
+export const rngDraws = () => draws
+
 /** 무작위 함수를 바꾼다. 이전 것을 돌려준다 */
 export function setEngineRng(rng: Rng): Rng {
   const prev = current
