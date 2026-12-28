@@ -1045,6 +1045,7 @@ export function SimulatorApp() {
     }
     // 활성화 중 무르기: 이 기기 사람의 활성화 안 명령이면 실행 전 판을 남긴다. 그 밖의 명령(끝내기·패스·상대 명령 등)이 오면 고정
     const mine = !fromNet && !lesson && 'side' in cmd && isLocal(cmd.side) && UNDOABLE.has(cmd.t) && 'unit' in cmd && !(cmd.t === 'deploy' && (cmd.route.kind === 'drop' || cmd.route.kind === 'surprise'))
+    if (!fromNet && 'side' in cmd && isLocal(cmd.side)) recorder.current?.afterUndo(cmd)
     if (!mine) {
       lockUndo()
       return run((h) => applyCommand(h, g0, cmd))
@@ -1054,7 +1055,7 @@ export function SimulatorApp() {
     const stack = u0 && u0.unit === unit && u0.config === g0.config ? u0 : { unit, config: g0.config, steps: [] }
     const draws0 = rngDraws()
     const n0 = recorder.current?.rec.choices?.entries.length ?? 0
-    stack.steps.push({ game: g0, n: n0, net: L?.applied ?? 0, ui: { acting, selected, sidearm, afterAct } })
+    stack.steps.push({ game: g0, n: n0, net: L?.applied ?? 0, cmd, at: Date.now(), ui: { acting, selected, sidearm, afterAct } })
     undoRef.current = stack
     if (L) L.holding = true
     return run((h) => applyCommand(h, g0, cmd)).then((next) => {
@@ -1070,7 +1071,7 @@ export function SimulatorApp() {
    * 명령마다 실행 전 판과 기록 길이를 남기고, 무르면 그 판으로 돌아가 기록을 자른다 (주사위를 안 굴렸으니 시드 흐름도 그대로).
    * 친구와 대전: 무를 수 있는 동안은 내 선택을 보내지 않고 쥐고 있다가 고정될 때 보낸다 (Lockstep.holding)
    */
-  const undoRef = useRef<{ unit: string; config: Game['config']; steps: { game: Game; n: number; net: number; ui: { acting: string | null; selected: string | null; sidearm: { uid: string; used: string[] } | null; afterAct: string | null } }[] } | null>(null)
+  const undoRef = useRef<{ unit: string; config: Game['config']; steps: { game: Game; n: number; net: number; cmd: Cmd; at: number; ui: { acting: string | null; selected: string | null; sidearm: { uid: string; used: string[] } | null; afterAct: string | null } }[] } | null>(null)
   const [undoN, setUndoN] = useState(0)
   /** 활성화를 다 마치고 끝내기만 남았다 (무를 수 있어서 바로 끝내지 않고 기다린다) */
   const [endWait, setEndWait] = useState<string | null>(null)
@@ -1099,6 +1100,7 @@ export function SimulatorApp() {
     if (L && !L.rollback(step.net)) return lockUndo()
     const ch = recorder.current?.rec.choices
     if (ch) ch.entries.length = step.n
+    if ('side' in step.cmd) recorder.current?.undo(step.game, { side: step.cmd.side, unit: st.unit, undone: step.cmd, ms: Date.now() - step.at, n: step.n, left: st.steps.length })
     if (!st.steps.length) lockUndo()
     else setUndoN(st.steps.length)
     setEndWait(null)

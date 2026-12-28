@@ -5,7 +5,7 @@
  */
 import { getStorage, ref, uploadString } from 'firebase/storage'
 import { app, auth } from '../firebase'
-import { trimTiming, type AiOption, type AiPlan, type AiTiming, type AttackRoll, type ChoiceEntry, type ChoiceLog, type Game, type Side, type UnitSetup } from '../engine'
+import { trimTiming, type AiOption, type AiPlan, type AiTiming, type AttackRoll, type ChoiceEntry, type ChoiceLog, type Cmd, type Game, type Side, type UnitSetup } from '../engine'
 import type { SetupState } from './SetupScreen'
 import { saveBase } from './savedGame'
 import { planSummary } from './planSummary'
@@ -22,6 +22,25 @@ export interface AiDecision {
   total: number
   /** 판단에 걸린 시간 (2026-12-22부터): 전체 ms, 워커 왕복 ms, 오래 걸린 구간 (aiTiming.ts) */
   timing?: AiTiming
+}
+
+/**
+ * 무르기 한 번 (2026-12-28부터): 사람이 왜 무르는지(고민인지 조작이 불편한지) 보려고 남긴다.
+ * undone: 무른 명령, ms: 그 명령을 고른 뒤 무르기까지 걸린 시간, n: 선택 기록에서 잘린 자리,
+ * next: 무른 뒤 이 기기 사람이 처음 고른 명령 (같은 유닛이 아닐 수도 있다). 분석: scripts/undo-report.ts
+ */
+export interface UndoEntry {
+  round: number
+  phase: string
+  side: Side
+  unit: string
+  card: string
+  undone: Cmd
+  ms: number
+  n: number
+  /** 이 무르기 뒤에도 더 무를 수 있던 선택 수 (0이면 그 활성화 처음으로 돌아갔다) */
+  left: number
+  next?: Cmd
 }
 
 export interface GameRecord {
@@ -50,6 +69,8 @@ export interface GameRecord {
   /** 선택 기록 (명령·반응 답) + 주사위 시드: 처음 상태와 함께면 판 전체가 다시 나온다 */
   choices?: ChoiceLog
   decisions: AiDecision[]
+  /** 무르기 기록 (2026-12-28부터, 무르기를 쓴 판만) */
+  undos?: UndoEntry[]
   attacks: unknown[]
   log: Game['log']
   vp: Game['vp'] | null
@@ -127,6 +148,21 @@ export class Recorder {
       total: Math.round(options.reduce((n, o) => n + o.weight, 0) * 1000) / 1000,
       ...(timing ? { timing: trimTiming(timing, 12) } : {}),
     })
+    this.dirty = true
+  }
+
+  /** 무르기: 무른 명령과 걸린 시간을 남긴다 */
+  undo(game: Game, e: Omit<UndoEntry, 'round' | 'phase' | 'card'>) {
+    const card = game.units.find((u) => u.uid === e.unit)?.card.id ?? ''
+    ;(this.rec.undos ??= []).push({ round: game.round, phase: game.phase, card, ...e })
+    this.dirty = true
+  }
+
+  /** 무른 뒤 이 기기 사람이 처음 고른 명령을 그 무르기에 붙인다 */
+  afterUndo(cmd: Cmd) {
+    const last = this.rec.undos?.[this.rec.undos.length - 1]
+    if (!last || last.next) return
+    last.next = cmd
     this.dirty = true
   }
 
