@@ -5,7 +5,7 @@
  */
 import { decisionRng } from './rng'
 import { creepAt, creepGain, isBurrowed, isInfested, isZerg, lungeMove, modelPts, tokenDist, uncreepedAllies } from './zerg'
-import { SCARAB_IDS, SCARAB_P, scarabStab } from './protoss'
+import { SCARAB_IDS, scarabBar, scarabStab } from './protoss'
 import { carriesRelic, isDivide, markerLive, missionActions, quarterOf, quarterTally } from './missions'
 const liveMarkers = (g: Game) => { const l = g.config.markers.filter((m) => markerLive(g, m.n)); return l.length ? l : g.config.markers }
 import type { WeaponProfile } from '../types'
@@ -924,7 +924,7 @@ export function aiAfterAction(game: Game, uid: string): ActiveOption | null {
  */
 function afterActScarab(game: Game, unit: Unit): ActiveOption | null {
   if (!aiParam(unit.side, 'arcade') || !SCARAB_IDS.some((id) => hasAbility(unit, id))) return null
-  const bar = 0.6 + 1.6 * SCARAB_P - 1e-6
+  const bar = 0.6 + 1.6 * scarabBar(unit.side) - 1e-6
   const opts = activeOptions(game, unit.uid, true).filter((o) => (SCARAB_IDS.includes(o.ability.id) || o.ability.id === 'Microfactory') && o.weight >= bar)
   if (!opts.length) return null
   const o = opts.sort((a, b) => b.weight - a.weight)[0]
@@ -1633,7 +1633,7 @@ export function aiOptions(game: Game, side: Side, focus?: string): AiOption[] {
       const pay = o.cost > 0 && !o.payWith ? aiPayWith(game, side, o.cost, o.card) : undefined
       if (pay) o = { ...o, payWith: pay }
       // 맡겨 둔 카드를 비용으로 내면 그 주인 몫(계획한 쓰임의 가치)을 잃는다
-      const lost = spendsClaim(game, side, pay, o.card)
+      const lost = spendsClaim(game, side, pay, o.card, { unit: o.unit, ability: o.ability.id })
       const w0 = o.weight * 0.6 * (o.cost > 0 || o.card || o.id.endsWith(':consume') ? spend : 1) * claimScale(game, o)
       const w = lost ? Math.max(w0 * 0.1, w0 - 0.6 * spend * lost) : w0
       // 콤보: 다른 아군이 이어서 거둘 이득을 더한다 (약화를 건 적을 아군이 쏘는 등)

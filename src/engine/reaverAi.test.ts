@@ -14,6 +14,8 @@ import { MISSION_CARDS } from '../data/scenario'
 import type { WeaponProfile } from '../types'
 import { activeOptions, addFlag, applyActive, formation, getUnit, newGame, placeUnit, rollAttack, seeded, updateUnit, type Game, type GameConfig, type UnitSetup } from '.'
 import { aiAfterAction, aiOptions } from './ai'
+import { cardPlan, spendsClaim } from './cardPlan'
+import { NEED_TRI } from './protoss'
 import { isEngaged, unitDist } from './geometry'
 
 const frontlines = MISSION_CARDS.find((m) => m.id === 'frontlines')!
@@ -75,7 +77,8 @@ describe('아케이드 리버 (사용자 2026-12-27: 전개하자마자 갑충�
   const army = () => {
     let g = setupWith([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 6 }, { side: 'B', card: marauder, models: 2 }, { side: 'B', card: siegeTank, models: 1 }])
     g = put(put(put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 13), 'B-Marauder', 10, 14), 'B-Siege Tank', 20, 8)
-    return g
+    // 적은 이번 이동 단계에 이미 움직였다 (아직 안 움직인 적은 갑충탄을 보고 피한다: 80% 보장이 안 된다)
+    return { ...g, units: g.units.map((u) => (u.side === 'B' ? { ...u, activated: true } : u)) }
   }
   const recall = (g: Game) => activeOptions(g, 'A-Reaver').find((o) => o.ability.id === 'Strategic Recall')
 
@@ -124,6 +127,7 @@ describe('아케이드 리버: 그럴 만한 상황 (사용자 2026-12-27)', () 
     let g = setupWith([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }, { side: 'B', card: siegeTank, models: 1 }])
     // 해병은 멀리, 공성 전차는 오른쪽 앞
     g = put(put(g, 'B-Marine', 3, 3), 'B-Siege Tank', 24, 15)
+    g = updateUnit(g, 'B-Siege Tank', { activated: true })
     const deploys = (x: Game) => aiOptions(x, 'A').filter((o) => o.plan.kind === 'deploy' && o.plan.unit === 'A-Reaver')
     const top = (x: Game) => deploys(x).sort((a, b) => b.weight - a.weight)[0]
     const tankDist = (o: ReturnType<typeof top>) => (o.plan.kind === 'deploy' ? Math.hypot(o.plan.models[0].x - 24, o.plan.models[0].y - 15) : 99)
@@ -138,5 +142,53 @@ describe('아케이드 리버: 그럴 만한 상황 (사용자 2026-12-27)', () 
     expect(on.weight).toBeGreaterThan(off.weight)
     expect(tankDist(on)).toBeLessThan(13)
     expect(tankDist(off)).toBeGreaterThan(tankDist(on))
+  })
+})
+
+describe('80%를 보장할 때만 갑충탄 (사용자 2026-12-28: 파괴자가 너무 멍청하다는 피드백)', () => {
+  /** 파괴자 (15,24), 이미 움직인 해병 분대가 dist″ 앞. PE 카드 pe장 */
+  const at = (dist: number, pe: number, moved = true) => {
+    const config = setup([]).config
+    let g: Game = { ...newGame(config, [{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: marine, models: 3 }], { A: Array(pe).fill(PAY), B: [] }), phase: 'movement', turn: 'A' }
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Marine', 15, 24 - dist)
+    return moved ? updateUnit(g, 'B-Marine', { activated: true }) : g
+  }
+  const w = (g: Game) => opt(g, 'A-Reaver', 'Scarab')[0]?.weight ?? 0
+
+  it('그냥으로 80%가 안 되는 거리면 쏘지 않는다. PE가 있어 공성 측량으로 80%가 되면 쏜다', () => {
+    expect(w(at(12, 0))).toBeGreaterThan(1)
+    expect(w(at(17, 0))).toBeLessThan(0.1)
+    expect(w(at(17, 1))).toBeGreaterThan(1)
+    expect(w(at(21, 1))).toBeLessThan(0.1)
+  })
+
+  it('아직 움직이지 않은 적은 피할 수 있어 노리지 않는다. 공성 모드 전차처럼 못 비키는 적은 노린다', () => {
+    expect(w(at(10, 1, false))).toBeLessThan(0.1)
+    let g = setup([{ side: 'A', card: reaver, models: 1 }, { side: 'B', card: siegeTank, models: 1 }])
+    g = put(put(g, 'A-Reaver', 15, 24), 'B-Siege Tank', 15, 13)
+    expect(w(g)).toBeLessThan(0.1)
+    g = updateUnit(g, 'B-Siege Tank', { statuses: [...(getUnit(g, 'B-Siege Tank').statuses ?? []), 'SIEGE MODE'] })
+    expect(w(g)).toBeGreaterThan(1)
+  })
+
+  it('공성 측량을 믿고 쏘면 PE 1을 공세 단계까지 남겨 두고, 공세 단계에 공성 측량을 쓴다', () => {
+    let g = applyActive(at(17, 1), opt(at(17, 1), 'A-Reaver', 'Scarab')[0])
+    const sc = g.units.find((u) => u.card.id === scarab.id && u.onField)!
+    expect(sc.flags).toContain(NEED_TRI)
+    const claim = cardPlan(g, 'A').find((c) => c.reserve)
+    expect(claim?.units).toEqual(['A-Reaver'])
+    // 다른 유닛이 그 PE를 비용으로 내면 잃는 게 크고, 파괴자가 공성 측량에 내면 잃는 게 없다
+    expect(spendsClaim(g, 'A', [claim!.card], undefined, { unit: 'A-Other', ability: 'X' })).toBeGreaterThan(1)
+    expect(spendsClaim(g, 'A', [claim!.card], undefined, { unit: 'A-Reaver', ability: 'Siege Triangulation' })).toBe(0)
+    g = newPhase(g, 'assault')
+    expect(opt(g, 'A-Reaver', 'Siege Triangulation')[0].weight).toBeGreaterThan(1.5)
+  })
+
+  it('이미 80% 넘게 닿는 갑충탄에는 공성 측량을 아낀다', () => {
+    let g = applyActive(at(11, 1), opt(at(11, 1), 'A-Reaver', 'Scarab')[0])
+    expect(g.units.find((u) => u.card.id === scarab.id && u.onField)!.flags ?? []).not.toContain(NEED_TRI)
+    expect(cardPlan(g, 'A').some((c) => c.reserve)).toBe(false)
+    g = newPhase(g, 'assault')
+    expect(opt(g, 'A-Reaver', 'Siege Triangulation')[0].weight).toBeLessThan(0.1)
   })
 })
