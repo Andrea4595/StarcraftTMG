@@ -13,7 +13,7 @@ import { setAiParams } from './aiParams'
 import { MISSION_CARDS } from '../data/scenario'
 import type { WeaponProfile } from '../types'
 import { activeOptions, addFlag, applyActive, formation, getUnit, newGame, placeUnit, rollAttack, seeded, updateUnit, type Game, type GameConfig, type UnitSetup } from '.'
-import { aiAfterAction, aiOptions } from './ai'
+import { aiAfterAction, aiOptions, scarabDanger } from './ai'
 import { cardPlan, spendsClaim } from './cardPlan'
 import { NEED_TRI } from './protoss'
 import { isEngaged, unitDist } from './geometry'
@@ -190,5 +190,40 @@ describe('80%를 보장할 때만 갑충탄 (사용자 2026-12-28: 파괴자가 
     expect(cardPlan(g, 'A').some((c) => c.reserve)).toBe(false)
     g = newPhase(g, 'assault')
     expect(opt(g, 'A-Reaver', 'Siege Triangulation')[0].weight).toBeLessThan(0.1)
+  })
+})
+
+describe('적 갑충탄 피하기 (사용자 2026-12-28: 회피 3+라 쏴서 떨구기 어렵다)', () => {
+  const field = () => {
+    let g = setup([{ side: 'A', card: scarab, models: 1 }, { side: 'B', card: marine, models: 3 }])
+    g = put(put(g, 'A-Scarab', 15, 22), 'B-Marine', 15, 14)
+    // 마커는 해병 옆쪽: 그냥이면 갑충탄 쪽으로도 가지만 피하면 먼 쪽으로
+    return { ...g, turn: 'B' as const, config: { ...g.config, markers: [{ n: 5, x: 9, y: 17 }] } }
+  }
+  it('닿을 만한 자리일수록 크게 깎고, 닿지 않는 자리는 깎지 않는다', () => {
+    const g = field()
+    const m = getUnit(g, 'B-Marine')
+    const at = (dy: number) => scarabDanger(g, m, m.models.map((x) => ({ ...x, y: x.y + dy })))
+    expect(at(0)).toBeGreaterThan(at(-5))
+    expect(at(-5)).toBeGreaterThan(0)
+    expect(at(-10)).toBe(0)
+    // 공세 단계에 이미 돌격한 갑충탄은 위험이 아니다
+    const done = updateUnit({ ...g, phase: 'assault' }, 'A-Scarab', { activated: true })
+    expect(scarabDanger(done, m, m.models)).toBe(0)
+  })
+  it('이동 단계: 갑충탄이 닿는 자리에서 비켜서는 수를 크게 쳐준다', () => {
+    const g = field()
+    const moves = (x: Game) => aiOptions(x, 'B').filter((o) => o.plan.kind === 'move' && o.plan.unit === 'B-Marine')
+    const danger = (o: ReturnType<typeof aiOptions>[number]) => (o.plan.kind === 'move' ? scarabDanger(g, getUnit(g, 'B-Marine'), o.plan.models) : 99)
+    const safe = (x: Game) => moves(x).filter((o) => danger(o) < 3).reduce((n, o) => Math.max(n, o.weight), 0)
+    setAiParams({ B: { dodgeScarab: 0 } })
+    let off
+    try {
+      off = moves(g)
+    } finally {
+      setAiParams({})
+    }
+    const offSafe = off.filter((o) => danger(o) < 3).reduce((n, o) => Math.max(n, o.weight), 0)
+    expect(safe(g)).toBeGreaterThan(offSafe + 3)
   })
 })

@@ -699,6 +699,35 @@ function partnerScore(game: Game, unit: Unit, moved: Unit): number {
  * 사거리·시야 없이 맞는 자리 (이번 라운드에 놓인 적 담즙 폭탄 3″ 안), 화염 벽: 들어가면 깎는다.
  * 깎는 만큼이 마커 점수(2~4)보다 작아서, 꼭 필요한 마커면 그래도 들어간다.
  */
+/**
+ * 적 갑충탄이 다음 돌격으로 닿을 확률 × 터질 때 받을 피해 (사용자 2026-12-28: 회피 3+라 쏴서 떨구기 어려우니 적극적으로 피한다).
+ * 이동 단계: 아직 활성화하지 않은 갑충탄은 한 번 더 움직이고(속도), 공세 단계에 돌격(속도 + D6).
+ * 공세 단계: 아직 활성화하지 않은 갑충탄만 (속도 + D6). 부모가 공성 측량(PE 1)을 쓸 수 있으면 5″ 더.
+ * 교전 범위 1″까지 붙으면 터진다고 본다. aiParam 'dodgeScarab' (0 = 끔)
+ */
+export function scarabDanger(game: Game, unit: Unit, models: Model[]): number {
+  const k = aiParam(unit.side, 'dodgeScarab')
+  if (!(k > 0) || !hasTag(unit, 'Ground') || (game.phase !== 'movement' && game.phase !== 'assault')) return 0
+  let s = 0
+  const moved: Unit = { ...unit, models, onField: true }
+  for (const sc of game.units) {
+    if (sc.side === unit.side || !sc.onField || !alive(sc) || !SCARAB_IDS.includes(sc.card.id)) continue
+    if (game.phase === 'assault' && sc.activated) continue
+    const w = weaponsFor(sc, 'Combat')[0]
+    if (!w) continue
+    const spd = speedOf(sc, game)
+    const parent = summonParent(game, sc)
+    const tri =
+      parent && alive(parent) && hasAbility(parent, 'Siege Triangulation') && !(parent.activesUsed ?? []).includes('Siege Triangulation') && !(game.phase === 'assault' && parent.activated) && resourcesReady(game, sc.side) >= 1 ? 5 : 0
+    const extra = game.phase === 'movement' && !sc.activated ? spd : 0
+    const face = Math.max(1, Math.ceil(unitDist(sc, moved) - extra - spd - tri - 1 - 1e-6))
+    const p = Math.max(0, (7 - face) / 6)
+    if (p <= 0) continue
+    s += k * p * (1.5 * damageValue(moved, expectedMeleeIfEngaged(sc, moved, w, game)) + 0.5)
+  }
+  return s
+}
+
 function dangerZones(game: Game, unit: Unit, models: Model[]): number {
   let s = 0
   // 파괴 드론 3″ 안 (누가 놓았든, 공중 유닛도): 공세 단계 끝에 명중 5(1). 받을 피해 가치보다 조금 더 깎는다
@@ -718,6 +747,7 @@ function dangerZones(game: Game, unit: Unit, models: Model[]): number {
     for (const r of seekersOn(game, unit.uid)) if (r.side !== unit.side && unitDist(moved, r) <= 8) s += 0.9 * seekerHitValue(game, unit)
   }
   if (isFlying(unit)) return s
+  s += scarabDanger(game, unit, models)
   for (const t of game.tokens ?? []) {
     if (t.kind !== 'bileBomb' || t.side === unit.side || t.round !== game.round) continue
     const owner = game.units.find((x) => x.uid === t.owner)
@@ -1232,6 +1262,17 @@ function destinations(game: Game, unit: Unit): { x: number; y: number }[] {
       if (d > 0.01) out.push({ x: lead.x + ((c.x - lead.x) / d) * r, y: lead.y + ((c.y - lead.y) / d) * r })
     }
   }
+  // 적 갑충탄이 닿을 만하면 그 반대쪽과 옆으로 비켜서는 자리도 (사용자 2026-12-28: 갑충탄을 적극적으로 피한다)
+  if (aiParam(unit.side, 'dodgeScarab') > 0 && hasTag(unit, 'Ground'))
+    for (const sc of enemies) {
+      if (!SCARAB_IDS.includes(sc.card.id) || scarabDanger(game, unit, unit.models) <= 0) continue
+      const c = sc.models[0]
+      const d = Math.max(0.01, Math.hypot(lead.x - c.x, lead.y - c.y))
+      const ux = (lead.x - c.x) / d
+      const uy = (lead.y - c.y) / d
+      const r = speedOf(unit, game) + 2
+      out.push({ x: lead.x + ux * r, y: lead.y + uy * r }, { x: lead.x + (ux * 0.7 - uy * 0.7) * r, y: lead.y + (uy * 0.7 + ux * 0.7) * r }, { x: lead.x + (ux * 0.7 + uy * 0.7) * r, y: lead.y + (uy * 0.7 - ux * 0.7) * r })
+    }
   // 지원형: 지킬 아군 곁과 그 뒤(적 반대쪽 2″)도 목적지로
   const { role, tag } = roleOf(unit.card)
   if (role === 'support' && enemies.length)
