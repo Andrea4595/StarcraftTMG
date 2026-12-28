@@ -171,10 +171,13 @@ import {
   findReaction,
   pendingDash,
   seeded,
+  counted,
+  rngDraws,
   setEngineRng,
   setDecisionRng,
   replayChoices,
   type Cmd,
+  type ChoiceEntry,
   isDivide,
   quarterOf,
   quarterTally,
@@ -301,6 +304,8 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 }
 
 const ACTIVE_PHASES = ['movement', 'assault', 'combat']
+/** 활성화 중 무를 수 있는 명령 (주사위·반응이 안 나왔을 때만) */
+const UNDOABLE = new Set<string>(['ability', 'place', 'deploy', 'move', 'pileIn', 'hold', 'mission'])
 /** 대표 모형이 닿지 못하는 곳을 이만큼(″) 넘게 누르면 나머지 모형까지 한 번에 놓는다 */
 const FAR_TAP = 0.5
 
@@ -407,7 +412,7 @@ export function SimulatorApp() {
   const [netView, setNetView] = useState<NetView | null>(() => (roomFromUrl() ? { kind: 'loading' } : null))
   /** 게임 중 선택 기록 (없으면 혼자 하는 판) */
   const lockRef = useRef<Lockstep | null>(null)
-  const [, setNetTick] = useState(0)
+  const [netTick, setNetTick] = useState(0)
   /** 상대가 반응을 고르는 중 */
   const [netWait, setNetWait] = useState<false | 'react' | 'charge' | 'casualty'>(false)
   const { signIn } = useAuth()
@@ -642,7 +647,7 @@ export function SimulatorApp() {
         const sr = await loadReplay(id)
         const s = sr && restoreSetup(sr)
         if (!sr || !s) throw new Error('missing')
-        setEngineRng(seeded(sr.seed))
+        setEngineRng(counted(seeded(sr.seed)))
         const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
         // 굳힌 다시 보기가 있으면 그대로 (앱이 바뀌어도 끝까지 재생), 없으면 선택 기록을 다시 돌린다
         const replay = sr.p ? unpackReplay(sr.p) : await buildReplay(g0, sr.seed, sr.entries)
@@ -1038,7 +1043,79 @@ export function SimulatorApp() {
       showNotice({ lines: [t(caught.refuse.ko, caught.refuse.en)] })
       return Promise.resolve(g0)
     }
-    return run((h) => applyCommand(h, g0, cmd))
+    // 활성화 중 무르기: 이 기기 사람의 활성화 안 명령이면 실행 전 판을 남긴다. 그 밖의 명령(끝내기·패스·상대 명령 등)이 오면 고정
+    const mine = !fromNet && !lesson && 'side' in cmd && isLocal(cmd.side) && UNDOABLE.has(cmd.t) && 'unit' in cmd && !(cmd.t === 'deploy' && (cmd.route.kind === 'drop' || cmd.route.kind === 'surprise'))
+    if (!mine) {
+      lockUndo()
+      return run((h) => applyCommand(h, g0, cmd))
+    }
+    const unit = (cmd as { unit: string }).unit
+    const u0 = undoRef.current
+    const stack = u0 && u0.unit === unit && u0.config === g0.config ? u0 : { unit, config: g0.config, steps: [] }
+    const draws0 = rngDraws()
+    const n0 = recorder.current?.rec.choices?.entries.length ?? 0
+    stack.steps.push({ game: g0, n: n0, net: L?.applied ?? 0, ui: { acting, selected, sidearm, afterAct } })
+    undoRef.current = stack
+    if (L) L.holding = true
+    return run((h) => applyCommand(h, g0, cmd)).then((next) => {
+      // 주사위를 굴렸거나 상대·내가 답한 반응·사상자·돌격 자리가 생겼으면 여기까지 고정 (결과를 보고 다시 고르지 못하게)
+      const added = recorder.current?.rec.choices?.entries.slice(n0) ?? []
+      if (rngDraws() !== draws0 || added.some((e) => !('c' in e))) lockUndo()
+      else setUndoN(stack.steps.length)
+      return next
+    })
+  }
+  /**
+   * 활성화 중 무르기 (사용자 2026-12-27): 한 활성화 안에서 주사위·반응 전까지의 선택은 몇 번이든 무른다.
+   * 명령마다 실행 전 판과 기록 길이를 남기고, 무르면 그 판으로 돌아가 기록을 자른다 (주사위를 안 굴렸으니 시드 흐름도 그대로).
+   * 친구와 대전: 무를 수 있는 동안은 내 선택을 보내지 않고 쥐고 있다가 고정될 때 보낸다 (Lockstep.holding)
+   */
+  const undoRef = useRef<{ unit: string; config: Game['config']; steps: { game: Game; n: number; net: number; ui: { acting: string | null; selected: string | null; sidearm: { uid: string; used: string[] } | null; afterAct: string | null } }[] } | null>(null)
+  const [undoN, setUndoN] = useState(0)
+  /** 활성화를 다 마치고 끝내기만 남았다 (무를 수 있어서 바로 끝내지 않고 기다린다) */
+  const [endWait, setEndWait] = useState<string | null>(null)
+  function lockUndo() {
+    undoRef.current = null
+    setUndoN(0)
+    const L = lockRef.current
+    if (L) {
+      L.holding = false
+      L.flush()
+    }
+  }
+  // 새 판(설정이 바뀜)이면 무르기 기록을 버린다
+  const gameConfig = game?.config
+  useEffect(() => {
+    undoRef.current = null
+    setUndoN(0)
+    setEndWait(null)
+  }, [gameConfig])
+  const canUndo = (uid: string, g: Game) => undoN > 0 && undoRef.current?.unit === uid && undoRef.current.config === g.config && !runningRef.current
+  function undoStep() {
+    const st = undoRef.current
+    const step = st?.steps.pop()
+    if (!st || !step || runningRef.current) return
+    const L = lockRef.current
+    if (L && !L.rollback(step.net)) return lockUndo()
+    const ch = recorder.current?.rec.choices
+    if (ch) ch.entries.length = step.n
+    if (!st.steps.length) lockUndo()
+    else setUndoN(st.steps.length)
+    setEndWait(null)
+    setMode(null)
+    setPreview(null)
+    setNextRot(null)
+    setLeadId(null)
+    setFlamePlan(null)
+    setPileDone(null)
+    freePending.current = null
+    freeMoving.current = null
+    freeMoveBack.current = null
+    setActing(step.ui.acting)
+    setSelected(step.ui.selected)
+    setSidearm(step.ui.sidearm)
+    setAfterAct(step.ui.afterAct)
+    commit(step.game)
   }
   /** 번개 돌진: 두 번째 돌격을 하지 않기로 한 유닛 */
   const dashSkip = useRef<string | null>(null)
@@ -1351,7 +1428,7 @@ export function SimulatorApp() {
     L.onDesync = () => location.reload()
     L.onChange = () => setNetTick((n) => n + 1)
     await L.start()
-    setEngineRng(seeded(room.seed))
+    setEngineRng(counted(seeded(room.seed)))
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: ra.cards, B: rb.cards })
     const r = new Recorder(s, g0, room.seed)
     saveRef.current = null
@@ -1366,6 +1443,44 @@ export function SimulatorApp() {
     setScenarioIntro(true)
     setGame(g0)
   }
+
+  /* ───────── 친구와 대전: 상대가 아직 무를 수 있는 선택도 판에 미리 보인다 (사용자 2026-12-28) ───────── */
+  const [oppDraft, setOppDraft] = useState<{ base: number; entries: ChoiceEntry[] } | null>(null)
+  useEffect(() => {
+    const L = lockRef.current
+    if (!netRoom || !L) return
+    const other = netRoom.players[netRoom.me === 'A' ? 'B' : 'A']
+    if (!other) return
+    const unsub = L.watchDraft(other, setOppDraft)
+    return () => {
+      unsub()
+      setOppDraft(null)
+    }
+  }, [netRoom])
+  /** 상대가 쥐고 있는 선택을 지금 판에 얹은 모습 (기록·주사위 흐름은 건드리지 않는다) */
+  const [draftView, setDraftView] = useState<Game | null>(null)
+  useEffect(() => {
+    const L = lockRef.current
+    const d = oppDraft
+    if (!L || !d || !game || running || L.next || L.applied !== d.base || !isRemote(game.turn)) return setDraftView(null)
+    let gone = false
+    void (async () => {
+      // 무를 수 있는 선택은 주사위를 안 굴리지만, 혹시 굴려도 판의 주사위 흐름이 밀리지 않게 잠깐 다른 주사위로
+      const prev = setEngineRng(seeded(1))
+      let v: Game | null = null
+      try {
+        v = await replayChoices(game, d.entries)
+      } catch {
+        v = null
+      } finally {
+        setEngineRng(prev)
+      }
+      if (!gone) setDraftView(v)
+    })()
+    return () => {
+      gone = true
+    }
+  }, [oppDraft, game, running, netTick])
 
   /* ───────── 친구와 대전: 한 판이 끝나면 같은 상대와 다음 게임 준비 ───────── */
   const [nextBusy, setNextBusy] = useState(false)
@@ -1429,6 +1544,7 @@ export function SimulatorApp() {
     (window as unknown as { __simAi?: () => Promise<void> }).__simAi = async () => {
       const g0 = gameRef.current
       if (!g0 || runningRef.current || lockRef.current?.next || !ACTIVE_PHASES.includes(g0.phase) || g0.turn !== lockRef.current?.me || needsRoundStart(g0)) return
+      lockUndo()
       commit(await run((h) => aiActivation(h, g0, g0.turn)))
     }
 
@@ -1449,6 +1565,7 @@ export function SimulatorApp() {
       await boardSettled()
       if (gone) return
       setActing(null)
+      lockUndo()
       // 튜토리얼 장에 따라 상대는 아무것도 하지 않고 패스만 한다 (예: 잠복한 바퀴가 질주해 잠복을 풀지 않게)
       const scripted = lesson?.aiCmds?.(game)
       void run(async (h) => {
@@ -1533,7 +1650,7 @@ export function SimulatorApp() {
     setRandomPicks(Object.keys(picks).length ? picks : null)
     // 판마다 주사위 시드: 같은 처음 상태 + 시드 + 선택 기록이면 판 전체가 다시 나온다 (멀티 플레이·리플레이)
     const seed = Math.floor(Math.random() * 2 ** 31)
-    setEngineRng(seeded(seed))
+    setEngineRng(counted(seeded(seed)))
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
     const r = new Recorder(s, g0, seed)
     const base = saveBase(s)
@@ -1561,7 +1678,7 @@ export function SimulatorApp() {
       setResumeError(true)
     }
     if (!s) return fail()
-    setEngineRng(seeded(sv.seed))
+    setEngineRng(counted(seeded(sv.seed)))
     const g0 = newGame(buildConfig(s, raceName), s.units, { A: s.rosters?.A?.cards, B: s.rosters?.B?.cards })
     let g: Game
     try {
@@ -1671,7 +1788,7 @@ export function SimulatorApp() {
   const startLesson = (l: Lesson) => {
     if (!lesson) lessonPrev.current = setup
     setLessonMenu(false)
-    setEngineRng(seeded(l.seed))
+    setEngineRng(counted(seeded(l.seed)))
     recorder.current = null
     saveRef.current = null
     setRecStatus('idle')
@@ -1791,7 +1908,8 @@ export function SimulatorApp() {
     )
   }
 
-  const g = game
+  // 친구와 대전: 상대 차례에 상대가 아직 무를 수 있는 선택이 있으면 그 모습으로 (보기만, 이 기기에서 둘 일이 없을 때)
+  const g = draftView && !running && isRemote(game.turn) ? draftView : game
   /** 유물 사냥: 사람이 놓을 차례인, 떨어진 마커 */
   const relicDrop = g.mission?.dropped?.find((d) => isLocal(d.by)) ?? null
   /** 위치 변환: 사람이 자리를 정할, 밟고 선 토큰 */
@@ -1987,17 +2105,19 @@ export function SimulatorApp() {
     if (runningRef.current || (L && L.next)) return
     setTipState(null)
     clearSelection()
+    // 추천대로 두면 활성화를 끝까지 두므로 무르기는 여기서 고정
+    lockUndo()
     commit(await run((h) => aiActivation(h, g0, g0.turn, plan)))
   }
   const tipPreview: BoardPreview | null =
     tipPlan && (tipPlan.kind === 'deploy' || tipPlan.kind === 'move') ? { unit: getUnit(g, tipPlan.unit), models: tipPlan.models, ok: true } : null
 
   /* ───────── 행동 처리 ───────── */
-  const finish = (next0: Game, uid: string, skipAfter = false) => {
+  const finish = (next0: Game, uid: string, skipAfter = false, force = false) => {
     // 위치 변환 토큰 자리를 먼저 고르게 한다 (고른 뒤 이어서 마무리)
     if (localDisplace(next0)) {
       commit(next0)
-      displaceCont.current = (x) => finish(x, uid, skipAfter)
+      displaceCont.current = (x) => finish(x, uid, skipAfter, force)
       return
     }
     setPileDone(null)
@@ -2023,6 +2143,16 @@ export function SimulatorApp() {
       setMode(null)
       return
     }
+    // 무를 수 있으면 바로 끝내지 않고 '활성화 끝내기'·'무르기'를 보인다 (주사위 굴린 행동은 이미 고정이라 바로 끝난다)
+    if (!force && me && isLocal(me.side) && canUndo(uid, dash.game)) {
+      commit(dash.game)
+      setEndWait(uid)
+      setActing(uid)
+      setSelected(uid)
+      setMode(null)
+      return
+    }
+    setEndWait(null)
     dashSkip.current = null
     setActing(null)
     clearSelection()
@@ -3653,7 +3783,16 @@ export function SimulatorApp() {
         ? { unit: sel, models: preview.models, ok: true, bad: preview.bad, lifted: (dragKey !== null && dragKey >= 0 ? dragKey : regrab) === null ? undefined : preview.models[(dragKey !== null && dragKey >= 0 ? dragKey : regrab)!]?.id }
         : null
 
+  // 활성화 중 무르기: 이번 활성화에 주사위·반응 전까지 한 선택이 있으면 '무르기'를 붙인다
   const actionButtons = () => {
+    const list = actionButtons0()
+    if (!list || !sel || mode || !isLocal(sel.side) || !canUndo(sel.uid, g)) return list
+    return [
+      ...list,
+      <Choice key="undo" label={t('무르기', 'Undo')} sub={t('방금 한 선택을 취소해요 (주사위·반응 전까지)', 'Take back the last choice (until dice or reactions)')} disabled={gating} onClick={undoStep} />,
+    ]
+  }
+  const actionButtons0 = () => {
     if (!sel || !myTurn || sel.side !== turnSide || sel.activated || !eligibleUnits(g, turnSide).some((e) => e.uid === sel.uid)) return null
     const engaged = isEngaged(g, sel)
     const isOn = (m: Mode | 'hold') =>
@@ -3968,11 +4107,13 @@ export function SimulatorApp() {
     if (targetPick) return [groupChoice(targetPick.key, targetPick.opts), cancelAbility]
     const withAbilities = (list: React.ReactNode[]) =>
       mode ? [...abilityList(abilityOpts.filter((o) => forMode(o.ability.id))), ...list] : [...abilityBtns, ...list, ...blockedBtns]
+    // 행동과 행동 뒤 능력을 다 마쳤다: 끝내기만 (무를 수 있어서 기다리는 중)
+    if (endWait === sel.uid) return [<Choice key="end" label={t('활성화 끝내기', 'End activation')} disabled={gating} onClick={() => finish(g, sel.uid, true, true)} />]
     // 행동을 마친 뒤: 능력과 '활성화 끝내기'만 (한 활성화에 행동은 하나, 8.2). 이동 단계도 마찬가지
     if (afterAct === sel.uid) {
       return [
         ...abilityBtns,
-        <Choice key="end" label={t('활성화 끝내기', 'End activation')} sub={t('행동 뒤 능력은 쓰지 않음', 'No ability after the action')} disabled={gating} onClick={() => finish(g, sel.uid, true)} />,
+        <Choice key="end" label={t('활성화 끝내기', 'End activation')} sub={t('행동 뒤 능력은 쓰지 않음', 'No ability after the action')} disabled={gating} onClick={() => finish(g, sel.uid, true, true)} />,
       ]
     }
     if (g.phase === 'movement') {
@@ -4048,7 +4189,7 @@ export function SimulatorApp() {
           label={t('활성화 끝내기', 'End activation')}
           onClick={() => {
             setSidearm(null)
-            finish(g, sel.uid)
+            finish(g, sel.uid, false, true)
           }}
         />,
       ]
@@ -5488,6 +5629,11 @@ export function SimulatorApp() {
       {lessonCard}
       {phaseNote && lesson && !lessonOver && <PhaseNote game={g} from={phaseNote.from} to={phaseNote.to} onClose={() => setPhaseNote(null)} />}
       {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
+      {g !== game && !netWait && (
+        <div className="sim-net-banner" role="status">
+          <span className="sim-net-dot" /> {t('상대가 고르는 중이에요. 주사위를 굴리거나 활성화를 끝내기 전까지는 무를 수 있어요', 'Opponent is still choosing and can undo until dice are rolled or the activation ends')}
+        </div>
+      )}
       {netWait && (
         <div className="sim-net-banner" role="status">
           <span className="sim-net-dot" /> {netWait === 'charge' ? t('상대가 돌격한 모형 자리를 고르는 중…', 'Opponent is adjusting the charge position…') : netWait === 'casualty' ? t('상대가 잃을 모형을 고르는 중…', 'Opponent is choosing casualties…') : t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}

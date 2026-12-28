@@ -239,6 +239,7 @@ export class Lockstep {
             if (ch.type !== 'added') continue
             const d = ch.doc.data() as { i: number; e: string }
             const e = JSON.parse(d.e) as ChoiceEntry
+            if (d.i >= this.sent) this.sent = d.i + 1
             const have = this.entries[d.i]
             if (have !== undefined) {
               if (JSON.stringify(have) !== d.e) this.onDesync?.()
@@ -279,29 +280,90 @@ export class Lockstep {
     return this.applied < this.catchUpTo
   }
 
-  /** i번째 줄이 올 때까지 기다린다 */
+  /** i번째 줄이 올 때까지 기다린다 (상대가 이어 두려면 이 기기가 쥐고 있던 줄이 먼저 가야 한다) */
   async waitFor(i: number): Promise<ChoiceEntry> {
+    this.flush()
     while (this.entries[i] === undefined) await new Promise<void>((r) => this.waiters.push(r))
     return this.entries[i]
   }
 
-  /** 엔진이 고른 것 하나: 따라 한 줄이면 넘기고, 새 선택이면 보낸다 */
+  /** 엔진이 고른 것 하나: 따라 한 줄이면 넘기고, 새 선택이면 보낸다 (holding이면 flush까지 쥐고 있는다) */
   choice(e: ChoiceEntry) {
     if (this.applied < this.entries.length) {
       if (JSON.stringify(this.entries[this.applied]) !== JSON.stringify(e)) this.onDesync?.()
       this.applied++
+      if (this.sent < this.applied) this.sent = this.applied
       return
     }
     const i = this.applied++
     this.entries[i] = e
-    // 정의되지 않은 값은 Firestore에 못 넣으니 JSON 문자열로
-    const body = JSON.stringify(e)
-    setDoc(doc(db, 'simRooms', this.room, 'moves', pad(i)), { i, by: this.uid, e: body, at: serverTimestamp() }).catch((err) => {
-      // 같은 번호를 상대가 먼저 썼다: 상대 줄이 맞다. 처음부터 다시 맞춘다
-      console.warn('move write failed', i, err)
-      this.onDesync?.()
-    })
+    if (!this.holding) this.flush()
+    else this.publishDraft()
     this.onChange?.()
+  }
+
+  /**
+   * 활성화 중 무르기: 주사위·상대 반응 전까지의 내 선택은 서버에 보내지 않고 쥐고 있는다.
+   * 주사위를 굴리거나 상대 답을 기다리거나 활성화를 끝내면 flush로 보낸다
+   */
+  holding = false
+  /** 서버에 있거나 보낸 줄 수 (여기부터 applied 앞까지가 쥐고 있는 줄) */
+  sent = 0
+
+  /** 쥐고 있던 줄을 보낸다 */
+  flush() {
+    const had = this.sent < this.applied || this.drafted
+    while (this.sent < this.applied) {
+      const i = this.sent++
+      // 정의되지 않은 값은 Firestore에 못 넣으니 JSON 문자열로
+      const body = JSON.stringify(this.entries[i])
+      setDoc(doc(db, 'simRooms', this.room, 'moves', pad(i)), { i, by: this.uid, e: body, at: serverTimestamp() }).catch((err) => {
+        // 같은 번호를 상대가 먼저 썼다: 상대 줄이 맞다. 처음부터 다시 맞춘다
+        console.warn('move write failed', i, err)
+        this.onDesync?.()
+      })
+    }
+    if (had) this.publishDraft()
+  }
+
+  /**
+   * 무를 수 있는 동안의 내 선택을 상대 화면에 미리 보이게 (사용자 2026-12-28): drafts/{내 uid}에 '보낸 줄 수 + 쥐고 있는 줄'을 덮어쓴다.
+   * 상대 기기는 기록이 base줄까지 왔을 때만 이 줄들을 판에 얹어 보여 준다 (기록에는 넣지 않는다). 보내고 나면 빈 줄로 덮는다
+   */
+  private drafted = false
+  private publishDraft() {
+    const held = this.entries.slice(this.sent, this.applied)
+    if (!held.length && !this.drafted) return
+    this.drafted = held.length > 0
+    setDoc(doc(db, 'simRooms', this.room, 'drafts', this.uid), { by: this.uid, base: this.sent, e: JSON.stringify(held), at: serverTimestamp() }).catch((err) => console.warn('draft write failed', err))
+  }
+
+  /** 상대가 아직 쥐고 있는 (무를 수 있는) 선택 듣기 */
+  watchDraft(uid: string, cb: (d: { base: number; entries: ChoiceEntry[] } | null) => void): Unsubscribe {
+    return onSnapshot(
+      doc(db, 'simRooms', this.room, 'drafts', uid),
+      (snap) => {
+        const d = snap.data() as { base?: number; e?: string } | undefined
+        if (!d || typeof d.base !== 'number' || typeof d.e !== 'string') return cb(null)
+        try {
+          const entries = JSON.parse(d.e) as ChoiceEntry[]
+          cb(entries.length ? { base: d.base, entries } : null)
+        } catch {
+          cb(null)
+        }
+      },
+      () => cb(null),
+    )
+  }
+
+  /** 아직 보내지 않은 줄을 n줄까지 되돌린다 (무르기). 이미 보낸 줄은 못 무른다 */
+  rollback(n: number): boolean {
+    if (n < this.sent || n > this.applied) return false
+    this.entries.length = n
+    this.applied = n
+    this.publishDraft()
+    this.onChange?.()
+    return true
   }
 }
 

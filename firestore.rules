@@ -99,6 +99,16 @@ service cloud.firestore {
           && request.resource.data.e is string && request.resource.data.e.size() <= 20000
           && request.resource.data.keys().hasOnly(['i', 'by', 'e', 'at']);
       }
+      // 무를 수 있는 동안의 선택 (상대 화면 미리 보기): 두 플레이어만 읽고, 자기 uid 문서만 덮어쓴다
+      match /drafts/{uid} {
+        allow read: if isPlayer(room);
+        allow create, update: if isPlayer(room)
+          && uid == request.auth.uid
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.base is int && request.resource.data.base >= 0 && request.resource.data.base < 10000
+          && request.resource.data.e is string && request.resource.data.e.size() <= 60000
+          && request.resource.data.keys().hasOnly(['by', 'base', 'e', 'at']);
+      }
       // 게임 채팅: 두 플레이어만 읽고 쓴다. 한 줄 300자, 고치기·지우기 없음
       match /chat/{msg} {
         allow read: if request.auth != null
