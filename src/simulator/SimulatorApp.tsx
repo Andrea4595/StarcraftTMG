@@ -177,6 +177,7 @@ import {
   setDecisionRng,
   replayChoices,
   type Cmd,
+  type ChoiceEntry,
   isDivide,
   quarterOf,
   quarterTally,
@@ -411,7 +412,7 @@ export function SimulatorApp() {
   const [netView, setNetView] = useState<NetView | null>(() => (roomFromUrl() ? { kind: 'loading' } : null))
   /** 게임 중 선택 기록 (없으면 혼자 하는 판) */
   const lockRef = useRef<Lockstep | null>(null)
-  const [, setNetTick] = useState(0)
+  const [netTick, setNetTick] = useState(0)
   /** 상대가 반응을 고르는 중 */
   const [netWait, setNetWait] = useState<false | 'react' | 'charge' | 'casualty'>(false)
   const { signIn } = useAuth()
@@ -1443,6 +1444,44 @@ export function SimulatorApp() {
     setGame(g0)
   }
 
+  /* ───────── 친구와 대전: 상대가 아직 무를 수 있는 선택도 판에 미리 보인다 (사용자 2026-12-28) ───────── */
+  const [oppDraft, setOppDraft] = useState<{ base: number; entries: ChoiceEntry[] } | null>(null)
+  useEffect(() => {
+    const L = lockRef.current
+    if (!netRoom || !L) return
+    const other = netRoom.players[netRoom.me === 'A' ? 'B' : 'A']
+    if (!other) return
+    const unsub = L.watchDraft(other, setOppDraft)
+    return () => {
+      unsub()
+      setOppDraft(null)
+    }
+  }, [netRoom])
+  /** 상대가 쥐고 있는 선택을 지금 판에 얹은 모습 (기록·주사위 흐름은 건드리지 않는다) */
+  const [draftView, setDraftView] = useState<Game | null>(null)
+  useEffect(() => {
+    const L = lockRef.current
+    const d = oppDraft
+    if (!L || !d || !game || running || L.next || L.applied !== d.base || !isRemote(game.turn)) return setDraftView(null)
+    let gone = false
+    void (async () => {
+      // 무를 수 있는 선택은 주사위를 안 굴리지만, 혹시 굴려도 판의 주사위 흐름이 밀리지 않게 잠깐 다른 주사위로
+      const prev = setEngineRng(seeded(1))
+      let v: Game | null = null
+      try {
+        v = await replayChoices(game, d.entries)
+      } catch {
+        v = null
+      } finally {
+        setEngineRng(prev)
+      }
+      if (!gone) setDraftView(v)
+    })()
+    return () => {
+      gone = true
+    }
+  }, [oppDraft, game, running, netTick])
+
   /* ───────── 친구와 대전: 한 판이 끝나면 같은 상대와 다음 게임 준비 ───────── */
   const [nextBusy, setNextBusy] = useState(false)
   const netOver = !!netRoom && game?.phase === 'gameOver'
@@ -1869,7 +1908,8 @@ export function SimulatorApp() {
     )
   }
 
-  const g = game
+  // 친구와 대전: 상대 차례에 상대가 아직 무를 수 있는 선택이 있으면 그 모습으로 (보기만, 이 기기에서 둘 일이 없을 때)
+  const g = draftView && !running && isRemote(game.turn) ? draftView : game
   /** 유물 사냥: 사람이 놓을 차례인, 떨어진 마커 */
   const relicDrop = g.mission?.dropped?.find((d) => isLocal(d.by)) ?? null
   /** 위치 변환: 사람이 자리를 정할, 밟고 선 토큰 */
@@ -5589,6 +5629,11 @@ export function SimulatorApp() {
       {lessonCard}
       {phaseNote && lesson && !lessonOver && <PhaseNote game={g} from={phaseNote.from} to={phaseNote.to} onClose={() => setPhaseNote(null)} />}
       {tour && myTurn && !pending && !prompt && <Tour steps={GAME_TOUR} onDone={endTour} />}
+      {g !== game && !netWait && (
+        <div className="sim-net-banner" role="status">
+          <span className="sim-net-dot" /> {t('상대가 고르는 중이에요. 주사위를 굴리거나 활성화를 끝내기 전까지는 무를 수 있어요', 'Opponent is still choosing and can undo until dice are rolled or the activation ends')}
+        </div>
+      )}
       {netWait && (
         <div className="sim-net-banner" role="status">
           <span className="sim-net-dot" /> {netWait === 'charge' ? t('상대가 돌격한 모형 자리를 고르는 중…', 'Opponent is adjusting the charge position…') : netWait === 'casualty' ? t('상대가 잃을 모형을 고르는 중…', 'Opponent is choosing casualties…') : t('상대가 반응을 고르는 중…', 'Opponent is choosing a reaction…')}

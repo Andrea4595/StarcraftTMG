@@ -298,6 +298,7 @@ export class Lockstep {
     const i = this.applied++
     this.entries[i] = e
     if (!this.holding) this.flush()
+    else this.publishDraft()
     this.onChange?.()
   }
 
@@ -311,6 +312,7 @@ export class Lockstep {
 
   /** 쥐고 있던 줄을 보낸다 */
   flush() {
+    const had = this.sent < this.applied || this.drafted
     while (this.sent < this.applied) {
       const i = this.sent++
       // 정의되지 않은 값은 Firestore에 못 넣으니 JSON 문자열로
@@ -321,6 +323,37 @@ export class Lockstep {
         this.onDesync?.()
       })
     }
+    if (had) this.publishDraft()
+  }
+
+  /**
+   * 무를 수 있는 동안의 내 선택을 상대 화면에 미리 보이게 (사용자 2026-12-28): drafts/{내 uid}에 '보낸 줄 수 + 쥐고 있는 줄'을 덮어쓴다.
+   * 상대 기기는 기록이 base줄까지 왔을 때만 이 줄들을 판에 얹어 보여 준다 (기록에는 넣지 않는다). 보내고 나면 빈 줄로 덮는다
+   */
+  private drafted = false
+  private publishDraft() {
+    const held = this.entries.slice(this.sent, this.applied)
+    if (!held.length && !this.drafted) return
+    this.drafted = held.length > 0
+    setDoc(doc(db, 'simRooms', this.room, 'drafts', this.uid), { by: this.uid, base: this.sent, e: JSON.stringify(held), at: serverTimestamp() }).catch((err) => console.warn('draft write failed', err))
+  }
+
+  /** 상대가 아직 쥐고 있는 (무를 수 있는) 선택 듣기 */
+  watchDraft(uid: string, cb: (d: { base: number; entries: ChoiceEntry[] } | null) => void): Unsubscribe {
+    return onSnapshot(
+      doc(db, 'simRooms', this.room, 'drafts', uid),
+      (snap) => {
+        const d = snap.data() as { base?: number; e?: string } | undefined
+        if (!d || typeof d.base !== 'number' || typeof d.e !== 'string') return cb(null)
+        try {
+          const entries = JSON.parse(d.e) as ChoiceEntry[]
+          cb(entries.length ? { base: d.base, entries } : null)
+        } catch {
+          cb(null)
+        }
+      },
+      () => cb(null),
+    )
   }
 
   /** 아직 보내지 않은 줄을 n줄까지 되돌린다 (무르기). 이미 보낸 줄은 못 무른다 */
@@ -328,6 +361,7 @@ export class Lockstep {
     if (n < this.sent || n > this.applied) return false
     this.entries.length = n
     this.applied = n
+    this.publishDraft()
     this.onChange?.()
     return true
   }
