@@ -479,12 +479,13 @@ export function resolveTunnels(game: Game): Game {
 
 /* ───────── 돌진 (반응: 아군이 원거리 공격을 받은 뒤 공격한 적 쪽으로 이동) ───────── */
 
-export function lungeMove(game: Game, uid: string, toward: string, max?: number): Game {
+export function lungeMove(game: Game, uid: string, toward: string | { x: number; y: number }, max?: number): Game {
   const u = getUnit(game, uid)
-  const e = game.units.find((x) => x.uid === toward)
-  if (!e || !e.onField || !alive(e) || isEngaged(game, u)) return game
+  // toward: 적 uid (가장 가까운 모형 쪽) 또는 판 위 한 점 (갑충탄이 두 적 사이로 갈 때)
+  const e = typeof toward === 'string' ? game.units.find((x) => x.uid === toward) : null
+  if ((typeof toward === 'string' && (!e || !e.onField || !alive(e))) || isEngaged(game, u)) return game
   const start = u.models[0]
-  const goal = [...e.models].sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y))[0]
+  const goal = e ? [...e.models].sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y))[0] : (toward as { x: number; y: number })
   const dx = goal.x - start.x
   const dy = goal.y - start.y
   const dist = Math.hypot(dx, dy) || 1

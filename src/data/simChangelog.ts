@@ -9,6 +9,7 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     items: [
+      { ko: 'AI 파괴자가 한 적만으로는 80%가 안 될 때, 두 적 사이로 갑충탄을 보내 둘 중 하나에는 닿게 해요. 한 적이 비켜서도 다른 적을 칠 수 있어요', en: "When no single enemy gives the AI Reaver 80% odds, it now sends the Scarab between two enemies so it can reach one of them. If one steps away, the Scarab can still hit the other" },
       { ko: 'AI가 상대 갑충탄을 적극적으로 피해요. 갑충탄이 다음 돌격으로 닿을 만한 자리(공성 측량 5″까지)는 위험하게 보고, 마커가 걸린 게 아니면 닿지 않는 쪽으로 비켜서요', en: "The AI now actively dodges enemy Scarabs. Spots a Scarab could reach with its next charge (including Siege Triangulation's 5″) count as dangerous, and unless a marker is at stake it steps out of reach" },
       { ko: 'AI 파괴자가 갑충탄을 다음 공세 단계 돌격으로 80% 넘게 닿을 때만 쏴요 (예전엔 25%만 돼도 쏴서 헛방이 많았어요). 이동 단계에는 이미 움직였거나 공성 모드처럼 비킬 수 없는 적을 노려요. 공성 측량을 써야 닿는 거리면 그 PE 1을 공세 단계까지 남겨 두었다가 쓰고, 이미 닿을 만하면 아껴요', en: "The AI Reaver now fires a Scarab only when it has over 80% odds to reach by charge next Assault phase (it used to fire at 25%, missing a lot). In the Movement phase it aims at enemies that already moved or can't step away, such as Siege Mode tanks. If it needs Siege Triangulation to reach, it keeps 1 PE for it until the Assault phase; if the Scarab already reaches, it saves the PE" },
       { ko: 'AI가 생각하는 시간이 줄었어요 (판에 따라 1.4~2배 빨라요). 지형을 돌아가는 길과 막힘 검사를 덜 계산하게 했을 뿐이라 AI가 고르는 수는 예전과 똑같아요', en: 'The AI now thinks faster (1.4–2× depending on the game). It just skips needless path and blocking checks, so it picks exactly the same moves as before' },

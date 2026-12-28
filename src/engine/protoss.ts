@@ -294,43 +294,75 @@ export function scarabSpent(g: Game, u: Unit): boolean {
   return true
 }
 
+type ScarabAim = { foe: Unit; p: number; v: number; tri: boolean; at?: { x: number; y: number }; also?: Unit }
+
 /**
  * 갑충탄을 지금 소환하면 다음 공세 단계에 돌격으로 닿을 확률이 가장 높은 적 (가치 × 확률).
  * 소환 → 바로 이동(속도만큼) → 공세 단계: 공성 측량 5″ (자원 1이 있으면) → 돌격 속도 + 1D6.
- * 아직 이동하지 않은 적은 그 사이에 멀어질 수 있어 반으로 친다 (사람은 2″ 폭발 범위를 보고 피한다)
+ * 아직 이동하지 않은 적은 그 사이에 멀어질 수 있어 반으로 친다 (사람은 2″ 폭발 범위를 보고 피한다).
+ * 두 적 사이로 보내 둘 중 하나에는 닿게 하는 자리도 본다 (사용자 2026-12-28: 한 적이 늦게 활성화해 피하더라도 다른 적을 친다).
+ * 그 자리의 확률 = 1 − (둘 다 못 닿을 확률), 가치 = 더 값진 적부터 노리고 못 닿으면 다른 적.
  */
-function scarabAim(g: Game, u: Unit, cardId: string, ground: Unit[]): { foe: Unit; p: number; v: number; tri: boolean } | null {
+function scarabAim(g: Game, u: Unit, cardId: string, ground: Unit[]): ScarabAim | null {
   const cp = (g.cards?.[u.side] ?? []).filter((c) => c.ready).reduce((n, c) => n + c.card.resource, 0)
   const tri = hasAbility(u, 'Siege Triangulation') && cp >= 1
-  let best: { foe: Unit; p: number; v: number; tri: boolean } | null = null
+  const bar = scarabBar(u.side)
+  let best: ScarabAim | null = null
   // 가장 비싼 적(영웅 ×2, 서포터 ×1.5)이 ×1.5, 싼 적일수록 ×0.5 쪽으로
   const prio = (e: Unit) => modelPts(e) * e.models.length * (e.card.type === 'Hero' ? 2 : 1) * (roleOf(e.card).role === 'support' ? 1.5 : 1)
   const top = Math.max(1, ...ground.map(prio))
-  for (const e of ground) {
-    if (!within(u, e, 22)) continue
+  /** 갑충탄을 to 쪽에 소환해 그쪽으로 이동시킨 판 */
+  const launch = (to: { x: number; y: number }, lunge: string | { x: number; y: number }) => {
     const before = new Set(g.units.map((x) => x.uid))
-    let g1 = summonNextTo(g, cardId, u.uid, e.models[0])
+    const g1 = summonNextTo(g, cardId, u.uid, to)
     const sc = g1.units.find((x) => !before.has(x.uid))
-    if (!sc) continue
-    g1 = lungeMove(g1, sc.uid, e.uid)
-    const bare = chargeOdds(g1, getUnit(g1, sc.uid), e).p
+    return sc ? { g1: lungeMove(g1, sc.uid, lunge), sid: sc.uid } : null
+  }
+  /** 그 자리에서 e에 닿을 확률: 공성 측량 없이, 있으면 (공성 측량은 그냥으로 문턱에 못 미칠 때만 믿는다, 사용자 2026-12-28 '필요하면') */
+  const odds = (g1: Game, sid: string, e: Unit) => {
+    const bare = chargeOdds(g1, getUnit(g1, sid), e).p
     let p = bare
-    // 공성 측량은 그냥으로는 문턱에 못 미칠 때만 믿는다 ('필요하면' 쓴다, 사용자 2026-12-28)
-    if (tri && p < scarabBar(u.side)) {
-      const g2 = lungeMove(g1, sc.uid, e.uid, 5)
-      p = Math.max(p, chargeOdds(g2, getUnit(g2, sc.uid), e).p)
+    if (tri && p < bar) {
+      const g2 = lungeMove(g1, sid, e.uid, 5)
+      p = Math.max(p, chargeOdds(g2, getUnit(g2, sid), e).p)
     }
     // 아직 이동하지 않은 적은 그 사이에 멀어질 수 있다: 이동 단계에는 이미 활성화한 적만 확실히 노린다
     // 공성 모드·못 움직이는 유닛·교전 중인 적은 비켜 갈 수 없어 그대로 친다 (리버로 공성 전차 저격, 사용자 2026-12-27)
     const half = !e.activated && g.phase === 'movement' && !immobile(e) && !(e.statuses ?? []).includes('SIEGE MODE') && !isEngaged(g, e)
-    if (half) p *= 0.5
     // 확실히 잡아야 할 고가치 유닛 먼저 (사용자 2026-12-27: 리버로 공성 전차·영웅 같은 핵심 유닛 저격):
     // 터졌을 때의 기대 피해 가치 × 대상 우선순위 (사용자 2026-12-25: 광물을 많이 쓴 유닛, 영웅, 서포터 먼저)
-    const w = weaponsFor(getUnit(g1, sc.uid), 'Combat')[0]
-    const hit = w ? damageValue(e, expectedMeleeIfEngaged(getUnit(g1, sc.uid), e, w, g1)) : 0
-    const v = p * (0.2 + hit) * (0.5 + prio(e) / top)
-    if (p > 0 && (!best || v > best.v)) best = { foe: e, p, v, tri: p > (half ? 0.5 * bare : bare) + 1e-9 }
+    const w = weaponsFor(getUnit(g1, sid), 'Combat')[0]
+    const hit = w ? damageValue(e, expectedMeleeIfEngaged(getUnit(g1, sid), e, w, g1)) : 0
+    const k = half ? 0.5 : 1
+    return { bare: bare * k, p: p * k, worth: (0.2 + hit) * (0.5 + prio(e) / top) }
   }
+  const near = ground.filter((e) => within(u, e, 22))
+  for (const e of near) {
+    const l = launch(e.models[0], e.uid)
+    if (!l) continue
+    const o = odds(l.g1, l.sid, e)
+    const v = o.p * o.worth
+    if (o.p > 0 && (!best || v > best.v)) best = { foe: e, p: o.p, v, tri: o.p > o.bare + 1e-9 }
+  }
+  // 두 적 사이: 한 적만으로는 문턱에 못 미칠 때 (돌격 속도 + 6″ 두 배 안에 붙어 있는 짝)
+  if ((!best || best.p < bar) && aiParam(u.side, 'scarabPair') > 0)
+    for (let i = 0; i < near.length; i++)
+      for (let j = i + 1; j < near.length; j++) {
+        const [e1, e2] = [near[i], near[j]]
+        if (unitDist(e1, e2) > 18) continue
+        const at = { x: (e1.models[0].x + e2.models[0].x) / 2, y: (e1.models[0].y + e2.models[0].y) / 2 }
+        const l = launch(at, at)
+        if (!l) continue
+        const [a, b] = [odds(l.g1, l.sid, e1), odds(l.g1, l.sid, e2)]
+        const p = 1 - (1 - a.p) * (1 - b.p)
+        const bare = 1 - (1 - a.bare) * (1 - b.bare)
+        if (p <= 0) continue
+        const [hi, lo] = a.worth >= b.worth ? [a, b] : [b, a]
+        const v = hi.p * hi.worth + (1 - hi.p) * lo.p * lo.worth
+        // 문턱을 넘기는 짝이 한 적만 노리는 것보다 낫다 (문턱 밑은 아예 안 쏜다)
+        const better = !best || (p >= bar && best.p < bar) || ((p >= bar) === (best.p >= bar) && v > best.v)
+        if (better) best = { foe: a.worth >= b.worth ? e1 : e2, also: a.worth >= b.worth ? e2 : e1, p, v, tri: p > bare + 1e-9, at }
+      }
   return best
 }
 
@@ -367,15 +399,20 @@ function scarabActive(cardId: string): ActiveHandler {
     const name = cardById(cardId)!.name
     return [
       {
-        summary: foe ? { ko: `${name.ko} 소환 후 ${foe.card.name.ko} 쪽으로 이동`, en: `SUMMON (${cardId}), then it moves towards ${foe.card.name.en}` } : { ko: `${name.ko} 소환`, en: `SUMMON (${cardId})` },
+        summary: aim?.also
+          ? { ko: `${name.ko} 소환 후 ${aim.foe.card.name.ko}·${aim.also.card.name.ko} 사이로 이동`, en: `SUMMON (${cardId}), then it moves between ${aim.foe.card.name.en} and ${aim.also.card.name.en}` }
+          : foe
+            ? { ko: `${name.ko} 소환 후 ${foe.card.name.ko} 쪽으로 이동`, en: `SUMMON (${cardId}), then it moves towards ${foe.card.name.en}` }
+            : { ko: `${name.ko} 소환`, en: `SUMMON (${cardId})` },
         // 게임당 1회라 아깝다 (사용자 2026-12-24: AI 갑충탄이 한 번도 안 맞음): 다음 공세 단계에 돌격으로 닿을 만할 때 쓴다
         weight: aim && aim.p >= scarabBar(u.side) ? 0.6 + 1.6 * aim.p : 0.02,
         apply: (g0: Game) => {
           const before = new Set(g0.units.map((x) => x.uid))
-          let g1 = summonNextTo(g0, cardId, u.uid, foe?.models[0])
+          let g1 = summonNextTo(g0, cardId, u.uid, aim?.at ?? foe?.models[0])
           const sc = g1.units.find((x) => !before.has(x.uid))
           if (!sc) return g0
-          if (foe) g1 = lungeMove(g1, sc.uid, foe.uid)
+          if (aim?.at) g1 = lungeMove(g1, sc.uid, aim.at)
+          else if (foe) g1 = lungeMove(g1, sc.uid, foe.uid)
           if (aim?.tri && aim.p >= scarabBar(u.side)) g1 = addFlag(g1, sc.uid, NEED_TRI)
           return updateUnit(g1, u.uid, { gameUsed: [...(getUnit(g1, u.uid).gameUsed ?? []), a.id], flags: a.id === 'Scarab' ? getUnit(g1, u.uid).flags?.filter((f) => f !== 'Microfactory') : getUnit(g1, u.uid).flags })
         },
