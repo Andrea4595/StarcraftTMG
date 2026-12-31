@@ -228,12 +228,12 @@ export function zergWeapon(game: Game, att: Unit, tgt: Unit | null, w: WeaponPro
     s = { ...s, rng: 999, keyword: s.keyword.filter((k) => k.name !== 'LONG RANGE') }
     note('폭격: 담즙 폭탄 토큰 3″ 안이라 사거리 무시', 'Bombard: within 3″ of the Bile Bomb token, Range ignored')
   }
-  // 협동 공격: 고른 아군 모형 8″ 안의 적
+  // 연계 타격: 고른 아군 모형 8″ 안의 적
   if (w.id === 'Shock Cannon' && tgt) {
     const f = coordinatedSpotter(game, att, tgt)
     if (f) {
       s = { ...s, rng: 999 }
-      note(`협동 공격: ${f.card.name.ko} 8″ 안이라 사거리 무시`, `Coordinated Strike: within 8″ of ${f.card.name.en}`)
+      note(`연계 타격: ${f.card.name.ko} 8″ 안이라 사거리 무시`, `Coordinated Strike: within 8″ of ${f.card.name.en}`)
     }
   }
   return s

@@ -13,7 +13,7 @@ import { jimRaynor } from '../data/terran/units/jimRaynor'
 import { novaAssaultMode } from '../data/terran/units/novaAssaultMode'
 import { novaStealthMode } from '../data/terran/units/novaStealthMode'
 import { holoDecoy } from '../data/terran/units/holoDecoy'
-import { chargeProblem, rangedTargetProblem } from './attack'
+import { chargeProblem, rangedTargetProblem, templateAimModels, unseenTargetModels } from './attack'
 import { raven } from '../data/terran/units/raven'
 import { specOpsMarauder } from '../data/terran/units/specOpsMarauder'
 import { sabotageDrone } from '../data/terran/units/sabotageDrone'
@@ -513,6 +513,15 @@ describe('테란 기계·영웅', () => {
     expect(rangedTargetProblem(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), cannon)).not.toBeNull()
     g = applyActive(g, opt(g, 'A-Siege Tank', 'Coordinated Strike').find((x) => x.target === 'A-Marine')!)
     expect(JSON.stringify(rangedTargetProblem(g, getUnit(g, 'A-Siege Tank'), getUnit(g, 'B-Zergling'), cannon))).toBe('null')
+    // 폭발 템플릿 목표점·보이는 모형도 해병 기준 (전에는 전차에서 재서 벽 너머 적이 목표점이 안 되고 피해가 0이었다)
+    const tank = getUnit(g, 'A-Siege Tank')
+    const zl = getUnit(g, 'B-Zergling')
+    const eff = effectiveWeapon(g, tank, zl, cannon).weapon
+    expect(templateAimModels(g, tank, zl, eff, 'ranged')).toEqual(zl.models.map((m) => m.id))
+    expect(unseenTargetModels(g, tank, zl, eff)).toEqual([])
+    const roll = rollAttack(g, 'A-Siege Tank', 'B-Zergling', cannon, 'ranged', () => 0.99)
+    expect(roll.visible).toBeUndefined()
+    expect(roll.removed).toBe(1)
     // 해병이 없어지면 원래 사거리·시야로만
     const gone = updateUnit(g, 'A-Marine', { models: [], onField: false })
     expect(rangedTargetProblem(gone, getUnit(gone, 'A-Siege Tank'), getUnit(gone, 'B-Zergling'), cannon)).not.toBeNull()

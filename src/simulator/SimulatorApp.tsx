@@ -70,6 +70,7 @@ import {
   expectedDamage,
   shieldHp,
   templateAimProblem,
+  unseenTargetModels,
   autoFlames,
   flamerAims,
   flamerLimit,
@@ -149,8 +150,6 @@ import {
   deployEndsActivation,
   deployRoutes,
   REINFORCE_RANGE,
-  modelSees,
-  sizeOf,
   dropChoices,
   surpriseChoices,
   SURPRISE_RANGE,
@@ -309,12 +308,12 @@ const UNDOABLE = new Set<string>(['ability', 'place', 'deploy', 'move', 'pileIn'
 /** 대표 모형이 닿지 못하는 곳을 이만큼(″) 넘게 누르면 나머지 모형까지 한 번에 놓는다 */
 const FAR_TAP = 0.5
 
-/** 사격하는 유닛의 어느 모형에서도 지형에 가려 보이지 않는 적 모형 (7.1) */
-function unseenModels(g: Game, sel: Unit): Record<string, number[]> {
+/** 사격하는 유닛의 어느 모형에서도 지형에 가려 보이지 않는 적 모형 (7.1). 연계 타격이면 고른 아군 모형에서 잰다 */
+function unseenModels(g: Game, sel: Unit, weapon: WeaponProfile): Record<string, number[]> {
   const out: Record<string, number[]> = {}
   for (const e of g.units) {
     if (e.side === sel.side || !e.onField || !alive(e)) continue
-    const ids = e.models.filter((n) => !sel.models.some((m) => modelSees(g, sel, m, e, n, sizeOf))).map((n) => n.id)
+    const ids = unseenTargetModels(g, sel, e, effectiveWeapon(g, sel, e, weapon).weapon)
     if (ids.length) out[e.uid] = ids
   }
   return out
@@ -3526,7 +3525,7 @@ export function SimulatorApp() {
   const aimOk = (uid: string, mid: number) => !aimProblem(uid, mid)
   /** 판에서 테두리 없이 흐리게 보일 적 모형: 지형에 가려 안 보이는 모형, 폭발 템플릿이면 목표점이 될 수 없는 모형(사거리·시야 밖)까지 */
   const aimUnseen = (() => {
-    const base = !pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel) : undefined
+    const base = !pending && sel && mode?.kind === 'shoot' && !mode.weapon.stat.keyword.some((k) => k.name === 'INDIRECT FIRE') ? unseenModels(g, sel, mode.weapon) : undefined
     if (templateKind !== 'BT') return base
     const out: Record<string, number[]> = { ...(base ?? {}) }
     for (const uid of targetable) {
