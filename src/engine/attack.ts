@@ -116,6 +116,33 @@ export function coordinatedSpotter(game: Game, att: Unit, tgt: Unit): Unit | und
   return near.length && seeingModels(game, f, tgt, sizeOf, near).length ? f : undefined
 }
 
+/**
+ * 연계 타격으로 쏘는 중이면 시야·거리를 잴 아군 유닛과 그 모형 (대상 8″ 안). 아니면 null.
+ * 폭발 템플릿 목표점, 보이는 모형(사상자 제한), 판에서 흐리게 보일 모형을 모두 이 모형에서 잰다
+ * (시뮬 제보 2026-12-31: 전에는 이 판정만 전차에서 재서 벽 너머 적에게 피해가 들어가지 않았다)
+ */
+function coordinatedEye(game: Game, att: Unit, tgt: Unit, weapon: WeaponProfile): { unit: Unit; models: Model[] } | null {
+  if (weapon.id !== 'Shock Cannon' || weapon.stat.rng !== 999) return null
+  const f = coordinatedSpotter(game, att, tgt)
+  if (!f) return null
+  return { unit: f, models: f.models.filter((m) => tgt.models.some((n) => baseDist(m, f.base, n, tgt.base) <= 8 + 1e-6)) }
+}
+
+/** 연계 타격 아군 모형이 볼 수 있고 8″ 안에 있는 대상 모형 */
+function coordinatedSeen(game: Game, eye: { unit: Unit; models: Model[] }, tgt: Unit, noLos = false): Model[] {
+  return tgt.models.filter((n) => eye.models.some((m) => baseDist(m, eye.unit.base, n, tgt.base) <= 8 + 1e-6 && (noLos || modelSees(game, eye.unit, m, tgt, n, sizeOf))))
+}
+
+/** 쏘는 유닛에게 지형에 가려 보이지 않는 대상 모형 id (7.1). 연계 타격이면 고른 아군 모형에서 잰다 */
+export function unseenTargetModels(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile): number[] {
+  const eye = coordinatedEye(game, attacker, target, weapon)
+  if (eye) {
+    const seen = new Set(coordinatedSeen(game, eye, target).map((n) => n.id))
+    return target.models.filter((n) => !seen.has(n.id)).map((n) => n.id)
+  }
+  return target.models.filter((n) => !attacker.models.some((m) => modelSees(game, attacker, m, target, n, sizeOf))).map((n) => n.id)
+}
+
 /** 시야 (7.1): 대상 모형 하나라도 볼 수 있는 모형만 공격한다. 간접 사격은 시야가 필요 없다 */
 function losModels(game: Game, attacker: Unit, target: Unit, weapon: WeaponProfile, models: Model[]): Model[] {
   if (hasKeyword(weapon, 'INDIRECT FIRE')) return models
@@ -131,6 +158,8 @@ export function templateAimModels(game: Game, attacker: Unit, target: Unit, weap
   const max = maxRange(weapon)
   const shooters = armedModels(attacker, weapon, attacker.models)
   const noLos = hasKeyword(weapon, 'INDIRECT FIRE') || isEngaged(game, target)
+  const eye = coordinatedEye(game, attacker, target, weapon)
+  if (eye) return shooters.length ? coordinatedSeen(game, eye, target, noLos).map((n) => n.id) : []
   return target.models
     .filter((n) => shooters.some((m) => baseDist(m, attacker.base, n, target.base) <= max + 1e-6 && (noLos || modelSees(game, attacker, m, target, n, sizeOf))))
     .map((n) => n.id)
@@ -141,6 +170,8 @@ export function templateAimProblem(game: Game, attacker: Unit, target: Unit, wea
   if (templateAimModels(game, attacker, target, weapon, kind).includes(mid)) return null
   const n = target.models.find((x) => x.id === mid)
   if (!n) return null
+  if (coordinatedEye(game, attacker, target, weapon))
+    return { ko: '연계 타격: 이 모형은 고른 아군 모형의 8″ 안에 없거나 그 모형에게 보이지 않아 템플릿 목표점이 될 수 없어요.', en: "Coordinated Strike: this model isn't within 8″ of, or visible to, the chosen friendly model, so it can't be the template's aim point." }
   const max = maxRange(weapon)
   const inRange = armedModels(attacker, weapon, attacker.models).some((m) => baseDist(m, attacker.base, n, target.base) <= max + 1e-6)
   return inRange
@@ -224,7 +255,7 @@ export function targetPreview(game: Game, att: Unit, tgt: Unit, w: WeaponProfile
     tagKo.push(`피해 ${dmg}`)
     tagEn.push(`Dmg ${dmg}`)
   }
-  // 사거리만 바꾸는 능력(협동 공격 등)은 이미 노릴 수 있으니 꼬리표에서 뺀다 (이유 줄에는 남김)
+  // 사거리만 바꾸는 능력(연계 타격 등)은 이미 노릴 수 있으니 꼬리표에서 뺀다 (이유 줄에는 남김)
   for (const n of lines.filter((x) => !dmgNote(x) && !/사거리/.test(x.ko))) {
     tagKo.push(n.ko.split(/[:：]/)[0].trim())
     tagEn.push(n.en.split(/[:：]/)[0].trim())
@@ -527,7 +558,8 @@ export function rollAttack(
     const max = maxRange(weapon)
     const inReach = attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6)
     // 보이는 모형 (8.7.4 5단계): 교전 중인 대상은 시야를 보지 않는다 (8.7.5). 간접 사격은 보이지 않는 모형도 제거 (FAQ keywords-4)
-    const seen = target.models.filter((n) => inReach.some((m) => modelSees(game, attacker, m, target, n, sizeOf)))
+    const eye = coordinatedEye(game, attacker, target, weapon)
+    const seen = eye ? coordinatedSeen(game, eye, target) : target.models.filter((n) => inReach.some((m) => modelSees(game, attacker, m, target, n, sizeOf)))
     if (hasKeyword(weapon, 'INDIRECT FIRE')) indirectUnseen = seen.length === 0
     else if (!isEngaged(game, target) && seen.length < target.models.length) visible = seen.map((n) => n.id)
     const shooters = armedModels(attacker, weapon, losModels(game, attacker, target, weapon, attacker.models.filter((m) => nearestTo(m, attacker, target) <= max + 1e-6)))

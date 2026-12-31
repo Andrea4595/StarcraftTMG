@@ -7,8 +7,9 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
-    date: '2026-12-29',
+    date: '2026-12-31',
     items: [
+      { ko: '공성 전차 연계 타격: 전차에서는 지형에 가려 안 보여도 고른 아군 모형에게 보이는 적이면 충격포 폭발 템플릿을 그 적에게 놓고 피해도 들어가요. 예전엔 대상으로는 골라져도 템플릿 목표점과 보이는 모형을 전차에서 재서 벽 너머 적에게 피해가 들어가지 않았어요', en: "Siege Tank Coordinated Strike: an enemy hidden from the tank by terrain but visible to the chosen friendly model can now be the Shock Cannon blast template's aim point and takes damage. The aim point and visible models used to be checked from the tank, so enemies behind walls took no damage even though they could be targeted" },
       { ko: '공세 단계에 애바퀴·홀로그램 분신처럼 소환된 유닛이 판에 있으면, 그 유닛을 부른 AI 유닛이 먼저 활성화해요. 소환된 유닛은 부른 유닛 바로 다음에만 움직일 수 있어서, 늦으면 돌격도 못 하고 먼저 격추되곤 했어요', en: 'In the Assault phase, an AI unit with a summoned unit out (Roachlings, Holo Decoy and so on) now activates first. Summoned units can only act right after their parent, so a late parent often left them shot down before they could charge' },
     ],
   },
