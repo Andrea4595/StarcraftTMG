@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2027-01-01',
+    items: [
+      { ko: "주사위 창 무기 줄에서 연계 타격·폭격처럼 사거리를 무시하는 공격은 사거리가 '999' 대신 '무시'로 보여요", en: "In the dice window's weapon row, attacks that ignore Range (Coordinated Strike, Bombard) now show 'Ignored' instead of '999'" },
+    ],
+  },
+  {
     date: '2026-12-31',
     items: [
       { ko: '공성 전차 연계 타격: 전차에서는 지형에 가려 안 보여도 고른 아군 모형에게 보이는 적이면 충격포 폭발 템플릿을 그 적에게 놓고 피해도 들어가요. 예전엔 대상으로는 골라져도 템플릿 목표점과 보이는 모형을 전차에서 재서 벽 너머 적에게 피해가 들어가지 않았어요', en: "Siege Tank Coordinated Strike: an enemy hidden from the tank by terrain but visible to the chosen friendly model can now be the Shock Cannon blast template's aim point and takes damage. The aim point and visible models used to be checked from the tank, so enemies behind walls took no damage even though they could be targeted" },

@@ -7,6 +7,12 @@ import { localizeTag } from './tagLabels'
 import { WEAPON_HEADERS, forLine } from './gameTerms'
 import { RelatedAbilities, type RelatedAbilityTarget } from './RelatedAbilities'
 
+
+/** 사거리 칸. 시뮬레이터에서 능력이 사거리를 무시하게 하면(연계 타격·폭격) 사거리를 999로 바꿔 두므로 '무시'로 보인다 */
+function rangeText(rng: number | 'E', lang: 'ko' | 'en'): string | number {
+  return rng === 999 ? (lang === 'ko' ? '무시' : 'Ignored') : rng
+}
+
 export interface WeaponRow {
   weapon: WeaponProfile
   /** 이 무기가 대체/강화하는 기본 무기 이름. 없으면 FOR 줄 자체를 표시하지 않는다 */
@@ -181,7 +187,7 @@ export function WeaponTable({ rows }: { rows: WeaponRow[] }) {
                 <div className="card-weapon-name">{localize(row.weapon.name)}</div>
                 {showFor && <div className="card-weapon-for">{forLine(row.for ?? '', lang)}</div>}
               </td>
-              <td>{row.weapon.stat.rng}</td>
+              <td>{rangeText(row.weapon.stat.rng, lang)}</td>
               <td>{localizeTag(row.weapon.stat.tgt, lang)}</td>
               <td>{row.weapon.stat.roa}</td>
               <td>{row.weapon.stat.hit}</td>
