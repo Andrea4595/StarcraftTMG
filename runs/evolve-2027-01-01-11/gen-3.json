@@ -1,0 +1,1038 @@
+[
+ {
+  "id": "r36",
+  "score": 5.375,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-protoss-2266",
+   "name": "r36",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Gate Chronoboosted",
+    "Forge",
+    "Overcharged Nexus"
+   ],
+   "units": [
+    {
+     "id": "p33zmi1e",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e2267",
+     "unitId": "Zeratul",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2269",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2271",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      3
+     ]
+    },
+    {
+     "id": "e2273",
+     "unitId": "Praetor Guard (Zealot)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2279",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r22",
+  "score": 2.7916666666666665,
+  "n": 24,
+  "born": 1,
+  "roster": {
+   "id": "auto-protoss-1416",
+   "name": "r22<r16",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Gate Chronoboosted",
+    "Warp Prism",
+    "Forge"
+   ],
+   "units": [
+    {
+     "id": "8cjxqfdm",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e1417",
+     "unitId": "Reaver",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "ftbqy2u6",
+     "unitId": "Scarab",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Reaver"
+    },
+    {
+     "id": "e1418",
+     "unitId": "Zeratul",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1419",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1420",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1421",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      3
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r10",
+  "score": 2.375,
+  "n": 32,
+  "born": 0,
+  "roster": {
+   "id": "auto-terran-579",
+   "name": "r10",
+   "raceId": "terran",
+   "factionCardId": "Raynor's Raiders",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Reactor)"
+   ],
+   "units": [
+    {
+     "id": "ovnsmkrh",
+     "unitId": "Point Defense Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raynor's Raiders"
+    },
+    {
+     "id": "e580",
+     "unitId": "Marine",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e581",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e582",
+     "unitId": "Nova Stealth Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "5mu1wqeg",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Stealth Mode"
+    },
+    {
+     "id": "e586",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "ryhzc1rr",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    }
+   ]
+  }
+ },
+ {
+  "id": "r8",
+  "score": 1.9375,
+  "n": 32,
+  "born": 0,
+  "roster": {
+   "id": "auto-terran-526",
+   "name": "r8",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Supply Depot",
+    "Barracks"
+   ],
+   "units": [
+    {
+     "id": "ntwh2bm2",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e527",
+     "unitId": "Nova Stealth Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "etm32o2a",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Stealth Mode"
+    },
+    {
+     "id": "e528",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e529",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e530",
+     "unitId": "Goliath",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e535",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r35",
+  "score": 1.875,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-2217",
+   "name": "r35<r8",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Academy",
+    "Supply Depot"
+   ],
+   "units": [
+    {
+     "id": "v1ir8cgm",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e2218",
+     "unitId": "Nova Stealth Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "4m77a6ba",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Stealth Mode"
+    },
+    {
+     "id": "e2219",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e2220",
+     "unitId": "Goliath",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2221",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e2224",
+     "unitId": "Firebat",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r12",
+  "score": 1.84375,
+  "n": 32,
+  "born": 0,
+  "roster": {
+   "id": "auto-terran-659",
+   "name": "r12",
+   "raceId": "terran",
+   "factionCardId": "Raynor's Raiders",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Armory",
+    "Vanadium Plating",
+    "Barracks"
+   ],
+   "units": [
+    {
+     "id": "pwhm82cf",
+     "unitId": "Point Defense Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raynor's Raiders"
+    },
+    {
+     "id": "e660",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      3
+     ]
+    },
+    {
+     "id": "e661",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e662",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "266ozklj",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e664",
+     "unitId": "Medic",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e668",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r20",
+  "score": 1.4583333333333333,
+  "n": 24,
+  "born": 1,
+  "roster": {
+   "id": "auto-terran-1357",
+   "name": "r20",
+   "raceId": "terran",
+   "factionCardId": "Terran Armed Forces",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks",
+    "Engineering Bay",
+    "Armory"
+   ],
+   "units": [
+    {
+     "id": "e1360",
+     "unitId": "Firebat",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1363",
+     "unitId": "Firebat",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1365",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1367",
+     "unitId": "Siege Tank",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1371",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "ozev1iwr",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    }
+   ]
+  }
+ },
+ {
+  "id": "r18",
+  "score": 1.375,
+  "n": 24,
+  "born": 1,
+  "roster": {
+   "id": "auto-protoss-1215",
+   "name": "r18<r16",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Twilight Council"
+   ],
+   "units": [
+    {
+     "id": "43001vsd",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e1216",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1217",
+     "unitId": "Zeratul",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1218",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1219",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1224",
+     "unitId": "Reaver",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "6z5jsjuw",
+     "unitId": "Scarab",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Reaver"
+    },
+    {
+     "id": "tpbogm9p",
+     "unitId": "Phasing Scarab",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Reaver"
+    }
+   ]
+  }
+ },
+ {
+  "id": "r38",
+  "score": 1.25,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-2424",
+   "name": "r38<r20",
+   "raceId": "terran",
+   "factionCardId": "Terran Armed Forces",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks",
+    "Barracks (Proxy)",
+    "Armory"
+   ],
+   "units": [
+    {
+     "id": "e2425",
+     "unitId": "Firebat",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e2426",
+     "unitId": "Firebat",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2427",
+     "unitId": "Siege Tank",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2429",
+     "unitId": "Firebat",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2436",
+     "unitId": "Firebat",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r32",
+  "score": 0.75,
+  "n": 16,
+  "born": 2,
+  "roster": {
+   "id": "auto-protoss-2022",
+   "name": "r32<r18",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Overcharged Nexus",
+    "Nexus",
+    "Gateway"
+   ],
+   "units": [
+    {
+     "id": "tsdlozxu",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e2023",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e2024",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e2025",
+     "unitId": "Reaver",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "kes5lbyx",
+     "unitId": "Scarab",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Reaver"
+    },
+    {
+     "id": "e2031",
+     "unitId": "Artanis",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2042",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r31",
+  "score": 0.125,
+  "n": 16,
+  "born": 2,
+  "roster": {
+   "id": "auto-protoss-1994",
+   "name": "r31",
+   "raceId": "protoss",
+   "factionCardId": "Tal'darim",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Forge",
+    "Observer"
+   ],
+   "units": [
+    {
+     "id": "rtmupk3h",
+     "unitId": "Tal'darim Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Tal'darim"
+    },
+    {
+     "id": "e1995",
+     "unitId": "Tassadar",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1996",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1997",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1998",
+     "unitId": "Immortal",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2003",
+     "unitId": "Sentry",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r40",
+  "score": -0.5,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-2482",
+   "name": "r40<r20",
+   "raceId": "terran",
+   "factionCardId": "Terran Armed Forces",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Tech Lab)"
+   ],
+   "units": [
+    {
+     "id": "e2483",
+     "unitId": "Firebat",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e2484",
+     "unitId": "Firebat",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e2485",
+     "unitId": "Siege Tank",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2486",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "ksx2dvpf",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e2489",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r39",
+  "score": -1.25,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-protoss-2452",
+   "name": "r39<r32",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Observer",
+    "Gateway"
+   ],
+   "units": [
+    {
+     "id": "owv2hz6e",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e2453",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e2454",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e2455",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e2459",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e2463",
+     "unitId": "Zeratul",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r33",
+  "score": -2.625,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-protoss-2107",
+   "name": "r33<r32",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Gateway",
+    "Warp Prism",
+    "Overcharged Nexus"
+   ],
+   "units": [
+    {
+     "id": "xosbwrk7",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e2108",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2109",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2110",
+     "unitId": "Reaver",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e4kw7f6p",
+     "unitId": "Scarab",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Reaver"
+    },
+    {
+     "id": "e2111",
+     "unitId": "Artanis",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2124",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r34",
+  "score": -2.75,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-protoss-2143",
+   "name": "r34<r32",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Twilight Council",
+    "Gate Chronoboosted",
+    "Observer"
+   ],
+   "units": [
+    {
+     "id": "30g95zqu",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e2144",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2145",
+     "unitId": "Reaver",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "z9dala98",
+     "unitId": "Scarab",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Reaver"
+    },
+    {
+     "id": "84r5w7pb",
+     "unitId": "Phasing Scarab",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Reaver"
+    },
+    {
+     "id": "e2146",
+     "unitId": "Artanis",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2147",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2156",
+     "unitId": "High Templar",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r37",
+  "score": -4.25,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-protoss-2358",
+   "name": "r37<r32",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Twilight Council",
+    "Templar Archives"
+   ],
+   "units": [
+    {
+     "id": "gpra2ca7",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e2359",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2360",
+     "unitId": "Stalker",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2362",
+     "unitId": "Tassadar",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2365",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2371",
+     "unitId": "Sentry",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    }
+   ]
+  }
+ }
+]
