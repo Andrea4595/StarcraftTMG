@@ -304,6 +304,8 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 
 const ACTIVE_PHASES = ['movement', 'assault', 'combat']
 /** 활성화 중 무를 수 있는 명령 (주사위·반응이 안 나왔을 때만) */
+/** 선택한 뒤 이만큼은 '무르기'를 눌러도 무시한다 (두 번 누름 방지) */
+const UNDO_GUARD_MS = 600
 const UNDOABLE = new Set<string>(['ability', 'place', 'deploy', 'move', 'pileIn', 'hold', 'mission'])
 /** 대표 모형이 닿지 못하는 곳을 이만큼(″) 넘게 누르면 나머지 모형까지 한 번에 놓는다 */
 const FAR_TAP = 0.5
@@ -1093,6 +1095,9 @@ export function SimulatorApp() {
   const canUndo = (uid: string, g: Game) => undoN > 0 && undoRef.current?.unit === uid && undoRef.current.config === g.config && !runningRef.current
   function undoStep() {
     const st = undoRef.current
+    // 고른 바로 뒤의 누름은 무시: '위치 사수'를 두 번 누르면 같은 자리에 생긴 '무르기'가 눌렸다 (무르기 기록 2027-01-02, 0.1~1.8초)
+    const last = st?.steps[st.steps.length - 1]
+    if (last && Date.now() - last.at < UNDO_GUARD_MS) return
     const step = st?.steps.pop()
     if (!st || !step || runningRef.current) return
     const L = lockRef.current

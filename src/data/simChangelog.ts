@@ -7,6 +7,12 @@ import type { ChangelogEntry } from './changelog'
  */
 export const SIM_CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2027-01-02',
+    items: [
+      { ko: "위치 사수 등을 고른 바로 뒤(0.6초 안)에는 같은 자리에 생긴 '무르기'가 눌리지 않아요. 두 번 눌러 방금 한 선택이 무르던 일을 막아요", en: "Right after a choice like Hold (within 0.6s), the Undo button that appears in the same spot ignores taps, so a double tap no longer takes the choice back" },
+    ],
+  },
+  {
     date: '2027-01-01',
     items: [
       { ko: "주사위 창 무기 줄에서 연계 타격·폭격처럼 사거리를 무시하는 공격은 사거리가 '999' 대신 '무시'로 보여요", en: "In the dice window's weapon row, attacks that ignore Range (Coordinated Strike, Bombard) now show 'Ignored' instead of '999'" },
