@@ -1,0 +1,962 @@
+[
+ {
+  "id": "r25",
+  "score": 4.375,
+  "n": 16,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1344",
+   "name": "r25<r8",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Orbital Command",
+    "Barracks (Proxy)"
+   ],
+   "units": [
+    {
+     "id": "hcfhfu1u",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1346",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1348",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "lvdf0hkf",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e1349",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1352",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r29",
+  "score": 3.8125,
+  "n": 16,
+  "born": 2,
+  "roster": {
+   "id": "auto-terran-1599",
+   "name": "r29<r8",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Proxy)",
+    "Factory (Tech Lab)"
+   ],
+   "units": [
+    {
+     "id": "97fxq5gc",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1600",
+     "unitId": "Goliath",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1601",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1603",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1604",
+     "unitId": "Nova Stealth Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "6pqhdvk9",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Stealth Mode"
+    }
+   ]
+  }
+ },
+ {
+  "id": "r34",
+  "score": 3,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-1782",
+   "name": "r34<r25",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Supply Depot",
+    "Barracks (Tech Lab)"
+   ],
+   "units": [
+    {
+     "id": "3pvrspxk",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1783",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1784",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "4aorrlag",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e1785",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1789",
+     "unitId": "Siege Tank",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1795",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r7",
+  "score": 2.375,
+  "n": 32,
+  "born": 0,
+  "roster": {
+   "id": "auto-zerg-564",
+   "name": "r7",
+   "raceId": "zerg",
+   "factionCardId": "Zagara's Swarm",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Accelerating Creep",
+    "Roach Warren"
+   ],
+   "units": [
+    {
+     "id": "e565",
+     "unitId": "Zagara",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e568",
+     "unitId": "Swarmling (Zergling)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e570",
+     "unitId": "Bile Launcher",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e571",
+     "unitId": "Roach",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e579",
+     "unitId": "Roach",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r13",
+  "score": 2.28125,
+  "n": 32,
+  "born": 0,
+  "roster": {
+   "id": "auto-protoss-790",
+   "name": "r13",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Warp Gate"
+   ],
+   "units": [
+    {
+     "id": "txgk3rcq",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e792",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e793",
+     "unitId": "Alarak",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e794",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e803",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e808",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r8",
+  "score": 2.1875,
+  "n": 32,
+  "born": 0,
+  "roster": {
+   "id": "auto-terran-604",
+   "name": "r8",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Supply Depot",
+    "Barracks (Proxy)"
+   ],
+   "units": [
+    {
+     "id": "jtwk8z5e",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e605",
+     "unitId": "Goliath",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e606",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e608",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e610",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r19",
+  "score": 1.75,
+  "n": 24,
+  "born": 1,
+  "roster": {
+   "id": "auto-protoss-1089",
+   "name": "r19<r13",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Forge",
+    "Power Field",
+    "Observer"
+   ],
+   "units": [
+    {
+     "id": "wknalasg",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e1090",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1091",
+     "unitId": "Alarak",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1092",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1093",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1097",
+     "unitId": "Adept",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r21",
+  "score": 1.5833333333333333,
+  "n": 24,
+  "born": 1,
+  "roster": {
+   "id": "auto-terran-1152",
+   "name": "r21<r8",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks"
+   ],
+   "units": [
+    {
+     "id": "idvaei4e",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1154",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e1155",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1157",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1158",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r14",
+  "score": 0.71875,
+  "n": 32,
+  "born": 0,
+  "roster": {
+   "id": "auto-protoss-827",
+   "name": "r14",
+   "raceId": "protoss",
+   "factionCardId": "Khalai",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Robotics Facility"
+   ],
+   "units": [
+    {
+     "id": "8z00wugd",
+     "unitId": "Pylon",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Khalai"
+    },
+    {
+     "id": "e828",
+     "unitId": "Alarak",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e833",
+     "unitId": "Praetor Guard (Zealot)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e834",
+     "unitId": "Immortal",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e837",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r35",
+  "score": 0,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-zerg-1811",
+   "name": "r35",
+   "raceId": "zerg",
+   "factionCardId": "Kerrigan's Swarm",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Accelerating Creep",
+    "Roach Warren"
+   ],
+   "units": [
+    {
+     "id": "4v4nxf7u",
+     "unitId": "Omega Worm",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Kerrigan's Swarm"
+    },
+    {
+     "id": "e1813",
+     "unitId": "Zergling",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e1814",
+     "unitId": "Zergling",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1817",
+     "unitId": "Corpser (Roach)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "4wjkew6i",
+     "unitId": "Roachling",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Corpser (Roach)"
+    },
+    {
+     "id": "e1820",
+     "unitId": "Zagara",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1835",
+     "unitId": "Hydralisk",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r36",
+  "score": 0,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-protoss-1895",
+   "name": "r36",
+   "raceId": "protoss",
+   "factionCardId": "Daelaam",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Warp Prism",
+    "Gateway",
+    "Observer"
+   ],
+   "units": [
+    {
+     "id": "e1896",
+     "unitId": "Sentry",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1898",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1899",
+     "unitId": "Sentry",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1903",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      3
+     ]
+    },
+    {
+     "id": "e1905",
+     "unitId": "Stalker",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1907",
+     "unitId": "Zealot",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r39",
+  "score": -0.5,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-1988",
+   "name": "r39<r25",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Reactor)",
+    "Factory (Tech Lab)",
+    "Engineering Bay"
+   ],
+   "units": [
+    {
+     "id": "oakgofyv",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1989",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1990",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e1991",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e1994",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "r38",
+  "score": -0.75,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-1968",
+   "name": "r38<r25",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Academy"
+   ],
+   "units": [
+    {
+     "id": "5mrl01n6",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1969",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "x4dxjg9x",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e1970",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e1971",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e1972",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r37",
+  "score": -1.5,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-1926",
+   "name": "r37<r29",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Tech Lab)"
+   ],
+   "units": [
+    {
+     "id": "pj4zpfv6",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1927",
+     "unitId": "Goliath",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1928",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": [
+      1
+     ]
+    },
+    {
+     "id": "e1929",
+     "unitId": "Nova Stealth Mode",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "jfvf91kn",
+     "unitId": "Holo Decoy",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Stealth Mode"
+    },
+    {
+     "id": "e1931",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r33",
+  "score": -3,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-1739",
+   "name": "r33<r25",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Academy",
+    "Barracks",
+    "Armory"
+   ],
+   "units": [
+    {
+     "id": "zo1swd0r",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e1740",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      0
+     ]
+    },
+    {
+     "id": "e1741",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      3
+     ]
+    },
+    {
+     "id": "e1742",
+     "unitId": "Marauder",
+     "squadTierIndex": 2,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e1743",
+     "unitId": "Spec Ops Marauder (Marauder)",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ },
+ {
+  "id": "r40",
+  "score": -3.875,
+  "n": 8,
+  "born": 3,
+  "roster": {
+   "id": "auto-terran-2052",
+   "name": "r40<r25",
+   "raceId": "terran",
+   "factionCardId": "Nova Covert Ops",
+   "mineralCap": 1000,
+   "tacticalCardIds": [
+    "Barracks (Proxy)",
+    "Engineering Bay",
+    "Dropship"
+   ],
+   "units": [
+    {
+     "id": "m2seswgx",
+     "unitId": "Sabotage Drone",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Nova Covert Ops"
+    },
+    {
+     "id": "e2053",
+     "unitId": "Jim Raynor",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "e2054",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [
+      3
+     ]
+    },
+    {
+     "id": "yetm0hbe",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e2055",
+     "unitId": "Marine",
+     "squadTierIndex": 1,
+     "upgradeIndexes": [
+      2
+     ]
+    },
+    {
+     "id": "e2057",
+     "unitId": "Raven",
+     "squadTierIndex": 0,
+     "upgradeIndexes": []
+    },
+    {
+     "id": "tmc4ua6p",
+     "unitId": "Auto-Turret",
+     "squadTierIndex": 0,
+     "upgradeIndexes": [],
+     "summonedBy": "Raven"
+    },
+    {
+     "id": "e2068",
+     "unitId": "Marauder",
+     "squadTierIndex": 1,
+     "upgradeIndexes": []
+    }
+   ]
+  }
+ }
+]
