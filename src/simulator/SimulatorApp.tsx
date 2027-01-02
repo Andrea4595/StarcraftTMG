@@ -1229,9 +1229,30 @@ export function SimulatorApp() {
     setRecent(null)
     setNotice(null)
   }
-  const [aiSpeed, setAiSpeed] = useState<AiSpeed>('normal')
+  // AI 속도는 다음 게임에도 그대로 (커뮤니티 제안 2027-01-02: 안내가 너무 빨리 지나감)
+  const [aiSpeed, setAiSpeed] = useState<AiSpeed>(() => {
+    try {
+      const v = localStorage.getItem('sim.aiSpeed')
+      return v === 'slow' || v === 'normal' || v === 'fast' || v === 'step' ? v : 'normal'
+    } catch {
+      return 'normal'
+    }
+  })
   /** '한 행동씩' 보기: 다음 AI 활성화를 기다리는 중 */
   const [aiWait, setAiWait] = useState(false)
+  // '한 행동씩': 스페이스바로 다음 AI 행동 (글자를 입력하는 칸·버튼에 초점이 있으면 그쪽 동작을 둔다)
+  useEffect(() => {
+    if (aiSpeed !== 'step' || !aiWait) return
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.tagName === 'BUTTON' || el.isContentEditable)) return
+      e.preventDefault()
+      setAiWait(false)
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [aiSpeed, aiWait])
   useEffect(() => {
     if (!game) {
       actStart.current = null
@@ -5621,6 +5642,11 @@ export function SimulatorApp() {
               speed={aiSpeed}
               onSpeed={(v) => {
                 setAiSpeed(v)
+                try {
+                  localStorage.setItem('sim.aiSpeed', v)
+                } catch {
+                  /* 저장 못 해도 이번 게임에는 쓴다 */
+                }
                 setAiWait(false)
               }}
             />
@@ -5630,7 +5656,7 @@ export function SimulatorApp() {
           aiSpeed === 'step' &&
           (setup.ai.A || setup.ai.B) && (
             <button type="button" className="btn sim-recent-next" disabled={!aiWait} onClick={() => setAiWait(false)}>
-              {t('다음 AI 행동', 'Next AI action')}
+              {typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches ? t('다음 AI 행동 (스페이스)', 'Next AI action (Space)') : t('다음 AI 행동', 'Next AI action')}
             </button>
           )
         }
