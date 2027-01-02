@@ -19,6 +19,12 @@ export const SIM_CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
+    date: '2027-01-02',
+    items: [
+      { ko: "게임 중 ⚙의 'AI 속도'를 다음 게임에도 기억해요. '한 행동씩'에서는 스페이스바로 다음 AI 행동을 볼 수 있어요", en: "The in-game ⚙ 'AI speed' is now remembered for the next game, and in 'Step' mode Space shows the next AI action" },
+    ],
+  },
+  {
     date: '2026-12-28',
     items: [
       { ko: 'AI 갑충탄이 돌격으로 닿는데도 옆으로 달리기만 하다 격추되던 문제를 고쳤어요. 이제 닿으면 바로 돌격해 터져요. 공세 단계에는 갑충탄을 둔 파괴자가 먼저 활성화해, 적이 먼저 움직여 갑충탄을 쏘거나 피하기 전에 날려요', en: "Fixed AI Scarabs running beside a target and getting shot down even when a charge would reach. They now charge and detonate. In the Assault phase, a Reaver with a Scarab out now activates first so the Scarab goes before enemies can shoot or dodge it" },
