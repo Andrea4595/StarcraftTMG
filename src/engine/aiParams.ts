@@ -110,12 +110,14 @@ export interface AiParams {
   dodgeScarab: number
   /** 갑충탄을 두 적 사이로 보내 둘 중 하나에 닿게 하는 자리도 본다 (사용자 2026-12-28). 0 = 끔 */
   scarabPair: number
+  /** 공세 단계: 소환된 유닛(애바퀴·분신·갑충탄 등)이 기다리는 부모를 먼저 활성화한다 (소환물은 부모 직후에만 움직여, 늦으면 먼저 격추된다. 2026-12-28). 0 = 갑충탄만 */
+  kidFirst: number
 }
 
-export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0, dashRisk: 1, assaultMarker: 0.3, markerHold: 1, assaultShoot: 1, shootFresh: 0, seekPriority: 1, arcade: 1, pick: 0, lookByPick: 0, scarabP: 0.8, dodgeScarab: 1, scarabPair: 1 }
+export const DEFAULT_AI: AiParams = { marker: 1, exposure: 1, chargeThreat: 1, spend: 1, partner: 1, rangedPos: 1, meleePos: 1, charge: 1, tempo: 0, look: 3, leval: 0, chargeAim: 1, lookDiv: 1, lookMore: 1, turretBlock: 1, lookDepth: 1, ptsValue: 1, lookThreat: 0, stuckAim: 1, lookPrior: 0, combo: 0, comboPos: 0, plan: 0, lookSure: 0, markerPivot: 0, lookReact: 0, markerPlan: 0, quarters: 1, runFlip: 1, runRange: 1, tankPin: 1, supportPos: 1, tankPos: 1, skirmPos: 1, artilleryPos: 1, escort: 1, cardPlan: 1, actOrder: 1, afterAct: 1, passFirst: 1, actLost: 1, actCut: 0, actCube: 0, dashRisk: 1, assaultMarker: 0.3, markerHold: 1, assaultShoot: 1, shootFresh: 0, seekPriority: 1, arcade: 1, pick: 0, lookByPick: 0, scarabP: 0.8, dodgeScarab: 1, scarabPair: 1, kidFirst: 1 }
 export const AI_PARAM_KEYS = Object.keys(DEFAULT_AI) as (keyof AiParams)[]
 /** 야간 학습이 바꿔 보는 손잡이 (한 수 앞 보기는 판이 몇 배 느려져서 뺀다) */
-export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube', 'dashRisk', 'assaultMarker', 'markerHold', 'assaultShoot', 'shootFresh', 'seekPriority', 'arcade', 'pick', 'lookByPick', 'scarabP', 'dodgeScarab', 'scarabPair'].includes(k))
+export const TUNE_KEYS = AI_PARAM_KEYS.filter((k) => !['look', 'leval', 'lookDiv', 'lookMore', 'lookDepth', 'ptsValue', 'lookThreat', 'stuckAim', 'lookPrior', 'lookSure', 'markerPivot', 'lookReact', 'markerPlan', 'quarters', 'runFlip', 'runRange', 'tankPin', 'cardPlan', 'actOrder', 'afterAct', 'passFirst', 'actLost', 'actCut', 'actCube', 'dashRisk', 'assaultMarker', 'markerHold', 'assaultShoot', 'shootFresh', 'seekPriority', 'arcade', 'pick', 'lookByPick', 'scarabP', 'dodgeScarab', 'scarabPair', 'kidFirst'].includes(k))
 
 let current: Partial<Record<Side, AiParams>> = {}
 let pickWs: Partial<Record<Side, readonly number[]>> = {}
